@@ -3087,6 +3087,35 @@ func (a *mqlAwsEc2Volume) snapshot() (*mqlAwsEc2Snapshot, error) {
 	return mqlSnap.(*mqlAwsEc2Snapshot), nil
 }
 
+// snapshots lists the account's own snapshots of this volume. Discovery filters
+// do not apply: the list describes the volume, not the assets in scope.
+func (a *mqlAwsEc2Volume) snapshots() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	region := a.Region.Data
+	res := []any{}
+	paginator := ec2.NewDescribeSnapshotsPaginator(conn.Ec2(region), &ec2.DescribeSnapshotsInput{
+		OwnerIds: []string{"self"},
+		Filters:  []ec2types.Filter{{Name: aws.String("volume-id"), Values: []string{a.Id.Data}}},
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "ec2:DescribeSnapshots", &a.Snapshots)
+			}
+			return nil, err
+		}
+		for _, snapshot := range page.Snapshots {
+			mqlSnap, err := buildSnapshotResource(a.MqlRuntime, region, conn.AccountId(), snapshot)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlSnap)
+		}
+	}
+	return res, nil
+}
+
 // sourceVolume resolves the volume this volume was copied from when it is still
 // present in this account. The source id is only set for volume copies, and the
 // source is frequently since-deleted; in that case the reference is null.

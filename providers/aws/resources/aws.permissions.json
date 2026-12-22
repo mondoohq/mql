@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.30.0",
-  "generated_at": "2026-12-21T20:09:43-08:00",
+  "generated_at": "2026-12-21T21:34:18-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -307,6 +307,7 @@
     "cognito-idp:DescribeUserPoolDomain",
     "cognito-idp:GetSigningCertificate",
     "cognito-idp:GetUserPoolMfaConfig",
+    "cognito-idp:GetWebACLForResource",
     "cognito-idp:ListIdentityProviders",
     "cognito-idp:ListUserPoolClients",
     "cognito-idp:ListUserPools",
@@ -409,8 +410,14 @@
     "drs:DescribeSourceServers",
     "drs:GetLaunchConfiguration",
     "drs:GetReplicationConfiguration",
+    "ds:DescribeClientAuthenticationSettings",
     "ds:DescribeDirectories",
+    "ds:DescribeLDAPSSettings",
+    "ds:DescribeSettings",
     "ds:DescribeSharedDirectories",
+    "ds:DescribeTrusts",
+    "ds:ListCertificates",
+    "ds:ListLogSubscriptions",
     "ds:ListTagsForResource",
     "dsql:GetCluster",
     "dsql:GetStream",
@@ -423,6 +430,7 @@
     "dynamodb:DescribeLimits",
     "dynamodb:DescribeTable",
     "dynamodb:DescribeTimeToLive",
+    "dynamodb:GetResourcePolicy",
     "dynamodb:ListBackups",
     "dynamodb:ListExports",
     "dynamodb:ListGlobalTables",
@@ -589,6 +597,7 @@
     "elasticloadbalancing:DescribeTargetGroups",
     "elasticloadbalancing:DescribeTargetHealth",
     "elasticloadbalancing:DescribeTrustStores",
+    "elasticloadbalancing:GetLoadBalancerWebACL",
     "elasticmapreduce:DescribeCluster",
     "elasticmapreduce:DescribeSecurityConfiguration",
     "elasticmapreduce:DescribeStep",
@@ -1042,6 +1051,7 @@
     "rds:DescribeDBClusters",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
+    "rds:DescribeDBMajorEngineVersions",
     "rds:DescribeDBParameterGroups",
     "rds:DescribeDBParameters",
     "rds:DescribeDBProxies",
@@ -1385,6 +1395,7 @@
     "transfer:ListConnectors",
     "transfer:ListHostKeys",
     "transfer:ListServers",
+    "transfer:ListUsers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
     "translate:ListParallelData",
@@ -2612,6 +2623,12 @@
       "source_file": "aws_bedrock.go"
     },
     {
+      "permission": "bedrock:GetModelImportJob",
+      "service": "bedrock",
+      "action": "GetModelImportJob",
+      "source_file": "aws_bedrock_enrichment.go"
+    },
+    {
       "permission": "bedrock:GetModelInvocationJob",
       "service": "bedrock",
       "action": "GetModelInvocationJob",
@@ -3350,6 +3367,12 @@
       "source_file": "aws_cognito.go"
     },
     {
+      "permission": "cognito-idp:GetWebACLForResource",
+      "service": "cognito-idp",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
+    },
+    {
       "permission": "cognito-idp:ListIdentityProviders",
       "service": "cognito-idp",
       "action": "ListIdentityProviders",
@@ -3962,6 +3985,12 @@
       "source_file": "aws_drs.go"
     },
     {
+      "permission": "ds:DescribeClientAuthenticationSettings",
+      "service": "ds",
+      "action": "DescribeClientAuthenticationSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeDirectories",
       "service": "ds",
       "action": "DescribeDirectories",
@@ -3974,9 +4003,39 @@
       "source_file": "aws_workdocs.go"
     },
     {
+      "permission": "ds:DescribeLDAPSSettings",
+      "service": "ds",
+      "action": "DescribeLDAPSSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeSettings",
+      "service": "ds",
+      "action": "DescribeSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeSharedDirectories",
       "service": "ds",
       "action": "DescribeSharedDirectories",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeTrusts",
+      "service": "ds",
+      "action": "DescribeTrusts",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListCertificates",
+      "service": "ds",
+      "action": "ListCertificates",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListLogSubscriptions",
+      "service": "ds",
+      "action": "ListLogSubscriptions",
       "source_file": "aws_directoryservice.go"
     },
     {
@@ -4049,6 +4108,12 @@
       "permission": "dynamodb:DescribeTimeToLive",
       "service": "dynamodb",
       "action": "DescribeTimeToLive",
+      "source_file": "aws_dynamodb.go"
+    },
+    {
+      "permission": "dynamodb:GetResourcePolicy",
+      "service": "dynamodb",
+      "action": "GetResourcePolicy",
       "source_file": "aws_dynamodb.go"
     },
     {
@@ -5118,6 +5183,12 @@
       "service": "elasticloadbalancing",
       "action": "DescribeTrustStores",
       "source_file": "aws_elb.go"
+    },
+    {
+      "permission": "elasticloadbalancing:GetLoadBalancerWebACL",
+      "service": "elasticloadbalancing",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
     },
     {
       "permission": "elasticmapreduce:DescribeCluster",
@@ -7958,10 +8029,22 @@
       "source_file": "aws_rds.go"
     },
     {
+      "permission": "rds:DescribeDBMajorEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBMajorEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
+    },
+    {
       "permission": "rds:DescribeDBParameterGroups",
       "service": "rds",
       "action": "DescribeDBParameterGroups",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBParameterGroups",
+      "service": "rds",
+      "action": "DescribeDBParameterGroups",
+      "source_file": "aws_transit_encryption.go"
     },
     {
       "permission": "rds:DescribeDBParameters",
@@ -10097,6 +10180,12 @@
       "permission": "transfer:ListServers",
       "service": "transfer",
       "action": "ListServers",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:ListUsers",
+      "service": "transfer",
+      "action": "ListUsers",
       "source_file": "aws_transfer.go"
     },
     {

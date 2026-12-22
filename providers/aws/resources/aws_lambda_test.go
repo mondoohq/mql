@@ -608,3 +608,10 @@ func TestLambdaDeadLetterService(t *testing.T) {
 	assert.Equal(t, "", lambdaDeadLetterService("not-an-arn"))
 	assert.Equal(t, "", lambdaDeadLetterService(""))
 }
+
+// Synthetic: a refused GetFunctionConcurrency.
+func TestLambdaConcurrencyRefused(t *testing.T) {
+	testRefusedRead(t, "lambda:GetFunctionConcurrency", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[int64] {
+		return (&mqlAwsLambdaFunction{MqlRuntime: rt, Name: setString("orders"), Region: setString("us-east-1")}).GetConcurrency()
+	})
+}

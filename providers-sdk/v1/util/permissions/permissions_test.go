@@ -252,3 +252,18 @@ func TestAzureDetailOverrides(t *testing.T) {
 	assert.Equal(t, "Microsoft.Insights/eventtypes/values/Read",
 		azurePathOperationOverrides["microsoft.insights/eventtypes/management/values/read"])
 }
+
+// Synthetic: one operation AWS authorizes with several actions, one with its own.
+func TestAWSAddAdditionalPermissions(t *testing.T) {
+	got := awsAddAdditionalPermissions([]PermissionDetail{
+		{Permission: "wafv2:GetWebACLForResource", Service: "wafv2", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "wafv2:GetWebACL", Service: "wafv2", Action: "GetWebACL", SourceFile: "aws_waf.go"},
+	})
+	want := []PermissionDetail{
+		{Permission: "wafv2:GetWebACLForResource", Service: "wafv2", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "wafv2:GetWebACL", Service: "wafv2", Action: "GetWebACL", SourceFile: "aws_waf.go"},
+		{Permission: "cognito-idp:GetWebACLForResource", Service: "cognito-idp", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "elasticloadbalancing:GetLoadBalancerWebACL", Service: "elasticloadbalancing", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+	}
+	assert.Equal(t, want, got)
+}

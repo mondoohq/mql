@@ -617,6 +617,40 @@ func (a *mqlAwsBedrockGuardrail) id() (string, error) {
 	return a.Arn.Data, nil
 }
 
+// versions lists every version of the guardrail. ListGuardrails returns them
+// only when asked for the guardrail by its ARN.
+func (a *mqlAwsBedrockGuardrail) versions() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	paginator := bedrock.NewListGuardrailsPaginator(conn.Bedrock(a.Region.Data), &bedrock.ListGuardrailsInput{
+		GuardrailIdentifier: &a.Arn.Data,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "bedrock:ListGuardrails", &a.Versions)
+			}
+			return nil, err
+		}
+		for _, v := range page.Guardrails {
+			mqlVersion, err := CreateResource(a.MqlRuntime, "aws.bedrock.guardrailVersion", map[string]*llx.RawData{
+				"__id":        llx.StringData(a.Arn.Data + "/version/" + convert.ToValue(v.Version)),
+				"version":     llx.StringDataPtr(v.Version),
+				"status":      llx.StringData(string(v.Status)),
+				"description": llx.StringDataPtr(v.Description),
+				"createdAt":   llx.TimeDataPtr(v.CreatedAt),
+				"updatedAt":   llx.TimeDataPtr(v.UpdatedAt),
+			})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlVersion)
+		}
+	}
+	return res, nil
+}
+
 func (a *mqlAwsBedrockGuardrail) fetchDetail() (*bedrock.GetGuardrailOutput, error) {
 	if a.fetched {
 		return a.detail, nil

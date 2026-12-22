@@ -470,6 +470,32 @@ var awsPermissionOverrides = map[string]string{
 	"ec2:GetAwsOrganizationsFeatureState": "",
 }
 
+// awsAdditionalPermissions lists, by the IAM action derived for an operation,
+// the further actions AWS checks for that same operation. A role without them
+// is refused although it holds the operation's own action.
+var awsAdditionalPermissions = map[string][]string{
+	// WAF also checks an action of the service that owns the resource.
+	"wafv2:GetWebACLForResource": {
+		"cognito-idp:GetWebACLForResource",
+		"elasticloadbalancing:GetLoadBalancerWebACL",
+	},
+}
+
+// awsAddAdditionalPermissions appends the actions of awsAdditionalPermissions
+// for the operations found in details.
+func awsAddAdditionalPermissions(details []PermissionDetail) []PermissionDetail {
+	res := details
+	for _, d := range details {
+		for _, perm := range awsAdditionalPermissions[d.Permission] {
+			extra := d
+			extra.Permission = perm
+			extra.Service = strings.SplitN(perm, ":", 2)[0]
+			res = append(res, extra)
+		}
+	}
+	return res
+}
+
 // awsApplyOverride resolves a generated "service:Action" permission against
 // awsPermissionOverrides. It returns the final permission and whether it should
 // be emitted (false means skip — the operation maps to no IAM action).
@@ -633,7 +659,7 @@ func extractAWSPermissions(root string) []PermissionDetail {
 		})
 	}
 
-	return details
+	return awsAddAdditionalPermissions(details)
 }
 
 // extractAWSImports returns a map of import alias -> package name for AWS SDK imports.

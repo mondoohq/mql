@@ -839,8 +839,7 @@ func (a *mqlAwsLambdaFunction) concurrency() (int64, error) {
 	functionConcurrency, err := svc.GetFunctionConcurrency(ctx, &lambda.GetFunctionConcurrencyInput{FunctionName: &funcName})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			a.Concurrency.State = plugin.StateIsSet | plugin.StateIsNull
-			return 0, nil
+			return refusedRead(err, "lambda:GetFunctionConcurrency", &a.Concurrency)
 		}
 		return 0, errors.Wrap(err, "could not gather aws lambda function concurrency")
 	}

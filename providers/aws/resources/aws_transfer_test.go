@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -11,6 +12,7 @@ import (
 	transfertypes "github.com/aws/aws-sdk-go-v2/service/transfer/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestTransferLogGroupArn(t *testing.T) {
@@ -237,4 +239,71 @@ func TestTransferServerIsPublic(t *testing.T) {
 	assert.False(t, transferServerIsPublic("VPC_ENDPOINT", &transfertypes.EndpointDetails{
 		AddressAllocationIds: []string{"eipalloc-0123456789abcdef0"},
 	}))
+}
+
+func TestTransferServerUsers(t *testing.T) {
+	server := func(rt *plugin.Runtime, idp transfertypes.IdentityProviderType) *mqlAwsTransferServer {
+		return &mqlAwsTransferServer{
+			MqlRuntime:           rt,
+			Region:               setString("us-east-1"),
+			ServerId:             setString("s-0123456789abcdef0"),
+			IdentityProviderType: setString(string(idp)),
+		}
+	}
+
+	// Synthetic: two pages of users; no target showed this.
+	t.Run("service managed", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*transfer.ListUsersInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			assert.Equal(t, "s-0123456789abcdef0", aws.ToString(in.ServerId))
+			if in.NextToken == nil {
+				return &transfer.ListUsersOutput{NextToken: aws.String("next"), Users: []transfertypes.ListedUser{{
+					Arn:               aws.String("arn:aws:transfer:us-east-1:123456789012:user/s-0123456789abcdef0/alice"),
+					UserName:          aws.String("alice"),
+					Role:              aws.String("arn:aws:iam::123456789012:role/transfer"),
+					HomeDirectory:     aws.String("/bucket/home/alice"),
+					HomeDirectoryType: transfertypes.HomeDirectoryTypePath,
+					SshPublicKeyCount: aws.Int32(2),
+				}}}, nil
+			}
+			return &transfer.ListUsersOutput{Users: []transfertypes.ListedUser{
+				{Arn: aws.String("arn:aws:transfer:us-east-1:123456789012:user/s-0123456789abcdef0/bob"), UserName: aws.String("bob")},
+			}}, nil
+		})
+		got := server(rt, transfertypes.IdentityProviderTypeServiceManaged).GetUsers()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+		alice := got.Data[0].(*mqlAwsTransferServerUser)
+		assert.Equal(t, "alice", alice.Name.Data)
+		assert.Equal(t, "/bucket/home/alice", alice.HomeDirectory.Data)
+		assert.Equal(t, "PATH", alice.HomeDirectoryType.Data)
+		assert.Equal(t, int64(2), alice.SshPublicKeyCount.Data)
+		assert.Equal(t, "arn:aws:iam::123456789012:role/transfer", aws.ToString(alice.cacheRoleArn))
+		bob := got.Data[1].(*mqlAwsTransferServerUser)
+		assert.Equal(t, "bob", bob.Name.Data)
+		role := bob.GetIamRole()
+		require.NoError(t, role.Error)
+		assert.True(t, role.IsNull())
+	})
+
+	// Synthetic: users live in the external provider, so no call is made.
+	t.Run("external identity provider", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		got := server(rt, transfertypes.IdentityProviderTypeAwsLambda).GetUsers()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "transfer:ListUsers", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return server(rt, transfertypes.IdentityProviderTypeServiceManaged).GetUsers()
+		})
+	})
 }

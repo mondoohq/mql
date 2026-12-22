@@ -438,6 +438,84 @@ func TestModelContainerDataSource(t *testing.T) {
 	assert.True(t, c.ModelDataSourceCompressionType.IsNull())
 }
 
+func TestEndpointProductionVariantModel(t *testing.T) {
+	variant := func(rt *plugin.Runtime) *mqlAwsSagemakerEndpointProductionVariant {
+		v := &mqlAwsSagemakerEndpointProductionVariant{MqlRuntime: rt, VariantName: setString("blue")}
+		v.cacheParentId = "arn:aws:sagemaker:us-east-1:123456789012:endpoint/ranker"
+		v.cacheEndpointConfigName = "ranker-config"
+		return v
+	}
+	config := func(modelName *string) *sagemaker.DescribeEndpointConfigOutput {
+		return &sagemaker.DescribeEndpointConfigOutput{ProductionVariants: []sagemakerTypes.ProductionVariant{
+			{VariantName: aws.String("green"), ModelName: aws.String("other")},
+			{VariantName: aws.String("blue"), ModelName: modelName},
+		}}
+	}
+
+	// Synthetic: the model name has upper case, which its ARN does not keep.
+	t.Run("resolved with one DescribeModel", func(t *testing.T) {
+		calls := 0
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			switch in := params.(type) {
+			case *sagemaker.DescribeEndpointConfigInput:
+				return config(aws.String("Ranker")), nil
+			case *sagemaker.DescribeModelInput:
+				calls++
+				assert.Equal(t, "Ranker", aws.ToString(in.ModelName))
+				return &sagemaker.DescribeModelOutput{
+					ModelArn:               aws.String("arn:aws:sagemaker:us-east-1:123456789012:model/ranker"),
+					ModelName:              in.ModelName,
+					EnableNetworkIsolation: aws.Bool(true),
+					ExecutionRoleArn:       aws.String("arn:aws:iam::123456789012:role/ranker"),
+					VpcConfig:              &sagemakerTypes.VpcConfig{Subnets: []string{"subnet-1"}, SecurityGroupIds: []string{"sg-1"}},
+				}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		got := variant(rt).GetModel()
+		require.NoError(t, got.Error)
+		require.NotNil(t, got.Data)
+		assert.Equal(t, "arn:aws:sagemaker:us-east-1:123456789012:model/ranker", got.Data.Arn.Data)
+		assert.Equal(t, "us-east-1", got.Data.Region.Data)
+		assert.True(t, got.Data.GetEnableNetworkIsolation().Data)
+		assert.Equal(t, "arn:aws:iam::123456789012:role/ranker", aws.ToString(got.Data.cacheRoleArn))
+		assert.Equal(t, []string{"subnet-1"}, got.Data.cacheVpcSubnetIds)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: a variant that hosts inference components names no model.
+	t.Run("no model", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*sagemaker.DescribeEndpointConfigInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return config(nil), nil
+		})
+		got := variant(rt).GetModel()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused endpoint configuration", func(t *testing.T) {
+		testRefusedRead(t, "sagemaker:DescribeEndpointConfig", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsSagemakerModel] {
+			return variant(rt).GetModel()
+		})
+	})
+
+	t.Run("refused model", func(t *testing.T) {
+		testRefusedRead(t, "sagemaker:DescribeModel", func(params any) (any, error) {
+			if _, ok := params.(*sagemaker.DescribeEndpointConfigInput); ok {
+				return config(aws.String("Ranker")), nil
+			}
+			return refuseAll(params)
+		}, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsSagemakerModel] {
+			return variant(rt).GetModel()
+		})
+	})
+}
+
 func TestTrainingJobRoleEnvironmentAndRemoteDebug(t *testing.T) {
 	job := func(rt *plugin.Runtime) *mqlAwsSagemakerTrainingjob {
 		return &mqlAwsSagemakerTrainingjob{MqlRuntime: rt, Region: setString("us-east-1"), Name: setString("ranker")}

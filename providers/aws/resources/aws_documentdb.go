@@ -27,12 +27,11 @@ import (
 )
 
 const (
-	docdbClusterArnPattern   = "arn:aws:rds:%s:%s:cluster:%s"
-	docdbInstanceArnPattern  = "arn:aws:rds:%s:%s:db:%s"
-	docdbClusterPgArnPattern = "arn:aws:rds:%s:%s:cluster-pg:%s"
-	docdbEngine              = "docdb"
-	docdbAuditLogType        = "audit"
-	docdbProfilerLogType     = "profiler"
+	docdbClusterArnPattern  = "arn:aws:rds:%s:%s:cluster:%s"
+	docdbInstanceArnPattern = "arn:aws:rds:%s:%s:db:%s"
+	docdbEngine             = "docdb"
+	docdbAuditLogType       = "audit"
+	docdbProfilerLogType    = "profiler"
 )
 
 func (a *mqlAwsDocumentdb) id() (string, error) {
@@ -389,14 +388,23 @@ func (a *mqlAwsDocumentdbCluster) parameterGroup() (*mqlAwsDocumentdbClusterPara
 		a.ParameterGroup.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	pgArn := fmt.Sprintf(docdbClusterPgArnPattern, a.region, a.accountID, *a.cacheParamGroupName)
-	mqlPg, err := NewResource(a.MqlRuntime, "aws.documentdb.clusterParameterGroup", map[string]*llx.RawData{
-		"arn": llx.StringData(pgArn),
+	// Describe the one group by name. The list of every group leaves out a
+	// region that refuses the read, so a refusal would look like a missing group.
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.DocumentDB(a.region).DescribeDBClusterParameterGroups(context.Background(), &docdb.DescribeDBClusterParameterGroupsInput{
+		DBClusterParameterGroupName: a.cacheParamGroupName,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "rds:DescribeDBClusterParameterGroups", &a.ParameterGroup)
+		}
 		return nil, err
 	}
-	return mqlPg.(*mqlAwsDocumentdbClusterParameterGroup), nil
+	if len(resp.DBClusterParameterGroups) == 0 {
+		a.ParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlAwsDocumentdbClusterParameterGroup(a.MqlRuntime, a.region, resp.DBClusterParameterGroups[0])
 }
 
 func (a *mqlAwsDocumentdbCluster) vpc() (*mqlAwsVpc, error) {

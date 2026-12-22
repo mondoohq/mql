@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/athena"
 	athena_types "github.com/aws/aws-sdk-go-v2/service/athena/types"
@@ -68,6 +69,57 @@ func (a *mqlAwsAthena) systemTableConfigurations() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+type mqlAwsAthenaInternal struct {
+	systemTablesLock sync.Mutex
+	systemTables     map[string]func() (*athena.GetSystemTableConfigurationOutput, error)
+}
+
+// regionSystemTables reads the system tables configuration of one region, once
+// for all of its workgroups. Without an error, nil means that there is none.
+func (a *mqlAwsAthena) regionSystemTables(region string) (*athena.GetSystemTableConfigurationOutput, error) {
+	a.systemTablesLock.Lock()
+	read, ok := a.systemTables[region]
+	if !ok {
+		read = sync.OnceValues(func() (*athena.GetSystemTableConfigurationOutput, error) {
+			conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+			resp, err := conn.Athena(region).GetSystemTableConfiguration(context.Background(), &athena.GetSystemTableConfigurationInput{
+				TableName: athena_types.SystemTableNameAll,
+			})
+			if athenaSystemTablesNotConfigured(err) {
+				return nil, nil
+			}
+			return resp, err
+		})
+		if a.systemTables == nil {
+			a.systemTables = map[string]func() (*athena.GetSystemTableConfigurationOutput, error){}
+		}
+		a.systemTables[region] = read
+	}
+	a.systemTablesLock.Unlock()
+	return read()
+}
+
+func (a *mqlAwsAthenaWorkgroup) systemTableConfiguration() (*mqlAwsAthenaSystemTableConfiguration, error) {
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsAthena, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	region := a.Region.Data
+	cfg, err := obj.(*mqlAwsAthena).regionSystemTables(region)
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "athena:GetSystemTableConfiguration", &a.SystemTableConfiguration)
+		}
+		if IsServiceNotAvailableInRegionError(err) {
+			a.SystemTableConfiguration.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return newMqlAwsAthenaSystemTableConfiguration(a.MqlRuntime, conn.AccountId(), region, cfg)
 }
 
 // athenaSystemTablesNotConfigured reports whether GetSystemTableConfiguration

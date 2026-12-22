@@ -4,12 +4,17 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/apigateway"
 	"github.com/aws/aws-sdk-go-v2/service/apigateway/types"
+	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
+	apigatewayv2types "github.com/aws/aws-sdk-go-v2/service/apigatewayv2/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -152,4 +157,97 @@ func TestFindApigatewayStage(t *testing.T) {
 	assert.Same(t, prod, findApigatewayStage(stages, "prod"))
 	// Synthetic: a mapping naming a stage that was deleted; no target showed this.
 	assert.Nil(t, findApigatewayStage(stages, "staging"))
+}
+
+func TestRestApiCustomDomains(t *testing.T) {
+	public := func(name string, mode types.RoutingMode) types.DomainName {
+		return types.DomainName{
+			DomainName: aws.String(name), RoutingMode: mode,
+			EndpointConfiguration: &types.EndpointConfiguration{Types: []types.EndpointType{types.EndpointTypeRegional}},
+		}
+	}
+	private := types.DomainName{
+		DomainName: aws.String("internal.example.com"), DomainNameId: aws.String("abcd1234"),
+		DomainNameArn:         aws.String("arn:aws:apigateway:us-east-1:123456789012:/domainnames/internal.example.com+abcd1234"),
+		EndpointConfiguration: &types.EndpointConfiguration{Types: []types.EndpointType{types.EndpointTypePrivate}},
+	}
+	domains := []types.DomainName{
+		public("one.example.com", types.RoutingModeBasePathMappingOnly),
+		public("rules.example.com", types.RoutingModeRoutingRuleOnly),
+		private,
+	}
+	// answer maps one.example.com to api-1 and api-2, and the other two to api-1.
+	answer := func(calls map[string]int, refuse string) func(any) (any, error) {
+		return func(params any) (any, error) {
+			call := ""
+			var out any
+			switch in := params.(type) {
+			case *apigateway.GetDomainNamesInput:
+				call, out = "domains", &apigateway.GetDomainNamesOutput{Items: domains}
+			case *apigatewayv2.GetApiMappingsInput:
+				call = "mappings " + aws.ToString(in.DomainName)
+				out = &apigatewayv2.GetApiMappingsOutput{Items: []apigatewayv2types.ApiMapping{{ApiId: aws.String("api-1")}, {ApiId: aws.String("api-2")}}}
+			case *apigatewayv2.ListRoutingRulesInput:
+				call = "rules " + aws.ToString(in.DomainName)
+				out = &apigatewayv2.ListRoutingRulesOutput{RoutingRules: []apigatewayv2types.RoutingRule{{
+					Actions: []apigatewayv2types.RoutingRuleAction{{InvokeApi: &apigatewayv2types.RoutingRuleActionInvokeApi{ApiId: aws.String("api-1")}}},
+				}}}
+			case *apigateway.GetBasePathMappingsInput:
+				call = "private mappings " + aws.ToString(in.DomainNameId)
+				out = &apigateway.GetBasePathMappingsOutput{Items: []types.BasePathMapping{{RestApiId: aws.String("api-1")}}}
+			default:
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			calls[call]++
+			if call == refuse {
+				return refuseAll(params)
+			}
+			return out, nil
+		}
+	}
+	api := func(rt *plugin.Runtime, id string) *mqlAwsApigatewayRestapi {
+		return &mqlAwsApigatewayRestapi{
+			MqlRuntime: rt, Id: setString(id), Region: setString("us-east-1"), Policy: setString(""),
+			PolicyStatements:          plugin.TValue[[]any]{State: plugin.StateIsSet},
+			EndpointTypes:             plugin.TValue[[]any]{Data: []any{"REGIONAL"}, State: plugin.StateIsSet},
+			DisableExecuteApiEndpoint: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}
+	}
+	names := func(t *testing.T, got *plugin.TValue[[]any]) []string {
+		require.NoError(t, got.Error)
+		require.False(t, got.IsNull())
+		res := []string{}
+		for _, d := range got.Data {
+			res = append(res, d.(*mqlAwsApigatewayDomainName).DomainName.Data)
+		}
+		return res
+	}
+
+	// Synthetic: three APIs over three domain names, with isPublic read as well.
+	t.Run("one read of each domain for every API", func(t *testing.T) {
+		calls := map[string]int{}
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer(calls, ""))
+		assert.True(t, api(rt, "api-2").GetIsPublic().Data)
+		assert.Zero(t, calls["private mappings abcd1234"], "isPublic reads public domain names only")
+		assert.Equal(t, []string{"one.example.com", "rules.example.com", "internal.example.com"}, names(t, api(rt, "api-1").GetCustomDomains()))
+		assert.Equal(t, []string{"one.example.com"}, names(t, api(rt, "api-2").GetCustomDomains()))
+		assert.Empty(t, names(t, api(rt, "api-3").GetCustomDomains()))
+		assert.Equal(t, map[string]int{"domains": 1, "mappings one.example.com": 1, "rules rules.example.com": 1, "private mappings abcd1234": 1}, calls)
+	})
+
+	// Synthetic: any refused read leaves the list incomplete, also for an API
+	// that another domain name is known to route to.
+	for call, permission := range map[string]string{
+		"domains":                   "apigateway:GET",
+		"mappings one.example.com":  "apigateway:GET",
+		"rules rules.example.com":   "apigateway:ListRoutingRules",
+		"private mappings abcd1234": "apigateway:GET",
+	} {
+		t.Run("refused "+call, func(t *testing.T) {
+			testRefusedRead(t, permission, answer(map[string]int{}, call), func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+				return api(rt, "api-1").GetCustomDomains()
+			})
+		})
+	}
 }

@@ -452,16 +452,22 @@ func (a *mqlAwsBedrock) customModelDeployments() ([]any, error) {
 }
 
 func (a *mqlAwsBedrock) collectCustomModelDeployments(svc *bedrock.Client, region string) ([]any, error) {
+	return listCustomModelDeployments(a.MqlRuntime, svc, region, &bedrock.ListCustomModelDeploymentsInput{})
+}
+
+// listCustomModelDeployments lists the deployments in one region that input
+// selects.
+func listCustomModelDeployments(runtime *plugin.Runtime, svc *bedrock.Client, region string, input *bedrock.ListCustomModelDeploymentsInput) ([]any, error) {
 	ctx := context.Background()
 	res := []any{}
-	paginator := bedrock.NewListCustomModelDeploymentsPaginator(svc, &bedrock.ListCustomModelDeploymentsInput{})
+	paginator := bedrock.NewListCustomModelDeploymentsPaginator(svc, input)
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
 		for _, d := range page.ModelDeploymentSummaries {
-			mqlD, err := CreateResource(a.MqlRuntime, ResourceAwsBedrockCustomModelDeployment, map[string]*llx.RawData{
+			mqlD, err := CreateResource(runtime, ResourceAwsBedrockCustomModelDeployment, map[string]*llx.RawData{
 				"__id":           llx.StringDataPtr(d.CustomModelDeploymentArn),
 				"arn":            llx.StringDataPtr(d.CustomModelDeploymentArn),
 				"name":           llx.StringDataPtr(d.CustomModelDeploymentName),
@@ -478,6 +484,26 @@ func (a *mqlAwsBedrock) collectCustomModelDeployments(svc *bedrock.Client, regio
 			cast.cacheModelArn = convert.ToValue(d.ModelArn)
 			res = append(res, cast)
 		}
+	}
+	return res, nil
+}
+
+// deployments lists the deployments of this model only. A region without the
+// deployment API has none.
+func (a *mqlAwsBedrockCustomModel) deployments() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	region := a.Region.Data
+	res, err := listCustomModelDeployments(a.MqlRuntime, conn.Bedrock(region), region, &bedrock.ListCustomModelDeploymentsInput{
+		ModelArnEquals: &a.ModelArn.Data,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:ListCustomModelDeployments", &a.Deployments)
+		}
+		if isBedrockRegionUnsupported(err) {
+			return []any{}, nil
+		}
+		return nil, err
 	}
 	return res, nil
 }
