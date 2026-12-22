@@ -128,6 +128,7 @@ atlassian.confluence.space.type 13.0.7
 atlassian.confluence.space.unlicensedAccess 13.0.7
 atlassian.confluence.spaces 13.0.7
 atlassian.confluence.user 9.0.0
+atlassian.confluence.user.email 14.2.6
 atlassian.confluence.user.id 9.0.0
 atlassian.confluence.user.name 9.0.0
 atlassian.confluence.user.type 9.0.0
@@ -139,6 +140,7 @@ atlassian.jira.applicationRole.defined 13.4.8
 atlassian.jira.applicationRole.groups 13.4.8
 atlassian.jira.applicationRole.hasUnlimitedSeats 13.4.8
 atlassian.jira.applicationRole.id 9.0.0
+atlassian.jira.applicationRole.memberGroups 14.2.6
 atlassian.jira.applicationRole.name 9.0.0
 atlassian.jira.applicationRole.numberOfSeats 13.4.8
 atlassian.jira.applicationRole.platform 13.4.8
@@ -267,11 +269,13 @@ atlassian.jira.project.role.actors 13.2.6
 atlassian.jira.project.role.admin 13.2.6
 atlassian.jira.project.role.default 13.2.6
 atlassian.jira.project.role.description 13.2.6
+atlassian.jira.project.role.groups 14.2.6
 atlassian.jira.project.role.id 13.2.6
 atlassian.jira.project.role.name 13.2.6
 atlassian.jira.project.role.projectKey 13.2.6
 atlassian.jira.project.role.roleConfigurable 13.2.6
 atlassian.jira.project.role.roleId 13.2.6
+atlassian.jira.project.role.users 14.2.6
 atlassian.jira.project.roles 13.2.6
 atlassian.jira.project.url 9.0.0
 atlassian.jira.project.uuid 9.0.0

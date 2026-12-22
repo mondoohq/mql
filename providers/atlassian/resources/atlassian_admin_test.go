@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	model "github.com/ctreminiom/go-atlassian/v2/pkg/infra/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +49,20 @@ func TestExtractAtlassianCursor(t *testing.T) {
 		extractAtlassianCursor("https://api.atlassian.com/admin/v1/orgs/org-1/domains?cursor=x%3Dy%2Fz%2Bw"))
 	assert.Equal(t, "", extractAtlassianCursor(""))
 	assert.Equal(t, "", extractAtlassianCursor("https://api.atlassian.com/admin/v1/orgs/org-1/policies"))
+}
+
+func TestManagedUserProducts(t *testing.T) {
+	// Synthetic: the same product on two sites, one never used.
+	got := managedUserProducts([]*model.OrganizationUserProductScheme{
+		{Key: "jira-software", Name: "Jira", URL: "a.example.com", LastActive: "2026-02-03T04:05:06Z"},
+		nil,
+		{Key: "jira-software", Name: "Jira", URL: "b.example.com"},
+	})
+	require.Len(t, got, 2)
+	assert.Equal(t, "a.example.com", got[0].URL)
+	assert.Equal(t, "jira-software", got[0].Key)
+	require.NotNil(t, got[0].LastActive)
+	assert.Equal(t, 2026, got[0].LastActive.Year())
+	assert.Equal(t, "b.example.com", got[1].URL)
+	assert.Nil(t, got[1].LastActive)
 }

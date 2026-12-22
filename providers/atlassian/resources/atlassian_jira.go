@@ -42,7 +42,30 @@ func parseJiraTime(s string) *time.Time {
 	return nil
 }
 
+// mqlAtlassianJiraInternal keeps the user and group lists that project roles
+// and application roles resolve accounts and groups from, so each is read once.
+type mqlAtlassianJiraInternal struct {
+	userList  cachedList
+	groupList cachedList
+}
+
+// cachedList runs its loader once and keeps the result, including a refusal.
+type cachedList struct {
+	once  sync.Once
+	items []any
+	err   error
+}
+
+func (c *cachedList) get(load func() ([]any, error)) ([]any, error) {
+	c.once.Do(func() { c.items, c.err = load() })
+	return c.items, c.err
+}
+
 func (a *mqlAtlassianJira) users() ([]any, error) {
+	return a.userList.get(a.loadUsers)
+}
+
+func (a *mqlAtlassianJira) loadUsers() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*jira.JiraConnection)
 	if !ok {
 		return nil, errors.New("Current connection does not allow jira access")
@@ -53,9 +76,9 @@ func (a *mqlAtlassianJira) users() ([]any, error) {
 	startAt := 0
 
 	for {
-		users, _, err := jira.User.Search.Do(context.Background(), "", " ", startAt, JIRA_SEARCH_MAX_RESULTS)
+		users, resp, err := jira.User.Search.Do(context.Background(), "", " ", startAt, JIRA_SEARCH_MAX_RESULTS)
 		if err != nil {
-			return nil, err
+			return nil, classifyAtlassianError(err, resp)
 		}
 		if len(users) == 0 {
 			break
@@ -155,6 +178,10 @@ func (a *mqlAtlassianJiraUser) groups() ([]any, error) {
 // Group.Bulk. The previous implementation hardcoded maxResults=1000 and stopped
 // after the first page, silently truncating large orgs.
 func (a *mqlAtlassianJira) groups() ([]any, error) {
+	return a.groupList.get(a.loadGroups)
+}
+
+func (a *mqlAtlassianJira) loadGroups() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*jira.JiraConnection)
 	if !ok {
 		return nil, errors.New("Current connection does not allow jira access")
@@ -163,9 +190,9 @@ func (a *mqlAtlassianJira) groups() ([]any, error) {
 	res := []any{}
 	startAt := 0
 	for {
-		page, _, err := jiraClient.Group.Bulk(context.Background(), nil, startAt, JIRA_SEARCH_MAX_RESULTS)
+		page, resp, err := jiraClient.Group.Bulk(context.Background(), nil, startAt, JIRA_SEARCH_MAX_RESULTS)
 		if err != nil {
-			return nil, err
+			return nil, classifyAtlassianError(err, resp)
 		}
 		if page == nil || len(page.Values) == 0 {
 			break
@@ -184,10 +211,12 @@ func (a *mqlAtlassianJira) groups() ([]any, error) {
 			}
 			res = append(res, mqlGroup)
 		}
-		if page.IsLast || len(page.Values) < JIRA_SEARCH_MAX_RESULTS {
+		// A page shorter than the one requested is not the end of the list: the
+		// server may cap the page size below JIRA_SEARCH_MAX_RESULTS.
+		startAt += len(page.Values)
+		if page.IsLast || (page.Total > 0 && startAt >= page.Total) {
 			break
 		}
-		startAt += len(page.Values)
 	}
 	return res, nil
 }
@@ -998,9 +1027,9 @@ func (a *mqlAtlassianJiraApplicationRole) ensureRole() (*models.ApplicationRoleS
 	if a.Id.Data == "" {
 		return nil, errors.New("atlassian.jira.applicationRole: id must be a non-empty role key")
 	}
-	role, _, err := conn.Client().Role.Get(context.Background(), a.Id.Data)
+	role, resp, err := conn.Client().Role.Get(context.Background(), a.Id.Data)
 	if err != nil {
-		return nil, err
+		return nil, classifyAtlassianError(err, resp)
 	}
 	if role == nil {
 		return nil, errors.New("atlassian.jira.applicationRole with key " + a.Id.Data + " not found")
@@ -1046,6 +1075,14 @@ func (a *mqlAtlassianJiraApplicationRole) groups() ([]any, error) {
 		return nil, err
 	}
 	return stringsToAny(role.Groups), nil
+}
+
+func (a *mqlAtlassianJiraApplicationRole) memberGroups() ([]any, error) {
+	role, err := a.ensureRole()
+	if err != nil {
+		return nil, err
+	}
+	return jiraGroupsByName(a.MqlRuntime, role.Groups)
 }
 
 func (a *mqlAtlassianJiraApplicationRole) defaultGroups() ([]any, error) {

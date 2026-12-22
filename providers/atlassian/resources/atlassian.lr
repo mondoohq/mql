@@ -169,8 +169,10 @@ atlassian.admin.organization.managedUser @defaults("name") {
   // Product access permissions
   //
   // Each entry has `Name` (the product the user can access, e.g., jira or
-  // confluence) and `LastActive` (the timestamp the user was last active in
-  // that product, or null if never recorded).
+  // confluence), `Key` (the product key), `URL` (the site the access applies
+  // to, which tells apart two sites of the same product), and `LastActive`
+  // (the timestamp the user was last active in that product, or null if never
+  // recorded).
   productAccess []dict
   // ID of the parent Atlassian organization that manages this user
   organizationId string
@@ -498,8 +500,12 @@ atlassian.jira.applicationRole @defaults("name") {
   id string
   // Role display name
   name string
-  // Groups whose members hold this application role
+  // Names of the groups whose members hold this application role
   groups() []string
+  // Groups whose members hold this application role
+  //
+  // The members of these groups are the accounts with access to the product.
+  memberGroups() []atlassian.jira.group
   // Groups a newly invited user is added to when granted this role
   //
   // Membership of any of these groups carries the product licence, and with
@@ -694,6 +700,16 @@ private atlassian.jira.project.role @defaults("projectKey name") {
   // `atlassian-group-role-actor`), `id`, `name`, `displayName`,
   // `avatarUrl`, and for user actors an `accountId`.
   actors []dict
+  // User accounts assigned directly to this role
+  //
+  // Accounts that hold the role through a group are reached through groups. An
+  // account the user list does not return still appears, with only its id and
+  // name set.
+  users() []atlassian.jira.user
+  // Groups assigned to this role
+  //
+  // Every member of a group listed here holds the role.
+  groups() []atlassian.jira.group
 }
 
 // Jira custom field
@@ -816,7 +832,7 @@ atlassian.confluence @root {
 // Confluence user account
 //
 // Atlassian account as it appears in Confluence, covering the account ID,
-// display name, and account type (atlassian, app, or customer).
+// display name, email address, and account type (atlassian, app, or customer).
 atlassian.confluence.user @defaults("name") {
   // Atlassian account ID
   id string
@@ -824,6 +840,8 @@ atlassian.confluence.user @defaults("name") {
   name string
   // Account type (atlassian, app, customer)
   type string
+  // Email address. Null when hidden by the user's privacy settings.
+  email string
 }
 
 // Confluence user group

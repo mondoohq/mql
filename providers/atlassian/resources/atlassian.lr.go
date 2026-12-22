@@ -679,6 +679,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"atlassian.jira.applicationRole.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianJiraApplicationRole).GetGroups()).ToDataRes(types.Array(types.String))
 	},
+	"atlassian.jira.applicationRole.memberGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAtlassianJiraApplicationRole).GetMemberGroups()).ToDataRes(types.Array(types.Resource("atlassian.jira.group")))
+	},
 	"atlassian.jira.applicationRole.defaultGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianJiraApplicationRole).GetDefaultGroups()).ToDataRes(types.Array(types.String))
 	},
@@ -853,6 +856,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"atlassian.jira.project.role.actors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianJiraProjectRole).GetActors()).ToDataRes(types.Array(types.Dict))
 	},
+	"atlassian.jira.project.role.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAtlassianJiraProjectRole).GetUsers()).ToDataRes(types.Array(types.Resource("atlassian.jira.user")))
+	},
+	"atlassian.jira.project.role.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAtlassianJiraProjectRole).GetGroups()).ToDataRes(types.Array(types.Resource("atlassian.jira.group")))
+	},
 	"atlassian.jira.customField.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianJiraCustomField).GetId()).ToDataRes(types.String)
 	},
@@ -945,6 +954,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"atlassian.confluence.user.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianConfluenceUser).GetType()).ToDataRes(types.String)
+	},
+	"atlassian.confluence.user.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAtlassianConfluenceUser).GetEmail()).ToDataRes(types.String)
 	},
 	"atlassian.confluence.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAtlassianConfluenceGroup).GetId()).ToDataRes(types.String)
@@ -1787,6 +1799,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAtlassianJiraApplicationRole).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"atlassian.jira.applicationRole.memberGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAtlassianJiraApplicationRole).MemberGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"atlassian.jira.applicationRole.defaultGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAtlassianJiraApplicationRole).DefaultGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2047,6 +2063,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAtlassianJiraProjectRole).Actors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"atlassian.jira.project.role.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAtlassianJiraProjectRole).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"atlassian.jira.project.role.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAtlassianJiraProjectRole).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"atlassian.jira.customField.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAtlassianJiraCustomField).__id, ok = v.Value.(string)
 		return
@@ -2189,6 +2213,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"atlassian.confluence.user.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAtlassianConfluenceUser).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"atlassian.confluence.user.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAtlassianConfluenceUser).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"atlassian.confluence.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3318,7 +3346,7 @@ func (c *mqlAtlassianAdminOrganizationDomain) GetType() *plugin.TValue[string] {
 type mqlAtlassianJira struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAtlassianJiraInternal it will be used here
+	mqlAtlassianJiraInternal
 	Users            plugin.TValue[[]any]
 	Projects         plugin.TValue[[]any]
 	Issues           plugin.TValue[[]any]
@@ -4171,6 +4199,7 @@ type mqlAtlassianJiraApplicationRole struct {
 	Id                plugin.TValue[string]
 	Name              plugin.TValue[string]
 	Groups            plugin.TValue[[]any]
+	MemberGroups      plugin.TValue[[]any]
 	DefaultGroups     plugin.TValue[[]any]
 	SelectedByDefault plugin.TValue[bool]
 	Defined           plugin.TValue[bool]
@@ -4224,6 +4253,22 @@ func (c *mqlAtlassianJiraApplicationRole) GetName() *plugin.TValue[string] {
 func (c *mqlAtlassianJiraApplicationRole) GetGroups() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
 		return c.groups()
+	})
+}
+
+func (c *mqlAtlassianJiraApplicationRole) GetMemberGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MemberGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("atlassian.jira.applicationRole", c.__id, "memberGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.memberGroups()
 	})
 }
 
@@ -4830,6 +4875,8 @@ type mqlAtlassianJiraProjectRole struct {
 	Default          plugin.TValue[bool]
 	RoleConfigurable plugin.TValue[bool]
 	Actors           plugin.TValue[[]any]
+	Users            plugin.TValue[[]any]
+	Groups           plugin.TValue[[]any]
 }
 
 // createAtlassianJiraProjectRole creates a new instance of this resource
@@ -4903,6 +4950,38 @@ func (c *mqlAtlassianJiraProjectRole) GetRoleConfigurable() *plugin.TValue[bool]
 
 func (c *mqlAtlassianJiraProjectRole) GetActors() *plugin.TValue[[]any] {
 	return &c.Actors
+}
+
+func (c *mqlAtlassianJiraProjectRole) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("atlassian.jira.project.role", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlAtlassianJiraProjectRole) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("atlassian.jira.project.role", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
 }
 
 // mqlAtlassianJiraCustomField for the atlassian.jira.customField resource
@@ -5262,9 +5341,10 @@ type mqlAtlassianConfluenceUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAtlassianConfluenceUserInternal it will be used here
-	Id   plugin.TValue[string]
-	Name plugin.TValue[string]
-	Type plugin.TValue[string]
+	Id    plugin.TValue[string]
+	Name  plugin.TValue[string]
+	Type  plugin.TValue[string]
+	Email plugin.TValue[string]
 }
 
 // createAtlassianConfluenceUser creates a new instance of this resource
@@ -5314,6 +5394,10 @@ func (c *mqlAtlassianConfluenceUser) GetName() *plugin.TValue[string] {
 
 func (c *mqlAtlassianConfluenceUser) GetType() *plugin.TValue[string] {
 	return &c.Type
+}
+
+func (c *mqlAtlassianConfluenceUser) GetEmail() *plugin.TValue[string] {
+	return &c.Email
 }
 
 // mqlAtlassianConfluenceGroup for the atlassian.confluence.group resource
