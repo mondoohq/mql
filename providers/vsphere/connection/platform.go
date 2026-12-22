@@ -14,6 +14,7 @@ import (
 	"github.com/vmware/govmomi/cli/esx"
 	"github.com/vmware/govmomi/find"
 	"github.com/vmware/govmomi/object"
+	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/mrn"
 )
@@ -99,7 +100,37 @@ func (c *VsphereConnection) EsxiVersion(moid string) (*EsxiSystemVersion, error)
 		return nil, err
 	}
 
-	return esxiVersion(host)
+	version, err := esxiVersion(host)
+	if err == nil {
+		return version, nil
+	}
+	log.Debug().Err(err).Str("host", moid).Msg("could not run esxcli on the host, reading its version from the vCenter inventory")
+	version, inventoryErr := inventoryHostVersion(host)
+	if inventoryErr != nil {
+		return nil, errors.Join(err, inventoryErr)
+	}
+	return version, nil
+}
+
+// inventoryHostVersion reads the version from the summary that vCenter keeps of
+// each host. It needs no more than read access and also answers for a host that
+// is disconnected, where esxcli can't run. It has no patch or update number.
+func inventoryHostVersion(host *object.HostSystem) (*EsxiSystemVersion, error) {
+	var hostMo mo.HostSystem
+	err := host.Properties(context.Background(), host.Reference(), []string{"summary.config.product"}, &hostMo)
+	if err != nil {
+		return nil, err
+	}
+	product := hostMo.Summary.Config.Product
+	if product == nil || product.Version == "" {
+		return nil, errors.New("the vCenter inventory has no version for the host")
+	}
+	return &EsxiSystemVersion{
+		Build:   product.Build,
+		Product: product.Name,
+		Version: product.Version,
+		Moid:    host.Reference().Value,
+	}, nil
 }
 
 // $ESXCli.system.version.get()
