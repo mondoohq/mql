@@ -6,6 +6,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -31,6 +32,11 @@ func userUnitFacts(units []*SystemdUserUnit) map[string]unitFacts {
 // Synthetic: unit files laid out the way `systemctl --user enable`, `mask`
 // and `--global enable` leave them.
 func TestReadSystemdUserUnits(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// Windows stores the link targets with backslashes, so /dev/null and
+		// the unit paths are not recognized
+		t.Skip("the test needs Unix symlinks")
+	}
 	root := t.TempDir()
 	write := func(p, content string) {
 		p = filepath.Join(root, p)

@@ -214,7 +214,7 @@ func readUntrustedSQLiteTable(afs *afero.Afero, dbPath, table string, cols []unt
 
 	ctx, cancel := untrustedSQLiteContext()
 	defer cancel()
-	res, err := db.QueryContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM "+table+" LIMIT "+strconv.Itoa(untrustedSQLiteMaxRows))
+	res, err := db.QueryContext(ctx, "SELECT "+strings.Join(exprs, ", ")+` FROM "`+table+`" LIMIT `+strconv.Itoa(untrustedSQLiteMaxRows))
 	if err != nil {
 		return nil, false, err
 	}
