@@ -176,6 +176,51 @@ func TestDiscoverKyvernoWithNamespaceFilterUsesNamespaceAssets(t *testing.T) {
 	}
 }
 
+func TestDiscoverKyvernoWithNamespaceLabelSelectorUsesNamespaceAssets(t *testing.T) {
+	for _, staged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("staged=%t", staged), func(t *testing.T) {
+			options := map[string]string{shared.OPTION_NAMESPACE_LABEL_SELECTOR: "team=platform"}
+			if staged {
+				options[plugin.OptionStagedDiscovery] = ""
+			}
+			cfg := &inventory.Config{
+				Type:    "k8s",
+				Options: options,
+				Discover: &inventory.Discovery{
+					Targets: []string{DiscoveryKyverno},
+				},
+			}
+			asset := &inventory.Asset{
+				Name:        "K8s Cluster test",
+				Connections: []*inventory.Config{cfg},
+			}
+			teamNamespace := newTestNamespace("team-a", "uid-team-a")
+			teamNamespace.Labels = map[string]string{"team": "platform"}
+			otherNamespace := newTestNamespace("other", "uid-other")
+			otherNamespace.Labels = map[string]string{"team": "app"}
+			conn := &namespaceDiscoveryConnection{
+				Connection: plugin.NewConnection(1, asset),
+				asset:      asset,
+				namespaces: []corev1.Namespace{teamNamespace, otherNamespace},
+			}
+			pluginRuntime := &plugin.Runtime{
+				Resources:  &syncx.Map[plugin.Resource]{},
+				Connection: conn,
+			}
+			pluginRuntime.CreateResource = func(runtime *plugin.Runtime, name string, args map[string]*llx.RawData) (plugin.Resource, error) {
+				return &mqlK8s{MqlRuntime: runtime}, nil
+			}
+
+			inv, err := Discover(pluginRuntime, mql.Features{})
+			require.NoError(t, err)
+			require.Len(t, inv.Spec.Assets, 1)
+			assert.Equal(t, "team-a", inv.Spec.Assets[0].Name)
+			assert.NotEmpty(t, inv.Spec.Assets[0].PlatformIds)
+			assert.Equal(t, "team-a", inv.Spec.Assets[0].Connections[0].Options[shared.OPTION_NAMESPACE])
+		})
+	}
+}
+
 func TestDiscoverStagedKyvernoRemovesTargetFromNamespaceAssets(t *testing.T) {
 	cfg := &inventory.Config{
 		Type: "k8s",
