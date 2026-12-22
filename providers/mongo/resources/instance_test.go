@@ -86,6 +86,45 @@ func parsedOpts(t *testing.T, raw string) bson.M {
 	return m
 }
 
+func TestSetRuntimeParameterArgs(t *testing.T) {
+	startup := func() map[string]*llx.RawData {
+		return map[string]*llx.RawData{
+			"tlsMode":         llx.StringData("preferTLS"),
+			"clusterAuthMode": llx.StringData(""),
+			"logVerbosity":    llx.IntData(1),
+		}
+	}
+	for _, tc := range []struct {
+		name        string
+		params      bson.M
+		tlsMode     string
+		clusterAuth string
+		verbosity   int64
+	}{
+		// Measured: MongoDB 8, 2026-12-21. Started with preferTLS, verbosity 1
+		// and a keyFile, then changed with setParameter.
+		{"changed at runtime", bson.M{"tlsMode": "requireTLS", "clusterAuthMode": "keyFile", "logLevel": int32(0)}, "requireTLS", "keyFile", 0},
+		// Measured: the same version without TLS and internal authentication.
+		{"no internal authentication", bson.M{"tlsMode": "disabled", "clusterAuthMode": "undefined", "logLevel": int32(0)}, "disabled", "", 0},
+		// Synthetic: a server that knows none of the parameters.
+		{"unknown parameters", bson.M{}, "preferTLS", "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := startup()
+			setRuntimeParameterArgs(args, tc.params)
+			if got := args["tlsMode"].Value; got != tc.tlsMode {
+				t.Errorf("tlsMode = %v, want %v", got, tc.tlsMode)
+			}
+			if got := args["clusterAuthMode"].Value; got != tc.clusterAuth {
+				t.Errorf("clusterAuthMode = %v, want %v", got, tc.clusterAuth)
+			}
+			if got := args["logVerbosity"].Value; got != tc.verbosity {
+				t.Errorf("logVerbosity = %v, want %v", got, tc.verbosity)
+			}
+		})
+	}
+}
+
 func TestSetTLSFileArgs(t *testing.T) {
 	t.Run("net.tls", func(t *testing.T) {
 		// Measured: mongodb-enterprise-server 8.0 (ubuntu2204 image),

@@ -47,11 +47,25 @@ func TestPrivilegedAndBuiltinRoles(t *testing.T) {
 	if _, ok := privilegedRoles["read"]; ok {
 		t.Error("read should not be a privileged role")
 	}
-	if _, ok := builtinRoles["read"]; !ok {
-		t.Error("read should be a built-in role")
-	}
-	if _, ok := builtinRoles["appReadMetrics"]; ok {
-		t.Error("a custom role should not be in builtinRoles")
+}
+
+func TestIsBuiltinRole(t *testing.T) {
+	for ref, want := range map[roleRef]bool{
+		// Measured: MongoDB 8, 2026-12-21. The server accepts a custom role
+		// named root on the orders database, and refuses one named read.
+		{role: "root", db: "admin"}:             true,
+		{role: "root", db: "orders"}:            false,
+		{role: "readAnyDatabase", db: "orders"}: false,
+		{role: "read", db: "orders"}:            true,
+		{role: "dbOwner", db: "orders"}:         true,
+		{role: "viaRoot", db: "admin"}:          false,
+	} {
+		if got := isBuiltinRole(ref); got != want {
+			t.Errorf("isBuiltinRole(%+v) = %v, want %v", ref, got, want)
+		}
+		if ref.role == "root" && hasPrivilegedRole([]roleRef{ref}) != want {
+			t.Errorf("hasPrivilegedRole(%+v) = %v, want %v", ref, !want, want)
+		}
 	}
 }
 
