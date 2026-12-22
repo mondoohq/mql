@@ -845,6 +845,11 @@ const (
 	ResourceAwsDirectoryservice                                                 string = "aws.directoryservice"
 	ResourceAwsDirectoryserviceDirectory                                        string = "aws.directoryservice.directory"
 	ResourceAwsDirectoryserviceDirectorySharedDirectory                         string = "aws.directoryservice.directory.sharedDirectory"
+	ResourceAwsDirectoryserviceDirectorySetting                                 string = "aws.directoryservice.directory.setting"
+	ResourceAwsDirectoryserviceDirectoryTrust                                   string = "aws.directoryservice.directory.trust"
+	ResourceAwsDirectoryserviceDirectoryLogSubscription                         string = "aws.directoryservice.directory.logSubscription"
+	ResourceAwsDirectoryserviceDirectoryClientAuthenticationSetting             string = "aws.directoryservice.directory.clientAuthenticationSetting"
+	ResourceAwsDirectoryserviceDirectoryCertificate                             string = "aws.directoryservice.directory.certificate"
 	ResourceAwsDirectoryserviceRadiusSettings                                   string = "aws.directoryservice.radiusSettings"
 	ResourceAwsDirectoryserviceVpcSettings                                      string = "aws.directoryservice.vpcSettings"
 	ResourceAwsDirectoryserviceConnectSettings                                  string = "aws.directoryservice.connectSettings"
@@ -4628,6 +4633,26 @@ func init() {
 		"aws.directoryservice.directory.sharedDirectory": {
 			// to override args, implement: initAwsDirectoryserviceDirectorySharedDirectory(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsDirectoryserviceDirectorySharedDirectory,
+		},
+		"aws.directoryservice.directory.setting": {
+			// to override args, implement: initAwsDirectoryserviceDirectorySetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsDirectoryserviceDirectorySetting,
+		},
+		"aws.directoryservice.directory.trust": {
+			// to override args, implement: initAwsDirectoryserviceDirectoryTrust(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsDirectoryserviceDirectoryTrust,
+		},
+		"aws.directoryservice.directory.logSubscription": {
+			// to override args, implement: initAwsDirectoryserviceDirectoryLogSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsDirectoryserviceDirectoryLogSubscription,
+		},
+		"aws.directoryservice.directory.clientAuthenticationSetting": {
+			// to override args, implement: initAwsDirectoryserviceDirectoryClientAuthenticationSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsDirectoryserviceDirectoryClientAuthenticationSetting,
+		},
+		"aws.directoryservice.directory.certificate": {
+			// to override args, implement: initAwsDirectoryserviceDirectoryCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsDirectoryserviceDirectoryCertificate,
 		},
 		"aws.directoryservice.radiusSettings": {
 			// to override args, implement: initAwsDirectoryserviceRadiusSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -34253,6 +34278,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.directoryservice.directory.sharedDirectories": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceDirectory).GetSharedDirectories()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.sharedDirectory")))
 	},
+	"aws.directoryservice.directory.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetSettings()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.setting")))
+	},
+	"aws.directoryservice.directory.trusts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetTrusts()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.trust")))
+	},
+	"aws.directoryservice.directory.logSubscriptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetLogSubscriptions()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.logSubscription")))
+	},
+	"aws.directoryservice.directory.clientLdapsStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetClientLdapsStatus()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.clientLdapsStatusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetClientLdapsStatusReason()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.clientLdapsUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetClientLdapsUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.clientAuthenticationSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetClientAuthenticationSettings()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.clientAuthenticationSetting")))
+	},
+	"aws.directoryservice.directory.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectory).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.directoryservice.directory.certificate")))
+	},
 	"aws.directoryservice.directory.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceDirectory).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -34285,6 +34334,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.directoryservice.directory.sharedDirectory.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceDirectorySharedDirectory).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.setting.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetName()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetType()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.dataType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetDataType()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.allowedValues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetAllowedValues()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.appliedValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetAppliedValue()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.requestedValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetRequestedValue()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.requestStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetRequestStatus()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.requestStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetRequestStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.setting.requestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetRequestedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.setting.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectorySetting).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.trust.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetId()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.remoteDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetRemoteDomainName()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetDirection()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetType()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetState()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.stateReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetStateReason()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.trust.selectiveAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetSelectiveAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.directoryservice.directory.trust.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.trust.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.trust.stateUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryTrust).GetStateUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.logSubscription.logGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryLogSubscription).GetLogGroup()).ToDataRes(types.Resource("aws.cloudwatch.loggroup"))
+	},
+	"aws.directoryservice.directory.logSubscription.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryLogSubscription).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).GetType()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.directoryservice.directory.certificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryCertificate).GetId()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.certificate.commonName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryCertificate).GetCommonName()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.certificate.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryCertificate).GetState()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.certificate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryCertificate).GetType()).ToDataRes(types.String)
+	},
+	"aws.directoryservice.directory.certificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsDirectoryserviceDirectoryCertificate).GetNotAfter()).ToDataRes(types.Time)
 	},
 	"aws.directoryservice.radiusSettings.authenticationProtocol": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceRadiusSettings).GetAuthenticationProtocol()).ToDataRes(types.String)
@@ -91047,6 +91186,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsDirectoryserviceDirectory).SharedDirectories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.directoryservice.directory.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).Settings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).Trusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.logSubscriptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).LogSubscriptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientLdapsStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).ClientLdapsStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientLdapsStatusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).ClientLdapsStatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientLdapsUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).ClientLdapsUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientAuthenticationSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).ClientAuthenticationSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectory).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.directoryservice.directory.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDirectoryserviceDirectory).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -91093,6 +91264,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.directoryservice.directory.sharedDirectory.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDirectoryserviceDirectorySharedDirectory).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.directoryservice.directory.setting.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.dataType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).DataType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.allowedValues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).AllowedValues, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.appliedValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).AppliedValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.requestedValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).RequestedValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.requestStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).RequestStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.requestStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).RequestStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.requestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).RequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.setting.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectorySetting).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.directoryservice.directory.trust.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.remoteDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).RemoteDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.stateReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).StateReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.selectiveAuthenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).SelectiveAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.trust.stateUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryTrust).StateUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.logSubscription.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryLogSubscription).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.directoryservice.directory.logSubscription.logGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryLogSubscription).LogGroup, ok = plugin.RawToTValue[*mqlAwsCloudwatchLoggroup](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.logSubscription.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryLogSubscription).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.clientAuthenticationSetting.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.directoryservice.directory.certificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificate.commonName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).CommonName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificate.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.directoryservice.directory.certificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsDirectoryserviceDirectoryCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.directoryservice.radiusSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -219293,6 +219604,14 @@ type mqlAwsDirectoryserviceDirectory struct {
 	ShareStatus                      plugin.TValue[string]
 	ShareNotes                       plugin.TValue[string]
 	SharedDirectories                plugin.TValue[[]any]
+	Settings                         plugin.TValue[[]any]
+	Trusts                           plugin.TValue[[]any]
+	LogSubscriptions                 plugin.TValue[[]any]
+	ClientLdapsStatus                plugin.TValue[string]
+	ClientLdapsStatusReason          plugin.TValue[string]
+	ClientLdapsUpdatedAt             plugin.TValue[*time.Time]
+	ClientAuthenticationSettings     plugin.TValue[[]any]
+	Certificates                     plugin.TValue[[]any]
 	Tags                             plugin.TValue[map[string]any]
 	CloudformationStack              plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                        plugin.TValue[string]
@@ -219494,6 +219813,104 @@ func (c *mqlAwsDirectoryserviceDirectory) GetSharedDirectories() *plugin.TValue[
 	})
 }
 
+func (c *mqlAwsDirectoryserviceDirectory) GetSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Settings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "settings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.settings()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetTrusts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Trusts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "trusts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trusts()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetLogSubscriptions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LogSubscriptions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "logSubscriptions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logSubscriptions()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetClientLdapsStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ClientLdapsStatus, func() (string, error) {
+		return c.clientLdapsStatus()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetClientLdapsStatusReason() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ClientLdapsStatusReason, func() (string, error) {
+		return c.clientLdapsStatusReason()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetClientLdapsUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ClientLdapsUpdatedAt, func() (*time.Time, error) {
+		return c.clientLdapsUpdatedAt()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetClientAuthenticationSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClientAuthenticationSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "clientAuthenticationSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clientAuthenticationSettings()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectory) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 func (c *mqlAwsDirectoryserviceDirectory) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -219603,6 +220020,363 @@ func (c *mqlAwsDirectoryserviceDirectorySharedDirectory) GetCreatedAt() *plugin.
 
 func (c *mqlAwsDirectoryserviceDirectorySharedDirectory) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlAwsDirectoryserviceDirectorySetting for the aws.directoryservice.directory.setting resource
+type mqlAwsDirectoryserviceDirectorySetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsDirectoryserviceDirectorySettingInternal it will be used here
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	DataType             plugin.TValue[string]
+	AllowedValues        plugin.TValue[string]
+	AppliedValue         plugin.TValue[string]
+	RequestedValue       plugin.TValue[string]
+	RequestStatus        plugin.TValue[string]
+	RequestStatusMessage plugin.TValue[string]
+	RequestedAt          plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createAwsDirectoryserviceDirectorySetting creates a new instance of this resource
+func createAwsDirectoryserviceDirectorySetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsDirectoryserviceDirectorySetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.directoryservice.directory.setting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) MqlName() string {
+	return "aws.directoryservice.directory.setting"
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetDataType() *plugin.TValue[string] {
+	return &c.DataType
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetAllowedValues() *plugin.TValue[string] {
+	return &c.AllowedValues
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetAppliedValue() *plugin.TValue[string] {
+	return &c.AppliedValue
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetRequestedValue() *plugin.TValue[string] {
+	return &c.RequestedValue
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetRequestStatus() *plugin.TValue[string] {
+	return &c.RequestStatus
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetRequestStatusMessage() *plugin.TValue[string] {
+	return &c.RequestStatusMessage
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetRequestedAt() *plugin.TValue[*time.Time] {
+	return &c.RequestedAt
+}
+
+func (c *mqlAwsDirectoryserviceDirectorySetting) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsDirectoryserviceDirectoryTrust for the aws.directoryservice.directory.trust resource
+type mqlAwsDirectoryserviceDirectoryTrust struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsDirectoryserviceDirectoryTrustInternal it will be used here
+	Id                             plugin.TValue[string]
+	RemoteDomainName               plugin.TValue[string]
+	Direction                      plugin.TValue[string]
+	Type                           plugin.TValue[string]
+	State                          plugin.TValue[string]
+	StateReason                    plugin.TValue[string]
+	SelectiveAuthenticationEnabled plugin.TValue[bool]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	StateUpdatedAt                 plugin.TValue[*time.Time]
+}
+
+// createAwsDirectoryserviceDirectoryTrust creates a new instance of this resource
+func createAwsDirectoryserviceDirectoryTrust(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsDirectoryserviceDirectoryTrust{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.directoryservice.directory.trust", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) MqlName() string {
+	return "aws.directoryservice.directory.trust"
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetRemoteDomainName() *plugin.TValue[string] {
+	return &c.RemoteDomainName
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetStateReason() *plugin.TValue[string] {
+	return &c.StateReason
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetSelectiveAuthenticationEnabled() *plugin.TValue[bool] {
+	return &c.SelectiveAuthenticationEnabled
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryTrust) GetStateUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.StateUpdatedAt
+}
+
+// mqlAwsDirectoryserviceDirectoryLogSubscription for the aws.directoryservice.directory.logSubscription resource
+type mqlAwsDirectoryserviceDirectoryLogSubscription struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsDirectoryserviceDirectoryLogSubscriptionInternal
+	LogGroup  plugin.TValue[*mqlAwsCloudwatchLoggroup]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createAwsDirectoryserviceDirectoryLogSubscription creates a new instance of this resource
+func createAwsDirectoryserviceDirectoryLogSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsDirectoryserviceDirectoryLogSubscription{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.directoryservice.directory.logSubscription", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryLogSubscription) MqlName() string {
+	return "aws.directoryservice.directory.logSubscription"
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryLogSubscription) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryLogSubscription) GetLogGroup() *plugin.TValue[*mqlAwsCloudwatchLoggroup] {
+	return plugin.GetOrCompute[*mqlAwsCloudwatchLoggroup](&c.LogGroup, func() (*mqlAwsCloudwatchLoggroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.directoryservice.directory.logSubscription", c.__id, "logGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsCloudwatchLoggroup), nil
+			}
+		}
+
+		return c.logGroup()
+	})
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryLogSubscription) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting for the aws.directoryservice.directory.clientAuthenticationSetting resource
+type mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsDirectoryserviceDirectoryClientAuthenticationSettingInternal it will be used here
+	Type      plugin.TValue[string]
+	Enabled   plugin.TValue[bool]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createAwsDirectoryserviceDirectoryClientAuthenticationSetting creates a new instance of this resource
+func createAwsDirectoryserviceDirectoryClientAuthenticationSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.directoryservice.directory.clientAuthenticationSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting) MqlName() string {
+	return "aws.directoryservice.directory.clientAuthenticationSetting"
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryClientAuthenticationSetting) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsDirectoryserviceDirectoryCertificate for the aws.directoryservice.directory.certificate resource
+type mqlAwsDirectoryserviceDirectoryCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsDirectoryserviceDirectoryCertificateInternal it will be used here
+	Id         plugin.TValue[string]
+	CommonName plugin.TValue[string]
+	State      plugin.TValue[string]
+	Type       plugin.TValue[string]
+	NotAfter   plugin.TValue[*time.Time]
+}
+
+// createAwsDirectoryserviceDirectoryCertificate creates a new instance of this resource
+func createAwsDirectoryserviceDirectoryCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsDirectoryserviceDirectoryCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.directoryservice.directory.certificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) MqlName() string {
+	return "aws.directoryservice.directory.certificate"
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) GetCommonName() *plugin.TValue[string] {
+	return &c.CommonName
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsDirectoryserviceDirectoryCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
 }
 
 // mqlAwsDirectoryserviceRadiusSettings for the aws.directoryservice.radiusSettings resource

@@ -29453,6 +29453,37 @@ private aws.directoryservice.directory @defaults("directoryId name type stage re
   // directories shared into this account (type SharedMicrosoftAD), whose
   // sharing state is in `shareMethod`, `shareStatus`, and `shareNotes`.
   sharedDirectories() []aws.directoryservice.directory.sharedDirectory
+  // Configurable security settings of the directory
+  //
+  // Protocol, cipher, and certificate settings of the domain controllers, for
+  // example TLS_1_0. Null when the directory type has no configurable settings.
+  settings() []aws.directoryservice.directory.setting
+  // Trust relationships with external domains
+  //
+  // Empty for directory types other than AWS Managed Microsoft AD, which
+  // cannot hold a trust.
+  trusts() []aws.directoryservice.directory.trust
+  // Subscriptions that forward the directory's security event logs to CloudWatch Logs
+  logSubscriptions() []aws.directoryservice.directory.logSubscription
+  // Status of LDAPS for connections from AWS applications to the self-managed Active Directory
+  //
+  // One of Enabling, Enabled, EnableFailed, or Disabled. Null when the
+  // directory type does not support client-side LDAPS, or when AWS reports no
+  // LDAPS settings for the directory.
+  clientLdapsStatus() string
+  // Reason for the last change of the client-side LDAPS status
+  clientLdapsStatusReason() string
+  // Time the client-side LDAPS settings were last updated
+  clientLdapsUpdatedAt() time
+  // Client authentication methods, such as smart cards, supported by the directory
+  //
+  // Empty for directory types that do not support client authentication
+  // methods.
+  clientAuthenticationSettings() []aws.directoryservice.directory.clientAuthenticationSetting
+  // Certificates registered for client-side LDAPS or client certificate authentication
+  //
+  // Empty for directory types that do not support certificate registration.
+  certificates() []aws.directoryservice.directory.certificate
   // Tags associated with the directory
   tags() map[string]string
   // CloudFormation stack that manages this directory, if any
@@ -29486,6 +29517,98 @@ private aws.directoryservice.directory.sharedDirectory @defaults("sharedAccountI
   createdAt time
   // Time when the share was last updated
   updatedAt time
+}
+
+// Configurable setting of an AWS Directory Service directory
+private aws.directoryservice.directory.setting @defaults("name appliedValue requestStatus") {
+  // Name of the setting (for example, TLS_1_0)
+  name string
+  // Category of the setting (for example, Protocol, Cipher, or Certificate-Based Authentication)
+  type string
+  // Data type of the setting's value (for example, Boolean, DurationInSeconds, or Enum)
+  dataType string
+  // Values the setting accepts
+  allowedValues string
+  // Value applied to the directory
+  appliedValue string
+  // Value last requested for the setting
+  //
+  // Differs from appliedValue while an update is in progress or after one
+  // failed.
+  requestedValue string
+  // Status of the last request to change the setting
+  //
+  // One of Requested, Updating, Updated, Failed, or Default. Failed when the
+  // request failed in any of the directory's regions.
+  requestStatus string
+  // Message AWS reported for the last request to change the setting
+  requestStatusMessage string
+  // Time a change to the setting was last requested
+  requestedAt time
+  // Time the setting was last updated
+  updatedAt time
+}
+
+// Trust relationship between an AWS Managed Microsoft AD directory and an external domain
+private aws.directoryservice.directory.trust @defaults("remoteDomainName direction type state") {
+  // Unique identifier of the trust relationship
+  id string
+  // Fully qualified domain name of the external domain
+  remoteDomainName string
+  // Direction of the trust: One-Way: Outgoing, One-Way: Incoming, or Two-Way
+  direction string
+  // Type of the trust: Forest or External
+  type string
+  // State of the trust
+  //
+  // One of Creating, Created, Verifying, VerifyFailed, Verified, Updating, UpdateFailed, Updated, Deleting, Deleted, or Failed.
+  state string
+  // Reason for the current state
+  stateReason string
+  // Whether selective authentication is enabled for the trust
+  //
+  // Null when AWS does not report the setting for the trust.
+  selectiveAuthenticationEnabled bool
+  // Time the trust was created
+  createdAt time
+  // Time the trust was last updated
+  updatedAt time
+  // Time the state was last updated
+  stateUpdatedAt time
+}
+
+// Subscription forwarding the security event logs of an AWS Directory Service directory
+private aws.directoryservice.directory.logSubscription @defaults("logGroup.name createdAt") {
+  // CloudWatch Logs log group receiving the logs
+  logGroup() aws.cloudwatch.loggroup
+  // Time the subscription was created
+  createdAt time
+}
+
+// Client authentication method of an AWS Directory Service directory
+private aws.directoryservice.directory.clientAuthenticationSetting @defaults("type enabled") {
+  // Client authentication method: SmartCard or SmartCardOrPassword
+  type string
+  // Whether the method is enabled for the directory
+  enabled bool
+  // Time the status of the method was last updated
+  updatedAt time
+}
+
+// Certificate registered with an AWS Directory Service directory
+private aws.directoryservice.directory.certificate @defaults("commonName type state notAfter") {
+  // Identifier of the certificate
+  id string
+  // Common name of the certificate
+  commonName string
+  // State of the certificate
+  //
+  // One of Registering, Registered, RegisterFailed, Deregistering, Deregistered, or DeregisterFailed.
+  state string
+  // Function the certificate performs: ClientLDAPS or ClientCertAuth
+  type string
+  // Time the certificate expires
+  notAfter time
 }
 
 // RADIUS server settings for MFA authentication
