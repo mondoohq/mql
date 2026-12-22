@@ -27598,10 +27598,80 @@ solaris.userAttribute @defaults("name type roles") {
 // Face Hub, LM Studio, GPT4All, PyTorch Hub, Keras, TensorFlow Hub, and
 // Jan, plus the Gemini Nano model Google Chrome downloads for its built-in
 // AI features. Iterate `models` to audit which AI models are present on the
-// system, their sizes, file formats, publishers, and licenses.
+// system, their sizes, file formats, publishers, and licenses. `accounts`
+// tells which vendor accounts the system's users are signed in to.
 ai @maturity("preview") {
   // All locally cached AI models across all supported sources
   models() []ai.model
+  // Accounts AI tools are signed in to, for every user on the system
+  //
+  // Read from the files of Claude Code (.claude.json), OpenAI Codex
+  // (auth.json), Gemini CLI (google_accounts.json), GitHub Copilot (apps.json)
+  // and the Ollama app (its settings database) in every user's home, at their
+  // default locations. The files are the tools' own records and anyone who can
+  // write to the home can change them. A user with no entry has no account on
+  // record, which is not the same as signed out: Codex can keep its login in
+  // the operating system's keychain, and an API key or a cloud login leaves no
+  // account. For example
+  // `ai.accounts.all(email == /@example\.com$/ || email == null)`.
+  accounts() []ai.account
+  // Account files that could not be read
+  //
+  // Files `accounts` could not open or parse. When the scan does not run as
+  // root, this lists the files looked for in another user's private home,
+  // whether or not they exist. `accounts` is complete only when this is empty.
+  unreadableAccountFiles() []string
+}
+
+// AI Tool Account
+//
+// Account an AI tool on this system is signed in to, with the local user
+// whose home records it. Reveals personal accounts on managed systems, and
+// accounts outside the organization.
+private ai.account @defaults("tool email name user.name") @maturity("preview") {
+  // Tool that recorded the account (claude-code, openai-codex, gemini-cli, github-copilot, ollama)
+  tool string
+  // Local user whose home holds the record
+  //
+  // Null when the home belongs to no account on the system.
+  user() user
+  // Account name or login
+  //
+  // Reported for GitHub Copilot (the GitHub username) and Ollama.
+  name string
+  // Email address of the account
+  //
+  // Null for GitHub Copilot, and for a login without one, such as an API key.
+  email string
+  // Identifier of the account at the vendor
+  //
+  // Reported for Claude Code and OpenAI Codex.
+  accountId string
+  // Identifier of the organization or workspace the login belongs to
+  //
+  // Reported for Claude Code, and for OpenAI Codex (the ChatGPT workspace).
+  organizationId string
+  // Name of the organization, reported for Claude Code
+  organizationName string
+  // Role of the account in the organization, reported for Claude Code
+  role string
+  // Subscription plan
+  //
+  // The ChatGPT plan for OpenAI Codex (for example "plus" or "enterprise"),
+  // the plan for Ollama, and the billing type for Claude Code.
+  plan string
+  // How the tool signs in
+  //
+  // The tool's own name for it, such as "chatgpt" or "apikey" for OpenAI Codex
+  // and "oauth-personal" for Gemini CLI, and "oauth" for Claude Code and
+  // GitHub Copilot. Null when the tool records none.
+  authMethod string
+  // Whether the tool currently uses the account
+  //
+  // False for the accounts Gemini CLI lists as used earlier.
+  active bool
+  // File the account was read from
+  configPath string
 }
 
 // AI Model
@@ -28817,6 +28887,16 @@ openai.codex @defaults("configPath") @maturity("preview") {
   authMode() string
   // Account ID
   accountId() string
+  // Email address of the ChatGPT login
+  //
+  // Read from the id token in auth.json without checking its signature, like
+  // `plan` and `userId`. Null for an API key login and when Codex keeps its
+  // login in the operating system's keychain.
+  email() string
+  // ChatGPT plan of the login (for example "plus", "business", or "enterprise")
+  plan() string
+  // ChatGPT user identifier of the login
+  userId() string
   // Last refresh timestamp
   lastRefresh() string
   // Installed plugins that config.toml enables
@@ -29801,6 +29881,10 @@ gemini @defaults("configPath") @maturity("preview") {
   // flat `selectedAuthType` key older releases wrote, for example
   // "oauth-personal" or "gemini-api-key".
   authType() string
+  // Email address of the Google account Gemini CLI is signed in with
+  //
+  // Read from google_accounts.json. Null when it names no active account.
+  email() string
   // Full settings dictionary parsed from the Gemini configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values

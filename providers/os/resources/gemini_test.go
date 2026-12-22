@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -234,4 +235,22 @@ func TestGeminiChildrenPerUser(t *testing.T) {
 		}
 		return s.MqlID(), s.Command.Data, nil
 	}), "%s-cmd")
+}
+
+// Synthetic: google_accounts.json as Gemini CLI writes it.
+func TestGeminiEmail(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	writeMemFSFile(t, fs, "/home/in/.gemini/google_accounts.json", []byte(`{"active":"a@example.com","old":["b@example.com"]}`))
+	writeMemFSFile(t, fs, "/home/out/.gemini/google_accounts.json", []byte(`{"active":null,"old":["b@example.com"]}`))
+	writeMemFSFile(t, fs, "/home/bad/.gemini/google_accounts.json", []byte(`{"active":`))
+	rt := memFSRuntime(t, fs)
+	email := func(user string) *plugin.TValue[string] {
+		res, err := CreateResource(rt, "gemini", map[string]*llx.RawData{"configPath": llx.StringData("/home/" + user + "/.gemini")})
+		require.NoError(t, err)
+		return res.(*mqlGemini).GetEmail()
+	}
+	assert.Equal(t, "a@example.com", email("in").Data)
+	assert.True(t, email("out").IsNull())
+	assert.True(t, email("absent").IsNull())
+	assert.ErrorIs(t, email("bad").Error, llx.ErrMalformedData)
 }

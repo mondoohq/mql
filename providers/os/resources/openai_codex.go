@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -59,6 +60,46 @@ func (r *mqlOpenaiCodex) accountId() (string, error) {
 		return "", nil
 	}
 	return auth.Tokens.AccountID, nil
+}
+
+// idToken returns the account claims of the ChatGPT login in auth.json, all
+// empty when there is no such login.
+func (r *mqlOpenaiCodex) idToken() (codexIDToken, error) {
+	auth, err := r.loadAuth()
+	if err != nil {
+		return codexIDToken{}, err
+	}
+	if auth.Tokens == nil {
+		return codexIDToken{}, nil
+	}
+	if auth.Tokens.IDToken.malformed {
+		return codexIDToken{}, llx.MalformedData(errors.New("cannot decode the id token in Codex's auth.json"))
+	}
+	return auth.Tokens.IDToken, nil
+}
+
+func (r *mqlOpenaiCodex) email() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.Email, token.email), nil
+}
+
+func (r *mqlOpenaiCodex) plan() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.Plan, token.plan), nil
+}
+
+func (r *mqlOpenaiCodex) userId() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.UserId, token.userID), nil
 }
 
 func (r *mqlOpenaiCodex) lastRefresh() (string, error) {
@@ -573,7 +614,8 @@ type codexAuthJSON struct {
 }
 
 type codexTokensJSON struct {
-	AccountID string `json:"account_id"`
+	AccountID string       `json:"account_id"`
+	IDToken   codexIDToken `json:"id_token"`
 }
 
 type codexPluginJSON struct {

@@ -35,6 +35,20 @@ agentskills.skill.sha256 14.18.2
 agentskills.skill.size 14.19.1
 agentskills.skills 14.18.2
 ai 13.16.9
+ai.account 14.75.1
+ai.account.accountId 14.75.1
+ai.account.active 14.75.1
+ai.account.authMethod 14.75.1
+ai.account.configPath 14.75.1
+ai.account.email 14.75.1
+ai.account.name 14.75.1
+ai.account.organizationId 14.75.1
+ai.account.organizationName 14.75.1
+ai.account.plan 14.75.1
+ai.account.role 14.75.1
+ai.account.tool 14.75.1
+ai.account.user 14.75.1
+ai.accounts 14.75.1
 ai.model 13.16.9
 ai.model.architecture 13.16.10
 ai.model.description 13.16.10
@@ -65,6 +79,7 @@ ai.modelEndpoint.region 14.73.1
 ai.modelEndpoint.source 14.73.1
 ai.modelEndpoint.url 14.73.1
 ai.models 13.16.9
+ai.unreadableAccountFiles 14.75.1
 aide 13.40.5
 aide.configFile 13.40.5
 aide.database 13.40.5
@@ -2524,6 +2539,7 @@ geli.providers 14.46.1
 gemini 13.13.1
 gemini.authType 13.13.1
 gemini.configPath 13.13.1
+gemini.email 14.75.1
 gemini.extension 14.31.0
 gemini.extension.commands 14.31.0
 gemini.extension.contextFileName 14.31.0
@@ -4990,6 +5006,7 @@ openai.codex.connector.name 13.8.2
 openai.codex.connector.plugin 13.8.2
 openai.codex.connectors 13.8.2
 openai.codex.defaultPermissions 14.32.3
+openai.codex.email 14.75.1
 openai.codex.hook 14.32.3
 openai.codex.hook.command 14.32.3
 openai.codex.hook.event 14.32.3
@@ -5032,6 +5049,7 @@ openai.codex.modelUsage.outputTokens 14.50.4
 openai.codex.modelUsage.reasoningOutputTokens 14.50.4
 openai.codex.models 14.50.4
 openai.codex.package 13.31.1
+openai.codex.plan 14.75.1
 openai.codex.plugin 13.8.2
 openai.codex.plugin.author 13.8.2
 openai.codex.plugin.capabilities 13.8.2
@@ -5065,6 +5083,7 @@ openai.codex.skill.sha256 13.10.1
 openai.codex.skill.source 13.8.2
 openai.codex.skills 13.8.2
 openai.codex.trustedProjects 14.32.3
+openai.codex.userId 14.75.1
 openai.codex.writableRoots 14.32.3
 openclaw 13.13.1
 openclaw.configPath 13.13.1

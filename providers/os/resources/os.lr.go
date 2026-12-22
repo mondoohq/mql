@@ -788,6 +788,7 @@ const (
 	ResourceSolarisUserAttributes                          string = "solaris.userAttributes"
 	ResourceSolarisUserAttribute                           string = "solaris.userAttribute"
 	ResourceAi                                             string = "ai"
+	ResourceAiAccount                                      string = "ai.account"
 	ResourceAiModel                                        string = "ai.model"
 	ResourceAiModelEndpoint                                string = "ai.modelEndpoint"
 	ResourceOllamaConfig                                   string = "ollama.config"
@@ -4044,6 +4045,10 @@ func init() {
 		"ai": {
 			// to override args, implement: initAi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAi,
+		},
+		"ai.account": {
+			// to override args, implement: initAiAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiAccount,
 		},
 		"ai.model": {
 			// to override args, implement: initAiModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -23812,6 +23817,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ai.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAi).GetModels()).ToDataRes(types.Array(types.Resource("ai.model")))
 	},
+	"ai.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetAccounts()).ToDataRes(types.Array(types.Resource("ai.account")))
+	},
+	"ai.unreadableAccountFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetUnreadableAccountFiles()).ToDataRes(types.Array(types.String))
+	},
+	"ai.account.tool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetTool()).ToDataRes(types.String)
+	},
+	"ai.account.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"ai.account.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetName()).ToDataRes(types.String)
+	},
+	"ai.account.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetEmail()).ToDataRes(types.String)
+	},
+	"ai.account.accountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetAccountId()).ToDataRes(types.String)
+	},
+	"ai.account.organizationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetOrganizationId()).ToDataRes(types.String)
+	},
+	"ai.account.organizationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetOrganizationName()).ToDataRes(types.String)
+	},
+	"ai.account.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetRole()).ToDataRes(types.String)
+	},
+	"ai.account.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetPlan()).ToDataRes(types.String)
+	},
+	"ai.account.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetAuthMethod()).ToDataRes(types.String)
+	},
+	"ai.account.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetActive()).ToDataRes(types.Bool)
+	},
+	"ai.account.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetConfigPath()).ToDataRes(types.String)
+	},
 	"ai.model.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiModel).GetName()).ToDataRes(types.String)
 	},
@@ -24553,6 +24600,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.codex.accountId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetAccountId()).ToDataRes(types.String)
 	},
+	"openai.codex.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetEmail()).ToDataRes(types.String)
+	},
+	"openai.codex.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetPlan()).ToDataRes(types.String)
+	},
+	"openai.codex.userId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetUserId()).ToDataRes(types.String)
+	},
 	"openai.codex.lastRefresh": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetLastRefresh()).ToDataRes(types.String)
 	},
@@ -25173,6 +25229,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gemini.authType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetAuthType()).ToDataRes(types.String)
+	},
+	"gemini.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGemini).GetEmail()).ToDataRes(types.String)
 	},
 	"gemini.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetSettings()).ToDataRes(types.Dict)
@@ -56672,6 +56731,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAi).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ai.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.unreadableAccountFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).UnreadableAccountFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.account.tool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Tool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"ai.account.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.accountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.organizationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).OrganizationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.organizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).OrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).AuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ai.account.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ai.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAiModel).__id, ok = v.Value.(string)
 		return
@@ -57732,6 +57851,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiCodex).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.codex.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.codex.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.codex.userId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).UserId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openai.codex.lastRefresh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).LastRefresh, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -58646,6 +58777,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gemini.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGemini).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gemini.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGemini).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gemini.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -143607,8 +143742,10 @@ func (c *mqlSolarisUserAttribute) GetFiles() *plugin.TValue[[]any] {
 type mqlAi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAiInternal it will be used here
-	Models plugin.TValue[[]any]
+	mqlAiInternal
+	Models                 plugin.TValue[[]any]
+	Accounts               plugin.TValue[[]any]
+	UnreadableAccountFiles plugin.TValue[[]any]
 }
 
 // createAi creates a new instance of this resource
@@ -143662,6 +143799,139 @@ func (c *mqlAi) GetModels() *plugin.TValue[[]any] {
 
 		return c.models()
 	})
+}
+
+func (c *mqlAi) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+func (c *mqlAi) GetUnreadableAccountFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableAccountFiles, func() ([]any, error) {
+		return c.unreadableAccountFiles()
+	})
+}
+
+// mqlAiAccount for the ai.account resource
+type mqlAiAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAiAccountInternal
+	Tool             plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	Name             plugin.TValue[string]
+	Email            plugin.TValue[string]
+	AccountId        plugin.TValue[string]
+	OrganizationId   plugin.TValue[string]
+	OrganizationName plugin.TValue[string]
+	Role             plugin.TValue[string]
+	Plan             plugin.TValue[string]
+	AuthMethod       plugin.TValue[string]
+	Active           plugin.TValue[bool]
+	ConfigPath       plugin.TValue[string]
+}
+
+// createAiAccount creates a new instance of this resource
+func createAiAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiAccount) MqlName() string {
+	return "ai.account"
+}
+
+func (c *mqlAiAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiAccount) GetTool() *plugin.TValue[string] {
+	return &c.Tool
+}
+
+func (c *mqlAiAccount) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai.account", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAiAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAiAccount) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlAiAccount) GetAccountId() *plugin.TValue[string] {
+	return &c.AccountId
+}
+
+func (c *mqlAiAccount) GetOrganizationId() *plugin.TValue[string] {
+	return &c.OrganizationId
+}
+
+func (c *mqlAiAccount) GetOrganizationName() *plugin.TValue[string] {
+	return &c.OrganizationName
+}
+
+func (c *mqlAiAccount) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlAiAccount) GetPlan() *plugin.TValue[string] {
+	return &c.Plan
+}
+
+func (c *mqlAiAccount) GetAuthMethod() *plugin.TValue[string] {
+	return &c.AuthMethod
+}
+
+func (c *mqlAiAccount) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlAiAccount) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
 }
 
 // mqlAiModel for the ai.model resource
@@ -146156,6 +146426,9 @@ type mqlOpenaiCodex struct {
 	Runtime                 plugin.TValue[*mqlExtensionRuntime]
 	AuthMode                plugin.TValue[string]
 	AccountId               plugin.TValue[string]
+	Email                   plugin.TValue[string]
+	Plan                    plugin.TValue[string]
+	UserId                  plugin.TValue[string]
 	LastRefresh             plugin.TValue[string]
 	Plugins                 plugin.TValue[[]any]
 	Skills                  plugin.TValue[[]any]
@@ -146261,6 +146534,24 @@ func (c *mqlOpenaiCodex) GetAuthMode() *plugin.TValue[string] {
 func (c *mqlOpenaiCodex) GetAccountId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AccountId, func() (string, error) {
 		return c.accountId()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Email, func() (string, error) {
+		return c.email()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetPlan() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Plan, func() (string, error) {
+		return c.plan()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetUserId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UserId, func() (string, error) {
+		return c.userId()
 	})
 }
 
@@ -148595,6 +148886,7 @@ type mqlGemini struct {
 	Package        plugin.TValue[*mqlPackage]
 	Runtime        plugin.TValue[*mqlExtensionRuntime]
 	AuthType       plugin.TValue[string]
+	Email          plugin.TValue[string]
 	Settings       plugin.TValue[any]
 	McpServers     plugin.TValue[[]any]
 	Skills         plugin.TValue[[]any]
@@ -148680,6 +148972,12 @@ func (c *mqlGemini) GetRuntime() *plugin.TValue[*mqlExtensionRuntime] {
 func (c *mqlGemini) GetAuthType() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AuthType, func() (string, error) {
 		return c.authType()
+	})
+}
+
+func (c *mqlGemini) GetEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Email, func() (string, error) {
+		return c.email()
 	})
 }
 
