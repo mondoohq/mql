@@ -335,7 +335,9 @@ ldap.user @defaults("uid name disabled") {
   // Password policy in effect for the user
   //
   // The policy named by pwdPolicySubentry, or msDS-ResultantPSO on Active
-  // Directory, otherwise the server's default policy when it is readable.
+  // Directory, otherwise the server's default policy when it is readable. Null
+  // when the server has no default policy, and also when it refused the search
+  // for policies and no default was found.
   passwordPolicy() ldap.passwordPolicy
 }
 

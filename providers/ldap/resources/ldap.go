@@ -46,8 +46,11 @@ type mqlLdapInternal struct {
 	// policyDefaultErr says why passwordPolicies could not tell the default
 	// policy.
 	policyDefaultErr error
-	policyLock       sync.Mutex
-	policies         *policyIndex
+	// policyRefused says why a naming context could not be searched for
+	// policies.
+	policyRefused error
+	policyLock    sync.Mutex
+	policies      *policyIndex
 }
 
 func (r *mqlLdap) id() (string, error) {

@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ldap/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func testUser(dn, uid, policyDN string) *mqlLdapUser {
@@ -123,7 +124,7 @@ func TestPrimaryGroup(t *testing.T) {
 func TestPolicyIndex(t *testing.T) {
 	def := testPolicy("cn=default,ou=policies,dc=example,dc=org", true)
 	service := testPolicy("cn=service-accounts,ou=policies,dc=example,dc=org", false)
-	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil)
+	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil, nil)
 
 	p, err := pi.effective("")
 	require.NoError(t, err)
@@ -136,17 +137,17 @@ func TestPolicyIndex(t *testing.T) {
 	assert.ErrorIs(t, err, llx.ErrNotFound, "a named policy the credentials cannot read is an error, not null")
 
 	// No default policy exists: null.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil, nil).effective("")
 	require.NoError(t, err)
 	assert.Nil(t, p)
 
 	// The configuration backend refused: the reason, not null.
 	refused := llx.Forbidden(errors.New("insufficient access"))
-	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused).effective("")
+	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused, nil).effective("")
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 
 	// A default found elsewhere wins over a refused configuration backend.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused, nil).effective("")
 	require.NoError(t, err)
 	assert.Same(t, def, p)
 }
@@ -265,4 +266,45 @@ func TestRefusedPolicies(t *testing.T) {
 	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
 	_, err = refusedPolicies(refusal, &plugin.TValue[[]any]{})
 	assert.ErrorIs(t, err, llx.ErrForbidden)
+}
+
+// Synthetic: a server that refuses the search for policies in all or some
+// naming contexts; no target showed this.
+func TestUserPasswordPolicyRefused(t *testing.T) {
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	for name, records := range map[string][]policyRecord{
+		"nothing readable":        nil,
+		"one policy, not default": {{DN: "cn=service-accounts,dc=a", Kind: PolicyKindPPolicy}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read := func(feature mql.Feature) (*mqlLdapUser, error) {
+				plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
+				runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+				root, err := directory(runtime)
+				require.NoError(t, err)
+				// The list is read while structured errors are off, so that it
+				// is a value and the user's field has to carry the refusal.
+				plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+				list, err := root.policyList(records, nil, refusal)
+				require.NoError(t, err)
+				root.PasswordPolicies.Data = list
+				root.PasswordPolicies.State |= plugin.StateIsSet
+				plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
+
+				user := testUser("uid=alice,dc=a", "alice", "")
+				user.MqlRuntime = runtime
+				_, err = user.passwordPolicy()
+				return user, err
+			}
+
+			user, err := read(mql.ResourceContext)
+			require.NoError(t, err)
+			assert.True(t, user.PasswordPolicy.IsNull())
+
+			_, err = read(mql.StructuredErrors)
+			assert.ErrorIs(t, err, llx.ErrForbidden, "the policy is unknown, not none")
+		})
+	}
 }

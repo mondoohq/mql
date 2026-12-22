@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -229,7 +230,10 @@ func (r *mqlLdapUser) passwordPolicy() (*mqlLdapPasswordPolicy, error) {
 	}
 	p, err := pi.effective(r.policyDN)
 	if err != nil {
-		return nil, err
+		if pi.refused == nil || !errors.Is(err, pi.refused) || plugin.StructuredErrors() {
+			return nil, err
+		}
+		log.Warn().Err(err).Str("user", r.Dn.Data).Msg("ldap> the password policy in effect is unknown")
 	}
 	if p != nil {
 		return p, nil
@@ -534,10 +538,17 @@ func (r *mqlLdap) passwordPolicies() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return r.policyList(records, defaultErr, refused)
+}
+
+// policyList builds the list from what readPolicies found, and keeps why the
+// default policy may be unknown for the users it applies to.
+func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) ([]any, error) {
+	r.policyDefaultErr = defaultErr
+	r.policyRefused = refused
 	if len(records) == 0 && refused != nil {
 		return refusedPolicies(refused, &r.PasswordPolicies)
 	}
-	r.policyDefaultErr = defaultErr
 	res := make([]any, 0, len(records))
 	for _, p := range records {
 		obj, err := CreateResource(r.MqlRuntime, "ldap.passwordPolicy", map[string]*llx.RawData{
@@ -762,10 +773,13 @@ type policyIndex struct {
 	def  *mqlLdapPasswordPolicy
 	// defaultErr says why the default policy is unknown.
 	defaultErr error
+	// refused is why a naming context could not be searched. It may hold the
+	// default policy.
+	refused error
 }
 
-func newPolicyIndex(policies []*mqlLdapPasswordPolicy, defaultErr error) *policyIndex {
-	pi := &policyIndex{byDN: map[string]*mqlLdapPasswordPolicy{}, defaultErr: defaultErr}
+func newPolicyIndex(policies []*mqlLdapPasswordPolicy, defaultErr, refused error) *policyIndex {
+	pi := &policyIndex{byDN: map[string]*mqlLdapPasswordPolicy{}, defaultErr: defaultErr, refused: refused}
 	for _, p := range policies {
 		pi.byDN[p.normDN] = p
 		if p.IsDefault.Data && pi.def == nil {
@@ -788,6 +802,9 @@ func (pi *policyIndex) effective(policyDN string) (*mqlLdapPasswordPolicy, error
 	if pi.def == nil && pi.defaultErr != nil {
 		return nil, pi.defaultErr
 	}
+	if pi.def == nil && pi.refused != nil {
+		return nil, pi.refused
+	}
 	return pi.def, nil
 }
 
@@ -809,7 +826,7 @@ func loadPolicies(runtime *plugin.Runtime) (*policyIndex, error) {
 		for _, p := range policies.Data {
 			list = append(list, p.(*mqlLdapPasswordPolicy))
 		}
-		root.policies = newPolicyIndex(list, root.policyDefaultErr)
+		root.policies = newPolicyIndex(list, root.policyDefaultErr, root.policyRefused)
 	}
 	return root.policies, nil
 }
