@@ -17,7 +17,7 @@ import (
 // procDumpCommand reads the given processes, or every process when none is
 // given, in one command. For each it prints
 //
-//	P<pid>\0<cmdline in base64>\0<comm>\0<the Name and State lines of status>\0
+//	P<pid>\0<cmdline in base64>\0<comm>\0<the Name, State and Uid lines of status>\0
 //
 // cmdline is encoded because it holds NUL-separated arguments, which can be
 // empty; comm and the status lines hold no NUL. The shell skips itself ($$):
@@ -43,7 +43,7 @@ func procDumpCommand(pids ...int64) string {
 		`printf 'P%s\0' "$d"; ` +
 		`base64 < "$d/cmdline" 2>/dev/null | tr -d '\n'; printf '\0'; ` +
 		`cat "$d/comm" 2>/dev/null; printf '\0'; ` +
-		`sed -n '/^Name:/p;/^State:/p' "$d/status" 2>/dev/null; printf '\0'; ` +
+		`sed -n '/^Name:/p;/^State:/p;/^Uid:/p' "$d/status" 2>/dev/null; printf '\0'; ` +
 		`done`
 }
 

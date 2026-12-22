@@ -101,6 +101,7 @@ func missingSystemdTimerResource(runtime *plugin.Runtime, name string) plugin.Re
 	res.Masked = plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}
 	res.Static = plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}
 	res.Activates.State = plugin.StateIsSet | plugin.StateIsNull
+	res.ActivatedUnit.State = plugin.StateIsSet | plugin.StateIsNull
 	res.OnCalendar.State = plugin.StateIsSet | plugin.StateIsNull
 	res.Persistent = plugin.TValue[bool]{Data: false, State: plugin.StateIsSet}
 	res.__id, _ = res.id()
@@ -134,6 +135,38 @@ func (t *mqlSystemdTimer) activates() (string, error) {
 		return "", err
 	}
 	return props["Unit"], nil
+}
+
+// activatedUnit finds the unit the timer starts in systemd.units, which reads
+// every service once however many timers ask. That list holds services only,
+// so a unit of another type is looked up by name.
+func (t *mqlSystemdTimer) activatedUnit() (*mqlSystemdUnit, error) {
+	name := t.GetActivates()
+	if name.Error != nil {
+		return nil, name.Error
+	}
+	if name.Data == "" {
+		t.ActivatedUnit.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	raw, err := CreateResource(t.MqlRuntime, "systemd.units", nil)
+	if err != nil {
+		return nil, err
+	}
+	units := raw.(*mqlSystemdUnits).GetList()
+	if units.Error != nil {
+		return nil, units.Error
+	}
+	for _, u := range units.Data {
+		if unit := u.(*mqlSystemdUnit); unit.Name.Data == name.Data {
+			return unit, nil
+		}
+	}
+	unit, err := NewResource(t.MqlRuntime, "systemd.unit", map[string]*llx.RawData{"name": llx.StringData(name.Data)})
+	if err != nil {
+		return nil, err
+	}
+	return unit.(*mqlSystemdUnit), nil
 }
 
 func (t *mqlSystemdTimer) onCalendar() (string, error) {

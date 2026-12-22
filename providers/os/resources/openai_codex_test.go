@@ -559,3 +559,39 @@ func TestOpenaiCodexChildrenPerUser(t *testing.T) {
 	})
 	assert.Equal(t, map[string]string{"ubuntu": "false", "alice": "true"}, hooks)
 }
+
+// Synthetic: the account fields for a ChatGPT login, an API key login and no
+// login, and a token that cannot be decoded.
+func TestOpenaiCodexAccountFields(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	write := func(user, content string) {
+		writeMemFSFile(t, fs, "/home/"+user+"/.codex/auth.json", []byte(content))
+	}
+	write("chatgpt", `{"auth_mode":"chatgpt","tokens":{"account_id":"ws","id_token":"`+
+		testJWT(`{"email":"a@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus","chatgpt_user_id":"u1"}}`)+`"}}`)
+	write("apikey", `{"auth_mode":"apikey","tokens":null}`)
+	write("broken", `{"auth_mode":"chatgpt","tokens":{"id_token":"x"}}`)
+	rt := memFSRuntime(t, fs)
+	codex := func(user string) *mqlOpenaiCodex {
+		res, err := CreateResource(rt, "openai.codex", map[string]*llx.RawData{"configPath": llx.StringData("/home/" + user + "/.codex")})
+		require.NoError(t, err)
+		return res.(*mqlOpenaiCodex)
+	}
+
+	c := codex("chatgpt")
+	assert.Equal(t, "a@example.com", c.GetEmail().Data)
+	assert.Equal(t, "plus", c.GetPlan().Data)
+	assert.Equal(t, "u1", c.GetUserId().Data)
+
+	for _, user := range []string{"apikey", "absent"} {
+		c = codex(user)
+		require.NoError(t, c.GetEmail().Error)
+		assert.True(t, c.GetEmail().IsNull(), user)
+		assert.True(t, c.GetPlan().IsNull(), user)
+		assert.True(t, c.GetUserId().IsNull(), user)
+	}
+
+	c = codex("broken")
+	assert.ErrorIs(t, c.GetEmail().Error, llx.ErrMalformedData)
+	assert.Equal(t, "chatgpt", c.GetAuthMode().Data)
+}

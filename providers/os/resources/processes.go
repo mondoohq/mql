@@ -29,6 +29,9 @@ type mqlProcessInternal struct {
 	// list (runningBinaries). Its details come from the processes listing,
 	// one read for all of them, instead of one lookup per process.
 	fromListing bool
+	// uid is the effective user ID the process manager read, nil when it
+	// reads none
+	uid *int64
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -157,8 +160,31 @@ func (p *mqlProcess) gatherProcessInfo() error {
 	p.State = plugin.TValue[string]{Data: process.State, State: plugin.StateIsSet}
 	p.Executable = plugin.TValue[string]{Data: process.Executable, State: plugin.StateIsSet}
 	p.Command = plugin.TValue[string]{Data: process.Command, State: plugin.StateIsSet}
+	p.uid = process.Uid
 
 	return nil
+}
+
+// user resolves the process's user ID in the list of users, which is read
+// once for all processes.
+func (p *mqlProcess) user() (*mqlUser, error) {
+	if err := p.gatherProcessInfo(); err != nil {
+		return nil, err
+	}
+	p.lock.Lock()
+	uid := p.uid
+	p.lock.Unlock()
+	if uid != nil {
+		users, err := indexedUsers(p.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		if user := users.usersByID[*uid]; user != nil {
+			return user, nil
+		}
+	}
+	p.User.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // readListing reads the processes listing, which fills in every process
@@ -181,6 +207,9 @@ func (p *mqlProcess) readListing() {
 func (p *mqlProcess) setListed(proc *processes.OSProcess) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
+	if p.uid == nil {
+		p.uid = proc.Uid
+	}
 	if !p.State.IsSet() {
 		p.State = plugin.TValue[string]{Data: proc.State, State: plugin.StateIsSet}
 	}

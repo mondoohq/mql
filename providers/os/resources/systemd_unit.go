@@ -233,8 +233,13 @@ func systemdExecFiles(fsys afero.Fs, fragment string, dropIns []string) ([]strin
 	if fragment != "" && fragment != "/dev/null" {
 		files = append(files, fragment)
 	}
-	files = append(files, dropIns...)
+	return systemdExecFilesFrom(fsys, append(files, dropIns...), "")
+}
 
+// systemdExecFilesFrom is systemdExecFiles for the unit's files in the order
+// systemd applies them. home is what the "%h" specifier stands for, empty
+// when that is not known.
+func systemdExecFilesFrom(fsys afero.Fs, files []string, home string) ([]string, error) {
 	exec, err := services.ReadSystemdExec(fsys, files)
 	if err != nil {
 		if errors.Is(err, services.ErrSystemdUnitMalformed) {
@@ -247,6 +252,7 @@ func systemdExecFiles(fsys afero.Fs, fragment string, dropIns []string) ([]strin
 	for _, c := range exec.Commands {
 		words := make([]execWord, 0, len(c))
 		for _, w := range c {
+			w = expandSystemdHome(w, home)
 			words = append(words, execWord{text: w.Text, literal: w.Literal})
 		}
 		commands = append(commands, words)
