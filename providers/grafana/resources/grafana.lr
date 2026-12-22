@@ -227,19 +227,19 @@ grafana.datasource @defaults("id name type") {
   // Whether basic auth is enabled for this datasource
   basicAuth bool
   // Basic auth username (no password is ever returned by the API)
-  basicAuthUser string
+  basicAuthUser() string
   // Username for non-basic-auth credential schemes (e.g., direct DB user)
   user string
   // Database name (datasource-type specific)
   database string
   // Whether the datasource has an inline plaintext password set (legacy, insecure)
-  hasPassword bool
+  hasPassword() bool
   // Whether the datasource has an inline plaintext basic auth password set (legacy, insecure)
-  hasBasicAuthPassword bool
+  hasBasicAuthPassword() bool
   // Whether browser cookies (session credentials) are forwarded with proxied requests
-  withCredentials bool
+  withCredentials() bool
   // Names of secret fields stored encrypted (e.g., basicAuthPassword, tlsClientCert)
-  secureJsonFields []string
+  secureJsonFields() []string
   // Non-secret datasource configuration
   //
   // Free-form settings whose keys vary by datasource type. The
