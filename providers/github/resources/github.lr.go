@@ -36,6 +36,7 @@ const (
 	ResourceGithubRepositoryFineGrainedPermission     string = "github.repositoryFineGrainedPermission"
 	ResourceGithubOrganizationCustomProperty          string = "github.organization.customProperty"
 	ResourceGithubOrganizationCopilot                 string = "github.organization.copilot"
+	ResourceGithubOrganizationCopilotSpace            string = "github.organization.copilotSpace"
 	ResourceGithubOrganizationCopilotSeat             string = "github.organization.copilot.seat"
 	ResourceGithubUser                                string = "github.user"
 	ResourceGithubTeam                                string = "github.team"
@@ -65,6 +66,8 @@ const (
 	ResourceGithubAttestation                         string = "github.attestation"
 	ResourceGithubWebhook                             string = "github.webhook"
 	ResourceGithubWorkflow                            string = "github.workflow"
+	ResourceGithubWorkflowSchedule                    string = "github.workflow.schedule"
+	ResourceGithubWorkflowRun                         string = "github.workflow.run"
 	ResourceGithubBranch                              string = "github.branch"
 	ResourceGithubBranchRules                         string = "github.branchRules"
 	ResourceGithubBranchprotection                    string = "github.branchprotection"
@@ -196,6 +199,10 @@ func init() {
 			Init:   initGithubOrganizationCopilot,
 			Create: createGithubOrganizationCopilot,
 		},
+		"github.organization.copilotSpace": {
+			// to override args, implement: initGithubOrganizationCopilotSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubOrganizationCopilotSpace,
+		},
 		"github.organization.copilot.seat": {
 			// to override args, implement: initGithubOrganizationCopilotSeat(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGithubOrganizationCopilotSeat,
@@ -311,6 +318,14 @@ func init() {
 		"github.workflow": {
 			// to override args, implement: initGithubWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGithubWorkflow,
+		},
+		"github.workflow.schedule": {
+			// to override args, implement: initGithubWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubWorkflowSchedule,
+		},
+		"github.workflow.run": {
+			// to override args, implement: initGithubWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubWorkflowRun,
 		},
 		"github.branch": {
 			// to override args, implement: initGithubBranch(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -845,6 +860,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.organization.copilot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetCopilot()).ToDataRes(types.Resource("github.organization.copilot"))
 	},
+	"github.organization.copilotSpaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetCopilotSpaces()).ToDataRes(types.Array(types.Resource("github.organization.copilotSpace")))
+	},
 	"github.organization.memberships": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetMemberships()).ToDataRes(types.Array(types.Resource("github.organization.membership")))
 	},
@@ -1270,6 +1288,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.organization.copilot.seats": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationCopilot).GetSeats()).ToDataRes(types.Array(types.Resource("github.organization.copilot.seat")))
+	},
+	"github.organization.copilotSpace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetId()).ToDataRes(types.Int)
+	},
+	"github.organization.copilotSpace.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.organization.copilotSpace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetName()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetDescription()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.baseRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetBaseRole()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetCreatedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.organization.copilotSpace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.organization.copilotSpace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"github.organization.copilot.seat.assigneeLogin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationCopilotSeat).GetAssigneeLogin()).ToDataRes(types.String)
@@ -2369,6 +2411,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.workflow.triggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetTriggers()).ToDataRes(types.Array(types.String))
 	},
+	"github.workflow.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflow).GetSchedules()).ToDataRes(types.Array(types.Resource("github.workflow.schedule")))
+	},
+	"github.workflow.lastScheduledRun": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflow).GetLastScheduledRun()).ToDataRes(types.Resource("github.workflow.run"))
+	},
 	"github.workflow.tokenPermissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetTokenPermissions()).ToDataRes(types.Dict)
 	},
@@ -2380,6 +2428,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.workflow.unpinnedActionRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetUnpinnedActionRefs()).ToDataRes(types.Array(types.String))
+	},
+	"github.workflow.schedule.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowSchedule).GetCronExpression()).ToDataRes(types.String)
+	},
+	"github.workflow.schedule.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowSchedule).GetTimezone()).ToDataRes(types.String)
+	},
+	"github.workflow.run.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetId()).ToDataRes(types.Int)
+	},
+	"github.workflow.run.event": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetEvent()).ToDataRes(types.String)
+	},
+	"github.workflow.run.attempt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetAttempt()).ToDataRes(types.Int)
+	},
+	"github.workflow.run.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetStatus()).ToDataRes(types.String)
+	},
+	"github.workflow.run.conclusion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetConclusion()).ToDataRes(types.String)
+	},
+	"github.workflow.run.actor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetActor()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.workflow.run.triggeringActor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetTriggeringActor()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.workflow.run.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.workflow.run.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetStartedAt()).ToDataRes(types.Time)
 	},
 	"github.branch.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetName()).ToDataRes(types.String)
@@ -4394,6 +4475,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubOrganization).Copilot, ok = plugin.RawToTValue[*mqlGithubOrganizationCopilot](v.Value, v.Error)
 		return
 	},
+	"github.organization.copilotSpaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).CopilotSpaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.organization.memberships": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganization).Memberships, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5020,6 +5105,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.organization.copilot.seats": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganizationCopilot).Seats, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).__id, ok = v.Value.(string)
+		return
+	},
+	"github.organization.copilotSpace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.baseRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).BaseRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).CreatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"github.organization.copilot.seat.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6602,6 +6723,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubWorkflow).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"github.workflow.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflow).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.workflow.lastScheduledRun": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflow).LastScheduledRun, ok = plugin.RawToTValue[*mqlGithubWorkflowRun](v.Value, v.Error)
+		return
+	},
 	"github.workflow.tokenPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubWorkflow).TokenPermissions, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -6616,6 +6745,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.workflow.unpinnedActionRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubWorkflow).UnpinnedActionRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.workflow.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"github.workflow.schedule.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.schedule.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).__id, ok = v.Value.(string)
+		return
+	},
+	"github.workflow.run.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.event": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Event, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.attempt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Attempt, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.conclusion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Conclusion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.actor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Actor, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.triggeringActor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).TriggeringActor, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"github.branch.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9310,6 +9491,7 @@ type mqlGithubOrganization struct {
 	Secrets                                        plugin.TValue[[]any]
 	Variables                                      plugin.TValue[[]any]
 	Copilot                                        plugin.TValue[*mqlGithubOrganizationCopilot]
+	CopilotSpaces                                  plugin.TValue[[]any]
 	Memberships                                    plugin.TValue[[]any]
 	PendingInvitations                             plugin.TValue[[]any]
 	FailedInvitations                              plugin.TValue[[]any]
@@ -9943,6 +10125,22 @@ func (c *mqlGithubOrganization) GetCopilot() *plugin.TValue[*mqlGithubOrganizati
 		}
 
 		return c.copilot()
+	})
+}
+
+func (c *mqlGithubOrganization) GetCopilotSpaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CopilotSpaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization", c.__id, "copilotSpaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.copilotSpaces()
 	})
 }
 
@@ -11657,6 +11855,97 @@ func (c *mqlGithubOrganizationCopilot) GetSeats() *plugin.TValue[[]any] {
 
 		return c.seats()
 	})
+}
+
+// mqlGithubOrganizationCopilotSpace for the github.organization.copilotSpace resource
+type mqlGithubOrganizationCopilotSpace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubOrganizationCopilotSpaceInternal
+	Id          plugin.TValue[int64]
+	Number      plugin.TValue[int64]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	BaseRole    plugin.TValue[string]
+	CreatedBy   plugin.TValue[*mqlGithubUser]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGithubOrganizationCopilotSpace creates a new instance of this resource
+func createGithubOrganizationCopilotSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubOrganizationCopilotSpace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.organization.copilotSpace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) MqlName() string {
+	return "github.organization.copilotSpace"
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetBaseRole() *plugin.TValue[string] {
+	return &c.BaseRole
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetCreatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.CreatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.copilotSpace", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlGithubOrganizationCopilotSeat for the github.organization.copilot.seat resource
@@ -15622,6 +15911,8 @@ type mqlGithubWorkflow struct {
 	File               plugin.TValue[*mqlGithubFile]
 	Configuration      plugin.TValue[any]
 	Triggers           plugin.TValue[[]any]
+	Schedules          plugin.TValue[[]any]
+	LastScheduledRun   plugin.TValue[*mqlGithubWorkflowRun]
 	TokenPermissions   plugin.TValue[any]
 	RunsOnLabels       plugin.TValue[[]any]
 	ActionRefs         plugin.TValue[[]any]
@@ -15717,6 +16008,38 @@ func (c *mqlGithubWorkflow) GetTriggers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlGithubWorkflow) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlGithubWorkflow) GetLastScheduledRun() *plugin.TValue[*mqlGithubWorkflowRun] {
+	return plugin.GetOrCompute[*mqlGithubWorkflowRun](&c.LastScheduledRun, func() (*mqlGithubWorkflowRun, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow", c.__id, "lastScheduledRun")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubWorkflowRun), nil
+			}
+		}
+
+		return c.lastScheduledRun()
+	})
+}
+
 func (c *mqlGithubWorkflow) GetTokenPermissions() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.TokenPermissions, func() (any, error) {
 		return c.tokenPermissions()
@@ -15739,6 +16062,163 @@ func (c *mqlGithubWorkflow) GetUnpinnedActionRefs() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.UnpinnedActionRefs, func() ([]any, error) {
 		return c.unpinnedActionRefs()
 	})
+}
+
+// mqlGithubWorkflowSchedule for the github.workflow.schedule resource
+type mqlGithubWorkflowSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGithubWorkflowScheduleInternal it will be used here
+	CronExpression plugin.TValue[string]
+	Timezone       plugin.TValue[string]
+}
+
+// createGithubWorkflowSchedule creates a new instance of this resource
+func createGithubWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubWorkflowSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.workflow.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubWorkflowSchedule) MqlName() string {
+	return "github.workflow.schedule"
+}
+
+func (c *mqlGithubWorkflowSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubWorkflowSchedule) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlGithubWorkflowSchedule) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+// mqlGithubWorkflowRun for the github.workflow.run resource
+type mqlGithubWorkflowRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubWorkflowRunInternal
+	Id              plugin.TValue[int64]
+	Event           plugin.TValue[string]
+	Attempt         plugin.TValue[int64]
+	Status          plugin.TValue[string]
+	Conclusion      plugin.TValue[string]
+	Actor           plugin.TValue[*mqlGithubUser]
+	TriggeringActor plugin.TValue[*mqlGithubUser]
+	CreatedAt       plugin.TValue[*time.Time]
+	StartedAt       plugin.TValue[*time.Time]
+}
+
+// createGithubWorkflowRun creates a new instance of this resource
+func createGithubWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubWorkflowRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.workflow.run", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubWorkflowRun) MqlName() string {
+	return "github.workflow.run"
+}
+
+func (c *mqlGithubWorkflowRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubWorkflowRun) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubWorkflowRun) GetEvent() *plugin.TValue[string] {
+	return &c.Event
+}
+
+func (c *mqlGithubWorkflowRun) GetAttempt() *plugin.TValue[int64] {
+	return &c.Attempt
+}
+
+func (c *mqlGithubWorkflowRun) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlGithubWorkflowRun) GetConclusion() *plugin.TValue[string] {
+	return &c.Conclusion
+}
+
+func (c *mqlGithubWorkflowRun) GetActor() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.Actor, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow.run", c.__id, "actor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.actor()
+	})
+}
+
+func (c *mqlGithubWorkflowRun) GetTriggeringActor() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.TriggeringActor, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow.run", c.__id, "triggeringActor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.triggeringActor()
+	})
+}
+
+func (c *mqlGithubWorkflowRun) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubWorkflowRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
 }
 
 // mqlGithubBranch for the github.branch resource

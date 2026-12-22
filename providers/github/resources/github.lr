@@ -269,6 +269,11 @@ github.organization @defaults("login name") @root {
   variables() []github.actionsVariable
   // GitHub Copilot Business configuration for the organization (requires Copilot admin)
   copilot() github.organization.copilot
+  // Copilot Spaces the organization owns
+  //
+  // Spaces that refer to a repository the token cannot access are left out by
+  // GitHub. Null when Copilot Spaces is not available to the organization.
+  copilotSpaces() []github.organization.copilotSpace
   // Organization memberships with role and two-factor authentication status
   //
   // One entry per organization member, pairing the member with their
@@ -841,6 +846,33 @@ private github.organization.copilot @defaults("seatManagementSetting seatsTotal"
   contentExclusion() dict
   // Per-user Copilot seat assignments
   seats() []github.organization.copilot.seat
+}
+
+// GitHub Copilot Space
+//
+// Collection of context, such as repositories and files, that Copilot answers
+// questions from. Shows who created the space (`createdBy`) and what
+// organization members may do with it by default (`baseRole`). Instructions and attached
+// content are not reported.
+private github.organization.copilotSpace @defaults("name number baseRole") {
+  // Space ID
+  id int
+  // Number of the space, unique within the organization
+  number int
+  // Space name
+  name string
+  // Space description
+  description string
+  // Default access of organization members to the space
+  //
+  // One of reader, writer, admin, or no_access.
+  baseRole string
+  // User who created the space
+  createdBy() github.user
+  // Time the space was created
+  createdAt time
+  // Time the space was last updated
+  updatedAt time
 }
 
 // GitHub Copilot seat assignment
@@ -2219,6 +2251,18 @@ private github.workflow @defaults("id name") {
   // and a writable token in the context of the base repository, so a fork can
   // reach them if the workflow also checks out the pull request head.
   triggers() []string
+  // Cron schedules that trigger the workflow
+  //
+  // Read from the workflow file on the default branch, the only branch GitHub
+  // runs schedules from. Empty when the workflow has no schedule.
+  schedules() []github.workflow.schedule
+  // Most recent run a schedule started
+  //
+  // Its `actor` is the user GitHub runs the schedule as. Null when no
+  // scheduled run is on record. GitHub deletes old runs, so a workflow that
+  // ran on a schedule long ago can also read null. One API request per
+  // workflow.
+  lastScheduledRun() github.workflow.run
   // Permissions granted to the token issued to the workflow
   //
   // The workflow's top-level `permissions` block, mapping each scope to the
@@ -2248,6 +2292,63 @@ private github.workflow @defaults("id name") {
   // Local actions, which are not fetched from another repository, are
   // excluded.
   unpinnedActionRefs() []string
+}
+
+// GitHub Actions workflow schedule
+//
+// Single entry of the `schedule` trigger in a workflow file.
+private github.workflow.schedule @defaults("cronExpression timezone") {
+  // Cron expression of the schedule
+  //
+  // Five-field POSIX cron expression, for example "30 5 * * 1-5".
+  cronExpression string
+  // IANA time zone the schedule runs in
+  //
+  // Null when the workflow file sets none, in which case the schedule runs in
+  // UTC.
+  timezone string
+}
+
+// GitHub Actions workflow run
+//
+// Single run of a workflow, with the user it is attributed to (`actor`), who
+// started its latest attempt (`triggeringActor`), and how it ended (`status`
+// and `conclusion`).
+private github.workflow.run @defaults("id event status conclusion createdAt") {
+  // Run ID
+  id int
+  // Event that started the run
+  //
+  // For example schedule, push, or workflow_dispatch.
+  event string
+  // Number of the attempt, starting at 1 and rising with each re-run
+  attempt int
+  // Progress of the run
+  //
+  // For example queued, in_progress, waiting, or completed.
+  status string
+  // Outcome of the run
+  //
+  // For example success, failure, cancelled, skipped, or timed_out. Null until
+  // the run has completed.
+  conclusion string
+  // User the run is attributed to
+  //
+  // For a scheduled run, the user GitHub associates with the schedule, not
+  // necessarily the author of the workflow. Changing the repository's default
+  // branch makes the person who did it the actor, and so does a commit that
+  // changes the cron expression of a deactivated workflow. Removing the user
+  // from the organization does not stop the schedule. Null when GitHub
+  // reports no actor.
+  actor() github.user
+  // User who started the latest attempt of the run
+  //
+  // Differs from `actor` when someone else re-ran it.
+  triggeringActor() github.user
+  // Time the run was created
+  createdAt time
+  // Time the latest attempt started
+  startedAt time
 }
 
 // GitHub repository branch

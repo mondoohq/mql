@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,6 +98,43 @@ func TestCopilotOrgBilling_LegacyCopilotChat(t *testing.T) {
 	args := copilotArgs("acme", details)
 	assert.Equal(t, "disabled", args["copilotChat"].Value)
 	assert.Equal(t, "enabled", args["ideChat"].Value)
+}
+
+func TestGetCopilotSpaces(t *testing.T) {
+	// Synthetic: two pages, shaped after the REST reference, linked by an
+	// `after` cursor. The second space leaves out every optional value.
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.True(t, strings.HasSuffix(r.URL.Path, "/orgs/acme/copilot-spaces"), r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("after") == "c1" {
+			_, _ = w.Write([]byte(`{"spaces":[{"id":11,"number":2,"name":"bare"}]}`))
+			return
+		}
+		w.Header().Set("Link", "<"+srv.URL+`/orgs/acme/copilot-spaces?after=c1>; rel="next"`)
+		_, _ = w.Write([]byte(`{"spaces":[{"id":10,"number":1,"name":"docs","description":"d","base_role":"no_access",
+			"general_instructions":"private","creator":{"login":"octocat","id":1},
+			"created_at":"2026-10-01T09:30:00Z","updated_at":"2026-10-02T09:30:00Z"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	spaces, err := getCopilotSpaces(context.Background(), newTestGithubClient(t, srv), "acme")
+	require.NoError(t, err)
+	require.Len(t, spaces, 2)
+	assert.Equal(t, "octocat", spaces[0].Creator.GetLogin())
+	assert.Nil(t, spaces[1].Creator)
+
+	args := copilotSpaceArgs("acme", spaces[0])
+	assert.Equal(t, "github.organization.copilotSpace/acme/1", args["__id"].Value)
+	assert.Equal(t, int64(10), args["id"].Value)
+	assert.Equal(t, "docs", args["name"].Value)
+	assert.Equal(t, "no_access", args["baseRole"].Value)
+	assert.Equal(t, time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC), args["createdAt"].Value.(*time.Time).UTC())
+
+	args = copilotSpaceArgs("acme", spaces[1])
+	for _, field := range []string{"description", "baseRole", "createdAt", "updatedAt"} {
+		assert.Nil(t, args[field].Value, field)
+	}
 }
 
 func TestRedactCopilotMcpConfig(t *testing.T) {
