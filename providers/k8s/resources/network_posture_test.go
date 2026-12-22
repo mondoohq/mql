@@ -79,7 +79,7 @@ func TestServiceNetworkExposureArgsLoadBalancerPublic(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, "service:prod:web", args[0]["__id"].Value)
@@ -110,7 +110,7 @@ func TestServiceNetworkExposureArgsNodePortPublicNode(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, []string{"1.2.3.4"})
+	args := serviceNetworkExposureArgs(svc, []string{"1.2.3.4"}, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -133,7 +133,7 @@ func TestServiceNetworkExposureArgsNodePortPublicExternalIP(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -167,7 +167,7 @@ func TestServiceNetworkExposureArgsPrivateLoadBalancer(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -193,7 +193,7 @@ func TestServiceNetworkExposureArgsRestrictedLoadBalancerSourceRange(t *testing.
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -2616,7 +2616,7 @@ func TestServiceNetworkExposureArgsInternalSchemeAnnotation(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -2643,7 +2643,7 @@ func TestServiceNetworkExposureArgsInternetFacingSchemeStaysExposed(t *testing.T
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -2716,7 +2716,7 @@ func TestServiceNetworkExposureArgsLoadBalancerNodePortsOnPublicNodes(t *testing
 				},
 				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
 			}
-			args := serviceNetworkExposureArgs(svc, tt.nodes)
+			args := serviceNetworkExposureArgs(svc, tt.nodes, false)
 			require.Len(t, args, 1)
 			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
 			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
@@ -2855,7 +2855,7 @@ func TestServiceNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) 
 				},
 				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
 			}
-			args := serviceNetworkExposureArgs(svc, nil)
+			args := serviceNetworkExposureArgs(svc, nil, false)
 			require.Len(t, args, 1)
 			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
 			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)

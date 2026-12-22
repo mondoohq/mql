@@ -75,6 +75,19 @@ type Discovery struct {
 
 	distroOnce sync.Once
 	distro     *distro.Result
+
+	// refusedLists maps the schema.GroupVersionResource of every kind whose
+	// last cluster-wide list was refused to the classified error.
+	refusedLists sync.Map
+}
+
+// ListRefusal returns the classified error of the most recent cluster-wide list
+// of apiRes when the API server refused it, and nil otherwise.
+func (d *Discovery) ListRefusal(apiRes ApiResource) error {
+	if err, ok := d.refusedLists.Load(apiRes.GroupVersionResource()); ok {
+		return err.(error)
+	}
+	return nil
 }
 
 // Distro returns the cluster's distribution, detected once per API server by
@@ -136,6 +149,8 @@ func (d *Discovery) GetAllResources(ctx context.Context, resTypes *ApiResourceIn
 
 func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns string, allNs bool) ([]runtime.Object, error) {
 	var out []runtime.Object
+	clusterWide := allNs || !apiRes.Resource.Namespaced
+	refused := false
 
 	var next string
 	for {
@@ -164,6 +179,10 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 				// secrets" are different answers. A list cut short by a
 				// refusal is not returned either, since a partial list reads
 				// as the complete one.
+				refused = true
+				if clusterWide {
+					d.refusedLists.Store(apiRes.GroupVersionResource(), ClassifyListRefusal(err, apiRes))
+				}
 				if plugin.StructuredErrors() {
 					return nil, ClassifyListRefusal(err, apiRes)
 				}
@@ -188,6 +207,9 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 		if next == "" {
 			break
 		}
+	}
+	if clusterWide && !refused {
+		d.refusedLists.Delete(apiRes.GroupVersionResource())
 	}
 	return out, nil
 }

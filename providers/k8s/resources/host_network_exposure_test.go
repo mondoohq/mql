@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -200,7 +203,7 @@ func TestHostExposurePorts(t *testing.T) {
 }
 
 func TestPodHostExposureArgs(t *testing.T) {
-	pubNodes := map[string][]string{"pub": {"203.0.113.5"}}
+	pubNodes := nodeAddresses{byName: map[string][]string{"pub": {"203.0.113.5"}}}
 
 	t.Run("plain pod produces no exposure", func(t *testing.T) {
 		pod := &corev1.Pod{Spec: corev1.PodSpec{
@@ -308,5 +311,87 @@ func TestExposureNodeSourceFor(t *testing.T) {
 		{"Ingress", "nodePortPublicNode", exposureNodesNone},
 	} {
 		assert.Equal(t, tc.want, exposureNodeSourceFor(tc.kind, tc.reason), "%s/%s", tc.kind, tc.reason)
+	}
+}
+
+// refusedNodesConnection is a connection to an API server that refuses to list
+// nodes: with structured errors on the list is a Forbidden error, otherwise it
+// is empty.
+type refusedNodesConnection struct {
+	shared.Connection
+}
+
+func (c refusedNodesConnection) Resources(kind, name, namespace string) (*shared.ResourceResult, error) {
+	res, err := c.Connection.Resources(kind, name, namespace)
+	if err != nil || res.ResourceType.Resource.Name != "nodes" {
+		return res, err
+	}
+	if plugin.StructuredErrors() {
+		return nil, c.ListRefusal("nodes")
+	}
+	res.Resources = nil
+	return res, nil
+}
+
+func (c refusedNodesConnection) ListRefusal(kind string) error {
+	if kind != "nodes" {
+		return nil
+	}
+	return llx.Forbidden(errors.New("nodes is forbidden"))
+}
+
+func TestNetworkExposuresWithoutNodeAccess(t *testing.T) {
+	for _, structured := range []bool{false, true} {
+		t.Run(fmt.Sprintf("structured errors %v", structured), func(t *testing.T) {
+			setStructuredErrors(t, structured)
+			runtime := coverageRuntime(t)
+			runtime.Connection = refusedNodesConnection{runtime.Connection.(shared.Connection)}
+			k8sObj, err := NewResource(runtime, "k8s", nil)
+			require.NoError(t, err)
+			byRef := exposureBySourceRef(t, k8sObj.(*mqlK8s))
+
+			for ref, reason := range map[string]string{
+				"Service:prod:np-svc":          "nodePortNodesUnknown",
+				"Service:prod:lb-internal-svc": "nodePortNodesUnknown",
+				"Pod:prod:hostport-pub":        "hostPortNodesUnknown",
+				"Pod:prod:hostnet-pub":         "hostNetworkNodesUnknown",
+			} {
+				e := byRef[ref]
+				require.NotNil(t, e, ref)
+				assert.Equal(t, reason, e.ExposureReason.Data, ref)
+				assert.True(t, e.InternetExposed.IsNull(), "%s: exposure depends on nodes that were not read", ref)
+				assert.Contains(t, e.NetworkClassifications.Data, "unknown", ref)
+
+				nodes := e.GetNodes()
+				if structured {
+					assert.ErrorIs(t, nodes.Error, llx.ErrForbidden, ref)
+				} else {
+					require.NoError(t, nodes.Error, ref)
+					assert.True(t, nodes.IsNull(), ref)
+				}
+			}
+
+			// Exposures that do not depend on nodes keep their answer.
+			for ref, reason := range map[string]string{
+				"Service:prod:lb-svc":       "publicLoadBalancerAddress",
+				"Service:prod:eip-svc":      "externalIP",
+				"Ingress:prod:ing":          "publicIngressAddress",
+				"Pod:prod:hostport-unsched": "hostPortNodeUnknown",
+			} {
+				e := byRef[ref]
+				require.NotNil(t, e, ref)
+				assert.Equal(t, reason, e.ExposureReason.Data, ref)
+				assert.False(t, e.InternetExposed.IsNull(), ref)
+			}
+
+			svc, err := NewResource(runtime, "k8s.service", map[string]*llx.RawData{
+				"name": llx.StringData("np-svc"), "namespace": llx.StringData("prod"),
+			})
+			require.NoError(t, err)
+			own := svc.(*mqlK8sService).GetNetworkExposures()
+			require.NoError(t, own.Error)
+			require.Len(t, own.Data, 1)
+			assert.Equal(t, "nodePortNodesUnknown", own.Data[0].(*mqlK8sNetworkExposure).ExposureReason.Data)
+		})
 	}
 }

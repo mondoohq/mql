@@ -5068,8 +5068,15 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // Published protocols such as TCP, UDP, HTTP, HTTPS, or TLS
   protocols []string
   // Whether this exposure appears reachable from the public Internet
+  //
+  // Null when that depends on the public addresses of the nodes and the nodes
+  // could not be read. The exposureReason then ends in NodesUnknown.
   internetExposed bool
   // Classification reason, for example publicLoadBalancerAddress, nodePortPublicNode, publicIngressAddress, or gatewayPublicAddress
+  //
+  // nodePortNodesUnknown (Service), hostPortNodesUnknown, and
+  // hostNetworkNodesUnknown (Pod) mean that the nodes could not be read, which
+  // needs permission to list nodes, so internetExposed is not known.
   exposureReason string
   // Network classifications such as internet, private, hostname, restrictedSourceRange, or internalOnly
   networkClassifications []string
@@ -5150,7 +5157,7 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // reachable from the Internet. For a pod on the host network or with a
   // hostPort, the node the pod runs on. Empty for exposures published only
   // through a load balancer, Ingress, Gateway, or external IP, and for pods
-  // that are not scheduled yet.
+  // that are not scheduled yet. Null when the nodes could not be read.
   nodes() []k8s.node
   // Public DNS names published for this exposure
   //

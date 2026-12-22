@@ -5,6 +5,9 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -318,4 +321,60 @@ func TestInitNamespacedResourceLookup(t *testing.T) {
 		"name": llx.StringData("does-not-exist"),
 	})
 	assert.ErrorIs(t, err, ErrResourceNotFound)
+}
+
+// Two files of one manifest folder may declare the same object, once per
+// environment. Each keeps its own settings, containers and source.
+func TestSameNameObjectsInSeveralFiles(t *testing.T) {
+	const deployment = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: %d
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/web:%s
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: ClusterIP
+  externalIPs: ["%s"]
+`
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "dev.yaml"), fmt.Appendf(nil, deployment, 1, "dev", "10.0.0.1"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "prod.yaml"), fmt.Appendf(nil, deployment, 3, "prod", "8.8.4.4"), 0o600))
+	runtime := manifestRuntime(t, manifest.WithManifestFile(dir))
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+
+	deployments := root.GetDeployments()
+	require.NoError(t, deployments.Error)
+	require.Len(t, deployments.Data, 2)
+	for i, want := range []struct {
+		env      string
+		replicas int64
+		exposed  bool
+	}{{"dev", 1, false}, {"prod", 3, true}} {
+		d := deployments.Data[i].(*mqlK8sDeployment)
+		assert.Equal(t, "deployment:default:web@"+want.env+".yaml", d.Id.Data)
+		assert.Equal(t, want.replicas, d.GetDesiredReplicas().Data)
+		containers := d.GetContainers()
+		require.NoError(t, containers.Error)
+		require.Len(t, containers.Data, 1)
+		assert.Equal(t, "registry.example.com/web:"+want.env, containers.Data[0].(*mqlK8sContainer).ImageName.Data)
+		assert.Equal(t, filepath.Join(dir, want.env+".yaml"), d.GetContext().Data.Path.Data)
+
+		exposures := root.GetServices().Data[i].(*mqlK8sService).GetNetworkExposures()
+		require.NoError(t, exposures.Error)
+		require.Len(t, exposures.Data, 1)
+		assert.Equal(t, want.exposed, exposures.Data[0].(*mqlK8sNetworkExposure).InternetExposed.Data)
+	}
 }
