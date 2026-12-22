@@ -6,8 +6,11 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"net/http"
 	"time"
 
 	"github.com/okta/okta-sdk-golang/v6/okta"
@@ -20,10 +23,10 @@ import (
 )
 
 // oktaApplicationRaw captures the fields we expose from Okta's polymorphic
-// application response. The SDK returns a discriminated union
-// (ListApplications200ResponseInner) whose concrete variants differ per app
-// type; rather than switch on every variant we re-marshal each entry to its
-// canonical JSON and decode the shared fields here.
+// application response. It is decoded from the response body, not from the
+// SDK's union (ListApplications200ResponseInner): that union requires
+// properties Okta does not return for every application, and one such
+// application fails the decode of the whole response.
 type oktaApplicationRaw struct {
 	Id          string          `json:"id,omitempty"`
 	Name        string          `json:"name,omitempty"`
@@ -107,16 +110,46 @@ func decodeOktaAppCryptoSettings(id string, settings, credentials json.RawMessag
 	return res
 }
 
-func oktaApplicationFromUnion(item okta.ListApplications200ResponseInner) (*oktaApplicationRaw, error) {
-	raw, err := json.Marshal(item)
-	if err != nil {
+// oktaDecodeResponse decodes the body of an SDK call into out, in place of the
+// SDK's own result. The SDK still issues the request, so authorization, rate
+// limiting and the proxy settings apply, and it keeps the body readable whether
+// or not it could decode it. sdkErr is returned when the request itself failed
+// or the body is not usable either.
+func oktaDecodeResponse(resp *okta.APIResponse, sdkErr error, out any) error {
+	if resp == nil || resp.Response == nil || resp.StatusCode >= http.StatusMultipleChoices {
+		return sdkErr
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || len(body) == 0 {
+		return errors.Join(sdkErr, err)
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		if sdkErr != nil {
+			return sdkErr
+		}
+		return err
+	}
+	return nil
+}
+
+// oktaApplicationPages reads every page of an application listing, given the
+// outcome of the SDK call for its first page.
+func oktaApplicationPages(resp *okta.APIResponse, sdkErr error) ([]*oktaApplicationRaw, error) {
+	var apps []*oktaApplicationRaw
+	if err := oktaDecodeResponse(resp, sdkErr, &apps); err != nil {
 		return nil, err
 	}
-	var app oktaApplicationRaw
-	if err := json.Unmarshal(raw, &app); err != nil {
-		return nil, err
+
+	for resp != nil && resp.HasNextPage() {
+		var page []*oktaApplicationRaw
+		var err error
+		resp, err = resp.Next(&page)
+		if err != nil {
+			return nil, err
+		}
+		apps = append(apps, page...)
 	}
-	return &app, nil
+	return apps, nil
 }
 
 func (o *mqlOkta) applications() ([]any, error) {
@@ -124,46 +157,23 @@ func (o *mqlOkta) applications() ([]any, error) {
 	client := conn.Client()
 
 	ctx := context.Background()
-	appSetSlice, resp, err := client.ApplicationAPI.ListApplications(ctx).Limit(queryLimit).Execute()
+	_, resp, err := client.ApplicationAPI.ListApplications(ctx).Limit(queryLimit).Execute()
+	apps, err := oktaApplicationPages(resp, err)
 	if err != nil {
 		return nil, err
 	}
 
-	if len(appSetSlice) == 0 {
+	if len(apps) == 0 {
 		return nil, nil
 	}
 
 	list := []any{}
-	appendEntry := func(datalist []okta.ListApplications200ResponseInner) error {
-		for i := range datalist {
-			app, err := oktaApplicationFromUnion(datalist[i])
-			if err != nil {
-				return err
-			}
-			r, err := newMqlOktaApplication(o.MqlRuntime, app)
-			if err != nil {
-				return err
-			}
-			list = append(list, r)
-		}
-		return nil
-	}
-
-	err = appendEntry(appSetSlice)
-	if err != nil {
-		return nil, err
-	}
-
-	for resp != nil && resp.HasNextPage() {
-		var page []okta.ListApplications200ResponseInner
-		resp, err = resp.Next(&page)
+	for _, app := range apps {
+		r, err := newMqlOktaApplication(o.MqlRuntime, app)
 		if err != nil {
 			return nil, err
 		}
-		err = appendEntry(page)
-		if err != nil {
-			return nil, err
-		}
+		list = append(list, r)
 	}
 	return list, nil
 }
@@ -187,20 +197,16 @@ func initOktaApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	conn := runtime.Connection.(*connection.OktaConnection)
 	client := conn.Client()
 	ctx := context.Background()
-	item, resp, err := client.ApplicationAPI.GetApplication(ctx, id).Execute()
-	if err != nil {
+	_, resp, err := client.ApplicationAPI.GetApplication(ctx, id).Execute()
+	var app *oktaApplicationRaw
+	if err := oktaDecodeResponse(resp, err, &app); err != nil {
 		if isOktaNotFound(resp) {
 			return nil, nil, fmt.Errorf("%w: okta.application %q", errOktaResourceNotFound, id)
 		}
 		return nil, nil, err
 	}
-	if item == nil {
+	if app == nil {
 		return args, nil, nil
-	}
-
-	app, err := oktaApplicationFromUnion(*item)
-	if err != nil {
-		return nil, nil, err
 	}
 	appArgs, err := oktaApplicationArgs(app)
 	if err != nil {
