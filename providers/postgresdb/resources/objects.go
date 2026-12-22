@@ -5,6 +5,7 @@ package resources
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -68,13 +69,12 @@ func (r *mqlPostgresdbTablespace) privileges() ([]any, error) {
 // --- foreign servers --------------------------------------------------------
 
 // redactOptions drops any option whose key carries a secret. Options are
-// "key=value" pairs; the key is compared exactly so benign keys such as
-// "password_required" are kept.
+// "key=value" pairs; benign keys such as "password_required" are kept.
 func redactOptions(in []string) []any {
 	out := []any{}
 	for _, opt := range in {
 		key, _, _ := strings.Cut(opt, "=")
-		if isSecretConnKeyword(strings.TrimSpace(key)) {
+		if isSecretKey(strings.TrimSpace(key)) {
 			continue
 		}
 		out = append(out, opt)
@@ -257,16 +257,45 @@ func (r *mqlPostgresdbDatabase) publications() ([]any, error) {
 // redactedValue replaces every secret in a sanitized connection string.
 const redactedValue = "REDACTED"
 
-// isSecretConnKeyword reports whether a libpq connection keyword carries a
-// secret: the password itself, or sslpassword (PG13+), which decrypts the
-// client key. libpq keywords are case-sensitive, but any case is matched so
-// a near-miss spelling can never leak.
-func isSecretConnKeyword(key string) bool {
-	switch strings.ToLower(key) {
-	case "password", "sslpassword":
-		return true
+// secretKeySuffixes are the endings of option names that hold a secret: libpq
+// keywords (password, sslpassword, oauth_client_secret, scram_client_key,
+// scram_server_key), pg_hba.conf options (ldapbindpasswd, radiussecrets), and
+// the options of foreign-data wrappers other than postgres_fdw (api_key,
+// secret_access_key, session_token).
+var secretKeySuffixes = []string{
+	"password", "passwd", "pwd", "passphrase", "secret", "secrets", "token", "credentials",
+	"client_key", "server_key", "secret_key", "access_key", "private_key", "api_key", "apikey", "sa_key",
+	"connection_string", "conn_string",
+}
+
+// isSecretKey reports whether the value of a connection keyword or option is a
+// secret. Matching the ending keeps names that only talk about one, such as
+// password_required or oauth_client_id. libpq keywords are case-sensitive, but
+// any case is matched so a near-miss spelling can never leak.
+func isSecretKey(key string) bool {
+	key = strings.ToLower(key)
+	for _, suffix := range secretKeySuffixes {
+		if strings.HasSuffix(key, suffix) {
+			return true
+		}
 	}
 	return false
+}
+
+// redactValues replaces the secret values of "key=value" settings: pg_hba.conf
+// options (ldapbindpasswd, radiussecrets) and role parameters
+// (pgrst.jwt_secret). The names stay, since a secret stored there is worth
+// reporting.
+func redactValues(in []string) []any {
+	out := make([]any, len(in))
+	for i, opt := range in {
+		key, _, _ := strings.Cut(opt, "=")
+		if isSecretKey(strings.TrimSpace(key)) {
+			opt = key + "=" + redactedValue
+		}
+		out[i] = opt
+	}
+	return out
 }
 
 // sanitizeConnInfo removes every secret from a subscription connection
@@ -276,8 +305,8 @@ func isSecretConnKeyword(key string) bool {
 //   - keyword/value: whitespace is allowed around '=', values may be
 //     single-quoted, and a backslash escapes the next character both inside
 //     and outside quotes
-//   - URI: the password in the userinfo, and password/sslpassword query
-//     parameters (whose keys may be percent-encoded)
+//   - URI: the password in the userinfo, and secret query parameters (whose
+//     keys may be percent-encoded)
 //
 // A string that does not parse is cut off at the point parsing failed, so a
 // malformed value can never pass through unredacted.
@@ -364,7 +393,7 @@ func sanitizeConnKeywords(s string) string {
 			return out.String()
 		}
 
-		if isSecretConnKeyword(key) {
+		if isSecretKey(key) {
 			out.WriteString(key + "=" + redactedValue)
 		} else {
 			out.WriteString(s[pairStart:i])
@@ -373,32 +402,72 @@ func sanitizeConnKeywords(s string) string {
 	return out.String()
 }
 
+// connURIHosts matches the host list of a connection URI: comma-separated
+// hosts, each with an optional port, and IPv6 addresses in brackets.
+var connURIHosts = regexp.MustCompile(`^` + connURIHost + `(?:,` + connURIHost + `)*$`)
+
+const connURIHost = `(?:\[[0-9A-Za-z:.%]+\]|[^\[\]@:]*)(?::[0-9]*)?`
+
+// isWellFormedConnURI reports whether the part of a connection URI after the
+// userinfo reads as hosts, a database name and a query. If it does not, the
+// userinfo probably had a password that was not encoded, and part of that
+// password is in the text that follows.
+func isWellFormedConnURI(rest string) bool {
+	rest, query, _ := strings.Cut(rest, "?")
+	hosts, database, _ := strings.Cut(rest, "/")
+	if !connURIHosts.MatchString(hosts) || strings.Contains(database, "@") {
+		return false
+	}
+	if query == "" {
+		return true
+	}
+	for _, param := range strings.Split(query, "&") {
+		key, value, hasValue := strings.Cut(param, "=")
+		if !hasValue || strings.Contains(key, "@") {
+			return false
+		}
+		// A user name can have an '@' (user@server), and a secret is redacted
+		// whatever it contains.
+		if strings.Contains(value, "@") && key != "user" && !isSecretKey(key) {
+			return false
+		}
+	}
+	return true
+}
+
 // sanitizeConnURI redacts the userinfo password and secret query parameters
-// of a postgresql:// or postgres:// connection URI.
+// of a postgresql:// or postgres:// connection URI. Everything after the first
+// ':' or '?' is redacted if the URI is not well formed.
 func sanitizeConnURI(s string) string {
 	schemeEnd := strings.Index(s, "://") + len("://")
 	rest := s[schemeEnd:]
-
-	query := ""
-	if q := strings.IndexByte(rest, '?'); q >= 0 {
-		rest, query = rest[:q], rest[q+1:]
+	// libpq ends the userinfo at the first '@' unless a '/' comes first, so a
+	// password can contain a raw '?'.
+	userinfo, after := "", rest
+	if end := strings.IndexAny(rest, "@/"); end >= 0 && rest[end] == '@' {
+		// further '@' before the path belong to a password that was not encoded
+		host := len(rest)
+		if i := strings.IndexAny(rest[end:], "/?"); i >= 0 {
+			host = end + i
+		}
+		end = strings.LastIndexByte(rest[:host], '@')
+		userinfo, after = rest[:end+1], rest[end+1:]
 	}
-
-	// The userinfo ends at an '@' before the first '/'. libpq takes the first
-	// '@'; the last one is used here so an unencoded '@' inside a password
-	// cannot leave part of it behind.
-	authority := rest
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		authority = rest[:slash]
-	}
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		if colon := strings.IndexByte(authority[:at], ':'); colon >= 0 {
-			rest = authority[:colon+1] + redactedValue + rest[at:]
+	if !isWellFormedConnURI(after) {
+		// The password starts after the first ':', or in the query.
+		if i := strings.IndexAny(rest, ":?"); i >= 0 {
+			return s[:schemeEnd] + rest[:i+1] + redactedValue
 		}
 	}
+	if user, _, found := strings.Cut(userinfo, ":"); found {
+		userinfo = user + ":" + redactedValue + "@"
+	}
+	rest = userinfo + after
+	query, hasQuery := "", false
+	rest, query, hasQuery = strings.Cut(rest, "?")
 
 	out := s[:schemeEnd] + rest
-	if query == "" && !strings.Contains(s, "?") {
+	if !hasQuery {
 		return out
 	}
 	params := strings.Split(query, "&")
@@ -408,11 +477,22 @@ func sanitizeConnURI(s string) string {
 		if err != nil {
 			key = rawKey
 		}
-		if isSecretConnKeyword(key) || (err != nil && hasValue) {
+		switch {
+		case isSecretKey(key) || (err != nil && hasValue):
 			params[i] = rawKey + "=" + redactedValue
+		case !hasValue && param != "":
+			// libpq rejects this; it can be part of a password that was
+			// not encoded
+			params[i] = redactedValue
 		}
 	}
 	return out + "?" + strings.Join(params, "&")
+}
+
+// subscriptionResourceID keys a subscription by its database too: names are
+// unique within a database, while pg_subscription lists the whole cluster.
+func subscriptionResourceID(systemID string, databaseOid int64, name string) string {
+	return systemID + "/subscription/" + intToStr(databaseOid) + "/" + name
 }
 
 func (r *mqlPostgresdbInstance) subscriptions() ([]any, error) {
@@ -426,8 +506,8 @@ func (r *mqlPostgresdbInstance) subscriptions() ([]any, error) {
 	}
 	// pg_subscription.subconninfo is readable by superusers only.
 	rows, err := pool.Query(pgContext(),
-		`SELECT s.subname, COALESCE(o.rolname, ''), s.subenabled, COALESCE(s.subconninfo, '')
-		 FROM pg_subscription s LEFT JOIN pg_roles o ON s.subowner = o.oid ORDER BY s.subname`)
+		`SELECT s.subdbid::bigint, s.subname, COALESCE(o.rolname, ''), s.subenabled, COALESCE(s.subconninfo, '')
+		 FROM pg_subscription s LEFT JOIN pg_roles o ON s.subowner = o.oid ORDER BY s.subname, s.subdbid`)
 	if err != nil {
 		return refusedList(err, pgSubscriptionsPermission)
 	}
@@ -436,12 +516,13 @@ func (r *mqlPostgresdbInstance) subscriptions() ([]any, error) {
 	list := []any{}
 	for rows.Next() {
 		var name, ownerName, conninfo string
+		var databaseOid int64
 		var enabled bool
-		if err := rows.Scan(&name, &ownerName, &enabled, &conninfo); err != nil {
+		if err := rows.Scan(&databaseOid, &name, &ownerName, &enabled, &conninfo); err != nil {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "postgresdb.subscription", map[string]*llx.RawData{
-			"__id":                llx.StringData(r.SystemIdentifier.Data + "/subscription/" + name),
+			"__id":                llx.StringData(subscriptionResourceID(r.SystemIdentifier.Data, databaseOid, name)),
 			"name":                llx.StringData(name),
 			"enabled":             llx.BoolData(enabled),
 			"connectionSanitized": llx.StringData(sanitizeConnInfo(conninfo)),

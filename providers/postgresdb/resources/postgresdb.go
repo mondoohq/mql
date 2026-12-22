@@ -131,6 +131,32 @@ func newPostgresdbPrivilege(runtime *plugin.Runtime, parentID, grantee, privileg
 	return res.(*mqlPostgresdbPrivilege), nil
 }
 
+// aclGrant is one entry of an access-control list, without its grantor.
+type aclGrant struct {
+	grantee       string
+	privilegeType string
+	grantable     bool
+}
+
+// mergeGrants folds the grants of one privilege to one role by several
+// grantors into one, keeping the order of the list. The role holds the grant
+// option when any of them gave it.
+func mergeGrants(grants []aclGrant) []aclGrant {
+	type key struct{ grantee, privilegeType string }
+	index := map[key]int{}
+	var res []aclGrant
+	for _, g := range grants {
+		k := key{g.grantee, g.privilegeType}
+		if i, ok := index[k]; ok {
+			res[i].grantable = res[i].grantable || g.grantable
+			continue
+		}
+		index[k] = len(res)
+		res = append(res, g)
+	}
+	return res
+}
+
 // aclPrivileges runs an aclexplode-based query that must return
 // (grantee text, privilege_type text, is_grantable bool) and builds the
 // corresponding privilege resources.
@@ -140,21 +166,27 @@ func aclPrivileges(runtime *plugin.Runtime, pool *pgxpool.Pool, parentID, query 
 		return nil, err
 	}
 	defer rows.Close()
-
-	list := []any{}
+	var grants []aclGrant
 	for rows.Next() {
-		var grantee, privilegeType string
-		var grantable bool
-		if err := rows.Scan(&grantee, &privilegeType, &grantable); err != nil {
+		var g aclGrant
+		if err := rows.Scan(&g.grantee, &g.privilegeType, &g.grantable); err != nil {
 			return nil, err
 		}
-		p, err := newPostgresdbPrivilege(runtime, parentID, grantee, privilegeType, grantable)
+		grants = append(grants, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	list := []any{}
+	for _, g := range mergeGrants(grants) {
+		p, err := newPostgresdbPrivilege(runtime, parentID, g.grantee, g.privilegeType, g.grantable)
 		if err != nil {
 			return nil, err
 		}
 		list = append(list, p)
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // --- typed role references --------------------------------------------------
