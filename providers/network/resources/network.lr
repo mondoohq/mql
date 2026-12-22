@@ -942,6 +942,20 @@ dns @defaults("fqdn") @global {
   echConfigs(params) []dns.echConfig
   // Parsed DMARC record published at the domain's _dmarc subdomain
   dmarc() dns.dmarcRecord
+  // MTA-STS record published at the domain's _mta-sts subdomain
+  //
+  // Announces that other mail servers must use verified TLS when they deliver
+  // mail to the domain. Null when the domain publishes no valid record, or
+  // more than one, which senders treat as none. Fails when the lookup itself
+  // went unanswered.
+  mtaSts() dns.mtaStsRecord
+  // TLS reporting record published at the domain's _smtp._tls subdomain
+  //
+  // Asks other mail servers to report failed TLS connections to the domain's
+  // mail exchangers. Null when the domain publishes no valid record, or more
+  // than one, which senders treat as none. Fails when the lookup itself went
+  // unanswered.
+  tlsReporting() dns.tlsReportingRecord
   // Reverse DNS (PTR) records for the domain's resolved addresses
   //
   // Deprecated in favor of `reverseRecords`.
@@ -1401,6 +1415,73 @@ private dns.dmarcRecord @defaults("policy") {
   spfAlignment string
   // DKIM identifier alignment mode (the `adkim=` tag): `r` relaxed or `s` strict
   dkimAlignment string
+}
+
+// MTA-STS policy announcement record (RFC 8461)
+//
+// Parsed MTA-STS record from a domain's `_mta-sts` TXT record. The record only
+// announces a policy and carries its `id`; what senders must do is in the
+// `policy` the domain serves over HTTPS. Reachable as
+// `dns(fqdn: "example.com").mtaSts`, for example
+// `dns(fqdn: "example.com").mtaSts.policy.mode == "enforce"`.
+private dns.mtaStsRecord @defaults("policyId") {
+  // Raw TXT record
+  dnsTxt string
+  // Version tag, "STSv1"
+  version string
+  // Identifier of the current policy (the `id=` tag)
+  //
+  // The domain changes it whenever the policy changes, which tells senders to
+  // fetch the policy again.
+  policyId string
+  // Policy file the domain serves over HTTPS
+  //
+  // Read from the `mta-sts` host of the domain, at
+  // `/.well-known/mta-sts.txt`. Null when that host does not exist or serves no
+  // policy, so the record announces a policy that senders cannot find. Fails
+  // when the file cannot be read, including when the host's certificate is not
+  // valid, or when the file does not parse.
+  policy() dns.mtaStsPolicyFile
+}
+
+// MTA-STS policy file (RFC 8461)
+//
+// Policy a domain serves to other mail servers: the `mode` they must apply,
+// the `mxPatterns` that name its mail exchangers, and how long they may cache
+// it. A domain is protected against downgrade and interception of inbound mail
+// when `mode` is `enforce`.
+private dns.mtaStsPolicyFile @defaults("mode mxPatterns") {
+  // URL the policy was read from
+  url string
+  // Version of the policy format, "STSv1"
+  version string
+  // How senders apply the policy
+  //
+  // One of `enforce` (mail is not delivered over an unverified connection),
+  // `testing` (failures are only reported), or `none` (no policy).
+  mode string
+  // Seconds a sender may cache the policy
+  maxAgeSeconds int
+  // Mail exchangers mail may be delivered to
+  //
+  // Host names, or a wildcard such as `*.example.com` that stands for exactly
+  // one label.
+  mxPatterns []string
+}
+
+// SMTP TLS reporting record (RFC 8460)
+//
+// Parsed TLS reporting record from a domain's `_smtp._tls` TXT record, with the
+// destinations in `reportUris` that receive reports about failed TLS
+// connections to the domain's mail exchangers. Reachable as
+// `dns(fqdn: "example.com").tlsReporting`.
+private dns.tlsReportingRecord @defaults("reportUris") {
+  // Raw TXT record
+  dnsTxt string
+  // Version tag, "TLSRPTv1"
+  version string
+  // Report destination URIs, `mailto:` or `https:` (the `rua=` tag)
+  reportUris []string
 }
 
 // DKIM public-key DNS record (RFC 6376)

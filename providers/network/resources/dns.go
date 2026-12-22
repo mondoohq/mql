@@ -654,6 +654,11 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 	if err != nil {
 		return nil, err
 	}
+	// An unanswered lookup is not a domain without DMARC. In v13 it read as
+	// null, so it only fails with structured errors on (ADR 046 §9).
+	if err := txtLookupFailure(dmarcFqdn, records); err != nil && plugin.StructuredErrors() {
+		return nil, err
+	}
 
 	var dmarcTxt string
 	if rec, ok := records["TXT"]; ok && rec.RCode == dns.RcodeToString[dns.RcodeSuccess] {

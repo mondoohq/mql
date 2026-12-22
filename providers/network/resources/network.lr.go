@@ -52,6 +52,9 @@ const (
 	ResourceDnsDnssecValidationResult    string = "dns.dnssecValidationResult"
 	ResourceDnsSpfRecord                 string = "dns.spfRecord"
 	ResourceDnsDmarcRecord               string = "dns.dmarcRecord"
+	ResourceDnsMtaStsRecord              string = "dns.mtaStsRecord"
+	ResourceDnsMtaStsPolicyFile          string = "dns.mtaStsPolicyFile"
+	ResourceDnsTlsReportingRecord        string = "dns.tlsReportingRecord"
 	ResourceDnsDkimRecord                string = "dns.dkimRecord"
 	ResourceNetworkHost                  string = "network.host"
 )
@@ -203,6 +206,18 @@ func init() {
 		"dns.dmarcRecord": {
 			// to override args, implement: initDnsDmarcRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDnsDmarcRecord,
+		},
+		"dns.mtaStsRecord": {
+			// to override args, implement: initDnsMtaStsRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsMtaStsRecord,
+		},
+		"dns.mtaStsPolicyFile": {
+			// to override args, implement: initDnsMtaStsPolicyFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsMtaStsPolicyFile,
+		},
+		"dns.tlsReportingRecord": {
+			// to override args, implement: initDnsTlsReportingRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsTlsReportingRecord,
 		},
 		"dns.dkimRecord": {
 			// to override args, implement: initDnsDkimRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -898,6 +913,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.dmarc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetDmarc()).ToDataRes(types.Resource("dns.dmarcRecord"))
 	},
+	"dns.mtaSts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDns).GetMtaSts()).ToDataRes(types.Resource("dns.mtaStsRecord"))
+	},
+	"dns.tlsReporting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDns).GetTlsReporting()).ToDataRes(types.Resource("dns.tlsReportingRecord"))
+	},
 	"dns.reverse": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetReverse()).ToDataRes(types.Array(types.Resource("dns.record")))
 	},
@@ -1155,6 +1176,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dns.dmarcRecord.dkimAlignment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDmarcRecord).GetDkimAlignment()).ToDataRes(types.String)
+	},
+	"dns.mtaStsRecord.dnsTxt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsRecord).GetDnsTxt()).ToDataRes(types.String)
+	},
+	"dns.mtaStsRecord.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsRecord).GetVersion()).ToDataRes(types.String)
+	},
+	"dns.mtaStsRecord.policyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsRecord).GetPolicyId()).ToDataRes(types.String)
+	},
+	"dns.mtaStsRecord.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsRecord).GetPolicy()).ToDataRes(types.Resource("dns.mtaStsPolicyFile"))
+	},
+	"dns.mtaStsPolicyFile.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsPolicyFile).GetUrl()).ToDataRes(types.String)
+	},
+	"dns.mtaStsPolicyFile.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsPolicyFile).GetVersion()).ToDataRes(types.String)
+	},
+	"dns.mtaStsPolicyFile.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsPolicyFile).GetMode()).ToDataRes(types.String)
+	},
+	"dns.mtaStsPolicyFile.maxAgeSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsPolicyFile).GetMaxAgeSeconds()).ToDataRes(types.Int)
+	},
+	"dns.mtaStsPolicyFile.mxPatterns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsMtaStsPolicyFile).GetMxPatterns()).ToDataRes(types.Array(types.String))
+	},
+	"dns.tlsReportingRecord.dnsTxt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsTlsReportingRecord).GetDnsTxt()).ToDataRes(types.String)
+	},
+	"dns.tlsReportingRecord.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsTlsReportingRecord).GetVersion()).ToDataRes(types.String)
+	},
+	"dns.tlsReportingRecord.reportUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsTlsReportingRecord).GetReportUris()).ToDataRes(types.Array(types.String))
 	},
 	"dns.dkimRecord.dnsTxt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDkimRecord).GetDnsTxt()).ToDataRes(types.String)
@@ -2140,6 +2197,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDns).Dmarc, ok = plugin.RawToTValue[*mqlDnsDmarcRecord](v.Value, v.Error)
 		return
 	},
+	"dns.mtaSts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDns).MtaSts, ok = plugin.RawToTValue[*mqlDnsMtaStsRecord](v.Value, v.Error)
+		return
+	},
+	"dns.tlsReporting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDns).TlsReporting, ok = plugin.RawToTValue[*mqlDnsTlsReportingRecord](v.Value, v.Error)
+		return
+	},
 	"dns.reverse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDns).Reverse, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2522,6 +2587,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.dmarcRecord.dkimAlignment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsDmarcRecord).DkimAlignment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.mtaStsRecord.dnsTxt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsRecord).DnsTxt, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsRecord.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsRecord).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsRecord.policyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsRecord).PolicyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsRecord.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsRecord).Policy, ok = plugin.RawToTValue[*mqlDnsMtaStsPolicyFile](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsPolicyFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.mtaStsPolicyFile.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsPolicyFile.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsPolicyFile.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsPolicyFile.maxAgeSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).MaxAgeSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"dns.mtaStsPolicyFile.mxPatterns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsMtaStsPolicyFile).MxPatterns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dns.tlsReportingRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsTlsReportingRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.tlsReportingRecord.dnsTxt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsTlsReportingRecord).DnsTxt, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.tlsReportingRecord.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsTlsReportingRecord).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.tlsReportingRecord.reportUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsTlsReportingRecord).ReportUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"dns.dkimRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5145,6 +5270,8 @@ type mqlDns struct {
 	Spf                  plugin.TValue[[]any]
 	EchConfigs           plugin.TValue[[]any]
 	Dmarc                plugin.TValue[*mqlDnsDmarcRecord]
+	MtaSts               plugin.TValue[*mqlDnsMtaStsRecord]
+	TlsReporting         plugin.TValue[*mqlDnsTlsReportingRecord]
 	Reverse              plugin.TValue[[]any]
 	ReverseRecords       plugin.TValue[[]any]
 }
@@ -5414,6 +5541,38 @@ func (c *mqlDns) GetDmarc() *plugin.TValue[*mqlDnsDmarcRecord] {
 		}
 
 		return c.dmarc()
+	})
+}
+
+func (c *mqlDns) GetMtaSts() *plugin.TValue[*mqlDnsMtaStsRecord] {
+	return plugin.GetOrCompute[*mqlDnsMtaStsRecord](&c.MtaSts, func() (*mqlDnsMtaStsRecord, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns", c.__id, "mtaSts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDnsMtaStsRecord), nil
+			}
+		}
+
+		return c.mtaSts()
+	})
+}
+
+func (c *mqlDns) GetTlsReporting() *plugin.TValue[*mqlDnsTlsReportingRecord] {
+	return plugin.GetOrCompute[*mqlDnsTlsReportingRecord](&c.TlsReporting, func() (*mqlDnsTlsReportingRecord, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns", c.__id, "tlsReporting")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDnsTlsReportingRecord), nil
+			}
+		}
+
+		return c.tlsReporting()
 	})
 }
 
@@ -6289,6 +6448,195 @@ func (c *mqlDnsDmarcRecord) GetSpfAlignment() *plugin.TValue[string] {
 
 func (c *mqlDnsDmarcRecord) GetDkimAlignment() *plugin.TValue[string] {
 	return &c.DkimAlignment
+}
+
+// mqlDnsMtaStsRecord for the dns.mtaStsRecord resource
+type mqlDnsMtaStsRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDnsMtaStsRecordInternal
+	DnsTxt   plugin.TValue[string]
+	Version  plugin.TValue[string]
+	PolicyId plugin.TValue[string]
+	Policy   plugin.TValue[*mqlDnsMtaStsPolicyFile]
+}
+
+// createDnsMtaStsRecord creates a new instance of this resource
+func createDnsMtaStsRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsMtaStsRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.mtaStsRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsMtaStsRecord) MqlName() string {
+	return "dns.mtaStsRecord"
+}
+
+func (c *mqlDnsMtaStsRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsMtaStsRecord) GetDnsTxt() *plugin.TValue[string] {
+	return &c.DnsTxt
+}
+
+func (c *mqlDnsMtaStsRecord) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlDnsMtaStsRecord) GetPolicyId() *plugin.TValue[string] {
+	return &c.PolicyId
+}
+
+func (c *mqlDnsMtaStsRecord) GetPolicy() *plugin.TValue[*mqlDnsMtaStsPolicyFile] {
+	return plugin.GetOrCompute[*mqlDnsMtaStsPolicyFile](&c.Policy, func() (*mqlDnsMtaStsPolicyFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns.mtaStsRecord", c.__id, "policy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDnsMtaStsPolicyFile), nil
+			}
+		}
+
+		return c.policy()
+	})
+}
+
+// mqlDnsMtaStsPolicyFile for the dns.mtaStsPolicyFile resource
+type mqlDnsMtaStsPolicyFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDnsMtaStsPolicyFileInternal it will be used here
+	Url           plugin.TValue[string]
+	Version       plugin.TValue[string]
+	Mode          plugin.TValue[string]
+	MaxAgeSeconds plugin.TValue[int64]
+	MxPatterns    plugin.TValue[[]any]
+}
+
+// createDnsMtaStsPolicyFile creates a new instance of this resource
+func createDnsMtaStsPolicyFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsMtaStsPolicyFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.mtaStsPolicyFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsMtaStsPolicyFile) MqlName() string {
+	return "dns.mtaStsPolicyFile"
+}
+
+func (c *mqlDnsMtaStsPolicyFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsMtaStsPolicyFile) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlDnsMtaStsPolicyFile) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlDnsMtaStsPolicyFile) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlDnsMtaStsPolicyFile) GetMaxAgeSeconds() *plugin.TValue[int64] {
+	return &c.MaxAgeSeconds
+}
+
+func (c *mqlDnsMtaStsPolicyFile) GetMxPatterns() *plugin.TValue[[]any] {
+	return &c.MxPatterns
+}
+
+// mqlDnsTlsReportingRecord for the dns.tlsReportingRecord resource
+type mqlDnsTlsReportingRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDnsTlsReportingRecordInternal it will be used here
+	DnsTxt     plugin.TValue[string]
+	Version    plugin.TValue[string]
+	ReportUris plugin.TValue[[]any]
+}
+
+// createDnsTlsReportingRecord creates a new instance of this resource
+func createDnsTlsReportingRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsTlsReportingRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.tlsReportingRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsTlsReportingRecord) MqlName() string {
+	return "dns.tlsReportingRecord"
+}
+
+func (c *mqlDnsTlsReportingRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsTlsReportingRecord) GetDnsTxt() *plugin.TValue[string] {
+	return &c.DnsTxt
+}
+
+func (c *mqlDnsTlsReportingRecord) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlDnsTlsReportingRecord) GetReportUris() *plugin.TValue[[]any] {
+	return &c.ReportUris
 }
 
 // mqlDnsDkimRecord for the dns.dkimRecord resource
