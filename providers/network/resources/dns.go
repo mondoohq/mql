@@ -814,18 +814,10 @@ func (d *mqlDns) ptrRecordsFor(addrs []string) ([]any, error) {
 			continue
 		}
 
-		o, err := CreateResource(d.MqlRuntime, "dns.record", map[string]*llx.RawData{
-			"name":  llx.StringData(ptr.Name),
-			"ttl":   llx.IntData(ptr.TTL),
-			"class": llx.StringData(ptr.Class),
-			"type":  llx.StringData(ptr.Type),
-			"rdata": llx.ArrayData(llx.TArr2Raw(ptr.RData), types.String),
-		})
+		record, err := newPtrRecord(d.MqlRuntime, ptr)
 		if err != nil {
 			return nil, err
 		}
-
-		record := o.(*mqlDnsRecord)
 		resultMap[record.__id] = record
 	}
 
@@ -835,4 +827,18 @@ func (d *mqlDns) ptrRecordsFor(addrs []string) ([]any, error) {
 		res = append(res, resultMap[keys[i]])
 	}
 	return res, nil
+}
+
+func newPtrRecord(runtime *plugin.Runtime, ptr dnsshake.DnsRecord) (*mqlDnsRecord, error) {
+	o, err := CreateResource(runtime, "dns.record", map[string]*llx.RawData{
+		"name":  llx.StringData(ptr.Name),
+		"ttl":   llx.IntData(ptr.TTL),
+		"class": llx.StringData(ptr.Class),
+		"type":  llx.StringData(ptr.Type),
+		"rdata": llx.ArrayData(llx.TArr2Raw(ptr.RData), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlDnsRecord), nil
 }

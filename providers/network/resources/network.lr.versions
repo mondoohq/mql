@@ -229,6 +229,7 @@ network.host 13.3.1
 network.host.dns 13.3.1
 network.host.domainName 13.3.1
 network.host.fqdn 13.3.1
+network.host.reverseRecords 14.5.3
 network.host.scheme 13.3.1
 network.host.smtp 14.5.1
 network.host.tls 13.3.1
