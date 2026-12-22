@@ -7,15 +7,19 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
+	"cloud.google.com/go/run/apiv2/runpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 	runv2 "google.golang.org/api/run/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // cloudRunTestService is a service whose GetIamPolicy is served with the given
@@ -160,5 +164,79 @@ func TestCloudRunServicePublicInvocableBehindIAP(t *testing.T) {
 	t.Run("a failure is not hidden by a refusal", func(t *testing.T) {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
 		assert.Equal(t, failed.Error, get(t, true, invokerPrivate, refused, failed, refused).Error)
+	})
+}
+
+func TestMqlLatestExecution(t *testing.T) {
+	const jobName = "projects/p1/locations/us-central1/jobs/nightly"
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	t.Run("finished", func(t *testing.T) {
+		// Synthetic: a failed run.
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := mqlLatestExecution(runtime, &runpb.Job{
+			Name: jobName,
+			LatestCreatedExecution: &runpb.ExecutionReference{
+				Name:             "nightly-abc12",
+				CreateTime:       timestamppb.New(created),
+				CompletionTime:   timestamppb.New(created.Add(time.Minute)),
+				CompletionStatus: runpb.ExecutionReference_EXECUTION_FAILED,
+			},
+		})
+		require.NoError(t, err)
+		e := res.(*mqlGcpProjectCloudRunServiceJobExecution)
+		assert.Equal(t, jobName+"/executions/nightly-abc12", e.MqlID())
+		assert.Equal(t, "nightly-abc12", e.Name.Data)
+		assert.Equal(t, "EXECUTION_FAILED", e.CompletionStatus.Data)
+		assert.Equal(t, created, e.CreatedAt.Data.UTC())
+		assert.Equal(t, created.Add(time.Minute), e.CompletedAt.Data.UTC())
+	})
+
+	t.Run("still running", func(t *testing.T) {
+		// Synthetic: no completion time yet reads null, not year 1.
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		res, err := mqlLatestExecution(runtime, &runpb.Job{
+			Name: jobName,
+			LatestCreatedExecution: &runpb.ExecutionReference{
+				Name:             "nightly-abc13",
+				CompletionStatus: runpb.ExecutionReference_EXECUTION_RUNNING,
+			},
+		})
+		require.NoError(t, err)
+		e := res.(*mqlGcpProjectCloudRunServiceJobExecution)
+		assert.True(t, e.CompletedAt.IsNull())
+	})
+
+	t.Run("never run", func(t *testing.T) {
+		// Synthetic: a job without executions.
+		res, err := mqlLatestExecution(&plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}, &runpb.Job{Name: jobName})
+		require.NoError(t, err)
+		assert.Nil(t, res)
+	})
+}
+
+func TestJobBinaryAuthorizationOf(t *testing.T) {
+	// Synthetic: each way a job can set Binary Authorization.
+	t.Run("not set", func(t *testing.T) {
+		assert.Equal(t, jobBinaryAuthorization{}, jobBinaryAuthorizationOf(nil))
+	})
+	t.Run("default policy with breakglass", func(t *testing.T) {
+		got := jobBinaryAuthorizationOf(&runpb.BinaryAuthorization{
+			BinauthzMethod:          &runpb.BinaryAuthorization_UseDefault{UseDefault: true},
+			BreakglassJustification: "incident 42",
+		})
+		assert.Equal(t, jobBinaryAuthorization{useDefault: new(true), breakglassJustification: "incident 42"}, got)
+	})
+	t.Run("turned off", func(t *testing.T) {
+		got := jobBinaryAuthorizationOf(&runpb.BinaryAuthorization{
+			BinauthzMethod: &runpb.BinaryAuthorization_UseDefault{UseDefault: false},
+		})
+		assert.Equal(t, jobBinaryAuthorization{useDefault: new(false)}, got)
+	})
+	t.Run("own policy", func(t *testing.T) {
+		got := jobBinaryAuthorizationOf(&runpb.BinaryAuthorization{
+			BinauthzMethod: &runpb.BinaryAuthorization_Policy{Policy: "projects/p1/platforms/cloudRun/strict"},
+		})
+		assert.Equal(t, jobBinaryAuthorization{policy: "projects/p1/platforms/cloudRun/strict"}, got)
 	})
 }

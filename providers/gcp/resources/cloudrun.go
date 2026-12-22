@@ -909,32 +909,43 @@ func (g *mqlGcpProjectCloudRunService) jobs() ([]any, error) {
 					mqlConditions = append(mqlConditions, mqlCondition)
 				}
 
+				mqlExecution, err := mqlLatestExecution(g.MqlRuntime, j)
+				if err != nil {
+					log.Error().Err(err).Send()
+					return
+				}
+				binauthz := jobBinaryAuthorizationOf(j.BinaryAuthorization)
+
 				mqlJob, err := CreateResource(g.MqlRuntime, "gcp.project.cloudRunService.job", map[string]*llx.RawData{
-					"id":                 llx.StringData(j.Name),
-					"projectId":          llx.StringData(projectId),
-					"region":             llx.StringData(region),
-					"name":               llx.StringData(parseResourceName(j.Name)),
-					"generation":         llx.IntData(j.Generation),
-					"labels":             llx.MapData(convert.MapToInterfaceMap(j.Labels), types.String),
-					"annotations":        llx.MapData(convert.MapToInterfaceMap(j.Annotations), types.String),
-					"created":            llx.TimeDataPtr(timestampAsTimePtr(j.CreateTime)),
-					"updated":            llx.TimeDataPtr(timestampAsTimePtr(j.UpdateTime)),
-					"deleted":            llx.TimeDataPtr(timestampAsTimePtr(j.DeleteTime)),
-					"expired":            llx.TimeDataPtr(timestampAsTimePtr(j.ExpireTime)),
-					"creator":            llx.StringData(j.Creator),
-					"lastModifier":       llx.StringData(j.LastModifier),
-					"client":             llx.StringData(j.Client),
-					"clientVersion":      llx.StringData(j.ClientVersion),
-					"launchStage":        llx.StringData(j.LaunchStage.String()),
-					"template":           llx.ResourceData(mqlTemplate, "gcp.project.cloudRunService.job.executionTemplate"),
-					"observedGeneration": llx.IntData(j.ObservedGeneration),
-					"terminalCondition":  llx.ResourceData(mqlTerminalCondition, "gcp.project.cloudRunService.condition"),
-					"conditions":         llx.ArrayData(mqlConditions, types.Resource("gcp.project.cloudRunService.condition")),
-					"executionCount":     llx.IntData(int64(j.ExecutionCount)),
-					"reconciling":        llx.BoolData(j.Reconciling),
-					"satisfiesPzs":       llx.BoolData(j.SatisfiesPzs),
-					"uid":                llx.StringData(j.Uid),
-					"etag":               llx.StringData(j.Etag),
+					"id":                            llx.StringData(j.Name),
+					"projectId":                     llx.StringData(projectId),
+					"region":                        llx.StringData(region),
+					"name":                          llx.StringData(parseResourceName(j.Name)),
+					"generation":                    llx.IntData(j.Generation),
+					"labels":                        llx.MapData(convert.MapToInterfaceMap(j.Labels), types.String),
+					"annotations":                   llx.MapData(convert.MapToInterfaceMap(j.Annotations), types.String),
+					"created":                       llx.TimeDataPtr(timestampAsTimePtr(j.CreateTime)),
+					"updated":                       llx.TimeDataPtr(timestampAsTimePtr(j.UpdateTime)),
+					"deleted":                       llx.TimeDataPtr(timestampAsTimePtr(j.DeleteTime)),
+					"expired":                       llx.TimeDataPtr(timestampAsTimePtr(j.ExpireTime)),
+					"creator":                       llx.StringData(j.Creator),
+					"lastModifier":                  llx.StringData(j.LastModifier),
+					"client":                        llx.StringData(j.Client),
+					"clientVersion":                 llx.StringData(j.ClientVersion),
+					"launchStage":                   llx.StringData(j.LaunchStage.String()),
+					"template":                      llx.ResourceData(mqlTemplate, "gcp.project.cloudRunService.job.executionTemplate"),
+					"observedGeneration":            llx.IntData(j.ObservedGeneration),
+					"terminalCondition":             llx.ResourceData(mqlTerminalCondition, "gcp.project.cloudRunService.condition"),
+					"conditions":                    llx.ArrayData(mqlConditions, types.Resource("gcp.project.cloudRunService.condition")),
+					"executionCount":                llx.IntData(int64(j.ExecutionCount)),
+					"reconciling":                   llx.BoolData(j.Reconciling),
+					"satisfiesPzs":                  llx.BoolData(j.SatisfiesPzs),
+					"uid":                           llx.StringData(j.Uid),
+					"etag":                          llx.StringData(j.Etag),
+					"latestExecution":               llx.ResourceData(mqlExecution, "gcp.project.cloudRunService.job.execution"),
+					"binaryAuthorizationUseDefault": llx.BoolDataPtr(binauthz.useDefault),
+					"binaryAuthorizationPolicy":     llx.StringData(binauthz.policy),
+					"binaryAuthorizationBreakglassJustification": llx.StringData(binauthz.breakglassJustification),
 				})
 				if err != nil {
 					log.Error().Err(err).Send()
@@ -949,6 +960,42 @@ func (g *mqlGcpProjectCloudRunService) jobs() ([]any, error) {
 	}
 	wg.Wait()
 	return jobs, nil
+}
+
+// mqlLatestExecution builds the job's most recently created execution, or nil
+// when the job has never run.
+func mqlLatestExecution(runtime *plugin.Runtime, j *runpb.Job) (plugin.Resource, error) {
+	e := j.GetLatestCreatedExecution()
+	if e.GetName() == "" {
+		return nil, nil
+	}
+	return CreateResource(runtime, "gcp.project.cloudRunService.job.execution", map[string]*llx.RawData{
+		"__id":             llx.StringData(fmt.Sprintf("%s/executions/%s", j.Name, parseResourceName(e.Name))),
+		"name":             llx.StringData(parseResourceName(e.Name)),
+		"createdAt":        llx.TimeDataPtr(timestampAsTimePtr(e.CreateTime)),
+		"completedAt":      llx.TimeDataPtr(timestampAsTimePtr(e.CompletionTime)),
+		"completionStatus": llx.StringData(e.CompletionStatus.String()),
+	})
+}
+
+type jobBinaryAuthorization struct {
+	useDefault              *bool
+	policy                  string
+	breakglassJustification string
+}
+
+// jobBinaryAuthorizationOf reads a job's Binary Authorization settings.
+// useDefault stays nil when the job does not choose between the default policy
+// and none: it has no setting, or it names a policy.
+func jobBinaryAuthorizationOf(ba *runpb.BinaryAuthorization) jobBinaryAuthorization {
+	res := jobBinaryAuthorization{
+		policy:                  ba.GetPolicy(),
+		breakglassJustification: ba.GetBreakglassJustification(),
+	}
+	if m, ok := ba.GetBinauthzMethod().(*runpb.BinaryAuthorization_UseDefault); ok {
+		res.useDefault = new(m.UseDefault)
+	}
+	return res
 }
 
 func mqlContainerProbe(runtime *plugin.Runtime, probe *runpb.Probe, containerId string, probeName string) (plugin.Resource, error) {

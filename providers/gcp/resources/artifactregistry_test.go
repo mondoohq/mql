@@ -230,3 +230,93 @@ func TestArtifactRegistryRepositoryDetailFields(t *testing.T) {
 		assert.ErrorIs(t, uri.Error, boom)
 	})
 }
+
+func TestNewModeConfigRemoteUpstream(t *testing.T) {
+	type remote = artifactregistrypb.RemoteRepositoryConfig
+	modeConfig := func(t *testing.T, r *artifactregistrypb.Repository) *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig {
+		t.Helper()
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		cfg, err := newModeConfig(runtime, "projects/p1/locations/us/repositories/r1", r)
+		require.NoError(t, err)
+		return cfg
+	}
+
+	// Synthetic: the upstreams each package format can have.
+	for _, tc := range []struct {
+		name              string
+		cfg               *remote
+		public, path, uri string
+	}{
+		{"docker public", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository_{DockerRepository: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository_PublicRepository_{PublicRepository: artifactregistrypb.RemoteRepositoryConfig_DockerRepository_DOCKER_HUB},
+		}}}, "DOCKER_HUB", "", ""},
+		{"docker custom", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository_{DockerRepository: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository_CustomRepository_{CustomRepository: &artifactregistrypb.RemoteRepositoryConfig_DockerRepository_CustomRepository{Uri: "https://registry.example.com"}},
+		}}}, "", "", "https://registry.example.com"},
+		{"maven public", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_MavenRepository_{MavenRepository: &artifactregistrypb.RemoteRepositoryConfig_MavenRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_MavenRepository_PublicRepository_{PublicRepository: artifactregistrypb.RemoteRepositoryConfig_MavenRepository_MAVEN_CENTRAL},
+		}}}, "MAVEN_CENTRAL", "", ""},
+		{"npm custom", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_NpmRepository_{NpmRepository: &artifactregistrypb.RemoteRepositoryConfig_NpmRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_NpmRepository_CustomRepository_{CustomRepository: &artifactregistrypb.RemoteRepositoryConfig_NpmRepository_CustomRepository{Uri: "https://npm.example.com/feed"}},
+		}}}, "", "", "https://npm.example.com/feed"},
+		{"python public", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_PythonRepository_{PythonRepository: &artifactregistrypb.RemoteRepositoryConfig_PythonRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_PythonRepository_PublicRepository_{PublicRepository: artifactregistrypb.RemoteRepositoryConfig_PythonRepository_PYPI},
+		}}}, "PYPI", "", ""},
+		{"apt public with path", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_AptRepository_{AptRepository: &artifactregistrypb.RemoteRepositoryConfig_AptRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_AptRepository_PublicRepository_{PublicRepository: &artifactregistrypb.RemoteRepositoryConfig_AptRepository_PublicRepository{
+				RepositoryBase: artifactregistrypb.RemoteRepositoryConfig_AptRepository_PublicRepository_DEBIAN, RepositoryPath: "debian/dists/bookworm",
+			}},
+		}}}, "DEBIAN", "debian/dists/bookworm", ""},
+		{"yum public with path", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_YumRepository_{YumRepository: &artifactregistrypb.RemoteRepositoryConfig_YumRepository{
+			Upstream: &artifactregistrypb.RemoteRepositoryConfig_YumRepository_PublicRepository_{PublicRepository: &artifactregistrypb.RemoteRepositoryConfig_YumRepository_PublicRepository{
+				RepositoryBase: artifactregistrypb.RemoteRepositoryConfig_YumRepository_PublicRepository_ROCKY, RepositoryPath: "pub/rocky/9",
+			}},
+		}}}, "ROCKY", "pub/rocky/9", ""},
+		{"common uri", &remote{RemoteSource: &artifactregistrypb.RemoteRepositoryConfig_CommonRepository{
+			CommonRepository: &artifactregistrypb.RemoteRepositoryConfig_CommonRemoteRepository{Uri: "https://proxy.example.com"},
+		}}, "", "", "https://proxy.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := modeConfig(t, &artifactregistrypb.Repository{ModeConfig: &artifactregistrypb.Repository_RemoteRepositoryConfig{RemoteRepositoryConfig: tc.cfg}})
+			assert.Equal(t, tc.public, got.RemotePublicRepository.Data)
+			assert.Equal(t, tc.path, got.RemotePublicRepositoryPath.Data)
+			assert.Equal(t, tc.uri, got.RemoteUpstreamUri.Data)
+			assert.False(t, got.RemoteCredentialsConfigured.IsNull())
+			assert.False(t, got.RemoteCredentialsConfigured.Data)
+		})
+	}
+
+	t.Run("credentials are only reported as present", func(t *testing.T) {
+		// Synthetic: a repository that signs in to its upstream.
+		got := modeConfig(t, &artifactregistrypb.Repository{ModeConfig: &artifactregistrypb.Repository_RemoteRepositoryConfig{RemoteRepositoryConfig: &remote{
+			UpstreamCredentials: &artifactregistrypb.RemoteRepositoryConfig_UpstreamCredentials{
+				Credentials: &artifactregistrypb.RemoteRepositoryConfig_UpstreamCredentials_UsernamePasswordCredentials_{
+					UsernamePasswordCredentials: &artifactregistrypb.RemoteRepositoryConfig_UpstreamCredentials_UsernamePasswordCredentials{Username: "bot"},
+				},
+			},
+		}}})
+		assert.True(t, got.RemoteCredentialsConfigured.Data)
+	})
+
+	t.Run("not a remote repository", func(t *testing.T) {
+		// Synthetic: a standard repository has no upstream to sign in to.
+		got := modeConfig(t, &artifactregistrypb.Repository{})
+		assert.True(t, got.RemoteCredentialsConfigured.IsNull())
+		assert.Empty(t, got.RemotePublicRepository.Data)
+		assert.False(t, got.RemoteUpstreamUri.IsNull())
+		assert.Empty(t, got.RemoteUpstreamUri.Data)
+	})
+}
+
+func TestUriWithoutSecrets(t *testing.T) {
+	// Synthetic: places a URI can carry a credential.
+	got := uriWithoutSecrets("https://bot:hunter2@registry.example.com/v2/?token=abc#frag")
+	require.NotNil(t, got)
+	assert.Equal(t, "https://registry.example.com/v2/", *got)
+
+	got = uriWithoutSecrets("projects/p1/locations/us/repositories/upstream")
+	require.NotNil(t, got)
+	assert.Equal(t, "projects/p1/locations/us/repositories/upstream", *got)
+
+	assert.Nil(t, uriWithoutSecrets("https://bot:p%zz@registry.example.com"))
+}

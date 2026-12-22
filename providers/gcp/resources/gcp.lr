@@ -5061,6 +5061,15 @@ private gcp.project.bigqueryService.dataset.accessEntry @defaults("role entity e
   // `datasetId` identifying the authorized dataset, plus `targetTypes`
   // listing which resource kinds in that dataset the grant covers.
   datasetRef dict
+  // Title of the IAM condition that limits this grant (empty when the grant is unconditional)
+  conditionTitle string
+  // CEL expression of the IAM condition that limits this grant (empty when the grant is unconditional)
+  //
+  // The grant applies only while the expression is true, for example
+  // `request.time < timestamp("2030-01-01T00:00:00Z")`.
+  conditionExpression string
+  // Description of the IAM condition that limits this grant (empty when the condition has none)
+  conditionDescription string
 }
 
 // Google BigQuery table
@@ -10731,6 +10740,10 @@ private gcp.project.cloudRunService.job {
   conditions []gcp.project.cloudRunService.condition
   // Number of executions created for this job
   executionCount int
+  // Most recently created execution of this job
+  //
+  // Null when the job has never run.
+  latestExecution gcp.project.cloudRunService.job.execution
   // Whether the service is currently being acted upon by the system to bring it into the desired state
   reconciling bool
   // Whether the job satisfies Google's Protected Zone Separation requirements
@@ -10739,6 +10752,24 @@ private gcp.project.cloudRunService.job {
   uid string
   // ETag for optimistic locking
   etag string
+  // Whether the job uses the project's default Binary Authorization policy
+  //
+  // False when Binary Authorization is turned off for the job. Null when the
+  // job has no Binary Authorization setting, or names its own policy in
+  // binaryAuthorizationPolicy.
+  binaryAuthorizationUseDefault bool
+  // Binary Authorization policy the job names instead of the project's default
+  //
+  // Resource name in the form
+  // `projects/{project}/platforms/cloudRun/{policy-name}`. Empty when the job
+  // names no policy.
+  binaryAuthorizationPolicy string
+  // Breakglass justification recorded for Binary Authorization
+  //
+  // When set, the job bypasses Binary Authorization enforcement with this
+  // justification text. An empty value means no breakglass override is in
+  // effect.
+  binaryAuthorizationBreakglassJustification string
   // IAM policy bindings for this Cloud Run job
   iamPolicy() []gcp.resourcemanager.binding
   // Customer-managed Cloud KMS key used to encrypt the job's container image
@@ -10749,6 +10780,21 @@ private gcp.project.cloudRunService.job {
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+}
+
+// Google Cloud (GCP) Run job execution
+private gcp.project.cloudRunService.job.execution @defaults("name completionStatus") {
+  // Name of the execution
+  name string
+  // Creation time
+  createdAt time
+  // Completion time; null when the execution has not finished
+  completedAt time
+  // Completion status
+  //
+  // One of EXECUTION_SUCCEEDED, EXECUTION_FAILED, EXECUTION_RUNNING,
+  // EXECUTION_PENDING, EXECUTION_CANCELLED, or COMPLETION_STATUS_UNSPECIFIED.
+  completionStatus string
 }
 
 // Google Cloud (GCP) Run job execution template
@@ -15059,6 +15105,8 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   enableDeletionProtection bool
   // Whether third party identity provider access is enabled
   enableThirdPartyIdentity bool
+  // Whether managed end-user credentials are enabled for the instance
+  managedEndUserCredentialsEnabled bool
   // Resource labels
   labels map[string]string
   // Compute Engine backing configuration
@@ -15082,10 +15130,24 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   createTime time
   // Instance last update time
   updateTime time
+  // Upgrades and rollbacks of the instance (empty when it was never upgraded)
+  upgradeHistory []gcp.project.workbenchService.instance.upgradeHistoryEntry
   // Resource-level IAM policy bindings governing who can access this instance
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
   public() bool
+}
+
+// Google Cloud (GCP) Vertex AI Workbench instance upgrade or rollback
+private gcp.project.workbenchService.instance.upgradeHistoryEntry @defaults("action state targetVersion createdAt") {
+  // Action taken: UPGRADE, ROLLBACK, or ACTION_UNSPECIFIED
+  action string
+  // State of the action: STARTED, SUCCEEDED, FAILED, or STATE_UNSPECIFIED
+  state string
+  // VM image version the instance was moved to, for example `m63`
+  targetVersion string
+  // Time the entry was created
+  createdAt time
 }
 
 // Google Cloud (GCP) Notebooks
@@ -16587,6 +16649,28 @@ private gcp.project.artifactRegistryService.repository.modeConfig {
   remoteRepositoryDescription string
   // Whether upstream validation is disabled (remote repos)
   disableUpstreamValidation bool
+  // Public repository a remote repository gets its artifacts from
+  //
+  // Depends on the repository format: DOCKER_HUB, MAVEN_CENTRAL, NPMJS, or
+  // PYPI; DEBIAN, UBUNTU, or DEBIAN_SNAPSHOT for APT; CENTOS, CENTOS_DEBUG,
+  // CENTOS_VAULT, CENTOS_STREAM, ROCKY, or EPEL for YUM. Empty when the
+  // upstream is given by URI in remoteUpstreamUri, and for repositories that
+  // are not remote.
+  remotePublicRepository string
+  // Path below remotePublicRepository, for example `debian/dists/bookworm` (APT and YUM remote repositories only)
+  remotePublicRepositoryPath string
+  // URI of the upstream a remote repository gets its artifacts from
+  //
+  // Set when the upstream is not one of the named public repositories, for
+  // example `https://registry.example.com`. Credentials, query, and fragment
+  // are left out. Empty when remotePublicRepository names the upstream, and
+  // for repositories that are not remote. Null when the URI cannot be parsed.
+  remoteUpstreamUri string
+  // Whether the remote repository signs in to its upstream with stored credentials
+  //
+  // Only their presence is reported. Null for repositories that are not
+  // remote.
+  remoteCredentialsConfigured bool
 }
 
 // Google Cloud (GCP) Artifact Registry virtual repository upstream policy
@@ -17231,8 +17315,27 @@ private gcp.project.vertexaiService.pipelineJob @defaults("name displayName stat
   scheduleRef() gcp.project.vertexaiService.schedule
   // Error status if the pipeline job failed
   error dict
+  // Steps of the pipeline run
+  //
+  // Null on a job read from `pipelineJobs`, because the API leaves the steps
+  // out of a list, and when the API reports no run details. Holds at most 500
+  // steps, in the order the API returns them; of a larger run, failed and
+  // cancelled steps are kept first. Compare with taskCount to see whether
+  // steps were left out.
+  tasks []gcp.project.vertexaiService.pipelineJob.task
+  // Number of steps in the pipeline run; null whenever tasks is null
+  taskCount int
   // Reserved IP ranges the pipeline job's network draws from
   reservedIpRanges []string
+  // Network attachment the job uses for its Private Service Connect interface
+  //
+  // Full resource name of a Compute Engine network attachment, for example
+  // `projects/my-project/regions/us-central1/networkAttachments/pipelines`.
+  // Gives the job access to a VPC network without the peering in networkRef.
+  // Empty when the job has no Private Service Connect interface.
+  networkAttachment string
+  // DNS domains the job resolves through a VPC network over its Private Service Connect interface
+  dnsPeerings []gcp.project.vertexaiService.pipelineJob.dnsPeering
   // User-defined key/value labels for organizing the resource
   labels map[string]string
   // Creation time
@@ -17249,6 +17352,36 @@ private gcp.project.vertexaiService.pipelineJob @defaults("name displayName stat
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+}
+
+// Google Cloud (GCP) Vertex AI pipeline job step
+private gcp.project.vertexaiService.pipelineJob.task @defaults("name state") {
+  // Step ID, unique within the pipeline job
+  id int
+  // Step name from the pipeline spec
+  name string
+  // State of the step
+  //
+  // One of PENDING, RUNNING, SUCCEEDED, CANCEL_PENDING, CANCELLING, CANCELLED,
+  // FAILED, SKIPPED (its result came from the cache), NOT_TRIGGERED (its
+  // condition was not met), or STATE_UNSPECIFIED.
+  state string
+  // Start time; null when the step has not started
+  startedAt time
+  // End time; null when the step has not ended
+  endedAt time
+  // Error message of a failed or cancelled step; null when the API reports no error
+  errorMessage string
+}
+
+// Google Cloud (GCP) Vertex AI pipeline job DNS peering
+private gcp.project.vertexaiService.pipelineJob.dnsPeering @defaults("domain targetProjectId") {
+  // DNS name suffix that is resolved through the target network, for example `corp.example.com.`
+  domain string
+  // ID of the project that hosts the Cloud DNS zone for the domain
+  targetProjectId string
+  // VPC network in the target project where the zone is visible
+  targetNetwork() gcp.project.computeService.network
 }
 
 // Google Cloud (GCP) Vertex AI dataset
@@ -17636,6 +17769,10 @@ private gcp.project.vertexaiService.notebookRuntime @defaults("displayName runti
   description string
   // User email the runtime is created for
   runtimeUser string
+  // Template the runtime was created from
+  //
+  // Null when the runtime names no template, or the template was deleted.
+  notebookRuntimeTemplate() gcp.project.vertexaiService.notebookRuntimeTemplate
   // Service account the runtime runs as
   serviceAccount() gcp.project.iamService.serviceAccount
   // Proxy endpoint used to access the Jupyter notebook
