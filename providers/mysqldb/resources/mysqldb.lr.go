@@ -416,6 +416,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mysqldb.table.schema": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbTable).GetSchema()).ToDataRes(types.String)
 	},
+	"mysqldb.table.tableType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbTable).GetTableType()).ToDataRes(types.String)
+	},
 	"mysqldb.table.engine": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbTable).GetEngine()).ToDataRes(types.String)
 	},
@@ -955,6 +958,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mysqldb.table.schema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbTable).Schema, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.table.tableType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbTable).TableType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"mysqldb.table.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2181,6 +2188,7 @@ type mqlMysqldbTable struct {
 	mqlMysqldbTableInternal
 	Name       plugin.TValue[string]
 	Schema     plugin.TValue[string]
+	TableType  plugin.TValue[string]
 	Engine     plugin.TValue[string]
 	RowFormat  plugin.TValue[string]
 	Encrypted  plugin.TValue[bool]
@@ -2226,6 +2234,10 @@ func (c *mqlMysqldbTable) GetName() *plugin.TValue[string] {
 
 func (c *mqlMysqldbTable) GetSchema() *plugin.TValue[string] {
 	return &c.Schema
+}
+
+func (c *mqlMysqldbTable) GetTableType() *plugin.TValue[string] {
+	return &c.TableType
 }
 
 func (c *mqlMysqldbTable) GetEngine() *plugin.TValue[string] {

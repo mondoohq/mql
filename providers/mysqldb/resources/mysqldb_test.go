@@ -295,6 +295,9 @@ func TestCreateOptionsEncrypted(t *testing.T) {
 	cases := map[string]bool{
 		"`ENCRYPTED`='YES'":                 true, // MariaDB 10.6, ENCRYPTED=YES
 		"ENCRYPTION='Y'":                    true, // MySQL 8
+		`ENCRYPTION="Y"`:                    true, // Percona 5.7.44
+		"ENCRYPTION='Y' partitioned":        true, // MySQL 8.4.13
+		`ENCRYPTION="N"`:                    false,
 		"row_format=DYNAMIC ENCRYPTION='Y'": true,
 		"`ENCRYPTED`='NO'":                  false,
 		"ENCRYPTION='N'":                    false,

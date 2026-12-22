@@ -96,6 +96,18 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 	return nil, llx.Forbidden(err, llx.WithPermissions(permissions...))
 }
 
+// auditDetailsError is what an audit specification list returns when the query
+// for the specifications' audited actions failed. Without it every
+// specification would read as auditing nothing, which v13 reported; with
+// StructuredErrors the failure is returned, classified as refusedList does.
+func auditDetailsError(err error, permission string) error {
+	if !plugin.StructuredErrors() {
+		return nil
+	}
+	_, err = refusedList(err, permission)
+	return err
+}
+
 // permViewAnyDefinition is what the server-level catalog views need to list
 // every row.
 const permViewAnyDefinition = "VIEW ANY DEFINITION"

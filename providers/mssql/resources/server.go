@@ -692,6 +692,8 @@ func (c *mqlMssqlServer) serverAuditSpecifications() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if err := auditDetailsError(err, permViewAnyDefinition); err != nil {
+		return nil, err
 	}
 
 	const q = `SELECT s.server_specification_id, s.name, s.is_state_enabled, ISNULL(a.name, '')

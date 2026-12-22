@@ -353,19 +353,29 @@ mysqldb.component @defaults("name") {
 
 // MySQL table
 //
-// A table or view in a schema (information_schema.TABLES). Exposes the storage
-// engine and row format, whether the tablespace is encrypted, and the
-// privileges granted on the table.
+// A table or view in a schema (information_schema.TABLES). `tableType` tells
+// base tables from views. Exposes the storage engine and row format, whether
+// the tablespace is encrypted, and the privileges granted on the table, for
+// example `tables.where(tableType == "BASE TABLE" && encrypted == false)`.
 mysqldb.table @defaults("schema name") {
   // Table name
   name string
   // Schema the table belongs to
   schema string
+  // Table type
+  //
+  // BASE TABLE, VIEW, or SYSTEM VIEW for an information_schema table. MariaDB
+  // also has types such as SEQUENCE and SYSTEM VERSIONED.
+  tableType string
   // Storage engine, for example InnoDB
   engine string
   // Row format, for example Dynamic
   rowFormat string
   // Whether the table's tablespace is encrypted
+  //
+  // Null for a view, which stores no data, and when the server does not say:
+  // MariaDB and MySQL 8.0.13 to 8.0.15 need the PROCESS privilege to report it
+  // for a table whose options do not declare encryption.
   encrypted bool
   // Privileges granted on the table
   privileges() []mysqldb.privilege
