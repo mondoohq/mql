@@ -79,7 +79,9 @@ func DecodeTaskGroup(tg *api.TaskGroup) TaskGroup {
 			"perAlloc":       v.PerAlloc,
 		})
 		if v.Type == "host" {
-			group.HostVolumes = append(group.HostVolumes, name)
+			// The name of a volume is local to the group; the host volume
+			// of the client node it claims is its source.
+			group.HostVolumes = append(group.HostVolumes, v.Source)
 		}
 	}
 
