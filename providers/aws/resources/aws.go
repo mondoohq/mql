@@ -232,6 +232,16 @@ func refusedRead[T any](err error, permission string, field *plugin.TValue[T]) (
 	return zero, nil
 }
 
+// readError is a field's answer when the call it is read from failed: the
+// answer of refusedRead when AWS refused the call, and the error otherwise.
+func readError[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	if Is400AccessDeniedError(err) {
+		return refusedRead(err, permission, field)
+	}
+	var zero T
+	return zero, err
+}
+
 // isOrganizationsNotInUseError reports the answer AWS gives a standalone
 // account: AWSOrganizationsNotInUseException.
 //

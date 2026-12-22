@@ -1015,7 +1015,12 @@ type mqlAwsEcrImageInternal struct {
 	scanFindingsCache       []ecrtypes.ImageScanFinding
 	scanStatusCache         string
 	scanSeverityCountsCache map[string]int32
-	scanLock                sync.Mutex
+	scanCompletedAtCache    *time.Time
+	vulnSourceUpdatedCache  *time.Time
+	// scanDenied is the refusal fetchScanFindings remembers when AWS did not
+	// allow DescribeImageScanFindings.
+	scanDenied error
+	scanLock   sync.Mutex
 }
 
 func (a *mqlAwsEcrImage) fetchScanFindings() error {
@@ -1060,6 +1065,7 @@ func (a *mqlAwsEcrImage) fetchScanFindings() error {
 			if Is400AccessDeniedError(err) {
 				a.scanFetched = true
 				a.scanStatusCache = ""
+				a.scanDenied = err
 				return nil
 			}
 			return err
@@ -1069,6 +1075,12 @@ func (a *mqlAwsEcrImage) fetchScanFindings() error {
 		}
 		if resp.ImageScanFindings != nil {
 			findings = append(findings, resp.ImageScanFindings.Findings...)
+			if resp.ImageScanFindings.ImageScanCompletedAt != nil {
+				a.scanCompletedAtCache = resp.ImageScanFindings.ImageScanCompletedAt
+			}
+			if resp.ImageScanFindings.VulnerabilitySourceUpdatedAt != nil {
+				a.vulnSourceUpdatedCache = resp.ImageScanFindings.VulnerabilitySourceUpdatedAt
+			}
 			if resp.ImageScanFindings.FindingSeverityCounts != nil {
 				a.scanSeverityCountsCache = make(map[string]int32)
 				for k, v := range resp.ImageScanFindings.FindingSeverityCounts {
@@ -1087,6 +1099,26 @@ func (a *mqlAwsEcrImage) scanStatus() (string, error) {
 		return "", err
 	}
 	return a.scanStatusCache, nil
+}
+
+func (a *mqlAwsEcrImage) scanCompletedAt() (*time.Time, error) {
+	if err := a.fetchScanFindings(); err != nil {
+		return nil, err
+	}
+	if a.scanDenied != nil {
+		return refusedRead(a.scanDenied, "ecr:DescribeImageScanFindings", &a.ScanCompletedAt)
+	}
+	return a.scanCompletedAtCache, nil
+}
+
+func (a *mqlAwsEcrImage) vulnerabilitySourceUpdatedAt() (*time.Time, error) {
+	if err := a.fetchScanFindings(); err != nil {
+		return nil, err
+	}
+	if a.scanDenied != nil {
+		return refusedRead(a.scanDenied, "ecr:DescribeImageScanFindings", &a.VulnerabilitySourceUpdatedAt)
+	}
+	return a.vulnSourceUpdatedCache, nil
 }
 
 func (a *mqlAwsEcrImage) scanFindings() ([]any, error) {

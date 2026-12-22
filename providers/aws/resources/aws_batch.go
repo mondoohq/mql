@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -861,7 +862,8 @@ func (a *mqlAwsBatchJobDefinitionNodeRangeProperty) container() (*mqlAwsBatchJob
 		a.Container.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	return buildBatchContainerProperties(a.MqlRuntime, a.__id, a.cacheContainer)
+	// Multi-node parallel jobs do not run on Fargate.
+	return buildBatchContainerProperties(a.MqlRuntime, a.__id, a.cacheContainer, false)
 }
 
 func (a *mqlAwsBatchJobDefinition) ecs() (any, error) {
@@ -990,10 +992,11 @@ func (a *mqlAwsBatchJobDefinition) container() (*mqlAwsBatchJobDefinitionContain
 		a.Container.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	return buildBatchContainerProperties(a.MqlRuntime, a.Arn.Data+"/containerProperties", cp)
+	fargate := slices.Contains(a.cachePlatformCapabilities, batch_types.PlatformCapabilityFargate)
+	return buildBatchContainerProperties(a.MqlRuntime, a.Arn.Data+"/containerProperties", cp, fargate)
 }
 
-func buildBatchContainerProperties(runtime *plugin.Runtime, id string, cp *batch_types.ContainerProperties) (*mqlAwsBatchJobDefinitionContainerProperties, error) {
+func buildBatchContainerProperties(runtime *plugin.Runtime, id string, cp *batch_types.ContainerProperties, fargate bool) (*mqlAwsBatchJobDefinitionContainerProperties, error) {
 	image := convert.ToValue(cp.Image)
 	vcpus := int64(0)
 	if cp.Vcpus != nil {
@@ -1034,6 +1037,7 @@ func buildBatchContainerProperties(runtime *plugin.Runtime, id string, cp *batch
 	mqlCP.cacheJobRoleArn = cp.JobRoleArn
 	mqlCP.cacheExecutionRoleArn = cp.ExecutionRoleArn
 	mqlCP.cacheCP = cp
+	mqlCP.cacheFargate = fargate
 	return mqlCP, nil
 }
 
@@ -1041,6 +1045,9 @@ type mqlAwsBatchJobDefinitionContainerPropertiesInternal struct {
 	cacheJobRoleArn       *string
 	cacheExecutionRoleArn *string
 	cacheCP               *batch_types.ContainerProperties
+	// cacheFargate is set for a job definition that runs on Fargate, where Batch
+	// documents defaults for the public IP and the runtime platform.
+	cacheFargate bool
 }
 
 func (a *mqlAwsBatchJobDefinitionContainerProperties) environmentVariables() (map[string]any, error) {
@@ -1206,6 +1213,60 @@ func (a *mqlAwsBatchJobDefinitionContainerProperties) fargatePlatformVersion() (
 		return "", nil
 	}
 	return convert.ToValue(a.cacheCP.FargatePlatformConfiguration.PlatformVersion), nil
+}
+
+func (a *mqlAwsBatchJobDefinitionContainerProperties) user() (string, error) {
+	if a.cacheCP == nil {
+		return nullOnEmpty(&a.User, "")
+	}
+	return nullOnEmpty(&a.User, convert.ToValue(a.cacheCP.User))
+}
+
+func (a *mqlAwsBatchJobDefinitionContainerProperties) publicIpEnabled() (bool, error) {
+	var assign batch_types.AssignPublicIp
+	if a.cacheCP != nil && a.cacheCP.NetworkConfiguration != nil {
+		assign = a.cacheCP.NetworkConfiguration.AssignPublicIp
+	}
+	if assign == "" && !a.cacheFargate {
+		a.PublicIpEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return assign == batch_types.AssignPublicIpEnabled, nil
+}
+
+func (a *mqlAwsBatchJobDefinitionContainerProperties) executeCommandEnabled() (bool, error) {
+	if a.cacheCP == nil || a.cacheCP.EnableExecuteCommand == nil {
+		a.ExecuteCommandEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *a.cacheCP.EnableExecuteCommand, nil
+}
+
+// batchRuntimePlatform returns the CPU architecture and operating system
+// family a container runs on, with the defaults Batch documents for Fargate.
+// They are empty for other jobs that name none.
+func batchRuntimePlatform(cp *batch_types.ContainerProperties, fargate bool) (cpuArchitecture, osFamily string) {
+	if cp != nil && cp.RuntimePlatform != nil {
+		cpuArchitecture = convert.ToValue(cp.RuntimePlatform.CpuArchitecture)
+		osFamily = convert.ToValue(cp.RuntimePlatform.OperatingSystemFamily)
+	}
+	if fargate && cpuArchitecture == "" {
+		cpuArchitecture = "X86_64"
+	}
+	if fargate && osFamily == "" {
+		osFamily = "LINUX"
+	}
+	return cpuArchitecture, osFamily
+}
+
+func (a *mqlAwsBatchJobDefinitionContainerProperties) cpuArchitecture() (string, error) {
+	arch, _ := batchRuntimePlatform(a.cacheCP, a.cacheFargate)
+	return nullOnEmpty(&a.CpuArchitecture, arch)
+}
+
+func (a *mqlAwsBatchJobDefinitionContainerProperties) operatingSystemFamily() (string, error) {
+	_, family := batchRuntimePlatform(a.cacheCP, a.cacheFargate)
+	return nullOnEmpty(&a.OperatingSystemFamily, family)
 }
 
 func (a *mqlAwsBatchJobDefinitionContainerProperties) id() (string, error) {

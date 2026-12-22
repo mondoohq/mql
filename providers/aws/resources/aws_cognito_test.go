@@ -111,3 +111,90 @@ func TestCognitoUserPoolRefusedLists(t *testing.T) {
 		testRefusedRead(t, "cognito-idp:DescribeIdentityProvider", listOnly, providers)
 	})
 }
+
+func TestCognitoUserPoolMfaMethodsAndPasskeys(t *testing.T) {
+	pool := func(rt *plugin.Runtime) *mqlAwsCognitoUserPool {
+		return &mqlAwsCognitoUserPool{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("us-east-1_AbCdEf")}
+	}
+	calls := 0
+	read := func(cfg *cognitoidentityprovider.GetUserPoolMfaConfigOutput) *mqlAwsCognitoUserPool {
+		calls = 0
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			calls++
+			if _, ok := params.(*cognitoidentityprovider.GetUserPoolMfaConfigInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return cfg, nil
+		})
+		return pool(rt)
+	}
+
+	// Synthetic: every method and passkeys that satisfy MFA.
+	p := read(&cognitoidentityprovider.GetUserPoolMfaConfigOutput{
+		MfaConfiguration:              cognitoidentityprovidertypes.UserPoolMfaTypeOn,
+		SmsMfaConfiguration:           &cognitoidentityprovidertypes.SmsMfaConfigType{SmsConfiguration: &cognitoidentityprovidertypes.SmsConfigurationType{}},
+		SoftwareTokenMfaConfiguration: &cognitoidentityprovidertypes.SoftwareTokenMfaConfigType{Enabled: true},
+		EmailMfaConfiguration:         &cognitoidentityprovidertypes.EmailMfaConfigType{},
+		WebAuthnConfiguration: &cognitoidentityprovidertypes.WebAuthnConfigurationType{
+			RelyingPartyId:      aws.String("login.example.com"),
+			UserVerification:    cognitoidentityprovidertypes.UserVerificationTypeRequired,
+			FactorConfiguration: cognitoidentityprovidertypes.WebAuthnFactorConfigurationTypeMultiFactorWithUserVerification,
+		},
+	})
+	assert.Equal(t, "ON", p.GetMfaConfiguration().Data)
+	assert.Equal(t, []any{"SMS_MFA", "SOFTWARE_TOKEN_MFA", "EMAIL_OTP"}, p.GetMfaMethods().Data)
+	assert.Equal(t, "login.example.com", p.GetWebAuthnRelyingPartyId().Data)
+	assert.Equal(t, "required", p.GetWebAuthnUserVerification().Data)
+	assert.Equal(t, "MULTI_FACTOR_WITH_USER_VERIFICATION", p.GetWebAuthnFactorConfiguration().Data)
+	assert.Equal(t, 1, calls, "the MFA configuration is read once")
+
+	// Synthetic: TOTP reported as off, and no other method.
+	p = read(&cognitoidentityprovider.GetUserPoolMfaConfigOutput{
+		SoftwareTokenMfaConfiguration: &cognitoidentityprovidertypes.SoftwareTokenMfaConfigType{},
+	})
+	assert.False(t, p.GetMfaMethods().IsNull())
+	assert.Empty(t, p.GetMfaMethods().Data)
+	assert.True(t, p.GetWebAuthnRelyingPartyId().IsNull())
+	assert.True(t, p.GetWebAuthnUserVerification().IsNull())
+	assert.True(t, p.GetWebAuthnFactorConfiguration().IsNull())
+
+	// Synthetic: a passkey configuration that names only its domain.
+	p = read(&cognitoidentityprovider.GetUserPoolMfaConfigOutput{
+		WebAuthnConfiguration: &cognitoidentityprovidertypes.WebAuthnConfigurationType{RelyingPartyId: aws.String("login.example.com")},
+	})
+	assert.Equal(t, "SINGLE_FACTOR", p.GetWebAuthnFactorConfiguration().Data)
+	assert.True(t, p.GetWebAuthnUserVerification().IsNull())
+
+	// Synthetic: GetUserPoolMfaConfig is refused.
+	testRefusedRead(t, "cognito-idp:GetUserPoolMfaConfig", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+		return pool(rt).GetMfaMethods()
+	})
+	testRefusedRead(t, "cognito-idp:GetUserPoolMfaConfig", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[string] {
+		return pool(rt).GetWebAuthnFactorConfiguration()
+	})
+}
+
+func TestCognitoUserPoolAdminCreateUserOnly(t *testing.T) {
+	read := func(cfg *cognitoidentityprovidertypes.AdminCreateUserConfigType) *plugin.TValue[bool] {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(any) (any, error) {
+			return &cognitoidentityprovider.DescribeUserPoolOutput{UserPool: &cognitoidentityprovidertypes.UserPoolType{AdminCreateUserConfig: cfg}}, nil
+		})
+		p := &mqlAwsCognitoUserPool{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("us-east-1_AbCdEf")}
+		return p.GetAdminCreateUserOnly()
+	}
+	// Synthetic: sign-up closed, sign-up open, and no settings returned.
+	assert.True(t, read(&cognitoidentityprovidertypes.AdminCreateUserConfigType{AllowAdminCreateUserOnly: true}).Data)
+	open := read(&cognitoidentityprovidertypes.AdminCreateUserConfigType{})
+	assert.False(t, open.IsNull())
+	assert.False(t, open.Data)
+	assert.True(t, read(nil).IsNull())
+
+	// Synthetic: DescribeUserPool is refused, also when another field asked first.
+	testRefusedRead(t, "cognito-idp:DescribeUserPool", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+		p := &mqlAwsCognitoUserPool{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("us-east-1_AbCdEf")}
+		p.GetDeletionProtection()
+		return p.GetAdminCreateUserOnly()
+	})
+}

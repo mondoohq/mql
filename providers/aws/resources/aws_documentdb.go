@@ -16,6 +16,7 @@ import (
 	docdb_types "github.com/aws/aws-sdk-go-v2/service/docdb/types"
 	"github.com/aws/aws-sdk-go-v2/service/docdbelastic"
 	docdbelastic_types "github.com/aws/aws-sdk-go-v2/service/docdbelastic/types"
+	rds_types "github.com/aws/aws-sdk-go-v2/service/rds/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -222,6 +223,7 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 			"readerEndpoint":               llx.StringDataPtr(cluster.ReaderEndpoint),
 			"hostedZoneId":                 llx.StringDataPtr(cluster.HostedZoneId),
 			"masterUsername":               llx.StringDataPtr(cluster.MasterUsername),
+			"masterUserSecret":             llx.DictData(docdbMasterUserSecretToDict(cluster.MasterUserSecret)),
 			"multiAZ":                      llx.BoolDataPtr(cluster.MultiAZ),
 			"port":                         llx.IntDataPtr(cluster.Port),
 			"preferredBackupWindow":        llx.StringDataPtr(cluster.PreferredBackupWindow),
@@ -259,6 +261,29 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 	mqlCluster.cacheSubnetGroupName = cluster.DBSubnetGroup
 	mqlCluster.setSecurityGroupArns(sgArns)
 	return mqlCluster, nil
+}
+
+// docdbMasterUserSecretToDict describes the secret that holds the master user
+// password, in the shape aws.rds.dbcluster.masterUserSecret has. Nil when the
+// cluster has no managed secret.
+func docdbMasterUserSecretToDict(secret *docdb_types.ClusterMasterUserSecret) any {
+	if secret == nil {
+		return nil
+	}
+	return masterUserSecretToDict(&rds_types.MasterUserSecret{
+		SecretArn:    secret.SecretArn,
+		KmsKeyId:     secret.KmsKeyId,
+		SecretStatus: secret.SecretStatus,
+	})
+}
+
+func (a *mqlAwsDocumentdbCluster) masterCredentialsSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	arn := masterUserSecretArn(a.MasterUserSecret.Data)
+	if arn == "" {
+		a.MasterCredentialsSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMasterCredentialsSecret(a.MqlRuntime, arn)
 }
 
 type mqlAwsDocumentdbClusterInternal struct {
