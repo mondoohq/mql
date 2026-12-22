@@ -661,6 +661,26 @@ private vercel.project @defaults("name framework") @root {
   // Each entry carries the invocation path and schedule expression. Empty when
   // no cron jobs are defined.
   cronJobs []dict
+  // Deployment the cron jobs were defined by
+  //
+  // The schedules and the code they call come from this deployment, so its
+  // createdBy is the last person to deploy them. That is not the identity a
+  // cron job runs as: Vercel calls the path as a plain request, with no user
+  // behind it. Null when the project has no cron jobs from a deployment, and
+  // when that deployment has been deleted.
+  cronJobsDeployment() vercel.deployment
+  // Time cron jobs were turned on for the project
+  //
+  // Set by the first deployment that defines a cron job. Null when the project
+  // never had any.
+  cronJobsEnabledAt time
+  // Time cron jobs were turned off for the project
+  //
+  // Null while they are on. The entries in cronJobs describe what is defined,
+  // so read them together with this field to tell which schedules still fire.
+  cronJobsDisabledAt time
+  // Time the project's cron jobs were last changed
+  cronJobsUpdatedAt time
   // Secure Compute networks the project's functions and builds run in
   //
   // Empty when the project egresses from the shared public pool rather than a
@@ -889,11 +909,23 @@ private vercel.deployment @defaults("name state target") {
   // Deployment type
   deploymentType string
   // Identifier of the account that created the deployment
+  //
+  // Names a user, an app, or an integration, depending on creatorType.
   creatorUid string
   // Username of the account that created the deployment
   creatorUsername string
   // Email of the account that created the deployment
   creatorEmail string
+  // Kind of account that created the deployment
+  //
+  // One of user, app, integration, project, or system. Null on deployments
+  // older than the record, which Vercel treats as created by a user.
+  creatorType string
+  // Team member that created the deployment
+  //
+  // Null when the deployment was not created by a user, when the user has since
+  // left the team, and on a deployment outside a team.
+  createdBy() vercel.team.member
   // Inspector URL for build logs and details
   inspectorUrl string
   // Progress of the checks registered against the deployment
