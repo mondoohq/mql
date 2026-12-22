@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ func initContainerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	reference := scannedImageReference(tarConn)
 	scanned := tarConn != nil
 	if ref, ok := args["reference"]; ok {
-		given := ref.Value.(string)
+		given, _ := ref.Value.(string)
 		scanned = scanned && given != "" && given == reference
 		reference = given
 	}
@@ -46,6 +47,8 @@ func initContainerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 			"identifier":     llx.NilData,
 			"identifierType": llx.NilData,
 		}
+	} else if reference == "" {
+		return nil, nil, errors.New("container.image needs a reference, the scanned asset is not a container image")
 	} else if imageArgs, err = containerImageArgs(reference); err != nil {
 		return nil, nil, err
 	}

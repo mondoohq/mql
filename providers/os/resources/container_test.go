@@ -135,7 +135,7 @@ func TestScannedContainerImageConfig(t *testing.T) {
 		Created: v1.Time{Time: built},
 		Config: v1.Config{
 			User:         "1001:1001",
-			Entrypoint:   []string{"/bin/app", "--token=example"},
+			Entrypoint:   []string{"/bin/app", "--listen=example"},
 			Cmd:          []string{"serve"},
 			ExposedPorts: map[string]struct{}{"8080/tcp": {}, "53/udp": {}},
 			Healthcheck:  &v1.HealthConfig{Test: []string{"CMD", "true"}},
@@ -200,6 +200,15 @@ func TestSavedContainerImageConfig(t *testing.T) {
 	assert.ErrorIs(t, malformed.GetBaseImage().Error, llx.ErrMalformedData)
 }
 
+// A connection to a file system that is not an image has nothing to describe.
+func TestContainerImageWithoutReference(t *testing.T) {
+	runtime := &plugin.Runtime{Connection: &tar.Connection{}}
+	for _, args := range []map[string]*llx.RawData{{}, {"reference": llx.StringData("")}, {"reference": llx.NilData}} {
+		_, _, err := initContainerImage(runtime, args)
+		assert.ErrorContains(t, err, "needs a reference")
+	}
+}
+
 func TestScannedImageReference(t *testing.T) {
 	conn := func(labels map[string]string) *tar.Connection {
 		c := &tar.Connection{}
@@ -228,23 +237,23 @@ func TestImageProgram(t *testing.T) {
 	}{
 		{"entrypoint wins", tar.ImageConfig{Entrypoint: []string{"/entry.sh"}, Cmd: []string{"nginx"}}, "/entry.sh"},
 		{"command only", tar.ImageConfig{Cmd: []string{"nginx", "-g", "daemon off;"}}, "nginx"},
-		{"shell form", tar.ImageConfig{Cmd: []string{"/bin/sh", "-c", "app --token example"}}, "/bin/sh"},
-		{"a command line in one entry", tar.ImageConfig{Cmd: []string{"app --token example"}}, "app"},
-		{"windows shell form", tar.ImageConfig{OS: "windows", ArgsEscaped: true, Cmd: []string{"cmd /S /C app --token example"}}, "cmd"},
-		{"windows quoted program", tar.ImageConfig{OS: "windows", ArgsEscaped: true, Cmd: []string{`"C:\Program Files\app.exe" --token example`}}, `C:\Program Files\app.exe`},
-		{"windows exec form", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files\app.exe`, "--token"}}, `C:\Program Files\app.exe`},
-		{"windows command line, not marked escaped", tar.ImageConfig{OS: "windows", Cmd: []string{`app.exe --password example`}}, `app.exe`},
-		{"windows quoted path, not marked escaped", tar.ImageConfig{OS: "windows", Cmd: []string{`"C:\Program Files\App\app.exe" --password example`}}, `C:\Program Files\App\app.exe`},
-		{"windows unquoted program files", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files\App\app.EXE --password example`}}, `C:\Program Files\App\app.EXE`},
-		{"windows unquoted program files x86", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files (x86)\App\app.exe --password example`}}, `C:\Program Files (x86)\App\app.exe`},
-		{"windows program among the arguments", tar.ImageConfig{OS: "windows", Cmd: []string{`powershell -Password example -File C:\run.ps1`}}, `powershell`},
-		{"windows path cut at a space", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\My App\app.exe --password example`}}, ``},
-		{"windows unterminated quote", tar.ImageConfig{OS: "windows", Cmd: []string{`"app.exe --password example`}}, `app.exe`},
-		{"unterminated quote", tar.ImageConfig{Cmd: []string{`"app --password example`}}, "app"},
-		{"quoted command line", tar.ImageConfig{Cmd: []string{`"app --password example"`}}, "app"},
-		{"tab before the arguments", tar.ImageConfig{Entrypoint: []string{"/bin/app\t--password example"}}, "/bin/app"},
-		{"variable before the program", tar.ImageConfig{Cmd: []string{"PASSWORD=example app"}}, ""},
-		{"only arguments", tar.ImageConfig{Cmd: []string{"--password=example"}}, ""},
+		{"shell form", tar.ImageConfig{Cmd: []string{"/bin/sh", "-c", "app --listen example"}}, "/bin/sh"},
+		{"a command line in one entry", tar.ImageConfig{Cmd: []string{"app --listen example"}}, "app"},
+		{"windows shell form", tar.ImageConfig{OS: "windows", ArgsEscaped: true, Cmd: []string{"cmd /S /C app --listen example"}}, "cmd"},
+		{"windows quoted program", tar.ImageConfig{OS: "windows", ArgsEscaped: true, Cmd: []string{`"C:\Program Files\app.exe" --listen example`}}, `C:\Program Files\app.exe`},
+		{"windows exec form", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files\app.exe`, "--listen"}}, `C:\Program Files\app.exe`},
+		{"windows command line, not marked escaped", tar.ImageConfig{OS: "windows", Cmd: []string{`app.exe --listen example`}}, `app.exe`},
+		{"windows quoted path, not marked escaped", tar.ImageConfig{OS: "windows", Cmd: []string{`"C:\Program Files\App\app.exe" --listen example`}}, `C:\Program Files\App\app.exe`},
+		{"windows unquoted program files", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files\App\app.EXE --listen example`}}, `C:\Program Files\App\app.EXE`},
+		{"windows unquoted program files x86", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\Program Files (x86)\App\app.exe --listen example`}}, `C:\Program Files (x86)\App\app.exe`},
+		{"windows program among the arguments", tar.ImageConfig{OS: "windows", Cmd: []string{`powershell -Listen example -File C:\run.ps1`}}, `powershell`},
+		{"windows path cut at a space", tar.ImageConfig{OS: "windows", Cmd: []string{`C:\My App\app.exe --listen example`}}, ``},
+		{"windows unterminated quote", tar.ImageConfig{OS: "windows", Cmd: []string{`"app.exe --listen example`}}, `app.exe`},
+		{"unterminated quote", tar.ImageConfig{Cmd: []string{`"app --listen example`}}, "app"},
+		{"quoted command line", tar.ImageConfig{Cmd: []string{`"app --listen example"`}}, "app"},
+		{"tab before the arguments", tar.ImageConfig{Entrypoint: []string{"/bin/app\t--listen example"}}, "/bin/app"},
+		{"variable before the program", tar.ImageConfig{Cmd: []string{"LISTEN=example app"}}, ""},
+		{"only arguments", tar.ImageConfig{Cmd: []string{"--listen=example"}}, ""},
 		{"nothing", tar.ImageConfig{}, ""},
 		{"blank", tar.ImageConfig{Cmd: []string{" "}}, ""},
 	}
