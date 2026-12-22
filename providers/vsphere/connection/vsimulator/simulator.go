@@ -24,7 +24,11 @@ const (
 // start vsphere simulator
 // see https://pkg.go.dev/github.com/vmware/govmomi/simulator#pkg-overview
 func New() (*VsphereSimulator, error) {
-	model := simulator.VPX()
+	return NewModel(simulator.VPX())
+}
+
+// NewModel starts a simulator with the given inventory.
+func NewModel(model *simulator.Model) (*VsphereSimulator, error) {
 	defer model.Remove()
 	err := model.Create()
 	if err != nil {

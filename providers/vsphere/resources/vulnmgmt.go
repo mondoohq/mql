@@ -102,23 +102,42 @@ func (v *mqlVulnmgmt) stats() (*mqlAuditCvss, error) {
 	return nil, v.populateData()
 }
 
+// parseReportTime parses a date of the vulnerability report. Advisories without
+// a date exist, so an empty or malformed one is null and must not fail the
+// whole report.
+func parseReportTime(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+// cveUnscored reports whether a CVE has no CVSS score yet.
+func cveUnscored(c *gql.Cve) bool {
+	if c.CvssScore.Value != 0 || c.CvssScore.Vector != "" {
+		return false
+	}
+	for _, s := range c.CvssScores {
+		if s.Value != 0 || s.Vector != "" {
+			return false
+		}
+	}
+	return true
+}
+
 func (v *mqlVulnmgmt) populateData() error {
 	vulnReport, err := v.getReport()
 	if err != nil {
 		v.setUnavailableData(err)
 		return nil
 	}
+	return v.populateFromReport(vulnReport)
+}
 
+func (v *mqlVulnmgmt) populateFromReport(vulnReport *gql.VulnReport) error {
 	mqlVulAdvisories := make([]any, len(vulnReport.Advisories))
 	for i, a := range vulnReport.Advisories {
-		parsedPublished, err := time.Parse(time.RFC3339, a.PublishedAt)
-		if err != nil {
-			return err
-		}
-		parsedModified, err := time.Parse(time.RFC3339, a.ModifiedAt)
-		if err != nil {
-			return err
-		}
 		id := fmt.Sprintf("%d-%s", a.CvssScore.Value, a.CvssScore.Vector)
 		cvssScore, err := CreateResource(v.MqlRuntime, "audit.cvss", map[string]*llx.RawData{
 			"__id":   llx.StringData(id),
@@ -132,8 +151,8 @@ func (v *mqlVulnmgmt) populateData() error {
 			"id":          llx.StringData(a.Id),
 			"title":       llx.StringData(a.Title),
 			"description": llx.StringData(a.Description),
-			"published":   llx.TimeData(parsedPublished),
-			"modified":    llx.TimeData(parsedModified),
+			"published":   llx.TimeDataPtr(parseReportTime(a.PublishedAt)),
+			"modified":    llx.TimeDataPtr(parseReportTime(a.ModifiedAt)),
 			"worstScore":  llx.ResourceData(cvssScore, "audit.cvss"),
 		})
 		if err != nil {
@@ -144,14 +163,6 @@ func (v *mqlVulnmgmt) populateData() error {
 
 	mqlVulnCves := make([]any, len(vulnReport.Cves))
 	for i, c := range vulnReport.Cves {
-		parsedPublished, err := time.Parse(time.RFC3339, c.PublishedAt)
-		if err != nil {
-			return err
-		}
-		parsedModified, err := time.Parse(time.RFC3339, c.ModifiedAt)
-		if err != nil {
-			return err
-		}
 		id := fmt.Sprintf("%d-%s", c.CvssScore.Value, c.CvssScore.Vector)
 		cvssScore, err := CreateResource(v.MqlRuntime, "audit.cvss", map[string]*llx.RawData{
 			"__id":   llx.StringData(id),
@@ -163,9 +174,12 @@ func (v *mqlVulnmgmt) populateData() error {
 		}
 		mqlVulnCve, err := CreateResource(v.MqlRuntime, "vuln.cve", map[string]*llx.RawData{
 			"id":         llx.StringData(c.Id),
+			"state":      llx.StringData(c.State),
+			"summary":    llx.StringData(c.Summary),
+			"unscored":   llx.BoolData(cveUnscored(c)),
 			"worstScore": llx.ResourceData(cvssScore, "audit.cvss"),
-			"published":  llx.TimeData(parsedPublished),
-			"modified":   llx.TimeData(parsedModified),
+			"published":  llx.TimeDataPtr(parseReportTime(c.PublishedAt)),
+			"modified":   llx.TimeDataPtr(parseReportTime(c.ModifiedAt)),
 		})
 		if err != nil {
 			return err

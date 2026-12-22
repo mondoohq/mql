@@ -280,7 +280,7 @@ func init() {
 			Create: createEsxiCertificate,
 		},
 		"vsphere.vm": {
-			// to override args, implement: initVsphereVm(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initVsphereVm,
 			Create: createVsphereVm,
 		},
 		"vsphere.vm.serialPort": {
@@ -8153,12 +8153,7 @@ func createVsphereLicense(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		return res, err
 	}
 
-	if res.__id == "" {
-		res.__id, err = res.id()
-		if err != nil {
-			return nil, err
-		}
-	}
+	// to override __id implement: id() (string, error)
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("vsphere.license", res.__id)

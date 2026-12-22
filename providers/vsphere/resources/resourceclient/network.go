@@ -5,55 +5,41 @@ package resourceclient
 
 import (
 	"context"
-	"errors"
-	"strings"
 
-	"github.com/rs/zerolog/log"
 	"github.com/vmware/govmomi/find"
 	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
 )
 
-func (c *Client) GetDistributedVirtualSwitches(ctx context.Context, path string) ([]*object.DistributedVirtualSwitch, error) {
-	finder := find.NewFinder(c.Client.Client, true)
-	mos, err := finder.ManagedObjectListChildren(ctx, path)
+// networks returns every network object of the datacenter at path, including
+// those inside network folders.
+func (c *Client) networks(ctx context.Context, path string) ([]object.NetworkReference, error) {
+	dc, err := c.Datacenter(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(mos) == 0 {
-		return nil, nil
+	finder := find.NewFinder(c.Client.Client, true)
+	finder.SetDatacenter(dc)
+	refs, err := finder.NetworkList(ctx, "*")
+	if err != nil && !IsNotFound(err) {
+		return nil, err
 	}
+	return refs, nil
+}
 
-	var dvSwitches []*object.DistributedVirtualSwitch
-	for _, item := range mos {
-		if !strings.HasSuffix(item.Path, "/network") {
-			continue
-		}
-		log.Debug().Str("object", item.String()).Msg("???")
-		ref := item.Object.Reference()
-		log.Debug().Str("ref", ref.Type).Msg("???")
-		networkMos, err := finder.ManagedObjectListChildren(ctx, item.Path)
-		if err != nil {
-			return nil, err
-		}
-		for _, networkMo := range networkMos {
-			log.Debug().Str("networkMo", networkMo.String()).Msg("???")
-			if networkMo.Object.Reference().Type == "DistributedVirtualSwitch" || networkMo.Object.Reference().Type == "VmwareDistributedVirtualSwitch" {
-				dvpg, err := finder.Network(ctx, networkMo.Path)
-				if err != nil {
-					return nil, err
-				}
-				casted, ok := dvpg.(*object.DistributedVirtualSwitch)
-				if !ok {
-					return nil, errors.New("not a DistributedVirtualSwitch reference")
-				}
-				dvSwitches = append(dvSwitches, casted)
-			}
+func (c *Client) GetDistributedVirtualSwitches(ctx context.Context, path string) ([]*object.DistributedVirtualSwitch, error) {
+	refs, err := c.networks(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	var switches []*object.DistributedVirtualSwitch
+	for _, ref := range refs {
+		if s, ok := ref.(*object.DistributedVirtualSwitch); ok {
+			switches = append(switches, s)
 		}
 	}
-
-	return dvSwitches, nil
+	return switches, nil
 }
 
 func (c *Client) GetDistributedVirtualSwitchConfig(ctx context.Context, obj *object.DistributedVirtualSwitch) (*mo.DistributedVirtualSwitch, error) {
@@ -82,55 +68,16 @@ func VspanSessions(dvSwitch *mo.DistributedVirtualSwitch) []types.VMwareVspanSes
 }
 
 func (c *Client) GetDistributedVirtualPortgroups(ctx context.Context, path string) ([]*object.DistributedVirtualPortgroup, error) {
-	finder := find.NewFinder(c.Client.Client, true)
-	pathParts := strings.Split(path, "/")
-	if len(pathParts) < 2 {
-		return nil, nil
-	}
-	dcPath := "/" + pathParts[1]
-	dc, err := c.Datacenter(dcPath)
+	refs, err := c.networks(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	finder.SetDatacenter(dc)
-
-	mos, err := finder.ManagedObjectListChildren(ctx, dcPath)
-	if err != nil {
-		return nil, err
-	}
-	if len(mos) == 0 {
-		return nil, nil
-	}
-
 	var pgs []*object.DistributedVirtualPortgroup
-	for _, item := range mos {
-		if !strings.HasSuffix(item.Path, "/network") {
-			continue
-		}
-		log.Debug().Str("object", item.String()).Msg("???")
-		ref := item.Object.Reference()
-		log.Debug().Str("ref", ref.Type).Msg("???")
-		networkMos, err := finder.ManagedObjectListChildren(ctx, item.Path)
-		if err != nil {
-			return nil, err
-		}
-		for _, networkMo := range networkMos {
-			log.Debug().Str("networkMo", networkMo.String()).Msg("???")
-			if networkMo.Object.Reference().Type == "DistributedVirtualPortgroup" {
-				dvpg, err := finder.Network(ctx, networkMo.Path)
-				if err != nil {
-					return nil, err
-				}
-				casted, ok := dvpg.(*object.DistributedVirtualPortgroup)
-				if !ok {
-					return nil, errors.New("not a DistributedVirtualPortgroup reference")
-				}
-
-				pgs = append(pgs, casted)
-			}
+	for _, ref := range refs {
+		if pg, ok := ref.(*object.DistributedVirtualPortgroup); ok {
+			pgs = append(pgs, pg)
 		}
 	}
-
 	return pgs, nil
 }
 

@@ -83,9 +83,9 @@ type stagedHost struct {
 	name                    string
 	tags                    []string
 	lockdownMode            string
-	firewallIncomingBlocked bool
-	firewallOutgoingBlocked bool
-	secureBootEnabled       bool
+	firewallIncomingBlocked *bool
+	firewallOutgoingBlocked *bool
+	secureBootEnabled       *bool
 	bootTime                *time.Time
 	inMaintenanceMode       bool
 	rebootRequired          bool
@@ -96,7 +96,7 @@ type stagedHost struct {
 	trust                   hostTrust
 }
 
-func newVsphereHostResources(vClient *resourceclient.Client, runtime *plugin.Runtime, vhosts []*object.HostSystem) ([]any, error) {
+func newVsphereHostResources(runtime *plugin.Runtime, vhosts []*object.HostSystem) ([]any, error) {
 	conn := runtime.Connection.(*connection.VsphereConnection)
 	ctx := context.Background()
 
@@ -163,9 +163,9 @@ func newVsphereHostResources(vClient *resourceclient.Client, runtime *plugin.Run
 			"inventoryPath":           llx.StringData(h.InventoryPath),
 			"tags":                    llx.ArrayData(convert.SliceAnyToInterface(s.tags), types.String),
 			"lockdownMode":            llx.StringData(s.lockdownMode),
-			"firewallIncomingBlocked": llx.BoolData(s.firewallIncomingBlocked),
-			"firewallOutgoingBlocked": llx.BoolData(s.firewallOutgoingBlocked),
-			"secureBootEnabled":       llx.BoolData(s.secureBootEnabled),
+			"firewallIncomingBlocked": llx.BoolDataPtr(s.firewallIncomingBlocked),
+			"firewallOutgoingBlocked": llx.BoolDataPtr(s.firewallOutgoingBlocked),
+			"secureBootEnabled":       llx.BoolDataPtr(s.secureBootEnabled),
 			"bootTime":                llx.TimeDataPtr(s.bootTime),
 			"inMaintenanceMode":       llx.BoolData(s.inMaintenanceMode),
 			"rebootRequired":          llx.BoolData(s.rebootRequired),
@@ -209,7 +209,7 @@ func (v *mqlVsphereDatacenter) hosts() ([]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error listing hosts for datacenter %s: %w", dc.InventoryPath, err)
 	}
-	return newVsphereHostResources(client, v.MqlRuntime, vhosts)
+	return newVsphereHostResources(v.MqlRuntime, vhosts)
 }
 
 func (v *mqlVsphereDatacenter) clusters() ([]any, error) {
@@ -303,7 +303,7 @@ func (v *mqlVsphereCluster) hosts() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newVsphereHostResources(client, v.MqlRuntime, vhosts)
+	return newVsphereHostResources(v.MqlRuntime, vhosts)
 }
 
 func (v *mqlVsphereDatacenter) vms() ([]any, error) {
@@ -325,6 +325,11 @@ func (v *mqlVsphereDatacenter) vms() ([]any, error) {
 		return nil, err
 	}
 
+	return newVsphereVmResources(v.MqlRuntime, vms)
+}
+
+func newVsphereVmResources(runtime *plugin.Runtime, vms []*object.VirtualMachine) ([]any, error) {
+	conn := runtime.Connection.(*connection.VsphereConnection)
 	ctx := context.Background()
 	vmRefs := make([]mo.Reference, len(vms))
 	for i, vm := range vms {
@@ -370,114 +375,12 @@ func (v *mqlVsphereDatacenter) vms() ([]any, error) {
 	mqlVms := make([]any, len(vms))
 	for i, s := range staged {
 		vm := vms[i]
-		var (
-			name                                  string
-			bootFirmware                          string
-			secureBootEnabled, vbsEnabled         bool
-			cpuHotAddEnabled, memoryHotAddEnabled bool
-			numCpu, memoryMB                      int64
-			powerState                            string
-			annotation                            string
-			createDate                            time.Time
-			numSnapshots                          int64
-			vmwareToolsRunning                    bool
-			vmwareToolsVersion                    string
-			guestIpAddress                        string
-			guestHostname                         string
-			encrypted, vtpmPresent                bool
-			encryptionKeyId                       string
-			instanceUuid, biosUuid                string
-			template                              bool
-		)
-		if s.vmInfo != nil {
-			powerState = string(s.vmInfo.Runtime.PowerState)
-			numSnapshots = int64(countSnapshots(s.vmInfo.Snapshot))
-			if s.vmInfo.Guest != nil {
-				vmwareToolsRunning = s.vmInfo.Guest.ToolsRunningStatus == string(vimtypes.VirtualMachineToolsRunningStatusGuestToolsRunning)
-				vmwareToolsVersion = s.vmInfo.Guest.ToolsVersion
-				guestIpAddress = s.vmInfo.Guest.IpAddress
-				guestHostname = s.vmInfo.Guest.HostName
-			}
-			if s.vmInfo.Config != nil {
-				cfg := s.vmInfo.Config
-				name = cfg.Name
-				annotation = cfg.Annotation
-				if cfg.CreateDate != nil {
-					createDate = *cfg.CreateDate
-				}
-				bootFirmware = cfg.Firmware
-				if cfg.BootOptions != nil && cfg.BootOptions.EfiSecureBootEnabled != nil {
-					secureBootEnabled = *cfg.BootOptions.EfiSecureBootEnabled
-				}
-				if cfg.Flags.VbsEnabled != nil {
-					vbsEnabled = *cfg.Flags.VbsEnabled
-				}
-				if cfg.CpuHotAddEnabled != nil {
-					cpuHotAddEnabled = *cfg.CpuHotAddEnabled
-				}
-				if cfg.MemoryHotAddEnabled != nil {
-					memoryHotAddEnabled = *cfg.MemoryHotAddEnabled
-				}
-				numCpu = int64(cfg.Hardware.NumCPU)
-				memoryMB = int64(cfg.Hardware.MemoryMB)
-				if cfg.KeyId != nil {
-					encrypted = true
-					encryptionKeyId = cfg.KeyId.KeyId
-				}
-				instanceUuid = cfg.InstanceUuid
-				biosUuid = cfg.Uuid
-				template = cfg.Template
-				for _, dev := range cfg.Hardware.Device {
-					if _, ok := dev.(*vimtypes.VirtualTPM); ok {
-						vtpmPresent = true
-						break
-					}
-				}
-			}
-		}
-		var cfgSettings vmConfigSettings
-		if s.vmInfo != nil {
-			cfgSettings = vmConfigSettingsFrom(s.vmInfo.Config)
-		}
-		mqlVm, err := CreateResource(v.MqlRuntime, "vsphere.vm", map[string]*llx.RawData{
-			"moid":                  llx.StringData(vm.Reference().Encode()),
-			"name":                  llx.StringData(name),
-			"properties":            llx.DictData(s.props),
-			"inventoryPath":         llx.StringData(vm.InventoryPath),
-			"tags":                  llx.ArrayData(convert.SliceAnyToInterface(s.tags), types.String),
-			"bootFirmware":          llx.StringData(bootFirmware),
-			"secureBootEnabled":     llx.BoolData(secureBootEnabled),
-			"vbsEnabled":            llx.BoolData(vbsEnabled),
-			"encrypted":             llx.BoolData(encrypted),
-			"encryptionKeyId":       llx.StringData(encryptionKeyId),
-			"vtpmPresent":           llx.BoolData(vtpmPresent),
-			"numCpu":                llx.IntData(numCpu),
-			"memoryMB":              llx.IntData(memoryMB),
-			"cpuHotAddEnabled":      llx.BoolData(cpuHotAddEnabled),
-			"memoryHotAddEnabled":   llx.BoolData(memoryHotAddEnabled),
-			"powerState":            llx.StringData(powerState),
-			"annotation":            llx.StringData(annotation),
-			"createDate":            llx.TimeData(createDate),
-			"numSnapshots":          llx.IntData(numSnapshots),
-			"vmwareToolsRunning":    llx.BoolData(vmwareToolsRunning),
-			"vmwareToolsVersion":    llx.StringData(vmwareToolsVersion),
-			"guestIpAddress":        llx.StringData(guestIpAddress),
-			"guestHostname":         llx.StringData(guestHostname),
-			"instanceUuid":          llx.StringData(instanceUuid),
-			"biosUuid":              llx.StringData(biosUuid),
-			"template":              llx.BoolData(template),
-			"hardwareVersion":       llx.StringDataPtr(cfgSettings.hardwareVersion),
-			"guestId":               llx.StringDataPtr(cfgSettings.guestId),
-			"migrateEncryption":     llx.StringDataPtr(cfgSettings.migrateEncryption),
-			"ftEncryptionMode":      llx.StringDataPtr(cfgSettings.ftEncryptionMode),
-			"loggingEnabled":        llx.BoolDataPtr(cfgSettings.loggingEnabled),
-			"toolsUpgradePolicy":    llx.StringDataPtr(cfgSettings.toolsUpgradePolicy),
-			"sevEnabled":            llx.BoolDataPtr(cfgSettings.sevEnabled),
-			"sevSnpEnabled":         llx.BoolDataPtr(cfgSettings.sevSnpEnabled),
-			"tdxEnabled":            llx.BoolDataPtr(cfgSettings.tdxEnabled),
-			"sgxEnabled":            llx.BoolDataPtr(cfgSettings.sgxEnabled),
-			"sgxRequireAttestation": llx.BoolDataPtr(cfgSettings.sgxRequireAttestation),
-		})
+		args := vmArgs(s.vmInfo)
+		args["moid"] = llx.StringData(vm.Reference().Encode())
+		args["properties"] = llx.DictData(s.props)
+		args["inventoryPath"] = llx.StringData(vm.InventoryPath)
+		args["tags"] = llx.ArrayData(convert.SliceAnyToInterface(s.tags), types.String)
+		mqlVm, err := CreateResource(runtime, "vsphere.vm", args)
 		if err != nil {
 			return nil, err
 		}
@@ -495,9 +398,6 @@ func (v *mqlVsphereDatacenter) distributedSwitches() ([]any, error) {
 		return nil, v.InventoryPath.Error
 	}
 	path := v.InventoryPath.Data
-	if path == "" {
-		path = "/"
-	}
 
 	vswitches, err := client.GetDistributedVirtualSwitches(context.Background(), path)
 	if err != nil {
@@ -518,8 +418,7 @@ func (v *mqlVsphereDatacenter) distributedSwitches() ([]any, error) {
 
 		var createDate *time.Time
 		if config.Config != nil {
-			t := config.Config.GetDVSConfigInfo().CreateTime
-			createDate = &t
+			createDate = nonZeroTime(config.Config.GetDVSConfigInfo().CreateTime)
 		}
 
 		settings := dvsSettingsFrom(config.Config, config.Summary.ProductInfo)

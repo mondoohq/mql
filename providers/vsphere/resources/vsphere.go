@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -178,6 +180,7 @@ func (v *mqlVsphere) licenses() ([]any, error) {
 	licenses := make([]any, len(lcs))
 	for i, l := range lcs {
 		mqlLicense, err := CreateResource(v.MqlRuntime, "vsphere.license", map[string]*llx.RawData{
+			"__id":  llx.StringData(licenseResourceId(l.LicenseKey, l.Name)),
 			"name":  llx.StringData(l.Name),
 			"total": llx.IntData(int64(l.Total)),
 			"used":  llx.IntData(int64(l.Used)),
@@ -493,7 +496,9 @@ func (v *mqlEsxi) id() (string, error) {
 	return "esxi", nil
 }
 
-func esxiHostProperties(conn *connection.VsphereConnection) (*object.HostSystem, *mo.HostSystem, error) {
+// connectedHost returns the ESXi host the connection is for: the only host of a
+// direct ESXi connection, or the host selected by the platform ID on vCenter.
+func connectedHost(conn *connection.VsphereConnection) (*object.HostSystem, error) {
 	var h *object.HostSystem
 	vClient := conn.Client()
 	cl := resourceclient.New(vClient)
@@ -501,22 +506,22 @@ func esxiHostProperties(conn *connection.VsphereConnection) (*object.HostSystem,
 		// ESXi connections only have one host
 		dcs, err := cl.ListDatacenters()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 
 		if len(dcs) != 1 {
-			return nil, nil, errors.New("could not find single esxi datacenter")
+			return nil, errors.New("could not find single esxi datacenter")
 		}
 
 		dc := dcs[0]
 
 		hosts, err := cl.ListHosts(dc, nil)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 
 		if len(hosts) != 1 {
-			return nil, nil, errors.New("could not find single esxi host")
+			return nil, errors.New("could not find single esxi host")
 		}
 
 		h = hosts[0]
@@ -524,32 +529,26 @@ func esxiHostProperties(conn *connection.VsphereConnection) (*object.HostSystem,
 		// check if the connection was initialized with a specific host
 		identifier, err := conn.Identifier()
 		if err != nil || !connection.IsVsphereResourceID(identifier) {
-			return nil, nil, errors.New("singular host resource is ambiguous on a vCenter connection; use vsphere.datacenter.hosts or vsphere.cluster.hosts to enumerate, or connect directly to an ESXi host")
+			return nil, errors.New("singular host resource is ambiguous on a vCenter connection; use vsphere.datacenter.hosts or vsphere.cluster.hosts to enumerate, or connect directly to an ESXi host")
 		}
 
 		// extract type and inventory
 		moid, err := connection.ParseVsphereResourceID(identifier)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 
 		if moid.Type != "HostSystem" {
-			return nil, nil, errors.New("singular host resource is not supported for vsphere type " + moid.Type)
+			return nil, errors.New("singular host resource is not supported for vsphere type " + moid.Type)
 		}
 
 		h, err = cl.HostByMoid(moid)
 		if err != nil {
-			return nil, nil, fmt.Errorf("could not find the esxi host via platform id: %s: %w", identifier, err)
+			return nil, fmt.Errorf("could not find the esxi host via platform id: %s: %w", identifier, err)
 		}
 	}
 
-	// todo sync with GetHosts
-	hostInfo, err := resourceclient.HostInfo(context.Background(), h)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return h, hostInfo, nil
+	return h, nil
 }
 
 func (v *mqlEsxiCommand) id() (string, error) {
@@ -656,8 +655,12 @@ func (v *mqlVsphereHostCommand) result() ([]any, error) {
 	return runHostCommand(v.MqlRuntime, v.InventoryPath, v.Command)
 }
 
-func (v *mqlVsphereLicense) id() (string, error) {
-	return v.Name.Data, nil
+// licenseResourceId identifies a license by its key, since a vCenter can hold
+// several keys of the same edition, which all carry the same name. The key
+// itself is a secret, so only its hash goes into the id.
+func licenseResourceId(key, name string) string {
+	sum := sha256.Sum256([]byte(key))
+	return name + "/" + hex.EncodeToString(sum[:8])
 }
 
 func (v *mqlVsphereVmknic) id() (string, error) {
