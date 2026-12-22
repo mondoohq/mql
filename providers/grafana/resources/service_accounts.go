@@ -39,14 +39,15 @@ type grafanaServiceAccountsResponse struct {
 
 // grafanaTokenJSON mirrors one element of the /api/serviceaccounts/{id}/tokens response.
 //
-// LastUsedAt is a pointer because Grafana sends null for a token that has
-// never authenticated; that has to stay distinct from a real timestamp, so
-// the field is reported as null rather than as the zero time.
+// Expiration and LastUsedAt are pointers because Grafana sends null for a token
+// that never expires or has never authenticated; that has to stay distinct from
+// a real timestamp, so the fields are reported as null rather than as the zero
+// time.
 type grafanaTokenJSON struct {
 	ID                    int     `json:"id"`
 	Name                  string  `json:"name"`
 	Created               string  `json:"created"`
-	Expiration            string  `json:"expiration"`
+	Expiration            *string `json:"expiration"`
 	LastUsedAt            *string `json:"lastUsedAt"`
 	HasExpired            bool    `json:"hasExpired"`
 	SecondsTillExpiration float64 `json:"secondsUntilExpiration"`
@@ -205,11 +206,10 @@ func (g *mqlGrafanaServiceAccount) tokens() ([]any, error) {
 	list := make([]any, 0, len(raw))
 	for _, tok := range raw {
 		created := parseGrafanaTime(tok.Created)
-		expiration := parseGrafanaTime(tok.Expiration)
-
-		// Grafana uses "0001-01-01T00:00:00Z" as a sentinel for "no expiration",
-		// which parses to time.Time{} — IsZero() catches both that and parse errors.
-		hasExpiration := !expiration.IsZero()
+		// A year-1 expiration would sort before every deadline a query compares
+		// it with, so a token that never expires would read as long expired.
+		expiration := parseGrafanaTimePtr(tok.Expiration)
+		hasExpiration := expiration != nil
 		secondsUntilExp := tok.SecondsTillExpiration
 		if !hasExpiration {
 			secondsUntilExp = 0
@@ -227,7 +227,7 @@ func (g *mqlGrafanaServiceAccount) tokens() ([]any, error) {
 			"serviceAccountId":       llx.IntData(saID),
 			"name":                   llx.StringData(tok.Name),
 			"created":                llx.TimeData(created),
-			"expiration":             llx.TimeData(expiration),
+			"expiration":             llx.TimeDataPtr(expiration),
 			"hasExpiration":          llx.BoolData(hasExpiration),
 			"secondsUntilExpiration": llx.FloatData(secondsUntilExp),
 			"isExpired":              llx.BoolData(tok.HasExpired),

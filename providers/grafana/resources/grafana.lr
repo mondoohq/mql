@@ -167,7 +167,7 @@ grafana.serviceAccount @defaults("id name role") {
 //
 // Credential issued for a Grafana service account, used for programmatic
 // API access. Reviewing tokens surfaces token hygiene and rotation risks:
-// the `expiration` timestamp records when a token lapses (zero when none
+// the `expiration` timestamp records when a token lapses (null when none
 // is configured), while the derived `hasExpiration` and `isExpired`
 // predicates and the `secondsUntilExpiration` countdown let audits flag
 // non-expiring or already-expired credentials that should be rotated or
@@ -186,11 +186,13 @@ grafana.serviceAccountToken @defaults("id name") {
   name string
   // Timestamp when the token was created
   created time
-  // Timestamp when the token expires (zero if no expiration)
+  // Timestamp when the token expires (null if no expiration)
   expiration time
   // Whether the token has an expiration date set
   hasExpiration bool
-  // Seconds until expiration (negative if expired, 0 if no expiration)
+  // Seconds until expiration
+  //
+  // Zero both for a token that has expired and for one without an expiration. Use `isExpired` and `hasExpiration` to tell them apart.
   secondsUntilExpiration float
   // Whether the token is expired
   isExpired bool
