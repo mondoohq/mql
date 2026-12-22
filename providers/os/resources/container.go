@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"go.mondoo.com/mql/llx"
@@ -180,11 +181,19 @@ func (k *mqlContainerImage) program() (string, error) {
 	return program, err
 }
 
+// windowsProgramFiles are the folders with a space in their name that programs
+// are usually installed in.
+var windowsProgramFiles = []string{`c:\program files\`, `c:\program files (x86)\`}
+
 // imageProgram is the program the image starts, without its arguments, which
-// can hold secrets. The first entry can be a whole command line: Windows
-// images store the shell form that way, and CMD ["app --token x"] is a common
-// mistake. It is cut at the first space then, except for the path of a program
-// on Windows, where a space is ordinary.
+// can hold secrets. The first entry can be a whole command line on any system:
+// Windows images store the shell form that way, with or without ArgsEscaped,
+// and CMD ["app --token x"] is a common mistake. It is "" when the program
+// cannot be told from its arguments.
+//
+// A space ends the program, except in the Program Files folders. Looking for
+// the first .exe instead would return the arguments of
+// `powershell -Password x -File C:\run.exe`.
 func imageProgram(c *tar.ImageConfig) string {
 	argv := c.Entrypoint
 	if len(argv) == 0 {
@@ -193,18 +202,41 @@ func imageProgram(c *tar.ImageConfig) string {
 	if len(argv) == 0 {
 		return ""
 	}
-	program := strings.TrimSpace(argv[0])
-	if c.OS == "windows" && !c.ArgsEscaped {
-		return program
+	line := strings.TrimLeft(strings.TrimSpace(argv[0]), `"'`)
+
+	start := 0
+	if c.OS == "windows" {
+		for _, dir := range windowsProgramFiles {
+			if len(line) >= len(dir) && strings.EqualFold(line[:len(dir)], dir) {
+				start = len(dir)
+			}
+		}
 	}
-	if quoted, ok := strings.CutPrefix(program, `"`); ok {
-		program, _, _ = strings.Cut(quoted, `"`)
-		return program
+	program := line
+	if i := strings.IndexFunc(line[start:], func(r rune) bool {
+		return unicode.IsSpace(r) || r == '"' || r == '\''
+	}); i >= 0 {
+		program = line[:start+i]
 	}
-	if fields := strings.Fields(program); len(fields) > 0 {
-		return fields[0]
+
+	switch {
+	case strings.HasPrefix(program, "-"), strings.Contains(program, "="):
+		// An argument, or a variable set in front of the program.
+		return ""
+	case c.OS == "windows" && program != line && strings.Contains(program, `\`) && !hasWindowsProgramExt(program):
+		// Part of a path with a space in it.
+		return ""
 	}
-	return ""
+	return program
+}
+
+func hasWindowsProgramExt(path string) bool {
+	for _, ext := range []string{".exe", ".cmd", ".bat", ".com", ".ps1"} {
+		if strings.HasSuffix(strings.ToLower(path), ext) {
+			return true
+		}
+	}
+	return false
 }
 
 func (k *mqlContainerImage) exposedPorts() ([]any, error) {

@@ -18014,7 +18014,8 @@ container.image @defaults("name") {
   // The first word of the image's entrypoint, or of its command when it has no
   // entrypoint, for example `/docker-entrypoint.sh`, or `/bin/sh` for a command
   // in shell form. The arguments are left out, since they can hold secrets.
-  // Null when the image sets neither.
+  // Null when the image sets neither, or when the program cannot be told from
+  // its arguments, such as an unquoted Windows path with a space in it.
   program() string
   // Ports the image declares with `EXPOSE`, as `port/protocol` (e.g., 80/tcp)
   //
