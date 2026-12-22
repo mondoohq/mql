@@ -147,25 +147,23 @@ func buildVpcResource(runtime *plugin.Runtime, region, accountID string, vpc vpc
 	name := tagsMap["Name"]
 	mqlVpc, err := CreateResource(runtime, ResourceAwsVpc,
 		map[string]*llx.RawData{
-			"arn":             llx.StringData(fmt.Sprintf(vpcArnPattern, region, accountID, convert.ToValue(vpc.VpcId))),
-			"cidrBlock":       llx.StringDataPtr(vpc.CidrBlock),
-			"dhcpOptionsId":   llx.StringDataPtr(vpc.DhcpOptionsId),
-			"id":              llx.StringDataPtr(vpc.VpcId),
-			"instanceTenancy": llx.StringData(string(vpc.InstanceTenancy)),
-			"isDefault":       llx.BoolData(convert.ToValue(vpc.IsDefault)),
-			"name":            llx.StringData(name),
-			"ownerId":         llx.StringDataPtr(vpc.OwnerId),
-			"region":          llx.StringData(region),
-			"state":           llx.StringData(string(vpc.State)),
-			"tags":            llx.MapData(toInterfaceMap(tagsMap), types.String),
+			"arn":                      llx.StringData(fmt.Sprintf(vpcArnPattern, region, accountID, convert.ToValue(vpc.VpcId))),
+			"cidrBlock":                llx.StringDataPtr(vpc.CidrBlock),
+			"dhcpOptionsId":            llx.StringDataPtr(vpc.DhcpOptionsId),
+			"id":                       llx.StringDataPtr(vpc.VpcId),
+			"instanceTenancy":          llx.StringData(string(vpc.InstanceTenancy)),
+			"internetGatewayBlockMode": blockPublicAccessData(vpc.BlockPublicAccessStates),
+			"isDefault":                llx.BoolData(convert.ToValue(vpc.IsDefault)),
+			"name":                     llx.StringData(name),
+			"ownerId":                  llx.StringDataPtr(vpc.OwnerId),
+			"region":                   llx.StringData(region),
+			"state":                    llx.StringData(string(vpc.State)),
+			"tags":                     llx.MapData(toInterfaceMap(tagsMap), types.String),
 		})
 	if err != nil {
 		return nil, err
 	}
 	mqlVpcRes := mqlVpc.(*mqlAwsVpc)
-	if vpc.BlockPublicAccessStates != nil {
-		mqlVpcRes.InternetGatewayBlockMode = plugin.TValue[string]{Data: string(vpc.BlockPublicAccessStates.InternetGatewayBlockMode), State: plugin.StateIsSet}
-	}
 	mqlVpcRes.cacheCidrBlockAssociations = vpc.CidrBlockAssociationSet
 	mqlVpcRes.cacheIpv6CidrBlockAssociations = vpc.Ipv6CidrBlockAssociationSet
 	mqlVpcRes.cacheNetworkFirewallAssociations = vpc.NetworkFirewallAssociations
@@ -1539,6 +1537,7 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 					"defaultForAvailabilityZone":      llx.BoolDataPtr(subnet.DefaultForAz),
 					"id":                              llx.StringDataPtr(subnet.SubnetId),
 					"ipv6CidrBlock":                   llx.StringData(ipv6CidrBlock),
+					"internetGatewayBlockMode":        blockPublicAccessData(subnet.BlockPublicAccessStates),
 					"mapPublicIpOnLaunch":             llx.BoolDataPtr(subnet.MapPublicIpOnLaunch),
 					"name":                            llx.StringData(tagsMap["Name"]),
 					"ownerId":                         llx.StringDataPtr(subnet.OwnerId),
@@ -1550,14 +1549,21 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if subnet.BlockPublicAccessStates != nil {
-				subnetResource.(*mqlAwsVpcSubnet).InternetGatewayBlockMode = plugin.TValue[string]{Data: string(subnet.BlockPublicAccessStates.InternetGatewayBlockMode), State: plugin.StateIsSet}
-			}
 			subnetResource.(*mqlAwsVpcSubnet).cacheVpcId = vpcVal
 			res = append(res, subnetResource)
 		}
 	}
 	return res, nil
+}
+
+// blockPublicAccessData returns the internet gateway block mode of a VPC or a
+// subnet, or null when the response does not carry one. The field must be set
+// either way: a field that is never set is reported as a provider bug.
+func blockPublicAccessData(states *vpctypes.BlockPublicAccessStates) *llx.RawData {
+	if states == nil || states.InternetGatewayBlockMode == "" {
+		return llx.NilData
+	}
+	return llx.StringData(string(states.InternetGatewayBlockMode))
 }
 
 // subnetFirewallConnectivityData returns the subnet's internet gateway
@@ -1642,9 +1648,7 @@ func initAwsVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 			ipv6CidrBlock = *subnet.Ipv6CidrBlockAssociationSet[0].Ipv6CidrBlock
 		}
 		args["ipv6CidrBlock"] = llx.StringData(ipv6CidrBlock)
-		if subnet.BlockPublicAccessStates != nil {
-			args["internetGatewayBlockMode"] = llx.StringData(string(subnet.BlockPublicAccessStates.InternetGatewayBlockMode))
-		}
+		args["internetGatewayBlockMode"] = blockPublicAccessData(subnet.BlockPublicAccessStates)
 		args["mapPublicIpOnLaunch"] = llx.BoolDataPtr(subnet.MapPublicIpOnLaunch)
 		args["name"] = llx.StringData(tagsMap["Name"])
 		args["ownerId"] = llx.StringDataPtr(subnet.OwnerId)
