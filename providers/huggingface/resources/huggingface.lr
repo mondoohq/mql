@@ -97,6 +97,85 @@ huggingface.organization @defaults("name") {
   networkSecurity() huggingface.organization.networkSecuritySettings
   // Access tokens held by members of the organization
   memberTokens() []huggingface.organization.memberToken
+  // Service accounts of the organization
+  serviceAccounts() []huggingface.organization.serviceAccount
+}
+
+// Service account of a Hugging Face organization
+//
+// A non-human account the organization owns: its username, what it is for, and
+// the access tokens issued to it. Jobs and integrations that hold one of its
+// tokens act on the Hub as the service account rather than as a person.
+private huggingface.organization.serviceAccount @defaults("username name") {
+  // Hub ID of the service account
+  id string
+  // Username of the service account
+  username string
+  // Display name
+  name string
+  // Email address
+  email string
+  // Description of the service account
+  //
+  // Null when none was given.
+  description string
+  // When the service account was created
+  createdAt time
+  // Access tokens issued to the service account
+  //
+  // Costs one API request for each service account.
+  accessTokens() []huggingface.organization.serviceAccount.accessToken
+}
+
+// Access token of a Hugging Face service account
+//
+// One token issued to a service account: its role, when it was created, last
+// used, and expires, the permissions it holds and what they apply to, and
+// whether it skips the organization's network security settings. Token
+// values are never exposed.
+private huggingface.organization.serviceAccount.accessToken @defaults("displayName role") {
+  // Token ID
+  id string
+  // Name of the token
+  displayName string
+  // Token role
+  //
+  // One of read, write, or fineGrained.
+  role string
+  // When the token was created
+  createdAt time
+  // When the token last authenticated a request
+  //
+  // Null when the Hub reports no use.
+  lastUsedAt time
+  // When the token expires
+  //
+  // Null when the token has no expiration.
+  expiresAt time
+  // Permissions the token holds on the organization
+  //
+  // For example org.read, job.write, or org.serviceAccounts.write.
+  permissions []string
+  // IDs of the repositories repositoryPermissions apply to
+  repositoryIds []string
+  // Permissions the token holds on the repositories in repositoryIds
+  repositoryPermissions []string
+  // IDs of the resource groups resourceGroupPermissions apply to
+  resourceGroupIds []string
+  // Permissions the token holds on the resource groups in resourceGroupIds
+  resourceGroupPermissions []string
+  // Permissions the token holds on the service account itself
+  userPermissions []string
+  // Name patterns of the inference endpoints the token can reach
+  endpointPatterns []string
+  // Whether the token skips the organization's network security settings
+  //
+  // Null when the Hub did not report it.
+  networkSecuritySkipped bool
+  // Whether the token can download from gated (access-restricted) repositories
+  //
+  // Null when the Hub did not report it.
+  canReadGatedRepos bool
 }
 
 // Member of a Hugging Face organization
@@ -927,6 +1006,17 @@ huggingface.job @defaults("id stage") {
   owner string
   // Name of the user who created the job
   createdBy string
+  // Member who created the job
+  //
+  // Null when a user rather than an organization owns the job, or the creator
+  // is not among the organization's listed members, for example because they
+  // left it.
+  creator() huggingface.organization.member
+  // Hugging Face access token the job runs with
+  //
+  // Names the account whose rights the job has on the Hub, which can differ
+  // from the account that created it. Null when the job holds no token.
+  accessToken() huggingface.jobAccessToken
   // Kind of trigger that started the job
   //
   // One of user, org, scheduled-job, duplicated-job, or webhook.
@@ -981,6 +1071,44 @@ huggingface.job @defaults("id stage") {
   statusMessage string
 }
 
+// Hugging Face access token held by a job
+//
+// The token a job or scheduled job uses to act on the Hub: who owns it, its
+// role, and the matching entry among the organization's member tokens or
+// service accounts. The token value is never exposed.
+private huggingface.jobAccessToken @defaults("ownerName role") {
+  // Token ID
+  //
+  // Null when the Hub did not report it.
+  id string
+  // Name of the account that owns the token, whose rights the job has
+  ownerName string
+  // Name of the organization the token belongs to
+  //
+  // Null when the Hub reported none.
+  organizationName string
+  // Token role
+  //
+  // One of read, write, or fineGrained. A read or write token reaches
+  // everything its owner can reach.
+  role string
+  // Member who owns the token
+  //
+  // Null when a user owns the job, or the token's owner is not among the
+  // listed members of the organization that owns the job.
+  owner() huggingface.organization.member
+  // Service account that owns the token
+  //
+  // Null when a user owns the job, or no service account of the organization
+  // that owns the job has the name in ownerName.
+  serviceAccount() huggingface.organization.serviceAccount
+  // Entry of the token among the organization's member tokens
+  //
+  // Null when a user owns the job, or the token is not listed there, for
+  // example because it was revoked or a service account owns it.
+  memberToken() huggingface.organization.memberToken
+}
+
 // Hugging Face scheduled job
 //
 // Job specification the Hub runs on a schedule: the cron schedule, whether
@@ -1000,6 +1128,10 @@ huggingface.scheduledJob @defaults("id schedule") {
   schedule string
   // Whether the schedule is suspended
   suspend bool
+  // Why the schedule is suspended
+  //
+  // Null when the Hub gave no reason.
+  suspendReason string
   // Whether a new run may start while the previous one is still running
   concurrency bool
   // Last job the schedule started
@@ -1014,6 +1146,25 @@ huggingface.scheduledJob @defaults("id schedule") {
   nextJobRunAt time
   // Name of the user or organization that owns the scheduled job
   owner string
+  // Kind of account that set up the schedule, user or org
+  //
+  // Null when the Hub did not report who set it up.
+  initiatorType string
+  // Name of the user or organization that set up the schedule
+  //
+  // Null when the Hub did not report who set it up.
+  initiatorName string
+  // Member who set up the schedule
+  //
+  // Null when a user rather than an organization owns the schedule, when the
+  // Hub did not report a user who set it up, or when that user is not among
+  // the organization's listed members, for example because they left it.
+  creator() huggingface.organization.member
+  // Hugging Face access token each job runs with
+  //
+  // Names the account whose rights the job has on the Hub, which can differ
+  // from the account that created it. Null when the job holds no token.
+  accessToken() huggingface.jobAccessToken
   // Docker image each job runs
   //
   // Null when the jobs run from a Space.

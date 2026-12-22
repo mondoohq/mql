@@ -128,3 +128,40 @@ func TestScheduledJobArgs(t *testing.T) {
 	assert.Nil(t, fresh["suspend"].Value, "an unreported suspend flag must not read as active")
 	assert.Nil(t, fresh["concurrency"].Value)
 }
+
+// Synthetic: who set up a schedule and why it is suspended; no live account was
+// checked. Both stay null when the Hub leaves them out.
+func TestScheduledJobArgsInitiator(t *testing.T) {
+	args := scheduledJobArgs(hfmodels.ScheduledJob{
+		ID:            "s1",
+		Initiator:     &hfmodels.JobAccount{ID: "u1", Name: "alice", Type: "user"},
+		SuspendReason: "owner has no credits",
+	})
+	assert.Equal(t, "user", args["initiatorType"].Value)
+	assert.Equal(t, "alice", args["initiatorName"].Value)
+	assert.Equal(t, "owner has no credits", args["suspendReason"].Value)
+
+	bare := scheduledJobArgs(hfmodels.ScheduledJob{ID: "s2"})
+	assert.Nil(t, bare["initiatorType"].Value)
+	assert.Nil(t, bare["initiatorName"].Value)
+	assert.Nil(t, bare["suspendReason"].Value)
+}
+
+// Synthetic: one token held by a job and by the schedule that started it. The
+// two resources must not share an id, since each resolves its owner in the
+// namespace of its own job.
+func TestJobAccessTokenArgs(t *testing.T) {
+	tok := hfmodels.JobToken{OwnerName: "acme-ci", OrgName: "acme", TokenRole: "fineGrained", TokenID: "t1"}
+	a := jobAccessTokenArgs("huggingface.job/x", tok)
+	b := jobAccessTokenArgs("huggingface.scheduledJob/x", tok)
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+	assert.Equal(t, "t1", a["id"].Value)
+	assert.Equal(t, "acme-ci", a["ownerName"].Value)
+	assert.Equal(t, "acme", a["organizationName"].Value)
+	assert.Equal(t, "fineGrained", a["role"].Value)
+
+	bare := jobAccessTokenArgs("huggingface.job/y", hfmodels.JobToken{OwnerName: "alice"})
+	assert.Nil(t, bare["id"].Value)
+	assert.Nil(t, bare["organizationName"].Value)
+	assert.Nil(t, bare["role"].Value)
+}

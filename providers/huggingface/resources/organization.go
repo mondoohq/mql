@@ -21,10 +21,56 @@ func orgSettingsUnavailable(err error) bool {
 	return isNotFound(err) || keepLegacyRefusal(err)
 }
 
+// mqlHuggingfaceOrganizationInternal keeps why a list reads as empty although
+// the Hub did not answer. A lookup in that list must not conclude that the
+// member or token is gone.
+type mqlHuggingfaceOrganizationInternal struct {
+	membersUnread      error
+	memberTokensUnread error
+}
+
+// findMember returns the listed member that match accepts, or nil when the
+// Hub listed the members and none matches.
+func (r *mqlHuggingfaceOrganization) findMember(match func(*mqlHuggingfaceOrganizationMember) bool) (*mqlHuggingfaceOrganizationMember, error) {
+	list := r.GetMembers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return findListed(list.Data, r.membersUnread, match)
+}
+
+func (r *mqlHuggingfaceOrganization) findMemberToken(id string) (*mqlHuggingfaceOrganizationMemberToken, error) {
+	list := r.GetMemberTokens()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return findListed(list.Data, r.memberTokensUnread, func(t *mqlHuggingfaceOrganizationMemberToken) bool {
+		return t.Id.Data == id
+	})
+}
+
+// findListed returns the first resource that match accepts, or nil. unread is
+// why the list could not be read, if it could not.
+func findListed[T any](list []any, unread error, match func(*T) bool) (*T, error) {
+	if unread != nil {
+		if isNotFound(unread) {
+			return nil, llx.NotFound(unread)
+		}
+		return nil, classifyHFError(unread)
+	}
+	for _, x := range list {
+		if v, ok := x.(*T); ok && match(v) {
+			return v, nil
+		}
+	}
+	return nil, nil
+}
+
 func (r *mqlHuggingfaceOrganization) members() ([]any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	members, err := client.ListOrgMembers(context.Background(), r.Name.Data)
 	if orgSettingsUnavailable(err) {
+		r.membersUnread = err
 		return []any{}, nil
 	}
 	if err != nil {
@@ -144,6 +190,7 @@ func (r *mqlHuggingfaceOrganization) memberTokens() ([]any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	tokens, err := client.ListOrgMemberTokens(context.Background(), r.Name.Data)
 	if orgSettingsUnavailable(err) {
+		r.memberTokensUnread = err
 		return []any{}, nil
 	}
 	if err != nil {
