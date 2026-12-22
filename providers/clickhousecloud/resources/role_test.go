@@ -27,7 +27,8 @@ var accessRoutes = map[string]string{
 		"id":"r-custom","name":"Reader","type":"custom","actors":["user/u2"],
 		"policies":[
 			{"allowDeny":"DENY","permissions":["a"],"resources":["instance/s1"],"tags":{"grants":["db1"],"roleV2":"sql-console-readonly"}},
-			{"allowDeny":"ALLOW","permissions":["b"],"resources":["instance/s1"]}
+			{"allowDeny":"ALLOW","permissions":["b"],"resources":["instance/s1"]},
+			{"allowDeny":"ALLOW","permissions":["c"],"resources":["instance/s1"],"tags":{"grants":[]}}
 		]
 	}],"nextCursor":null}`,
 	"/organizations/org1/members": `{"result":[
@@ -100,6 +101,12 @@ func TestRoles(t *testing.T) {
 	}
 	if !allow.SqlConsoleRole.IsNull() {
 		t.Errorf("absent sqlConsoleRole is not null")
+	}
+	if !allow.DatabaseGrants.IsNull() {
+		t.Errorf("absent databaseGrants is not null")
+	}
+	if v := roles.Data[1].(*mqlClickhousecloudRole).Policies.Data[2].(*mqlClickhousecloudRolePolicy).DatabaseGrants; v.IsNull() || len(v.Data) != 0 {
+		t.Errorf("empty databaseGrants = %v, null=%v, want an empty list", v.Data, v.IsNull())
 	}
 }
 

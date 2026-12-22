@@ -23,8 +23,8 @@ type mqlClickhousecloudInvitationInternal struct {
 
 func (r *mqlClickhousecloudOrganization) invitations() ([]any, error) {
 	conn := clickhousecloudConn(r.MqlRuntime)
-	var invitations []apiInvitation
-	if err := conn.Get(conn.Context(), "/invitations", &invitations); err != nil {
+	invitations, err := getAll[apiInvitation](conn, "/invitations")
+	if err != nil {
 		return nil, refusal(err)
 	}
 

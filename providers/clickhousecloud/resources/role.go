@@ -79,7 +79,7 @@ func (r *mqlClickhousecloudOrganization) loadRoles() ([]any, error) {
 				"permissions":    llx.ArrayData(toAnySlice(p.Permissions), types.String),
 				"resources":      llx.ArrayData(toAnySlice(p.Resources), types.String),
 				"sqlConsoleRole": optionalString(p.Tags.RoleV2),
-				"databaseGrants": llx.ArrayData(toAnySlice(p.Tags.Grants), types.String),
+				"databaseGrants": optionalStrings(p.Tags.Grants),
 			})
 			if err != nil {
 				return nil, err

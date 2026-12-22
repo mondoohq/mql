@@ -375,6 +375,8 @@ clickhousecloud.role.policy @defaults("effect permissions resources") {
   // Null when the policy confers none.
   sqlConsoleRole string
   // Database grants attached to the policy, for example database names
+  //
+  // Null when the policy carries none.
   databaseGrants []string
 }
 

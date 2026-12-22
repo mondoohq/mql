@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/clickhousecloud/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (r *mqlClickhousecloud) id() (string, error) {
@@ -29,6 +30,15 @@ func toAnySlice(in []string) []any {
 		out = append(out, s)
 	}
 	return out
+}
+
+// optionalStrings is a list the API may leave out. An absent list is null, an
+// empty one stays empty.
+func optionalStrings(in []string) *llx.RawData {
+	if in == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(toAnySlice(in), types.String)
 }
 
 // timeData parses an RFC3339 timestamp into llx time data, or a set-null value
