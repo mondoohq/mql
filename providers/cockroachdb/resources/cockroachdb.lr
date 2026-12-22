@@ -151,8 +151,13 @@ cockroachdb.hbaRule @defaults("connectionType users address method") {
   // Authentication method, for example "cert", "password", "cert-password", "cert-scram-sha-256", "scram-sha-256", "trust", "reject", "gss", or "ldap"
   method string
   // Method options, as name=value pairs
+  //
+  // The value of ldapbindpasswd is "***", and so is all of an option that is
+  // not known to be free of credentials, name included.
   options map[string]string
   // The rule as written in the configuration
+  //
+  // Option values that are redacted in options are redacted here too.
   line string
 }
 

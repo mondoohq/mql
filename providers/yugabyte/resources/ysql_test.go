@@ -110,3 +110,10 @@ func TestFlagValueMasksHBARules(t *testing.T) {
 		t.Errorf("another flag = %q", got)
 	}
 }
+
+func TestParseHBAOptionsRedactsSwallowedPassword(t *testing.T) {
+	got := parseHBAOptions([]string{"ldapserver=x,ldapbindpasswd=hunter2", "ldapport=389"})
+	if got["ldapserver"] != redacted || got["ldapport"] != "389" {
+		t.Errorf("options = %v, want ldapserver redacted and ldapport 389", got)
+	}
+}

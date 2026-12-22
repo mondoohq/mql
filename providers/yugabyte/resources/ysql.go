@@ -244,7 +244,9 @@ func parseHBAOptions(options []string) map[string]any {
 	out := make(map[string]any, len(options))
 	for _, opt := range options {
 		k, v, _ := strings.Cut(opt, "=")
-		if _, ok := publicHBAOptions[k]; !ok && v != "" {
+		// A badly quoted rule can put the password option inside the value of
+		// a public one.
+		if _, ok := publicHBAOptions[k]; v != "" && (!ok || strings.Contains(strings.ToLower(v), "passw")) {
 			v = redacted
 		}
 		out[k] = v

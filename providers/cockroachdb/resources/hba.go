@@ -28,16 +28,41 @@ func (r hbaRule) optionsAny() map[string]any {
 	return out
 }
 
+// redactedOption stands in for the value of an option that is or may be a
+// credential.
+const redactedOption = "***"
+
+// ldapBindOption is the one known option whose value is a credential.
+const ldapBindOption = "ldapbindpasswd"
+
+// publicHBAOptions are the method options whose value is not a credential. An
+// option in neither, such as one a later version adds, is redacted with its
+// name.
+var publicHBAOptions = map[string]struct{}{
+	"include_realm":       {},
+	"krb_realm":           {},
+	"ldapbasedn":          {},
+	"ldapbinddn":          {},
+	"ldapgrouplistfilter": {},
+	"ldapport":            {},
+	"ldapsearchattribute": {},
+	"ldapsearchfilter":    {},
+	"ldapserver":          {},
+	"ldaptls":             {},
+	"map":                 {},
+}
+
 // parseHBA parses the host-based authentication configuration, which uses the
 // pg_hba.conf syntax: one rule per line, "TYPE DATABASE USER [ADDRESS] METHOD
 // [OPTION=VALUE ...]", where local rules have no address, databases and users
 // are comma-separated lists, a token may be double-quoted, and "#" starts a
 // comment. Lines CockroachDB would reject are skipped; the setting cannot hold
-// them, because CockroachDB validates it when it is set.
+// them, because CockroachDB validates it when it is set. The value of an option
+// not in publicHBAOptions is redacted, in the options and in the line.
 func parseHBA(conf string) []hbaRule {
 	rules := []hbaRule{}
 	for raw := range strings.SplitSeq(conf, "\n") {
-		tokens := hbaTokens(raw)
+		tokens, written := hbaTokens(raw)
 		if len(tokens) < 4 {
 			continue
 		}
@@ -64,13 +89,74 @@ func parseHBA(conf string) []hbaRule {
 			}
 		}
 		rule.method = rest[0]
-		for _, opt := range rest[1:] {
-			k, v, _ := strings.Cut(opt, "=")
-			rule.options[k] = v
+		secret := false
+		for i := len(tokens) - len(rest) + 1; i < len(tokens); i++ {
+			// A comma outside quotes separates options, as it does databases.
+			elements := splitUnquoted(written[i])
+			for j, element := range elements {
+				k, v, hidden := hbaOption(strings.ReplaceAll(element, `"`, ""))
+				if hidden {
+					elements[j] = v
+					if k != "" {
+						elements[j] = k + "=" + v
+					}
+					secret = true
+				}
+				if k == "" {
+					k = v
+				}
+				if k != "" {
+					rule.options[k] = v
+				}
+			}
+			written[i] = strings.Join(elements, ",")
+		}
+		if secret {
+			rule.line = strings.Join(written, " ")
 		}
 		rules = append(rules, rule)
 	}
 	return rules
+}
+
+// hbaOption splits an option into its name and value and redacts what may be a
+// credential; hidden is whether it did. Text that does not start with a known
+// name can be the rest of a badly quoted password, even when it contains "=",
+// so all of it is redacted. So is a public option's value that goes on to name
+// the password option.
+func hbaOption(option string) (name, value string, hidden bool) {
+	if option == "" {
+		return "", "", false
+	}
+	name, value, ok := strings.Cut(option, "=")
+	_, public := publicHBAOptions[name]
+	if !ok || (!public && name != ldapBindOption) {
+		return "", redactedOption, true
+	}
+	if value == "" {
+		return name, "", false
+	}
+	if !public || strings.Contains(strings.ToLower(value), "passw") {
+		return name, redactedOption, true
+	}
+	return name, value, false
+}
+
+// splitUnquoted splits a token on the commas outside double quotes, keeping
+// the quotes.
+func splitUnquoted(token string) []string {
+	var parts []string
+	start, inQuote := 0, false
+	for i, c := range token {
+		switch {
+		case c == '"':
+			inQuote = !inQuote
+		case c == ',' && !inQuote:
+			parts = append(parts, token[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, token[start:])
 }
 
 // stripComment removes a "#" comment that is not inside double quotes.
@@ -90,32 +176,35 @@ func stripComment(line string) string {
 }
 
 // hbaTokens splits a line into whitespace-separated tokens, keeping
-// double-quoted runs together and dropping the quotes.
-func hbaTokens(line string) []string {
+// double-quoted runs together. tokens have the quotes dropped, written are the
+// same tokens as they stand in the line.
+func hbaTokens(line string) (tokens, written []string) {
 	line = stripComment(line)
-	var tokens []string
-	var cur strings.Builder
+	var cur, raw strings.Builder
 	inQuote, inToken := false, false
 	for _, c := range line {
 		switch {
 		case c == '"':
+			raw.WriteRune(c)
 			inQuote = !inQuote
 			inToken = true
 		case !inQuote && (c == ' ' || c == '\t' || c == '\r'):
 			if inToken {
-				tokens = append(tokens, cur.String())
+				tokens, written = append(tokens, cur.String()), append(written, raw.String())
 				cur.Reset()
+				raw.Reset()
 				inToken = false
 			}
 		default:
 			cur.WriteRune(c)
+			raw.WriteRune(c)
 			inToken = true
 		}
 	}
 	if inToken {
-		tokens = append(tokens, cur.String())
+		tokens, written = append(tokens, cur.String()), append(written, raw.String())
 	}
-	return tokens
+	return tokens, written
 }
 
 // splitList splits a comma-separated database or user list.
