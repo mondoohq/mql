@@ -17120,6 +17120,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"container.image.repository": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerImage).GetRepository()).ToDataRes(types.Resource("container.repository"))
 	},
+	"container.image.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetUser()).ToDataRes(types.String)
+	},
+	"container.image.runsAsRoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetRunsAsRoot()).ToDataRes(types.Bool)
+	},
+	"container.image.program": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetProgram()).ToDataRes(types.String)
+	},
+	"container.image.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetExposedPorts()).ToDataRes(types.Array(types.String))
+	},
+	"container.image.hasHealthcheck": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetHasHealthcheck()).ToDataRes(types.Bool)
+	},
+	"container.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"container.image.baseImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetBaseImage()).ToDataRes(types.Resource("container.image"))
+	},
 	"container.repository.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerRepository).GetName()).ToDataRes(types.String)
 	},
@@ -46731,6 +46752,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"container.image.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContainerImage).Repository, ok = plugin.RawToTValue[*mqlContainerRepository](v.Value, v.Error)
+		return
+	},
+	"container.image.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"container.image.runsAsRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).RunsAsRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"container.image.program": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).Program, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"container.image.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"container.image.hasHealthcheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).HasHealthcheck, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"container.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"container.image.baseImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).BaseImage, ok = plugin.RawToTValue[*mqlContainerImage](v.Value, v.Error)
 		return
 	},
 	"container.repository.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -115874,12 +115923,19 @@ func (c *mqlRegistrykeyProperty) GetData() *plugin.TValue[any] {
 type mqlContainerImage struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlContainerImageInternal it will be used here
+	mqlContainerImageInternal
 	Reference      plugin.TValue[string]
 	Name           plugin.TValue[string]
 	Identifier     plugin.TValue[string]
 	IdentifierType plugin.TValue[string]
 	Repository     plugin.TValue[*mqlContainerRepository]
+	User           plugin.TValue[string]
+	RunsAsRoot     plugin.TValue[bool]
+	Program        plugin.TValue[string]
+	ExposedPorts   plugin.TValue[[]any]
+	HasHealthcheck plugin.TValue[bool]
+	CreatedAt      plugin.TValue[*time.Time]
+	BaseImage      plugin.TValue[*mqlContainerImage]
 }
 
 // createContainerImage creates a new instance of this resource
@@ -115948,6 +116004,58 @@ func (c *mqlContainerImage) GetRepository() *plugin.TValue[*mqlContainerReposito
 		}
 
 		return c.repository()
+	})
+}
+
+func (c *mqlContainerImage) GetUser() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.User, func() (string, error) {
+		return c.user()
+	})
+}
+
+func (c *mqlContainerImage) GetRunsAsRoot() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RunsAsRoot, func() (bool, error) {
+		return c.runsAsRoot()
+	})
+}
+
+func (c *mqlContainerImage) GetProgram() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Program, func() (string, error) {
+		return c.program()
+	})
+}
+
+func (c *mqlContainerImage) GetExposedPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExposedPorts, func() ([]any, error) {
+		return c.exposedPorts()
+	})
+}
+
+func (c *mqlContainerImage) GetHasHealthcheck() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasHealthcheck, func() (bool, error) {
+		return c.hasHealthcheck()
+	})
+}
+
+func (c *mqlContainerImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlContainerImage) GetBaseImage() *plugin.TValue[*mqlContainerImage] {
+	return plugin.GetOrCompute[*mqlContainerImage](&c.BaseImage, func() (*mqlContainerImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("container.image", c.__id, "baseImage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlContainerImage), nil
+			}
+		}
+
+		return c.baseImage()
 	})
 }
 

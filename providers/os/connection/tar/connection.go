@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/rs/zerolog/log"
@@ -118,8 +119,14 @@ func (p *Connection) Fetch() error {
 	return p.loadErr
 }
 
+// baseImageNameLabel is the annotation a builder sets to the reference of the
+// image it built on
+// (https://github.com/opencontainers/image-spec/blob/main/annotations.md).
+const baseImageNameLabel = "org.opencontainers.image.base.name"
+
 // ImageConfig is what a container image's configuration says about the
-// process a container runs when started without a command.
+// process a container runs when started without a command, and about how the
+// image was built.
 type ImageConfig struct {
 	Entrypoint []string
 	Cmd        []string
@@ -127,6 +134,20 @@ type ImageConfig struct {
 	Env        []string
 	WorkingDir string
 	User       string
+
+	// OS is the operating system the image is built for (linux, windows).
+	OS string
+	// ArgsEscaped is set when the first entry of the command is a whole
+	// command line, which is how Windows images store the shell form.
+	ArgsEscaped bool
+	// ExposedPorts holds port/protocol keys, for example 80/tcp.
+	ExposedPorts map[string]struct{}
+	// HasHealthcheck is false for HEALTHCHECK NONE.
+	HasHealthcheck bool
+	// Created is nil when the image does not record a build time.
+	Created *time.Time
+	// BaseImageName is empty when the builder set no label for it.
+	BaseImageName string
 }
 
 // LaunchConfig returns the process the scanned image starts, nil when the
@@ -345,16 +366,27 @@ func NewConnection(id uint32, conf *inventory.Config, asset *inventory.Asset, op
 }
 
 // ImageConfigFrom copies what an image configuration says about the process
-// it starts. It returns nil for a nil configuration.
+// it starts and about its build. It returns nil for a nil configuration.
 func ImageConfigFrom(cfg *v1.ConfigFile) *ImageConfig {
 	if cfg == nil {
 		return nil
 	}
-	return &ImageConfig{
-		Entrypoint: cfg.Config.Entrypoint,
-		Cmd:        cfg.Config.Cmd,
-		Env:        cfg.Config.Env,
-		WorkingDir: cfg.Config.WorkingDir,
-		User:       cfg.Config.User,
+	res := &ImageConfig{
+		Entrypoint:    cfg.Config.Entrypoint,
+		Cmd:           cfg.Config.Cmd,
+		Env:           cfg.Config.Env,
+		WorkingDir:    cfg.Config.WorkingDir,
+		User:          cfg.Config.User,
+		OS:            cfg.OS,
+		ArgsEscaped:   cfg.Config.ArgsEscaped,
+		ExposedPorts:  cfg.Config.ExposedPorts,
+		BaseImageName: strings.TrimSpace(cfg.Config.Labels[baseImageNameLabel]),
 	}
+	if hc := cfg.Config.Healthcheck; hc != nil && len(hc.Test) > 0 {
+		res.HasHealthcheck = hc.Test[0] != "NONE"
+	}
+	if !cfg.Created.IsZero() {
+		res.Created = &cfg.Created.Time
+	}
+	return res
 }
