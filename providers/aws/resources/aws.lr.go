@@ -1053,6 +1053,7 @@ const (
 	ResourceAwsTransferWorkflow                                                 string = "aws.transfer.workflow"
 	ResourceAwsTransferServer                                                   string = "aws.transfer.server"
 	ResourceAwsTransferSecurityPolicy                                           string = "aws.transfer.securityPolicy"
+	ResourceAwsTransferServerUser                                               string = "aws.transfer.server.user"
 	ResourceAwsTransferServerHostKey                                            string = "aws.transfer.server.hostKey"
 	ResourceAwsAppmesh                                                          string = "aws.appmesh"
 	ResourceAwsAppmeshMesh                                                      string = "aws.appmesh.mesh"
@@ -5465,6 +5466,10 @@ func init() {
 		"aws.transfer.securityPolicy": {
 			// to override args, implement: initAwsTransferSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsTransferSecurityPolicy,
+		},
+		"aws.transfer.server.user": {
+			// to override args, implement: initAwsTransferServerUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTransferServerUser,
 		},
 		"aws.transfer.server.hostKey": {
 			// to override args, implement: initAwsTransferServerHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -41283,6 +41288,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.userCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetUserCount()).ToDataRes(types.Int)
 	},
+	"aws.transfer.server.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetUsers()).ToDataRes(types.Array(types.Resource("aws.transfer.server.user")))
+	},
 	"aws.transfer.server.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
 	},
@@ -41372,6 +41380,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferSecurityPolicy).GetTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.server.user.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.user.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetName()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.user.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.transfer.server.user.homeDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetHomeDirectory()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.user.homeDirectoryType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetHomeDirectoryType()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.user.sshPublicKeyCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerUser).GetSshPublicKeyCount()).ToDataRes(types.Int)
 	},
 	"aws.transfer.server.hostKey.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServerHostKey).GetArn()).ToDataRes(types.String)
@@ -101358,6 +101384,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
 		return
@@ -101480,6 +101510,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferSecurityPolicy).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transfer.server.user.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.homeDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).HomeDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.homeDirectoryType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).HomeDirectoryType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.user.sshPublicKeyCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerUser).SshPublicKeyCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.transfer.server.hostKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -245337,6 +245395,7 @@ type mqlAwsTransferServer struct {
 	SecurityPolicyName            plugin.TValue[string]
 	SecurityPolicy                plugin.TValue[*mqlAwsTransferSecurityPolicy]
 	UserCount                     plugin.TValue[int64]
+	Users                         plugin.TValue[[]any]
 	Certificate                   plugin.TValue[*mqlAwsAcmCertificate]
 	StructuredLogDestinations     plugin.TValue[[]any]
 	Tags                          plugin.TValue[map[string]any]
@@ -245493,6 +245552,22 @@ func (c *mqlAwsTransferServer) GetSecurityPolicy() *plugin.TValue[*mqlAwsTransfe
 
 func (c *mqlAwsTransferServer) GetUserCount() *plugin.TValue[int64] {
 	return &c.UserCount
+}
+
+func (c *mqlAwsTransferServer) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
 }
 
 func (c *mqlAwsTransferServer) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
@@ -245818,6 +245893,87 @@ func (c *mqlAwsTransferSecurityPolicy) GetSshHostKeyAlgorithms() *plugin.TValue[
 
 func (c *mqlAwsTransferSecurityPolicy) GetTlsCiphers() *plugin.TValue[[]any] {
 	return &c.TlsCiphers
+}
+
+// mqlAwsTransferServerUser for the aws.transfer.server.user resource
+type mqlAwsTransferServerUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTransferServerUserInternal
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	IamRole           plugin.TValue[*mqlAwsIamRole]
+	HomeDirectory     plugin.TValue[string]
+	HomeDirectoryType plugin.TValue[string]
+	SshPublicKeyCount plugin.TValue[int64]
+}
+
+// createAwsTransferServerUser creates a new instance of this resource
+func createAwsTransferServerUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTransferServerUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transfer.server.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTransferServerUser) MqlName() string {
+	return "aws.transfer.server.user"
+}
+
+func (c *mqlAwsTransferServerUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTransferServerUser) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTransferServerUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTransferServerUser) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server.user", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsTransferServerUser) GetHomeDirectory() *plugin.TValue[string] {
+	return &c.HomeDirectory
+}
+
+func (c *mqlAwsTransferServerUser) GetHomeDirectoryType() *plugin.TValue[string] {
+	return &c.HomeDirectoryType
+}
+
+func (c *mqlAwsTransferServerUser) GetSshPublicKeyCount() *plugin.TValue[int64] {
+	return &c.SshPublicKeyCount
 }
 
 // mqlAwsTransferServerHostKey for the aws.transfer.server.hostKey resource

@@ -15043,7 +15043,15 @@ aws.transfer.server.structuredLogDestinations 13.6.3
 aws.transfer.server.subnets 14.12.1
 aws.transfer.server.tags 13.6.3
 aws.transfer.server.tlsSessionResumptionMode 14.12.1
+aws.transfer.server.user 14.30.1
+aws.transfer.server.user.arn 14.30.1
+aws.transfer.server.user.homeDirectory 14.30.1
+aws.transfer.server.user.homeDirectoryType 14.30.1
+aws.transfer.server.user.iamRole 14.30.1
+aws.transfer.server.user.name 14.30.1
+aws.transfer.server.user.sshPublicKeyCount 14.30.1
 aws.transfer.server.userCount 13.6.3
+aws.transfer.server.users 14.30.1
 aws.transfer.server.vpc 14.12.1
 aws.transfer.server.vpcEndpoint 14.12.1
 aws.transfer.server.workflows 14.12.1

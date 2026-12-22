@@ -1259,6 +1259,64 @@ func (a *mqlAwsTransferServerHostKey) id() (string, error) {
 	return a.Arn.Data, nil
 }
 
+type mqlAwsTransferServerUserInternal struct {
+	cacheRoleArn *string
+}
+
+func (a *mqlAwsTransferServer) users() ([]any, error) {
+	idp := a.GetIdentityProviderType()
+	if idp.Error != nil {
+		return nil, idp.Error
+	}
+	if idp.Data != string(transfertypes.IdentityProviderTypeServiceManaged) {
+		a.Users.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Transfer(a.Region.Data)
+	serverId := a.ServerId.Data
+
+	res := []any{}
+	paginator := transfer.NewListUsersPaginator(svc, &transfer.ListUsersInput{ServerId: &serverId})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "transfer:ListUsers", &a.Users)
+			}
+			return nil, err
+		}
+		for _, user := range page.Users {
+			mqlUser, err := CreateResource(a.MqlRuntime, "aws.transfer.server.user", map[string]*llx.RawData{
+				"__id":              llx.StringDataPtr(user.Arn),
+				"arn":               llx.StringDataPtr(user.Arn),
+				"name":              llx.StringDataPtr(user.UserName),
+				"homeDirectory":     llx.StringDataPtr(user.HomeDirectory),
+				"homeDirectoryType": llx.StringData(string(user.HomeDirectoryType)),
+				"sshPublicKeyCount": llx.IntDataPtr(user.SshPublicKeyCount),
+			})
+			if err != nil {
+				return nil, err
+			}
+			mqlUser.(*mqlAwsTransferServerUser).cacheRoleArn = user.Role
+			res = append(res, mqlUser)
+		}
+	}
+	return res, nil
+}
+
+func (a *mqlAwsTransferServerUser) iamRole() (*mqlAwsIamRole, error) {
+	if a.cacheRoleArn == nil || *a.cacheRoleArn == "" {
+		a.IamRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, "aws.iam.role", map[string]*llx.RawData{"arn": llx.StringDataPtr(a.cacheRoleArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
 func (a *mqlAwsTransferServer) hostKeys() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.Transfer(a.Region.Data)

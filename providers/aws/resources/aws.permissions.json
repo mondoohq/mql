@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.30.0",
-  "generated_at": "2026-12-21T20:40:07-08:00",
+  "generated_at": "2026-12-21T20:54:20-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -1391,6 +1391,7 @@
     "transfer:ListConnectors",
     "transfer:ListHostKeys",
     "transfer:ListServers",
+    "transfer:ListUsers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
     "translate:ListParallelData",
@@ -10139,6 +10140,12 @@
       "permission": "transfer:ListServers",
       "service": "transfer",
       "action": "ListServers",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:ListUsers",
+      "service": "transfer",
+      "action": "ListUsers",
       "source_file": "aws_transfer.go"
     },
     {

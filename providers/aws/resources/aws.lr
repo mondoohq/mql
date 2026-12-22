@@ -36588,6 +36588,11 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   securityPolicy() aws.transfer.securityPolicy
   // Number of users associated with the server
   userCount int
+  // Users stored in the server
+  //
+  // Null when identityProviderType is not SERVICE_MANAGED, since the users are
+  // then kept by the external identity provider.
+  users() []aws.transfer.server.user
   // Certificate for FTPS protocol
   certificate() aws.acm.certificate
   // Structured log destinations
@@ -36666,6 +36671,25 @@ private aws.transfer.securityPolicy @defaults("name type fips") {
   sshHostKeyAlgorithms []string
   // TLS cipher suites the policy allows (server policies only)
   tlsCiphers []string
+}
+
+// AWS Transfer Family server user
+private aws.transfer.server.user @defaults("name homeDirectory sshPublicKeyCount") {
+  // ARN of the user
+  arn string
+  // Name the user signs in with
+  name string
+  // IAM role that controls the user's access to the S3 bucket or EFS file system
+  iamRole() aws.iam.role
+  // Landing directory of the user, for example /bucket_name/home/mydirectory
+  homeDirectory string
+  // How the home directory is presented to the user
+  //
+  // PATH shows the absolute S3 or EFS path, LOGICAL shows the server's
+  // directory mappings instead.
+  homeDirectoryType string
+  // Number of SSH public keys stored for the user
+  sshPublicKeyCount int
 }
 
 // AWS Transfer Family server host key
