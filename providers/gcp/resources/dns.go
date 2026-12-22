@@ -660,6 +660,9 @@ func (g *mqlGcpProjectDnsServiceRecordset) id() (string, error) {
 // structured errors and a classified error with them.
 func (g *mqlGcpProjectDnsServiceManagedzone) cloudLoggingEnabled() (bool, error) {
 	listed := g.cacheCloudLoggingConfig
+	if g.Visibility.Error != nil {
+		return false, g.Visibility.Error
+	}
 	if g.Visibility.Data == "private" {
 		return g.privateZoneLoggingEnabled()
 	}
@@ -739,6 +742,12 @@ func (g *mqlGcpProjectDnsServiceManagedzone) privateZoneLoggingEnabled() (bool, 
 	loggedNetworks := map[string]bool{}
 	for _, raw := range policies.Data {
 		policy := raw.(*mqlGcpProjectDnsServicePolicy)
+		if policy.EnableLogging.Error != nil {
+			return false, policy.EnableLogging.Error
+		}
+		if policy.NetworkNames.Error != nil {
+			return false, policy.NetworkNames.Error
+		}
 		if !policy.EnableLogging.Data {
 			continue
 		}

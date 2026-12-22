@@ -241,7 +241,8 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 
 // newUnreadBigqueryDataset builds a dataset that was listed but whose metadata
 // the caller may not read. It stays in the list with its ID, and every other
-// field is unknown.
+// field is unknown. Keep the field names below in step with the static fields of
+// gcp.project.bigqueryService.dataset in gcp.lr.
 func newUnreadBigqueryDataset(runtime *plugin.Runtime, dataset *bigquery.Dataset, rerr error) (*mqlGcpProjectBigqueryServiceDataset, error) {
 	args := map[string]*llx.RawData{
 		"id":        llx.StringData(dataset.DatasetID),
