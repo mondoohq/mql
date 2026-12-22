@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/types"
 )
 
-// grafanaRoleJSON mirrors one element of /api/access-control/roles.
+// grafanaRoleJSON mirrors one element of /api/access-control/roles. Permissions
+// are only part of the single-role response, /api/access-control/roles/{uid}.
 type grafanaRoleJSON struct {
 	UID         string                  `json:"uid"`
 	Name        string                  `json:"name"`
@@ -68,15 +69,6 @@ func (g *mqlGrafana) roles() ([]any, error) {
 
 	list := make([]any, 0, len(raw))
 	for _, r := range raw {
-		grouped := map[string][]any{}
-		for _, p := range r.Permissions {
-			grouped[p.Action] = append(grouped[p.Action], p.Scope)
-		}
-		permsMap := make(map[string]any, len(grouped))
-		for k, v := range grouped {
-			permsMap[k] = v
-		}
-
 		res, err := CreateResource(g.MqlRuntime, "grafana.role", map[string]*llx.RawData{
 			"uid":         llx.StringData(r.UID),
 			"name":        llx.StringData(r.Name),
@@ -86,7 +78,6 @@ func (g *mqlGrafana) roles() ([]any, error) {
 			"global":      llx.BoolData(r.Global),
 			"hidden":      llx.BoolData(r.Hidden),
 			"version":     llx.IntData(int64(r.Version)),
-			"permissions": llx.MapData(permsMap, types.Array(types.String)),
 			"created":     llx.TimeData(parseGrafanaTime(r.Created)),
 			"updated":     llx.TimeData(parseGrafanaTime(r.Updated)),
 		})
@@ -96,6 +87,52 @@ func (g *mqlGrafana) roles() ([]any, error) {
 		list = append(list, res)
 	}
 	return list, nil
+}
+
+// permissions fetches the role by its UID, because the roles list does not
+// include what each role grants.
+func (r *mqlGrafanaRole) permissions() (map[string]any, error) {
+	conn, err := grafanaConnection(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	path := "/api/access-control/roles/" + url.PathEscape(r.Uid.Data)
+	resp, err := conn.Get(context.Background(), path)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden:
+		return nil, forbiddenError(resp, path, "roles:read")
+	case http.StatusNotFound:
+		return nil, llx.NotFound(fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode))
+	default:
+		return nil, fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
+	}
+	var role grafanaRoleJSON
+	if err := json.NewDecoder(resp.Body).Decode(&role); err != nil {
+		return nil, fmt.Errorf("grafana: decoding %s response: %w", path, err)
+	}
+	return groupRolePermissions(role.Permissions), nil
+}
+
+// groupRolePermissions maps each action to its scopes. An action without a
+// scope gets an empty list.
+func groupRolePermissions(permissions []grafanaRolePermission) map[string]any {
+	out := make(map[string]any, len(permissions))
+	for _, p := range permissions {
+		scopes, _ := out[p.Action].([]any)
+		if scopes == nil {
+			scopes = []any{}
+		}
+		if p.Scope != "" {
+			scopes = append(scopes, p.Scope)
+		}
+		out[p.Action] = scopes
+	}
+	return out
 }
 
 func (r *mqlGrafanaRole) id() (string, error) {
