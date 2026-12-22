@@ -10,7 +10,7 @@ option root = "elasticsearch"
 // Elasticsearch cluster
 //
 // Root of the Elasticsearch provider. The connected cluster and everything
-// queryable through it (security posture, users, roles, role mappings, API
+// queryable through it (nodes, security posture, users, roles, role mappings, API
 // keys, service accounts, and snapshot repositories) is reached from
 // elasticsearch.cluster.
 elasticsearch @root {
@@ -58,6 +58,32 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   // Null when the cluster has no license or the credential may not read it.
   // Needs the monitor cluster privilege.
   licenseStatus() string
+  // Number of replica shards that no node holds
+  //
+  // Each one is a copy of the data that is missing, so losing the node that
+  // holds the primary shard loses data. A cluster with a single node cannot
+  // place any replica. Needs the monitor cluster privilege.
+  unassignedReplicaShardCount() int
+  // Number of indices in the cluster
+  //
+  // Includes system and hidden indices, but not an index that no node holds a
+  // shard of. Null when a node did not answer, which leaves the total unknown. Needs the monitor cluster privilege.
+  indexCount() int
+  // Size on disk of all shards in the cluster, in bytes
+  //
+  // Counts primary and replica shards. Null when a node did not answer, which
+  // leaves the total unknown. Needs the monitor cluster privilege.
+  indexStoreSizeBytes() int
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the HTTP API, for example "TLS 1.3". The cluster
+  // does not report which other versions it accepts. Null when the scan
+  // connects over plain HTTP.
+  negotiatedTlsVersion() string
+  // Nodes in the cluster
+  //
+  // Needs the monitor cluster privilege.
+  nodes() []elasticsearch.node
   // Security posture of the cluster
   security() elasticsearch.security
   // Users defined in the native realm
@@ -78,6 +104,33 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   // and realm TLS configurations reference, read from the node that served
   // the request. Needs the monitor cluster privilege.
   certificates() []elasticsearch.certificate
+}
+
+// Elasticsearch node
+//
+// One node of the cluster: its name, version, and roles, and the addresses its
+// HTTP API listens on, for example
+// elasticsearch.cluster.nodes.where(httpBoundAddresses.any(_ == "[::]:9200")).
+elasticsearch.node @defaults("name roles version") {
+  // Node ID
+  id string
+  // Node name
+  name string
+  // Elasticsearch version the node runs
+  version string
+  // Node roles, for example "master", "data_hot", or "ingest"
+  roles []string
+  // Addresses and ports the HTTP API is bound to
+  //
+  // For example "127.0.0.1:9200", or "[::]:9200" when the node listens on every
+  // interface. Null when the node does not report its HTTP API.
+  httpBoundAddresses []string
+  // Address and port of the HTTP API the node publishes to clients
+  //
+  // For example "10.0.0.11:9200", or "es.example.com/10.0.0.11:9200" when the
+  // node is configured with a host name. Null when the node does not report its
+  // HTTP API.
+  httpPublishAddress string
 }
 
 // Elasticsearch security posture

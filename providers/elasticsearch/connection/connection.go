@@ -45,6 +45,10 @@ type ElasticsearchConnection struct {
 	clientOnce sync.Once
 	client     *elasticsearch.Client
 	clientErr  error
+
+	tlsMu       sync.Mutex
+	tlsObserved bool
+	tlsState    *tls.ConnectionState
 }
 
 func NewElasticsearchConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ElasticsearchConnection, error) {
@@ -205,6 +209,7 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 		return err
 	}
 	defer res.Body.Close()
+	c.recordTLS(res.TLS)
 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))

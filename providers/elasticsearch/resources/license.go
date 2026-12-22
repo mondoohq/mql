@@ -24,6 +24,11 @@ type mqlElasticsearchClusterInternal struct {
 	licenseFetched bool
 	license        esLicense
 	licenseErr     error
+
+	statsLock    sync.Mutex
+	statsFetched bool
+	stats        esClusterStats
+	statsErr     error
 }
 
 // fetchLicense reads the cluster's license once for all license fields. The
