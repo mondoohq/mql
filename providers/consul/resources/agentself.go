@@ -45,9 +45,12 @@ type agentDebugConfig struct {
 	ACLTokenReplication    bool                `json:"ACLTokenReplication"`
 	ACLResolverSettings    aclResolverSettings `json:"ACLResolverSettings"`
 	ConnectEnabled         bool                `json:"ConnectEnabled"`
-	AutoEncryptTLS         bool                `json:"AutoEncryptTLS"`
-	AutoEncryptAllowTLS    bool                `json:"AutoEncryptAllowTLS"`
-	VersionMetadata        string              `json:"VersionMetadata"`
+	// DefaultIntentionPolicy is empty when the agent does not set it, and on
+	// releases before 1.17, which have no such setting.
+	DefaultIntentionPolicy string `json:"DefaultIntentionPolicy"`
+	AutoEncryptTLS         bool   `json:"AutoEncryptTLS"`
+	AutoEncryptAllowTLS    bool   `json:"AutoEncryptAllowTLS"`
+	VersionMetadata        string `json:"VersionMetadata"`
 
 	// EncryptKey is the configured gossip key. The agent redacts it to
 	// "hidden" whether or not one is set, so it says nothing about whether the

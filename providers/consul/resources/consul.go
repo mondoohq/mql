@@ -305,7 +305,7 @@ func (r *mqlConsulMesh) defaultIntentionPolicy() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return defaultIntentionPolicy(debug.aclEnabled(), debug.aclDefaultPolicy()), nil
+	return debug.defaultIntentionPolicy(), nil
 }
 
 func (r *mqlConsulMesh) defaultDeny() (bool, error) {
