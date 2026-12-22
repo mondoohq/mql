@@ -61,7 +61,7 @@ func resolveEffectiveRoles(direct []roleRef, lookup roleLookup) ([]roleRef, erro
 // built-in roles.
 func hasPrivilegedRole(refs []roleRef) bool {
 	for _, ref := range refs {
-		if _, ok := privilegedRoles[ref.role]; ok {
+		if _, ok := privilegedRoles[ref.role]; ok && isBuiltinRole(ref) {
 			return true
 		}
 	}

@@ -77,14 +77,28 @@ var privilegedRoles = map[string]struct{}{
 	"restore":              {},
 }
 
-// builtinRoles is the set of MongoDB-provided role names, used to mark a role
-// as built-in without a per-role catalog lookup.
-var builtinRoles = map[string]struct{}{
+// databaseRoles are the built-in roles every database has.
+var databaseRoles = map[string]struct{}{
 	"read": {}, "readWrite": {}, "dbAdmin": {}, "dbOwner": {}, "userAdmin": {},
+}
+
+// adminRoles are the built-in roles of the admin database. The names are not
+// reserved elsewhere: another database can have a custom role called root.
+var adminRoles = map[string]struct{}{
 	"clusterAdmin": {}, "clusterManager": {}, "clusterMonitor": {}, "hostManager": {},
 	"backup": {}, "restore": {}, "readAnyDatabase": {}, "readWriteAnyDatabase": {},
 	"userAdminAnyDatabase": {}, "dbAdminAnyDatabase": {}, "root": {}, "__system": {},
 	"enableSharding": {}, "directShardOperations": {},
+}
+
+// isBuiltinRole reports whether a role is provided by MongoDB, without a
+// catalog lookup per role.
+func isBuiltinRole(ref roleRef) bool {
+	if _, ok := databaseRoles[ref.role]; ok {
+		return true
+	}
+	_, ok := adminRoles[ref.role]
+	return ok && ref.db == "admin"
 }
 
 // --- defensive bson navigation ----------------------------------------------
@@ -191,12 +205,11 @@ func databaseResourceID(serverID, name string) string {
 // newMongoRole creates a role resource. Privileges and inherited roles are
 // resolved lazily by the role's own accessors.
 func newMongoRole(runtime *plugin.Runtime, serverID, db, role string) (*mqlMongoRole, error) {
-	_, isBuiltin := builtinRoles[role]
 	res, err := CreateResource(runtime, "mongo.role", map[string]*llx.RawData{
 		"__id":      llx.StringData(roleResourceID(serverID, db, role)),
 		"role":      llx.StringData(role),
 		"db":        llx.StringData(db),
-		"isBuiltin": llx.BoolData(isBuiltin),
+		"isBuiltin": llx.BoolData(isBuiltinRole(roleRef{role: role, db: db})),
 	})
 	if err != nil {
 		return nil, err

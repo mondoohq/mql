@@ -54,8 +54,14 @@ mongo.instance @defaults("version") {
   // from the security.authorization setting.
   authorizationEnabled bool
   // Cluster member authentication mode: keyFile, sendKeyFile, sendX509, or x509
+  //
+  // The mode in force, which can differ from the one the server was started
+  // with. Empty when cluster members do not authenticate.
   clusterAuthMode string
   // TLS mode: disabled, allowTLS, preferTLS, or requireTLS
+  //
+  // The mode in force, which can differ from the one the server was started
+  // with.
   tlsMode string
   // TLS protocol versions explicitly disabled
   //
@@ -193,7 +199,7 @@ mongo.instance @defaults("version") {
   javascriptEnabled bool
   // Audit log destination, or empty when auditing is not configured
   auditLogDestination string
-  // System log verbosity level
+  // System log verbosity level in force
   logVerbosity int
   // Whether new log entries are appended to an existing log file
   //
