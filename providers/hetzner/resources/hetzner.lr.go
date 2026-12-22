@@ -1152,6 +1152,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hetzner.firewall.labelSelectorTargets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerFirewall).GetLabelSelectorTargets()).ToDataRes(types.Array(types.Resource("hetzner.server")))
 	},
+	"hetzner.firewall.appliedServerIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHetznerFirewall).GetAppliedServerIds()).ToDataRes(types.Array(types.Int))
+	},
 	"hetzner.firewall.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHetznerFirewall).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -2906,6 +2909,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hetzner.firewall.labelSelectorTargets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHetznerFirewall).LabelSelectorTargets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hetzner.firewall.appliedServerIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHetznerFirewall).AppliedServerIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"hetzner.firewall.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7233,6 +7240,7 @@ type mqlHetznerFirewall struct {
 	Servers              plugin.TValue[[]any]
 	LabelSelectors       plugin.TValue[[]any]
 	LabelSelectorTargets plugin.TValue[[]any]
+	AppliedServerIds     plugin.TValue[[]any]
 	Labels               plugin.TValue[map[string]any]
 	Actions              plugin.TValue[[]any]
 }
@@ -7362,6 +7370,10 @@ func (c *mqlHetznerFirewall) GetLabelSelectorTargets() *plugin.TValue[[]any] {
 
 		return c.labelSelectorTargets()
 	})
+}
+
+func (c *mqlHetznerFirewall) GetAppliedServerIds() *plugin.TValue[[]any] {
+	return &c.AppliedServerIds
 }
 
 func (c *mqlHetznerFirewall) GetLabels() *plugin.TValue[map[string]any] {

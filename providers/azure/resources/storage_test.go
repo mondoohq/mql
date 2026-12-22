@@ -58,3 +58,42 @@ func TestStorageAccountIDOfContainer(t *testing.T) {
 	assert.Equal(t, "", storageAccountIDOfContainer(acc))
 	assert.Equal(t, "", storageAccountIDOfContainer(""))
 }
+
+// Synthetic: container records with and without the details that only the
+// per-container read returns.
+func TestNewContainerImmutability(t *testing.T) {
+	t.Run("a policy with its details", func(t *testing.T) {
+		got := newContainerImmutability(&storage.ContainerProperties{
+			HasImmutabilityPolicy: new(true),
+			ImmutabilityPolicy: &storage.ImmutabilityPolicyProperties{Properties: &storage.ImmutabilityPolicyProperty{
+				State:                                 new(storage.ImmutabilityPolicyStateLocked),
+				ImmutabilityPeriodSinceCreationInDays: new(int32(30)),
+				AllowProtectedAppendWrites:            new(true),
+			}},
+		})
+		assert.Equal(t, containerImmutability{
+			state: new("Locked"), periodDays: new(int32(30)), allowAppendWrites: new(true), allowAppendWritesAll: new(false),
+		}, got)
+	})
+	t.Run("a policy whose details could not be read is null", func(t *testing.T) {
+		assert.Equal(t, containerImmutability{}, newContainerImmutability(&storage.ContainerProperties{HasImmutabilityPolicy: new(true)}))
+	})
+	t.Run("no policy", func(t *testing.T) {
+		none := containerImmutability{
+			state: new(""), periodDays: new(int32(0)), allowAppendWrites: new(false), allowAppendWritesAll: new(false),
+		}
+		assert.Equal(t, none, newContainerImmutability(nil))
+		assert.Equal(t, none, newContainerImmutability(&storage.ContainerProperties{HasImmutabilityPolicy: new(false), HasLegalHold: new(true)}))
+	})
+}
+
+// Synthetic: as above, for legal holds.
+func TestContainerLegalHoldTags(t *testing.T) {
+	assert.Equal(t, []any{}, containerLegalHoldTags(nil).Value)
+	assert.Equal(t, []any{}, containerLegalHoldTags(&storage.ContainerProperties{HasLegalHold: new(false)}).Value)
+	assert.Nil(t, containerLegalHoldTags(&storage.ContainerProperties{HasLegalHold: new(true)}).Value)
+	assert.Equal(t, []any{map[string]any{"tag": "case-1"}}, containerLegalHoldTags(&storage.ContainerProperties{
+		HasLegalHold: new(true),
+		LegalHold:    &storage.LegalHoldProperties{Tags: []*storage.TagProperty{nil, {Tag: new("case-1")}}},
+	}).Value)
+}

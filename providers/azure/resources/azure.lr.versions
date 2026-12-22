@@ -2626,6 +2626,7 @@ azure.subscription.cosmosDbService.account 9.0.1
 azure.subscription.cosmosDbService.account.accountKeyMetadata 13.36.1
 azure.subscription.cosmosDbService.account.accountKeyMetadata.generationTime 13.36.1
 azure.subscription.cosmosDbService.account.analyticalStorageSchemaType 13.35.1
+azure.subscription.cosmosDbService.account.backupContinuousTier 14.26.1
 azure.subscription.cosmosDbService.account.backupIntervalInMinutes 13.1.8
 azure.subscription.cosmosDbService.account.backupRetentionIntervalInHours 13.1.8
 azure.subscription.cosmosDbService.account.backupStorageRedundancy 13.1.8
@@ -4948,6 +4949,7 @@ azure.subscription.mySqlService.flexibleServer.systemMetadata 13.22.1
 azure.subscription.mySqlService.flexibleServer.tags 9.0.1
 azure.subscription.mySqlService.flexibleServer.tenantId 13.23.1
 azure.subscription.mySqlService.flexibleServer.threatProtectionState 13.23.1
+azure.subscription.mySqlService.flexibleServer.tlsVersions 14.26.1
 azure.subscription.mySqlService.flexibleServer.type 9.0.1
 azure.subscription.mySqlService.flexibleServer.userAssignedIdentities 13.23.1
 azure.subscription.mySqlService.flexibleServer.version 11.4.28

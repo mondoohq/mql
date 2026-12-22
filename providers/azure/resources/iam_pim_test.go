@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // pimResponseError builds the error azcore returns for an ARM response, so
@@ -59,39 +60,40 @@ func TestClassifyPimFailure(t *testing.T) {
 
 func TestPimListFailure(t *testing.T) {
 	const perm = "Microsoft.Authorization/roleAssignmentSchedules/read"
-	partial := []any{"first-page-entry"}
 	license := pimResponseError(t, http.StatusBadRequest, pimLicenseRequiredBody)
 	// Synthetic: a refused read.
 	denied := pimResponseError(t, http.StatusForbidden, `{"error":{"code":"AuthorizationFailed","message":"no access"}}`)
 	// Synthetic: throttling is not an absence of PIM data.
 	throttled := pimResponseError(t, http.StatusTooManyRequests, `{"error":{"code":"TooManyRequests","message":"slow down"}}`)
 
-	t.Run("v13 behavior keeps what was read", func(t *testing.T) {
+	t.Run("without structured errors the field is null", func(t *testing.T) {
 		setStructuredErrors(t, false)
-		got, err := pimListFailure("s", partial, license, perm)
-		require.NoError(t, err)
-		assert.Equal(t, partial, got)
+		for name, failure := range map[string]error{"license": license, "denied": denied} {
+			var field plugin.TValue[[]any]
+			got, err := pimListFailure(&field, "s", failure, perm)
+			require.NoError(t, err, name)
+			assert.Nil(t, got, name)
+			assert.True(t, field.IsNull(), name)
+		}
 
-		got, err = pimListFailure("s", partial, denied, perm)
-		require.NoError(t, err)
-		assert.Equal(t, partial, got)
-
-		_, err = pimListFailure("s", partial, throttled, perm)
+		var field plugin.TValue[[]any]
+		_, err := pimListFailure(&field, "s", throttled, perm)
 		assert.Error(t, err)
+		assert.False(t, field.IsSet())
 	})
 
 	t.Run("structured errors report the refusal", func(t *testing.T) {
 		setStructuredErrors(t, true)
-		got, err := pimListFailure("s", partial, license, perm)
-		assert.Nil(t, got)
+		var field plugin.TValue[[]any]
+		_, err := pimListFailure(&field, "s", license, perm)
 		assert.ErrorIs(t, err, llx.ErrNotApplicable)
 
-		got, err = pimListFailure("s", partial, denied, perm)
-		assert.Nil(t, got)
+		_, err = pimListFailure(&field, "s", denied, perm)
 		assert.ErrorIs(t, err, llx.ErrForbidden)
 
-		_, err = pimListFailure("s", partial, throttled, perm)
+		_, err = pimListFailure(&field, "s", throttled, perm)
 		assert.Error(t, err)
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+		assert.False(t, field.IsSet())
 	})
 }

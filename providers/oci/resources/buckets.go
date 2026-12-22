@@ -517,18 +517,7 @@ func (o *mqlOciObjectStorageBucket) createdByUser() (*mqlOciIdentityUser, error)
 	if err != nil {
 		return nil, err
 	}
-	createdBy := stringValue(bucketInfo.CreatedBy)
-	if !strings.HasPrefix(createdBy, "ocid1.user.") {
-		o.CreatedByUser.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	res, err := NewResource(o.MqlRuntime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(createdBy),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlOciIdentityUser), nil
+	return listedOciIdentityUser(o.MqlRuntime, stringValue(bucketInfo.CreatedBy), &o.CreatedByUser)
 }
 
 func (o *mqlOciObjectStorageBucket) retentionRules() ([]any, error) {

@@ -14053,6 +14053,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.mySqlService.flexibleServer.sslEnforcement": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetSslEnforcement()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.mySqlService.flexibleServer.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
 	"azure.subscription.mySqlService.flexibleServer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetPublicNetworkAccess()).ToDataRes(types.String)
 	},
@@ -14319,6 +14322,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cosmosDbService.account.backupStorageRedundancy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetBackupStorageRedundancy()).ToDataRes(types.String)
+	},
+	"azure.subscription.cosmosDbService.account.backupContinuousTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetBackupContinuousTier()).ToDataRes(types.String)
 	},
 	"azure.subscription.cosmosDbService.account.defaultConsistencyLevel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetDefaultConsistencyLevel()).ToDataRes(types.String)
@@ -43303,6 +43309,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).SslEnforcement, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.mySqlService.flexibleServer.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.mySqlService.flexibleServer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).PublicNetworkAccess, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -43669,6 +43679,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cosmosDbService.account.backupStorageRedundancy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).BackupStorageRedundancy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cosmosDbService.account.backupContinuousTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).BackupContinuousTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cosmosDbService.account.defaultConsistencyLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -99901,6 +99915,7 @@ type mqlAzureSubscriptionMySqlServiceFlexibleServer struct {
 	Properties                 plugin.TValue[any]
 	Version                    plugin.TValue[string]
 	SslEnforcement             plugin.TValue[bool]
+	TlsVersions                plugin.TValue[[]any]
 	PublicNetworkAccess        plugin.TValue[string]
 	DataEncryptionKey          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	DataEncryptionType         plugin.TValue[string]
@@ -100014,6 +100029,12 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetVersion() *plugin.TV
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetSslEnforcement() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SslEnforcement, func() (bool, error) {
 		return c.sslEnforcement()
+	})
+}
+
+func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetTlsVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsVersions, func() ([]any, error) {
+		return c.tlsVersions()
 	})
 }
 
@@ -100606,6 +100627,7 @@ type mqlAzureSubscriptionCosmosDbServiceAccount struct {
 	BackupIntervalInMinutes            plugin.TValue[int64]
 	BackupRetentionIntervalInHours     plugin.TValue[int64]
 	BackupStorageRedundancy            plugin.TValue[string]
+	BackupContinuousTier               plugin.TValue[string]
 	DefaultConsistencyLevel            plugin.TValue[string]
 	NetworkAclBypass                   plugin.TValue[string]
 	CorsAllowedOrigins                 plugin.TValue[[]any]
@@ -100813,6 +100835,10 @@ func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupRetentionIntervalI
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupStorageRedundancy() *plugin.TValue[string] {
 	return &c.BackupStorageRedundancy
+}
+
+func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupContinuousTier() *plugin.TValue[string] {
+	return &c.BackupContinuousTier
 }
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetDefaultConsistencyLevel() *plugin.TValue[string] {

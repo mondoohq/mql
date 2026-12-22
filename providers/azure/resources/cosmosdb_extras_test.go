@@ -15,7 +15,21 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	cosmos "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v4"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// Synthetic: the policy shapes the SDK models.
+func TestCosmosContinuousBackupTier(t *testing.T) {
+	tier := cosmosContinuousBackupTier(&cosmos.ContinuousModeBackupPolicy{
+		ContinuousModeProperties: &cosmos.ContinuousModeProperties{Tier: new(cosmos.ContinuousTierContinuous7Days)},
+	})
+	require.NotNil(t, tier)
+	assert.Equal(t, "Continuous7Days", *tier)
+
+	assert.Nil(t, cosmosContinuousBackupTier(&cosmos.ContinuousModeBackupPolicy{}))
+	assert.Nil(t, cosmosContinuousBackupTier(&cosmos.PeriodicModeBackupPolicy{}))
+	assert.Nil(t, cosmosContinuousBackupTier(nil))
+}
 
 // newAzureResponseError builds an *azcore.ResponseError populated as the
 // azcore runtime would after parsing a real ARM JSON error body. The

@@ -5,13 +5,12 @@ package resources
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sort"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/datafactory/armdatafactory/v11"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -121,8 +120,8 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactory) linkedServices() ([]any,
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isFactoryAccessDeniedError(err) {
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.LinkedServices, err, "Microsoft.DataFactory/factories/linkedservices/read")
 			}
 			return nil, err
 		}
@@ -264,8 +263,8 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactory) integrationRuntimes() ([
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isFactoryAccessDeniedError(err) {
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.IntegrationRuntimes, err, "Microsoft.DataFactory/factories/integrationRuntimes/read")
 			}
 			return nil, err
 		}
@@ -314,6 +313,20 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactory) integrationRuntimes() ([
 	return res, nil
 }
 
+// refusedManagedVirtualNetwork reports a failed read of the managed virtual
+// network. Null is also the answer for a factory without one, so a refusal is
+// logged, and with structured errors enabled it is a Forbidden error instead.
+func refusedManagedVirtualNetwork(
+	field *plugin.TValue[*mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork], err error,
+) (*mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork, error) {
+	if !isAzureAccessDenied(err) || plugin.StructuredErrors() {
+		return nil, classifyAzureRefusal(err, "Microsoft.DataFactory/factories/managedVirtualNetworks/read")
+	}
+	log.Warn().Err(err).Msg("could not read the managed virtual network of the data factory due to access denied, reporting null")
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (a *mqlAzureSubscriptionDataFactoryServiceFactory) managedVirtualNetwork() (*mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
@@ -336,11 +349,7 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactory) managedVirtualNetwork() 
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isFactoryAccessDeniedError(err) {
-				a.ManagedVirtualNetwork.State = plugin.StateIsNull | plugin.StateIsSet
-				return nil, nil
-			}
-			return nil, err
+			return refusedManagedVirtualNetwork(&a.ManagedVirtualNetwork, err)
 		}
 		for _, mvn := range page.Value {
 			if mvn == nil {
@@ -412,8 +421,8 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork) pri
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isFactoryAccessDeniedError(err) {
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.PrivateEndpoints, err, "Microsoft.DataFactory/factories/managedVirtualNetworks/managedPrivateEndpoints/read")
 			}
 			return nil, err
 		}
@@ -485,16 +494,6 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork) pri
 	return res, nil
 }
 
-// isFactoryAccessDeniedError reports whether the err is an Azure 403 we should
-// treat as an empty list rather than fatal — common when scanning a subscription
-// where some factories are read-only or in a different RBAC scope.
-func isFactoryAccessDeniedError(err error) bool {
-	if rerr, ok := errors.AsType[*azcore.ResponseError](err); ok {
-		return rerr.StatusCode == 403
-	}
-	return false
-}
-
 // purviewAccount resolves the Microsoft Purview account the factory reports
 // lineage to.
 func (a *mqlAzureSubscriptionDataFactoryServiceFactory) purviewAccount() (*mqlAzureSubscriptionPurviewServiceAccount, error) {
@@ -533,7 +532,7 @@ func (a *mqlAzureSubscriptionDataFactoryServiceFactory) privateEndpointConnectio
 	for pager.More() {
 		page, err := pager.NextPage(context.Background())
 		if err != nil {
-			if isFactoryAccessDeniedError(err) {
+			if isAzureAccessDenied(err) {
 				return refusedCollection(&a.PrivateEndpointConnections, err, "Microsoft.DataFactory/factories/privateEndpointConnections/read")
 			}
 			return nil, err

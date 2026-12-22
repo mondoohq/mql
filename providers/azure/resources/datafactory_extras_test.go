@@ -4,10 +4,14 @@
 package resources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/datafactory/armdatafactory/v11"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestFactoryResourceGroup(t *testing.T) {
@@ -125,4 +129,23 @@ func TestDictReferencesAzureKeyVaultSecret(t *testing.T) {
 		assert.False(t, dictReferencesAzureKeyVaultSecret(42))
 		assert.False(t, dictReferencesAzureKeyVaultSecret(nil))
 	})
+}
+
+// Synthetic: a refused and a throttled read of the managed virtual network.
+func TestRefusedManagedVirtualNetwork(t *testing.T) {
+	denied := armError(http.StatusForbidden, `{"error":{"code":"AuthorizationFailed","message":"no access"}}`)
+	throttled := armError(http.StatusTooManyRequests, `{"error":{"code":"TooManyRequests","message":"slow down"}}`)
+
+	setStructuredErrors(t, false)
+	var field plugin.TValue[*mqlAzureSubscriptionDataFactoryServiceFactoryManagedVirtualNetwork]
+	_, err := refusedManagedVirtualNetwork(&field, throttled)
+	assert.Error(t, err)
+	assert.False(t, field.IsSet())
+	_, err = refusedManagedVirtualNetwork(&field, denied)
+	require.NoError(t, err)
+	assert.True(t, field.IsNull())
+
+	setStructuredErrors(t, true)
+	_, err = refusedManagedVirtualNetwork(&field, denied)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }
