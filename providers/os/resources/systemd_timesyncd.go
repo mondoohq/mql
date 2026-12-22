@@ -69,6 +69,9 @@ type timesyncdState struct {
 	// timesync is nil when systemd-timesyncd is not running, or runs on a
 	// systemd release without the org.freedesktop.timesync1 interface (< 239)
 	timesync *timesyncProperties
+	// synchronizedErr is why synchronized could not be read. It concerns that
+	// field alone: the servers come from a daemon that is asked separately.
+	synchronizedErr error
 }
 
 // ntpLeapStatus names the two leap indicator bits of an NTP packet (RFC 5905).
@@ -220,12 +223,12 @@ func (t *mqlSystemdTimesyncd) resolveState() (*timesyncdState, error) {
 	// timedate1 is served by systemd-timedated, which exists to be started on
 	// demand and exits when idle; starting it changes nothing on the host.
 	if stdout, ok, err := runSystemctl(t.MqlRuntime, "timedatectl show --no-pager"); err != nil {
-		return nil, err
+		state.synchronizedErr = err
 	} else if ok {
 		props := parseSystemdShowOutput(stdout)
 		state.synchronized = props["NTPSynchronized"] == "yes"
 	} else if stdout, ok, err := runSystemctl(t.MqlRuntime, "timedatectl status --no-pager"); err != nil {
-		return nil, err
+		state.synchronizedErr = err
 	} else if ok {
 		state.synchronized = parseTimedatectlStatusSynchronized(stdout)
 	}
@@ -253,7 +256,7 @@ func (t *mqlSystemdTimesyncd) synchronized() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return s.synchronized, nil
+	return s.synchronized, s.synchronizedErr
 }
 
 func (t *mqlSystemdTimesyncd) servers() ([]any, error) {

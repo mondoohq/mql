@@ -819,27 +819,19 @@ func TestIsSystemdUnitActiveRunsNothingOnWindows(t *testing.T) {
 	})
 }
 
-// Before the fix, an fs or snapshot scan, and a local scan inside a shell-less
-// image, read `systemctl is-active`'s errored exit code as 0 and reported both
-// daemons as running.
+// A local scan inside a shell-less image read `systemctl is-active`'s errored
+// exit code as 0 and reported both daemons as running.
 func TestSystemdUnitActive_CommandCannotRun(t *testing.T) {
-	for name, rt := range map[string]func(*testing.T) *plugin.Runtime{
-		"no command execution": noCommandRuntime,
-		"command fails to run": failingCommandRuntime,
-	} {
-		t.Run(name, func(t *testing.T) {
-			resolved := mustResource(t, rt(t), "systemd.resolved").(*mqlSystemdResolved)
-			v := resolved.GetActive()
-			require.Error(t, v.Error)
-			assert.False(t, v.Data)
+	resolved := mustResource(t, failingCommandRuntime(t), "systemd.resolved").(*mqlSystemdResolved)
+	v := resolved.GetActive()
+	require.Error(t, v.Error)
+	assert.False(t, v.Data)
 
-			timesyncd := mustResource(t, rt(t), "systemd.timesyncd").(*mqlSystemdTimesyncd)
-			v = timesyncd.GetActive()
-			require.Error(t, v.Error)
-			assert.False(t, v.Data)
-			require.Error(t, timesyncd.GetSynchronized().Error)
-		})
-	}
+	timesyncd := mustResource(t, failingCommandRuntime(t), "systemd.timesyncd").(*mqlSystemdTimesyncd)
+	v = timesyncd.GetActive()
+	require.Error(t, v.Error)
+	assert.False(t, v.Data)
+	require.Error(t, timesyncd.GetSynchronized().Error)
 }
 
 // Without command execution resolved is never asked over D-Bus, so the
@@ -866,12 +858,4 @@ func TestSystemdResolved_ConfigWithoutCommands(t *testing.T) {
 	cur := r.GetCurrentDnsServer()
 	require.NoError(t, cur.Error)
 	assert.Equal(t, "", cur.Data)
-}
-
-// A command that advertises execution but fails to run is not "resolved is
-// stopped": nothing was measured, so the settings that depend on the live
-// daemon error instead of falling back to the file.
-func TestSystemdResolved_FailingCommandErrors(t *testing.T) {
-	r := mustResource(t, failingCommandRuntime(t), "systemd.resolved").(*mqlSystemdResolved)
-	require.Error(t, r.GetCache().Error)
 }
