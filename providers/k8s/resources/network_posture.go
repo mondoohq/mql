@@ -706,6 +706,7 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 			exposureReason = "nodePortPublicNode"
 			confidence = "high"
 		} else if !internetExposed && nodesUnknown && serviceAllocatesNodePorts(svc) {
+			// Without node ports the nodes' addresses do not matter.
 			exposureUnknown = true
 			exposureReason = "nodePortNodesUnknown"
 			classifications = append(classifications, "unknown")

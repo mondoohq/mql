@@ -772,7 +772,7 @@ func withoutKustomizePatches(files []ManifestFile, kustomizations []string) []Ma
 		}
 		if err != nil {
 			// It may list any of the patches as a resource.
-			log.Warn().Err(err).Str("file", name).Msg("could not read kustomization, patches in this directory are read as manifests")
+			log.Warn().Err(err).Str("file", name).Msg("could not read kustomization, every patch file of this scan is read as a manifest")
 			return files
 		}
 		dir := filepath.Dir(name)
