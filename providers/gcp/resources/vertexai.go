@@ -3042,6 +3042,7 @@ func (g *mqlGcpProjectVertexaiService) persistentResources() ([]any, error) {
 			prMql := mqlPr.(*mqlGcpProjectVertexaiServicePersistentResource)
 			prMql.cacheKmsKeyName = pr.GetEncryptionSpec().GetKmsKeyName()
 			prMql.cacheNetworkUrl = pr.Network
+			prMql.cacheServiceAccount = pr.GetResourceRuntimeSpec().GetServiceAccountSpec().GetServiceAccount()
 			items = append(items, mqlPr)
 		}
 		return items, false, nil
@@ -3106,7 +3107,7 @@ func (g *mqlGcpProjectVertexaiService) schedules() ([]any, error) {
 				return nil, false, err
 			}
 
-			mqlSched, err := newMqlVertexaiSchedule(g.MqlRuntime, sched)
+			mqlSched, err := newMqlVertexaiSchedule(g.MqlRuntime, projectId, sched)
 			if err != nil {
 				return nil, false, err
 			}
@@ -3123,8 +3124,9 @@ func (g *mqlGcpProjectVertexaiServiceSchedule) id() (string, error) {
 // newMqlVertexaiSchedule maps a Vertex AI Schedule onto the MQL resource. It is
 // shared by the schedules() collection and the single-schedule init so both
 // paths populate the identical field set.
-func newMqlVertexaiSchedule(runtime *plugin.Runtime, sched *aiplatformpb.Schedule) (plugin.Resource, error) {
-	return CreateResource(runtime, "gcp.project.vertexaiService.schedule", map[string]*llx.RawData{
+func newMqlVertexaiSchedule(runtime *plugin.Runtime, projectId string, sched *aiplatformpb.Schedule) (plugin.Resource, error) {
+	target := vertexaiScheduleTargetOf(sched)
+	res, err := CreateResource(runtime, "gcp.project.vertexaiService.schedule", map[string]*llx.RawData{
 		"name":                  llx.StringData(sched.Name),
 		"displayName":           llx.StringData(sched.DisplayName),
 		"state":                 llx.StringData(sched.State.String()),
@@ -3139,7 +3141,173 @@ func newMqlVertexaiSchedule(runtime *plugin.Runtime, sched *aiplatformpb.Schedul
 		"createdAt":             llx.TimeDataPtr(timestampAsTimePtr(sched.CreateTime)),
 		"updatedAt":             llx.TimeDataPtr(timestampAsTimePtr(sched.UpdateTime)),
 		"nextRunTime":           llx.TimeDataPtr(timestampAsTimePtr(sched.NextRunTime)),
+		"requestType":           llx.StringDataPtr(target.requestType),
+		"executionUser":         llx.StringDataPtr(target.executionUser),
+		"lastRunAt":             llx.TimeDataPtr(timestampAsTimePtr(sched.GetLastScheduledRunResponse().GetScheduledRunTime())),
+		"lastPausedAt":          llx.TimeDataPtr(timestampAsTimePtr(sched.LastPauseTime)),
+		"lastResumedAt":         llx.TimeDataPtr(timestampAsTimePtr(sched.LastResumeTime)),
 	})
+	if err != nil {
+		return nil, err
+	}
+	mqlSched := res.(*mqlGcpProjectVertexaiServiceSchedule)
+	mqlSched.cacheProjectId = projectId
+	mqlSched.cacheServiceAccount = target.serviceAccount
+	mqlSched.cacheNetwork = target.network
+	mqlSched.cacheNotebookRuntimeTemplateName = target.notebookRuntimeTemplate
+	return mqlSched, nil
+}
+
+type mqlGcpProjectVertexaiServiceScheduleInternal struct {
+	cacheProjectId                   string
+	cacheServiceAccount              string
+	cacheNetwork                     string
+	cacheNotebookRuntimeTemplateName string
+}
+
+const (
+	vertexaiSchedulePipelineJob          = "PIPELINE_JOB"
+	vertexaiScheduleNotebookExecutionJob = "NOTEBOOK_EXECUTION_JOB"
+)
+
+// vertexaiScheduleTarget is what a schedule starts and the identity it starts
+// it under.
+type vertexaiScheduleTarget struct {
+	requestType             *string
+	serviceAccount          string
+	executionUser           *string
+	network                 string
+	notebookRuntimeTemplate string
+}
+
+// vertexaiScheduleTargetOf reads the job template of a schedule. Only the
+// identity, network and runtime template leave this function: the template also
+// holds pipeline parameters and notebook contents, which are never reported.
+func vertexaiScheduleTargetOf(sched *aiplatformpb.Schedule) vertexaiScheduleTarget {
+	switch req := sched.GetRequest().(type) {
+	case *aiplatformpb.Schedule_CreatePipelineJobRequest:
+		job := req.CreatePipelineJobRequest.GetPipelineJob()
+		return vertexaiScheduleTarget{
+			requestType:    new(vertexaiSchedulePipelineJob),
+			serviceAccount: job.GetServiceAccount(),
+			network:        job.GetNetwork(),
+		}
+	case *aiplatformpb.Schedule_CreateNotebookExecutionJobRequest:
+		job := req.CreateNotebookExecutionJobRequest.GetNotebookExecutionJob()
+		target := vertexaiScheduleTarget{
+			requestType:             new(vertexaiScheduleNotebookExecutionJob),
+			serviceAccount:          job.GetServiceAccount(),
+			network:                 job.GetCustomEnvironmentSpec().GetNetworkSpec().GetNetwork(),
+			notebookRuntimeTemplate: job.GetNotebookRuntimeTemplateResourceName(),
+		}
+		if user := job.GetExecutionUser(); user != "" {
+			target.executionUser = &user
+		}
+		return target
+	}
+	return vertexaiScheduleTarget{}
+}
+
+func (a *mqlGcpProjectVertexaiServiceSchedule) serviceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {
+	return vertexaiServiceAccountRef(a.MqlRuntime, &a.ServiceAccount, a.cacheProjectId, a.cacheServiceAccount)
+}
+
+func (a *mqlGcpProjectVertexaiServiceSchedule) network() (*mqlGcpProjectComputeServiceNetwork, error) {
+	n, err := getNetworkByUrl(a.cacheNetwork, a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		a.Network.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return n, nil
+}
+
+func (a *mqlGcpProjectVertexaiServiceSchedule) notebookRuntimeTemplate() (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
+	name := a.cacheNotebookRuntimeTemplateName
+	if name == "" {
+		a.NotebookRuntimeTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// NewResource runs the template's init, one Get, before it looks at the
+	// cache, and schedules commonly share a template.
+	if cached, ok := cachedResource(a.MqlRuntime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, name).(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate); ok {
+		return cached, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, map[string]*llx.RawData{
+		"name": llx.StringData(name),
+	})
+	if err != nil {
+		if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
+			a.NotebookRuntimeTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return res.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate), nil
+}
+
+// service returns the Vertex AI service of the schedule's project, whose
+// listings are cached. It goes through gcp.project because a schedule reached
+// by name knows its project by number, while the listings hang off the project
+// ID.
+func (a *mqlGcpProjectVertexaiServiceSchedule) service() (*mqlGcpProjectVertexaiService, error) {
+	project, err := projectRefById(a.MqlRuntime, a.cacheProjectId)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, errors.New("could not determine the project of Vertex AI schedule " + a.Name.Data)
+	}
+	svc := project.GetVertexai()
+	return svc.Data, svc.Error
+}
+
+func (a *mqlGcpProjectVertexaiServiceSchedule) pipelineJobs() ([]any, error) {
+	if a.RequestType.Data == vertexaiScheduleNotebookExecutionJob {
+		return []any{}, nil
+	}
+	svc, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	jobs := svc.GetPipelineJobs()
+	if jobs.Error != nil {
+		return nil, jobs.Error
+	}
+	return vertexaiJobsOfSchedule(a.Name.Data, jobs.Data, func(job any) string {
+		return job.(*mqlGcpProjectVertexaiServicePipelineJob).cacheScheduleName
+	}), nil
+}
+
+func (a *mqlGcpProjectVertexaiServiceSchedule) notebookExecutionJobs() ([]any, error) {
+	if a.RequestType.Data == vertexaiSchedulePipelineJob {
+		return []any{}, nil
+	}
+	svc, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	jobs := svc.GetNotebookExecutionJobs()
+	if jobs.Error != nil {
+		return nil, jobs.Error
+	}
+	return vertexaiJobsOfSchedule(a.Name.Data, jobs.Data, func(job any) string {
+		return job.(*mqlGcpProjectVertexaiServiceNotebookExecutionJob).cacheScheduleResourceName
+	}), nil
+}
+
+// vertexaiJobsOfSchedule keeps the jobs whose schedule is schedule. Names are
+// compared without the project segment, which may be an ID or a number.
+func vertexaiJobsOfSchedule(schedule string, jobs []any, scheduleOf func(any) string) []any {
+	want := vertexaiNameWithoutProject(schedule)
+	res := []any{}
+	for _, job := range jobs {
+		if name := scheduleOf(job); name != "" && vertexaiNameWithoutProject(name) == want {
+			res = append(res, job)
+		}
+	}
+	return res
 }
 
 // initGcpProjectVertexaiServiceSchedule resolves a single Vertex AI schedule by
@@ -3207,7 +3375,7 @@ func initGcpProjectVertexaiServiceSchedule(runtime *plugin.Runtime, args map[str
 		return nil, nil, err
 	}
 
-	res, err := newMqlVertexaiSchedule(runtime, sched)
+	res, err := newMqlVertexaiSchedule(runtime, projectId, sched)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -3858,6 +4026,9 @@ func (g *mqlGcpProjectVertexaiService) modelDeploymentMonitoringJobs() ([]any, e
 				"createdAt":                    llx.TimeDataPtr(timestampAsTimePtr(job.CreateTime)),
 				"updatedAt":                    llx.TimeDataPtr(timestampAsTimePtr(job.UpdateTime)),
 				"nextScheduleTime":             llx.TimeDataPtr(timestampAsTimePtr(job.NextScheduleTime)),
+				"monitorIntervalSeconds":       llx.IntDataPtr(durationSecondsPtr(job.GetModelDeploymentMonitoringScheduleConfig().GetMonitorInterval())),
+				"alertEmails":                  llx.ArrayData(convert.SliceAnyToInterface(job.GetModelMonitoringAlertConfig().GetEmailAlertConfig().GetUserEmails()), types.String),
+				"lastRunAt":                    llx.TimeDataPtr(timestampAsTimePtr(job.GetLatestMonitoringPipelineMetadata().GetRunTime())),
 			})
 			if err != nil {
 				return nil, false, err
@@ -4729,8 +4900,13 @@ func parseSecretVersionName(name string) secretVersionRef {
 }
 
 type mqlGcpProjectVertexaiServicePersistentResourceInternal struct {
-	cacheKmsKeyName string
-	cacheNetworkUrl string
+	cacheKmsKeyName     string
+	cacheNetworkUrl     string
+	cacheServiceAccount string
+}
+
+func (a *mqlGcpProjectVertexaiServicePersistentResource) serviceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {
+	return vertexaiServiceAccountRef(a.MqlRuntime, &a.ServiceAccount, vertexaiProjectFromName(a.Name.Data), a.cacheServiceAccount)
 }
 
 func (a *mqlGcpProjectVertexaiServicePersistentResource) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {

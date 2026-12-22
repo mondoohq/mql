@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/genproto/googleapis/type/date"
+	"google.golang.org/genproto/googleapis/type/datetime"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -250,6 +251,53 @@ func TestDiscoveryEngineConnectorPostureOf(t *testing.T) {
 	reported := strings.Join(append(append(append(append([]string{p.params.instanceUri, p.params.authType},
 		p.params.keys...), p.actionParamKeys...), p.errors...), p.destinationHosts...), "\n")
 	assert.NotContains(t, reported, secret)
+}
+
+func TestDiscoveryEngineSyncTime(t *testing.T) {
+	// Synthetic: schedules in the shapes the API documents; no target showed these.
+	cases := []struct {
+		name               string
+		in                 *datetime.DateTime
+		wantTime, wantZone *string
+	}{
+		{name: "not set"},
+		{
+			name:     "named zone",
+			in:       &datetime.DateTime{Hours: 2, Minutes: 5, TimeOffset: &datetime.DateTime_TimeZone{TimeZone: &datetime.TimeZone{Id: "America/New_York"}}},
+			wantTime: new("02:05"), wantZone: new("America/New_York"),
+		},
+		{
+			name:     "negative half-hour offset",
+			in:       &datetime.DateTime{Hours: 23, Minutes: 30, TimeOffset: &datetime.DateTime_UtcOffset{UtcOffset: durationpb.New(-(3*time.Hour + 30*time.Minute))}},
+			wantTime: new("23:30"), wantZone: new("UTC-03:30"),
+		},
+		{name: "midnight without a zone", in: &datetime.DateTime{}, wantTime: new("00:00")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			timeOfDay, zone := discoveryEngineSyncTime(tc.in)
+			assert.Equal(t, tc.wantTime, timeOfDay)
+			assert.Equal(t, tc.wantZone, zone)
+		})
+	}
+}
+
+func TestDiscoveryEngineConnectorSyncSchedules(t *testing.T) {
+	// Synthetic: content and identity syncs at different times, the identity
+	// one without a zone, which the API documents as UTC.
+	p := discoveryEngineConnectorPostureOf(&discoveryenginepb.DataConnector{
+		NextSyncTime:           &datetime.DateTime{Hours: 1, TimeOffset: &datetime.DateTime_TimeZone{TimeZone: &datetime.TimeZone{Id: "Europe/Berlin"}}},
+		IdentityScheduleConfig: &discoveryenginepb.IdentityScheduleConfig{NextSyncTime: &datetime.DateTime{Hours: 4}},
+	})
+	assert.Equal(t, new("01:00"), p.syncTimeOfDay)
+	assert.Equal(t, new("Europe/Berlin"), p.syncTimeZone)
+	assert.Equal(t, new("04:00"), p.identitySyncTimeOfDay)
+	assert.Equal(t, new("UTC"), p.identitySyncTimeZone)
+
+	// Synthetic: no schedule leaves the zone unset too.
+	p = discoveryEngineConnectorPostureOf(&discoveryenginepb.DataConnector{})
+	assert.Nil(t, p.identitySyncTimeOfDay)
+	assert.Nil(t, p.identitySyncTimeZone)
 }
 
 func TestDiscoveryEngineServingConfigPostureOf(t *testing.T) {

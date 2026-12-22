@@ -443,3 +443,74 @@ func TestVertexaiCandidateRegionsFallsBackWithoutConnection(t *testing.T) {
 	svc := &mqlGcpProjectVertexaiService{}
 	assert.Equal(t, vertexaiRegions, svc.candidateRegions())
 }
+
+func TestVertexaiScheduleTargetOf(t *testing.T) {
+	const template = "projects/123/locations/us-central1/notebookRuntimeTemplates/7"
+	notebook := func(job *aiplatformpb.NotebookExecutionJob) *aiplatformpb.Schedule {
+		return &aiplatformpb.Schedule{Request: &aiplatformpb.Schedule_CreateNotebookExecutionJobRequest{
+			CreateNotebookExecutionJobRequest: &aiplatformpb.CreateNotebookExecutionJobRequest{NotebookExecutionJob: job},
+		}}
+	}
+	pipeline := func(job *aiplatformpb.PipelineJob) *aiplatformpb.Schedule {
+		return &aiplatformpb.Schedule{Request: &aiplatformpb.Schedule_CreatePipelineJobRequest{
+			CreatePipelineJobRequest: &aiplatformpb.CreatePipelineJobRequest{PipelineJob: job},
+		}}
+	}
+	// Synthetic: every request shape the API documents; no target showed these.
+	cases := []struct {
+		name string
+		in   *aiplatformpb.Schedule
+		want vertexaiScheduleTarget
+	}{
+		{
+			name: "pipeline",
+			in:   pipeline(&aiplatformpb.PipelineJob{ServiceAccount: "sa@p.iam.gserviceaccount.com", Network: "projects/123/global/networks/vpc"}),
+			want: vertexaiScheduleTarget{requestType: new("PIPELINE_JOB"), serviceAccount: "sa@p.iam.gserviceaccount.com", network: "projects/123/global/networks/vpc"},
+		},
+		{
+			// The default account is not named: only the API knows it.
+			name: "pipeline without a service account",
+			in:   pipeline(&aiplatformpb.PipelineJob{}),
+			want: vertexaiScheduleTarget{requestType: new("PIPELINE_JOB")},
+		},
+		{
+			name: "notebook run as a user from a template",
+			in: notebook(&aiplatformpb.NotebookExecutionJob{
+				ExecutionIdentity: &aiplatformpb.NotebookExecutionJob_ExecutionUser{ExecutionUser: "user@example.com"},
+				EnvironmentSpec:   &aiplatformpb.NotebookExecutionJob_NotebookRuntimeTemplateResourceName{NotebookRuntimeTemplateResourceName: template},
+			}),
+			want: vertexaiScheduleTarget{requestType: new("NOTEBOOK_EXECUTION_JOB"), executionUser: new("user@example.com"), notebookRuntimeTemplate: template},
+		},
+		{
+			name: "notebook run as a service account in its own environment",
+			in: notebook(&aiplatformpb.NotebookExecutionJob{
+				ExecutionIdentity: &aiplatformpb.NotebookExecutionJob_ServiceAccount{ServiceAccount: "nb@p.iam.gserviceaccount.com"},
+				EnvironmentSpec: &aiplatformpb.NotebookExecutionJob_CustomEnvironmentSpec_{CustomEnvironmentSpec: &aiplatformpb.NotebookExecutionJob_CustomEnvironmentSpec{
+					NetworkSpec: &aiplatformpb.NetworkSpec{Network: "projects/123/global/networks/nb"},
+				}},
+			}),
+			want: vertexaiScheduleTarget{requestType: new("NOTEBOOK_EXECUTION_JOB"), serviceAccount: "nb@p.iam.gserviceaccount.com", network: "projects/123/global/networks/nb"},
+		},
+		{name: "no request", in: &aiplatformpb.Schedule{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, vertexaiScheduleTargetOf(tc.in))
+		})
+	}
+}
+
+func TestVertexaiJobsOfSchedule(t *testing.T) {
+	// Synthetic: jobs name their schedule by project number or ID; the same
+	// schedule ID in another region is a different schedule, and a job started
+	// by hand names none.
+	jobs := []any{
+		"projects/123/locations/us-central1/schedules/9",
+		"projects/my-proj/locations/us-central1/schedules/9",
+		"projects/123/locations/europe-west1/schedules/9",
+		"",
+	}
+	got := vertexaiJobsOfSchedule("projects/my-proj/locations/us-central1/schedules/9", jobs, func(j any) string { return j.(string) })
+	assert.Equal(t, jobs[:2], got)
+	assert.Empty(t, vertexaiJobsOfSchedule("", jobs, func(j any) string { return j.(string) }))
+}
