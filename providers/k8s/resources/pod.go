@@ -391,6 +391,15 @@ func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	pod, err := k.getPod()
+	if err != nil {
+		return false, err
+	}
+	if _, mirror := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirror {
+		// The mirror of a static pod. The kubelet runs static pods without the
+		// API server, which leaves mirror pods as they are and mounts no token.
+		return false, nil
+	}
 	return effectiveAutomountServiceAccountToken(k.MqlRuntime, spec, k.Namespace.Data), nil
 }
 
