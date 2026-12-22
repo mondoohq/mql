@@ -12,13 +12,14 @@ import (
 )
 
 // loginColumns is the server-principal column list used to build a full
-// mssql.login. Keep it in sync with the scan order in scanLogin.
+// mssql.login. Keep it in sync with the scan order in scanLogin. The password
+// date is 1900-01-01 for a login that has to change its password (MUST_CHANGE).
 const loginColumns = `p.principal_id, p.name, p.type_desc, p.is_disabled, p.is_fixed_role,
-	p.create_date, p.modify_date, ISNULL(p.default_database_name, ''),
+	{utc:p.create_date}, {utc:p.modify_date}, ISNULL(p.default_database_name, ''),
 	p.sid,
 	sl.is_policy_checked, sl.is_expiration_checked,
 	CONVERT(INT, LOGINPROPERTY(p.name, 'IsMustChange')),
-	CONVERT(DATETIME, LOGINPROPERTY(p.name, 'PasswordLastSetTime'))`
+	{utc:NULLIF(CONVERT(DATETIME, LOGINPROPERTY(p.name, 'PasswordLastSetTime')), '19000101')}`
 
 // scanLogin builds an mssql.login from a row selected with loginColumns.
 func scanLogin(runtime *plugin.Runtime, rows *sql.Rows) (*mqlMssqlLogin, error) {
@@ -55,7 +56,7 @@ func (c *mqlMssqlCredential) mappedLogins() ([]any, error) {
 		JOIN sys.server_principals p ON pc.principal_id = p.principal_id
 		LEFT JOIN sys.sql_logins sl ON p.principal_id = sl.principal_id
 		WHERE cr.name = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.Name.Data))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.Name.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func (c *mqlMssqlProxyAccount) authorizedLogins() ([]any, error) {
 		JOIN sys.server_principals p ON pl.sid = p.sid
 		LEFT JOIN sys.sql_logins sl ON p.principal_id = sl.principal_id
 		WHERE pr.name = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.Name.Data))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.Name.Data))
 	if err != nil {
 		// msdb proxy tables require explicit access; a refusal is not "no
 		// authorized logins".

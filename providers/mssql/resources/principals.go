@@ -37,7 +37,7 @@ func initMssqlLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		FROM sys.server_principals p
 		LEFT JOIN sys.sql_logins sl ON p.principal_id = sl.principal_id
 		WHERE p.name = @p1 AND p.type IN ('S','U','G','C','K')`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", name))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", name))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -128,7 +128,7 @@ func setLoginOptionalFields(fields map[string]*llx.RawData, isAD bool, name, can
 // server or database role, so a role reached through membership is as complete
 // as one from the listing; both share one cache entry.
 const roleColumns = `r.principal_id, r.name, r.is_fixed_role, ISNULL(r.owning_principal_id, 0),
-	r.create_date, r.modify_date`
+	{utc:r.create_date}, {utc:r.modify_date}`
 
 // newMssqlServerRole builds a server-role resource from a row selected with
 // roleColumns.
@@ -246,7 +246,7 @@ func serverRolesForMember(runtime *plugin.Runtime, memberPrincipalID int64) ([]a
 		FROM sys.server_role_members rm
 		JOIN sys.server_principals r ON rm.role_principal_id = r.principal_id
 		WHERE rm.member_principal_id = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", memberPrincipalID))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", memberPrincipalID))
 	if err != nil {
 		return nil, err
 	}
@@ -281,14 +281,13 @@ func (c *mqlMssqlServerRole) members() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Only login-type members are returned as mssql.login; nested role members
-	// are reachable through each role's memberOfRoles.
+	// A nested role is a member too, and passes the role on to its own members.
 	q := `SELECT ` + loginColumns + `
 		FROM sys.server_role_members rm
 		JOIN sys.server_principals p ON rm.member_principal_id = p.principal_id
 		LEFT JOIN sys.sql_logins sl ON p.principal_id = sl.principal_id
-		WHERE rm.role_principal_id = @p1 AND p.type IN ('S','U','G','C','K')`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.PrincipalId.Data))
+		WHERE rm.role_principal_id = @p1`
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.PrincipalId.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -372,11 +371,11 @@ func (c *mqlMssqlDatabaseRole) members() ([]any, error) {
 	// in particular sid is selected as raw binary, not a converted hex string.
 	q := `SELECT m.principal_id, m.name, m.type_desc, ISNULL(m.authentication_type_desc, ''),
 		ISNULL(m.default_schema_name, ''), m.sid,
-		m.create_date, m.modify_date, ISNULL(SUSER_SNAME(m.sid), '')
+		{utc:m.create_date}, {utc:m.modify_date}, ISNULL(SUSER_SNAME(m.sid), '')
 		FROM ` + db + `.sys.database_role_members rm
 		JOIN ` + db + `.sys.database_principals m ON rm.member_principal_id = m.principal_id
 		WHERE rm.role_principal_id = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.PrincipalId.Data))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.PrincipalId.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +419,7 @@ func databaseRolesForMember(runtime *plugin.Runtime, database string, memberPrin
 		FROM ` + db + `.sys.database_role_members rm
 		JOIN ` + db + `.sys.database_principals r ON rm.role_principal_id = r.principal_id
 		WHERE rm.member_principal_id = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", memberPrincipalID))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", memberPrincipalID))
 	if err != nil {
 		return nil, err
 	}

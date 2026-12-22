@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -297,4 +298,36 @@ func TestIntegrationDatabasesAndPrincipals(t *testing.T) {
 	if !hasPublic {
 		t.Error("public role not found in master")
 	}
+}
+
+// The catalog keeps create_date in the time zone of the server. Run this
+// against a server with TZ set to anything but UTC.
+func TestIntegrationTimesAreUTC(t *testing.T) {
+	runtime := newIntegrationRuntime(t)
+	client, err := mssqlClient(runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// tempdb is created at every start of the server
+	var want time.Time
+	if err := client.QueryRowContext(mssqlContext(), `SELECT DATEADD(SECOND, -DATEDIFF(SECOND, create_date, GETDATE()), GETUTCDATE())
+		FROM sys.databases WHERE name = 'tempdb'`).Scan(&want); err != nil {
+		t.Fatal(err)
+	}
+	dbs := mustServer(t, runtime).GetDatabases()
+	if dbs.Error != nil {
+		t.Fatal(dbs.Error)
+	}
+	for _, d := range dbs.Data {
+		db := d.(*mqlMssqlDatabase)
+		if db.GetName().Data != "tempdb" {
+			continue
+		}
+		got := db.GetCreateDate().Data
+		if got == nil || got.Sub(want).Abs() > 5*time.Second {
+			t.Errorf("tempdb createDate = %v, want %v", got, want)
+		}
+		return
+	}
+	t.Fatal("tempdb not found")
 }

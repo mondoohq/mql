@@ -16,7 +16,7 @@ import (
 // query that builds an mssql.databaseUser, so scanDatabaseUser can read them.
 const dbUserColumns = `p.principal_id, p.name, p.type_desc, ISNULL(p.authentication_type_desc, ''),
 	ISNULL(p.default_schema_name, ''), p.sid,
-	p.create_date, p.modify_date, ISNULL(SUSER_SNAME(p.sid), '')`
+	{utc:p.create_date}, {utc:p.modify_date}, ISNULL(SUSER_SNAME(p.sid), '')`
 
 // initMssqlDatabase resolves a database by name, defaulting to the connection's
 // scoped database so a bare mssql.database can serve as a database asset root.
@@ -45,7 +45,7 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	const q = `SELECT d.database_id, d.name,
 		d.owner_sid, ISNULL(SUSER_SNAME(d.owner_sid), ''),
 		(SELECT sp.principal_id FROM sys.server_principals sp WHERE sp.sid = d.owner_sid),
-		d.create_date, d.compatibility_level, ISNULL(d.collation_name, ''),
+		{utc:d.create_date}, d.compatibility_level, ISNULL(d.collation_name, ''),
 		d.is_read_only, d.is_trustworthy_on, d.is_encrypted, d.is_auto_close_on,
 		d.containment_desc, d.state_desc, d.is_broker_enabled
 		FROM sys.databases d WHERE d.name = @p1`
@@ -56,7 +56,7 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	var ownerPrincipalID sql.NullInt64
 	var createDate sql.NullTime
 	var isReadOnly, isTrustworthy, isEncrypted, isAutoClose, isBroker bool
-	err = client.QueryRowContext(mssqlContext(), q, sql.Named("p1", name)).Scan(
+	err = client.QueryRowContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", name)).Scan(
 		&databaseID, &dbName, &ownerSid, &ownerName, &ownerPrincipalID, &createDate, &compatLevel, &collation,
 		&isReadOnly, &isTrustworthy, &isEncrypted, &isAutoClose, &containment, &stateDesc, &isBroker)
 	if err == sql.ErrNoRows {
@@ -142,7 +142,7 @@ func databaseUsersMatching(runtime *plugin.Runtime, database string, sidBinary [
 		FROM ` + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		AND p.sid = @p1`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", sidBinary))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", sidBinary))
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (c *mqlMssqlDatabase) users() ([]any, error) {
 		FROM ` + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		ORDER BY p.principal_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -201,10 +201,10 @@ func (c *mqlMssqlDatabase) roles() ([]any, error) {
 	}
 	db := quoteName(c.Name.Data)
 	q := `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
-		create_date, modify_date
+		{utc:create_date}, {utc:modify_date}
 		FROM ` + db + `.sys.database_principals
 		WHERE type = 'R' ORDER BY principal_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -240,10 +240,10 @@ func (c *mqlMssqlDatabase) applicationRoles() ([]any, error) {
 	}
 	db := quoteName(c.Name.Data)
 	q := `SELECT principal_id, name, ISNULL(default_schema_name, ''), ISNULL(owning_principal_id, 0),
-		create_date, modify_date
+		{utc:create_date}, {utc:modify_date}
 		FROM ` + db + `.sys.database_principals
 		WHERE type = 'A' ORDER BY principal_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -294,9 +294,9 @@ func (c *mqlMssqlDatabase) scopedCredentials() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(credential_identity, ''), create_date, modify_date
+	q := `SELECT name, ISNULL(credential_identity, ''), {utc:create_date}, {utc:modify_date}
 		FROM ` + db + `.sys.database_scoped_credentials ORDER BY credential_id`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		// The catalog view is absent before SQL Server 2016, which is no
 		// credentials; a refusal is not.
@@ -335,9 +335,9 @@ func (c *mqlMssqlDatabase) symmetricKeys() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), create_date
+	q := `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), {utc:create_date}
 		FROM ` + db + `.sys.symmetric_keys`
-	rows, err := client.QueryContext(mssqlContext(), q)
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
 		return nil, err
 	}
@@ -566,10 +566,10 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 	}
 	const q = `SELECT CONVERT(NVARCHAR(36), backup_set_uuid), ISNULL(database_name, ''),
 		ISNULL(type, ''), is_copy_only, ISNULL(key_algorithm, ''),
-		backup_start_date, backup_finish_date
+		{utc:backup_start_date}, {utc:backup_finish_date}
 		FROM msdb.dbo.backupset WHERE database_name = @p1
 		ORDER BY backup_finish_date DESC`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.Name.Data))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.Name.Data))
 	if err != nil {
 		// Backup history lives in msdb, which may be refused or absent (Azure
 		// SQL Database); a refusal is not "no backups".
