@@ -181,14 +181,21 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 // value: the caller always gets an error.
 func refusedErr(err error, permissions ...string) error {
 	if plugin.StructuredErrors() {
-		var apiErr *cloudflare.Error
-		if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
-			switch apiErr.StatusCode {
-			case http.StatusUnauthorized:
-				return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
-			case http.StatusForbidden:
-				return llx.Forbidden(err, llx.WithPermissions(permissions...))
-			}
+		return classifyRefusal(err, permissions...)
+	}
+	return err
+}
+
+// classifyRefusal is refusedErr without the flag, for fields that never shipped
+// an unclassified error.
+func classifyRefusal(err error, permissions ...string) error {
+	var apiErr *cloudflare.Error
+	if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
+		case http.StatusForbidden:
+			return llx.Forbidden(err, llx.WithPermissions(permissions...))
 		}
 	}
 	return err

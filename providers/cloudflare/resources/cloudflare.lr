@@ -566,6 +566,13 @@ private cloudflare.account @defaults("name") @root {
 	// projects. Covers the serverless code running on the account.
 	workers() cloudflare.workers
 
+	// Cloudflare Workflows
+	//
+	// Durable multi-step programs that Workers scripts define, each with the
+	// Worker that runs it, when it was last triggered, and the cron schedules
+	// that start it unattended.
+	workflows() []cloudflare.account.workflow
+
 	// Cloudflare Tunnels
 	//
 	// Cloudflared tunnels defined for the account, each with its status,
@@ -1403,6 +1410,108 @@ private cloudflare.workers.worker @defaults("id") {
 	// Null when the Worker sets no limit, so the plan's default applies, or
 	// when its settings cannot be read.
 	cpuLimitMs() int
+
+	// Cron triggers that run the Worker on a schedule
+	//
+	// Empty for a Worker that only runs when something calls it.
+	cronTriggers() []cloudflare.workers.worker.cronTrigger
+
+	// Most recent deployments of the Worker, latest first
+	//
+	// The first entry is the deployment serving traffic. At most the 100 most
+	// recent deployments, older ones are left out.
+	deployments() []cloudflare.workers.worker.deployment
+}
+
+// Cron trigger of a Worker
+//
+// One schedule that starts the Worker without a request, selected by its
+// `cron` expression. The API reports neither who added the trigger nor an
+// identity the scheduled run acts as: the Worker reaches what its `bindings`
+// give it. See `deployments` on the Worker for who last deployed the code.
+private cloudflare.workers.worker.cronTrigger @defaults("cron") {
+	// Cron expression, evaluated in UTC
+	cron string
+	// When the trigger was created
+	createdAt time
+	// When the trigger was last modified
+	updatedAt time
+}
+
+// Deployment of a Worker
+//
+// One release of the Worker's code, selected by `id`: who deployed it, from
+// where, and when. The author is the person or token owner who deployed, not an
+// identity the Worker runs as.
+private cloudflare.workers.worker.deployment @defaults("authorEmail source createdAt") {
+	// Deployment identifier
+	id string
+	// Client the deployment was made from, such as wrangler, api, or dash
+	source string
+	// Email address of the author of the deployment
+	//
+	// Null when the API reports no author. Still names an author who has left
+	// the account.
+	authorEmail string
+	// Account member who made the deployment
+	//
+	// The member whose email matches authorEmail. The author of the latest
+	// deployment is the last deployer of the Worker, not an identity the Worker
+	// runs as. Null when the deployment has no author, and when the author is
+	// not a member of the account.
+	author() cloudflare.account.member
+	// When the deployment was created
+	createdAt time
+	// Operation that triggered the deployment, such as deployment or upload
+	//
+	// Null when the API reports none.
+	triggeredBy string
+}
+
+// Cloudflare Workflow
+//
+// A durable multi-step program defined by a Workers script, selected by
+// `name`. Reports the Worker that runs it, when it was last triggered, and the
+// cron schedules that start it unattended. The API reports no creator or owner
+// for a Workflow. See `deployments` on its `worker` for who last deployed the
+// code.
+private cloudflare.account.workflow @defaults("name scriptName lastTriggeredAt") {
+	// Workflow identifier
+	id string
+	// Workflow name, unique in the account
+	name string
+	// Class in the Workers script that implements the Workflow
+	className string
+	// Name of the Workers script that defines the Workflow
+	//
+	// Still names a script that was deleted.
+	scriptName string
+	// Worker that runs the Workflow, null when the script no longer exists
+	worker() cloudflare.workers.worker
+	// Whether the script was deleted, which leaves the Workflow inactive
+	//
+	// Null when the API does not report it.
+	scriptDeleted bool
+	// Jurisdiction in which instances run and store data
+	//
+	// One of eu, fedramp, or us. Null when none is set.
+	jurisdiction string
+	// Cron schedules that start the Workflow, empty when none is set
+	schedules []cloudflare.account.workflow.schedule
+	// When the Workflow was created
+	createdAt time
+	// When the Workflow was last modified
+	updatedAt time
+	// When the Workflow was last triggered, null when it never was
+	lastTriggeredAt time
+}
+
+// Cron schedule of a Cloudflare Workflow
+private cloudflare.account.workflow.schedule @defaults("cron nextRunAt") {
+	// Cron expression
+	cron string
+	// When the schedule starts the next instance, null when none is planned
+	nextRunAt time
 }
 
 // Worker binding

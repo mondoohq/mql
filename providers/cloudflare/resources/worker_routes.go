@@ -78,26 +78,33 @@ func (c *mqlCloudflareZoneWorkerRoute) worker() (*mqlCloudflareWorkersWorker, er
 		return nil, nil
 	}
 
-	acctWorkers, err := newWorkers(c.MqlRuntime, c.cacheAccountID)
+	worker, err := workerByScriptName(c.MqlRuntime, c.cacheAccountID, c.cacheScriptName)
 	if err != nil {
 		return nil, err
 	}
+	if worker == nil {
+		c.Worker.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return worker, nil
+}
 
+// workerByScriptName finds a script in the account's already fetched script
+// list, or nil when the account has none of that name. A failure to read the
+// list is not evidence that the script is gone, so it is returned.
+func workerByScriptName(runtime *plugin.Runtime, accountID, scriptName string) (*mqlCloudflareWorkersWorker, error) {
+	acctWorkers, err := newWorkers(runtime, accountID)
+	if err != nil {
+		return nil, err
+	}
 	list := acctWorkers.GetWorkers()
 	if list.Error != nil {
-		// A failure to read the script list is not evidence that the route
-		// points at nothing, so it surfaces rather than reporting null.
 		return nil, list.Error
 	}
-
 	for _, w := range list.Data {
-		worker, ok := w.(*mqlCloudflareWorkersWorker)
-		if ok && worker.Id.Data == c.cacheScriptName {
+		if worker, ok := w.(*mqlCloudflareWorkersWorker); ok && worker.Id.Data == scriptName {
 			return worker, nil
 		}
 	}
-
-	c.Worker.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
 

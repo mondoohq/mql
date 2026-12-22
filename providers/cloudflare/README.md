@@ -42,8 +42,10 @@ CLOUDFLARE_API_TOKEN=<token> mql shell cloudflare
 > need depends on what you query: *Zone > Zone > Read* for zones and DNS,
 > *Zone > Firewall Services > Read* for WAF and rulesets, *Account >
 > Cloudflare One > Read* for Zero Trust and Gateway, *Account > Workers
-> Routes > Read* for Workers, *Account > R2 > Read* for R2 buckets, and
-> *Account > Logs > Read* for Log Explorer datasets.
+> Routes > Read* for Workers, *Account > Workers Scripts > Read* for their
+> cron triggers and deployments and for Workflows, *Account > Account
+> Settings > Read* for account members, *Account > R2 > Read* for R2 buckets,
+> and *Account > Logs > Read* for Log Explorer datasets.
 
 ### wrangler login
 

@@ -46,6 +46,10 @@ const (
 	ResourceCloudflareR2BucketCustomDomain                            string = "cloudflare.r2.bucket.customDomain"
 	ResourceCloudflareWorkers                                         string = "cloudflare.workers"
 	ResourceCloudflareWorkersWorker                                   string = "cloudflare.workers.worker"
+	ResourceCloudflareWorkersWorkerCronTrigger                        string = "cloudflare.workers.worker.cronTrigger"
+	ResourceCloudflareWorkersWorkerDeployment                         string = "cloudflare.workers.worker.deployment"
+	ResourceCloudflareAccountWorkflow                                 string = "cloudflare.account.workflow"
+	ResourceCloudflareAccountWorkflowSchedule                         string = "cloudflare.account.workflow.schedule"
 	ResourceCloudflareWorkersWorkerBinding                            string = "cloudflare.workers.worker.binding"
 	ResourceCloudflareWorkersPage                                     string = "cloudflare.workers.page"
 	ResourceCloudflareOne                                             string = "cloudflare.one"
@@ -259,6 +263,22 @@ func init() {
 		"cloudflare.workers.worker": {
 			// to override args, implement: initCloudflareWorkersWorker(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createCloudflareWorkersWorker,
+		},
+		"cloudflare.workers.worker.cronTrigger": {
+			// to override args, implement: initCloudflareWorkersWorkerCronTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareWorkersWorkerCronTrigger,
+		},
+		"cloudflare.workers.worker.deployment": {
+			// to override args, implement: initCloudflareWorkersWorkerDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareWorkersWorkerDeployment,
+		},
+		"cloudflare.account.workflow": {
+			// to override args, implement: initCloudflareAccountWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareAccountWorkflow,
+		},
+		"cloudflare.account.workflow.schedule": {
+			// to override args, implement: initCloudflareAccountWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createCloudflareAccountWorkflowSchedule,
 		},
 		"cloudflare.workers.worker.binding": {
 			// to override args, implement: initCloudflareWorkersWorkerBinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1106,6 +1126,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudflare.account.workers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccount).GetWorkers()).ToDataRes(types.Resource("cloudflare.workers"))
 	},
+	"cloudflare.account.workflows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccount).GetWorkflows()).ToDataRes(types.Array(types.Resource("cloudflare.account.workflow")))
+	},
 	"cloudflare.account.tunnels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareAccount).GetTunnels()).ToDataRes(types.Array(types.Resource("cloudflare.tunnel")))
 	},
@@ -1651,6 +1674,78 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudflare.workers.worker.cpuLimitMs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareWorkersWorker).GetCpuLimitMs()).ToDataRes(types.Int)
+	},
+	"cloudflare.workers.worker.cronTriggers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetCronTriggers()).ToDataRes(types.Array(types.Resource("cloudflare.workers.worker.cronTrigger")))
+	},
+	"cloudflare.workers.worker.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorker).GetDeployments()).ToDataRes(types.Array(types.Resource("cloudflare.workers.worker.deployment")))
+	},
+	"cloudflare.workers.worker.cronTrigger.cron": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerCronTrigger).GetCron()).ToDataRes(types.String)
+	},
+	"cloudflare.workers.worker.cronTrigger.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerCronTrigger).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.workers.worker.cronTrigger.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerCronTrigger).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.workers.worker.deployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.workers.worker.deployment.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetSource()).ToDataRes(types.String)
+	},
+	"cloudflare.workers.worker.deployment.authorEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetAuthorEmail()).ToDataRes(types.String)
+	},
+	"cloudflare.workers.worker.deployment.author": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetAuthor()).ToDataRes(types.Resource("cloudflare.account.member"))
+	},
+	"cloudflare.workers.worker.deployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.workers.worker.deployment.triggeredBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareWorkersWorkerDeployment).GetTriggeredBy()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetId()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetName()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.className": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetClassName()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.scriptName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetScriptName()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.worker": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetWorker()).ToDataRes(types.Resource("cloudflare.workers.worker"))
+	},
+	"cloudflare.account.workflow.scriptDeleted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetScriptDeleted()).ToDataRes(types.Bool)
+	},
+	"cloudflare.account.workflow.jurisdiction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetJurisdiction()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetSchedules()).ToDataRes(types.Array(types.Resource("cloudflare.account.workflow.schedule")))
+	},
+	"cloudflare.account.workflow.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.account.workflow.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.account.workflow.lastTriggeredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflow).GetLastTriggeredAt()).ToDataRes(types.Time)
+	},
+	"cloudflare.account.workflow.schedule.cron": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflowSchedule).GetCron()).ToDataRes(types.String)
+	},
+	"cloudflare.account.workflow.schedule.nextRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudflareAccountWorkflowSchedule).GetNextRunAt()).ToDataRes(types.Time)
 	},
 	"cloudflare.workers.worker.binding.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudflareWorkersWorkerBinding).GetName()).ToDataRes(types.String)
@@ -4847,6 +4942,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudflareAccount).Workers, ok = plugin.RawToTValue[*mqlCloudflareWorkers](v.Value, v.Error)
 		return
 	},
+	"cloudflare.account.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccount).Workflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudflare.account.tunnels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareAccount).Tunnels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5645,6 +5744,118 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudflare.workers.worker.cpuLimitMs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudflareWorkersWorker).CpuLimitMs, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.cronTriggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).CronTriggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorker).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.cronTrigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerCronTrigger).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.workers.worker.cronTrigger.cron": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerCronTrigger).Cron, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.cronTrigger.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerCronTrigger).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.cronTrigger.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerCronTrigger).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.workers.worker.deployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.authorEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).AuthorEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.author": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).Author, ok = plugin.RawToTValue[*mqlCloudflareAccountMember](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.workers.worker.deployment.triggeredBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareWorkersWorkerDeployment).TriggeredBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.account.workflow.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.className": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).ClassName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.scriptName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).ScriptName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.worker": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).Worker, ok = plugin.RawToTValue[*mqlCloudflareWorkersWorker](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.scriptDeleted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).ScriptDeleted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.jurisdiction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).Jurisdiction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.lastTriggeredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflow).LastTriggeredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflowSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"cloudflare.account.workflow.schedule.cron": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflowSchedule).Cron, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudflare.account.workflow.schedule.nextRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudflareAccountWorkflowSchedule).NextRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"cloudflare.workers.worker.binding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10999,7 +11210,7 @@ func (c *mqlCloudflareDnsRecord) GetModifiedOn() *plugin.TValue[*time.Time] {
 type mqlCloudflareAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCloudflareAccountInternal it will be used here
+	mqlCloudflareAccountInternal
 	Id                               plugin.TValue[string]
 	Name                             plugin.TValue[string]
 	Type                             plugin.TValue[string]
@@ -11014,6 +11225,7 @@ type mqlCloudflareAccount struct {
 	One                              plugin.TValue[*mqlCloudflareOne]
 	R2                               plugin.TValue[*mqlCloudflareR2]
 	Workers                          plugin.TValue[*mqlCloudflareWorkers]
+	Workflows                        plugin.TValue[[]any]
 	Tunnels                          plugin.TValue[[]any]
 	TunnelRoutes                     plugin.TValue[[]any]
 	TunnelVirtualNetworks            plugin.TValue[[]any]
@@ -11229,6 +11441,22 @@ func (c *mqlCloudflareAccount) GetWorkers() *plugin.TValue[*mqlCloudflareWorkers
 		}
 
 		return c.workers()
+	})
+}
+
+func (c *mqlCloudflareAccount) GetWorkflows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Workflows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.account", c.__id, "workflows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflows()
 	})
 }
 
@@ -13062,6 +13290,8 @@ type mqlCloudflareWorkersWorker struct {
 	ObservabilityAgentsSamplingRate plugin.TValue[float64]
 	SubrequestLimit                 plugin.TValue[int64]
 	CpuLimitMs                      plugin.TValue[int64]
+	CronTriggers                    plugin.TValue[[]any]
+	Deployments                     plugin.TValue[[]any]
 }
 
 // createCloudflareWorkersWorker creates a new instance of this resource
@@ -13192,6 +13422,328 @@ func (c *mqlCloudflareWorkersWorker) GetCpuLimitMs() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.CpuLimitMs, func() (int64, error) {
 		return c.cpuLimitMs()
 	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetCronTriggers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CronTriggers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.workers.worker", c.__id, "cronTriggers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cronTriggers()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorker) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.workers.worker", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+// mqlCloudflareWorkersWorkerCronTrigger for the cloudflare.workers.worker.cronTrigger resource
+type mqlCloudflareWorkersWorkerCronTrigger struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareWorkersWorkerCronTriggerInternal it will be used here
+	Cron      plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createCloudflareWorkersWorkerCronTrigger creates a new instance of this resource
+func createCloudflareWorkersWorkerCronTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareWorkersWorkerCronTrigger{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.workers.worker.cronTrigger", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareWorkersWorkerCronTrigger) MqlName() string {
+	return "cloudflare.workers.worker.cronTrigger"
+}
+
+func (c *mqlCloudflareWorkersWorkerCronTrigger) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareWorkersWorkerCronTrigger) GetCron() *plugin.TValue[string] {
+	return &c.Cron
+}
+
+func (c *mqlCloudflareWorkersWorkerCronTrigger) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareWorkersWorkerCronTrigger) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlCloudflareWorkersWorkerDeployment for the cloudflare.workers.worker.deployment resource
+type mqlCloudflareWorkersWorkerDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareWorkersWorkerDeploymentInternal
+	Id          plugin.TValue[string]
+	Source      plugin.TValue[string]
+	AuthorEmail plugin.TValue[string]
+	Author      plugin.TValue[*mqlCloudflareAccountMember]
+	CreatedAt   plugin.TValue[*time.Time]
+	TriggeredBy plugin.TValue[string]
+}
+
+// createCloudflareWorkersWorkerDeployment creates a new instance of this resource
+func createCloudflareWorkersWorkerDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareWorkersWorkerDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.workers.worker.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) MqlName() string {
+	return "cloudflare.workers.worker.deployment"
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetAuthorEmail() *plugin.TValue[string] {
+	return &c.AuthorEmail
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetAuthor() *plugin.TValue[*mqlCloudflareAccountMember] {
+	return plugin.GetOrCompute[*mqlCloudflareAccountMember](&c.Author, func() (*mqlCloudflareAccountMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.workers.worker.deployment", c.__id, "author")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareAccountMember), nil
+			}
+		}
+
+		return c.author()
+	})
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareWorkersWorkerDeployment) GetTriggeredBy() *plugin.TValue[string] {
+	return &c.TriggeredBy
+}
+
+// mqlCloudflareAccountWorkflow for the cloudflare.account.workflow resource
+type mqlCloudflareAccountWorkflow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlCloudflareAccountWorkflowInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	ClassName       plugin.TValue[string]
+	ScriptName      plugin.TValue[string]
+	Worker          plugin.TValue[*mqlCloudflareWorkersWorker]
+	ScriptDeleted   plugin.TValue[bool]
+	Jurisdiction    plugin.TValue[string]
+	Schedules       plugin.TValue[[]any]
+	CreatedAt       plugin.TValue[*time.Time]
+	UpdatedAt       plugin.TValue[*time.Time]
+	LastTriggeredAt plugin.TValue[*time.Time]
+}
+
+// createCloudflareAccountWorkflow creates a new instance of this resource
+func createCloudflareAccountWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareAccountWorkflow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.account.workflow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareAccountWorkflow) MqlName() string {
+	return "cloudflare.account.workflow"
+}
+
+func (c *mqlCloudflareAccountWorkflow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetClassName() *plugin.TValue[string] {
+	return &c.ClassName
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetScriptName() *plugin.TValue[string] {
+	return &c.ScriptName
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetWorker() *plugin.TValue[*mqlCloudflareWorkersWorker] {
+	return plugin.GetOrCompute[*mqlCloudflareWorkersWorker](&c.Worker, func() (*mqlCloudflareWorkersWorker, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudflare.account.workflow", c.__id, "worker")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudflareWorkersWorker), nil
+			}
+		}
+
+		return c.worker()
+	})
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetScriptDeleted() *plugin.TValue[bool] {
+	return &c.ScriptDeleted
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetJurisdiction() *plugin.TValue[string] {
+	return &c.Jurisdiction
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetSchedules() *plugin.TValue[[]any] {
+	return &c.Schedules
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlCloudflareAccountWorkflow) GetLastTriggeredAt() *plugin.TValue[*time.Time] {
+	return &c.LastTriggeredAt
+}
+
+// mqlCloudflareAccountWorkflowSchedule for the cloudflare.account.workflow.schedule resource
+type mqlCloudflareAccountWorkflowSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlCloudflareAccountWorkflowScheduleInternal it will be used here
+	Cron      plugin.TValue[string]
+	NextRunAt plugin.TValue[*time.Time]
+}
+
+// createCloudflareAccountWorkflowSchedule creates a new instance of this resource
+func createCloudflareAccountWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlCloudflareAccountWorkflowSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("cloudflare.account.workflow.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlCloudflareAccountWorkflowSchedule) MqlName() string {
+	return "cloudflare.account.workflow.schedule"
+}
+
+func (c *mqlCloudflareAccountWorkflowSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlCloudflareAccountWorkflowSchedule) GetCron() *plugin.TValue[string] {
+	return &c.Cron
+}
+
+func (c *mqlCloudflareAccountWorkflowSchedule) GetNextRunAt() *plugin.TValue[*time.Time] {
+	return &c.NextRunAt
 }
 
 // mqlCloudflareWorkersWorkerBinding for the cloudflare.workers.worker.binding resource
