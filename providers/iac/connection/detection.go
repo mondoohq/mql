@@ -40,8 +40,13 @@ type Detection struct {
 // unique within one tree because the walk probes each opt-in at each path at
 // most once -- and within one tree is all an anchor id has to be, since the
 // reverse edge also names the project asset it hangs off.
+//
+// The id leaves the process as the relationship's resource id, so it has to be
+// printable text: a NUL separator is valid in a protobuf string but a text
+// column rejects it, which fails the upload of every asset in the scan. Tool
+// names never contain a colon, so the first one always ends the tool.
 func AnchorID(tool, treePath string) string {
-	return tool + "\x00" + treePath
+	return tool + ":" + treePath
 }
 
 // AnchorID is this detection's anchor id.
