@@ -26,6 +26,8 @@ elasticsearch.cluster.certificates 14.0.17
 elasticsearch.cluster.dataNodeCount 13.0.0
 elasticsearch.cluster.distribution 13.0.0
 elasticsearch.cluster.healthStatus 13.0.0
+elasticsearch.cluster.licenseStatus 14.2.2
+elasticsearch.cluster.licenseType 14.2.2
 elasticsearch.cluster.luceneVersion 13.0.0
 elasticsearch.cluster.name 13.0.0
 elasticsearch.cluster.nodeCount 13.0.0

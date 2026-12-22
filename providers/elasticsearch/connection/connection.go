@@ -212,12 +212,29 @@ func (c *ElasticsearchConnection) Get(path string, out any) error {
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return fmt.Errorf("elasticsearch GET %s: status %d: %s", path, res.StatusCode, string(body))
+		return &StatusError{Path: path, StatusCode: res.StatusCode, Body: string(body)}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// StatusError is any other non-2xx answer of the cluster.
+type StatusError struct {
+	Path       string
+	StatusCode int
+	Body       string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("elasticsearch GET %s: status %d: %s", e.Path, e.StatusCode, e.Body)
+}
+
+// IsNotFound reports whether the cluster answered 404.
+func IsNotFound(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.StatusCode == http.StatusNotFound
 }
 
 // PermissionError indicates the connecting credential is not authorized for a
