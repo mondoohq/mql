@@ -696,40 +696,35 @@ func (r *mqlRedfishSessionService) load() {
 	})
 }
 
-func (r *mqlRedfishSessionService) serviceEnabled() (bool, error) {
+// sessionServiceProperty resolves one property of the session service, marking
+// the field null when the controller exposes no session service or omits the
+// property.
+func sessionServiceProperty[T any](r *mqlRedfishSessionService, field *plugin.TValue[T], property string) (T, error) {
 	r.load()
-	if !r.loaded {
-		r.ServiceEnabled.State = plugin.StateIsNull | plugin.StateIsSet
-		return false, nil
+	if r.loaded {
+		if value := reported[T](r.svc.RawData, property); value != nil {
+			return *value, nil
+		}
 	}
-	return r.svc.ServiceEnabled, nil
+	field.State = plugin.StateIsNull | plugin.StateIsSet
+	var zero T
+	return zero, nil
+}
+
+func (r *mqlRedfishSessionService) serviceEnabled() (bool, error) {
+	return sessionServiceProperty(r, &r.ServiceEnabled, "ServiceEnabled")
 }
 
 func (r *mqlRedfishSessionService) sessionTimeout() (int64, error) {
-	r.load()
-	if !r.loaded {
-		r.SessionTimeout.State = plugin.StateIsNull | plugin.StateIsSet
-		return 0, nil
-	}
-	return int64(r.svc.SessionTimeout), nil
+	return sessionServiceProperty(r, &r.SessionTimeout, "SessionTimeout")
 }
 
 func (r *mqlRedfishSessionService) absoluteSessionTimeout() (int64, error) {
-	r.load()
-	if !r.loaded {
-		r.AbsoluteSessionTimeout.State = plugin.StateIsNull | plugin.StateIsSet
-		return 0, nil
-	}
-	return int64(r.svc.AbsoluteSessionTimeout), nil
+	return sessionServiceProperty(r, &r.AbsoluteSessionTimeout, "AbsoluteSessionTimeout")
 }
 
 func (r *mqlRedfishSessionService) absoluteSessionTimeoutEnabled() (bool, error) {
-	r.load()
-	if !r.loaded {
-		r.AbsoluteSessionTimeoutEnabled.State = plugin.StateIsNull | plugin.StateIsSet
-		return false, nil
-	}
-	return r.svc.AbsoluteSessionTimeoutEnabled, nil
+	return sessionServiceProperty(r, &r.AbsoluteSessionTimeoutEnabled, "AbsoluteSessionTimeoutEnabled")
 }
 
 // sessions returns the sessions that are currently open on the management
@@ -939,7 +934,11 @@ func (r *mqlRedfishAccountService) providerAddresses(field *plugin.TValue[[]any]
 	}
 	addresses := make([]any, 0, len(p.ServiceAddresses))
 	for _, a := range p.ServiceAddresses {
-		addresses = append(addresses, a)
+		// Controllers with a fixed number of server slots send null, or an
+		// empty string, for the ones that are not in use.
+		if a != "" {
+			addresses = append(addresses, a)
+		}
 	}
 	return addresses, nil
 }
