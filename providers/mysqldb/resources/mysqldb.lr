@@ -242,6 +242,9 @@ mysqldb.privilege @defaults("privilegeType scope") {
   // Scope: GLOBAL, SCHEMA, TABLE, COLUMN, ROUTINE, or PROXY
   scope string
   // Schema the privilege applies to, when scoped below GLOBAL
+  //
+  // When scope is SCHEMA, this is the name as granted, which can be a pattern:
+  // `%` and `_` are wildcards unless escaped, for example `app%` or `my\_app`.
   schema string
   // Table the privilege applies to, when scoped to TABLE
   table string
@@ -274,7 +277,10 @@ mysqldb.schema @defaults("name") {
   defaultCharacterSet string
   // Default collation
   defaultCollation string
-  // Privileges granted at this schema
+  // Schema-level privileges that apply to this schema
+  //
+  // Includes privileges granted through a pattern, for example on `app%`. The
+  // pattern is in the `schema` field of the privilege.
   privileges() []mysqldb.privilege
   // Stored procedures and functions in the schema
   routines() []mysqldb.routine

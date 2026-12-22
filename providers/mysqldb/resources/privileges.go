@@ -5,6 +5,7 @@ package resources
 
 import (
 	"database/sql"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -204,19 +205,121 @@ func scanScopedPrivileges(runtime *plugin.Runtime, parentID, scope, schema, tabl
 	return list, rows.Err()
 }
 
-// privilegesForSchema lists the privileges granted on a schema (any grantee).
+// schemaGrantMatcher decides which schema-level grants reach a schema.
+//
+// The schema of a grant is a pattern: % and _ are wildcards unless escaped with
+// a backslash, so GRANT ... ON `my\_app`.* is stored as my\_app. With
+// partial_revokes on, MySQL reads the name literally, escapes included.
+type schemaGrantMatcher struct {
+	literal bool
+	// foldCase is set when the server compares schema names in lower case
+	// (lower_case_table_names is not 0).
+	foldCase bool
+}
+
+func newSchemaGrantMatcher(db *sql.DB) (*schemaGrantMatcher, error) {
+	// SHOW lists only the variables the server has: partial_revokes does not
+	// exist on MariaDB and before MySQL 8.0.16.
+	rows, err := db.QueryContext(mysqldbContext(),
+		`SHOW GLOBAL VARIABLES WHERE Variable_name IN ('partial_revokes', 'lower_case_table_names')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := &schemaGrantMatcher{}
+	for rows.Next() {
+		var name, value string
+		if err := rows.Scan(&name, &value); err != nil {
+			return nil, err
+		}
+		switch name {
+		case "partial_revokes":
+			m.literal = isYes(value)
+		case "lower_case_table_names":
+			m.foldCase = value != "0"
+		}
+	}
+	return m, rows.Err()
+}
+
+func (m *schemaGrantMatcher) matches(pattern, schema string) bool {
+	if m.foldCase {
+		pattern, schema = strings.ToLower(pattern), strings.ToLower(schema)
+	}
+	if m.literal {
+		return pattern == schema
+	}
+	return wildcardMatch([]rune(pattern), []rune(schema))
+}
+
+// wildcardMatch matches a grant pattern, where % is any run of characters, _ is
+// one character, and a backslash makes the next character literal.
+func wildcardMatch(pattern, name []rune) bool {
+	p, n := 0, 0
+	// position after the last %, and the name position it was tried at
+	retry, tried := -1, 0
+	for n < len(name) {
+		if p < len(pattern) && pattern[p] == '%' {
+			p++
+			retry, tried = p, n
+			continue
+		}
+		if p < len(pattern) {
+			want, width, anyChar := pattern[p], 1, pattern[p] == '_'
+			if want == '\\' && p+1 < len(pattern) {
+				want, width = pattern[p+1], 2
+			}
+			if anyChar || want == name[n] {
+				p += width
+				n++
+				continue
+			}
+		}
+		if retry < 0 {
+			return false
+		}
+		tried++
+		p, n = retry, tried
+	}
+	for p < len(pattern) && pattern[p] == '%' {
+		p++
+	}
+	return p == len(pattern)
+}
+
+// privilegesForSchema lists the schema-level privileges that reach a schema
+// (any grantee), including those granted through a pattern.
 func privilegesForSchema(runtime *plugin.Runtime, parentID, schema string) ([]any, error) {
 	db, err := mysqldbClient(runtime)
 	if err != nil {
 		return nil, err
 	}
+	matcher, err := newSchemaGrantMatcher(db)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := db.QueryContext(mysqldbContext(),
-		`SELECT GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = ?`, schema)
+		`SELECT GRANTEE, TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanScopedPrivileges(runtime, parentID, "SCHEMA", schema, "", rows)
+	list := []any{}
+	for rows.Next() {
+		var granteeStr, pattern, priv, grantable string
+		if err := rows.Scan(&granteeStr, &pattern, &priv, &grantable); err != nil {
+			return nil, err
+		}
+		if !matcher.matches(pattern, schema) {
+			continue
+		}
+		p, err := newMysqldbPrivilege(runtime, parentID, granteeStr, "SCHEMA", pattern, "", priv, isYes(grantable))
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
 }
 
 // privilegesForTable lists the privileges granted on a table (any grantee).
