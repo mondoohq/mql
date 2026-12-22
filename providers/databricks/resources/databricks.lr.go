@@ -61,6 +61,7 @@ const (
 	ResourceDatabricksClusterSpec                  string = "databricks.clusterSpec"
 	ResourceDatabricksJob                          string = "databricks.job"
 	ResourceDatabricksJobTask                      string = "databricks.job.task"
+	ResourceDatabricksJobRun                       string = "databricks.job.run"
 	ResourceDatabricksJobTrigger                   string = "databricks.job.trigger"
 	ResourceDatabricksPipeline                     string = "databricks.pipeline"
 	ResourceDatabricksRepo                         string = "databricks.repo"
@@ -273,6 +274,10 @@ func init() {
 		"databricks.job.task": {
 			// to override args, implement: initDatabricksJobTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksJobTask,
+		},
+		"databricks.job.run": {
+			// to override args, implement: initDatabricksJobRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksJobRun,
 		},
 		"databricks.job.trigger": {
 			// to override args, implement: initDatabricksJobTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1704,6 +1709,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.servingEndpoint.creator": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksServingEndpoint).GetCreator()).ToDataRes(types.String)
 	},
+	"databricks.servingEndpoint.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServingEndpoint).GetCreatedByUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.servingEndpoint.createdByServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServingEndpoint).GetCreatedByServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
+	},
 	"databricks.servingEndpoint.task": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksServingEndpoint).GetTask()).ToDataRes(types.String)
 	},
@@ -2091,11 +2102,23 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.job.creatorUserName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetCreatorUserName()).ToDataRes(types.String)
 	},
+	"databricks.job.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJob).GetCreatedByUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.job.createdByServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJob).GetCreatedByServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
+	},
 	"databricks.job.runAs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetRunAs()).ToDataRes(types.String)
 	},
 	"databricks.job.runAsType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetRunAsType()).ToDataRes(types.String)
+	},
+	"databricks.job.runAsUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJob).GetRunAsUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.job.runAsServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJob).GetRunAsServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
 	},
 	"databricks.job.format": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetFormat()).ToDataRes(types.String)
@@ -2181,6 +2204,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.job.triggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetTriggers()).ToDataRes(types.Array(types.Resource("databricks.job.trigger")))
 	},
+	"databricks.job.runs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJob).GetRuns()).ToDataRes(types.Array(types.Resource("databricks.job.run")))
+	},
 	"databricks.job.jobClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJob).GetJobClusters()).ToDataRes(types.Array(types.Resource("databricks.clusterSpec")))
 	},
@@ -2252,6 +2278,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.job.task.pipeline": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJobTask).GetPipeline()).ToDataRes(types.Resource("databricks.pipeline"))
+	},
+	"databricks.job.run.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetId()).ToDataRes(types.Int)
+	},
+	"databricks.job.run.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetName()).ToDataRes(types.String)
+	},
+	"databricks.job.run.creatorUserName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetCreatorUserName()).ToDataRes(types.String)
+	},
+	"databricks.job.run.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetCreatedByUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.job.run.createdByServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetCreatedByServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
+	},
+	"databricks.job.run.triggerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetTriggerType()).ToDataRes(types.String)
+	},
+	"databricks.job.run.runType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetRunType()).ToDataRes(types.String)
+	},
+	"databricks.job.run.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetState()).ToDataRes(types.String)
+	},
+	"databricks.job.run.terminationCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetTerminationCode()).ToDataRes(types.String)
+	},
+	"databricks.job.run.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"databricks.job.run.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobRun).GetEndedAt()).ToDataRes(types.Time)
 	},
 	"databricks.job.trigger.triggerType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJobTrigger).GetTriggerType()).ToDataRes(types.String)
@@ -2337,8 +2396,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.pipeline.creatorUserName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksPipeline).GetCreatorUserName()).ToDataRes(types.String)
 	},
+	"databricks.pipeline.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksPipeline).GetCreatedByUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.pipeline.createdByServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksPipeline).GetCreatedByServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
+	},
 	"databricks.pipeline.runAs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksPipeline).GetRunAs()).ToDataRes(types.String)
+	},
+	"databricks.pipeline.runAsUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksPipeline).GetRunAsUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.pipeline.runAsServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksPipeline).GetRunAsServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
 	},
 	"databricks.pipeline.catalog": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksPipeline).GetCatalog()).ToDataRes(types.String)
@@ -2687,6 +2758,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.app.creator": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksApp).GetCreator()).ToDataRes(types.String)
+	},
+	"databricks.app.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetCreatedByUser()).ToDataRes(types.Resource("databricks.user"))
+	},
+	"databricks.app.createdByServicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetCreatedByServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
 	},
 	"databricks.app.updater": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksApp).GetUpdater()).ToDataRes(types.String)
@@ -4979,6 +5056,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksServingEndpoint).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.servingEndpoint.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServingEndpoint).CreatedByUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.servingEndpoint.createdByServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServingEndpoint).CreatedByServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
+		return
+	},
 	"databricks.servingEndpoint.task": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksServingEndpoint).Task, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -5543,12 +5628,28 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksJob).CreatorUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.job.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJob).CreatedByUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.job.createdByServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJob).CreatedByServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
+		return
+	},
 	"databricks.job.runAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksJob).RunAs, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"databricks.job.runAsType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksJob).RunAsType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.runAsUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJob).RunAsUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.job.runAsServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJob).RunAsServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
 		return
 	},
 	"databricks.job.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5663,6 +5764,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksJob).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"databricks.job.runs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJob).Runs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"databricks.job.jobClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksJob).JobClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5761,6 +5866,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.job.task.pipeline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksJobTask).Pipeline, ok = plugin.RawToTValue[*mqlDatabricksPipeline](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.job.run.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.creatorUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).CreatorUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).CreatedByUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.createdByServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).CreatedByServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.triggerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).TriggerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.runType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).RunType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.terminationCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).TerminationCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.job.run.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobRun).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"databricks.job.trigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5883,8 +6036,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksPipeline).CreatorUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.pipeline.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksPipeline).CreatedByUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.pipeline.createdByServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksPipeline).CreatedByServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
+		return
+	},
 	"databricks.pipeline.runAs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksPipeline).RunAs, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.pipeline.runAsUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksPipeline).RunAsUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.pipeline.runAsServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksPipeline).RunAsServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
 		return
 	},
 	"databricks.pipeline.catalog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6389,6 +6558,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.app.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksApp).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).CreatedByUser, ok = plugin.RawToTValue[*mqlDatabricksUser](v.Value, v.Error)
+		return
+	},
+	"databricks.app.createdByServicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).CreatedByServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
 		return
 	},
 	"databricks.app.updater": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11596,21 +11773,23 @@ type mqlDatabricksServingEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlDatabricksServingEndpointInternal
-	Name           plugin.TValue[string]
-	Id             plugin.TValue[string]
-	State          plugin.TValue[string]
-	ConfigUpdate   plugin.TValue[string]
-	Creator        plugin.TValue[string]
-	Task           plugin.TValue[string]
-	RouteOptimized plugin.TValue[bool]
-	BudgetPolicyId plugin.TValue[string]
-	Description    plugin.TValue[string]
-	CreatedAt      plugin.TValue[*time.Time]
-	UpdatedAt      plugin.TValue[*time.Time]
-	Tags           plugin.TValue[[]any]
-	ServedEntities plugin.TValue[[]any]
-	AiGateway      plugin.TValue[*mqlDatabricksServingEndpointGatewayConfig]
-	Permissions    plugin.TValue[[]any]
+	Name                      plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	State                     plugin.TValue[string]
+	ConfigUpdate              plugin.TValue[string]
+	Creator                   plugin.TValue[string]
+	CreatedByUser             plugin.TValue[*mqlDatabricksUser]
+	CreatedByServicePrincipal plugin.TValue[*mqlDatabricksServicePrincipal]
+	Task                      plugin.TValue[string]
+	RouteOptimized            plugin.TValue[bool]
+	BudgetPolicyId            plugin.TValue[string]
+	Description               plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[[]any]
+	ServedEntities            plugin.TValue[[]any]
+	AiGateway                 plugin.TValue[*mqlDatabricksServingEndpointGatewayConfig]
+	Permissions               plugin.TValue[[]any]
 }
 
 // createDatabricksServingEndpoint creates a new instance of this resource
@@ -11663,6 +11842,38 @@ func (c *mqlDatabricksServingEndpoint) GetConfigUpdate() *plugin.TValue[string] 
 
 func (c *mqlDatabricksServingEndpoint) GetCreator() *plugin.TValue[string] {
 	return &c.Creator
+}
+
+func (c *mqlDatabricksServingEndpoint) GetCreatedByUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.CreatedByUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.servingEndpoint", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlDatabricksServingEndpoint) GetCreatedByServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.CreatedByServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.servingEndpoint", c.__id, "createdByServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.createdByServicePrincipal()
+	})
 }
 
 func (c *mqlDatabricksServingEndpoint) GetTask() *plugin.TValue[string] {
@@ -12828,8 +13039,12 @@ type mqlDatabricksJob struct {
 	Description                           plugin.TValue[string]
 	CreatedTime                           plugin.TValue[*time.Time]
 	CreatorUserName                       plugin.TValue[string]
+	CreatedByUser                         plugin.TValue[*mqlDatabricksUser]
+	CreatedByServicePrincipal             plugin.TValue[*mqlDatabricksServicePrincipal]
 	RunAs                                 plugin.TValue[string]
 	RunAsType                             plugin.TValue[string]
+	RunAsUser                             plugin.TValue[*mqlDatabricksUser]
+	RunAsServicePrincipal                 plugin.TValue[*mqlDatabricksServicePrincipal]
 	Format                                plugin.TValue[string]
 	EditMode                              plugin.TValue[string]
 	MaxConcurrentRuns                     plugin.TValue[int64]
@@ -12858,6 +13073,7 @@ type mqlDatabricksJob struct {
 	EnvironmentVariableFiles              plugin.TValue[[]any]
 	Tasks                                 plugin.TValue[[]any]
 	Triggers                              plugin.TValue[[]any]
+	Runs                                  plugin.TValue[[]any]
 	JobClusters                           plugin.TValue[[]any]
 	PolicyCompliant                       plugin.TValue[bool]
 	PolicyViolations                      plugin.TValue[map[string]any]
@@ -12916,12 +13132,76 @@ func (c *mqlDatabricksJob) GetCreatorUserName() *plugin.TValue[string] {
 	return &c.CreatorUserName
 }
 
+func (c *mqlDatabricksJob) GetCreatedByUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.CreatedByUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlDatabricksJob) GetCreatedByServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.CreatedByServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job", c.__id, "createdByServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.createdByServicePrincipal()
+	})
+}
+
 func (c *mqlDatabricksJob) GetRunAs() *plugin.TValue[string] {
 	return &c.RunAs
 }
 
 func (c *mqlDatabricksJob) GetRunAsType() *plugin.TValue[string] {
 	return &c.RunAsType
+}
+
+func (c *mqlDatabricksJob) GetRunAsUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.RunAsUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job", c.__id, "runAsUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.runAsUser()
+	})
+}
+
+func (c *mqlDatabricksJob) GetRunAsServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.RunAsServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job", c.__id, "runAsServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.runAsServicePrincipal()
+	})
 }
 
 func (c *mqlDatabricksJob) GetFormat() *plugin.TValue[string] {
@@ -13061,6 +13341,22 @@ func (c *mqlDatabricksJob) GetTriggers() *plugin.TValue[[]any] {
 		}
 
 		return c.triggers()
+	})
+}
+
+func (c *mqlDatabricksJob) GetRuns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Runs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job", c.__id, "runs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.runs()
 	})
 }
 
@@ -13283,6 +13579,124 @@ func (c *mqlDatabricksJobTask) GetPipeline() *plugin.TValue[*mqlDatabricksPipeli
 	})
 }
 
+// mqlDatabricksJobRun for the databricks.job.run resource
+type mqlDatabricksJobRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksJobRunInternal it will be used here
+	Id                        plugin.TValue[int64]
+	Name                      plugin.TValue[string]
+	CreatorUserName           plugin.TValue[string]
+	CreatedByUser             plugin.TValue[*mqlDatabricksUser]
+	CreatedByServicePrincipal plugin.TValue[*mqlDatabricksServicePrincipal]
+	TriggerType               plugin.TValue[string]
+	RunType                   plugin.TValue[string]
+	State                     plugin.TValue[string]
+	TerminationCode           plugin.TValue[string]
+	StartedAt                 plugin.TValue[*time.Time]
+	EndedAt                   plugin.TValue[*time.Time]
+}
+
+// createDatabricksJobRun creates a new instance of this resource
+func createDatabricksJobRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksJobRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.job.run", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksJobRun) MqlName() string {
+	return "databricks.job.run"
+}
+
+func (c *mqlDatabricksJobRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksJobRun) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlDatabricksJobRun) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksJobRun) GetCreatorUserName() *plugin.TValue[string] {
+	return &c.CreatorUserName
+}
+
+func (c *mqlDatabricksJobRun) GetCreatedByUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.CreatedByUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job.run", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlDatabricksJobRun) GetCreatedByServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.CreatedByServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job.run", c.__id, "createdByServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.createdByServicePrincipal()
+	})
+}
+
+func (c *mqlDatabricksJobRun) GetTriggerType() *plugin.TValue[string] {
+	return &c.TriggerType
+}
+
+func (c *mqlDatabricksJobRun) GetRunType() *plugin.TValue[string] {
+	return &c.RunType
+}
+
+func (c *mqlDatabricksJobRun) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlDatabricksJobRun) GetTerminationCode() *plugin.TValue[string] {
+	return &c.TerminationCode
+}
+
+func (c *mqlDatabricksJobRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlDatabricksJobRun) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
 // mqlDatabricksJobTrigger for the databricks.job.trigger resource
 type mqlDatabricksJobTrigger struct {
 	MqlRuntime *plugin.Runtime
@@ -13454,28 +13868,32 @@ type mqlDatabricksPipeline struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlDatabricksPipelineInternal
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	State           plugin.TValue[string]
-	Health          plugin.TValue[string]
-	CreatorUserName plugin.TValue[string]
-	RunAs           plugin.TValue[string]
-	Catalog         plugin.TValue[string]
-	Schema          plugin.TValue[string]
-	Target          plugin.TValue[string]
-	Storage         plugin.TValue[string]
-	RootPath        plugin.TValue[string]
-	Channel         plugin.TValue[string]
-	Edition         plugin.TValue[string]
-	Photon          plugin.TValue[bool]
-	Development     plugin.TValue[bool]
-	Serverless      plugin.TValue[bool]
-	Continuous      plugin.TValue[bool]
-	Configuration   plugin.TValue[map[string]any]
-	Tags            plugin.TValue[map[string]any]
-	Libraries       plugin.TValue[[]any]
-	Clusters        plugin.TValue[[]any]
-	Permissions     plugin.TValue[[]any]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Health                    plugin.TValue[string]
+	CreatorUserName           plugin.TValue[string]
+	CreatedByUser             plugin.TValue[*mqlDatabricksUser]
+	CreatedByServicePrincipal plugin.TValue[*mqlDatabricksServicePrincipal]
+	RunAs                     plugin.TValue[string]
+	RunAsUser                 plugin.TValue[*mqlDatabricksUser]
+	RunAsServicePrincipal     plugin.TValue[*mqlDatabricksServicePrincipal]
+	Catalog                   plugin.TValue[string]
+	Schema                    plugin.TValue[string]
+	Target                    plugin.TValue[string]
+	Storage                   plugin.TValue[string]
+	RootPath                  plugin.TValue[string]
+	Channel                   plugin.TValue[string]
+	Edition                   plugin.TValue[string]
+	Photon                    plugin.TValue[bool]
+	Development               plugin.TValue[bool]
+	Serverless                plugin.TValue[bool]
+	Continuous                plugin.TValue[bool]
+	Configuration             plugin.TValue[map[string]any]
+	Tags                      plugin.TValue[map[string]any]
+	Libraries                 plugin.TValue[[]any]
+	Clusters                  plugin.TValue[[]any]
+	Permissions               plugin.TValue[[]any]
 }
 
 // createDatabricksPipeline creates a new instance of this resource
@@ -13530,8 +13948,72 @@ func (c *mqlDatabricksPipeline) GetCreatorUserName() *plugin.TValue[string] {
 	return &c.CreatorUserName
 }
 
+func (c *mqlDatabricksPipeline) GetCreatedByUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.CreatedByUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.pipeline", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlDatabricksPipeline) GetCreatedByServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.CreatedByServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.pipeline", c.__id, "createdByServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.createdByServicePrincipal()
+	})
+}
+
 func (c *mqlDatabricksPipeline) GetRunAs() *plugin.TValue[string] {
 	return &c.RunAs
+}
+
+func (c *mqlDatabricksPipeline) GetRunAsUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.RunAsUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.pipeline", c.__id, "runAsUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.runAsUser()
+	})
+}
+
+func (c *mqlDatabricksPipeline) GetRunAsServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.RunAsServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.pipeline", c.__id, "runAsServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.runAsServicePrincipal()
+	})
 }
 
 func (c *mqlDatabricksPipeline) GetCatalog() *plugin.TValue[string] {
@@ -14553,29 +15035,31 @@ type mqlDatabricksApp struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlDatabricksAppInternal
-	Id                     plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	Description            plugin.TValue[string]
-	Url                    plugin.TValue[string]
-	Creator                plugin.TValue[string]
-	Updater                plugin.TValue[string]
-	CreateTime             plugin.TValue[*time.Time]
-	UpdateTime             plugin.TValue[*time.Time]
-	ComputeSize            plugin.TValue[string]
-	ComputeState           plugin.TValue[string]
-	ComputeStatusMessage   plugin.TValue[string]
-	AppState               plugin.TValue[string]
-	AppStatusMessage       plugin.TValue[string]
-	SourceCodePath         plugin.TValue[string]
-	ServicePrincipal       plugin.TValue[*mqlDatabricksServicePrincipal]
-	ForwardUserAccessToken plugin.TValue[bool]
-	UserApiScopes          plugin.TValue[[]any]
-	EffectiveUserApiScopes plugin.TValue[[]any]
-	Resources              plugin.TValue[[]any]
-	ActiveDeployment       plugin.TValue[*mqlDatabricksAppDeployment]
-	PendingDeployment      plugin.TValue[*mqlDatabricksAppDeployment]
-	Deployments            plugin.TValue[[]any]
-	Space                  plugin.TValue[*mqlDatabricksAppSpace]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Url                       plugin.TValue[string]
+	Creator                   plugin.TValue[string]
+	CreatedByUser             plugin.TValue[*mqlDatabricksUser]
+	CreatedByServicePrincipal plugin.TValue[*mqlDatabricksServicePrincipal]
+	Updater                   plugin.TValue[string]
+	CreateTime                plugin.TValue[*time.Time]
+	UpdateTime                plugin.TValue[*time.Time]
+	ComputeSize               plugin.TValue[string]
+	ComputeState              plugin.TValue[string]
+	ComputeStatusMessage      plugin.TValue[string]
+	AppState                  plugin.TValue[string]
+	AppStatusMessage          plugin.TValue[string]
+	SourceCodePath            plugin.TValue[string]
+	ServicePrincipal          plugin.TValue[*mqlDatabricksServicePrincipal]
+	ForwardUserAccessToken    plugin.TValue[bool]
+	UserApiScopes             plugin.TValue[[]any]
+	EffectiveUserApiScopes    plugin.TValue[[]any]
+	Resources                 plugin.TValue[[]any]
+	ActiveDeployment          plugin.TValue[*mqlDatabricksAppDeployment]
+	PendingDeployment         plugin.TValue[*mqlDatabricksAppDeployment]
+	Deployments               plugin.TValue[[]any]
+	Space                     plugin.TValue[*mqlDatabricksAppSpace]
 }
 
 // createDatabricksApp creates a new instance of this resource
@@ -14628,6 +15112,38 @@ func (c *mqlDatabricksApp) GetUrl() *plugin.TValue[string] {
 
 func (c *mqlDatabricksApp) GetCreator() *plugin.TValue[string] {
 	return &c.Creator
+}
+
+func (c *mqlDatabricksApp) GetCreatedByUser() *plugin.TValue[*mqlDatabricksUser] {
+	return plugin.GetOrCompute[*mqlDatabricksUser](&c.CreatedByUser, func() (*mqlDatabricksUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlDatabricksApp) GetCreatedByServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.CreatedByServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "createdByServicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.createdByServicePrincipal()
+	})
 }
 
 func (c *mqlDatabricksApp) GetUpdater() *plugin.TValue[string] {

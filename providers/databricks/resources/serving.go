@@ -77,6 +77,14 @@ func (r *mqlDatabricks) servingEndpoints() ([]any, error) {
 	return out, nil
 }
 
+func (r *mqlDatabricksServingEndpoint) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.Creator.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksServingEndpoint) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.Creator.Data, &r.CreatedByServicePrincipal)
+}
+
 // servedEntities maps each entity in the endpoint's active config to a resource,
 // flattening the external-model and foundation-model identity while never
 // exposing any provider credential.
