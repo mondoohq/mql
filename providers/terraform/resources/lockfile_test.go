@@ -112,3 +112,56 @@ func TestTerraformLockFile_PlanConnection(t *testing.T) {
 	lf = newLockFile(t, &plugin.Runtime{Connection: &connection.Connection{}, Resources: &syncx.Map[plugin.Resource]{}})
 	assert.True(t, lf.Providers.IsNull())
 }
+
+// Synthetic: a repository with two configurations that lock the same provider
+// at different versions, a shared module without a lock file, an example
+// whose lock file does not parse, and a lock file in a folder that holds no
+// configuration.
+func TestTerraformLockFiles(t *testing.T) {
+	lock := func(version string) string {
+		return "provider \"registry.terraform.io/hashicorp/aws\" {\n  version = \"" + version + "\"\n}\n"
+	}
+	dir := writeTfDir(t, map[string]string{
+		"modules/vpc/main.tf":                    "resource \"aws_vpc\" \"a\" {}\n",
+		"stacks/prod/main.tf":                    "resource \"aws_vpc\" \"a\" {}\n",
+		"stacks/prod/" + connection.LockFileName: lock("5.31.0"),
+		"stacks/test/main.tf":                    "resource \"aws_vpc\" \"a\" {}\n",
+		"stacks/test/" + connection.LockFileName: lock("6.2.0"),
+		"stacks/bad/main.tf":                     "resource \"aws_vpc\" \"a\" {}\n",
+		"stacks/bad/" + connection.LockFileName:  "provider \"x\" {",
+		"docs/" + connection.LockFileName:        lock("1.0.0"),
+	})
+	rt := newRuntimeForDir(t, dir)
+
+	files, err := newTerraformSingleton(t, rt).lockFiles()
+	require.NoError(t, err)
+	require.Len(t, files, 3)
+
+	bad := files[0].(*mqlTerraformLockFile)
+	assert.Equal(t, filepath.Join(dir, "stacks/bad", connection.LockFileName), bad.Path.Data)
+	assert.ErrorIs(t, bad.Providers.Error, llx.ErrMalformedData, "a lock file that does not parse is not an empty one")
+
+	version := func(i int) string {
+		lf := files[i].(*mqlTerraformLockFile)
+		require.NoError(t, lf.Providers.Error)
+		require.Len(t, lf.Providers.Data, 1)
+		return lf.Providers.Data[0].(*mqlTerraformLockFileProvider).Version.Data
+	}
+	assert.Equal(t, filepath.Join(dir, "stacks/prod", connection.LockFileName), files[1].(*mqlTerraformLockFile).Path.Data)
+	assert.Equal(t, "5.31.0", version(1))
+	assert.Equal(t, filepath.Join(dir, "stacks/test", connection.LockFileName), files[2].(*mqlTerraformLockFile).Path.Data)
+	assert.Equal(t, "6.2.0", version(2))
+
+	assert.True(t, newLockFile(t, rt).Path.IsNull(), "the scanned folder itself has no lock file")
+}
+
+func TestTerraformLockFiles_NoneAndPlan(t *testing.T) {
+	files, err := newTerraformSingleton(t, newRuntimeForDir(t, writeTfDir(t, map[string]string{"main.tf": lockFileTestConfig}))).lockFiles()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, files)
+
+	plan := newTerraformSingleton(t, newRuntimeForPlanJSON(t, measuredTerraformEmptyPlan))
+	_, err = plan.lockFiles()
+	require.NoError(t, err)
+	assert.True(t, plan.LockFiles.IsNull(), "a plan has no folders to look in")
+}

@@ -4,7 +4,9 @@
 package connection
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -85,6 +87,47 @@ func (c *Connection) LockFile() (*LockFile, error) {
 		c.lockFile, c.lockFileErr = readLockFile(c.lockFileDir)
 	})
 	return c.lockFile, c.lockFileErr
+}
+
+// FolderLockFile is the lock file of one configuration folder. File is nil
+// when it exists but could not be read, and Err says why.
+type FolderLockFile struct {
+	Path string
+	File *LockFile
+	Err  error
+}
+
+// LockFiles returns the lock files of the root module directory and of every
+// folder below it that holds a parsed configuration file, sorted by path. A
+// folder without a lock file, such as a shared module, has no entry. It is nil
+// for state and plan connections.
+func (c *Connection) LockFiles() []FolderLockFile {
+	if c.parsed == nil {
+		return nil
+	}
+	dirs := map[string]struct{}{}
+	if c.lockFileDir != "" {
+		dirs[c.lockFileDir] = struct{}{}
+	}
+	for path := range c.parsed.Files() {
+		dirs[filepath.Dir(path)] = struct{}{}
+	}
+
+	res := []FolderLockFile{}
+	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+		var lf *LockFile
+		var err error
+		if dir == c.lockFileDir {
+			lf, err = c.LockFile()
+		} else {
+			lf, err = readLockFile(dir)
+		}
+		if lf == nil && err == nil {
+			continue
+		}
+		res = append(res, FolderLockFile{Path: filepath.Join(dir, LockFileName), File: lf, Err: err})
+	}
+	return res
 }
 
 // SetFeatures stores the active MQL feature-flag bitset on the connection.

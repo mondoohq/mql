@@ -41,6 +41,7 @@ terraform.lockFile.provider.hashes 14.0.20
 terraform.lockFile.provider.source 14.0.20
 terraform.lockFile.provider.version 14.0.20
 terraform.lockFile.providers 14.0.20
+terraform.lockFiles 14.1.4
 terraform.module 9.0.0
 terraform.module.block 9.0.0
 terraform.module.dir 9.0.0

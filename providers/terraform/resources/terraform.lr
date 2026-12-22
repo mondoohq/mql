@@ -32,6 +32,16 @@ terraform @root {
   // configuration and not of the HCL alone. The root module itself is not
   // listed. Null when the scanned directory has no `modules.json`.
   modules() []terraform.module
+  // Lock file of each folder that holds configuration files
+  //
+  // `terraform init` writes a `.terraform.lock.hcl` into every folder it runs
+  // in, so a repository with several configurations has several. Lists the
+  // lock files of the scanned folder and of the folders below it that hold
+  // configuration files, sorted by path. A folder without one has no entry,
+  // which is normal for a shared module and means unpinned providers for a
+  // configuration that is applied. Reading `providers` of a lock file that
+  // cannot be parsed is an error. Null for plan and state files.
+  lockFiles() []terraform.lockFile
   // Raw HCL blocks
   blocks() []terraform.block
   // Provider blocks
@@ -230,7 +240,8 @@ private terraform.settings.requiredProvider @defaults("name source version") {
 // when it was selected, and the checksums `init` accepts for its packages.
 // Use it to check that every provider is pinned and carries checksums for
 // each platform the configuration runs on. `path` and `providers` are null
-// when the scanned directory has no lock file.
+// when the scanned directory has no lock file. `terraform.lockFiles` lists the
+// lock files of the folders below it too.
 terraform.lockFile @defaults("path") {
   // Path of the lock file, relative to the repository when scanning a git repository
   path string
