@@ -44,17 +44,26 @@ clickhousedb.instance @defaults("version") {
   // through this list.
   serverSettings() []clickhousedb.serverSetting
   // Native protocol port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPort() int
   // Native protocol port with TLS, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPortSecure() int
   // HTTP interface port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpPort() int
   // HTTPS interface port, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpsPort() int
   // Whether a TLS listener is bound, on either the native or the HTTP interface
   //
   // False means every interface the server exposes is cleartext, so credentials
-  // and query results cross the network in the clear.
+  // and query results cross the network in the clear. Null when no TLS
+  // listener was found but the server refused to report one of the two ports.
   tlsEnabled() bool
   // CA certificates the server trusts to verify client certificates on its TLS listeners
   //

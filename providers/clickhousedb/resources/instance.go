@@ -45,49 +45,64 @@ func initClickhousedbInstance(runtime *plugin.Runtime, args map[string]*llx.RawD
 // normal state for a server with TLS switched off. That is reported as 0 here,
 // since "not configured" is exactly what a caller asking for the port wants to
 // be told. A refusal is an error, not a 0 (ADR 046).
-func serverPort(ctx context.Context, db *sql.DB, name string) (int64, error) {
-	var port uint16
-	err := db.QueryRowContext(ctx, `SELECT getServerPort(?)`, name).Scan(&port)
-	if err != nil {
-		if connection.IsUnknownPortError(err) {
-			return 0, nil
-		}
-		// A refused call is not an unconfigured port: reading it as 0 would
-		// make a server with a plaintext listener look TLS-only.
-		if connection.IsPermissionError(err) {
-			if !plugin.StructuredErrors() {
-				return 0, nil
-			}
-			return 0, refusal(err, "getServerPort")
-		}
-		return 0, fmt.Errorf("clickhousedb: cannot read port %s: %w", name, err)
+func serverPort(ctx context.Context, db *sql.DB, name string) (port int64, known bool, err error) {
+	var p uint16
+	if err := db.QueryRowContext(ctx, `SELECT getServerPort(?)`, name).Scan(&p); err != nil {
+		return failedPort(name, err)
 	}
-	return int64(port), nil
+	return int64(p), true, nil
 }
 
-func (r *mqlClickhousedbInstance) instancePort(name string) (int64, error) {
+// failedPort interprets the error of a getServerPort call. A listener the
+// server has not configured is port 0. A refused call is not: reading it as 0
+// would make a server with a plaintext listener look TLS-only, and one with a
+// TLS listener look like it has none. It is not known, or with structured
+// errors the refusal.
+func failedPort(name string, err error) (port int64, known bool, _ error) {
+	if connection.IsUnknownPortError(err) {
+		return 0, true, nil
+	}
+	if connection.IsPermissionError(err) {
+		if !plugin.StructuredErrors() {
+			return 0, false, nil
+		}
+		return 0, false, refusal(err, "getServerPort")
+	}
+	return 0, false, fmt.Errorf("clickhousedb: cannot read port %s: %w", name, err)
+}
+
+// instancePort reads a listener's port into field, which becomes null when the
+// port is not known.
+func (r *mqlClickhousedbInstance) instancePort(name string, field *plugin.TValue[int64]) (int64, error) {
 	conn := clickhousedbConnection(r.MqlRuntime)
 	db, err := conn.Client()
 	if err != nil {
 		return 0, err
 	}
-	return serverPort(conn.Context(), db, name)
+	port, known, err := serverPort(conn.Context(), db, name)
+	if err != nil {
+		return 0, err
+	}
+	if !known {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return port, nil
 }
 
 func (r *mqlClickhousedbInstance) tcpPort() (int64, error) {
-	return r.instancePort("tcp_port")
+	return r.instancePort("tcp_port", &r.TcpPort)
 }
 
 func (r *mqlClickhousedbInstance) tcpPortSecure() (int64, error) {
-	return r.instancePort("tcp_port_secure")
+	return r.instancePort("tcp_port_secure", &r.TcpPortSecure)
 }
 
 func (r *mqlClickhousedbInstance) httpPort() (int64, error) {
-	return r.instancePort("http_port")
+	return r.instancePort("http_port", &r.HttpPort)
 }
 
 func (r *mqlClickhousedbInstance) httpsPort() (int64, error) {
-	return r.instancePort("https_port")
+	return r.instancePort("https_port", &r.HttpsPort)
 }
 
 // tlsEnabled reports whether either interface has a secure listener bound.
@@ -107,7 +122,12 @@ func (r *mqlClickhousedbInstance) tlsEnabled() (bool, error) {
 	if https.Error != nil {
 		return false, https.Error
 	}
-	return native.Data != 0 || https.Data != 0, nil
+	enabled := native.Data != 0 || https.Data != 0
+	if !enabled && (native.IsNull() || https.IsNull()) {
+		// One listener is off and the other is not known.
+		r.TlsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return enabled, nil
 }
 
 func (r *mqlClickhousedbInstance) roles() ([]any, error) {
