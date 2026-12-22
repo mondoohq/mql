@@ -31975,6 +31975,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cognito.userPool.identityProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetIdentityProviders()).ToDataRes(types.Array(types.Resource("aws.cognito.userPoolIdentityProvider")))
 	},
+	"aws.cognito.userPool.webAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCognitoUserPool).GetWebAcl()).ToDataRes(types.Resource("aws.waf.acl"))
+	},
 	"aws.cognito.userPool.userPoolTier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCognitoUserPool).GetUserPoolTier()).ToDataRes(types.String)
 	},
@@ -87934,6 +87937,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cognito.userPool.identityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCognitoUserPool).IdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.cognito.userPool.webAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCognitoUserPool).WebAcl, ok = plugin.RawToTValue[*mqlAwsWafAcl](v.Value, v.Error)
 		return
 	},
 	"aws.cognito.userPool.userPoolTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -211605,6 +211612,7 @@ type mqlAwsCognitoUserPool struct {
 	Clients                     plugin.TValue[[]any]
 	Domain                      plugin.TValue[*mqlAwsCognitoUserPoolDomain]
 	IdentityProviders           plugin.TValue[[]any]
+	WebAcl                      plugin.TValue[*mqlAwsWafAcl]
 	UserPoolTier                plugin.TValue[string]
 	AccountRecoverySetting      plugin.TValue[any]
 	DeviceConfiguration         plugin.TValue[any]
@@ -211788,6 +211796,22 @@ func (c *mqlAwsCognitoUserPool) GetIdentityProviders() *plugin.TValue[[]any] {
 		}
 
 		return c.identityProviders()
+	})
+}
+
+func (c *mqlAwsCognitoUserPool) GetWebAcl() *plugin.TValue[*mqlAwsWafAcl] {
+	return plugin.GetOrCompute[*mqlAwsWafAcl](&c.WebAcl, func() (*mqlAwsWafAcl, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cognito.userPool", c.__id, "webAcl")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWafAcl), nil
+			}
+		}
+
+		return c.webAcl()
 	})
 }
 

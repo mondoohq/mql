@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/route53"
 	route53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
 	route53domainstypes "github.com/aws/aws-sdk-go-v2/service/route53domains/types"
@@ -551,5 +552,29 @@ func TestRoute53DomainDnssec(t *testing.T) {
 		args := route53DomainDnssecKeyArgs("example.com", route53domainstypes.DnssecKey{Id: aws.String("x")})
 		assert.Nil(t, args["algorithm"].Value)
 		assert.Nil(t, args["keyTag"].Value)
+	})
+}
+
+func TestHostedZoneQueryLoggingConfig(t *testing.T) {
+	zone := func(rt *plugin.Runtime) *mqlAwsRoute53HostedZone {
+		return &mqlAwsRoute53HostedZone{MqlRuntime: rt, Id: setString("/hostedzone/Z1")}
+	}
+
+	// Synthetic: a zone without query logging is null, not an error.
+	t.Run("not configured", func(t *testing.T) {
+		enableStructuredErrors(t)
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(any) (any, error) {
+			return &route53.ListQueryLoggingConfigsOutput{}, nil
+		})
+		got := zone(rt).GetQueryLoggingConfig()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "route53:ListQueryLoggingConfigs", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsRoute53QueryLoggingConfig] {
+			return zone(rt).GetQueryLoggingConfig()
+		})
 	})
 }

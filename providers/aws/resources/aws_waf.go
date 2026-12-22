@@ -1622,31 +1622,47 @@ func (a *mqlAwsElbLoadbalancer) webAcl() (*mqlAwsWafAcl, error) {
 		return nil, nil
 	}
 
-	arnVal := a.Arn.Data
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.Wafv2(a.Region.Data)
+	return webAclForResource(a.MqlRuntime, a.Region.Data, a.Arn.Data, "elasticloadbalancing:GetLoadBalancerWebACL", &a.WebAcl)
+}
+
+// webAcl resolves the WAFv2 web ACL protecting the user pool.
+func (a *mqlAwsCognitoUserPool) webAcl() (*mqlAwsWafAcl, error) {
+	return webAclForResource(a.MqlRuntime, a.Region.Data, a.Arn.Data, "cognito-idp:GetWebACLForResource", &a.WebAcl)
+}
+
+// webAclForResource resolves the regional web ACL associated with a resource,
+// as the answer of field: null when none is. AWS authorizes the read with
+// wafv2:GetWebACLForResource and with an action of the resource's own service,
+// servicePermission, so a refusal names whichever of the two AWS refused.
+func webAclForResource(runtime *plugin.Runtime, region, resourceArn, servicePermission string, field *plugin.TValue[*mqlAwsWafAcl]) (*mqlAwsWafAcl, error) {
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.Wafv2(region)
 	resp, err := svc.GetWebACLForResource(context.Background(), &wafv2.GetWebACLForResourceInput{
-		ResourceArn: &arnVal,
+		ResourceArn: &resourceArn,
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			a.WebAcl.State = plugin.StateIsNull | plugin.StateIsSet
-			return nil, nil
+			permission := "wafv2:GetWebACLForResource"
+			if strings.Contains(err.Error(), servicePermission) {
+				permission = servicePermission
+			}
+			return refusedRead(err, permission, field)
 		}
 		return nil, err
 	}
 	if resp.WebACL == nil || resp.WebACL.ARN == nil {
-		a.WebAcl.State = plugin.StateIsNull | plugin.StateIsSet
+		field.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
 
-	// Build the typed web ACL directly from the association response. An ALB's
-	// associated web ACL is always REGIONAL scope; setting scope here (rather
-	// than resolving through the account-wide aws.waf listing) both avoids a
-	// scopeless ListWebACLs call that fails validation and gives the returned
-	// ACL the scope its own accessors (associatedLoadBalancers, rules) need.
+	// Build the typed web ACL directly from the association response. The web
+	// ACL of anything but a CloudFront distribution is REGIONAL scope; setting
+	// scope here (rather than resolving through the account-wide aws.waf
+	// listing) both avoids a scopeless ListWebACLs call that fails validation
+	// and gives the returned ACL the scope its own accessors
+	// (associatedLoadBalancers, rules) need.
 	acl := resp.WebACL
-	mqlAcl, err := CreateResource(a.MqlRuntime, "aws.waf.acl", map[string]*llx.RawData{
+	mqlAcl, err := CreateResource(runtime, "aws.waf.acl", map[string]*llx.RawData{
 		"__id":        llx.StringDataPtr(acl.ARN),
 		"id":          llx.StringDataPtr(acl.Id),
 		"scope":       llx.StringData(string(waftypes.ScopeRegional)),

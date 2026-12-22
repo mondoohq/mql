@@ -27139,6 +27139,8 @@ private aws.cognito.userPool @defaults("arn name") {
   domain() aws.cognito.userPoolDomain
   // Federated identity providers configured on the user pool
   identityProviders() []aws.cognito.userPoolIdentityProvider
+  // WAF web ACL protecting the user pool, or null when none is associated
+  webAcl() aws.waf.acl
   // User pool feature plan: LITE, ESSENTIALS, or PLUS
   //
   // Determines eligibility for managed login, access-token customization,

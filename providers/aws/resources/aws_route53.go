@@ -436,8 +436,7 @@ func (a *mqlAwsRoute53HostedZone) queryLoggingConfig() (*mqlAwsRoute53QueryLoggi
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			a.QueryLoggingConfig.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+			return refusedRead(err, "route53:ListQueryLoggingConfigs", &a.QueryLoggingConfig)
 		}
 		return nil, err
 	}

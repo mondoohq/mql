@@ -3385,6 +3385,7 @@ aws.cognito.userPool.userPoolTier 13.26.3
 aws.cognito.userPool.usernameConfiguration 13.26.3
 aws.cognito.userPool.usernamePolicy 13.53.4
 aws.cognito.userPool.verificationMessageTemplate 13.26.3
+aws.cognito.userPool.webAcl 14.30.1
 aws.cognito.userPoolClient 13.21.4
 aws.cognito.userPoolClient.accessTokenValidity 13.21.4
 aws.cognito.userPoolClient.allowedOAuthFlows 13.21.4
