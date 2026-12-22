@@ -263,6 +263,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"yugabyte.ysql.authenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsql).GetAuthenticationEnabled()).ToDataRes(types.Bool)
 	},
+	"yugabyte.ysql.customHbaRulesConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlYugabyteYsql).GetCustomHbaRulesConfigured()).ToDataRes(types.Bool)
+	},
 	"yugabyte.ysql.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlYugabyteYsql).GetTlsEnabled()).ToDataRes(types.Bool)
 	},
@@ -681,6 +684,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"yugabyte.ysql.authenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlYugabyteYsql).AuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"yugabyte.ysql.customHbaRulesConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlYugabyteYsql).CustomHbaRulesConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"yugabyte.ysql.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1553,6 +1560,7 @@ type mqlYugabyteYsql struct {
 	// optional: if you define mqlYugabyteYsqlInternal it will be used here
 	Version                    plugin.TValue[string]
 	AuthenticationEnabled      plugin.TValue[bool]
+	CustomHbaRulesConfigured   plugin.TValue[bool]
 	TlsEnabled                 plugin.TValue[bool]
 	Settings                   plugin.TValue[[]any]
 	Roles                      plugin.TValue[[]any]
@@ -1615,6 +1623,12 @@ func (c *mqlYugabyteYsql) GetVersion() *plugin.TValue[string] {
 func (c *mqlYugabyteYsql) GetAuthenticationEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AuthenticationEnabled, func() (bool, error) {
 		return c.authenticationEnabled()
+	})
+}
+
+func (c *mqlYugabyteYsql) GetCustomHbaRulesConfigured() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CustomHbaRulesConfigured, func() (bool, error) {
+		return c.customHbaRulesConfigured()
 	})
 }
 

@@ -3,12 +3,17 @@
 
 package resources
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"go.mondoo.com/mql/providers/yugabyte/connection"
+)
 
 // Synthetic: pg_hba_file_rules.options entries are name=value.
 func TestParseHBAOptions(t *testing.T) {
-	got := parseHBAOptions([]string{"clientcert=verify-full", "map=users", "flag", "ldapurl=ldap://h/x?a=b"})
-	want := map[string]string{"clientcert": "verify-full", "map": "users", "flag": "", "ldapurl": "ldap://h/x?a=b"}
+	got := parseHBAOptions([]string{"clientcert=verify-full", "map=users", "flag", "ldapsearchfilter=(uid=$username)", "ldapbindpasswd=hunter2=x", "newoption=secret", "ldapserver=ldap.example.com"})
+	want := map[string]string{"clientcert": "verify-full", "map": "users", "flag": "", "ldapsearchfilter": "(uid=$username)", "ldapbindpasswd": "***", "newoption": "***", "ldapserver": "ldap.example.com"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v", got)
 	}
@@ -38,5 +43,70 @@ func TestHbaArgsID(t *testing.T) {
 	}
 	if a != "yugabyte.ysql.hbaRule/error-0" || b != "yugabyte.ysql.hbaRule/error-1" {
 		t.Errorf("null-line __ids = %q, %q", a, b)
+	}
+}
+
+// The messages are those of PostgreSQL's hba.c; the quoted text is synthetic.
+func TestRedactHBAError(t *testing.T) {
+	for msg, want := range map[string]string{
+		"":                                  "",
+		`invalid connection type "hunter2"`: `invalid connection type "***"`,
+		`unrecognized authentication option name: "hunter2"`:      `unrecognized authentication option name: "***"`,
+		`could not parse LDAP URL "ldap://a:hunter2@h": Bad URL`:  `could not parse LDAP URL "***": Bad URL`,
+		`invalid IP address "hunter"2": Name does not resolve`:    `invalid IP address "***": Name does not resolve`,
+		"authentication option not in name=value format: hunter2": "authentication option not in name=value format: ***",
+		"end-of-line before authentication method":                "end-of-line before authentication method",
+	} {
+		if got := redactHBAError(msg); got != want {
+			t.Errorf("redactHBAError(%q) = %q, want %q", msg, got, want)
+		}
+	}
+	if got := hbaArgs(hbaRow{err: `invalid connection type "hunter2"`}, 0)["error"].Value.(string); strings.Contains(got, "hunter2") {
+		t.Errorf("error = %q leaks the rule", got)
+	}
+}
+
+// Synthetic: the flag shapes of /api/v1/varz. The server masks the value of
+// ysql_hba_conf_csv whether or not it is set, so only the type tells.
+func TestAnyHasCustomHBARules(t *testing.T) {
+	flags := func(typ string) []connection.Flag {
+		return []connection.Flag{
+			{Name: "ysql_enable_auth", Value: "false", Type: "Default"},
+			{Name: "ysql_hba_conf_csv", Value: "***", Type: typ},
+			{Name: "ysql_hba_conf", Value: "***", Type: "Default"},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		servers [][]connection.Flag
+		want    bool
+	}{
+		{"none set", [][]connection.Flag{flags("Default"), flags("Default")}, false},
+		{"one set", [][]connection.Flag{flags("Default"), flags("Custom")}, true},
+		{"deprecated flag set", [][]connection.Flag{{{Name: "ysql_hba_conf_csv", Type: "Default"}, {Name: "ysql_hba_conf", Type: "Custom"}}}, true},
+	} {
+		got, err := anyHasCustomHBARules(tc.servers)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %v, %v, want %v", tc.name, got, err, tc.want)
+		}
+	}
+	if _, err := anyHasCustomHBARules(nil); err == nil {
+		t.Error("no tablet servers answered")
+	}
+	if _, err := anyHasCustomHBARules([][]connection.Flag{{{Name: "ysql_enable_auth"}}}); err == nil {
+		t.Error("a server without the flag answered")
+	}
+}
+
+func TestFlagValueMasksHBARules(t *testing.T) {
+	rules := `host all all 0.0.0.0/0 ldap ldapserver=ldap.example.com ldapbindpasswd=hunter2`
+	if got := flagValue(connection.Flag{Name: "ysql_hba_conf_csv", Value: rules}); got != "***" {
+		t.Errorf("rules = %q", got)
+	}
+	if got := flagValue(connection.Flag{Name: "ysql_hba_conf_csv"}); got != "" {
+		t.Errorf("unset rules = %q, want empty", got)
+	}
+	if got := flagValue(connection.Flag{Name: "ysql_enable_auth", Value: "true"}); got != "true" {
+		t.Errorf("another flag = %q", got)
 	}
 }
