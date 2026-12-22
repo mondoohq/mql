@@ -9806,6 +9806,8 @@ private azure.subscription.sqlService.server @defaults("name location properties
   // Key Vault key used by the encryption protector (null if service-managed)
   encryptionProtectorKey() azure.subscription.keyVaultService.key
   // Whether Azure AD-only authentication is enabled (SQL authentication disabled)
+  //
+  // Null when the credential may not read the setting.
   azureAdOnlyAuthentication() bool
   // Server-wide connection type ("Default", "Proxy", or "Redirect")
   connectionType() string
@@ -11409,11 +11411,17 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   documentEndpoint string
   // Backup policy type ("Periodic" or "Continuous")
   backupType string
-  // Backup interval in minutes (for Periodic backup policy)
+  // Backup interval in minutes
+  //
+  // Null unless backupType is Periodic.
   backupIntervalInMinutes int
-  // Backup retention in hours (for Periodic backup policy)
+  // Backup retention in hours
+  //
+  // Null unless backupType is Periodic.
   backupRetentionIntervalInHours int
-  // Backup storage redundancy (for Periodic backup policy: "Geo", "Local", "Zone")
+  // Backup storage redundancy ("Geo", "Local", or "Zone")
+  //
+  // Null unless backupType is Periodic.
   backupStorageRedundancy string
   // Default consistency level ("Eventual", "Session", "BoundedStaleness", "Strong", "ConsistentPrefix")
   defaultConsistencyLevel string
@@ -11455,6 +11463,8 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   // Diagnostic settings categories the Cosmos DB account can emit (available log and metric categories)
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
   // SQL API databases hosted on the account (Core SQL API)
+  //
+  // Null when the credential may not list them.
   sqlDatabases() []azure.subscription.cosmosDbService.account.sqlDatabase
   // Type of managed identity configured on the account
   //
@@ -11913,6 +11923,8 @@ private azure.subscription.cosmosDbService.account.sqlDatabase @defaults("name t
   // Whether autoscale is enabled at the database level
   autoscaleEnabled() bool
   // Containers within the database
+  //
+  // Null when the credential may not list them.
   containers() []azure.subscription.cosmosDbService.account.sqlDatabase.container
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -12082,6 +12094,7 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   // Managed HSM local RBAC, which is not part of Azure Resource Manager and
   // does not appear here; initialAdminObjectIds names its bootstrap
   // administrators.
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Diagnostic settings configured on the Managed HSM pool (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
@@ -12176,6 +12189,7 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   // accessPolicies. Together with accessPolicies it answers who can read
   // the keys, secrets, and certificates the vault holds (for example who
   // holds Key Vault Secrets User or Key Vault Administrator).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Vault network ACL rules
   networkAcls() azure.subscription.keyVaultService.vault.networkAcls
@@ -17993,11 +18007,13 @@ azure.subscription.functionsService.functionApp @defaults("id name location") {
   functions() []azure.subscription.functionsService.functionApp.function
   // Application settings configured on the function app
   //
-  // Values are not returned — each entry exposes name, slot-stickiness, Key-Vault-reference detection, and a heuristic flag for secret-bearing names.
+  // Values are not returned. Each entry exposes name, slot-stickiness, Key-Vault-reference detection, and a heuristic flag for secret-bearing names.
+  // Null when the credential lacks Microsoft.Web/sites/config/list/action.
   appSettings() []azure.subscription.functionsService.functionApp.appSetting
   // Connection strings configured on the function app
   //
   // Each entry has shape {name, type, hasKeyVaultReference, slotSetting}. Connection-string values are not returned.
+  // Null when the credential lacks Microsoft.Web/sites/config/list/action.
   connectionStrings() []dict
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -18060,7 +18076,8 @@ private azure.subscription.functionsService.functionApp.appSetting @defaults("na
   isLikelySecret bool
   // Whether the setting is "sticky" on slot swaps
   //
-  // Configured via the app's slot-config-names list.
+  // Configured via the app's slot-config-names list. Null when that list
+  // could not be read.
   slotSetting bool
   // Whether the setting has a non-empty value (the value itself is not exposed)
   hasValue bool
@@ -21221,6 +21238,7 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   // ancestors. When authMode is aadOrApiKey, these decide who can read and
   // write index content through Entra ID (for example who holds Search Index
   // Data Reader or Search Service Contributor).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Private endpoint connections to the service
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
@@ -21797,6 +21815,7 @@ azure.subscription.machineLearningService.registry @defaults("id name location p
   // The effective role assignments at the registry scope, including those
   // inherited from the resource group, subscription, and management-group
   // ancestors. These decide who can publish and consume shared models.
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -22015,6 +22034,7 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   // inherited from the resource group, subscription, and management-group
   // ancestors. These decide who can submit jobs, read datastores, and
   // deploy models (for example who holds AzureML Data Scientist or Owner).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -22984,6 +23004,7 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   // answers who can call and administer the account through Entra RBAC (for
   // example who holds Cognitive Services User or Cognitive Services
   // Contributor).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData

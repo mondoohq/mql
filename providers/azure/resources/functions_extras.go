@@ -5,15 +5,13 @@ package resources
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"regexp"
 	"sort"
 	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	web "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/appservice/armappservice/v6"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/azure/connection"
 )
@@ -68,8 +66,8 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) appSettings() ([]any, 
 
 	settings, err := client.ListApplicationSettings(ctx, rg, site, nil)
 	if err != nil {
-		if isFunctionAppForbiddenError(err) {
-			return []any{}, nil
+		if isAzureAccessDenied(err) {
+			return refusedCollection(&a.AppSettings, err, functionAppConfigListPermission)
 		}
 		return nil, err
 	}
@@ -91,7 +89,7 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) appSettings() ([]any, 
 				"name":                 llx.StringData(name),
 				"hasKeyVaultReference": llx.BoolData(hasKV),
 				"isLikelySecret":       llx.BoolData(isLikelySecretName(name)),
-				"slotSetting":          llx.BoolData(stickyAppSettings[name]),
+				"slotSetting":          llx.BoolDataPtr(slotSticky(stickyAppSettings, name)),
 				"hasValue":             llx.BoolData(hasValue),
 			})
 		if err != nil {
@@ -104,18 +102,22 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) appSettings() ([]any, 
 
 // stickySlotNames fetches the slot-config-names resource once and returns the
 // (appSettings, connectionStrings) sets of names pinned to the slot they were
-// configured on (i.e., they survive a slot swap). Empty sets on permission
-// errors so the `slotSetting` field stays false rather than failing the
-// broader query.
+// configured on (i.e., they survive a slot swap). Nil sets when the read fails,
+// so `slotSetting` is null rather than failing the broader query or claiming
+// that no setting is sticky.
 //
 // Returning both maps from a single call avoids a redundant ARM round-trip
 // when a query accesses both `appSettings` and `connectionStrings` on the
 // same function app.
 func stickySlotNames(ctx context.Context, client *web.WebAppsClient, rg, site string) (appSettings, connectionStrings map[string]bool) {
+	resp, err := client.ListSlotConfigurationNames(ctx, rg, site, nil)
+	if err != nil {
+		log.Warn().Err(err).Str("site", site).Msg("could not read the slot settings of the function app, reporting null")
+		return nil, nil
+	}
 	appSettings = map[string]bool{}
 	connectionStrings = map[string]bool{}
-	resp, err := client.ListSlotConfigurationNames(ctx, rg, site, nil)
-	if err != nil || resp.Properties == nil {
+	if resp.Properties == nil {
 		return
 	}
 	for _, n := range resp.Properties.AppSettingNames {
@@ -129,6 +131,15 @@ func stickySlotNames(ctx context.Context, client *web.WebAppsClient, rg, site st
 		}
 	}
 	return
+}
+
+// slotSticky reports whether a setting is pinned to its slot, or nil when the
+// slot-config-names resource could not be read.
+func slotSticky(sticky map[string]bool, name string) *bool {
+	if sticky == nil {
+		return nil
+	}
+	return new(sticky[name])
 }
 
 func sortedSettingKeys(m map[string]*string) []string {
@@ -171,8 +182,8 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) connectionStrings() ([
 
 	cs, err := client.ListConnectionStrings(ctx, rg, site, nil)
 	if err != nil {
-		if isFunctionAppForbiddenError(err) {
-			return []any{}, nil
+		if isAzureAccessDenied(err) {
+			return refusedCollection(&a.ConnectionStrings, err, functionAppConfigListPermission)
 		}
 		return nil, err
 	}
@@ -196,20 +207,17 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) connectionStrings() ([
 			"name":                 name,
 			"type":                 connType,
 			"hasKeyVaultReference": hasKeyVaultRefValue(value),
-			"slotSetting":          stickyCS[name],
+			"slotSetting":          nil,
+		}
+		if sticky := slotSticky(stickyCS, name); sticky != nil {
+			row["slotSetting"] = *sticky
 		}
 		res = append(res, row)
 	}
 	return res, nil
 }
 
-// isFunctionAppForbiddenError reports whether the err is the 403 we should
-// treat as "no settings visible" rather than fatal — the Function App's
-// app-settings/connection-strings endpoints require explicit permissions
-// (Microsoft.Web/sites/config/list/action) that the audit role may lack.
-func isFunctionAppForbiddenError(err error) bool {
-	if rerr, ok := errors.AsType[*azcore.ResponseError](err); ok {
-		return rerr.StatusCode == http.StatusForbidden
-	}
-	return false
-}
+// functionAppConfigListPermission is what the app-settings and
+// connection-strings endpoints require. They return secret values, so the
+// Reader role does not include it.
+const functionAppConfigListPermission = "Microsoft.Web/sites/config/list/action"

@@ -78,7 +78,7 @@ func (a *mqlAzureSubscriptionSynapseServiceWorkspace) firewallRules() ([]any, er
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.Synapse/workspaces/firewallRules/read")
 		}
 		for _, rule := range page.Value {
 			if rule == nil {

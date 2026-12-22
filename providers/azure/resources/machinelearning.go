@@ -1088,7 +1088,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) diagnosticSettings
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "machine learning workspace")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionMachineLearningServiceWorkspaceModelInternal struct {
