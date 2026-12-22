@@ -1020,6 +1020,11 @@ private googleworkspace.endpoint.user @defaults("userEmail managementState") {
 // distinguishes admin-configured policies (`ADMIN`) from Google's
 // system defaults (`SYSTEM`). Select by setting type, for example
 // `googleworkspace.policies.where(settingType == "settings/security.session_controls")`.
+// Gmail settings use the same form, for example
+// `settings/gmail.auto_forwarding` or
+// `settings/gmail.spoofing_and_authentication`. A setting can be missing from
+// the list, and a key can be missing from `value`, when Google's default
+// applies. Missing does not mean off: automatic forwarding is on by default.
 // Requires a super-admin-impersonating service account with the
 // `cloud-identity.policies.readonly` scope.
 private googleworkspace.policy @defaults("settingType type orgUnit") {
