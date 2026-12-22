@@ -219,6 +219,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"consul.autoEncryptAllowTls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlConsul).GetAutoEncryptAllowTls()).ToDataRes(types.Bool)
 	},
+	"consul.httpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlConsul).GetHttpAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"consul.httpsAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlConsul).GetHttpsAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"consul.uiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlConsul).GetUiEnabled()).ToDataRes(types.Bool)
+	},
+	"consul.remoteScriptChecksEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlConsul).GetRemoteScriptChecksEnabled()).ToDataRes(types.Bool)
+	},
 	"consul.tlsListeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlConsul).GetTlsListeners()).ToDataRes(types.Array(types.Resource("consul.tlsListener")))
 	},
@@ -857,6 +869,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"consul.autoEncryptAllowTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlConsul).AutoEncryptAllowTls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"consul.httpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlConsul).HttpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"consul.httpsAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlConsul).HttpsAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"consul.uiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlConsul).UiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"consul.remoteScriptChecksEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlConsul).RemoteScriptChecksEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"consul.tlsListeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1724,24 +1752,28 @@ type mqlConsul struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlConsulInternal
-	Datacenter          plugin.TValue[string]
-	PrimaryDatacenter   plugin.TValue[string]
-	AgentNode           plugin.TValue[*mqlConsulNode]
-	Version             plugin.TValue[string]
-	Enterprise          plugin.TValue[bool]
-	Revision            plugin.TValue[string]
-	BuildDate           plugin.TValue[*time.Time]
-	Server              plugin.TValue[bool]
-	GossipEncrypted     plugin.TValue[bool]
-	WanGossipEncrypted  plugin.TValue[bool]
-	AutoEncryptTls      plugin.TValue[bool]
-	AutoEncryptAllowTls plugin.TValue[bool]
-	TlsListeners        plugin.TValue[[]any]
-	Nodes               plugin.TValue[[]any]
-	Services            plugin.TValue[[]any]
-	Namespaces          plugin.TValue[[]any]
-	AdminPartitions     plugin.TValue[[]any]
-	Peerings            plugin.TValue[[]any]
+	Datacenter                plugin.TValue[string]
+	PrimaryDatacenter         plugin.TValue[string]
+	AgentNode                 plugin.TValue[*mqlConsulNode]
+	Version                   plugin.TValue[string]
+	Enterprise                plugin.TValue[bool]
+	Revision                  plugin.TValue[string]
+	BuildDate                 plugin.TValue[*time.Time]
+	Server                    plugin.TValue[bool]
+	GossipEncrypted           plugin.TValue[bool]
+	WanGossipEncrypted        plugin.TValue[bool]
+	AutoEncryptTls            plugin.TValue[bool]
+	AutoEncryptAllowTls       plugin.TValue[bool]
+	HttpAddresses             plugin.TValue[[]any]
+	HttpsAddresses            plugin.TValue[[]any]
+	UiEnabled                 plugin.TValue[bool]
+	RemoteScriptChecksEnabled plugin.TValue[bool]
+	TlsListeners              plugin.TValue[[]any]
+	Nodes                     plugin.TValue[[]any]
+	Services                  plugin.TValue[[]any]
+	Namespaces                plugin.TValue[[]any]
+	AdminPartitions           plugin.TValue[[]any]
+	Peerings                  plugin.TValue[[]any]
 }
 
 // createConsul creates a new instance of this resource
@@ -1860,6 +1892,30 @@ func (c *mqlConsul) GetAutoEncryptTls() *plugin.TValue[bool] {
 func (c *mqlConsul) GetAutoEncryptAllowTls() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AutoEncryptAllowTls, func() (bool, error) {
 		return c.autoEncryptAllowTls()
+	})
+}
+
+func (c *mqlConsul) GetHttpAddresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HttpAddresses, func() ([]any, error) {
+		return c.httpAddresses()
+	})
+}
+
+func (c *mqlConsul) GetHttpsAddresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HttpsAddresses, func() ([]any, error) {
+		return c.httpsAddresses()
+	})
+}
+
+func (c *mqlConsul) GetUiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UiEnabled, func() (bool, error) {
+		return c.uiEnabled()
+	})
+}
+
+func (c *mqlConsul) GetRemoteScriptChecksEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RemoteScriptChecksEnabled, func() (bool, error) {
+		return c.remoteScriptChecksEnabled()
 	})
 }
 

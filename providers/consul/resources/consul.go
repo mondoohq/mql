@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	consulapi "github.com/hashicorp/consul/api"
@@ -187,6 +188,56 @@ func (r *mqlConsul) autoEncryptAllowTls() (bool, error) {
 		return false, err
 	}
 	return self.DebugConfig.AutoEncryptAllowTLS, nil
+}
+
+func (r *mqlConsul) httpAddresses() ([]any, error) {
+	return r.listenAddresses(&r.HttpAddresses, func(c *agentDebugConfig) []string { return c.HTTPAddrs })
+}
+
+func (r *mqlConsul) httpsAddresses() ([]any, error) {
+	return r.listenAddresses(&r.HttpsAddresses, func(c *agentDebugConfig) []string { return c.HTTPSAddrs })
+}
+
+// listenAddresses reads one list of listeners. The agent writes a TCP listener
+// as "tcp://host:port".
+func (r *mqlConsul) listenAddresses(field *plugin.TValue[[]any], read func(*agentDebugConfig) []string) ([]any, error) {
+	self, err := r.fetchSelf()
+	if err != nil {
+		return nil, err
+	}
+	addrs := read(&self.DebugConfig)
+	if addrs == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := make([]any, 0, len(addrs))
+	for _, addr := range addrs {
+		res = append(res, strings.TrimPrefix(addr, "tcp://"))
+	}
+	return res, nil
+}
+
+func (r *mqlConsul) uiEnabled() (bool, error) {
+	return r.optionalSetting(&r.UiEnabled, (*agentDebugConfig).uiEnabled)
+}
+
+func (r *mqlConsul) remoteScriptChecksEnabled() (bool, error) {
+	return r.optionalSetting(&r.RemoteScriptChecksEnabled, func(c *agentDebugConfig) *bool { return c.EnableRemoteScriptChecks })
+}
+
+// optionalSetting reads a setting that is null when the agent does not report
+// it.
+func (r *mqlConsul) optionalSetting(field *plugin.TValue[bool], read func(*agentDebugConfig) *bool) (bool, error) {
+	self, err := r.fetchSelf()
+	if err != nil {
+		return false, err
+	}
+	v := read(&self.DebugConfig)
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 func (r *mqlConsul) tlsListeners() ([]any, error) {
