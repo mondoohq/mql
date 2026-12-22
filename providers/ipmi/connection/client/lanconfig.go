@@ -82,12 +82,15 @@ func (c *IpmiClient) LanConfig(channel uint8) (*LanConfig, error) {
 
 	cfg := &LanConfig{ChannelID: info.ID}
 	answered := false
+	var refusal error
 
 	if data, err := c.lanConfigParam(channel, lanParamAuthTypeEnables); err == nil {
 		if enables, err := decodeLanAuthTypeEnables(data); err == nil {
 			cfg.AuthTypeEnables = enables
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if data, err := c.lanConfigParam(channel, lanParamVlanID); err == nil {
@@ -95,6 +98,8 @@ func (c *IpmiClient) LanConfig(channel uint8) (*LanConfig, error) {
 			cfg.Vlan = vlan
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if data, err := c.lanConfigParam(channel, lanParamBadPasswordThreshold); err == nil {
@@ -102,6 +107,8 @@ func (c *IpmiClient) LanConfig(channel uint8) (*LanConfig, error) {
 			cfg.BadPassword = bad
 			answered = true
 		}
+	} else {
+		refusal = err
 	}
 
 	if c.readCipherSuites(channel, cfg) {
@@ -109,7 +116,7 @@ func (c *IpmiClient) LanConfig(channel uint8) (*LanConfig, error) {
 	}
 
 	if !answered {
-		return nil, fmt.Errorf("ipmi: controller answered none of the LAN configuration parameters for channel %d", info.ID)
+		return nil, fmt.Errorf("ipmi: controller answered none of the LAN configuration parameters for channel %d: %w", info.ID, refusal)
 	}
 	return cfg, nil
 }

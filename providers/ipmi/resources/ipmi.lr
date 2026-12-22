@@ -27,6 +27,10 @@ ipmi @root {
   // `bridge`, and `chassisDevice`).
   deviceID() dict
   // GUID (Globally Unique ID) for management controller
+  //
+  // Hex digits of its 16 bytes, in the order the controller sends them, for
+  // example `A123456789ABCDEFA123456789ABCDEF`. All zeros or all ones means it
+  // was never programmed.
   guid() string
   // Communication channels the management controller exposes
   //

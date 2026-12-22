@@ -67,7 +67,7 @@ func (c *IpmiClient) sendRaw(netfn ipmiTransport.NetworkFunction, cmd ipmiTransp
 		Data:            data,
 	}
 	res := &rawResponse{}
-	if err := c.Client.Send(req, res); err != nil {
+	if err := c.Send(req, res); err != nil {
 		return nil, err
 	}
 	return res.Data, nil

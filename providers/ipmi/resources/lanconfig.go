@@ -40,6 +40,7 @@ func (r *mqlIpmiLanConfig) load() (*client.LanConfig, error) {
 
 	conn := r.MqlRuntime.Connection.(*connection.IpmiConnection)
 	r.cfg, r.err = conn.Client().LanConfig(client.ChannelSelf)
+	r.err = classifyCompletionCode(r.err)
 	r.done = true
 	return r.cfg, r.err
 }

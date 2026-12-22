@@ -182,11 +182,13 @@ func decodeChannelAuthCapabilities(data []byte) (*ChannelAuthCapabilities, error
 	}
 
 	// The connection-support byte only carries meaning when the controller
-	// says it returned IPMI v2.0 extended data; on a v1.5-only controller
-	// it is reserved and reads as zero.
+	// says it returned IPMI v2.0 extended data. A controller without it
+	// predates v2.0, so v1.5 is what its channels speak.
 	if data[1]&0x80 != 0 {
 		caps.SupportsIpmi20 = data[3]&0x02 != 0
 		caps.SupportsIpmi15 = data[3]&0x01 != 0
+	} else {
+		caps.SupportsIpmi15 = true
 	}
 
 	return caps, nil
