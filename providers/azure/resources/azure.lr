@@ -21991,6 +21991,17 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   computes() []azure.subscription.machineLearningService.workspace.compute
   // Models registered in the workspace
   models() []azure.subscription.machineLearningService.workspace.model
+  // Schedules that start work in the workspace
+  //
+  // Enabled and disabled schedules, each submitting a job, a model monitor,
+  // or a batch endpoint invocation on a cron expression or a recurrence
+  // without anyone present.
+  schedules() []azure.subscription.machineLearningService.workspace.schedule
+  // Jobs submitted to the workspace
+  //
+  // At most 1,000 jobs, in the order Azure returns them. Archived jobs are
+  // not included.
+  jobs() []azure.subscription.machineLearningService.workspace.job
   // Approved-outbound rules of the managed virtual network
   managedNetworkOutboundRules() []azure.subscription.machineLearningService.workspace.managedNetworkOutboundRule
   // Diagnostic settings that route the workspace's logs and metrics
@@ -22271,6 +22282,17 @@ azure.subscription.machineLearningService.workspace.compute @defaults("name comp
   // Null when the instance has no assigned user, and for compute types
   // other than ComputeInstance.
   assignedUserTenantId string
+  // Name of the user who created the compute instance
+  //
+  // The creator, who is not always the assigned user: an administrator can
+  // create an instance for somebody else. Null for compute types other than
+  // ComputeInstance, and when Azure does not report the creator.
+  createdByUserName string
+  // Microsoft Entra ID of the user who created the compute instance
+  //
+  // Null for compute types other than ComputeInstance, and when Azure does
+  // not report the creator.
+  createdByUserId string
   // Whether a compute instance shuts down after a period of inactivity
   //
   // False when the instance has no idle shutdown time, so it runs (and is
@@ -22325,6 +22347,133 @@ azure.subscription.machineLearningService.workspace.model @defaults("name latest
   tags map[string]string
   // Provisioning state of the model container
   provisioningState string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Schedule in an Azure Machine Learning workspace
+//
+// Single schedule that starts work without anyone present, selected by
+// `name`. `triggerType` reports whether `cronExpression` or
+// `recurrenceFrequency` and `recurrenceInterval` set when it runs, and
+// `actionType` what it starts. `systemMetadata` tells who created and last
+// changed the schedule, while the `job` fields tell which identity and
+// compute the submitted job runs with. The command, environment variables,
+// and inputs of the job are not exposed.
+azure.subscription.machineLearningService.workspace.schedule @defaults("name enabled actionType triggerType") {
+  // Schedule resource ID
+  id string
+  // Schedule name, used as the selection key
+  name string
+  // Display name of the schedule
+  displayName string
+  // Description of the schedule
+  description string
+  // Schedule tags
+  tags map[string]string
+  // Whether the schedule is enabled
+  enabled bool
+  // Provisioning state of the schedule (e.g., "Succeeded", "Creating", "Failed")
+  provisioningState string
+  // How the schedule is triggered ("Cron" or "Recurrence")
+  triggerType string
+  // Cron expression that sets when the schedule runs
+  //
+  // Null for a recurrence schedule.
+  cronExpression string
+  // Unit of the recurrence interval
+  //
+  // One of "Minute", "Hour", "Day", "Week", or "Month". Null for a cron
+  // schedule.
+  recurrenceFrequency string
+  // Number of recurrenceFrequency units between two runs
+  //
+  // Null for a cron schedule.
+  recurrenceInterval int
+  // Time zone the schedule runs in, as a Windows time zone name (e.g., "Eastern Standard Time")
+  timeZone string
+  // Local time in timeZone at which the schedule starts, without a UTC offset (e.g., "2026-06-01T00:00:01")
+  startTime string
+  // Local time in timeZone at which the schedule ends, without a UTC offset
+  //
+  // Null when the schedule runs indefinitely.
+  endTime string
+  // What the schedule starts
+  //
+  // "CreateJob" submits a job, "CreateMonitor" runs a model monitor, and
+  // "InvokeBatchEndpoint" calls a batch endpoint. Azure can report other
+  // actions, such as a data import.
+  actionType string
+  // Type of the job the schedule submits
+  //
+  // One of "AutoML", "Command", "Pipeline", "Spark", or "Sweep". Null for a
+  // schedule that does not submit a job.
+  jobType string
+  // Kind of identity the submitted job runs as
+  //
+  // "UserIdentity" is the submitting user, "Managed" a managed identity, and
+  // "AMLToken" an Azure Machine Learning token. Null for a schedule that does
+  // not submit a job, and when the job sets no identity, in which case Azure
+  // uses "AMLToken".
+  jobIdentityType string
+  // User-assigned managed identity the submitted job runs as
+  //
+  // Null when the job does not run as a user-assigned identity, and when the
+  // job names the identity by client or object ID and the subscription has no
+  // such identity.
+  jobManagedIdentity() azure.subscription.managedIdentity
+  // Compute target the submitted job runs on
+  //
+  // Null for serverless compute, for a schedule that does not submit a job,
+  // and when the workspace has no such compute target.
+  jobCompute() azure.subscription.machineLearningService.workspace.compute
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Job in an Azure Machine Learning workspace
+//
+// Single job submitted to the workspace, by a person or by a schedule,
+// selected by `name`. `systemMetadata` tells who submitted the job, while
+// `identityType`, `managedIdentity`, and `compute` tell which identity and
+// compute it runs with. The command, environment variables, inputs, outputs,
+// and notification settings of the job are not exposed.
+azure.subscription.machineLearningService.workspace.job @defaults("name jobType status identityType") {
+  // Job resource ID
+  id string
+  // Job name, used as the selection key
+  name string
+  // Display name of the job
+  displayName string
+  // Description of the job
+  description string
+  // Job tags
+  tags map[string]string
+  // Type of the job
+  //
+  // One of "AutoML", "Command", "Pipeline", "Spark", or "Sweep".
+  jobType string
+  // Status of the job (e.g., "Running", "Completed", "Failed", "Canceled")
+  status string
+  // Experiment the job belongs to
+  experimentName string
+  // Kind of identity the job runs as
+  //
+  // "UserIdentity" is the submitting user, "Managed" a managed identity, and
+  // "AMLToken" an Azure Machine Learning token. Null when the job sets no
+  // identity, in which case Azure uses "AMLToken".
+  identityType string
+  // User-assigned managed identity the job runs as
+  //
+  // Null when the job does not run as a user-assigned identity, and when the
+  // job names the identity by client or object ID and the subscription has no
+  // such identity.
+  managedIdentity() azure.subscription.managedIdentity
+  // Compute target the job runs on
+  //
+  // Null for serverless compute, and when the workspace has no such compute
+  // target.
+  compute() azure.subscription.machineLearningService.workspace.compute
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
