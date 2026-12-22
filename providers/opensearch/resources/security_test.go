@@ -164,3 +164,66 @@ func TestSecurityPluginActive(t *testing.T) {
 		t.Error("a 502 from a proxy must not read as a disabled plugin")
 	}
 }
+
+// Synthetic: a 403 on the audit configuration while the security configuration
+// is readable.
+func TestSecurityAuditRefused(t *testing.T) {
+	cluster := func() *mqlOpensearchCluster {
+		runtime := newNodesTestRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/":
+				_, _ = w.Write([]byte(syntheticRootInfo))
+			case "/_plugins/_security/api/securityconfig":
+				_, _ = w.Write([]byte(measuredSecurityConfig))
+			default:
+				w.WriteHeader(http.StatusForbidden)
+			}
+		})
+		res, err := CreateResource(runtime, "opensearch.cluster", map[string]*llx.RawData{
+			"__id": llx.StringData("opensearch/cluster/test"),
+		})
+		mustNoErr(t, err)
+		return res.(*mqlOpensearchCluster)
+	}
+
+	setStructuredErrors(t, false)
+	sec, err := cluster().security()
+	mustNoErr(t, err)
+	wantEqual(t, "AuditLoggingEnabled.State", plugin.StateIsSet|plugin.StateIsNull, sec.AuditLoggingEnabled.State)
+
+	setStructuredErrors(t, true)
+	if _, err := cluster().security(); !errors.Is(err, llx.ErrForbidden) {
+		t.Errorf("refused audit read = %v, want forbidden", err)
+	}
+}
+
+// Synthetic: mappings in the shape of GET /_plugins/_security/api/rolesmapping.
+func TestRoleMappings(t *testing.T) {
+	runtime := newNodesTestRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/" {
+			_, _ = w.Write([]byte(syntheticRootInfo))
+			return
+		}
+		_, _ = w.Write([]byte(`{
+  "all_access": {"hosts": ["*.example.com"], "users": ["*"], "backend_roles": ["admin"], "and_backend_roles": ["ops", "oncall"]},
+  "readall": {"users": ["reader"]}
+}`))
+	})
+	res, err := CreateResource(runtime, "opensearch.cluster", map[string]*llx.RawData{
+		"__id": llx.StringData("opensearch/cluster/test"),
+	})
+	mustNoErr(t, err)
+	list, err := res.(*mqlOpensearchCluster).roleMappings()
+	mustNoErr(t, err)
+	if len(list) != 2 {
+		t.Fatalf("want 2 mappings, got %d", len(list))
+	}
+	all := list[0].(*mqlOpensearchRoleMapping)
+	wantEqual(t, "Users", []any{"*"}, all.Users.Data)
+	wantEqual(t, "Hosts", []any{"*.example.com"}, all.Hosts.Data)
+	wantEqual(t, "BackendRoles", []any{"admin"}, all.BackendRoles.Data)
+	wantEqual(t, "AndBackendRoles", []any{"ops", "oncall"}, all.AndBackendRoles.Data)
+	wantEqual(t, "unset AndBackendRoles", []any{}, list[1].(*mqlOpensearchRoleMapping).AndBackendRoles.Data)
+}

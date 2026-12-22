@@ -61,6 +61,7 @@ opensearch.role.isReserved 13.0.0
 opensearch.role.isStatic 13.0.0
 opensearch.role.name 13.0.0
 opensearch.roleMapping 13.0.0
+opensearch.roleMapping.andBackendRoles 14.3.1
 opensearch.roleMapping.backendRoles 13.0.0
 opensearch.roleMapping.description 13.0.0
 opensearch.roleMapping.hosts 13.0.0

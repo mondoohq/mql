@@ -203,7 +203,8 @@ opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   // The enabled flag of the audit configuration. It does not show whether an
   // audit sink is configured: plugins.security.audit.type in opensearch.yml
   // is not readable over the API, and without it the cluster writes no audit
-  // events even when this is true.
+  // events even when this is true. Null when the connecting user may not read
+  // the audit configuration.
   auditLoggingEnabled bool
   // Whether authorization failures are hidden
   //
@@ -352,10 +353,23 @@ opensearch.roleMapping @defaults("name") {
   // Whether the mapping is hidden from the security APIs
   isHidden bool
   // Users the role is mapped to
+  //
+  // User names or patterns. "*" maps the role to every user that
+  // authenticates, including the anonymous user when anonymous access is on.
   users []string
   // Backend roles the role is mapped to
+  //
+  // Names or patterns. A user holding any one of them gets the role.
   backendRoles []string
+  // Backend roles a user must all hold to get the role
+  //
+  // Names or patterns. Unlike backendRoles, holding only some of them does not
+  // map the role. Empty when the mapping has no such condition.
+  andBackendRoles []string
   // Hosts the role is mapped to
+  //
+  // Client addresses, host names, or patterns. Every user that connects from a
+  // matching host gets the role.
   hosts []string
   // Human-readable description, when set
   description string
