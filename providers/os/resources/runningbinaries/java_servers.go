@@ -111,8 +111,20 @@ var (
 	// product are under 2 MB (see ordinaryZip), so 16 MiB leaves eight times
 	// that.
 	maxJarSize int64 = 16 << 20
-	// maxJarEntry is the largest entry or plain file read.
-	maxJarEntry int64 = 1 << 20
+	// maxJarEntry is the largest entry read from an archive, in bytes inflated.
+	// What is read is a manifest or a properties file: the largest real ones of
+	// the products are the manifest of TomEE's openejb-core (27,572 bytes), the
+	// manifests of Tomcat's catalina.jar (10.8 KB) and a properties file of
+	// 2.3 KB, so 128 KiB leaves more than four times the largest.
+	maxJarEntry int64 = 128 << 10
+	// maxPlainFile is the largest plain file read. Jetty's VERSION.txt is the
+	// largest real one (748,472 bytes: its release notes); only its first line is
+	// used.
+	maxPlainFile int64 = 1 << 20
+	// maxKept is how much of a plain file is kept and handed to the matchers.
+	// The properties and manifests are 85 bytes to 2.3 KB; the first line of
+	// VERSION.txt is a few dozen. The digest is of the whole file.
+	maxKept int64 = 16 << 10
 )
 
 // Limits for one scan. A host runs dozens of JVMs of a few installations (a
@@ -123,8 +135,10 @@ var (
 	maxHostedInstallations = 32
 	// maxJavaOps is the most file system operations (stat, listing, open).
 	maxJavaOps = 2048
-	// maxJavaBytes is the most bytes read from archives and files. A path is
-	// charged once, for what was read of it, which is never more than its size.
+	// maxJavaBytes is the most bytes read from archives and files, and the most
+	// inflated from archive entries. A path is charged once, for what was read
+	// of it, which is never more than its size; an entry is charged for what it
+	// inflated to, whether it was kept or not.
 	maxJavaBytes int64 = 128 << 20
 	// maxJavaTime is the wall-clock time of the file system work of the whole
 	// detection, counted from its first operation. It is checked
@@ -284,9 +298,11 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			break
 		}
 		entry, id, ok := matchJavaServer(fs, p)
-		// the archives of this installation are not needed any more: their
-		// entries are kept, their bytes are not
-		fs.release()
+		// What the process read is kept only for an installation that is
+		// reported: a JVM that is no server, or past the limit of entries, leaves
+		// nothing on the heap. The bytes of the archives are dropped in any case.
+		_, known := byEntry[entry]
+		fs.release(ok && (known || len(byEntry) < maxHostedInstallations))
 		if !ok {
 			if fs.spent() {
 				// the budget ran out in the middle of this process
@@ -887,6 +903,11 @@ type javaFS struct {
 	deadline time.Time
 	// limit is the first limit of the scan that was hit, for the warning
 	limit string
+	// touchedArchives and touchedFiles are what the process under examination
+	// read; release drops it when the process is no server, or runs one that is
+	// not reported (a server past the limit of installations)
+	touchedArchives []string
+	touchedFiles    []string
 }
 
 type fileResult struct {
@@ -961,7 +982,16 @@ func procPath(p string) bool {
 	return c == "/proc" || strings.HasPrefix(c, "/proc/")
 }
 
+// maxJavaPath is the longest path that is looked at. The paths come from the
+// command lines of processes (up to 128 KiB an argument), and every one that is
+// tried becomes the key of a cache, so that 2048 operations on long paths could
+// hold hundreds of MB of keys. Linux's PATH_MAX is 4096.
+const maxJavaPath = 4096
+
 func (j *javaFS) stat(p string) (iofs.FileMode, int64, bool) {
+	if len(p) > maxJavaPath {
+		return 0, 0, false
+	}
 	if m, ok := j.modes[p]; ok {
 		return m, j.sizes[p], m != iofs.ModeIrregular
 	}
@@ -985,6 +1015,9 @@ func (j *javaFS) regular(p string) bool {
 
 // readDir lists the names in a directory, nothing for anything else.
 func (j *javaFS) readDir(dir string) []string {
+	if len(dir) > maxJavaPath {
+		return nil
+	}
 	if names, ok := j.dirs[dir]; ok {
 		return names
 	}
@@ -1018,7 +1051,7 @@ func (j *javaFS) listDir(dir string) []string {
 // the handle; on SFTP with the stat of the handle after a stat of the path.
 // The cat file system reads at most limit+1 bytes by itself.
 func (j *javaFS) openFile(p string, limit int64) (afero.File, int64, bool) {
-	if j.kind == fsOther || procPath(p) || !j.op() {
+	if len(p) > maxJavaPath || j.kind == fsOther || procPath(p) || !j.op() {
 		return nil, 0, false
 	}
 	var f afero.File
@@ -1100,13 +1133,23 @@ func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
 	return b, true
 }
 
-// readFile reads a regular file of at most maxJarEntry bytes.
+// readFile reads a regular file of at most maxPlainFile bytes and returns its
+// first maxKept bytes: that is all a matcher uses, and all that is kept.
 func (j *javaFS) readFile(p string) ([]byte, bool) {
+	if len(p) > maxJavaPath {
+		return nil, false
+	}
 	if r, ok := j.files[p]; ok {
 		return r.data, r.ok
 	}
-	b, ok := j.readOpen(p, maxJarEntry)
+	b, ok := j.readOpen(p, maxPlainFile)
+	if int64(len(b)) > maxKept {
+		// a copy: a reslice would keep the whole read buffer (a Jetty's
+		// VERSION.txt is 748 KB) reachable from j.files
+		b = bytes.Clone(b[:maxKept])
+	}
 	j.files[p] = fileResult{b, ok}
+	j.touchedFiles = append(j.touchedFiles, p)
 	return b, ok
 }
 
@@ -1120,17 +1163,22 @@ func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
 
 // jarEntries reads the first entry of each name. The archive is read whole once
 // per scan, checked before archive/zip sees it (see boundedZip), and hashed
-// from the same bytes; a name is tried once per archive. The entries and the
-// digest are kept; the archive's bytes are dropped by release when the process
-// that needed them is done, so a scan of 32 installations holds one
-// installation's archives at a time and not all of them. An entry that was not
+// from the same bytes; a name is tried once per archive. The archive's bytes
+// are dropped by release when the process that needed them is done, so a scan
+// of 32 installations holds one installation's archives at a time and not all
+// of them. The entries and the digest are kept only when the process runs an
+// installation that is reported (see release). An entry that was not
 // asked for before the release is not there afterwards: the matchers ask for
 // the same names of an archive for every process.
 func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
+	if len(jar) > maxJavaPath {
+		return map[string][]byte{}
+	}
 	ar, ok := j.archives[jar]
 	if !ok {
 		ar = &javaArchive{entries: map[string]fileResult{}}
 		j.archives[jar] = ar
+		j.touchedArchives = append(j.touchedArchives, jar)
 		if b, ok := j.readOpen(jar, maxJarSize); ok {
 			ar.zr = boundedZip(bytes.NewReader(b), int64(len(b)), ordinaryZip)
 		}
@@ -1150,8 +1198,14 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		}
 		missing = append(missing, name)
 	}
-	if len(missing) > 0 && ar.zr != nil {
-		got := readZipEntries(ar.zr, missing)
+	if len(missing) > 0 && ar.zr != nil && j.left > 0 {
+		got, inflated := readZipEntries(ar.zr, missing)
+		// what an entry inflates to is read whether it is kept or not: it is
+		// charged like the bytes of a file
+		if j.left -= inflated; j.left <= 0 {
+			j.left = 0
+			j.hit("bytes")
+		}
 		for _, name := range missing {
 			b, ok := got[name]
 			ar.entries[name] = fileResult{b, ok}
@@ -1163,22 +1217,46 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 	return res
 }
 
-// release drops the bytes of every archive that was read, and keeps what was
-// taken from them: the entries and the digests.
-func (j *javaFS) release() {
-	for _, ar := range j.archives {
+// release ends the examination of a process. The bytes of the archives it read
+// are always dropped. What it read is kept (the entries and the digests of its
+// archives, its plain files) only when keep is set, because the process runs an
+// installation that is reported and the next process of it asks for the same:
+// for any other process the archives and files stay on record as unreadable for
+// the rest of the scan, so that a scan of a thousand JVMs that are no server
+// holds nothing of them. That loses no installation today, because every
+// matcher decides from the files alone: what a process of another installation
+// or a failed one found unreadable is unreadable for the next one too, and a
+// matcher that needed state from an earlier process would have to be handled
+// here. The warning of a scan that stopped names the first limit that was hit
+// (a thousand Tomcats say installations, though the byte budget may be what
+// ends the reading afterwards).
+func (j *javaFS) release(keep bool) {
+	for _, p := range j.touchedArchives {
+		ar := j.archives[p]
 		ar.zr = nil
+		if !keep {
+			ar.entries = map[string]fileResult{}
+			delete(j.digests, p)
+		}
 	}
+	if !keep {
+		for _, p := range j.touchedFiles {
+			j.files[p] = fileResult{}
+			delete(j.digests, p)
+		}
+	}
+	j.touchedArchives, j.touchedFiles = nil, nil
 }
 
-// readZipEntries reads the first entry of each name. A name is tried once,
-// whether it succeeds or fails: an archive with 200 entries of one name that
-// share one bad local header must not be opened 200 times. An entry whose
-// compressed or uncompressed size is over maxJarEntry is skipped, and what an
-// entry inflates to is cut at maxJarEntry.
-func readZipEntries(zr *zip.Reader, names []string) map[string][]byte {
+// readZipEntries reads the first entry of each name and returns what it
+// inflated, kept or not. A name is tried once, whether it succeeds or fails: an
+// archive with 200 entries of one name that share one bad local header must not
+// be opened 200 times. An entry whose compressed or uncompressed size is over
+// maxJarEntry is skipped, and what an entry inflates to is cut at maxJarEntry.
+func readZipEntries(zr *zip.Reader, names []string) (map[string][]byte, int64) {
 	res := map[string][]byte{}
 	tried := map[string]bool{}
+	var inflated int64
 	for _, e := range zr.File {
 		if tried[e.Name] || !slices.Contains(names, e.Name) {
 			continue
@@ -1188,6 +1266,7 @@ func readZipEntries(zr *zip.Reader, names []string) map[string][]byte {
 			if rc, err := e.Open(); err == nil {
 				b, err := io.ReadAll(io.LimitReader(rc, maxJarEntry+1))
 				rc.Close()
+				inflated += int64(len(b))
 				if err == nil && int64(len(b)) <= maxJarEntry {
 					res[e.Name] = b
 				}
@@ -1197,7 +1276,7 @@ func readZipEntries(zr *zip.Reader, names []string) map[string][]byte {
 			break
 		}
 	}
-	return res
+	return res, inflated
 }
 
 // jarManifest is the main section of a JAR's manifest, nil when it has none.

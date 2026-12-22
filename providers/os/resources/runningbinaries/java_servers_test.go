@@ -9,11 +9,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	iofs "io/fs"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -705,9 +707,9 @@ func TestJarLimits(t *testing.T) {
 		assert.Nil(t, jfs(fs).jarManifest("/a.jar"))
 	})
 	t.Run("entry over the limit", func(t *testing.T) {
-		old := maxJarEntry
-		maxJarEntry = 10
-		defer func() { maxJarEntry = old }()
+		old, oldPlain := maxJarEntry, maxPlainFile
+		maxJarEntry, maxPlainFile = 10, 10
+		defer func() { maxJarEntry, maxPlainFile = old, oldPlain }()
 		assert.Nil(t, jfs(fs).jarManifest("/a.jar"))
 		_, ok := jfs(installation(t, map[string]any{"/p": "more than ten bytes"})).readFile("/p")
 		assert.False(t, ok)
@@ -1622,4 +1624,123 @@ func TestTheClockOfAScanStartsAtItsFirstOperation(t *testing.T) {
 	time.Sleep(120 * time.Millisecond)
 	assert.True(t, j.spent())
 	assert.Equal(t, "time", j.limit)
+}
+
+// inflatingTomcats are n installations of an ordinary user, each a catalina.jar
+// of a few KB whose two entries inflate to 100 KiB: the manifest proves it is
+// Tomcat's, and the properties file is read by the Tomcat matcher as well.
+func inflatingTomcats(t *testing.T, n int) (afero.Fs, []javaProc) {
+	pad := strings.Repeat("a", 100<<10)
+	jar := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF":                           "Manifest-Version: 1.0\nImplementation-Title: Apache Tomcat\nImplementation-Version: 9.0.1\nX-Pad: " + pad + "\n",
+		"org/apache/catalina/util/ServerInfo.properties": "# " + pad + "\nserver.number=9.0.1.0\n",
+	})
+	require.Less(t, len(jar), 4<<10, "a jar of a few KB")
+	files := map[string]any{}
+	var procs []javaProc
+	for i := range n {
+		home := fmt.Sprintf("/home/user%d/apache-tomcat-9.0.1", i)
+		files[home+"/lib/catalina.jar"] = jar
+		files[home+"/bin/bootstrap.jar"] = manifestJar(t, tomcatBootstrapManifest)
+		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: 1000, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+	}
+	return installation(t, files), procs
+}
+
+func TestInflatedEntriesAreNotKeptForJVMsThatAreNotReported(t *testing.T) {
+	fs, procs := inflatingTomcats(t, 1000)
+	j := jfs(fs)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got := hostedJavaServers(j, procs)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(j)
+	runtime.KeepAlive(fs)
+
+	assert.Len(t, got, maxHostedInstallations, "the entries of the scan are capped")
+	// The byte budget is 128 MiB and each of the 1000 JVMs inflates 200 KiB: it
+	// ends the scan. What the scan holds is the entries of the reported
+	// installations (32 of 200 KiB at most), not 1000 of them.
+	retained := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	assert.Less(t, retained, int64(16<<20), "retained heap after the scan: %d bytes", retained)
+	t.Logf("retained heap after 1000 JVMs: %d KiB, inflated and charged: %d KiB", retained>>10, (maxJavaBytes-j.left)>>10)
+}
+
+func TestInflatedBytesAreChargedToTheBudgetOfTheScan(t *testing.T) {
+	fs, procs := inflatingTomcats(t, 1000)
+	buf := logged(t)
+	j := jfs(fs)
+	// the jars of an installation are 4 KB on disk; 1 MiB of budget is spent by
+	// what they inflate to after about five of them
+	j.left = 1 << 20
+	got := hostedJavaServers(j, procs)
+	assert.Less(t, len(got), 10)
+	assert.Contains(t, buf.String(), `"limit":"bytes"`)
+	assert.Contains(t, buf.String(), `"skipped":`)
+	assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+}
+
+func TestAnEntryOverTheCapIsNotInflated(t *testing.T) {
+	// a manifest of 200 KiB, over the cap of an entry (128 KiB) and far under the
+	// former one (1 MiB), declares its size: it is skipped, and inflates nothing
+	jar := jarBytes(t, map[string]string{"META-INF/MANIFEST.MF": "Implementation-Version: 1\nX-Pad: " + strings.Repeat("a", 200<<10) + "\n"})
+	j := jfs(installation(t, map[string]any{"/a.jar": jar}))
+	assert.Nil(t, j.jarManifest("/a.jar"))
+	assert.Equal(t, maxJavaBytes-int64(len(jar)), j.left)
+}
+
+func TestAPlainFileIsKeptAtItsFirstBytesOnly(t *testing.T) {
+	big := "first line\n" + strings.Repeat("x", 600<<10)
+	j := jfs(installation(t, map[string]any{"/VERSION.txt": big}))
+	b, ok := j.readFile("/VERSION.txt")
+	require.True(t, ok)
+	assert.Equal(t, maxKept, int64(len(b)))
+	assert.LessOrEqual(t, int64(cap(b)), maxKept, "a copy: the read buffer is not kept alive")
+	assert.True(t, strings.HasPrefix(string(b), "first line\n"))
+	assert.Equal(t, sha([]byte(big)), j.digests["/VERSION.txt"], "the digest is of the whole file")
+}
+
+func TestAPlainFileOfAJettyShapedInstallDoesNotKeepItsReadBuffer(t *testing.T) {
+	// 100 installations whose VERSION.txt is just under 1 MiB (a real Jetty 12.1
+	// has 748 KB), kept for the entries that are reported
+	files := map[string]any{}
+	for i := range 100 {
+		files["/opt/j"+strconv.Itoa(i)+"/VERSION.txt"] = "jetty-12.1.16\n" + strings.Repeat("x", 900<<10)
+	}
+	j := jfs(installation(t, files))
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 100 {
+		_, ok := j.readFile("/opt/j" + strconv.Itoa(i) + "/VERSION.txt")
+		require.True(t, ok)
+	}
+	j.release(true)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(j)
+	retained := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("retained %d KiB", retained>>10)
+	// the files of the in-memory file system are 90 MB themselves: what counts
+	// is what the javaFS adds, 16 KiB a file
+	assert.Less(t, retained, int64(100)*maxKept*2)
+}
+
+func TestAPathOverTheLimitIsNotLookedAt(t *testing.T) {
+	long := "/opt/" + strings.Repeat("a", maxJavaPath)
+	j := jfs(afero.NewMemMapFs())
+	_, _, ok := j.stat(long)
+	assert.False(t, ok)
+	assert.Empty(t, j.readDir(long))
+	_, ok = j.readFile(long)
+	assert.False(t, ok)
+	assert.Empty(t, j.jarEntries(long+"/x.jar", "a"))
+	assert.Empty(t, j.jarEntries(long, "a"))
+	assert.Zero(t, j.ops, "no operation, and no key of a cache")
+	assert.Empty(t, j.modes)
+	assert.Empty(t, j.files)
+	assert.Empty(t, j.archives)
+	assert.Empty(t, j.dirs)
 }
