@@ -263,6 +263,7 @@ const (
 	ResourceMs365ExchangeonlineRetentionPolicy                                                           string = "ms365.exchangeonline.retentionPolicy"
 	ResourceMs365ExchangeonlineTransportRuleEntry                                                        string = "ms365.exchangeonline.transportRuleEntry"
 	ResourceMs365ExchangeonlineAntiPhishPolicyEntry                                                      string = "ms365.exchangeonline.antiPhishPolicyEntry"
+	ResourceMs365ExchangeonlineAntiPhishRule                                                             string = "ms365.exchangeonline.antiPhishRule"
 	ResourceMs365ExchangeonlineSafeLinksPolicyEntry                                                      string = "ms365.exchangeonline.safeLinksPolicyEntry"
 	ResourceMs365ExchangeonlineSafeLinksRule                                                             string = "ms365.exchangeonline.safeLinksRule"
 	ResourceMs365ExchangeonlineSafeAttachmentPolicyEntry                                                 string = "ms365.exchangeonline.safeAttachmentPolicyEntry"
@@ -1272,6 +1273,10 @@ func init() {
 		"ms365.exchangeonline.antiPhishPolicyEntry": {
 			// to override args, implement: initMs365ExchangeonlineAntiPhishPolicyEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMs365ExchangeonlineAntiPhishPolicyEntry,
+		},
+		"ms365.exchangeonline.antiPhishRule": {
+			// to override args, implement: initMs365ExchangeonlineAntiPhishRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMs365ExchangeonlineAntiPhishRule,
 		},
 		"ms365.exchangeonline.safeLinksPolicyEntry": {
 			// to override args, implement: initMs365ExchangeonlineSafeLinksPolicyEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3477,6 +3482,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.user.signin.clientAppUsed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUserSignin).GetClientAppUsed()).ToDataRes(types.String)
+	},
+	"microsoft.user.signin.authenticationProtocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserSignin).GetAuthenticationProtocol()).ToDataRes(types.String)
+	},
+	"microsoft.user.signin.originalTransferMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserSignin).GetOriginalTransferMethod()).ToDataRes(types.String)
+	},
+	"microsoft.user.signin.authenticationRequirement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUserSignin).GetAuthenticationRequirement()).ToDataRes(types.String)
 	},
 	"microsoft.user.signin.appDisplayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUserSignin).GetAppDisplayName()).ToDataRes(types.String)
@@ -7294,6 +7308,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.exchangeonline.safeAttachmentRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365Exchangeonline).GetSafeAttachmentRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.safeAttachmentRule")))
 	},
+	"ms365.exchangeonline.antiPhishRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365Exchangeonline).GetAntiPhishRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.antiPhishRule")))
+	},
 	"ms365.exchangeonline.protectionPolicyRule.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineProtectionPolicyRule).GetIdentity()).ToDataRes(types.String)
 	},
@@ -8070,6 +8087,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ms365.exchangeonline.antiPhishPolicyEntry.mailboxIntelligenceProtectionAction": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetMailboxIntelligenceProtectionAction()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.protectedUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetProtectedUsers()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.protectedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetProtectedDomains()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.excludedSenders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetExcludedSenders()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.excludedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetExcludedDomains()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).GetRule()).ToDataRes(types.Resource("ms365.exchangeonline.antiPhishRule"))
+	},
+	"ms365.exchangeonline.antiPhishRule.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetIdentity()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.antiPhishRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetName()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.antiPhishRule.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetState()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.antiPhishRule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.antiPhishRule.antiPhishPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetAntiPhishPolicy()).ToDataRes(types.Resource("ms365.exchangeonline.antiPhishPolicyEntry"))
+	},
+	"ms365.exchangeonline.antiPhishRule.sentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.sentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.recipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfSentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetExceptIfSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfSentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetExceptIfSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfRecipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetExceptIfRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.antiPhishRule.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetComment()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.antiPhishRule.whenChanged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineAntiPhishRule).GetWhenChanged()).ToDataRes(types.Time)
 	},
 	"ms365.exchangeonline.safeLinksPolicyEntry.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).GetIdentity()).ToDataRes(types.String)
@@ -11803,6 +11877,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.user.signin.clientAppUsed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftUserSignin).ClientAppUsed, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.signin.authenticationProtocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserSignin).AuthenticationProtocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.signin.originalTransferMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserSignin).OriginalTransferMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.signin.authenticationRequirement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUserSignin).AuthenticationRequirement, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"microsoft.user.signin.appDisplayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17413,6 +17499,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMs365Exchangeonline).SafeAttachmentRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ms365.exchangeonline.antiPhishRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365Exchangeonline).AntiPhishRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ms365.exchangeonline.protectionPolicyRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineProtectionPolicyRule).__id, ok = v.Value.(string)
 		return
@@ -18547,6 +18637,86 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.exchangeonline.antiPhishPolicyEntry.mailboxIntelligenceProtectionAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).MailboxIntelligenceProtectionAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.protectedUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).ProtectedUsers, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.protectedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).ProtectedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.excludedSenders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).ExcludedSenders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.excludedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).ExcludedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishPolicyEntry.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).Rule, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineAntiPhishRule](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).Identity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.antiPhishPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).AntiPhishPolicy, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineAntiPhishPolicyEntry](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.sentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).SentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.sentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).SentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.recipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).RecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfSentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).ExceptIfSentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfSentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).ExceptIfSentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.exceptIfRecipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).ExceptIfRecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.antiPhishRule.whenChanged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineAntiPhishRule).WhenChanged, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ms365.exchangeonline.safeLinksPolicyEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28175,30 +28345,33 @@ type mqlMicrosoftUserSignin struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMicrosoftUserSigninInternal it will be used here
-	Id                      plugin.TValue[string]
-	CreatedDateTime         plugin.TValue[*time.Time]
-	UserId                  plugin.TValue[string]
-	UserDisplayName         plugin.TValue[string]
-	ClientAppUsed           plugin.TValue[string]
-	AppDisplayName          plugin.TValue[string]
-	ResourceDisplayName     plugin.TValue[string]
-	Interactive             plugin.TValue[bool]
-	AppId                   plugin.TValue[string]
-	ResourceId              plugin.TValue[string]
-	IpAddress               plugin.TValue[string]
-	CorrelationId           plugin.TValue[string]
-	UserAgent               plugin.TValue[string]
-	ConditionalAccessStatus plugin.TValue[string]
-	RiskDetail              plugin.TValue[string]
-	RiskState               plugin.TValue[string]
-	RiskLevelAggregated     plugin.TValue[string]
-	RiskLevelDuringSignIn   plugin.TValue[string]
-	RiskEventTypes          plugin.TValue[[]any]
-	StatusErrorCode         plugin.TValue[int64]
-	StatusFailureReason     plugin.TValue[string]
-	City                    plugin.TValue[string]
-	State                   plugin.TValue[string]
-	CountryOrRegion         plugin.TValue[string]
+	Id                        plugin.TValue[string]
+	CreatedDateTime           plugin.TValue[*time.Time]
+	UserId                    plugin.TValue[string]
+	UserDisplayName           plugin.TValue[string]
+	ClientAppUsed             plugin.TValue[string]
+	AuthenticationProtocol    plugin.TValue[string]
+	OriginalTransferMethod    plugin.TValue[string]
+	AuthenticationRequirement plugin.TValue[string]
+	AppDisplayName            plugin.TValue[string]
+	ResourceDisplayName       plugin.TValue[string]
+	Interactive               plugin.TValue[bool]
+	AppId                     plugin.TValue[string]
+	ResourceId                plugin.TValue[string]
+	IpAddress                 plugin.TValue[string]
+	CorrelationId             plugin.TValue[string]
+	UserAgent                 plugin.TValue[string]
+	ConditionalAccessStatus   plugin.TValue[string]
+	RiskDetail                plugin.TValue[string]
+	RiskState                 plugin.TValue[string]
+	RiskLevelAggregated       plugin.TValue[string]
+	RiskLevelDuringSignIn     plugin.TValue[string]
+	RiskEventTypes            plugin.TValue[[]any]
+	StatusErrorCode           plugin.TValue[int64]
+	StatusFailureReason       plugin.TValue[string]
+	City                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	CountryOrRegion           plugin.TValue[string]
 }
 
 // createMicrosoftUserSignin creates a new instance of this resource
@@ -28251,6 +28424,18 @@ func (c *mqlMicrosoftUserSignin) GetUserDisplayName() *plugin.TValue[string] {
 
 func (c *mqlMicrosoftUserSignin) GetClientAppUsed() *plugin.TValue[string] {
 	return &c.ClientAppUsed
+}
+
+func (c *mqlMicrosoftUserSignin) GetAuthenticationProtocol() *plugin.TValue[string] {
+	return &c.AuthenticationProtocol
+}
+
+func (c *mqlMicrosoftUserSignin) GetOriginalTransferMethod() *plugin.TValue[string] {
+	return &c.OriginalTransferMethod
+}
+
+func (c *mqlMicrosoftUserSignin) GetAuthenticationRequirement() *plugin.TValue[string] {
+	return &c.AuthenticationRequirement
 }
 
 func (c *mqlMicrosoftUserSignin) GetAppDisplayName() *plugin.TValue[string] {
@@ -41948,6 +42133,7 @@ type mqlMs365Exchangeonline struct {
 	ProtectionPolicyRules            plugin.TValue[[]any]
 	SafeLinksRules                   plugin.TValue[[]any]
 	SafeAttachmentRules              plugin.TValue[[]any]
+	AntiPhishRules                   plugin.TValue[[]any]
 }
 
 // createMs365Exchangeonline creates a new instance of this resource
@@ -42535,6 +42721,22 @@ func (c *mqlMs365Exchangeonline) GetSafeAttachmentRules() *plugin.TValue[[]any] 
 		}
 
 		return c.safeAttachmentRules()
+	})
+}
+
+func (c *mqlMs365Exchangeonline) GetAntiPhishRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AntiPhishRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline", c.__id, "antiPhishRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.antiPhishRules()
 	})
 }
 
@@ -44861,7 +45063,7 @@ func (c *mqlMs365ExchangeonlineTransportRuleEntry) GetSenderDomainIs() *plugin.T
 type mqlMs365ExchangeonlineAntiPhishPolicyEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMs365ExchangeonlineAntiPhishPolicyEntryInternal it will be used here
+	mqlMs365ExchangeonlineAntiPhishPolicyEntryInternal
 	Identity                            plugin.TValue[string]
 	Name                                plugin.TValue[string]
 	Enabled                             plugin.TValue[bool]
@@ -44887,6 +45089,12 @@ type mqlMs365ExchangeonlineAntiPhishPolicyEntry struct {
 	HonorDmarcPolicy                    plugin.TValue[bool]
 	ImpersonationProtectionState        plugin.TValue[string]
 	MailboxIntelligenceProtectionAction plugin.TValue[string]
+	IsDefault                           plugin.TValue[bool]
+	ProtectedUsers                      plugin.TValue[map[string]any]
+	ProtectedDomains                    plugin.TValue[[]any]
+	ExcludedSenders                     plugin.TValue[[]any]
+	ExcludedDomains                     plugin.TValue[[]any]
+	Rule                                plugin.TValue[*mqlMs365ExchangeonlineAntiPhishRule]
 }
 
 // createMs365ExchangeonlineAntiPhishPolicyEntry creates a new instance of this resource
@@ -45019,6 +45227,158 @@ func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetImpersonationProtectionS
 
 func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetMailboxIntelligenceProtectionAction() *plugin.TValue[string] {
 	return &c.MailboxIntelligenceProtectionAction
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetProtectedUsers() *plugin.TValue[map[string]any] {
+	return &c.ProtectedUsers
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetProtectedDomains() *plugin.TValue[[]any] {
+	return &c.ProtectedDomains
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetExcludedSenders() *plugin.TValue[[]any] {
+	return &c.ExcludedSenders
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetExcludedDomains() *plugin.TValue[[]any] {
+	return &c.ExcludedDomains
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetRule() *plugin.TValue[*mqlMs365ExchangeonlineAntiPhishRule] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineAntiPhishRule](&c.Rule, func() (*mqlMs365ExchangeonlineAntiPhishRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.antiPhishPolicyEntry", c.__id, "rule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineAntiPhishRule), nil
+			}
+		}
+
+		return c.rule()
+	})
+}
+
+// mqlMs365ExchangeonlineAntiPhishRule for the ms365.exchangeonline.antiPhishRule resource
+type mqlMs365ExchangeonlineAntiPhishRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMs365ExchangeonlineAntiPhishRuleInternal
+	Identity                  plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Priority                  plugin.TValue[int64]
+	AntiPhishPolicy           plugin.TValue[*mqlMs365ExchangeonlineAntiPhishPolicyEntry]
+	SentTo                    plugin.TValue[[]any]
+	SentToMemberOf            plugin.TValue[[]any]
+	RecipientDomainIs         plugin.TValue[[]any]
+	ExceptIfSentTo            plugin.TValue[[]any]
+	ExceptIfSentToMemberOf    plugin.TValue[[]any]
+	ExceptIfRecipientDomainIs plugin.TValue[[]any]
+	Comment                   plugin.TValue[string]
+	WhenChanged               plugin.TValue[*time.Time]
+}
+
+// createMs365ExchangeonlineAntiPhishRule creates a new instance of this resource
+func createMs365ExchangeonlineAntiPhishRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMs365ExchangeonlineAntiPhishRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ms365.exchangeonline.antiPhishRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) MqlName() string {
+	return "ms365.exchangeonline.antiPhishRule"
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetIdentity() *plugin.TValue[string] {
+	return &c.Identity
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetAntiPhishPolicy() *plugin.TValue[*mqlMs365ExchangeonlineAntiPhishPolicyEntry] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineAntiPhishPolicyEntry](&c.AntiPhishPolicy, func() (*mqlMs365ExchangeonlineAntiPhishPolicyEntry, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.antiPhishRule", c.__id, "antiPhishPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry), nil
+			}
+		}
+
+		return c.antiPhishPolicy()
+	})
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetSentTo() *plugin.TValue[[]any] {
+	return &c.SentTo
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.SentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.RecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetExceptIfSentTo() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentTo
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetExceptIfSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetExceptIfRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.ExceptIfRecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMs365ExchangeonlineAntiPhishRule) GetWhenChanged() *plugin.TValue[*time.Time] {
+	return &c.WhenChanged
 }
 
 // mqlMs365ExchangeonlineSafeLinksPolicyEntry for the ms365.exchangeonline.safeLinksPolicyEntry resource

@@ -396,3 +396,90 @@ func TestSafeAttachmentRuleMissingPolicy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, applies, got)
 }
+
+// --- Anti-phishing policies and rules ---
+
+func TestExchangeStringList(t *testing.T) {
+	// Synthetic: the shapes a multi-valued property serializes to.
+	assert.Equal(t, []any{"a.com", "b.com"}, exchangeStringList([]any{"a.com", "b.com"}).Value)
+	assert.Equal(t, []any{"a.com"}, exchangeStringList("a.com").Value, "one value can arrive as a bare string")
+	assert.Equal(t, []any{}, exchangeStringList([]any{}).Value)
+	assert.Nil(t, exchangeStringList(nil).Value, "a property that was not returned is null, not empty")
+}
+
+func TestExchangeProtectedUsers(t *testing.T) {
+	// Synthetic: the "display name;email address" form that the
+	// Set-AntiPhishPolicy reference documents.
+	assert.Equal(t, map[string]any{
+		"mfujito@fabrikam.com": "Mai Fujito",
+		"cfo@contoso.com":      "Finance; Chief",
+		"bare@contoso.com":     "",
+	}, exchangeProtectedUsers([]any{
+		"Mai Fujito;mfujito@fabrikam.com",
+		"Finance; Chief;cfo@contoso.com",
+		"bare@contoso.com",
+		"No address;",
+	}).Value)
+	assert.Equal(t, map[string]any{}, exchangeProtectedUsers([]any{}).Value)
+	assert.Nil(t, exchangeProtectedUsers(nil).Value)
+}
+
+// Synthetic: a default policy, a custom policy that a rule applies, and a
+// custom policy without a rule, resolved in both directions.
+func TestAntiPhishRulePolicyReferences(t *testing.T) {
+	runtime := plugin.NewRuntime(nil, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+	exchange := &mqlMs365Exchangeonline{MqlRuntime: runtime}
+	exchange.fetched = true
+
+	policies, err := convertAntiPhishPolicies(exchange, []any{
+		map[string]any{"Identity": "Office365 AntiPhish Default", "Name": "Office365 AntiPhish Default", "IsDefault": true, "Enabled": true},
+		map[string]any{
+			"Identity": "Executives", "Name": "Executives", "IsDefault": false, "Enabled": true,
+			"TargetedUsersToProtect": []any{"Mai Fujito;mfujito@fabrikam.com"},
+			"ExcludedDomains":        "partner.com",
+		},
+		map[string]any{"Identity": "Unused", "Name": "Unused", "Enabled": true},
+	})
+	require.NoError(t, err)
+	require.Len(t, policies, 3)
+	exchange.AntiPhishPolicies = plugin.TValue[[]any]{Data: policies, State: plugin.StateIsSet}
+
+	rules, err := convertAntiPhishRules(exchange, []any{map[string]any{
+		"Identity": "Executives rule", "Name": "Executives rule", "State": "Enabled", "Priority": float64(0),
+		"AntiPhishPolicy": "executives", "SentToMemberOf": []any{"execs@contoso.com"},
+	}})
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	exchange.AntiPhishRules = plugin.TValue[[]any]{Data: rules, State: plugin.StateIsSet}
+
+	byDefault := policies[0].(*mqlMs365ExchangeonlineAntiPhishPolicyEntry)
+	applied := policies[1].(*mqlMs365ExchangeonlineAntiPhishPolicyEntry)
+	unused := policies[2].(*mqlMs365ExchangeonlineAntiPhishPolicyEntry)
+	rule := rules[0].(*mqlMs365ExchangeonlineAntiPhishRule)
+
+	policy, err := rule.antiPhishPolicy()
+	require.NoError(t, err)
+	assert.Same(t, applied, policy)
+	assert.Equal(t, []any{"execs@contoso.com"}, rule.SentToMemberOf.Data)
+
+	got, err := applied.rule()
+	require.NoError(t, err)
+	assert.Same(t, rule, got)
+	assert.Equal(t, map[string]any{"mfujito@fabrikam.com": "Mai Fujito"}, applied.ProtectedUsers.Data)
+	assert.Equal(t, []any{"partner.com"}, applied.ExcludedDomains.Data)
+
+	// both read a null rule, and isDefault is what tells them apart
+	for _, p := range []*mqlMs365ExchangeonlineAntiPhishPolicyEntry{byDefault, unused} {
+		got, err = p.rule()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, p.Rule.IsNull())
+	}
+	assert.True(t, byDefault.IsDefault.Data)
+	assert.True(t, unused.IsDefault.IsNull(), "a policy without the property does not claim to be custom")
+
+	// rules that could not be read must not look like a policy nobody applies
+	exchange.AntiPhishRules = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+	_, err = unused.rule()
+	assert.ErrorContains(t, err, "could not be read")
+}

@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/microsoft/kiota-abstractions-go/authentication"
+	absser "github.com/microsoft/kiota-serialization-json-go"
+	betamodels "github.com/microsoftgraph/msgraph-beta-sdk-go/models"
 	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/stretchr/testify/assert"
@@ -623,4 +625,33 @@ func TestListUserSponsors(t *testing.T) {
 
 	_, err = listUserSponsors(context.Background(), f.client(), "u-denied")
 	assert.ErrorIs(t, err, llx.ErrForbidden)
+}
+
+func TestNewMqlMicrosoftSignInProtocol(t *testing.T) {
+	decode := func(raw string) *mqlMicrosoftUserSignin {
+		node, err := absser.NewJsonParseNodeFactory().GetRootParseNode("application/json", []byte(raw))
+		require.NoError(t, err)
+		parsed, err := node.GetObjectValue(betamodels.CreateSignInFromDiscriminatorValue)
+		require.NoError(t, err)
+		runtime := plugin.NewRuntime(nil, nil, false, CreateResource, NewResource, GetData, SetData, nil)
+		signIn, err := newMqlMicrosoftSignIn(runtime, parsed.(betamodels.SignInable))
+		require.NoError(t, err)
+		return signIn
+	}
+
+	// Synthetic: a device code sign-in in the shape of the Graph reference.
+	signIn := decode(`{"id": "1", "authenticationProtocol": "deviceCode", "originalTransferMethod": "deviceCodeFlow", "authenticationRequirement": "multiFactorAuthentication"}`)
+	assert.Equal(t, "deviceCode", signIn.AuthenticationProtocol.Data)
+	assert.Equal(t, "deviceCodeFlow", signIn.OriginalTransferMethod.Data)
+	assert.Equal(t, "multiFactorAuthentication", signIn.AuthenticationRequirement.Data)
+
+	// Synthetic: a later sign-in of that session no longer names the protocol.
+	signIn = decode(`{"id": "2", "authenticationProtocol": "none", "originalTransferMethod": "deviceCodeFlow"}`)
+	assert.Equal(t, "none", signIn.AuthenticationProtocol.Data)
+	assert.Equal(t, "deviceCodeFlow", signIn.OriginalTransferMethod.Data)
+
+	// Synthetic: absent properties are null, not "none".
+	signIn = decode(`{"id": "3"}`)
+	assert.True(t, signIn.AuthenticationProtocol.IsNull())
+	assert.True(t, signIn.OriginalTransferMethod.IsNull())
 }

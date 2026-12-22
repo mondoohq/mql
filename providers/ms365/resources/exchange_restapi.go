@@ -533,6 +533,14 @@ func exchangeReportSections() []exchangeSection {
 			},
 		},
 		{
+			name: "AntiPhishRule", cmdlet: "Get-AntiPhishRule",
+			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
+				out, err := decodeRows[any](rows)
+				r.AntiPhishRule = out
+				return err
+			},
+		},
+		{
 			name: "SafeAttachmentRule", cmdlet: "Get-SafeAttachmentRule",
 			assign: func(rows []json.RawMessage, r *ExchangeOnlineReport) error {
 				out, err := decodeRows[any](rows)

@@ -147,6 +147,8 @@ $SafeLinksRule = $null
 try { $SafeLinksRule = @(Get-SafeLinksRule -ErrorAction Stop) } catch { $SafeLinksRule = $null }
 $SafeAttachmentRule = $null
 try { $SafeAttachmentRule = @(Get-SafeAttachmentRule -ErrorAction Stop) } catch { $SafeAttachmentRule = $null }
+$AntiPhishRule = $null
+try { $AntiPhishRule = @(Get-AntiPhishRule -ErrorAction Stop) } catch { $AntiPhishRule = $null }
 
 $exchangeOnline = New-Object PSObject
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name MalwareFilterPolicy -Value $MalwareFilterPolicy
@@ -182,6 +184,7 @@ Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name EOPProtec
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name ATPProtectionPolicyRule -Value $ATPProtectionPolicyRule
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeLinksRule -Value $SafeLinksRule
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeAttachmentRule -Value $SafeAttachmentRule
+Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name AntiPhishRule -Value $AntiPhishRule
 
 Disconnect-ExchangeOnline -Confirm:$false
 
@@ -225,6 +228,7 @@ type ExchangeOnlineReport struct {
 	ATPProtectionPolicyRule []any `json:"ATPProtectionPolicyRule"`
 	SafeLinksRule           []any `json:"SafeLinksRule"`
 	SafeAttachmentRule      []any `json:"SafeAttachmentRule"`
+	AntiPhishRule           []any `json:"AntiPhishRule"`
 }
 
 type MailboxAuditBypassAssociation struct {
@@ -892,6 +896,9 @@ func (r *mqlMs365Exchangeonline) getExchangeReport() error {
 
 	safeAttachmentRules, safeAttachmentRulesErr := convertSafeAttachmentRules(r, report.SafeAttachmentRule)
 	r.SafeAttachmentRules = exchangeNullableList(isAbsentSection(report.SafeAttachmentRule), safeAttachmentRules, safeAttachmentRulesErr)
+
+	antiPhishRules, antiPhishRulesErr := convertAntiPhishRules(r, report.AntiPhishRule)
+	r.AntiPhishRules = exchangeNullableList(isAbsentSection(report.AntiPhishRule), antiPhishRules, antiPhishRulesErr)
 
 	r.fetched = true
 	return nil

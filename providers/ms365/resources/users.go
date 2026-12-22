@@ -724,6 +724,16 @@ func newMqlMicrosoftSignIn(runtime *plugin.Runtime, signIn betamodels.SignInable
 		riskEventTypes = append(riskEventTypes, t)
 	}
 
+	var authenticationProtocol, originalTransferMethod *string
+	if v := signIn.GetAuthenticationProtocol(); v != nil {
+		s := v.String()
+		authenticationProtocol = &s
+	}
+	if v := signIn.GetOriginalTransferMethod(); v != nil {
+		s := v.String()
+		originalTransferMethod = &s
+	}
+
 	var statusErrorCode *int32
 	var statusFailureReason *string
 	if status := signIn.GetStatus(); status != nil {
@@ -740,31 +750,34 @@ func newMqlMicrosoftSignIn(runtime *plugin.Runtime, signIn betamodels.SignInable
 
 	mqlSignIn, err := CreateResource(runtime, "microsoft.user.signin",
 		map[string]*llx.RawData{
-			"__id":                    llx.StringDataPtr(signIn.GetId()),
-			"id":                      llx.StringDataPtr(signIn.GetId()),
-			"createdDateTime":         graphTimeData(signIn.GetCreatedDateTime()),
-			"userId":                  llx.StringDataPtr(signIn.GetUserId()),
-			"clientAppUsed":           llx.StringDataPtr(signIn.GetClientAppUsed()),
-			"resourceDisplayName":     llx.StringDataPtr(signIn.GetResourceDisplayName()),
-			"userDisplayName":         llx.StringDataPtr(signIn.GetUserDisplayName()),
-			"appDisplayName":          llx.StringDataPtr(signIn.GetAppDisplayName()),
-			"interactive":             llx.BoolDataPtr(signIn.GetIsInteractive()),
-			"appId":                   llx.StringDataPtr(signIn.GetAppId()),
-			"resourceId":              llx.StringDataPtr(signIn.GetResourceId()),
-			"ipAddress":               llx.StringDataPtr(signIn.GetIpAddress()),
-			"correlationId":           llx.StringDataPtr(signIn.GetCorrelationId()),
-			"userAgent":               llx.StringDataPtr(signIn.GetUserAgent()),
-			"conditionalAccessStatus": llx.StringDataPtr(conditionalAccessStatus),
-			"riskDetail":              llx.StringDataPtr(signInRiskDetail),
-			"riskState":               llx.StringDataPtr(signInRiskState),
-			"riskLevelAggregated":     llx.StringDataPtr(riskLevelAggregated),
-			"riskLevelDuringSignIn":   llx.StringDataPtr(riskLevelDuringSignIn),
-			"riskEventTypes":          llx.ArrayData(riskEventTypes, types.String),
-			"statusErrorCode":         llx.IntDataPtr(statusErrorCode),
-			"statusFailureReason":     llx.StringDataPtr(statusFailureReason),
-			"city":                    llx.StringDataPtr(city),
-			"state":                   llx.StringDataPtr(state),
-			"countryOrRegion":         llx.StringDataPtr(countryOrRegion),
+			"__id":                      llx.StringDataPtr(signIn.GetId()),
+			"id":                        llx.StringDataPtr(signIn.GetId()),
+			"createdDateTime":           graphTimeData(signIn.GetCreatedDateTime()),
+			"userId":                    llx.StringDataPtr(signIn.GetUserId()),
+			"clientAppUsed":             llx.StringDataPtr(signIn.GetClientAppUsed()),
+			"authenticationProtocol":    llx.StringDataPtr(authenticationProtocol),
+			"originalTransferMethod":    llx.StringDataPtr(originalTransferMethod),
+			"authenticationRequirement": llx.StringDataPtr(signIn.GetAuthenticationRequirement()),
+			"resourceDisplayName":       llx.StringDataPtr(signIn.GetResourceDisplayName()),
+			"userDisplayName":           llx.StringDataPtr(signIn.GetUserDisplayName()),
+			"appDisplayName":            llx.StringDataPtr(signIn.GetAppDisplayName()),
+			"interactive":               llx.BoolDataPtr(signIn.GetIsInteractive()),
+			"appId":                     llx.StringDataPtr(signIn.GetAppId()),
+			"resourceId":                llx.StringDataPtr(signIn.GetResourceId()),
+			"ipAddress":                 llx.StringDataPtr(signIn.GetIpAddress()),
+			"correlationId":             llx.StringDataPtr(signIn.GetCorrelationId()),
+			"userAgent":                 llx.StringDataPtr(signIn.GetUserAgent()),
+			"conditionalAccessStatus":   llx.StringDataPtr(conditionalAccessStatus),
+			"riskDetail":                llx.StringDataPtr(signInRiskDetail),
+			"riskState":                 llx.StringDataPtr(signInRiskState),
+			"riskLevelAggregated":       llx.StringDataPtr(riskLevelAggregated),
+			"riskLevelDuringSignIn":     llx.StringDataPtr(riskLevelDuringSignIn),
+			"riskEventTypes":            llx.ArrayData(riskEventTypes, types.String),
+			"statusErrorCode":           llx.IntDataPtr(statusErrorCode),
+			"statusFailureReason":       llx.StringDataPtr(statusFailureReason),
+			"city":                      llx.StringDataPtr(city),
+			"state":                     llx.StringDataPtr(state),
+			"countryOrRegion":           llx.StringDataPtr(countryOrRegion),
 		})
 	if err != nil {
 		return nil, err

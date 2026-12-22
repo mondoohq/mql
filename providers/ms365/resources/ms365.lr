@@ -2773,6 +2773,21 @@ private microsoft.user.signin {
   userDisplayName string
   // The client app used to perform the sign-in
   clientAppUsed string
+  // Protocol or grant type used to authenticate
+  //
+  // For example `oAuth2`, `saml20`, `wsFederation`, `ropc`, or `deviceCode`.
+  // `deviceCode` marks a sign-in that was approved on another device, which
+  // device code phishing abuses. Microsoft reports protocols it added later as
+  // `unknownFutureValue`.
+  authenticationProtocol string
+  // Transfer method that started the session
+  //
+  // One of `none`, `deviceCodeFlow`, `authenticationTransfer`, or
+  // `unknownFutureValue`. Unlike `authenticationProtocol`, it stays on every
+  // later sign-in of a session that started with a device code.
+  originalTransferMethod string
+  // Authentication required for the sign-in, singleFactorAuthentication or multiFactorAuthentication
+  authenticationRequirement string
   // The display name of the client app used to perform the sign-in
   appDisplayName string
   // The resource's display name
@@ -7592,6 +7607,13 @@ ms365.exchangeonline {
   // The rules that turn custom Safe Attachments policies on and decide who
   // they cover. A custom policy without an enabled rule protects no one.
   safeAttachmentRules() []ms365.exchangeonline.safeAttachmentRule
+  // Anti-phishing rules
+  //
+  // The rules that turn custom anti-phishing policies on and decide who they
+  // cover. A custom policy without an enabled rule protects no one. The
+  // default policy has no rule and covers every recipient that no other
+  // policy covers.
+  antiPhishRules() []ms365.exchangeonline.antiPhishRule
 }
 
 // Exchange Online preset security policy rule
@@ -8422,6 +8444,70 @@ private ms365.exchangeonline.antiPhishPolicyEntry @defaults("name enabled phishT
   impersonationProtectionState string
   // Action for messages flagged by mailbox intelligence impersonation protection
   mailboxIntelligenceProtectionAction string
+  // Whether this is the default policy
+  //
+  // The default policy has no rule and covers every recipient that no other
+  // policy covers.
+  isDefault bool
+  // Users protected against impersonation, as a map of email address to display name
+  //
+  // Applies only while `enableTargetedUserProtection` is true.
+  protectedUsers map[string]string
+  // Custom domains protected against impersonation
+  //
+  // Applies only while `enableTargetedDomainsProtection` is true. The
+  // organization's own domains are covered by
+  // `enableOrganizationDomainsProtection` instead.
+  protectedDomains []string
+  // Sender addresses never treated as impersonation
+  excludedSenders []string
+  // Sender domains never treated as impersonation
+  excludedDomains []string
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no anti-phishing rule applies the policy, which is the case for
+  // the default policy (see isDefault), for the preset policies (see
+  // protectionPolicyRules), and for a custom policy that protects no one.
+  rule() ms365.exchangeonline.antiPhishRule
+}
+
+// Exchange Online anti-phishing rule
+//
+// Rule returned by Get-AntiPhishRule, selected by `name`, that turns on one custom
+// anti-phishing policy and decides who it covers. `antiPhishPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope. A
+// recipient has to match every kind of condition that is set, while one
+// matching exception is enough to exclude it.
+private ms365.exchangeonline.antiPhishRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Anti-phishing policy the rule applies
+  antiPhishPolicy() ms365.exchangeonline.antiPhishPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online Safe Links policy

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -165,6 +166,47 @@ type ExchangeAntiPhishPolicy struct {
 	HonorDmarcPolicy                    bool   `json:"HonorDmarcPolicy"`
 	ImpersonationProtectionState        string `json:"ImpersonationProtectionState"`
 	MailboxIntelligenceProtectionAction string `json:"MailboxIntelligenceProtectionAction"`
+
+	IsDefault *bool `json:"IsDefault"`
+	// A multi-valued property serializes as a list, or as a bare string when
+	// it holds one value, so these are read through exchangeStringList.
+	TargetedUsersToProtect   any `json:"TargetedUsersToProtect"`
+	TargetedDomainsToProtect any `json:"TargetedDomainsToProtect"`
+	ExcludedSenders          any `json:"ExcludedSenders"`
+	ExcludedDomains          any `json:"ExcludedDomains"`
+}
+
+// exchangeStringList reads a multi-valued string property. An absent or null
+// property stays null: "nobody is on the list" is only true when the service
+// returned the list.
+func exchangeStringList(raw any) *llx.RawData {
+	if raw == nil {
+		return llx.NilData
+	}
+	return llx.ArrayData(dlpStringSlice(map[string]any{"v": raw}, "v"), types.String)
+}
+
+// exchangeProtectedUsers reads TargetedUsersToProtect, whose entries have the
+// form "display name;email address", as a map of address to display name.
+func exchangeProtectedUsers(raw any) *llx.RawData {
+	if raw == nil {
+		return llx.NilData
+	}
+	users := map[string]any{}
+	for _, item := range dlpStringSlice(map[string]any{"v": raw}, "v") {
+		entry := item.(string)
+		// a display name can hold a semicolon, an email address cannot
+		i := strings.LastIndex(entry, ";")
+		email := strings.TrimSpace(entry[i+1:])
+		name := ""
+		if i >= 0 {
+			name = strings.TrimSpace(entry[:i])
+		}
+		if email != "" {
+			users[email] = name
+		}
+	}
+	return llx.MapData(users, types.String)
 }
 
 func convertAntiPhishPolicies(r *mqlMs365Exchangeonline, raw any) ([]any, error) {
@@ -205,10 +247,16 @@ func convertAntiPhishPolicies(r *mqlMs365Exchangeonline, raw any) ([]any, error)
 				"honorDmarcPolicy":                    llx.BoolData(p.HonorDmarcPolicy),
 				"impersonationProtectionState":        llx.StringData(p.ImpersonationProtectionState),
 				"mailboxIntelligenceProtectionAction": llx.StringData(p.MailboxIntelligenceProtectionAction),
+				"isDefault":                           llx.BoolDataPtr(p.IsDefault),
+				"protectedUsers":                      exchangeProtectedUsers(p.TargetedUsersToProtect),
+				"protectedDomains":                    exchangeStringList(p.TargetedDomainsToProtect),
+				"excludedSenders":                     exchangeStringList(p.ExcludedSenders),
+				"excludedDomains":                     exchangeStringList(p.ExcludedDomains),
 			})
 		if err != nil {
 			return nil, err
 		}
+		mql.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry).exchange = r
 		result = append(result, mql)
 	}
 	return result, nil
@@ -1169,7 +1217,16 @@ func protectionPolicyRuleFields(m map[string]any, kind string, id string, identi
 	}
 }
 
-// --- Safe Links and Safe Attachments rules ---
+// --- Safe Links, Safe Attachments and anti-phishing rules ---
+
+type mqlMs365ExchangeonlineAntiPhishPolicyEntryInternal struct {
+	exchange *mqlMs365Exchangeonline
+}
+
+type mqlMs365ExchangeonlineAntiPhishRuleInternal struct {
+	exchange   *mqlMs365Exchangeonline
+	policyName string
+}
 
 type mqlMs365ExchangeonlineSafeLinksPolicyEntryInternal struct {
 	exchange *mqlMs365Exchangeonline
@@ -1232,8 +1289,8 @@ func exchangeNameMatches(ref string, name string, identity string) bool {
 	return strings.EqualFold(ref, name) || strings.EqualFold(ref, identity)
 }
 
-// exchangeRuleFields maps one Get-SafeLinksRule or Get-SafeAttachmentRule row
-// onto the fields the two rule resources share. The policy reference is
+// exchangeRuleFields maps one Get-SafeLinksRule, Get-SafeAttachmentRule or
+// Get-AntiPhishRule row onto the fields the rule resources share. The policy reference is
 // returned separately because each resource resolves it to its own policy
 // type.
 func exchangeRuleFields(m map[string]any, kind string, policyKey string) (map[string]*llx.RawData, string) {
@@ -1370,6 +1427,69 @@ func (r *mqlMs365ExchangeonlineSafeAttachmentPolicyEntry) rule() (*mqlMs365Excha
 		}
 		for _, item := range rules.Data {
 			rule, ok := item.(*mqlMs365ExchangeonlineSafeAttachmentRule)
+			if ok && exchangeNameMatches(rule.policyName, r.Name.Data, r.Identity.Data) {
+				return rule, nil
+			}
+		}
+	}
+	r.Rule.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func convertAntiPhishRules(r *mqlMs365Exchangeonline, rows []any) ([]any, error) {
+	result := []any{}
+	for _, item := range rows {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		fields, policyName := exchangeRuleFields(m, "antiPhishRule", "AntiPhishPolicy")
+		mql, err := CreateResource(r.MqlRuntime, ResourceMs365ExchangeonlineAntiPhishRule, fields)
+		if err != nil {
+			return nil, err
+		}
+		rule := mql.(*mqlMs365ExchangeonlineAntiPhishRule)
+		rule.exchange = r
+		rule.policyName = policyName
+		result = append(result, mql)
+	}
+	return result, nil
+}
+
+func (r *mqlMs365Exchangeonline) antiPhishRules() ([]any, error) {
+	return nil, r.getExchangeReport()
+}
+
+func (r *mqlMs365ExchangeonlineAntiPhishRule) antiPhishPolicy() (*mqlMs365ExchangeonlineAntiPhishPolicyEntry, error) {
+	if r.exchange != nil && r.policyName != "" {
+		policies := r.exchange.GetAntiPhishPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		for _, p := range policies.Data {
+			policy, ok := p.(*mqlMs365ExchangeonlineAntiPhishPolicyEntry)
+			if ok && exchangeNameMatches(r.policyName, policy.Name.Data, policy.Identity.Data) {
+				return policy, nil
+			}
+		}
+	}
+	r.AntiPhishPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlMs365ExchangeonlineAntiPhishPolicyEntry) rule() (*mqlMs365ExchangeonlineAntiPhishRule, error) {
+	if r.exchange != nil {
+		rules := r.exchange.GetAntiPhishRules()
+		if rules.Error != nil {
+			return nil, rules.Error
+		}
+		// Without the rules there is no telling whether one applies the
+		// policy, and null would claim that none does.
+		if rules.IsNull() {
+			return nil, errors.New("cannot tell which rule applies anti-phishing policy " + r.Name.Data + ": the anti-phishing rules could not be read")
+		}
+		for _, item := range rules.Data {
+			rule, ok := item.(*mqlMs365ExchangeonlineAntiPhishRule)
 			if ok && exchangeNameMatches(rule.policyName, r.Name.Data, r.Identity.Data) {
 				return rule, nil
 			}
