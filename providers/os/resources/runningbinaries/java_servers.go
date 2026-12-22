@@ -10,8 +10,10 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	iofs "io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -69,10 +71,13 @@ import (
 //     parsed from, taken from the same open handle (Binary.Digest). The entry is
 //     not hashed again by path.
 //   - What a scan may do is bounded as a whole: at most maxJavaOps file system
-//     operations, maxJavaBytes read, maxHostedInstallations entries and
+//     operations, maxJavaBytes read (the archives and files read through the
+//     file system, what was read of a file that proved too big or changed, the
+//     directory of a large archive, and what the entries asked for inflated to,
+//     kept or not), maxHostedInstallations entries and
 //     maxJavaTime of wall-clock time. When one is spent the remaining JVMs get
 //     no hosted entry, and their java entries stay; one warning says how many
-//     were skipped and which limit was hit. The JVMs of root and the system
+//     were skipped and which limit was hit first. The JVMs of root and the system
 //     users are examined first, then the others, each group in pid order.
 //
 // What a process runs can still be replaced between the read and the report,
@@ -107,10 +112,28 @@ done; exit 0`
 
 // Limits for what is read from a server installation.
 var (
-	// maxJarSize is the largest archive opened. The archives that identify a
-	// product are under 2 MB (see ordinaryZip), so 16 MiB leaves eight times
-	// that.
-	maxJarSize int64 = 16 << 20
+	// maxJarSize is the largest archive that is read whole (an ordinary
+	// archive). The server jars of the search engines are the largest that
+	// identify a product, and they grow: opensearch-3.10.1.jar is 18,234,907
+	// bytes, elasticsearch-8.19.26.jar 18,337,138 and elasticsearch-9.6.0.jar
+	// 23,221,546, and the 2.19.9 release (16,031,129) was under the former limit
+	// of 16 MiB by chance. 32 MiB leaves 1.4 times the largest. Under sudo the
+	// whole archive is read through one command bounded by head -c, which is the
+	// cost of recognising these products there: the base64 text of the command's
+	// output (a third more than the archive) and the decoded bytes are in memory
+	// together. Measured through a command run on the test machine, after the
+	// output is used in place and decoded without a copy: an 18 MB archive peaks
+	// at 70 MiB of heap, a 23 MB one at 74 MiB and a 31 MiB one at 131 MiB (the
+	// copies through a string and a growing buffer before that: 119, 130 and, for
+	// 47 MiB, 241 MiB). The read must finish within cat.LimitedReadTimeout.
+	maxJarSize int64 = 32 << 20
+	// maxLargeJarSize is the largest archive that is read at offsets, and the
+	// most that a scan reads of such archives in all (see largeArchive).
+	maxLargeJarSize int64 = 1 << 30
+	// maxLargeFailures is how many archives over maxJarSize a scan may open that
+	// then prove to be nothing: the slot is taken only by an archive that
+	// passed the proof of a matcher.
+	maxLargeFailures = 2
 	// maxJarEntry is the largest entry read from an archive, in bytes inflated.
 	// What is read is a manifest or a properties file: the largest real ones of
 	// the products are the manifest of TomEE's openejb-core (27,572 bytes), the
@@ -127,6 +150,15 @@ var (
 	maxKept int64 = 16 << 10
 )
 
+// entryKeep says how much of an entry a matcher uses, for the entries that are
+// not manifests or properties files: the class file that identifies Kafka's
+// broker jar is read for its magic number.
+var entryKeep = map[string]int{kafkaMainClassEntry: 4}
+
+// largeZip are the limits of the one large archive of a scan: 24 MiB of
+// directory and 256k entries against Graylog's real 16 MB and 147,454 entries.
+var largeZip = zipLimits{dir: 24 << 20, entries: 256 << 10, slack: 4 << 20}
+
 // Limits for one scan. A host runs dozens of JVMs of a few installations (a
 // Tomcat with 40 JVMs is one installation, and one entry); an installation
 // needs 10 to 30 operations and reads under 5 MB.
@@ -135,11 +167,18 @@ var (
 	maxHostedInstallations = 32
 	// maxJavaOps is the most file system operations (stat, listing, open).
 	maxJavaOps = 2048
-	// maxJavaBytes is the most bytes read from archives and files, and the most
-	// inflated from archive entries. A path is charged once, for what was read
-	// of it, which is never more than its size; an entry is charged for what it
-	// inflated to, whether it was kept or not.
-	maxJavaBytes int64 = 128 << 20
+	// maxJavaBytes is the most bytes read from archives and files through the
+	// file system: an ordinary archive in full, the directory of a large one
+	// (not the sequential read of its digest, which largeLeft bounds) and the
+	// bytes of the files read and what the entries inflated to. A path is charged once, for what was
+	// read of it, which is never more than its size. The largest installations
+	// that identify a product are search engines, whose server jar is up to 23
+	// MB (elasticsearch-9.6.0.jar 23,221,546, opensearch-3.10.1.jar 18,234,907),
+	// so a host with four Elasticsearch 9 installations, three OpenSearch 3, a
+	// Kafka (4.7 MB), a Keycloak, a Tomcat and a Graylog directory (16 MB) reads
+	// 4*23.2 + 3*18.2 + 4.7 + 2 + 2 + 16 = 172 MB, and 128 MiB would leave
+	// installations out of a legitimate scan.
+	maxJavaBytes int64 = 256 << 20
 	// maxJavaTime is the wall-clock time of the file system work of the whole
 	// detection, counted from its first operation. It is checked
 	// before every operation; it cannot interrupt an operation that is already
@@ -298,11 +337,11 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			break
 		}
 		entry, id, ok := matchJavaServer(fs, p)
-		// What the process read is kept only for an installation that is
-		// reported: a JVM that is no server, or past the limit of entries, leaves
-		// nothing on the heap. The bytes of the archives are dropped in any case.
+		// the archives of this installation are not needed any more: their
+		// entries are kept, their bytes are not
 		_, known := byEntry[entry]
 		fs.release(ok && (known || len(byEntry) < maxHostedInstallations))
+		fs.settleLarge(ok, entry)
 		if !ok {
 			if fs.spent() {
 				// the budget ran out in the middle of this process
@@ -327,8 +366,11 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 		}
 	}
 	if skipped > 0 {
-		log.Warn().Int("skipped", skipped).Str("limit", fs.limit).
+		log.Warn().Int("skipped", skipped).Int("archives", fs.largeDropped).Str("limit", fs.limit).
 			Msg("running binaries: Java server detection stopped at a limit of the scan, the remaining JVMs get no hosted entry")
+	} else if fs.largeDropped > 0 {
+		log.Warn().Int("archives", fs.largeDropped).Str("limit", "large-archives").
+			Msg("running binaries: an archive over the limit of an ordinary one was not read, the scan reads one such archive")
 	}
 	res := make([]Binary, 0, len(order))
 	for _, entry := range order {
@@ -363,6 +405,11 @@ func matchJavaServer(fs *javaFS, p javaProc) (entry string, id Identity, ok bool
 	}
 	for _, match := range []func(*javaFS, javaProc, launch) (string, Identity, bool){
 		matchTomEE, matchTomcat, matchWildFly, matchJetty, matchGlassFish, matchOpenLiberty,
+		// These are recognised by their main class or a launcher jar of their
+		// own, which no rule above shares, so their order among themselves does
+		// not matter: OpenSearch and Elasticsearch have different main classes
+		// and each needs the manifest key of its own product in the jar.
+		matchOpenSearch, matchElasticsearch, matchGraylog, matchKafka, matchKeycloak,
 	} {
 		if entry, id, ok := match(fs, p, l); ok {
 			// The entry is reported with the digest of the archive that proved
@@ -400,6 +447,34 @@ func lastProperty(args []string, name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// modulePath returns the value of the only --module-path (-p) option in the
+// options of the launcher, in the forms "--module-path <v>", "--module-path=<v>"
+// and "-p <v>". The value of any other option that takes a separate one is
+// skipped the way parseLaunch does (javaValueOptions), so a "-p" that is the
+// value of --add-modules or of -cp is not an option. A value with several
+// elements, or several options, are no single directory: not found.
+func modulePath(opts []string) (string, bool) {
+	var found []string
+	for i := 0; i < len(opts); i++ {
+		a := opts[i]
+		switch {
+		case a == "--module-path" || a == "-p":
+			if i+1 < len(opts) {
+				found = append(found, opts[i+1])
+			}
+			i++
+		case strings.HasPrefix(a, "--module-path="):
+			found = append(found, strings.TrimPrefix(a, "--module-path="))
+		case slices.Contains(javaValueOptions, a):
+			i++
+		}
+	}
+	if len(found) != 1 || found[0] == "" || strings.Contains(found[0], ":") {
+		return "", false
+	}
+	return found[0], true
 }
 
 // optionValue returns the argument that follows the first of the options.
@@ -750,6 +825,302 @@ func matchOpenLiberty(fs *javaFS, p javaProc, l launch) (string, Identity, bool)
 	return jar, id, true
 }
 
+// agreedVersion picks the version of a product that several files carry. A
+// source that is empty does not count against the others, and sources that
+// differ say nothing: a file that was replaced or copied from another release
+// is not evidence.
+func agreedVersion(vs ...string) string {
+	res := ""
+	for _, v := range vs {
+		switch v = strings.TrimSpace(v); {
+		case v == "":
+		case res == "":
+			res = v
+		case res != v:
+			return ""
+		}
+	}
+	return res
+}
+
+// versionedJar finds the single file of dir that is named prefix, a version and
+// ".jar" and whose manifest has the key, which names the product that built
+// it. A directory with none or with two of them has no archive that identifies
+// the release. It returns the path, the manifest and the version of the name.
+func versionedJar(fs *javaFS, dir, prefix, manifestKey string) (string, map[string]string, string, bool) {
+	var found, ver string
+	var mf map[string]string
+	candidates := 0
+	for _, n := range fs.readDir(dir) {
+		rest, ok := strings.CutPrefix(n, prefix)
+		v, isJar := strings.CutSuffix(rest, ".jar")
+		if !ok || !isJar || v == "" || v[0] < '0' || v[0] > '9' {
+			continue
+		}
+		// a directory the command line names may hold any number of them: an
+		// installation has one
+		if candidates++; candidates > 3 {
+			return "", nil, "", false
+		}
+		m := fs.jarManifest(path.Join(dir, n))
+		if m[manifestKey] == "" {
+			continue
+		}
+		if found != "" {
+			return "", nil, "", false
+		}
+		found, ver, mf = path.Join(dir, n), v, m
+	}
+	return found, mf, ver, found != ""
+}
+
+// matchSearchEngine recognises OpenSearch and Elasticsearch. The JVM starts the
+// server's own main class (the class path form of OpenSearch and Elasticsearch
+// up to 7, the module form of Elasticsearch since 8) and the installation is
+// named by the -D<prefix>.path.home property. Every launcher sets that
+// property; the home is trusted only when lib/ holds the server jar of the
+// product (opensearch-<version>.jar), which carries the product's own
+// X-Compile-<Product>-Version key. Graylog embeds a client library of either
+// product but runs neither main class, and Elasticsearch is not OpenSearch: the
+// main class, the property and the manifest key all differ.
+func matchSearchEngine(fs *javaFS, p javaProc, l launch, classes []string, homeProperty, jarPrefix, manifestKey, name, vendor string) (string, Identity, bool) {
+	if !slices.Contains(classes, l.class) {
+		return "", Identity{}, false
+	}
+	home, ok := lastProperty(l.opts, homeProperty)
+	if !ok {
+		// Elasticsearch 8.3 to 8.19.4 and 9.0 start the server JVM in module form
+		// without -Des.path.home (the launcher keeps it in its own process and
+		// hands it over on standard input): the one module path is the lib/
+		// directory of the home. The versioned server jar with the manifest key of
+		// the product still has to be in it.
+		mp, found := modulePath(l.opts)
+		if !found || !strings.Contains(l.class, "/") {
+			return "", Identity{}, false
+		}
+		lib, ok := resolvePath(p.Cwd, mp)
+		if !ok || path.Base(lib) != "lib" {
+			return "", Identity{}, false
+		}
+		home = path.Dir(lib)
+	}
+	home, ok = resolvePath(p.Cwd, home)
+	if !ok {
+		return "", Identity{}, false
+	}
+	jar, mf, nameVersion, ok := versionedJar(fs, path.Join(home, "lib"), jarPrefix, manifestKey)
+	if !ok {
+		return "", Identity{}, false
+	}
+	id := Identity{Name: name, Vendor: vendor}
+	// the manifest of the server jar; the name of the file confirms it
+	id.setVersion(agreedVersion(firstNonEmpty(mf["implementation-version"], mf[manifestKey]), nameVersion))
+	return jar, id, true
+}
+
+func firstNonEmpty(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func matchOpenSearch(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	return matchSearchEngine(fs, p, l, []string{"org.opensearch.bootstrap.OpenSearch"},
+		"opensearch.path.home", "opensearch-", "x-compile-opensearch-version", "opensearch", "OpenSearch")
+}
+
+func matchElasticsearch(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	return matchSearchEngine(fs, p, l,
+		[]string{"org.elasticsearch.bootstrap.Elasticsearch", "org.elasticsearch.server/org.elasticsearch.bootstrap.Elasticsearch"},
+		"es.path.home", "elasticsearch-", "x-compile-elasticsearch-version", "elasticsearch", "Elastic")
+}
+
+// matchGraylog recognises the Graylog server: java -jar .../graylog.jar server.
+// The Graylog data node is graylog-datanode.jar and not this; the OpenSearch it
+// starts is an OpenSearch process of its own. The packages and the container
+// image put options between -jar and the archive, which parseLaunch skips. graylog.jar
+// names no version, so the entry is that file, proven by the Main-Class of its
+// manifest, and the version is read from the archive's version.properties
+// (project.version). Without that entry the server is reported with no version:
+// the plugin jars beside it are no second source, as files left from an upgrade
+// name a release that does not run.
+func matchGraylog(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	if l.jar == "" || path.Base(l.jar) != "graylog.jar" || len(l.app) == 0 || l.app[0] != "server" {
+		return "", Identity{}, false
+	}
+	jar, ok := resolvePath(p.Cwd, l.jar)
+	if !ok {
+		return "", Identity{}, false
+	}
+	entries := fs.jarEntries(jar, "META-INF/MANIFEST.MF", "version.properties")
+	if mf := parseManifest(entries["META-INF/MANIFEST.MF"]); mf["main-class"] != "org.graylog2.bootstrap.Main" {
+		return "", Identity{}, false
+	}
+	id := Identity{Name: "graylog", Vendor: "Graylog"}
+	id.setVersion(parseProperties(entries["version.properties"])["project.version"])
+	return jar, id, true
+}
+
+// kafkaMainClassEntry is the class kafka.Kafka that the broker jar holds.
+const kafkaMainClassEntry = "kafka/Kafka.class"
+
+// confluentCommunitySuffix ends the version of the community build of the
+// Confluent Platform (7.9.0-ccs).
+const confluentCommunitySuffix = "-ccs"
+
+var kafkaServerJar = regexp.MustCompile(`^kafka_\d+\.\d+-(\d[^/]*)\.jar$`)
+
+// kafkaLibDir says whether a directory is where a Kafka distribution keeps its
+// libraries: libs/ of the Apache tarball, or share/java/kafka/ of the
+// Confluent Platform packages (verified on confluent-kafka 7.9.0: the broker
+// runs with the class path <prefix>/share/java/kafka/* and holds
+// kafka_2.13-7.9.0-ccs.jar there, with the manifest "Version: 7.9.0-ccs").
+func kafkaLibDir(dir string) bool {
+	return path.Base(dir) == "libs" || strings.HasSuffix(dir, "/share/java/kafka")
+}
+
+// matchKafka recognises a Kafka broker: the main class kafka.Kafka, which both
+// the ZooKeeper and the KRaft start run. A ZooKeeper, a Connect worker or an
+// application that has the Kafka client jars on its class path runs another
+// main class. The home is where the class path puts the libraries (a directory
+// libs/ with the entries kafka_<scala>-<version>.jar, or share/java/kafka/ of
+// a Confluent Platform package), not the -Dkafka.logs.dir
+// property, which often points to /var/log.
+func matchKafka(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	if l.class != "kafka.Kafka" {
+		return "", Identity{}, false
+	}
+	cp, _ := optionValue(l.opts, "-classpath", "-cp", "--class-path")
+	tried := map[string]bool{}
+	for elem := range strings.SplitSeq(cp, ":") {
+		abs, ok := resolvePath(p.Cwd, elem)
+		if !ok {
+			continue
+		}
+		// "libs/*" and "libs/kafka-clients-4.4.0.jar" both name the directory
+		dir := path.Dir(abs)
+		if kafkaLibDir(abs) {
+			dir = abs
+		}
+		if !kafkaLibDir(dir) || tried[dir] || len(tried) >= 8 {
+			continue
+		}
+		tried[dir] = true
+		var jar, nameVersion string
+		for _, n := range fs.readDir(dir) {
+			if m := kafkaServerJar.FindStringSubmatch(n); m != nil && !strings.Contains(m[1], "-test") && !strings.Contains(m[1], "-sources") && !strings.Contains(m[1], "-javadoc") {
+				if jar != "" {
+					jar = "" // two broker jars: not an installation
+					break
+				}
+				jar, nameVersion = path.Join(dir, n), m[1]
+			}
+		}
+		if jar == "" {
+			continue
+		}
+		// The jar is hashed, so it must have been opened as an archive and be
+		// the broker's: a manifest with "Version:" alone is what any Scala
+		// library jar carries, so the archive must also hold the class of the
+		// main class the process runs, kafka/Kafka.class (a class file starts
+		// with the magic 0xCAFEBABE). Both kafka_2.13-3.9.2.jar and
+		// kafka_2.13-4.4.0.jar do; the file name only confirms the version.
+		entries := fs.jarEntries(jar, "META-INF/MANIFEST.MF", kafkaMainClassEntry)
+		if !bytes.HasPrefix(entries[kafkaMainClassEntry], []byte{0xCA, 0xFE, 0xBA, 0xBE}) {
+			continue
+		}
+		manifestVersion := parseManifest(entries["META-INF/MANIFEST.MF"])["version"]
+		if manifestVersion == "" {
+			continue
+		}
+		id := Identity{Name: "kafka", Vendor: vendorApache}
+		// Confluent's package ships its own build of Kafka in share/java/kafka/,
+		// numbered 7.9.0-ccs for the release that is based on Apache Kafka 3.9. It
+		// is not Apache Kafka 7.9.0: reported as kafka, a comparison with the
+		// ranges of Apache's advisories would read it as newer than all of them.
+		// The suffix of the version decides, not the directory alone: an Apache
+		// jar in that directory stays kafka. Verified for -ccs (the community
+		// build, confluent-kafka 7.9.0); the -ce build of confluent-server is not
+		// checked on a real package, so it is not named here.
+		if strings.HasSuffix(dir, "/share/java/kafka") && strings.HasSuffix(manifestVersion, confluentCommunitySuffix) {
+			id = Identity{Name: "confluent-kafka", Vendor: "Confluent"}
+		}
+		id.setVersion(agreedVersion(manifestVersion, nameVersion))
+		return jar, id, true
+	}
+	return "", Identity{}, false
+}
+
+var keycloakServerJar = regexp.MustCompile(`^org\.keycloak\.keycloak-quarkus-server-(\d[^/]*)\.jar$`)
+
+// matchKeycloak recognises the Quarkus distribution of Keycloak. A Quarkus
+// application starts with io.quarkus.bootstrap.runner.QuarkusEntryPoint, so the
+// main class alone says nothing: the installation named by -Dkc.home.dir (or
+// the directory above lib/quarkus-run.jar) must hold the Keycloak server
+// module, lib/lib/main/org.keycloak.keycloak-quarkus-server-<version>.jar, which
+// is the entry, and version.txt.
+func matchKeycloak(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
+	if l.class != "io.quarkus.bootstrap.runner.QuarkusEntryPoint" {
+		return "", Identity{}, false
+	}
+	home := ""
+	if v, ok := lastProperty(l.opts, "kc.home.dir"); ok && v != "" {
+		home, _ = resolvePath(p.Cwd, v)
+	} else {
+		cp, _ := optionValue(l.opts, "-classpath", "-cp", "--class-path")
+		for elem := range strings.SplitSeq(cp, ":") {
+			if abs, ok := resolvePath(p.Cwd, elem); ok && strings.HasSuffix(abs, "/lib/quarkus-run.jar") {
+				home = path.Dir(path.Dir(abs))
+				break
+			}
+		}
+	}
+	if home == "" {
+		return "", Identity{}, false
+	}
+	dir := path.Join(home, "lib/lib/main")
+	var jar, nameVersion string
+	for _, n := range fs.readDir(dir) {
+		if m := keycloakServerJar.FindStringSubmatch(n); m != nil {
+			if jar != "" {
+				return "", Identity{}, false
+			}
+			jar, nameVersion = path.Join(dir, n), m[1]
+		}
+	}
+	if jar == "" {
+		return "", Identity{}, false
+	}
+	// The server module is hashed: it must have been opened as an archive and
+	// say which Maven module it is (the manifest of 26.8.4 carries nothing that
+	// names the product).
+	const pom = "META-INF/maven/org.keycloak/keycloak-quarkus-server/pom.properties"
+	pomProps, ok := fs.jarEntry(jar, pom)
+	if !ok {
+		return "", Identity{}, false
+	}
+	pomKV := parseProperties(pomProps)
+	if pomKV["groupId"] != "org.keycloak" || pomKV["artifactId"] != "keycloak-quarkus-server" {
+		return "", Identity{}, false
+	}
+	// "Keycloak - Version 26.8.4"
+	versionTxt, ok := fs.readFile(path.Join(home, "version.txt"))
+	if !ok {
+		return "", Identity{}, false
+	}
+	first, _, _ := strings.Cut(string(versionTxt), "\n")
+	v, ok := strings.CutPrefix(strings.TrimSpace(first), "Keycloak - Version ")
+	if !ok {
+		return "", Identity{}, false
+	}
+	id := Identity{Name: "keycloak", Vendor: "Red Hat"}
+	id.setVersion(agreedVersion(v, pomKV["version"], nameVersion))
+	return jar, id, true
+}
+
 // javaValueOptions are the options of the java launcher whose value may be the
 // next argument (the launcher's own list of options that accept a space: the
 // class path, the module options and --source). Options with a value joined by
@@ -908,6 +1279,24 @@ type javaFS struct {
 	// not reported (a server past the limit of installations)
 	touchedArchives []string
 	touchedFiles    []string
+	// largeDone is set once an archive over maxJarSize passed the proof of a
+	// matcher and is reported: one such archive per scan. largePending is the
+	// one that was opened by the process under examination and has not been
+	// proven yet, largeFailed counts the attempts that were not (the one under
+	// examination counts until it is proven), and largeLeft is what may still be
+	// read of such archives in all, the sequential read for the digest included.
+	largeDone        bool
+	largePending     string
+	largePendingSize int64
+	largeFailed      int
+	largeLeft        int64
+	// largeDropped counts the archives over maxJarSize that were not read
+	// because of a limit of the scan
+	largeDropped int
+	// afterEntries is called by tests between the read of the entries of a large
+	// archive and the read of the whole file, where the owner of the file could
+	// rewrite it
+	afterEntries func()
 }
 
 type fileResult struct {
@@ -920,20 +1309,24 @@ type fileResult struct {
 type javaArchive struct {
 	zr      *zip.Reader
 	entries map[string]fileResult
+	// sealed is set for an archive read at offsets from a handle that is
+	// closed: its names were read when it was opened
+	sealed bool
 }
 
 func newJavaFS(fs afero.Fs) *javaFS {
 	return &javaFS{
-		fs:       fs,
-		kind:     kindOf(fs),
-		modes:    map[string]iofs.FileMode{},
-		sizes:    map[string]int64{},
-		files:    map[string]fileResult{},
-		archives: map[string]*javaArchive{},
-		dirs:     map[string][]string{},
-		digests:  map[string]string{},
-		charged:  map[string]bool{},
-		left:     maxJavaBytes,
+		fs:        fs,
+		kind:      kindOf(fs),
+		modes:     map[string]iofs.FileMode{},
+		sizes:     map[string]int64{},
+		files:     map[string]fileResult{},
+		archives:  map[string]*javaArchive{},
+		dirs:      map[string][]string{},
+		digests:   map[string]string{},
+		charged:   map[string]bool{},
+		left:      maxJavaBytes,
+		largeLeft: maxLargeJarSize,
 	}
 }
 
@@ -1107,6 +1500,12 @@ func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
 		return nil, false
 	}
 	defer f.Close()
+	return j.readWhole(p, f, size, limit)
+}
+
+// readWhole reads what an open handle holds, size bytes of at most limit, and
+// records the digest of the bytes.
+func (j *javaFS) readWhole(p string, f afero.File, size, limit int64) ([]byte, bool) {
 	if size > j.left {
 		// what is left of the budget is less than this path may be: the scan
 		// ends here, and says so
@@ -1116,17 +1515,29 @@ func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
 	}
 	// never more than the handle reported (the limit for a file that cannot
 	// say), and one more byte to tell a file that grew
-	b, err := io.ReadAll(io.LimitReader(f, size+1))
+	var b []byte
+	var err error
+	if held, ok := f.(interface{ Bytes() ([]byte, error) }); ok && j.kind == fsCat {
+		// the cat file holds what head printed: it is used in place, not copied
+		// into a second buffer
+		b, err = held.Bytes()
+		b = b[:min(int64(len(b)), size+1)]
+	} else {
+		b, err = io.ReadAll(io.LimitReader(f, size+1))
+	}
+	// what was read is charged before any check of it: a file that is over the
+	// limit, or was swapped for a bigger one after its stat, costs what it cost
+	// to read, not nothing
+	if !j.charged[p] {
+		j.charged[p] = true
+		j.charge(int64(len(b)))
+	}
 	if err != nil || int64(len(b)) > limit {
 		return nil, false
 	}
 	if j.kind != fsCat && int64(len(b)) != size {
 		// it changed while it was read
 		return nil, false
-	}
-	if !j.charged[p] {
-		j.charged[p] = true
-		j.left -= min(int64(len(b)), size)
 	}
 	sum := sha256.Sum256(b)
 	j.digests[p] = hex.EncodeToString(sum[:])
@@ -1169,7 +1580,9 @@ func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
 // of them. The entries and the digest are kept only when the process runs an
 // installation that is reported (see release). An entry that was not
 // asked for before the release is not there afterwards: the matchers ask for
-// the same names of an archive for every process.
+// the same names of an archive for every process. An archive over maxJarSize
+// is read at offsets instead (see largeArchive), which only a file that is read
+// at an offset can be.
 func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 	if len(jar) > maxJavaPath {
 		return map[string][]byte{}
@@ -1179,9 +1592,7 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		ar = &javaArchive{entries: map[string]fileResult{}}
 		j.archives[jar] = ar
 		j.touchedArchives = append(j.touchedArchives, jar)
-		if b, ok := j.readOpen(jar, maxJarSize); ok {
-			ar.zr = boundedZip(bytes.NewReader(b), int64(len(b)), ordinaryZip)
-		}
+		j.openArchive(jar, ar, names)
 		if ar.zr == nil {
 			// not an archive: not a file to report either
 			delete(j.digests, jar)
@@ -1198,14 +1609,12 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		}
 		missing = append(missing, name)
 	}
-	if len(missing) > 0 && ar.zr != nil && j.left > 0 {
+	// a large archive is read once, for the names the first call asked for
+	if len(missing) > 0 && ar.zr != nil && !ar.sealed && j.left > 0 {
 		got, inflated := readZipEntries(ar.zr, missing)
 		// what an entry inflates to is read whether it is kept or not: it is
 		// charged like the bytes of a file
-		if j.left -= inflated; j.left <= 0 {
-			j.left = 0
-			j.hit("bytes")
-		}
+		j.charge(inflated)
 		for _, name := range missing {
 			b, ok := got[name]
 			ar.entries[name] = fileResult{b, ok}
@@ -1248,6 +1657,184 @@ func (j *javaFS) release(keep bool) {
 	j.touchedArchives, j.touchedFiles = nil, nil
 }
 
+// settleLarge ends the examination of a process that opened a large archive.
+// The archive takes the slot of the scan only if the matcher proved it and the
+// process runs the installation it identifies (entry); any other archive is
+// forgotten: its entries and its digest are dropped, and the attempt stays
+// counted as a failure. A junk graylog.jar of an ordinary user therefore costs
+// one of two attempts and does not hide the real one.
+func (j *javaFS) settleLarge(ok bool, entry string) {
+	pending := j.largePending
+	if pending == "" {
+		return
+	}
+	j.largePending = ""
+	if ok && entry == pending {
+		j.largeDone = true
+		j.largeFailed--
+		return
+	}
+	// the sequential read of an archive that was not proven is given back
+	j.largeLeft += j.largePendingSize
+	j.largePendingSize = 0
+	if ar := j.archives[pending]; ar != nil {
+		ar.entries = map[string]fileResult{}
+		ar.zr = nil
+	}
+	delete(j.digests, pending)
+}
+
+// openArchive opens an archive for the names of the first call.
+func (j *javaFS) openArchive(jar string, ar *javaArchive, names []string) {
+	limit := maxJarSize
+	if j.offsetKind() {
+		limit = maxLargeJarSize
+	}
+	f, size, ok := j.openFile(jar, limit)
+	if !ok {
+		return
+	}
+	defer f.Close()
+	if size <= maxJarSize {
+		if b, ok := j.readWhole(jar, f, size, maxJarSize); ok {
+			ar.zr = boundedZip(bytes.NewReader(b), int64(len(b)), ordinaryZip)
+		}
+		return
+	}
+	j.largeArchive(jar, ar, f, size, names)
+}
+
+// largeArchive opens an archive over maxJarSize: graylog.jar is 290 MB with
+// 147,000 entries in a 16 MB directory, and its version is in a 22-byte entry.
+// It is read at offsets, so that the directory, a few entries and the end of
+// the file are what is read, but only from a handle that reads at an offset
+// (an *os.File of the local disk or an *sftp.File, by the type of the open
+// handle, not of the file system): the sudo (cat) file system, the container
+// API and scp are never asked for it, because they read the whole file into
+// memory or download it. One such archive is reported per scan, and at most
+// maxLargeFailures that were not proven are opened.
+//
+// The archive is checked before it is used (see boundedZip), its names are read
+// now, and the digest of the whole file is taken from the same handle with one
+// sequential read, during which the bytes at the validated regions and of the
+// entries that were read are compared with what was parsed: a file that its
+// owner rewrites between the two reads is dropped, so that the digest and the
+// version come from the same bytes. The directory is charged to the byte budget
+// of the scan, the sequential read to largeLeft (a scan reads at most
+// maxLargeJarSize of large archives in all).
+func (j *javaFS) largeArchive(jar string, ar *javaArchive, f afero.File, size int64, names []string) {
+	if !offsetHandle(f) {
+		return
+	}
+	if j.largeDone || j.largePending != "" || j.largeFailed >= maxLargeFailures || size > j.largeLeft {
+		// an archive that is not read because of a limit of the scan is said
+		// once, with the other limits (see hostedJavaServers)
+		j.largeDropped++
+		j.hit("large-archives")
+		return
+	}
+	// a failure until a matcher has proven the archive (settleLarge)
+	j.largeFailed++
+	j.largePending = jar
+	zr, regions := boundedZipRecorded(f, size, largeZip)
+	// what was read to validate it is charged, whether it was an archive or not
+	j.charge(regions.dirBytes())
+	if zr == nil {
+		j.largePending = ""
+		return
+	}
+	got, inflated := readZipEntries(zr, names)
+	j.charge(inflated)
+	if j.afterEntries != nil {
+		j.afterEntries()
+	}
+	// the sequential read: given back when the archive does not prove itself, so
+	// that a junk archive does not use up what the real one needs; the number of
+	// attempts and the time of the scan bound the total
+	j.largeLeft -= size
+	j.largePendingSize = size
+	sum, ok := hashChecked(&timedReader{r: io.NewSectionReader(f, 0, size), deadline: j.deadline}, size, regions.all())
+	if !ok {
+		j.largePending, j.largePendingSize = "", 0
+		j.largeLeft += size
+		return
+	}
+	for _, name := range names {
+		b, ok := got[name]
+		ar.entries[name] = fileResult{b, ok}
+	}
+	ar.zr, ar.sealed = zr, true
+	j.digests[jar] = sum
+}
+
+// charge takes n bytes off the byte budget of the scan, and ends the reading
+// when it is spent.
+func (j *javaFS) charge(n int64) {
+	if j.left -= n; j.left <= 0 {
+		j.left = 0
+		j.hit("bytes")
+	}
+}
+
+// hashChecked reads size bytes from r and returns their sha256, and reports
+// false if a read fails or if the bytes that overlap a region differ from it.
+func hashChecked(r io.Reader, size int64, regions []mappedPart) (string, bool) {
+	h := sha256.New()
+	buf := make([]byte, 1<<20)
+	var pos int64
+	for pos < size {
+		n, err := io.ReadFull(r, buf[:min(int64(len(buf)), size-pos)])
+		if n > 0 {
+			h.Write(buf[:n])
+			for _, rg := range regions {
+				lo, hi := max(pos, rg.off), min(pos+int64(n), rg.off+int64(len(rg.data)))
+				if lo < hi && !bytes.Equal(buf[lo-pos:hi-pos], rg.data[lo-rg.off:hi-rg.off]) {
+					return "", false
+				}
+			}
+			pos += int64(n)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if pos != size {
+		return "", false
+	}
+	return hex.EncodeToString(h.Sum(nil)), true
+}
+
+// timedReader fails a read after the deadline of the scan, so that the one
+// sequential read of a large archive cannot outlast it.
+type timedReader struct {
+	r        io.Reader
+	deadline time.Time
+}
+
+func (t *timedReader) Read(p []byte) (int, error) {
+	if time.Now().After(t.deadline) {
+		return 0, errors.New("the time of the scan is up")
+	}
+	return t.r.Read(p)
+}
+
+// offsetKind says whether the file system reads at an offset, by its type,
+// which decides how much of an archive may be asked for before it is opened.
+func (j *javaFS) offsetKind() bool {
+	return j.kind == fsLocal || j.kind == fsSFTP
+}
+
+// offsetHandle says whether an open file reads at an offset by its own type: a
+// file of the local disk or of SFTP does, whatever the file system that opened
+// it said.
+func offsetHandle(f afero.File) bool {
+	switch f.(type) {
+	case *os.File, *sftp.File:
+		return true
+	}
+	return false
+}
+
 // readZipEntries reads the first entry of each name and returns what it
 // inflated, kept or not. A name is tried once, whether it succeeds or fails: an
 // archive with 200 entries of one name that share one bad local header must not
@@ -1268,6 +1855,9 @@ func readZipEntries(zr *zip.Reader, names []string) (map[string][]byte, int64) {
 				rc.Close()
 				inflated += int64(len(b))
 				if err == nil && int64(len(b)) <= maxJarEntry {
+					if k, ok := entryKeep[e.Name]; ok && len(b) > k {
+						b = slices.Clone(b[:k])
+					}
 					res[e.Name] = b
 				}
 			}

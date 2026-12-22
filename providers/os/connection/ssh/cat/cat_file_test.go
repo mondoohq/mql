@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -324,4 +325,83 @@ func TestFileReadFailure(t *testing.T) {
 	data, err := io.ReadAll(NewFile(&Fs{commandRunner: run}, "/etc/shadow", true))
 	require.NoError(t, err)
 	assert.Equal(t, "root:*:20000::::::\n", string(data))
+}
+
+// outputRun answers with the output buffer of a real command (the one the
+// transports use), holding base64 text with the line breaks base64 prints.
+type outputRun struct{ cmd *shared.Command }
+
+func newOutputRun(t *testing.T, text []byte) outputRun {
+	out, err := shared.NewCommandOutput(nil)
+	require.NoError(t, err)
+	_, _ = out.Stdout.Write(text)
+	return outputRun{&shared.Command{Stdout: out.Stdout, Stderr: out.Stderr}}
+}
+
+func (r outputRun) RunCommand(command string) (*shared.Command, error) { return r.cmd, nil }
+
+func wrapBase64(raw []byte) []byte {
+	enc := base64.StdEncoding.EncodeToString(raw)
+	var b bytes.Buffer
+	for len(enc) > 76 {
+		b.WriteString(enc[:76])
+		b.WriteByte('\n')
+		enc = enc[76:]
+	}
+	b.WriteString(enc)
+	b.WriteByte('\n')
+	return b.Bytes()
+}
+
+func TestAReadOf30MiBThroughBase64KeepsTheHeapSmall(t *testing.T) {
+	raw := make([]byte, 30<<20)
+	for i := range raw {
+		raw[i] = byte(i * 7)
+	}
+	text := wrapBase64(raw)
+	fs := &Fs{commandRunner: newOutputRun(t, text), statter: fakeStat{}}
+	f := NewFile(fs, "/a.jar", true)
+	f.limit = int64(len(raw)) + 1
+
+	var base, peak uint64
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	base = m.HeapAlloc
+	go func() {
+		defer close(done)
+		var s runtime.MemStats
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				runtime.ReadMemStats(&s)
+				peak = max(peak, s.HeapAlloc)
+			}
+		}
+	}()
+	got, err := f.Bytes()
+	close(stop)
+	<-done
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(raw, got), "the content, the line breaks of base64 skipped")
+	extra := int64(peak) - int64(base)
+	t.Logf("30 MiB read: peak %d MiB above the held output (%d MiB)", extra>>20, len(text)>>20)
+	// the decoded copy (30 MiB) and nothing else of the size of the file; the
+	// copy through a string and a growing ReadAll took 100 MiB more
+	assert.Less(t, extra, int64(45<<20))
+}
+
+func TestBase64OfAHeadCutDecodes(t *testing.T) {
+	// head -c cuts the file, base64 then encodes the cut: padding at the end
+	for _, n := range []int{0, 1, 2, 3, 100, 4097} {
+		raw := bytes.Repeat([]byte{0xAB}, n)
+		fs := &Fs{commandRunner: newOutputRun(t, wrapBase64(raw)), statter: fakeStat{}}
+		got, err := NewFile(fs, "/a", true).Bytes()
+		require.NoError(t, err, n)
+		assert.Equal(t, len(raw), len(got), n)
+	}
 }

@@ -31,12 +31,22 @@ func NewFile(catfs *Fs, path string, useBase64encoding bool) *File {
 type File struct {
 	catfs             *Fs
 	content           *bytes.Reader
+	data              []byte
 	path              string
 	useBase64encoding bool
 	// limit is the most bytes read, 0 for all of the file
 	limit int64
 	// timeout bounds a read with a limit, 0 for none
 	timeout time.Duration
+}
+
+// Bytes returns the content of the file, read on first use, without a copy. The
+// caller must not change it.
+func (f *File) Bytes() ([]byte, error) {
+	if _, err := f.load(); err != nil {
+		return nil, err
+	}
+	return f.data, nil
 }
 
 // load reads the file content on first use.
@@ -48,6 +58,7 @@ func (f *File) load() (*bytes.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
+	f.data = data
 	f.content = bytes.NewReader(data)
 	return f.content, nil
 }
@@ -93,8 +104,12 @@ func (f *File) runRead() ([]byte, error) {
 		return nil, err
 	}
 
-	data, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
+	// the output buffer of a command already holds the bytes: they are used in
+	// place, not copied by a read into a second buffer that grows by doubling
+	var data []byte
+	if b, ok := cmd.Stdout.(interface{ Bytes() []byte }); ok {
+		data = b.Bytes()
+	} else if data, err = io.ReadAll(cmd.Stdout); err != nil {
 		return nil, err
 	}
 
@@ -111,10 +126,15 @@ func (f *File) runRead() ([]byte, error) {
 	}
 
 	if f.useBase64encoding {
-		data, err = base64.StdEncoding.DecodeString(string(data))
+		// decoded straight into a buffer of the size of the result, without a
+		// string copy of the text first; the decoder skips the line breaks that
+		// base64 prints every 76 characters
+		decoded := make([]byte, base64.StdEncoding.DecodedLen(len(data)))
+		n, err := base64.StdEncoding.Decode(decoded, data)
 		if err != nil {
 			return nil, errors.Wrap(err, "could not decode base64 data stream")
 		}
+		data = decoded[:n]
 	}
 
 	return data, nil
@@ -244,8 +264,12 @@ func (f *File) Readdirnames(n int) (names []string, err error) {
 		return nil, err
 	}
 
-	data, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
+	// the output buffer of a command already holds the bytes: they are used in
+	// place, not copied by a read into a second buffer that grows by doubling
+	var data []byte
+	if b, ok := cmd.Stdout.(interface{ Bytes() []byte }); ok {
+		data = b.Bytes()
+	} else if data, err = io.ReadAll(cmd.Stdout); err != nil {
 		return nil, err
 	}
 
