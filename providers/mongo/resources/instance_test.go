@@ -382,3 +382,25 @@ func errorIs(t *testing.T, err, target error) {
 		t.Errorf("want %v, got %v", target, err)
 	}
 }
+
+func TestEditionOf(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		buildInfo bson.M
+		want      any
+	}{
+		// Measured: mongo:8 container, 2026-12-22.
+		{"community", bson.M{"modules": bson.A{}}, "community"},
+		// Synthetic: the documented answers of the other builds; no target
+		// showed them.
+		{"enterprise", bson.M{"modules": bson.A{"enterprise"}}, "enterprise"},
+		{"percona", bson.M{"modules": bson.A{}, "psmdbVersion": "8.0.4-1"}, "percona"},
+		{"ferretdb", bson.M{"modules": bson.A{}, "ferretdb": bson.D{{Key: "version", Value: "v2.0.0"}}}, nil},
+		{"ferretdb 1", bson.M{"modules": bson.A{}, "ferretdbVersion": "v1.24.0"}, nil},
+		{"modules not reported", bson.M{"version": "5.0.0"}, nil},
+	} {
+		if got := editionOf(tc.buildInfo).Value; got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

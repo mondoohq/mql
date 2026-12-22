@@ -14,6 +14,7 @@ mongo.instance.authorizationEnabled 13.0.0
 mongo.instance.bindIp 13.0.0
 mongo.instance.clusterAuthMode 13.0.0
 mongo.instance.databases 13.0.0
+mongo.instance.edition 14.1.6
 mongo.instance.encryptionCipherMode 14.0.17
 mongo.instance.encryptionEnabled 14.0.17
 mongo.instance.encryptionKeyFile 14.0.17
@@ -31,6 +32,8 @@ mongo.instance.opensslCipherSuiteConfig 14.0.17
 mongo.instance.opensslDiffieHellmanParameters 14.0.17
 mongo.instance.parameters 13.0.0
 mongo.instance.port 13.0.0
+mongo.instance.replicaSetMembers 14.1.6
+mongo.instance.replicaSetName 14.1.6
 mongo.instance.roles 13.0.0
 mongo.instance.scramIterationCount 14.0.17
 mongo.instance.scramSHA256IterationCount 14.0.17
@@ -57,6 +60,11 @@ mongo.instance.version 13.0.0
 mongo.parameter 13.0.0
 mongo.parameter.name 13.0.0
 mongo.parameter.value 13.0.0
+mongo.replicaSetMember 14.1.6
+mongo.replicaSetMember.healthy 14.1.6
+mongo.replicaSetMember.host 14.1.6
+mongo.replicaSetMember.isSelf 14.1.6
+mongo.replicaSetMember.state 14.1.6
 mongo.role 13.0.0
 mongo.role.db 13.0.0
 mongo.role.inheritedRoles 13.0.0

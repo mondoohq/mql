@@ -6,6 +6,7 @@ package resources
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"slices"
 	"sort"
 	"strings"
 
@@ -77,6 +78,7 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["__id"] = llx.StringData(serverID)
 	args["version"] = llx.StringData(toStr(buildInfo["version"]))
 	args["gitVersion"] = llx.StringData(toStr(buildInfo["gitVersion"]))
+	args["edition"] = editionOf(buildInfo)
 	args["port"] = llx.IntData(port)
 	args["bindIp"] = llx.StringData(bindIp)
 	args["authenticationEnabled"] = llx.BoolData(authEnabled)
@@ -113,6 +115,28 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		setRuntimeParameterArgs(args, runtimeParams)
 	}
 	return args, nil, nil
+}
+
+// editionOf reads the edition of the build from buildInfo. An enterprise build
+// lists the enterprise module, and a community build an empty list. Percona's
+// build lists none either but names its own version. FerretDB answers like a
+// community build, so it is told apart by the key only it adds.
+func editionOf(buildInfo bson.M) *llx.RawData {
+	for _, key := range []string{"ferretdb", "ferretdbVersion"} {
+		if _, ok := buildInfo[key]; ok {
+			return llx.NilData
+		}
+	}
+	if toStr(buildInfo["psmdbVersion"]) != "" {
+		return llx.StringData("percona")
+	}
+	if _, ok := buildInfo["modules"]; !ok {
+		return llx.NilData
+	}
+	if slices.Contains(asArray(buildInfo["modules"]), any("enterprise")) {
+		return llx.StringData("enterprise")
+	}
+	return llx.StringData("community")
 }
 
 // setRuntimeParameterArgs replaces the settings that setParameter can change on
