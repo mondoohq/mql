@@ -463,7 +463,9 @@ func (s *mqlSelinux) modules() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if run.exitcode == 0 {
+		// A refusal is about the module store, not the option, so the older
+		// listing would be refused too.
+		if run.exitcode == 0 || commandRefused(run.stderr) {
 			break
 		}
 	}
