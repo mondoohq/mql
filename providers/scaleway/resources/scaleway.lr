@@ -164,6 +164,13 @@ private scaleway.iam.user @defaults("email type mfaEnabled") {
   groups() []scaleway.iam.group
   // Policies attached directly to the user
   policies() []scaleway.iam.policy
+  // Most recent API call the user made
+  //
+  // The newest Audit Trail event whose principal is the user, from the last
+  // 90 days (the Audit Trail retention period) in the regions Audit Trail is
+  // offered in. Null when the user made no recorded call in that window.
+  // Needs the AuditTrailReadOnly permission set.
+  lastActivity() scaleway.auditTrail.event
 }
 
 // Scaleway IAM API key
@@ -231,6 +238,14 @@ private scaleway.iam.application @defaults("name") {
   groups() []scaleway.iam.group
   // Policies attached directly to the application
   policies() []scaleway.iam.policy
+  // Most recent API call the application made
+  //
+  // The newest Audit Trail event whose principal is the application, from the
+  // last 90 days (the Audit Trail retention period) in the regions Audit Trail
+  // is offered in. Null when the application made no recorded call in that
+  // window, a sign its API keys are unused. Needs the AuditTrailReadOnly
+  // permission set.
+  lastActivity() scaleway.auditTrail.event
 }
 
 // Scaleway IAM group
@@ -1232,4 +1247,40 @@ private scaleway.redis.cluster @defaults("name zone version tlsEnabled") {
   project() scaleway.project
   // Private Networks the cluster has an endpoint on
   privateNetworks() []scaleway.vpc.privateNetwork
+}
+
+// Scaleway Audit Trail event
+//
+// One recorded API call: when it was recorded, the product, service and method
+// called, the HTTP status code, the source IP address and user agent, the
+// locality and project of the resource it touched, and its principal (a user
+// or an application). The request body is not read.
+private scaleway.auditTrail.event @defaults("recordedAt productName methodName statusCode") {
+  // Event ID
+  id string
+  // When the event was recorded
+  recordedAt time
+  // Region or zone of the resource the call touched
+  locality string
+  // Product called, in hyphenated form, for example instance or iam
+  productName string
+  // API service called
+  serviceName string
+  // API method called
+  methodName string
+  // HTTP status code of the call
+  //
+  // For example 200 for a successful call, or 403 when the permission was
+  // denied.
+  statusCode int
+  // IP address the call came from
+  sourceIp string
+  // User agent of the call
+  userAgent string
+  // Project of the resource the call touched; null when it has none
+  project() scaleway.project
+  // User who made the call; null when an application made it
+  user() scaleway.iam.user
+  // Application that made the call; null when a user made it
+  application() scaleway.iam.application
 }
