@@ -378,11 +378,7 @@ func (g *mqlGcpProjectArtifactRegistryServiceRepository) iamPolicy() ([]any, err
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) packages() ([]any, error) {

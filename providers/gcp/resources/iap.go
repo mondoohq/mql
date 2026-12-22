@@ -90,11 +90,7 @@ func (g *mqlGcpProjectIapService) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectIapService) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 // settings returns the access and application settings for the project-wide

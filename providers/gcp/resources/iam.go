@@ -30,8 +30,6 @@ import (
 	"google.golang.org/api/option"
 	policyanalyzer "google.golang.org/api/policyanalyzer/v1"
 	adminpb "google.golang.org/genproto/googleapis/iam/admin/v1"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 func (g *mqlGcpProjectIamService) id() (string, error) {
@@ -981,14 +979,10 @@ func (g *mqlGcpProjectIamServiceServiceAccount) iamPolicy() ([]any, error) {
 		Options:  &iampbv1.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		// tolerate access-denied: return no bindings rather than failing the whole query
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read service account IAM policy", "iam.serviceAccounts.getIamPolicy")
 	}
 	if policy == nil || policy.InternalProto == nil {
-		return nil, nil
+		return []any{}, nil
 	}
 	// Iterate the raw bindings (rather than policy.Roles()/Members()) so IAM
 	// conditions attached to each binding are preserved.
@@ -999,6 +993,10 @@ func (g *mqlGcpProjectIamServiceServiceAccount) canBeImpersonated() (bool, error
 	bindings := g.GetIamPolicy()
 	if bindings.Error != nil {
 		return false, bindings.Error
+	}
+	if bindings.IsNull() {
+		g.CanBeImpersonated.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	for _, raw := range bindings.Data {
 		b, ok := raw.(*mqlGcpResourcemanagerBinding)

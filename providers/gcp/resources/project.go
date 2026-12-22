@@ -283,11 +283,7 @@ func (g *mqlGcpProject) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProject) hasPublicIamBinding() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.HasPublicIamBinding, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProject) primitiveRoleBindings() ([]any, error) {

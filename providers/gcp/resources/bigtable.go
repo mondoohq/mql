@@ -22,6 +22,7 @@ import (
 	googleoauth "golang.org/x/oauth2/google"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
+	"google.golang.org/grpc/codes"
 )
 
 // bigtablePartialResult reports whether err is the Bigtable SDK's
@@ -161,11 +162,7 @@ func (g *mqlGcpProjectBigtableService) instances() ([]any, error) {
 	instances, err := iac.Instances(ctx)
 	if err != nil {
 		if !bigtablePartialResult(err, "instances") {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list Bigtable instances")
-				return nil, nil
-			}
-			return nil, err
+			return refusedRead(err, &g.Instances, "could not list Bigtable instances", "bigtable.instances.list")
 		}
 		// fall through: instances holds the reachable locations' results
 	}
@@ -302,11 +299,7 @@ func (g *mqlGcpProjectBigtableServiceInstance) clusters() ([]any, error) {
 
 	clusters, err := iac.Clusters(ctx, instanceName)
 	if err != nil && !bigtablePartialResult(err, "clusters") {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not list Bigtable clusters")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.Clusters, "could not list Bigtable clusters", "bigtable.clusters.list")
 	}
 
 	res := make([]any, 0, len(clusters))
@@ -431,11 +424,7 @@ func (g *mqlGcpProjectBigtableServiceInstance) iamPolicy() ([]any, error) {
 
 	policy, err := iac.InstanceIAM(instanceName).Policy(ctx)
 	if err != nil {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not get Bigtable instance IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Bigtable instance IAM policy", "bigtable.instances.getIamPolicy")
 	}
 
 	resourcePath := fmt.Sprintf("projects/%s/instances/%s", projectId, instanceName)
@@ -483,22 +472,28 @@ func (g *mqlGcpProjectBigtableServiceInstance) tables() ([]any, error) {
 
 	tableNames, err := ac.Tables(ctx)
 	if err != nil {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not list Bigtable tables")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.Tables, "could not list Bigtable tables", "bigtable.tables.list")
 	}
 
 	res := make([]any, 0, len(tableNames))
 	for _, tableName := range tableNames {
 		tableInfo, err := ac.TableInfo(ctx, tableName)
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Str("table", tableName).Msg("could not read Bigtable table info")
+			// The table was deleted after it was listed.
+			if s, ok := grpcStatusOf(err); ok && s.Code() == codes.NotFound {
 				continue
 			}
-			return nil, err
+			rerr := classifyRefusal(err, "bigtable.tables.get")
+			if rerr == nil {
+				return nil, err
+			}
+			log.Warn().Err(err).Str("table", tableName).Msg("could not read Bigtable table info")
+			mqlTable, err := newUnreadBigtableTable(g.MqlRuntime, projectId, instanceName, tableName, rerr)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlTable)
+			continue
 		}
 
 		columnFamilies := map[string]any{}
@@ -567,6 +562,30 @@ func (g *mqlGcpProjectBigtableServiceInstance) tables() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newUnreadBigtableTable builds a table that was listed but whose settings the
+// caller may not read. It stays in the list with its name, and every setting is
+// unknown rather than off.
+func newUnreadBigtableTable(runtime *plugin.Runtime, projectId, instanceName, tableName string, rerr error) (*mqlGcpProjectBigtableServiceTable, error) {
+	unread := unreadField(rerr)
+	res, err := CreateResource(runtime, "gcp.project.bigtableService.table", map[string]*llx.RawData{
+		"projectId":                      llx.StringData(projectId),
+		"instanceName":                   llx.StringData(instanceName),
+		"name":                           llx.StringData(tableName),
+		"columnFamilies":                 unread,
+		"granularity":                    unread,
+		"deletionProtection":             unread,
+		"automatedBackupPolicy":          unread,
+		"automatedBackupsDisabled":       unread,
+		"effectiveAutomatedBackupPolicy": unread,
+		"changeStreamConfig":             unread,
+		"tieredStorageConfig":            unread,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectBigtableServiceTable), nil
 }
 
 // bigtableOptionalDuration reads an optional.Duration, which the SDK leaves as
@@ -687,18 +706,14 @@ func (g *mqlGcpProjectBigtableServiceInstance) appProfiles() ([]any, error) {
 
 	it := iac.ListAppProfiles(ctx, instanceName)
 
-	var res []any
+	res := []any{}
 	for {
 		p, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list Bigtable app profiles")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.AppProfiles, "could not list Bigtable app profiles", "bigtable.appProfiles.list")
 		}
 
 		routingPolicy := map[string]any{}
@@ -775,11 +790,7 @@ func (g *mqlGcpProjectBigtableServiceInstance) backups() ([]any, error) {
 
 	clusters, err := iac.Clusters(ctx, instanceName)
 	if err != nil && !bigtablePartialResult(err, "clusters") {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not list Bigtable clusters for backup lookup")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.Backups, "could not list Bigtable clusters for backup lookup", "bigtable.clusters.list")
 	}
 
 	// For each cluster, list backups
@@ -789,7 +800,7 @@ func (g *mqlGcpProjectBigtableServiceInstance) backups() ([]any, error) {
 	}
 	defer ac.Close()
 
-	var res []any
+	res := []any{}
 	for _, c := range clusters {
 		// Extract just the cluster ID from the full name
 		clusterID := c.Name
@@ -804,11 +815,7 @@ func (g *mqlGcpProjectBigtableServiceInstance) backups() ([]any, error) {
 				break
 			}
 			if err != nil {
-				if isSkippable(err) {
-					log.Warn().Err(err).Str("cluster", clusterID).Msg("could not list Bigtable backups")
-					break
-				}
-				return nil, err
+				return refusedRead(err, &g.Backups, "could not list Bigtable backups", "bigtable.backups.list")
 			}
 
 			var encryptionInfo map[string]any

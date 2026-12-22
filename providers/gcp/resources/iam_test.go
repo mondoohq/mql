@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestBindingMembersInclude(t *testing.T) {
@@ -103,4 +105,28 @@ func TestIsGoogleServiceAgent(t *testing.T) {
 	} {
 		assert.Equal(t, want, isGoogleServiceAgent(email), email)
 	}
+}
+
+func TestServiceAccountCanBeImpersonated(t *testing.T) {
+	account := func(policy plugin.TValue[[]any]) *plugin.TValue[bool] {
+		return (&mqlGcpProjectIamServiceServiceAccount{IamPolicy: policy}).GetCanBeImpersonated()
+	}
+
+	// Synthetic: a refused policy read.
+	got := account(plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull})
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
+
+	// An empty policy is an answer.
+	got = account(plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet})
+	require.NoError(t, got.Error)
+	assert.False(t, got.IsNull())
+	assert.False(t, got.Data)
+
+	got = account(plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{&mqlGcpResourcemanagerBinding{
+		Role:    plugin.TValue[string]{Data: "roles/iam.serviceAccountTokenCreator", State: plugin.StateIsSet},
+		Members: plugin.TValue[[]any]{Data: []any{"user:jane@example.com"}, State: plugin.StateIsSet},
+	}}})
+	require.NoError(t, got.Error)
+	assert.True(t, got.Data)
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -129,7 +130,22 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 
 		metadata, err := dataset.Metadata(ctx)
 		if err != nil {
-			return nil, err
+			// The dataset was deleted after it was listed.
+			if gerr, ok := googleAPIError(err); ok && gerr.Code == http.StatusNotFound {
+				continue
+			}
+			rerr := classifyRefusal(err, "bigquery.datasets.get")
+			if rerr == nil {
+				return nil, err
+			}
+			// One dataset the caller may not read must not hide the others.
+			log.Warn().Err(err).Str("project", projectId).Str("dataset", dataset.DatasetID).Msg("could not read BigQuery dataset")
+			unread, err := newUnreadBigqueryDataset(g.MqlRuntime, dataset, rerr)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, unread)
+			continue
 		}
 
 		tags := map[string]string{}
@@ -221,6 +237,28 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newUnreadBigqueryDataset builds a dataset that was listed but whose metadata
+// the caller may not read. It stays in the list with its ID, and every other
+// field is unknown.
+func newUnreadBigqueryDataset(runtime *plugin.Runtime, dataset *bigquery.Dataset, rerr error) (*mqlGcpProjectBigqueryServiceDataset, error) {
+	args := map[string]*llx.RawData{
+		"id":        llx.StringData(dataset.DatasetID),
+		"projectId": llx.StringData(dataset.ProjectID),
+	}
+	for _, field := range []string{
+		"name", "description", "location", "labels", "created", "modified", "tags", "access",
+		"defaultTableExpirationMs", "maxTimeTravelHours", "storageBillingModel", "defaultCollation",
+		"defaultPartitionExpirationMs", "isCaseInsensitive", "externalDatasetReference", "kmsKey",
+	} {
+		args[field] = unreadField(rerr)
+	}
+	res, err := CreateResource(runtime, "gcp.project.bigqueryService.dataset", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectBigqueryServiceDataset), nil
 }
 
 type mqlGcpProjectBigqueryServiceDatasetInternal struct {
@@ -593,11 +631,7 @@ func (g *mqlGcpProjectBigqueryServiceTable) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectBigqueryServiceTable) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectBigqueryServiceDataset) getClient() (*bigquery.Client, error) {
@@ -622,6 +656,10 @@ func (g *mqlGcpProjectBigqueryServiceDataset) public() (bool, error) {
 	access := g.GetAccess()
 	if access.Error != nil {
 		return false, access.Error
+	}
+	if access.IsNull() {
+		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	for _, raw := range access.Data {
 		entry, ok := raw.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry)
@@ -697,16 +735,18 @@ func initGcpProjectBigqueryServiceDataset(runtime *plugin.Runtime, args map[stri
 		if id.Error != nil {
 			return nil, nil, id.Error
 		}
-		location := dataset.GetLocation()
-		if location.Error != nil {
-			return nil, nil, location.Error
-		}
 		projectId := dataset.GetProjectId()
 		if projectId.Error != nil {
 			return nil, nil, projectId.Error
 		}
+		if id.Data != args["id"].Value || projectId.Data != args["projectId"].Value {
+			continue
+		}
 
-		if id.Data == args["id"].Value && projectId.Data == args["projectId"].Value && location.Data == args["location"].Value {
+		// Dataset IDs are unique within a project, so a dataset whose location
+		// could not be read is still the one asked for.
+		location := dataset.GetLocation()
+		if location.IsNull() || location.Data == args["location"].Value {
 			return args, dataset, nil
 		}
 	}

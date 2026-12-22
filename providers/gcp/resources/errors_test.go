@@ -6,9 +6,14 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -194,4 +199,31 @@ func TestServiceDisabledMarkersAreCaseInsensitive(t *testing.T) {
 			require.True(t, isServiceDisabled(&googleapi.Error{Code: 400, Message: msg}))
 		})
 	}
+}
+
+func TestRefusedRead(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	denied := &googleapi.Error{Code: http.StatusForbidden}
+
+	// Without structured errors a refusal is null, not the zero value.
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	var field plugin.TValue[[]any]
+	res := plugin.GetOrCompute(&field, func() ([]any, error) {
+		return refusedRead(denied, &field, "test", "x.y.list")
+	})
+	require.NoError(t, res.Error)
+	assert.True(t, res.IsNull())
+	assert.Equal(t, llx.NilData, unreadField(classifyRefusal(denied, "x.y.list")))
+
+	// With them the refusal is returned, classified.
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	field = plugin.TValue[[]any]{}
+	_, err := refusedRead(denied, &field, "test", "x.y.list")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorIs(t, unreadField(classifyRefusal(denied, "x.y.list")).Error, llx.ErrForbidden)
+
+	// A failure that is not a refusal is returned unchanged.
+	boom := errors.New("boom")
+	_, err = refusedRead(boom, &field, "test", "x.y.list")
+	assert.Same(t, boom, err)
 }

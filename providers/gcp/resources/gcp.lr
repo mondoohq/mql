@@ -3954,6 +3954,7 @@ private gcp.project.storageService.bucket @defaults("id") {
   // Whether the bucket is publicly accessible via any mechanism
   //
   // Reflects IAM policy, bucket ACL, or default object ACL. Returns false when iamConfiguration.publicAccessPrevention is "enforced".
+  // Null when the IAM policy could not be read and no ACL is public.
   public() bool
   // Cloud DLP file-store data profile for this bucket
   //
@@ -4941,6 +4942,9 @@ private gcp.project.bigqueryService @defaults("projectId") {
   // Project ID
   projectId string
   // List of BigQuery datasets
+  //
+  // A dataset that may be listed but not read is included with its ID, and its
+  // other fields are null.
   datasets() []gcp.project.bigqueryService.dataset
   // List of BigQuery connections across the dataset locations of this project
   connections() []gcp.project.bigqueryService.connection
@@ -7408,6 +7412,8 @@ private gcp.project.pubsubService.topic @defaults("name") {
   // IAM policy for this topic
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the topic's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Subscriptions attached to this topic
   //
@@ -7513,6 +7519,8 @@ private gcp.project.pubsubService.subscription @defaults("name") {
   // IAM policy for this subscription
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the subscription's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7726,6 +7734,8 @@ private gcp.project.kmsService.keyring @defaults("name") {
   // IAM policy bindings on the key ring; grants here cascade to every key in the ring
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key ring's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7806,6 +7816,8 @@ private gcp.project.kmsService.keyring.cryptokey @defaults("name purpose") {
   // Crypto key IAM policy
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -8678,7 +8690,8 @@ private gcp.project.iamService.serviceAccount @defaults("displayName name") {
   // grant is flagged even when scoped by an IAM condition (inspect iamPolicy
   // for the condition details). And only the account's own policy is read, so a
   // role granted on the enclosing project, folder, or organization does not
-  // register here. For the inheritance-aware answer use `impersonators`.
+  // register here. For the inheritance-aware answer use `impersonators`. Null when the
+  // account's policy could not be read.
   canBeImpersonated() bool
   // Principals that can effectively obtain credentials for this service account
   //
@@ -9315,6 +9328,8 @@ private gcp.project.cloudFunction @defaults("name") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -9356,6 +9371,8 @@ private gcp.project.cloudFunctionV2 @defaults("name state environment") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Build configuration
   buildConfig gcp.project.cloudFunctionV2.buildConfig
@@ -10394,7 +10411,12 @@ private gcp.project.cloudRunService.service @defaults("name") {
   clientVersion string
   // IAM policy bindings for this Cloud Run service
   iamPolicy() []gcp.resourcemanager.binding
-  // Whether the service is reachable from the public internet: ingress allows all traffic AND IAM grants invoke to allUsers or allAuthenticatedUsers
+  // Whether the service can be invoked from the public internet
+  //
+  // True when ingress allows all traffic and either the invoker IAM check is
+  // disabled (`invokerIamDisabled`) or IAM grants a role to allUsers or
+  // allAuthenticatedUsers. Null when the answer depends on an IAM policy that
+  // could not be read.
   publicInvocable() bool
   // Customer-managed Cloud KMS key used to encrypt the service's container image
   encryptionKeyRef() gcp.project.kmsService.keyring.cryptokey
@@ -11275,6 +11297,8 @@ private gcp.project.secretmanagerService.secret @defaults("name createTime") {
   // IAM policy for this secret
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the secret's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Kind of material the secret holds
   //
@@ -12003,6 +12027,9 @@ private gcp.project.bigtableService.instance @defaults("name") {
   // List of app profiles in this instance
   appProfiles() []gcp.project.bigtableService.appProfile
   // List of tables in this instance
+  //
+  // A table that may be listed but not read is included with its name, and its
+  // settings are null.
   tables() []gcp.project.bigtableService.table
   // List of backups across all clusters in this instance
   backups() []gcp.project.bigtableService.backup

@@ -20,7 +20,6 @@ import (
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/compute/v1"
 	dataproc "google.golang.org/api/dataproc/v1"
-	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
@@ -831,11 +830,7 @@ func (g *mqlGcpProjectDataprocServiceCluster) iamPolicy() ([]any, error) {
 		Options: &dataproc.GetPolicyOptions{RequestedPolicyVersion: 3},
 	}).Do()
 	if err != nil {
-		if gerr, ok := err.(*googleapi.Error); ok && gerr.Code == 403 {
-			log.Warn().Str("cluster", resource).Msg("not authorized to retrieve dataproc cluster iam policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Dataproc cluster IAM policy", "dataproc.clusters.getIamPolicy")
 	}
 
 	return dataprocBindingsToMql(g.MqlRuntime, resource, policy.Bindings)

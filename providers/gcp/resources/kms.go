@@ -25,7 +25,6 @@ import (
 	"google.golang.org/genproto/googleapis/cloud/location"
 	iampb "google.golang.org/genproto/googleapis/iam/v1"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 func (g *mqlGcpProjectKmsService) id() (string, error) {
@@ -704,11 +703,7 @@ func (g *mqlGcpProjectKmsServiceKeyringCryptokey) rotationEnabled() (bool, error
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringCryptokey) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringCryptokey) iamPolicy() ([]any, error) {
@@ -739,10 +734,7 @@ func (g *mqlGcpProjectKmsServiceKeyringCryptokey) iamPolicy() ([]any, error) {
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Cloud KMS IAM policy", "cloudkms.cryptoKeys.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, cryptokey, policy.Bindings)
 }
@@ -765,11 +757,7 @@ func newKmsCryptoKeyRef(runtime *plugin.Runtime, field *plugin.TValue[*mqlGcpPro
 }
 
 func (g *mqlGcpProjectKmsServiceKeyring) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectKmsServiceKeyring) iamPolicy() ([]any, error) {
@@ -800,10 +788,7 @@ func (g *mqlGcpProjectKmsServiceKeyring) iamPolicy() ([]any, error) {
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Cloud KMS IAM policy", "cloudkms.keyRings.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, keyring, policy.Bindings)
 }

@@ -204,7 +204,7 @@ func (g *mqlGcpProjectAgentIdentityServiceAuthProvider) iamPolicy() ([]any, erro
 	policy, err := svc.Projects.Locations.AuthProviders.GetIamPolicy(name).
 		OptionsRequestedPolicyVersion(3).Context(ctx).Do()
 	if err != nil {
-		return listRefusal(err, "cannot read agent identity auth provider IAM policy", "agentidentity.authProviders.getIamPolicy")
+		return refusedRead(err, &g.IamPolicy, "cannot read agent identity auth provider IAM policy", "agentidentity.authProviders.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, name, agentIdentityBindingsToIampb(policy.Bindings))
 }
@@ -212,15 +212,7 @@ func (g *mqlGcpProjectAgentIdentityServiceAuthProvider) iamPolicy() ([]any, erro
 // public is null when the IAM policy could not be read: a refusal must not
 // read as "not public".
 func (g *mqlGcpProjectAgentIdentityServiceAuthProvider) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 // agentIdentityBindingsToIampb converts the Agent Identity REST bindings to
