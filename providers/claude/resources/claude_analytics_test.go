@@ -166,6 +166,10 @@ func TestAnalyticsActorUsageIDs(t *testing.T) {
 		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "oidc", "issuer": "https://b.example.com"}}, "product": "chat"}`,
 		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "azure", "subscription_id": "s1"}}, "product": "chat"}`,
 		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "azure", "subscription_id": "s2"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "gcp", "project_number": "1"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "gcp", "project_number": "2"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "aws", "account_id": "1"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "aws", "account_id": "2"}}, "product": "chat"}`,
 	}
 	items := make([]anthropic.BetaAnalyticsUsageItem, 0, len(groups))
 	for _, g := range groups {
@@ -176,6 +180,14 @@ func TestAnalyticsActorUsageIDs(t *testing.T) {
 		unique[id] = true
 	}
 	assert.Len(t, unique, len(groups))
+
+	// The ids number rows that share a key, so they stay unique even when the
+	// key misses a dimension. Only the two identical null-actor rows may share one.
+	keys := map[string]bool{}
+	for _, item := range items {
+		keys[analyticsActorUsageKey(item)] = true
+	}
+	assert.Len(t, keys, len(groups)-1)
 }
 
 func TestAnalyticsProjectWindow(t *testing.T) {

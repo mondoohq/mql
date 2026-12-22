@@ -255,9 +255,9 @@ func analyticsActorID(a anthropic.BetaAnalyticsActorUnion) string {
 // separator, and a federated identity is told apart by its provider as well.
 func analyticsActorUsageKey(item anthropic.BetaAnalyticsUsageItem) string {
 	g, a := item.Group, item.Group.Actor
-	return fmt.Sprintf("actorUsage/%s/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q", item.StartingAt.UTC().Format(time.RFC3339),
+	return fmt.Sprintf("actorUsage/%s/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q/%q", item.StartingAt.UTC().Format(time.RFC3339),
 		a.Type, analyticsActorID(a), a.Provider.Type, a.Provider.AccountID, a.Provider.SubscriptionID,
-		a.Provider.ProjectNumber+a.Provider.Issuer, a.Subject,
+		a.Provider.ProjectNumber, a.Provider.Issuer, a.Subject,
 		g.APIKeyID, g.DeploymentID, g.Product, g.ClaudeTagCategory)
 }
 
