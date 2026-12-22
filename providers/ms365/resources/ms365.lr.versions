@@ -1824,6 +1824,8 @@ microsoft.serviceHealthIssue.startDateTime 14.0.2
 microsoft.serviceHealthIssue.status 14.0.2
 microsoft.serviceHealthIssue.title 14.0.2
 microsoft.serviceprincipal 9.0.0
+microsoft.serviceprincipal.agentIdentityBlueprint 14.10.1
+microsoft.serviceprincipal.agentIdentityCreatedAt 14.10.1
 microsoft.serviceprincipal.alternativeNames 11.2.1
 microsoft.serviceprincipal.appDescription 11.2.1
 microsoft.serviceprincipal.appId 9.0.0
@@ -1848,6 +1850,7 @@ microsoft.serviceprincipal.federatedIdentityCredentials 14.0.2
 microsoft.serviceprincipal.homeRealmDiscoveryPolicies 14.0.2
 microsoft.serviceprincipal.homepageUrl 9.0.0
 microsoft.serviceprincipal.id 9.0.0
+microsoft.serviceprincipal.isAgentIdentity 14.10.1
 microsoft.serviceprincipal.isFirstParty 9.0.0
 microsoft.serviceprincipal.keyCredentials 13.0.12
 microsoft.serviceprincipal.lastAppOnlyClientSignInDateTime 14.2.6
@@ -1968,6 +1971,7 @@ microsoft.tenantSettings.isAppAndServicesTrialEnabled 11.1.43
 microsoft.tenantSettings.isOfficeStoreEnabled 11.1.43
 microsoft.user 9.0.0
 microsoft.user.accountEnabled 9.0.0
+microsoft.user.agentIdentity 14.10.1
 microsoft.user.assignedLicense 11.1.39
 microsoft.user.assignedLicense.disabledPlans 11.1.39
 microsoft.user.assignedLicense.skuId 11.1.39
@@ -2079,6 +2083,8 @@ microsoft.user.signin.statusFailureReason 13.3.1
 microsoft.user.signin.userAgent 11.1.102
 microsoft.user.signin.userDisplayName 11.1.0
 microsoft.user.signin.userId 11.1.0
+microsoft.user.sponsorGroups 14.10.1
+microsoft.user.sponsors 14.10.1
 microsoft.user.surname 9.0.0
 microsoft.user.transitiveMemberOf 14.2.6
 microsoft.user.usageLocation 11.2.1

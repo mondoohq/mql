@@ -220,11 +220,11 @@ type mqlMicrosoftServiceprincipalInternal struct {
 	// certKeys holds the certificate data of the key credentials, read on
 	// first use and shared by all of them
 	certKeys *keyCredentialKeys
-	// isAgentIdentity is set when Graph listed the service principal as an
+	// isAgentPrincipal is set when Graph listed the service principal as an
 	// agent identity or agent identity blueprint principal
-	isAgentIdentity bool
+	isAgentPrincipal bool
 	// ids of the agent identities in the list this service principal was
-	// first created from; their lifecycle fields are fetched together
+	// first created from; their agent fields are fetched together
 	agentPeerIDs []string
 }
 
@@ -441,6 +441,7 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 		"keyCredentials":                     llx.ArrayData(certificates, types.Resource("microsoft.keyCredential")),
 		"passwordCredentials":                llx.ArrayData(secrets, types.Resource("microsoft.passwordCredential")),
 		"oauth2PermissionScopes":             llx.ArrayData(oauth2PermissionScopes, types.Dict),
+		"isAgentIdentity":                    llx.BoolData(isAgentIdentity(sp)),
 	}
 	// Set unconditionally. A CreateResource arg map must never omit a declared
 	// field: an omitted key leaves the field UNSET rather than null, and an
@@ -459,7 +460,7 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 	}
 	res := mqlResource.(*mqlMicrosoftServiceprincipal)
 	if isAgentIdentityPrincipal(sp) {
-		res.isAgentIdentity = true
+		res.isAgentPrincipal = true
 	}
 	if res.certKeys == nil {
 		res.certKeys = servicePrincipalKeyCredentials(runtime, res.Id.Data)

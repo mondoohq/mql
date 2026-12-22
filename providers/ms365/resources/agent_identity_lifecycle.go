@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -32,8 +33,21 @@ func isAgentIdentityPrincipal(sp models.ServicePrincipalable) bool {
 	return ok
 }
 
-// agentLifecycleState holds the lifecycle policy fields of one agent identity.
+// isAgentIdentity reports whether Graph returned the service principal as an
+// agent identity. A blueprint principal is not one: it is the template agent
+// identities are created from.
+func isAgentIdentity(sp models.ServicePrincipalable) bool {
+	_, ok := sp.(models.AgentIdentityable)
+	return ok
+}
+
+// agentLifecycleState holds the fields of one agent identity or agent identity
+// blueprint principal that a plain service principal does not have.
 type agentLifecycleState struct {
+	// blueprintAppID is the application ID, not the object ID, of the
+	// blueprint. Nil for a blueprint principal, as is createdAt.
+	blueprintAppID      *string
+	createdAt           *time.Time
 	complianceState     *string
 	reason              *string
 	lastModified        *time.Time
@@ -45,21 +59,26 @@ func newAgentLifecycleState(sp models.ServicePrincipalable) (agentLifecycleState
 	if !ok {
 		return agentLifecycleState{}, false
 	}
-	return agentLifecycleState{
+	st := agentLifecycleState{
 		complianceState:     enumPtrString(a.GetLifecyclePolicyComplianceState()),
 		reason:              a.GetLifecyclePolicyComplianceStateReason(),
 		lastModified:        graphTimePtr(a.GetLifecyclePolicyComplianceStateLastModifiedDateTime()),
 		disablementDateTime: graphTimePtr(a.GetLifecyclePolicyNonComplianceDisablementDateTime()),
-	}, true
+	}
+	if agent, ok := sp.(models.AgentIdentityable); ok {
+		st.blueprintAppID = agent.GetAgentIdentityBlueprintId()
+		st.createdAt = graphTimePtr(agent.GetCreatedDateTime())
+	}
+	return st, true
 }
 
-// agentLifecycle returns the lifecycle policy fields of the service principal.
+// agentLifecycle returns the agent fields of the service principal.
 // Only agent identities carry them, so a plain service principal costs no
 // request and reads null. The agent identities of one listing are read
 // together in a batched request, since the tenant listing selects base
 // service principal properties only.
 func (a *mqlMicrosoftServiceprincipal) agentLifecycle() (*agentLifecycleState, error) {
-	if !a.isAgentIdentity {
+	if !a.isAgentPrincipal {
 		return nil, nil
 	}
 	ms, err := a.microsoftParent()
@@ -74,7 +93,7 @@ func (a *mqlMicrosoftServiceprincipal) agentLifecycle() (*agentLifecycleState, e
 	return &st, nil
 }
 
-// loadAgentIdentityLifecycles reads the lifecycle fields of the given agent
+// loadAgentIdentityLifecycles reads the agent fields of the given agent
 // identities from one batched Graph request.
 func (m *mqlMicrosoft) loadAgentIdentityLifecycles(ids []string) (map[string]any, map[string]error, error) {
 	conn := m.MqlRuntime.Connection.(*connection.Ms365Connection)
@@ -86,7 +105,7 @@ func (m *mqlMicrosoft) loadAgentIdentityLifecycles(ids []string) (map[string]any
 }
 
 // fetchAgentIdentityLifecycles reads the given service principals in one
-// batched Graph request and keeps the lifecycle fields of those Graph returns
+// batched Graph request and keeps the agent fields of those Graph returns
 // as an agent identity type. A principal deleted since the listing answers
 // 404 and is in neither result.
 func fetchAgentIdentityLifecycles(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string) (map[string]any, map[string]error, error) {
@@ -110,7 +129,67 @@ func fetchAgentIdentityLifecycles(ctx context.Context, graphClient *msgraphsdkgo
 			delete(data, id)
 		}
 	}
+	classifyBatchErrors(errs, statuses, "Application.Read.All")
 	return data, errs, nil
+}
+
+func (a *mqlMicrosoftServiceprincipal) agentIdentityCreatedAt() (*time.Time, error) {
+	st, err := a.agentLifecycle()
+	if err != nil {
+		return nil, err
+	}
+	if st == nil || st.createdAt == nil {
+		a.AgentIdentityCreatedAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return st.createdAt, nil
+}
+
+// agentIdentityBlueprint resolves the blueprint's service principal in this
+// tenant. The blueprint's application may be registered in another tenant, so
+// it is not looked up as an application.
+func (a *mqlMicrosoftServiceprincipal) agentIdentityBlueprint() (*mqlMicrosoftServiceprincipal, error) {
+	st, err := a.agentLifecycle()
+	if err != nil {
+		return nil, err
+	}
+	if st == nil || st.blueprintAppID == nil || *st.blueprintAppID == "" {
+		a.AgentIdentityBlueprint.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ms, err := a.microsoftParent()
+	if err != nil {
+		return nil, err
+	}
+	sps := ms.GetServiceprincipals()
+	if sps.Error != nil {
+		return nil, sps.Error
+	}
+	blueprint := blueprintPrincipal(sps.Data, *st.blueprintAppID)
+	if blueprint == nil {
+		a.AgentIdentityBlueprint.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return blueprint, nil
+}
+
+// blueprintPrincipal returns the service principal of the blueprint with this
+// application ID, or nil. An agent identity is never the answer, even if it
+// reports its blueprint's application ID as its own.
+func blueprintPrincipal(sps []any, appID string) *mqlMicrosoftServiceprincipal {
+	return findServicePrincipal(sps, func(sp *mqlMicrosoftServiceprincipal) bool {
+		return !sp.IsAgentIdentity.Data && strings.EqualFold(sp.AppId.Data, appID)
+	})
+}
+
+// findServicePrincipal returns the first service principal that matches, or
+// nil.
+func findServicePrincipal(sps []any, match func(*mqlMicrosoftServiceprincipal) bool) *mqlMicrosoftServiceprincipal {
+	for _, raw := range sps {
+		if sp, ok := raw.(*mqlMicrosoftServiceprincipal); ok && match(sp) {
+			return sp
+		}
+	}
+	return nil
 }
 
 func (a *mqlMicrosoftServiceprincipal) lifecyclePolicyComplianceState() (string, error) {
