@@ -66,7 +66,7 @@ func init() {
 			Create: createGrafanaRole,
 		},
 		"grafana.ssoSettings": {
-			// to override args, implement: initGrafanaSsoSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGrafanaSsoSettings,
 			Create: createGrafanaSsoSettings,
 		},
 		"grafana.samlSettings": {
@@ -171,6 +171,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"grafana.ssoSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafana).GetSsoSettings()).ToDataRes(types.Array(types.Resource("grafana.ssoSettings")))
+	},
+	"grafana.ssoProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetSsoProviders()).ToDataRes(types.Array(types.Resource("grafana.ssoSettings")))
 	},
 	"grafana.samlSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafana).GetSamlSettings()).ToDataRes(types.Resource("grafana.samlSettings"))
@@ -533,6 +536,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"grafana.ssoSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGrafana).SsoSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grafana.ssoProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).SsoProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"grafana.samlSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1032,6 +1039,7 @@ type mqlGrafana struct {
 	NotificationPolicy  plugin.TValue[*mqlGrafanaNotificationPolicy]
 	Roles               plugin.TValue[[]any]
 	SsoSettings         plugin.TValue[[]any]
+	SsoProviders        plugin.TValue[[]any]
 	SamlSettings        plugin.TValue[*mqlGrafanaSamlSettings]
 	ServerProtocol      plugin.TValue[string]
 	ServerMinTlsVersion plugin.TValue[string]
@@ -1204,6 +1212,22 @@ func (c *mqlGrafana) GetSsoSettings() *plugin.TValue[[]any] {
 		}
 
 		return c.ssoSettings()
+	})
+}
+
+func (c *mqlGrafana) GetSsoProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SsoProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("grafana", c.__id, "ssoProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ssoProviders()
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func decodeSsoSettings(t *testing.T, body string) grafanaSsoSettingsJSON {
@@ -197,5 +198,35 @@ func TestSamlSettingsRefused(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, saml)
 		assert.False(t, saml.Enabled.Data)
+	})
+}
+
+func TestInitGrafanaSsoSettings(t *testing.T) {
+	// Measured: grafana/grafana 13.4.0 (Docker), 2026-12-21, server admin,
+	// GET /api/v1/sso-settings, cut down to two providers and three settings.
+	const body = `[{"id":"","provider":"github","settings":{"allowSignUp":true,"allowedOrganizations":"","enabled":false},"source":"system"},{"id":"","provider":"google","settings":{"allowSignUp":true,"allowedDomains":"","enabled":false},"source":"system"}]`
+
+	lookup := func(t *testing.T, args map[string]*llx.RawData) (plugin.Resource, error) {
+		srv := statusServer(t, http.StatusOK, body)
+		_, res, err := initGrafanaSsoSettings(newTestRuntime(t, srv.URL), args)
+		return res, err
+	}
+
+	t.Run("by provider", func(t *testing.T) {
+		res, err := lookup(t, map[string]*llx.RawData{"provider": llx.StringData("google")})
+		require.NoError(t, err)
+		s, ok := res.(*mqlGrafanaSsoSettings)
+		require.True(t, ok)
+		assert.Equal(t, "google", s.Provider.Data)
+		assert.Equal(t, "system", s.Source.Data)
+		assert.True(t, s.AllowSignUp.Data)
+	})
+	t.Run("without a provider it names the list", func(t *testing.T) {
+		_, err := lookup(t, map[string]*llx.RawData{})
+		assert.ErrorContains(t, err, "grafana.ssoProviders")
+	})
+	t.Run("unknown provider is not found", func(t *testing.T) {
+		_, err := lookup(t, map[string]*llx.RawData{"provider": llx.StringData("okta")})
+		assert.ErrorContains(t, err, `"okta" not found`)
 	})
 }
