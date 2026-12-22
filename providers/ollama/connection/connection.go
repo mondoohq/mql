@@ -330,8 +330,9 @@ func (c *OllamaConnection) TLS() bool {
 	return strings.EqualFold(c.baseURL.Scheme, "https")
 }
 
-// IsLocal reports whether the configured host is a loopback address, meaning
-// the API is only reachable from the machine running the server. Only the
+// IsLocal reports whether the configured host is a loopback address. It does
+// not say where the server listens: one that listens on every address is
+// reached over loopback from its own machine as well. Only the
 // configured address is inspected; no name resolution is performed, so a
 // hostname that happens to resolve to 127.0.0.1 reports false. A configured
 // bind-all address (0.0.0.0, ::) reports false even though the client talks to
