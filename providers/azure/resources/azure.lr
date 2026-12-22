@@ -8399,17 +8399,29 @@ private azure.subscription.storageService.account.container @defaults("id name")
   hasImmutabilityPolicy bool
   // Whether the container has a legal hold
   hasLegalHold bool
-  // ImmutabilityPolicy state ("Locked" or "Unlocked"); empty if no policy
+  // State of the immutability policy ("Locked" or "Unlocked")
+  //
+  // Empty when the container has no policy. Null when it has one whose details
+  // could not be read.
   immutabilityPolicyState string
   // Time-based retention period (days) configured on the immutability policy
+  //
+  // Zero when the container has no policy. Null when it has one whose period
+  // is not reported or whose details could not be read.
   immutabilityPeriodInDays int
   // Whether append-blob writes are permitted while immutability is enforced
+  //
+  // Null when the container has a policy whose details could not be read.
   immutabilityPolicyAllowProtectedAppendWrites bool
   // Whether append/block-blob writes are permitted while immutability is enforced
+  //
+  // Null when the container has a policy whose details could not be read.
   immutabilityPolicyAllowProtectedAppendWritesAll bool
   // Whether object-level (per-blob) immutability with versioning is enabled
   objectLevelImmutabilityEnabled bool
   // Legal-hold tags currently set on the container ({tag, objectIdentifier, tenantId, upn, timestamp})
+  //
+  // Null when the container has a legal hold whose tags could not be read.
   legalHoldTags []dict
   // Default encryption scope for the container
   defaultEncryptionScope string
@@ -11135,6 +11147,13 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   version string
   // Whether SSL enforcement is enabled (queries the require_secure_transport server parameter)
   sslEnforcement() bool
+  // TLS protocol versions the server is configured to accept
+  //
+  // The entries of the `tls_version` server parameter, for example `TLSv1.2`
+  // and `TLSv1.3`. A change applies once the server restarts. Null when the
+  // server does not report the parameter, and when the credential may not read
+  // server parameters.
+  tlsVersions() []string
   // Public network access state ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Key Vault key used for data encryption (null if system-managed)
@@ -11415,6 +11434,12 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   backupRetentionIntervalInHours int
   // Backup storage redundancy (for Periodic backup policy: "Geo", "Local", "Zone")
   backupStorageRedundancy string
+  // Tier of the continuous backup policy
+  //
+  // How far back the account can be restored to any point in time:
+  // Continuous7Days or Continuous30Days. Null when backupType is Periodic, and
+  // when the account does not report a tier.
+  backupContinuousTier string
   // Default consistency level ("Eventual", "Session", "BoundedStaleness", "Strong", "ConsistentPrefix")
   defaultConsistencyLevel string
   // Network ACL bypass setting ("None" or "AzureServices")
@@ -12128,6 +12153,9 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   // prefer those for audits.
   properties() dict
   // Whether RBAC access to the vault is enabled
+  //
+  // False when the vault authorizes data access through its access policies,
+  // which is also what a vault that does not report the setting uses.
   rbacAuthorizationEnabled() bool
   // Whether soft delete is enabled for the vault
   enableSoftDelete() bool
@@ -14255,10 +14283,19 @@ private azure.subscription.authorizationService {
   // Owner assignments, so this list is always empty.
   classicAdministrators() @maturity("deprecated") @replaced_by("azure.subscription.authorizationService.roleAssignments") []azure.subscription.authorizationService.classicAdministrator
   // PIM role eligibility schedules: who is eligible to activate which privileged role
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleEligibilitySchedules() []azure.subscription.authorizationService.roleEligibilitySchedule
   // PIM role assignment schedules: currently active (including time-bound) privileged role assignments
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleAssignmentSchedules() []azure.subscription.authorizationService.roleAssignmentSchedule
   // PIM role management policies: the rules governing how privileged roles are activated and assigned
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleManagementPolicies() []azure.subscription.authorizationService.roleManagementPolicy
   // Microsoft Entra principals holding a role assignment in the subscription
   //
@@ -16469,10 +16506,16 @@ azure.subscription.dataFactoryService.factory @defaults("name location") {
   // Time the factory was created
   created time
   // Linked services configured on the factory (connection info for external systems)
+  //
+  // Null when the credential may not list them.
   linkedServices() []azure.subscription.dataFactoryService.factory.linkedService
   // Integration runtimes that execute pipeline activities
+  //
+  // Null when the credential may not list them.
   integrationRuntimes() []azure.subscription.dataFactoryService.factory.integrationRuntime
-  // Managed virtual network for the factory, if one exists
+  // Managed virtual network for the factory
+  //
+  // Null when the factory has none, and when the credential may not read it.
   managedVirtualNetwork() azure.subscription.dataFactoryService.factory.managedVirtualNetwork
   // Microsoft Purview account the factory reports data lineage to; null when not connected
   purviewAccount() azure.subscription.purviewService.account
@@ -16576,6 +16619,8 @@ private azure.subscription.dataFactoryService.factory.managedVirtualNetwork @def
   // Underlying virtual network ID
   vnetId string
   // Managed private endpoints attached to this managed virtual network
+  //
+  // Null when the credential may not list them.
   privateEndpoints() []azure.subscription.dataFactoryService.factory.managedPrivateEndpoint
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData

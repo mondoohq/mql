@@ -112,6 +112,17 @@ func fetchCosmosDBAccounts(ctx context.Context, runtime *plugin.Runtime, conn *c
 	return res, nil
 }
 
+// cosmosContinuousBackupTier returns the tier of a continuous backup policy,
+// which is how far back the account can be restored. It is nil for a periodic
+// policy and when the record names no tier.
+func cosmosContinuousBackupTier(policy cosmosdb.BackupPolicyClassification) *string {
+	continuous, ok := policy.(*cosmosdb.ContinuousModeBackupPolicy)
+	if !ok || continuous == nil || continuous.ContinuousModeProperties == nil {
+		return nil
+	}
+	return stringEnumPtr(continuous.ContinuousModeProperties.Tier)
+}
+
 func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccountGetResults) (plugin.Resource, error) {
 	properties, err := convert.JsonToDict(account.Properties)
 	if err != nil {
@@ -280,6 +291,7 @@ func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccou
 			"enableBurstCapacity":                llx.BoolDataPtr(enableBurstCapacity),
 			"enablePartitionMerge":               llx.BoolDataPtr(enablePartitionMerge),
 			"networkAclBypassResourceIds":        llx.ArrayData(networkAclBypassResourceIds, types.String),
+			"backupContinuousTier":               llx.StringDataPtr(cosmosContinuousBackupTier(orZero(account.Properties).BackupPolicy)),
 			"documentEndpoint":                   llx.StringDataPtr(documentEndpoint),
 			"corsAllowedOrigins":                 llx.ArrayData(corsAllowedOrigins, types.String),
 			"locations":                          llx.ArrayData(locations, types.String),

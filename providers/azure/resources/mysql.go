@@ -7,11 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
 	"sync"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -331,48 +329,81 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 	return res, nil
 }
 
-func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) sslEnforcement() (bool, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := a.Id.Data
-	resourceID, err := ParseResourceID(id)
-	if err != nil {
-		return false, err
-	}
+// mysqlConfigurationsReadPermission is what reading a server parameter needs.
+const mysqlConfigurationsReadPermission = "Microsoft.DBforMySQL/flexibleServers/configurations/read"
 
+// serverParameter reads one server parameter of the flexible server. It returns
+// nil when the server does not know the parameter (404). Any other failure, a
+// refusal included, is returned as is, so a setting that could not be read is
+// never reported with a value.
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) serverParameter(name string) (*string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
 	server, err := resourceID.Component("flexibleServers")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-
-	dbConfClient, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
+	client, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
 		ClientOptions: conn.ClientOptions(),
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-
-	resp, err := dbConfClient.Get(ctx, resourceID.ResourceGroup, server, "require_secure_transport", nil)
+	resp, err := client.Get(context.Background(), resourceID.ResourceGroup, server, name, nil)
 	if err != nil {
-		// A 404 means the parameter is genuinely absent on this SKU, and MySQL
-		// flexible servers enforce SSL by default, so the default is the honest
-		// answer there. A 403 is different: it means we were not allowed to
-		// look. Reporting the *passing* value for an unread setting would let
-		// `flexibleServers.all(sslEnforcement)` pass across a whole fleet with
-		// nothing actually verified, so that case must surface as an error.
-		var rerr *azcore.ResponseError
-		if errors.As(err, &rerr) && rerr.StatusCode == http.StatusNotFound {
-			return true, nil
+		if azureFault(err) == faultAbsent {
+			return nil, nil
 		}
-		return false, err
+		return nil, err
 	}
+	return orZero(resp.Properties).Value, nil
+}
 
-	if resp.Properties != nil && resp.Properties.Value != nil {
-		return strings.EqualFold(*resp.Properties.Value, "ON"), nil
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) sslEnforcement() (bool, error) {
+	value, err := a.serverParameter("require_secure_transport")
+	if err != nil {
+		// A refused read must surface as an error. Reporting the passing value
+		// for an unread setting would let `flexibleServers.all(sslEnforcement)`
+		// pass across a whole fleet with nothing actually verified.
+		return false, classifyAzureRefusal(err, mysqlConfigurationsReadPermission)
 	}
+	// MySQL flexible servers enforce SSL by default, so a server that does not
+	// report the parameter enforces it.
+	return value == nil || strings.EqualFold(*value, "ON"), nil
+}
 
-	return true, nil
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) tlsVersions() ([]any, error) {
+	value, err := a.serverParameter("tls_version")
+	return mysqlTlsVersions(&a.TlsVersions, value, err)
+}
+
+// mysqlTlsVersions turns the answer to the tls_version read into the field's
+// value. The parameter is a comma-separated list. A refused read and a server
+// that reports no value are null, since an empty list would let
+// `tlsVersions.none(...)` pass on a setting nobody saw.
+func mysqlTlsVersions(field *plugin.TValue[[]any], value *string, err error) ([]any, error) {
+	if err != nil {
+		if isAzureAccessDenied(err) {
+			return refusedCollection(field, err, mysqlConfigurationsReadPermission)
+		}
+		return nil, err
+	}
+	res := []any{}
+	if value != nil {
+		for version := range strings.SplitSeq(*value, ",") {
+			if version = strings.TrimSpace(version); version != "" {
+				res = append(res, version)
+			}
+		}
+	}
+	if len(res) == 0 {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionMySqlServiceServer) databases() ([]any, error) {

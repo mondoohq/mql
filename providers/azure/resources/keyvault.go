@@ -257,7 +257,8 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) rbacAuthorizationEnabled() (b
 	propsDict := props.Data.(map[string]any)
 	rbacProp := propsDict["enableRbacAuthorization"]
 	if rbacProp == nil {
-		return false, errors.New("key vault does not have enableRbacAuthorization property")
+		// ARM documents false as the default of a vault that does not set it.
+		return false, nil
 	}
 	return rbacProp.(bool), nil
 }
