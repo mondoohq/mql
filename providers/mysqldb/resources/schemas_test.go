@@ -32,8 +32,8 @@ func TestTablespaceEncryptionOf(t *testing.T) {
 		want any
 	}{
 		// Measured: MySQL 8.4.13
-		{"encrypted by its options", tablespaceEncryption{}, innodb("fpt_enc", "ENCRYPTION='Y'"), true},
-		{"not encrypted", tablespaceEncryption{}, innodb("fpt_plain", ""), false},
+		{"encrypted by its options", tablespaceEncryption{}, innodb("own_enc", "ENCRYPTION='Y'"), true},
+		{"not encrypted", tablespaceEncryption{}, innodb("own_plain", ""), false},
 		{"view", tablespaceEncryption{}, tableRow{schema: "app", name: "v", tableType: "VIEW"}, nil},
 		{"information_schema table", tablespaceEncryption{}, tableRow{schema: "information_schema", name: "TABLES", tableType: "SYSTEM VIEW"}, nil},
 		// Measured: MySQL 8.0.15
