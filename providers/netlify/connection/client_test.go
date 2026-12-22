@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"testing"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
@@ -187,6 +189,33 @@ func TestErrorsCarryStatusAndMessage(t *testing.T) {
 
 // A transport failure is not an APIError, so the degrade-to-null helpers must
 // not treat it as an access-denied response.
+// Synthetic: one status per error kind; no target showed these.
+func TestClassify(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusUnauthorized, llx.ErrUnauthenticated},
+		{http.StatusForbidden, llx.ErrForbidden},
+		{http.StatusTooManyRequests, llx.ErrTooManyRequests},
+	} {
+		err := Classify(fmt.Errorf("wrapped: %w", &APIError{StatusCode: tc.status, Path: "/x"}))
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%d: got %v, want kind %v", tc.status, err, tc.want)
+		}
+	}
+
+	// A failure that is not a refusal must not be reported as one.
+	for _, err := range []error{
+		errors.New("connection reset"),
+		&APIError{StatusCode: http.StatusInternalServerError, Path: "/x"},
+	} {
+		if got := Classify(err); got != err {
+			t.Errorf("%v was reclassified as %v", err, got)
+		}
+	}
+}
+
 func TestClassifiersRejectNonAPIErrors(t *testing.T) {
 	err := fmt.Errorf("dial tcp: connection refused")
 	if IsForbidden(err) {
