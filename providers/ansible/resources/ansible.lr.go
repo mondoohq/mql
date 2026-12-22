@@ -223,6 +223,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.play.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlay).GetName()).ToDataRes(types.String)
 	},
+	"ansible.play.line": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsiblePlay).GetLine()).ToDataRes(types.Int)
+	},
 	"ansible.play.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlay).GetHosts()).ToDataRes(types.Dict)
 	},
@@ -231,6 +234,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ansible.play.become": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlay).GetBecome()).ToDataRes(types.Bool)
+	},
+	"ansible.play.becomeDeclared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsiblePlay).GetBecomeDeclared()).ToDataRes(types.Bool)
 	},
 	"ansible.play.becomeUser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsiblePlay).GetBecomeUser()).ToDataRes(types.String)
@@ -304,6 +310,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ansible.task.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleTask).GetName()).ToDataRes(types.String)
 	},
+	"ansible.task.line": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleTask).GetLine()).ToDataRes(types.Int)
+	},
 	"ansible.task.action": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleTask).GetAction()).ToDataRes(types.Dict)
 	},
@@ -324,6 +333,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ansible.task.become": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleTask).GetBecome()).ToDataRes(types.Bool)
+	},
+	"ansible.task.becomeDeclared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAnsibleTask).GetBecomeDeclared()).ToDataRes(types.Bool)
 	},
 	"ansible.task.becomeUser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAnsibleTask).GetBecomeUser()).ToDataRes(types.String)
@@ -779,6 +791,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAnsiblePlay).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ansible.play.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsiblePlay).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"ansible.play.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsiblePlay).Hosts, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -789,6 +805,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.play.become": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsiblePlay).Become, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ansible.play.becomeDeclared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsiblePlay).BecomeDeclared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ansible.play.becomeUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -891,6 +911,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAnsibleTask).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ansible.task.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleTask).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"ansible.task.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleTask).Action, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -917,6 +941,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ansible.task.become": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAnsibleTask).Become, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ansible.task.becomeDeclared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAnsibleTask).BecomeDeclared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ansible.task.becomeUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1666,9 +1694,11 @@ type mqlAnsiblePlay struct {
 	__id       string
 	mqlAnsiblePlayInternal
 	Name              plugin.TValue[string]
+	Line              plugin.TValue[int64]
 	Hosts             plugin.TValue[any]
 	RemoteUser        plugin.TValue[string]
 	Become            plugin.TValue[bool]
+	BecomeDeclared    plugin.TValue[bool]
 	BecomeUser        plugin.TValue[string]
 	BecomeMethod      plugin.TValue[string]
 	BecomeFlags       plugin.TValue[string]
@@ -1730,6 +1760,10 @@ func (c *mqlAnsiblePlay) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
+func (c *mqlAnsiblePlay) GetLine() *plugin.TValue[int64] {
+	return &c.Line
+}
+
 func (c *mqlAnsiblePlay) GetHosts() *plugin.TValue[any] {
 	return &c.Hosts
 }
@@ -1740,6 +1774,10 @@ func (c *mqlAnsiblePlay) GetRemoteUser() *plugin.TValue[string] {
 
 func (c *mqlAnsiblePlay) GetBecome() *plugin.TValue[bool] {
 	return &c.Become
+}
+
+func (c *mqlAnsiblePlay) GetBecomeDeclared() *plugin.TValue[bool] {
+	return &c.BecomeDeclared
 }
 
 func (c *mqlAnsiblePlay) GetBecomeUser() *plugin.TValue[string] {
@@ -1912,6 +1950,7 @@ type mqlAnsibleTask struct {
 	__id       string
 	mqlAnsibleTaskInternal
 	Name             plugin.TValue[string]
+	Line             plugin.TValue[int64]
 	Action           plugin.TValue[any]
 	Module           plugin.TValue[string]
 	ModuleArgs       plugin.TValue[any]
@@ -1919,6 +1958,7 @@ type mqlAnsibleTask struct {
 	Tags             plugin.TValue[[]any]
 	Register         plugin.TValue[string]
 	Become           plugin.TValue[bool]
+	BecomeDeclared   plugin.TValue[bool]
 	BecomeUser       plugin.TValue[string]
 	BecomeMethod     plugin.TValue[string]
 	BecomeFlags      plugin.TValue[string]
@@ -1980,6 +2020,10 @@ func (c *mqlAnsibleTask) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 
+func (c *mqlAnsibleTask) GetLine() *plugin.TValue[int64] {
+	return &c.Line
+}
+
 func (c *mqlAnsibleTask) GetAction() *plugin.TValue[any] {
 	return &c.Action
 }
@@ -2010,6 +2054,10 @@ func (c *mqlAnsibleTask) GetRegister() *plugin.TValue[string] {
 
 func (c *mqlAnsibleTask) GetBecome() *plugin.TValue[bool] {
 	return &c.Become
+}
+
+func (c *mqlAnsibleTask) GetBecomeDeclared() *plugin.TValue[bool] {
+	return &c.BecomeDeclared
 }
 
 func (c *mqlAnsibleTask) GetBecomeUser() *plugin.TValue[string] {
