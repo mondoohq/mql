@@ -76,6 +76,8 @@ func TestDomainName(t *testing.T) {
 func TestDomainNameIPAddress(t *testing.T) {
 	tests := map[string]Name{
 		"192.0.2.1":                 {Host: "192.0.2.1"},
+		"192.0.2.1:8443":            {Host: "192.0.2.1", Port: 8443},
+		"[2001:db8::1]:443":         {Host: "2001:db8::1", Port: 443},
 		"https://192.0.2.1:8443":    {Host: "192.0.2.1", Port: 8443},
 		"2001:db8::25fc":            {Host: "2001:db8::25fc"},
 		"[2001:db8::25fc]":          {Host: "2001:db8::25fc"},
