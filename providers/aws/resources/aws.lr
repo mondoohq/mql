@@ -17742,6 +17742,10 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   // Whether the cluster is encrypted
   storageEncrypted bool
   // Whether client connections to the cluster are required to use TLS
+  //
+  // Read from the cluster parameter group: rds.force_ssl for Aurora
+  // PostgreSQL, require_secure_transport for Aurora MySQL. Null when the
+  // parameter group or its parameters could not be read.
   transitEncryptionEnabled() bool
   // Type of encryption for data at rest: "none", "sse-rds", or "sse-kms"
   storageEncryptionType string
@@ -18136,7 +18140,8 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   // require_secure_transport for MySQL and MariaDB. Null for engines without
   // such an instance parameter: Aurora instances, which take it from the
   // cluster parameter group (`aws.rds.dbcluster.transitEncryptionEnabled`),
-  // Oracle, Db2, and RDS Custom.
+  // Oracle, Db2, and RDS Custom. Also null when a parameter group could not
+  // be read and no other one requires TLS.
   transitEncryptionEnabled() bool
   // IAM instance profile of the EC2 instance underlying an RDS Custom DB instance (null for other instances)
   customInstanceProfile() aws.iam.instanceProfile
@@ -27544,7 +27549,8 @@ private aws.documentdb.cluster @defaults("arn name status") {
   // Whether client connections to the cluster are required to use TLS
   //
   // Derived from the `tls` parameter in the cluster parameter group: true when
-  // that parameter enforces TLS, false when it is disabled or unset.
+  // that parameter enforces TLS, false when it is disabled or unset. Null when
+  // the parameter group or its parameters could not be read.
   transitEncryptionEnabled() bool
   // Storage type
   storageType string
