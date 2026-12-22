@@ -3542,7 +3542,11 @@ private oci.objectStorage.bucket {
   region oci.region
   // OCID of the principal that created the bucket
   createdBy() string
-  // User that created the bucket, when the creating principal is an IAM user
+  // User that created the bucket
+  //
+  // Null when the bucket was created by a principal that is not an IAM user,
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Public access type (NoPublicAccess, ObjectRead, ObjectReadWithoutList)
   publicAccessType() string
