@@ -14,7 +14,9 @@ option root = "jamf"
 // user accounts; alongside it sit the software package catalog, SSO
 // configuration, smart and static computer groups, policies, scripts,
 // restricted software definitions, and the Jamf user directory. The
-// Jamf Pro server version is available via `version`.
+// `accounts`, `accountGroups`, `apiIntegrations`, and `apiRoles` fields
+// report who and what can administer the instance itself. The Jamf Pro
+// server version is available via `version`.
 jamf @root {
   // Retrieve a list of all computers in the Jamf Pro inventory
   computerInventory() []jamf.computer
@@ -48,6 +50,36 @@ jamf @root {
 
   // Active certificate authority of the built-in Jamf Pro PKI
   certificateAuthority() jamf.certificateAuthority
+
+  // Accounts that can sign in to Jamf Pro
+  //
+  // Requires the Read Accounts privilege.
+  accounts() []jamf.account
+
+  // Groups that grant Jamf Pro access to accounts and directory groups
+  //
+  // Requires the Read Account Groups privilege.
+  accountGroups() []jamf.accountGroup
+
+  // API clients registered in Jamf Pro
+  //
+  // Requires the Read API Integrations privilege.
+  apiIntegrations() []jamf.apiIntegration
+
+  // API roles that grant privileges to API clients
+  //
+  // Requires the Read API Roles privilege.
+  apiRoles() []jamf.apiRole
+
+  // Active directory services, both LDAP servers and cloud identity providers
+  //
+  // Requires the Read LDAP Servers privilege.
+  ldapServers() []jamf.ldapServer
+
+  // Sites that divide the Jamf Pro instance
+  //
+  // Requires the Read Sites privilege.
+  sites() []jamf.site
 }
 
 // Jamf Pro user lookup by username
@@ -381,17 +413,233 @@ private jamf.certificateAuthority @defaults("subject signatureAlgorithm notAfter
 
 // Jamf Pro user summary
 //
-// User account known to Jamf Pro, as returned when listing every user
-// with `jamf.users`. Each entry carries the account's numeric `id` and
-// its `name` (username), enough to inventory the user population or feed
-// a lookup. For the full record (email, full name, phone, position, and
-// custom-photo state) select a single user by name with
-// `jamf.userByName(name: "jsmith")`.
+// Person known to Jamf Pro, as returned when listing every user with
+// `jamf.users`. These are the people devices are assigned to, not the
+// accounts that sign in to Jamf Pro; those are `jamf.accounts`. Each entry
+// carries the numeric `id` and the `name` (username), along with contact
+// details, the directory service the user comes from, and the sites the user
+// belongs to. For phone and custom-photo state select a single user by name
+// with `jamf.userByName(name: "jsmith")`.
 private jamf.user @defaults("name") {
   // User ID
   id int
 
   // Username
+  name string
+
+  // Full name of the user
+  fullName() string
+
+  // Email address of the user
+  email() string
+
+  // Job position of the user
+  position() string
+
+  // Managed Apple Account of the user, empty when none is assigned
+  managedAppleId() string
+
+  // Directory service the user comes from, null for a user defined in Jamf Pro
+  ldapServer() jamf.ldapServer
+
+  // Sites the user belongs to
+  sites() []jamf.site
+}
+
+// Jamf Pro account
+//
+// Account that signs in to Jamf Pro to administer it, either defined locally
+// or backed by a directory service. Reports the access level and privilege
+// set, whether the account is enabled, when its password last changed, and
+// the account groups it belongs to, so audits can find administrators, stale
+// passwords, and local accounts that bypass the directory. Jamf Pro does not
+// report multi-factor authentication or the last sign-in of an account.
+private jamf.account @defaults("name administrator enabled") {
+  // Account ID
+  id string
+
+  // Username of the account
+  name string
+
+  // Full name of the account owner
+  fullName string
+
+  // Email address of the account owner
+  email string
+
+  // Whether the account can sign in
+  enabled bool
+
+  // Origin of the account, one of DEFAULT, FEDERATED, or MIGRATED
+  accountType string
+
+  // Reach of the account's access
+  //
+  // One of FullAccess, SiteAccess, or GroupBasedAccess. SiteAccess limits the
+  // account to its `site`, and GroupBasedAccess takes the access from its
+  // `groups`.
+  accessLevel string
+
+  // Privilege set assigned to the account
+  //
+  // One of ADMINISTRATOR, AUDITOR, ENROLLMENT, or CUSTOM. With the
+  // GroupBasedAccess access level the privileges come from the account's
+  // `groups` instead; use `administrator` to cover both cases.
+  privilegeLevel string
+
+  // Whether the account holds the Administrator privilege set
+  //
+  // For an account with group-based access, true when any of its `groups`
+  // holds the set. `accessLevel` tells whether the privileges apply to the
+  // whole instance or to one site.
+  administrator() bool
+
+  // Privileges granted to the account itself, for example Read Computers
+  //
+  // An account with group-based access receives its privileges from its
+  // `groups`.
+  privileges() []string
+
+  // Whether the account comes from a directory service rather than Jamf Pro
+  directoryUser bool
+
+  // Directory service the account comes from, null for a local account
+  ldapServer() jamf.ldapServer
+
+  // Distinguished name of the account in its directory service, empty for a local account
+  distinguishedName string
+
+  // Site the account is limited to, null when it is not limited to a site
+  site() jamf.site
+
+  // Time the account's password last changed
+  passwordLastChangedAt time
+
+  // Whether the account must change its password at the next sign-in
+  passwordChangeRequired bool
+
+  // Number of failed sign-in attempts recorded for the account
+  failedLoginAttemptCount int
+
+  // Account groups the account is a member of
+  groups() []jamf.accountGroup
+}
+
+// Jamf Pro account group
+//
+// Group that grants access to Jamf Pro. A group linked to a directory service
+// gives its privileges to everyone in the matching directory group, including
+// people who have no account of their own in `jamf.accounts`. Reports the
+// access level, privilege set, individual privileges, and member accounts.
+private jamf.accountGroup @defaults("name accessLevel privilegeLevel") {
+  // Account group ID
+  id string
+
+  // Name of the account group
+  name string
+
+  // Reach of the group's access
+  //
+  // One of FullAccess, SiteAccess, or GroupBasedAccess. SiteAccess limits
+  // the group to its `site`.
+  accessLevel string
+
+  // Privilege set assigned to the group
+  //
+  // One of ADMINISTRATOR, AUDITOR, ENROLLMENT, or CUSTOM.
+  privilegeLevel string
+
+  // Privileges granted to the group, for example Read Computers
+  privileges []string
+
+  // Whether the group is linked to a group in a directory service
+  directoryGroup bool
+
+  // Directory service the group is linked to, null for a local group
+  ldapServer() jamf.ldapServer
+
+  // Site the group is limited to, null when it is not limited to a site
+  site() jamf.site
+
+  // Accounts that are members of the group
+  //
+  // Members of a linked directory group who have no Jamf Pro account are not
+  // listed.
+  members() []jamf.account
+}
+
+// Jamf Pro API client
+//
+// Machine identity that calls the Jamf Pro API with a client ID and secret.
+// Reports whether the client is enabled, how long its access tokens live, and
+// the API roles that define its privileges, so audits can flag disabled and
+// over-privileged clients. The client secret is never exposed.
+private jamf.apiIntegration @defaults("name enabled appType") {
+  // Numeric ID of the API client
+  id int
+
+  // Display name of the API client
+  name string
+
+  // Whether the API client is enabled
+  enabled bool
+
+  // Kind of client credentials linked to the entry
+  //
+  // One of CLIENT_CREDENTIALS, NATIVE_APP_OAUTH, or NONE (no credentials
+  // generated).
+  appType string
+
+  // OAuth client ID, empty when no credentials are generated
+  clientId string
+
+  // Lifetime of the access tokens issued to the client, in seconds
+  accessTokenLifetimeSeconds int
+
+  // API roles granted to the client
+  roles() []jamf.apiRole
+}
+
+// Jamf Pro API role
+//
+// Named set of privileges granted to API clients. The `integrations` field
+// lists the clients holding the role, which finds unused roles and shows how
+// far a sensitive privilege reaches.
+private jamf.apiRole @defaults("name") {
+  // API role ID
+  id string
+
+  // Display name of the API role
+  name string
+
+  // Privileges the role grants, for example Read Computers
+  privileges []string
+
+  // API clients holding the role
+  integrations() []jamf.apiIntegration
+}
+
+// Jamf Pro directory service
+//
+// LDAP server or cloud identity provider that Jamf Pro looks up users and
+// groups in.
+private jamf.ldapServer @defaults("name") {
+  // Directory service ID
+  id int
+
+  // Name of the directory service
+  name string
+}
+
+// Jamf Pro site
+//
+// Division of a Jamf Pro instance that limits which devices and settings an
+// account can manage.
+private jamf.site @defaults("name") {
+  // Site ID
+  id int
+
+  // Name of the site
   name string
 }
 
