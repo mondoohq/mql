@@ -299,26 +299,15 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 		name:    "valkey",
 		version: "8.1.1",
 	}, {
-		// release build of valkey.io, which keeps the version in the build id
-		path:    "/opt/valkey/bin/valkey-server",
-		content: "\x00\x00\x00valkey9.0.0runnervmrcw8b-176106323705018b12b\x00\x00\x00\x00jemalloc-5.3.0\x00\x00v=%s sha=%s:%d malloc=%s bits=%d build=%llx\x00",
-		name:    "valkey",
-		version: "9.0.0",
-	}, {
-		path:    "/opt/valkey/bin/valkey-server",
-		content: "\x00\x00\x00\x00c9494773\x00\x00\x00\x00\x00\x00\x00\x00valkey9.2.2runnervm8zzg9-17967844830c9494773\x00\x00\x00\x00Falling back to fork-based save: ",
-		name:    "valkey",
-		version: "9.2.2",
-	}, {
 		path:    "/opt/pdns/sbin/pdns_server",
 		content: "according to the terms of the GPL version 2.\x00\x00 4.9.20\x00Features: \x00\x00\x00libcrypto-ecdsa ",
-		name:    "powerdns",
+		name:    "powerdns-authoritative",
 		version: "4.9.20",
 	}, {
 		// vendor build, which names its build time
 		path:    "/opt/pdns/sbin/pdns_server",
 		content: "according to the terms of the GPL version 2.\x00\x00 5.0.11\x00 (built Dec 14 2026 09:52:37 by root@localhost)\x00Features:\x00",
-		name:    "powerdns",
+		name:    "powerdns-authoritative",
 		version: "5.0.11",
 	}, {
 		path:    "/opt/pdns/sbin/pdns_recursor",
@@ -328,7 +317,7 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 	}, {
 		// vendor build
 		path:    "/opt/pdns/sbin/pdns_recursor",
-		content: "Unable to parse DNSKEY record '\x005.3.15\x00Features:\x00Number of invalid proxy\x00\x00 5.3.15\x00Number of packetcache misses\x00",
+		content: "\x00 1.0.2\x00Unable to parse DNSKEY record '\x005.3.15\x00Features:\x00Number of invalid proxy\x00\x00 5.3.15\x00Number of packetcache misses\x00",
 		name:    "powerdns-recursor",
 		version: "5.3.15",
 	}, {
@@ -354,7 +343,7 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 	}, {
 		// vendor build, whose daemon banner names a development version
 		path:    "/usr/bin/rspamd",
-		content: "Rspamd daemon version 4.3.4-dev\n\n\x00\x00 exists (%s), aborting\x00\x00\x00rspamd 4.3.4 is loading configuration, build id: release\x00",
+		content: "\x00rspamd 3.0.0 is requested to reload configuration\x00Rspamd daemon version 4.3.4-dev\n\n\x00\x00 exists (%s), aborting\x00\x00\x00rspamd 4.3.4 is loading configuration, build id: release\x00",
 		name:    "rspamd",
 		version: "4.3.4",
 	}, {
@@ -775,15 +764,47 @@ func TestIdentifyServersWithoutAnchor(t *testing.T) {
 		name    string
 	}{
 		{"/opt/valkey/bin/valkey-server", "\x00valkey9.0\x00jemalloc\x00", "valkey"},
-		{"/usr/sbin/pdns_server", "\x00\x00 4.9.20\x00Features: \x00", "powerdns"},
-		{"/usr/sbin/pdns_recursor", "\x00 5.4\x00x\x00", "powerdns-recursor"},
+		// the build id of a valkey.io build, with and without a host name
+		// that starts with a digit; neither gives a version
+		{"/opt/valkey/bin/valkey-server", "\x00valkey9.0.0runnervmrcw8b-176106323705018b12b\x00jemalloc-5.3.0\x00v=%s sha=%s:%d", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00valkey8.0.24e5f6a7b8c9d-1792855166000000000\x00", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00valkey9.2.210host-1792855166\x00", "valkey"},
+		// the compatible Redis version before Valkey's, a foreign triple
+		// before the compatible version, and an unstable branch build
+		{"/opt/valkey/bin/valkey-server", "\x007.2.4\x00\x00\x008.1.1\x00\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00ga\x00\x005.3.0\x00\x007.2.4\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00255.255.255\x00\x007.2.4\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/usr/sbin/pdns_server", "\x00\x00 4.9.20\x00Features: \x00", "powerdns-authoritative"},
+		// a library's string before a banner, and a version of another series
+		{"/usr/sbin/pdns_recursor", "\x00 5.4\x00x\x00 1.0.2\x00y\x00 6.1.0\x00", "powerdns-recursor"},
 		{"/usr/bin/dnsdist", "\x00dnsdist 2.1\x00", "dnsdist"},
 		{"/usr/sbin/dovecot", "Dovecot v2.4 (7d8c0e5759) starting up", "dovecot"},
 		{"/usr/bin/clickhouse", "\x00ClickHouse 26.12\x00", "clickhouse"},
+		// the strings around it, which carry the version without the name
+		{"/usr/bin/clickhouse", "discovery service.\x00v26.12.3.7-stable\x00SYSTEM\x00requests.\x0026.12.3.7\x00", "clickhouse"},
+		{"/usr/lib/x86_64-linux-gnu/icinga2/sbin/icinga2", "\x00\x002.14.6\x00boost::bad_get\x00\x00r2.14.6\x00\x00x2.16.7-1\x00", "icinga2"},
+		{"/usr/bin/rspamd", "\x00rspamd 3.12.1 is requested to reload configuration\x00Rspamd daemon version 3.12.1\n\x00rspamd 3.12 is loading configuration, build id: x", "rspamd"},
 		{"/usr/sbin/slapd", "$OpenLDAP: slapd 2.6\x00", "openldap"},
+		// the version must not run on across a NUL into other text
+		{"/usr/sbin/slapd", "$OpenLDAP: slapd 2.6.10\x002.5.1 (", "openldap"},
 	} {
 		fs := memFS(t, map[string]string{tc.path: tc.content})
 		id := Identify(fs, Binary{Path: tc.path})
 		assert.Equal(t, Identity{Name: tc.name}, id, tc.path)
 	}
+}
+
+func TestIdentifyClickHouseScanLimit(t *testing.T) {
+	banner := "\x00ClickHouse 26.12.3.7\x00"
+	// within the limit of the entry
+	near := strings.Repeat("\x00", 8<<20) + banner
+	fs := memFS(t, map[string]string{"/opt/ch/bin/clickhouse": near})
+	id := Identify(fs, Binary{Path: "/opt/ch/bin/clickhouse"})
+	assert.Equal(t, Identity{Name: "clickhouse", Version: "26.12.3.7", VersionSource: SourceVersionString}, id)
+
+	// beyond it, which another program's entry would still reach
+	far := strings.Repeat("\x00", 40<<20) + banner
+	fs = memFS(t, map[string]string{"/opt/ch/bin/clickhouse": far})
+	id = Identify(fs, Binary{Path: "/opt/ch/bin/clickhouse"})
+	assert.Equal(t, Identity{Name: "clickhouse"}, id)
 }

@@ -54,6 +54,9 @@ type knownRuntime struct {
 	// binary, in the first of its groups that matched, nil when there is
 	// none for this file name
 	versionString func(fileName string) *regexp.Regexp
+	// scanLimit bounds the bytes read looking for the version, maxVersionScan
+	// when zero
+	scanLimit int64
 	// products names the software a named group of the versionString
 	// pattern stands for, when it is not the runtime's own name
 	products map[string]string
@@ -81,9 +84,10 @@ type knownRuntime struct {
 // aarch64), and Percona Server for MongoDB 8.0.40-17 (tarball, x86_64).
 // MongoDB 4.2.25 has neither symbol. Redis 8.10.5 built from source with gcc
 // 14 (x86_64 and aarch64) is checked as well.
-// Valkey 8.1.1 (Debian 13) and 9.0.0 and 9.2.2 (valkey.io tarballs), PowerDNS
+// Valkey 8.1.1 (Debian 13; the valkey.io tarballs 9.0.0 and 9.2.2 have no
+// version to read), PowerDNS
 // Authoritative Server 4.9.20 (Debian 13), 4.9.21 and 5.0.11, PowerDNS
-// Recursor 5.4.9 (Debian 13), 5.3.15 and 5.4.9, dnsdist 2.1.4 (Debian 13),
+// Recursor 5.4.9 (Debian 13), 4.9.9, 5.1.10, 5.2.13, 5.3.15 and 5.4.9, dnsdist 2.1.4 (Debian 13),
 // 2.0.12 and 2.1.4, Icinga 2 2.14.6 (Debian 13), 2.13.14 and 2.16.7, Rspamd
 // 3.12.1 (Debian 13) and 4.3.4, Dovecot 2.4.1-4 (Debian 13), 2.4.5-2 and
 // 2.3.21.1 (x86_64), ClickHouse 24.8.14.39 and 26.12.3.7 (tarballs) and
@@ -254,18 +258,22 @@ var knownRuntimes = []knownRuntime{
 		// file the process runs
 		fileName: regexp.MustCompile(`^valkey-(server|check-rdb)$`),
 		versionString: fixedPattern(
-			// Valkey stores its version, then the Redis version it stays
-			// compatible with ("7.2.4"), right before the format of the INFO
-			// command's server section, in Debian's build. The release builds
-			// of valkey.io merge the strings, and keep the version only in the
-			// build id, "valkey9.2.2runnervm...", which runs it into the build
-			// host's name. A letter must follow the version; a host name
-			// that starts with a digit cannot be told from a longer version.
-			`\x00(\d+\.\d+\.\d+)\x00+\d+\.\d+\.\d+\x00+# Server\r\nredis_version:%s\r\nserver_name:%s\r\nvalkey_version:` +
-				`|\x00valkey(\d+\.\d+\.\d+)[A-Za-z][ -~]*\x00`),
+			// Valkey's version, then the Redis version it stays compatible
+			// with, "7.2.4" in every release from 8.0 to 9.x, right before
+			// the format of the INFO command's server section, as in Debian's
+			// build. The major version is 7 or more, and has at most two
+			// digits: a build from the unstable branch is "255.255.255".
+			//
+			// The release builds of valkey.io merge the strings. The version
+			// stands there only inside the build id, which is followed by the
+			// build host's name, whose first character may be a digit and
+			// then cannot be told from the version, and in strings of other
+			// commands ("since 9.0.0") that differ between releases. They are
+			// named valkey and have no version rather than a wrong one.
+			`\x00((?:[7-9]|[1-9]\d)\.\d+\.\d+)\x00+7\.2\.4\x00+# Server\r\nredis_version:%s`),
 	},
 	{
-		name:     "powerdns",
+		name:     "powerdns-authoritative",
 		fileName: regexp.MustCompile(`^pdns_server$`),
 		versionString: fixedPattern(
 			// the banner of pdns_server --version, "...GPL version 2." and
@@ -280,9 +288,12 @@ var knownRuntimes = []knownRuntime{
 			// the version as the startup banner prints it, " 5.4.9" with a
 			// leading space, which the neighbours change from build to build
 			// (the copyright line, the file names of the web server's style
-			// sheets, the metric help texts). It is the only string of that
-			// shape in the binaries checked.
-			`\x00 (\d+\.\d+\.\d+)\x00`),
+			// sheets, the metric help texts). The libraries compiled in carry
+			// strings of that shape too, "\x00 1.0.2\x00", so the major
+			// version is limited to the 4 and 5 series the Recursor has
+			// shipped. Checked on 4.9.9, 5.1.10, 5.2.13, 5.3.15 and 5.4.9
+			// (two builds), where it is the only match.
+			`\x00 ([45]\.\d+\.\d+)\x00`),
 	},
 	{
 		name:     "dnsdist",
@@ -330,9 +341,12 @@ var knownRuntimes = []knownRuntime{
 		// /proc names the file the link points to
 		fileName: regexp.MustCompile(`^clickhouse(-server)?$`),
 		versionString: fixedPattern(
-			// VERSION_STRING with its program name. It sits within the first
-			// percent of a binary of 500 MB, far inside the scan limit.
+			// VERSION_STRING with its program name. It sits 13 MB into
+			// binaries of 480 and 550 MB (2.3 % and 0.3 %); a binary without
+			// it is not read further than the limit, which would be most of
+			// the file over SSH.
 			`\x00ClickHouse (\d+\.\d+\.\d+\.\d+)\x00`),
+		scanLimit: 32 << 20,
 	},
 	{
 		name:     "openldap",
@@ -341,7 +355,7 @@ var knownRuntimes = []knownRuntime{
 			// the SCCS identification every OpenLDAP build embeds,
 			// "@(#) $OpenLDAP: slapd 2.6.10+dfsg-1 (May 29 2025 23:41:48) $";
 			// the packager's suffix after the version is left out
-			`\$OpenLDAP: slapd (\d+\.\d+\.\d+)[^ ]* \(`),
+			`\$OpenLDAP: slapd (\d+\.\d+\.\d+)[^ \x00]* \(`),
 	},
 }
 
@@ -405,7 +419,7 @@ func Identify(fs afero.Fs, b Binary) Identity {
 		id.VersionSource = SourcePEVersionInfo
 	case runtime != nil && runtime.symbols != nil && fs != nil && id.fromSymbols(fs, b, runtime):
 	case runtime != nil && runtime.versionString != nil && fs != nil:
-		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName)); ok {
+		if v, group, ok := scanVersionString(fs, b, runtime.versionString(fileName), runtime.scanLimit); ok {
 			id.Version = v
 			id.VersionSource = SourceVersionString
 			if product := runtime.products[group]; product != "" {
@@ -621,13 +635,16 @@ const maxVersionScan = 256 << 20
 
 // scanVersionString returns the version and the name of the group of re it
 // was found in, empty for an unnamed one.
-func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp) (version, group string, ok bool) {
+func scanVersionString(fs afero.Fs, b Binary, re *regexp.Regexp, limit int64) (version, group string, ok bool) {
 	f, err := openContent(fs, b)
 	if err != nil {
 		return "", "", false
 	}
 	defer f.Close()
-	version, group, err = findGroupInReader(f, re, maxVersionScan)
+	if limit <= 0 {
+		limit = maxVersionScan
+	}
+	version, group, err = findGroupInReader(f, re, limit)
 	if err != nil {
 		return "", "", false
 	}
