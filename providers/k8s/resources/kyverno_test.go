@@ -68,7 +68,7 @@ func TestKyvernoManifestResources(t *testing.T) {
 
 	mappings := kyverno.GetMappings()
 	require.NoError(t, mappings.Error)
-	assert.GreaterOrEqual(t, len(mappings.Data), 16)
+	assert.Len(t, mappings.Data, 45)
 	assertKyvernoMapping(t, mappings.Data, "disallow-host-path", "host-path", "mondoo-kubernetes-security-pod-hostpath-readonly", "medium")
 	assertKyvernoMapping(t, mappings.Data, "disallow-host-ports-range", "host-port-range", "mondoo-kubernetes-security-pod-ports-hostport", "medium")
 	assertKyvernoMapping(t, mappings.Data, "limit-hostpath-type-pv", "limit-hostpath-type-pv-to-slash-data", "mondoo-kubernetes-security-no-hostpath-persistent-volumes", "medium")
@@ -162,6 +162,34 @@ func TestKyvernoManifestResources(t *testing.T) {
 	expiredException := kyvernoPolicyExceptionByName(t, exceptions.Data, "expired-wide-exception")
 	assert.Equal(t, "expired", expiredException.GetComputedStatus().Data)
 	assert.Contains(t, expiredException.GetStatusReasons().Data, "expired: valid-until is in the past")
+}
+
+// Synthetic: the fixture manifests carry no metadata.creationTimestamp, so the
+// Kyverno resources' created field must read as null rather than 0001-01-01.
+func TestKyvernoCreatedIsNullForManifestObjects(t *testing.T) {
+	kyverno := kyvernoTestResource(t)
+
+	policy := kyvernoPolicyByName(t, kyverno, "disallow-privileged-containers")
+	created := policy.GetCreated()
+	require.NoError(t, created.Error)
+	assert.Nil(t, created.Data)
+	assert.True(t, created.IsNull())
+
+	exceptions := kyverno.GetPolicyExceptions()
+	require.NoError(t, exceptions.Error)
+	require.NotEmpty(t, exceptions.Data)
+	exceptionCreated := exceptions.Data[0].(*mqlK8sKyvernoPolicyexception).GetCreated()
+	require.NoError(t, exceptionCreated.Error)
+	assert.Nil(t, exceptionCreated.Data)
+	assert.True(t, exceptionCreated.IsNull())
+
+	reports := kyverno.GetPolicyReports()
+	require.NoError(t, reports.Error)
+	require.NotEmpty(t, reports.Data)
+	reportCreated := reports.Data[0].(*mqlK8sKyvernoPolicyreport).GetCreated()
+	require.NoError(t, reportCreated.Error)
+	assert.Nil(t, reportCreated.Data)
+	assert.True(t, reportCreated.IsNull())
 }
 
 func TestKyvernoMatchConditionExpressionRequiresCompleteConjunction(t *testing.T) {
@@ -476,6 +504,30 @@ func TestKyvernoPolicyExceptionScopeMatching(t *testing.T) {
 					matchScope: kyvernoMatchScopeFromMatch(match),
 				}
 			}(),
+			result: &kyvernoResultData{scopeKind: "Pod", scopeNamespace: "kube-system", scopeName: "node-local-dns"},
+			want:   true,
+		},
+		{
+			name: "match conditions without a match scope reject a mismatched result",
+			exception: &kyvernoExceptionData{
+				match: map[string]any{
+					"matchConditions": []any{
+						map[string]any{"expression": "object.metadata.namespace == 'kube-system'"},
+					},
+				},
+			},
+			result: &kyvernoResultData{scopeKind: "Pod", scopeNamespace: "default", scopeName: "frontend"},
+			want:   false,
+		},
+		{
+			name: "match conditions without a match scope accept a matching result",
+			exception: &kyvernoExceptionData{
+				match: map[string]any{
+					"matchConditions": []any{
+						map[string]any{"expression": "object.metadata.namespace == 'kube-system'"},
+					},
+				},
+			},
 			result: &kyvernoResultData{scopeKind: "Pod", scopeNamespace: "kube-system", scopeName: "node-local-dns"},
 			want:   true,
 		},
