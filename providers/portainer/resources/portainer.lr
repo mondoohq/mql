@@ -213,11 +213,11 @@ portainer.user @defaults("username role") {
   // Account role: administrator, standard, or unknown
   role string
   // Whether server-side caching is enabled for this user
-  useCache bool
+  useCache() bool
   // UI theme preference for the account
-  theme string
+  theme() string
   // Time the current API token was issued (null if none)
-  tokenIssueAt time
+  tokenIssueAt() time
   // Teams this user belongs to
   teams() []portainer.team
   // Team memberships held by this user
@@ -233,7 +233,7 @@ portainer.user @defaults("username role") {
   // the instance, for example PortainerUserCreate. Null on instances that do
   // not compute authorizations, which is not the same as an account holding
   // none.
-  authorizations []string
+  authorizations() []string
   // Effective authorizations this account holds on each environment
   environmentAuthorizations() []portainer.user.environmentAuthorization
 }

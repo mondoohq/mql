@@ -75,6 +75,11 @@ type PortainerConnection struct {
 	// allowSecurityOptForRegularUsers override that the generated endpoint
 	// model does not carry. Written by the endpoints fetch, under its lock.
 	endpointSecurityOpt map[int64]*bool
+
+	// userDetails holds the accounts whose full record is known, by id: those
+	// the user list carried in full, and those read one by one since.
+	userDetailsLock sync.Mutex
+	userDetails     map[int64]*models.PortainereeUser
 }
 
 // cachedList memoizes a single API list call (including its error) so callers
@@ -235,8 +240,66 @@ func (c *PortainerConnection) Client() *client.PortainerClient {
 }
 
 // Users returns all Portainer users, fetched once and cached on the connection.
+//
+// Newer servers list only the id, name and role of each account. Read anything
+// else through UserDetails.
 func (c *PortainerConnection) Users() ([]*models.PortainereeUser, error) {
-	return c.users.get(c.client.ListUsers)
+	return c.users.get(func() ([]*models.PortainereeUser, error) {
+		body, err := c.getJSON("UserList", "/users", users.NewUserListParams())
+		if err != nil {
+			return nil, fmt.Errorf("failed to list users: %w", err)
+		}
+		list, complete, err := decodeUsers(body)
+		if err != nil {
+			return nil, err
+		}
+		c.userDetailsLock.Lock()
+		defer c.userDetailsLock.Unlock()
+		c.userDetails = complete
+		return list, nil
+	})
+}
+
+// decodeUsers reads a GET /users body and, keyed by id, the accounts the
+// server listed in full. An entry that leaves out UseCache, which has no
+// omitted state in the server's own model, is a summary.
+func decodeUsers(body []byte) ([]*models.PortainereeUser, map[int64]*models.PortainereeUser, error) {
+	var list []*models.PortainereeUser
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	var reported []struct{ UseCache *bool }
+	if err := json.Unmarshal(body, &reported); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	complete := map[int64]*models.PortainereeUser{}
+	for i, u := range list {
+		if u != nil && reported[i].UseCache != nil {
+			complete[u.ID] = u
+		}
+	}
+	return list, complete, nil
+}
+
+// UserDetails returns the full record of one account. It costs a call per
+// account on servers that list only a summary, and none on the others.
+func (c *PortainerConnection) UserDetails(id int64) (*models.PortainereeUser, error) {
+	if _, err := c.Users(); err != nil {
+		return nil, err
+	}
+	c.userDetailsLock.Lock()
+	defer c.userDetailsLock.Unlock()
+	if u, ok := c.userDetails[id]; ok {
+		return u, nil
+	}
+	params := users.NewUserInspectParams()
+	params.ID = id
+	res, err := c.apiClient.Users.UserInspect(params, nil)
+	if err != nil {
+		return nil, err
+	}
+	c.userDetails[id] = res.Payload
+	return res.Payload, nil
 }
 
 // Teams returns all Portainer teams, fetched once and cached on the connection.

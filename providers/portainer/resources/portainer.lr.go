@@ -2194,15 +2194,21 @@ func (c *mqlPortainerUser) GetRole() *plugin.TValue[string] {
 }
 
 func (c *mqlPortainerUser) GetUseCache() *plugin.TValue[bool] {
-	return &c.UseCache
+	return plugin.GetOrCompute[bool](&c.UseCache, func() (bool, error) {
+		return c.useCache()
+	})
 }
 
 func (c *mqlPortainerUser) GetTheme() *plugin.TValue[string] {
-	return &c.Theme
+	return plugin.GetOrCompute[string](&c.Theme, func() (string, error) {
+		return c.theme()
+	})
 }
 
 func (c *mqlPortainerUser) GetTokenIssueAt() *plugin.TValue[*time.Time] {
-	return &c.TokenIssueAt
+	return plugin.GetOrCompute[*time.Time](&c.TokenIssueAt, func() (*time.Time, error) {
+		return c.tokenIssueAt()
+	})
 }
 
 func (c *mqlPortainerUser) GetTeams() *plugin.TValue[[]any] {
@@ -2254,7 +2260,9 @@ func (c *mqlPortainerUser) GetApiKeys() *plugin.TValue[[]any] {
 }
 
 func (c *mqlPortainerUser) GetAuthorizations() *plugin.TValue[[]any] {
-	return &c.Authorizations
+	return plugin.GetOrCompute[[]any](&c.Authorizations, func() ([]any, error) {
+		return c.authorizations()
+	})
 }
 
 func (c *mqlPortainerUser) GetEnvironmentAuthorizations() *plugin.TValue[[]any] {
