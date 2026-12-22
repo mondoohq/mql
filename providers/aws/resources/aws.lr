@@ -21033,6 +21033,12 @@ private aws.apigateway.restapi @defaults("name id") {
   // `aws.apigateway.domainNames` for those. Null when the default endpoint is
   // disabled and the custom domain names could not be read.
   isPublic() bool
+  // Custom domain names that route to the API
+  //
+  // Through a base path mapping or a routing rule, on public and private
+  // domain names of the same account and region. Null when a domain name or
+  // its routes could not be read, since the list would be incomplete.
+  customDomains() []aws.apigateway.domainName
   // VPC endpoints a PRIVATE REST API is associated with
   //
   // Only endpoints in this account and region resolve.

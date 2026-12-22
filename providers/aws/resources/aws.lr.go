@@ -26206,6 +26206,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.apigateway.restapi.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayRestapi).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.apigateway.restapi.customDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayRestapi).GetCustomDomains()).ToDataRes(types.Array(types.Resource("aws.apigateway.domainName")))
+	},
 	"aws.apigateway.restapi.vpcEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayRestapi).GetVpcEndpoints()).ToDataRes(types.Array(types.Resource("aws.vpc.endpoint")))
 	},
@@ -79592,6 +79595,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigateway.restapi.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayRestapi).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.restapi.customDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayRestapi).CustomDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.apigateway.restapi.vpcEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -191052,6 +191059,7 @@ type mqlAwsApigatewayRestapi struct {
 	Policy                    plugin.TValue[string]
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
+	CustomDomains             plugin.TValue[[]any]
 	VpcEndpoints              plugin.TValue[[]any]
 	Resources                 plugin.TValue[[]any]
 	Methods                   plugin.TValue[[]any]
@@ -191263,6 +191271,22 @@ func (c *mqlAwsApigatewayRestapi) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsApigatewayRestapi) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsApigatewayRestapi) GetCustomDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomDomains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.restapi", c.__id, "customDomains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customDomains()
 	})
 }
 

@@ -887,8 +887,8 @@ func (a *mqlAwsApigatewayRestapi) isPublic() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	served, err := obj.(*mqlAwsApigateway).publicDomainRestApis(a.Region.Data)
-	if _, ok := served[a.Id.Data]; ok {
+	domains, err := obj.(*mqlAwsApigateway).domainsRoutingTo(a.Region.Data, a.Id.Data, false)
+	if len(domains) > 0 {
 		return true, nil
 	}
 	if err != nil {

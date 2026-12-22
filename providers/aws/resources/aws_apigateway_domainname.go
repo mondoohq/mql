@@ -27,43 +27,87 @@ import (
 const apigatewayDomainNameArnPattern = "arn:aws:apigateway:%s::/domainnames/%s"
 
 type mqlAwsApigatewayInternal struct {
-	publicDomainApisLock sync.Mutex
-	publicDomainApis     map[string]publicDomainApis
+	regionDomainsLock sync.Mutex
+	regionDomains     map[string]*apigatewayRegionDomains
 }
 
-// publicDomainApis is the outcome of one Region's publicDomainRestApis read.
-type publicDomainApis struct {
-	ids map[string]struct{}
-	err error
+// apigatewayRegionDomains holds the custom domain names of one Region and the
+// APIs they route to. Every REST API in the Region is answered from it, as API
+// Gateway throttles these reads hard.
+type apigatewayRegionDomains struct {
+	lock    sync.Mutex
+	listed  bool
+	listErr error
+	domains []*apigatewayDomainRoutes
 }
 
-// publicDomainRestApis returns the ids of the APIs that a public custom domain
-// name in the region routes to. It asks the API directly rather than reading
-// domainNames, which leaves out the domain names a tag filter excludes. With
-// an error, the ids found up to that point are returned too.
-func (a *mqlAwsApigateway) publicDomainRestApis(region string) (map[string]struct{}, error) {
-	a.publicDomainApisLock.Lock()
-	defer a.publicDomainApisLock.Unlock()
-	if known, ok := a.publicDomainApis[region]; ok {
-		return known.ids, known.err
+// apigatewayDomainRoutes is one custom domain name and, once read, the ids of
+// the APIs it routes to.
+type apigatewayDomainRoutes struct {
+	domain types.DomainName
+	read   bool
+	apiIds map[string]struct{}
+	err    error
+}
+
+// domainsRoutingTo returns the custom domain names of the region that route to
+// the API, the public ones only unless includePrivate is set. It asks the API
+// directly rather than reading domainNames, which leaves out the domain names a
+// tag filter excludes. A refused read does not stop it: the first refusal is
+// returned once every other domain name was read. With an error, the domain
+// names found up to that point are returned too.
+func (a *mqlAwsApigateway) domainsRoutingTo(region, apiId string, includePrivate bool) ([]types.DomainName, error) {
+	a.regionDomainsLock.Lock()
+	cached, ok := a.regionDomains[region]
+	if !ok {
+		cached = &apigatewayRegionDomains{}
+		if a.regionDomains == nil {
+			a.regionDomains = map[string]*apigatewayRegionDomains{}
+		}
+		a.regionDomains[region] = cached
 	}
+	a.regionDomainsLock.Unlock()
+
+	cached.lock.Lock()
+	defer cached.lock.Unlock()
+	ctx := context.Background()
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	ids := map[string]struct{}{}
-	err := collectPublicDomainApis(context.Background(), conn, region, ids)
-	if a.publicDomainApis == nil {
-		a.publicDomainApis = map[string]publicDomainApis{}
+	if !cached.listed {
+		cached.listErr = cached.list(ctx, conn.Apigateway(region))
+		cached.listed = true
 	}
-	a.publicDomainApis[region] = publicDomainApis{ids: ids, err: err}
-	return ids, err
+
+	var found []types.DomainName
+	var refused error
+	for _, d := range cached.domains {
+		if !includePrivate && !apigatewayDomainIsPublic(d.domain) {
+			continue
+		}
+		if !d.read {
+			d.apiIds = map[string]struct{}{}
+			d.err = collectDomainApis(ctx, conn.Apigateway(region), conn.Apigatewayv2(region), d.domain, d.apiIds)
+			d.read = true
+		}
+		if _, ok := d.apiIds[apiId]; ok {
+			found = append(found, d.domain)
+		}
+		if d.err != nil && !errors.Is(d.err, llx.ErrForbidden) {
+			return found, d.err
+		}
+		if refused == nil {
+			refused = d.err
+		}
+	}
+	if cached.listErr != nil {
+		return found, cached.listErr
+	}
+	return found, refused
 }
 
-// collectPublicDomainApis adds the ids of the APIs served by the region's
-// public custom domain names to ids. A refused read does not stop it, and the
-// first refusal is returned once every other domain name was read.
-func collectPublicDomainApis(ctx context.Context, conn *connection.AwsConnection, region string, ids map[string]struct{}) error {
-	v2 := conn.Apigatewayv2(region)
-	var refused error
-	paginator := apigateway.NewGetDomainNamesPaginator(conn.Apigateway(region), &apigateway.GetDomainNamesInput{})
+// list reads the region's custom domain names. With an error, the pages read
+// up to that point are kept.
+func (r *apigatewayRegionDomains) list(ctx context.Context, svc *apigateway.Client) error {
+	paginator := apigateway.NewGetDomainNamesPaginator(svc, &apigateway.GetDomainNamesInput{})
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
@@ -73,27 +117,65 @@ func collectPublicDomainApis(ctx context.Context, conn *connection.AwsConnection
 			return err
 		}
 		for _, dn := range page.Items {
-			if !apigatewayDomainIsPublic(dn) {
-				continue
-			}
-			err := collectDomainApis(ctx, v2, dn, ids)
-			if err != nil && !errors.Is(err, llx.ErrForbidden) {
-				return err
-			}
-			if refused == nil {
-				refused = err
-			}
+			r.domains = append(r.domains, &apigatewayDomainRoutes{domain: dn})
 		}
 	}
-	return refused
+	return nil
+}
+
+// customDomains lists the custom domain names that route to the API. A list
+// with a read missing is not reported as if it were complete.
+func (a *mqlAwsApigatewayRestapi) customDomains() ([]any, error) {
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsApigateway, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	domains, err := obj.(*mqlAwsApigateway).domainsRoutingTo(a.Region.Data, a.Id.Data, true)
+	if err != nil {
+		if plugin.StructuredErrors() || !errors.Is(err, llx.ErrForbidden) {
+			return nil, err
+		}
+		a.CustomDomains.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res := []any{}
+	for _, dn := range domains {
+		mqlDn, err := newMqlApigatewayDomainName(a.MqlRuntime, a.Region.Data, dn)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlDn)
+	}
+	return res, nil
 }
 
 // collectDomainApis adds the ids of the APIs one custom domain name routes to.
 // It routes through its API mappings, its routing rules, or both, as its
 // routing mode says. The mappings come from the v2 API, which also manages the
-// ones with several path levels.
-func collectDomainApis(ctx context.Context, svc *apigatewayv2.Client, dn types.DomainName, ids map[string]struct{}) error {
-	if dn.RoutingMode != types.RoutingModeRoutingRuleOnly {
+// ones with several path levels, except for a private domain name: that one
+// shares its host name with others and only the v1 API takes its id.
+func collectDomainApis(ctx context.Context, v1 *apigateway.Client, svc *apigatewayv2.Client, dn types.DomainName, ids map[string]struct{}) error {
+	var domainNameId *string
+	if convert.ToValue(dn.DomainNameId) != "" {
+		domainNameId = dn.DomainNameId
+	}
+	if dn.RoutingMode != types.RoutingModeRoutingRuleOnly && domainNameId != nil {
+		paginator := apigateway.NewGetBasePathMappingsPaginator(v1, &apigateway.GetBasePathMappingsInput{
+			DomainName: dn.DomainName, DomainNameId: domainNameId,
+		})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return llx.Forbidden(err, llx.WithPermissions("apigateway:GET"))
+				}
+				return err
+			}
+			for _, m := range page.Items {
+				ids[convert.ToValue(m.RestApiId)] = struct{}{}
+			}
+		}
+	} else if dn.RoutingMode != types.RoutingModeRoutingRuleOnly {
 		input := &apigatewayv2.GetApiMappingsInput{DomainName: dn.DomainName}
 		for {
 			out, err := svc.GetApiMappings(ctx, input)
@@ -116,7 +198,7 @@ func collectDomainApis(ctx context.Context, svc *apigatewayv2.Client, dn types.D
 	if dn.RoutingMode != types.RoutingModeRoutingRuleOnly && dn.RoutingMode != types.RoutingModeRoutingRuleThenBasePathMapping {
 		return nil
 	}
-	input := &apigatewayv2.ListRoutingRulesInput{DomainName: dn.DomainName}
+	input := &apigatewayv2.ListRoutingRulesInput{DomainName: dn.DomainName, DomainNameId: domainNameId}
 	for {
 		out, err := svc.ListRoutingRules(ctx, input)
 		if err != nil {
@@ -170,19 +252,27 @@ func (a *mqlAwsApigateway) domainNames() ([]any, error) {
 					log.Debug().Interface("domainName", dn.DomainName).Msg("skipping api gateway domain name due to filters")
 					continue
 				}
-				mqlDn, err := CreateResource(a.MqlRuntime, ResourceAwsApigatewayDomainName, apigatewayDomainNameArgs(region, dn))
+				mqlDn, err := newMqlApigatewayDomainName(a.MqlRuntime, region, dn)
 				if err != nil {
 					return nil, err
 				}
-				r := mqlDn.(*mqlAwsApigatewayDomainName)
-				r.cacheCertificateArn = dn.CertificateArn
-				r.cacheRegionalCertificateArn = dn.RegionalCertificateArn
-				r.cacheOwnershipVerificationCertificateArn = dn.OwnershipVerificationCertificateArn
-				res = append(res, r)
+				res = append(res, mqlDn)
 			}
 		}
 		return res, nil
 	})
+}
+
+func newMqlApigatewayDomainName(runtime *plugin.Runtime, region string, dn types.DomainName) (*mqlAwsApigatewayDomainName, error) {
+	res, err := CreateResource(runtime, ResourceAwsApigatewayDomainName, apigatewayDomainNameArgs(region, dn))
+	if err != nil {
+		return nil, err
+	}
+	r := res.(*mqlAwsApigatewayDomainName)
+	r.cacheCertificateArn = dn.CertificateArn
+	r.cacheRegionalCertificateArn = dn.RegionalCertificateArn
+	r.cacheOwnershipVerificationCertificateArn = dn.OwnershipVerificationCertificateArn
+	return r, nil
 }
 
 // apigatewayDomainNameArgs maps one GetDomainNames item to the resource's
