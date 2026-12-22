@@ -113,6 +113,9 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		return args, nil, nil
 	}
 
+	// Names are unique within a region only, so a discovered asset is matched on
+	// its location as well.
+	wantLocation := ""
 	if len(args) == 0 {
 		if args == nil {
 			args = make(map[string]*llx.RawData)
@@ -120,6 +123,7 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		if ids := getAssetIdentifier(runtime); ids != nil {
 			args["name"] = llx.StringData(ids.name)
 			args["projectId"] = llx.StringData(ids.project)
+			wantLocation = ids.region
 		} else {
 			return nil, nil, errors.New("no asset identifier found")
 		}
@@ -152,15 +156,23 @@ func initGcpProjectRedisServiceInstance(runtime *plugin.Runtime, args map[string
 		instance := inst.(*mqlGcpProjectRedisServiceInstance)
 		// Redis instance name is a full resource path:
 		// projects/{project}/locations/{location}/instances/{instance_id}
-		nameParts := strings.Split(instance.Name.Data, "/")
-		instanceName := nameParts[len(nameParts)-1]
-
-		if instanceName == wantName {
+		if redisNameMatches(instance.Name.Data, instance.LocationId.Data, wantName, wantLocation) {
 			return args, instance, nil
 		}
 	}
 
 	return nil, nil, errors.New("Redis instance not found")
+}
+
+// redisNameMatches reports whether the resource with the given full name
+// (projects/{project}/locations/{location}/{collection}/{id}) has the wanted id
+// and location. An instance asset is identified by its zone rather than by the
+// region in its name, so either one matches. An empty location matches any.
+func redisNameMatches(fullName, zone, wantId, wantLocation string) bool {
+	if lastPathSegment(fullName) != wantId {
+		return false
+	}
+	return wantLocation == "" || wantLocation == locationFromResourceName(fullName) || wantLocation == zone
 }
 
 func (g *mqlGcpProjectRedisService) id() (string, error) {
@@ -537,6 +549,9 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 		return args, nil, nil
 	}
 
+	// Names are unique within a region only, so a discovered asset is matched on
+	// its location as well.
+	wantLocation := ""
 	if len(args) == 0 {
 		if args == nil {
 			args = make(map[string]*llx.RawData)
@@ -544,6 +559,7 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 		if ids := getAssetIdentifier(runtime); ids != nil {
 			args["name"] = llx.StringData(ids.name)
 			args["projectId"] = llx.StringData(ids.project)
+			wantLocation = ids.region
 		} else {
 			return nil, nil, errors.New("no asset identifier found")
 		}
@@ -574,10 +590,7 @@ func initGcpProjectRedisServiceCluster(runtime *plugin.Runtime, args map[string]
 	wantName, _ := nameRaw.Value.(string)
 	for _, c := range clusters.Data {
 		cluster := c.(*mqlGcpProjectRedisServiceCluster)
-		nameParts := strings.Split(cluster.Name.Data, "/")
-		clusterName := nameParts[len(nameParts)-1]
-
-		if clusterName == wantName {
+		if redisNameMatches(cluster.Name.Data, "", wantName, wantLocation) {
 			return args, cluster, nil
 		}
 	}

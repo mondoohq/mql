@@ -24767,6 +24767,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.memorystoreService.instance.nodeSizeGb": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetNodeSizeGb()).ToDataRes(types.Int)
 	},
+	"gcp.project.memorystoreService.instance.preciseNodeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetPreciseNodeSizeGb()).ToDataRes(types.Float)
+	},
 	"gcp.project.memorystoreService.instance.engineVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetEngineVersion()).ToDataRes(types.String)
 	},
@@ -56604,6 +56607,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.memorystoreService.instance.nodeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).NodeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memorystoreService.instance.preciseNodeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).PreciseNodeSizeGb, ok = plugin.RawToTValue[float64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memorystoreService.instance.engineVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -133956,6 +133963,7 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	ReplicaCount                   plugin.TValue[int64]
 	ShardCount                     plugin.TValue[int64]
 	NodeSizeGb                     plugin.TValue[int64]
+	PreciseNodeSizeGb              plugin.TValue[float64]
 	EngineVersion                  plugin.TValue[string]
 	EngineConfigs                  plugin.TValue[map[string]any]
 	AuthorizationMode              plugin.TValue[string]
@@ -134087,6 +134095,10 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetShardCount() *plugin.TValue
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetNodeSizeGb() *plugin.TValue[int64] {
 	return &c.NodeSizeGb
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetPreciseNodeSizeGb() *plugin.TValue[float64] {
+	return &c.PreciseNodeSizeGb
 }
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetEngineVersion() *plugin.TValue[string] {

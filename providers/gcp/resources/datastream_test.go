@@ -132,6 +132,56 @@ func TestDatastreamProfileToDict(t *testing.T) {
 			wantType:       "salesforce",
 			wantDictNotNil: true,
 		},
+		{
+			name: "salesforceMarketingCloud",
+			cp: &datastreampb.ConnectionProfile{
+				Profile: &datastreampb.ConnectionProfile_SalesforceMarketingCloudProfile{
+					SalesforceMarketingCloudProfile: &datastreampb.SalesforceMarketingCloudProfile{},
+				},
+			},
+			wantType:       "salesforceMarketingCloud",
+			wantDictNotNil: true,
+		},
+		{
+			name: "spanner",
+			cp: &datastreampb.ConnectionProfile{
+				Profile: &datastreampb.ConnectionProfile_SpannerProfile{
+					SpannerProfile: &datastreampb.SpannerProfile{},
+				},
+			},
+			wantType:       "spanner",
+			wantDictNotNil: true,
+		},
+		{
+			name: "dataverse",
+			cp: &datastreampb.ConnectionProfile{
+				Profile: &datastreampb.ConnectionProfile_DataverseProfile{
+					DataverseProfile: &datastreampb.DataverseProfile{},
+				},
+			},
+			wantType:       "dataverse",
+			wantDictNotNil: true,
+		},
+		{
+			name: "serviceNow",
+			cp: &datastreampb.ConnectionProfile{
+				Profile: &datastreampb.ConnectionProfile_ServiceNowProfile{
+					ServiceNowProfile: &datastreampb.ServiceNowProfile{},
+				},
+			},
+			wantType:       "serviceNow",
+			wantDictNotNil: true,
+		},
+		{
+			name: "workday",
+			cp: &datastreampb.ConnectionProfile{
+				Profile: &datastreampb.ConnectionProfile_WorkdayProfile{
+					WorkdayProfile: &datastreampb.WorkdayProfile{},
+				},
+			},
+			wantType:       "workday",
+			wantDictNotNil: true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

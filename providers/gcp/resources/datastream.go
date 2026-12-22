@@ -483,6 +483,21 @@ func datastreamProfileToDict(cp *datastreampb.ConnectionProfile) (string, map[st
 	case *datastreampb.ConnectionProfile_SalesforceProfile:
 		d, err := protoToDict(p.SalesforceProfile)
 		return "salesforce", d, "", err
+	case *datastreampb.ConnectionProfile_SalesforceMarketingCloudProfile:
+		d, err := protoToDict(p.SalesforceMarketingCloudProfile)
+		return "salesforceMarketingCloud", d, "", err
+	case *datastreampb.ConnectionProfile_SpannerProfile:
+		d, err := protoToDict(p.SpannerProfile)
+		return "spanner", d, "", err
+	case *datastreampb.ConnectionProfile_DataverseProfile:
+		d, err := protoToDict(p.DataverseProfile)
+		return "dataverse", d, "", err
+	case *datastreampb.ConnectionProfile_ServiceNowProfile:
+		d, err := protoToDict(p.ServiceNowProfile)
+		return "serviceNow", d, "", err
+	case *datastreampb.ConnectionProfile_WorkdayProfile:
+		d, err := protoToDict(p.WorkdayProfile)
+		return "workday", d, "", err
 	}
 	return "", nil, "", nil
 }

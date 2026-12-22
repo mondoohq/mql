@@ -92,7 +92,7 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 		assert.True(t, c.piAndJailbreakEnabled)
 		assert.Equal(t, "MEDIUM_AND_ABOVE", c.piAndJailbreakConfidence)
 		assert.True(t, c.maliciousUriEnabled)
-		assert.True(t, c.csamEnabled)
+		assert.Equal(t, new(true), c.csamEnabled)
 		assert.Equal(t, []modelArmorRaiFilter{
 			{filterType: "HATE_SPEECH", confidenceLevel: "HIGH"},
 			{filterType: "DANGEROUS"},
@@ -109,12 +109,14 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 				}},
 				PiAndJailbreakFilterSettings: &modelarmorpb.PiAndJailbreakFilterSettings{FilterEnforcement: modelarmorpb.PiAndJailbreakFilterSettings_DISABLED},
 				MaliciousUriFilterSettings:   &modelarmorpb.MaliciousUriFilterSettings{FilterEnforcement: modelarmorpb.MaliciousUriFilterSettings_DISABLED},
+				CsamFilterSettings:           &modelarmorpb.CsamFilterSettings{FilterEnforcement: modelarmorpb.CsamFilterSettings_DISABLED},
 			},
 		})
 		assert.True(t, c.sdpBasicEnabled)
 		assert.Empty(t, c.inspectTemplate)
 		assert.False(t, c.piAndJailbreakEnabled)
 		assert.False(t, c.maliciousUriEnabled)
+		assert.Equal(t, new(false), c.csamEnabled)
 	})
 
 	t.Run("empty template", func(t *testing.T) {
@@ -122,7 +124,7 @@ func TestModelArmorTemplateConfigOf(t *testing.T) {
 		c := modelArmorTemplateConfigOf(&modelarmorpb.Template{})
 		assert.False(t, c.sdpBasicEnabled)
 		assert.False(t, c.piAndJailbreakEnabled)
-		assert.False(t, c.csamEnabled)
+		assert.Nil(t, c.csamEnabled, "Google decides when the template does not set it")
 		assert.Empty(t, c.piAndJailbreakConfidence)
 		assert.Empty(t, c.enforcementType)
 		assert.Equal(t, []modelArmorRaiFilter{}, c.raiFilters)

@@ -5731,6 +5731,7 @@ gcp.project.memorystoreService.instance.networks 14.19.4
 gcp.project.memorystoreService.instance.nodeSizeGb 13.11.2
 gcp.project.memorystoreService.instance.nodeType 13.11.2
 gcp.project.memorystoreService.instance.persistenceConfig 13.11.2
+gcp.project.memorystoreService.instance.preciseNodeSizeGb 14.22.1
 gcp.project.memorystoreService.instance.project 14.19.4
 gcp.project.memorystoreService.instance.projectId 13.11.2
 gcp.project.memorystoreService.instance.pscAttachmentDetail 13.11.2

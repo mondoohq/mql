@@ -5833,6 +5833,12 @@ private gcp.project.dnsService.managedzone @defaults("name") {
   // User-defined labels
   labels map[string]string
   // Whether Cloud Logging is enabled for queries in this zone
+  //
+  // A public zone has its own setting. For a private zone the DNS server policy
+  // of each VPC network decides, so this is true when every network that can
+  // see the zone logs its queries. Null when that is not known: the read was
+  // refused, a network belongs to another project, or the zone is not
+  // attached to any network.
   cloudLoggingEnabled() bool
   // Whether DNSSEC is enabled
   dnssecEnabled bool
@@ -6173,8 +6179,8 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   //
   // True when the modern `controlPlaneEndpointsConfig.ipEndpointsConfig`
   // permits public access, or when the legacy `privateClusterConfig` did not
-  // enable a private endpoint. A `false` result means the API server is only
-  // reachable over private networking.
+  // enable a private endpoint. The DNS endpoint is separate: see
+  // `controlPlaneEndpoints.dnsAllowExternalTraffic`.
   controlPlanePublicEndpointEnabled bool
   // CIDR blocks permitted to reach the control plane
   //
@@ -6196,8 +6202,11 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // True when the control plane has a public IP endpoint enabled AND either
   // master authorized networks is not enforced (any source may reach it) or
   // the authorized-networks allowlist admits the internet: 0.0.0.0/0, ::/0, or
-  // ranges that together cover most of it. False means the API server is private or restricted to specific
-  // source ranges. Derived from cached cluster fields; no extra API calls.
+  // ranges that together cover most of it. Also true when the DNS endpoint
+  // allows external traffic (`controlPlaneEndpoints.dnsAllowExternalTraffic`),
+  // whatever the IP endpoint settings are. False means the API server is
+  // private or restricted to specific source ranges. Derived from cached
+  // cluster fields; no extra API calls.
   controlPlaneInternetReachable() bool
   // Logging components enabled on the control plane
   //
@@ -20043,6 +20052,9 @@ private gcp.project.modelArmorService.template @defaults("name") {
   // Whether the malicious URI filter is enabled
   maliciousUriFilterEnabled bool
   // Whether the child sexual abuse material (CSAM) filter is enabled
+  //
+  // Null when the template does not set it. Google then enables the filter,
+  // except for data residency templates in regions without CSAM detection.
   csamFilterEnabled bool
   // Responsible AI filters configured on the template
   raiFilters() []gcp.project.modelArmorService.template.raiFilter
@@ -24744,7 +24756,11 @@ private gcp.project.datastreamService.connectionProfile @defaults("name profileT
   displayName string
   // Resource labels
   labels map[string]string
-  // Profile type: mysql | postgresql | oracle | sqlserver | mongodb | bigquery | gcs | salesforce
+  // Profile type
+  //
+  // One of mysql, postgresql, oracle, sqlserver, mongodb, bigquery, gcs,
+  // salesforce, salesforceMarketingCloud, spanner, dataverse, serviceNow, or
+  // workday.
   profileType string
   // Profile-specific configuration (variant determined by profileType)
   profile dict
@@ -24880,8 +24896,13 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   replicaCount int
   // Number of shards
   shardCount int
-  // Per-node memory size in GiB
+  // Memory size per node in GB, rounded down
+  //
+  // Reads 1 for a node of 1.4 GB. Use `preciseNodeSizeGb` for the exact size.
+  // Null when the API reports no size.
   nodeSizeGb int
+  // Precise memory size per node in GB; null when the API reports no size
+  preciseNodeSizeGb float
   // Engine version (e.g. valkey-7.5, redis-7.2)
   engineVersion string
   // Engine config parameters (e.g. maxmemory-policy)

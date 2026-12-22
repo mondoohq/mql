@@ -6,17 +6,34 @@ package resources
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/api/compute/v1"
 )
 
 func TestGkeControlPlaneInternetReachable(t *testing.T) {
 	tests := []struct {
 		name           string
+		dnsExternal    bool
 		publicEndpoint bool
 		manEnforced    bool
 		cidrs          []string
 		want           bool
 	}{
+		{
+			name:        "DNS endpoint allowing external traffic is reachable without a public endpoint",
+			dnsExternal: true,
+			want:        true,
+		},
+		{
+			name:           "authorized networks do not restrict the DNS endpoint",
+			dnsExternal:    true,
+			publicEndpoint: true,
+			manEnforced:    true,
+			cidrs:          []string{"203.0.113.0/24"},
+			want:           true,
+		},
 		{
 			name:           "private endpoint is never reachable",
 			publicEndpoint: false,
@@ -104,10 +121,10 @@ func TestGkeControlPlaneInternetReachable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := gkeControlPlaneInternetReachable(tt.publicEndpoint, tt.manEnforced, tt.cidrs)
+			got := gkeControlPlaneInternetReachable(tt.dnsExternal, tt.publicEndpoint, tt.manEnforced, tt.cidrs)
 			if got != tt.want {
-				t.Errorf("gkeControlPlaneInternetReachable(%v, %v, %v) = %v, want %v",
-					tt.publicEndpoint, tt.manEnforced, tt.cidrs, got, tt.want)
+				t.Errorf("gkeControlPlaneInternetReachable(%v, %v, %v, %v) = %v, want %v",
+					tt.dnsExternal, tt.publicEndpoint, tt.manEnforced, tt.cidrs, got, tt.want)
 			}
 		})
 	}
@@ -278,4 +295,31 @@ func TestPairPolicyRules(t *testing.T) {
 			t.Errorf("allowsIngress = %+v, want unknown", res.allowsIngress)
 		}
 	})
+}
+
+func TestGkeClusterControlPlaneInternetReachable(t *testing.T) {
+	// Synthetic: a cluster without a public IP endpoint.
+	private := func() *mqlGcpProjectGkeServiceCluster {
+		return &mqlGcpProjectGkeServiceCluster{
+			ControlPlanePublicEndpointEnabled: plugin.TValue[bool]{State: plugin.StateIsSet},
+			ControlPlaneEndpoints: plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]{
+				State: plugin.StateIsSet | plugin.StateIsNull,
+			},
+		}
+	}
+
+	got := private().GetControlPlaneInternetReachable()
+	require.NoError(t, got.Error)
+	assert.False(t, got.Data)
+
+	c := private()
+	c.ControlPlaneEndpoints = plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]{
+		Data: &mqlGcpProjectGkeServiceClusterControlPlaneEndpoints{
+			DnsAllowExternalTraffic: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		},
+		State: plugin.StateIsSet,
+	}
+	got = c.GetControlPlaneInternetReachable()
+	require.NoError(t, got.Error)
+	assert.True(t, got.Data)
 }

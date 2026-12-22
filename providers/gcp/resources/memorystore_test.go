@@ -8,6 +8,7 @@ import (
 
 	"cloud.google.com/go/memorystore/apiv1/memorystorepb"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestMemorystoreCertificateAuthorityRequest(t *testing.T) {
@@ -52,4 +53,14 @@ func TestMemorystoreEndpointNetworks(t *testing.T) {
 			"projects/host/global/networks/shared",
 		}, memorystoreEndpointNetworks(inst))
 	})
+}
+
+func TestMemorystoreNodeSize(t *testing.T) {
+	whole, precise := memorystoreNodeSize(&memorystorepb.NodeConfig{SizeGb: 1.4})
+	assert.Equal(t, int64(1), whole.Value)
+	assert.InDelta(t, 1.4, precise.Value, 0.0001)
+
+	whole, precise = memorystoreNodeSize(nil)
+	assert.Equal(t, llx.NilData, whole)
+	assert.Equal(t, llx.NilData, precise)
 }
