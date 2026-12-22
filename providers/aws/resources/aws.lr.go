@@ -1283,6 +1283,13 @@ const (
 	ResourceAwsQuicksightAnalysis                                               string = "aws.quicksight.analysis"
 	ResourceAwsQuicksightDashboard                                              string = "aws.quicksight.dashboard"
 	ResourceAwsQuicksightTopic                                                  string = "aws.quicksight.topic"
+	ResourceAwsQuicksightDataSetRefreshSchedule                                 string = "aws.quicksight.dataSet.refreshSchedule"
+	ResourceAwsQuicksightTopicRefreshSchedule                                   string = "aws.quicksight.topic.refreshSchedule"
+	ResourceAwsQuicksightAgent                                                  string = "aws.quicksight.agent"
+	ResourceAwsQuicksightFlow                                                   string = "aws.quicksight.flow"
+	ResourceAwsQuicksightSpace                                                  string = "aws.quicksight.space"
+	ResourceAwsQuicksightKnowledgeBase                                          string = "aws.quicksight.knowledgeBase"
+	ResourceAwsQuicksightKnowledgeBaseRefreshSchedule                           string = "aws.quicksight.knowledgeBase.refreshSchedule"
 	ResourceAwsConnect                                                          string = "aws.connect"
 	ResourceAwsConnectInstance                                                  string = "aws.connect.instance"
 	ResourceAwsConnectInstanceStorageConfig                                     string = "aws.connect.instance.storageConfig"
@@ -6373,6 +6380,34 @@ func init() {
 		"aws.quicksight.topic": {
 			// to override args, implement: initAwsQuicksightTopic(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsQuicksightTopic,
+		},
+		"aws.quicksight.dataSet.refreshSchedule": {
+			// to override args, implement: initAwsQuicksightDataSetRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightDataSetRefreshSchedule,
+		},
+		"aws.quicksight.topic.refreshSchedule": {
+			// to override args, implement: initAwsQuicksightTopicRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightTopicRefreshSchedule,
+		},
+		"aws.quicksight.agent": {
+			// to override args, implement: initAwsQuicksightAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightAgent,
+		},
+		"aws.quicksight.flow": {
+			// to override args, implement: initAwsQuicksightFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightFlow,
+		},
+		"aws.quicksight.space": {
+			// to override args, implement: initAwsQuicksightSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightSpace,
+		},
+		"aws.quicksight.knowledgeBase": {
+			// to override args, implement: initAwsQuicksightKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightKnowledgeBase,
+		},
+		"aws.quicksight.knowledgeBase.refreshSchedule": {
+			// to override args, implement: initAwsQuicksightKnowledgeBaseRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsQuicksightKnowledgeBaseRefreshSchedule,
 		},
 		"aws.connect": {
 			// to override args, implement: initAwsConnect(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -49491,6 +49526,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.quicksight.topics": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksight).GetTopics()).ToDataRes(types.Array(types.Resource("aws.quicksight.topic")))
 	},
+	"aws.quicksight.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetAgents()).ToDataRes(types.Array(types.Resource("aws.quicksight.agent")))
+	},
+	"aws.quicksight.flows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetFlows()).ToDataRes(types.Array(types.Resource("aws.quicksight.flow")))
+	},
+	"aws.quicksight.spaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetSpaces()).ToDataRes(types.Array(types.Resource("aws.quicksight.space")))
+	},
+	"aws.quicksight.knowledgeBases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksight).GetKnowledgeBases()).ToDataRes(types.Array(types.Resource("aws.quicksight.knowledgeBase")))
+	},
 	"aws.quicksight.keyRegistration.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightKeyRegistration).GetRegion()).ToDataRes(types.String)
 	},
@@ -49556,6 +49603,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.quicksight.user.userName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightUser).GetUserName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.user.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightUser).GetEmail()).ToDataRes(types.String)
 	},
 	"aws.quicksight.user.principalId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightUser).GetPrincipalId()).ToDataRes(types.String)
@@ -49824,6 +49874,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.quicksight.dataSet.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightDataSet).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.quicksight.dataSet.refreshSchedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSet).GetRefreshSchedules()).ToDataRes(types.Array(types.Resource("aws.quicksight.dataSet.refreshSchedule")))
+	},
 	"aws.quicksight.analysis.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightAnalysis).GetArn()).ToDataRes(types.String)
 	},
@@ -49931,6 +49984,240 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.quicksight.topic.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQuicksightTopic).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.quicksight.topic.refreshSchedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopic).GetRefreshSchedules()).ToDataRes(types.Array(types.Resource("aws.quicksight.topic.refreshSchedule")))
+	},
+	"aws.quicksight.dataSet.refreshSchedule.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.refreshType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetRefreshType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetInterval()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.dayOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetDayOfWeek()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.dayOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetDayOfMonth()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.timeOfDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetTimeOfDay()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetTimezone()).ToDataRes(types.String)
+	},
+	"aws.quicksight.dataSet.refreshSchedule.startsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightDataSetRefreshSchedule).GetStartsAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.topic.refreshSchedule.dataSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetDataSet()).ToDataRes(types.Resource("aws.quicksight.dataSet"))
+	},
+	"aws.quicksight.topic.refreshSchedule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.topic.refreshSchedule.basedOnSpiceSchedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetBasedOnSpiceSchedule()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.topic.refreshSchedule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetInterval()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.refreshSchedule.repeatOn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetRepeatOn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.refreshSchedule.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetTimezone()).ToDataRes(types.String)
+	},
+	"aws.quicksight.topic.refreshSchedule.startsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightTopicRefreshSchedule).GetStartsAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.agent.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.agent.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.lifecycle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetLifecycle()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetCreatedBy()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.agent.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.agent.spaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightAgent).GetSpaces()).ToDataRes(types.Array(types.Resource("aws.quicksight.space")))
+	},
+	"aws.quicksight.flow.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.publishState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetPublishState()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.runCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetRunCount()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.flow.userCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetUserCount()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.flow.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.flow.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.flow.lastPublishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetLastPublishedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.flow.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetCreatedBy()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.flow.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.lastUpdatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetLastUpdatedBy()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.flow.lastUpdatedByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetLastUpdatedByName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.flow.lastPublishedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetLastPublishedBy()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.flow.lastPublishedByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightFlow).GetLastPublishedByName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.space.resourceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetResourceCount()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.space.sourceDocumentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetSourceDocumentCount()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.space.sourceSizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetSourceSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.space.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.space.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.space.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetCreatedBy()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.space.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightSpace).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetArn()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetType()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.documentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetDocumentCount()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.knowledgeBase.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.quicksight.knowledgeBase.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.knowledgeBase.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.quicksight.knowledgeBase.primaryOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetPrimaryOwner()).ToDataRes(types.Resource("aws.quicksight.user"))
+	},
+	"aws.quicksight.knowledgeBase.primaryOwnerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetPrimaryOwnerName()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.dataSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetDataSource()).ToDataRes(types.Resource("aws.quicksight.dataSource"))
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBase).GetRefreshSchedules()).ToDataRes(types.Array(types.Resource("aws.quicksight.knowledgeBase.refreshSchedule")))
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetId()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetInterval()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.dayOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetDayOfWeek()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.dayOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetDayOfMonth()).ToDataRes(types.String)
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.startsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).GetStartsAt()).ToDataRes(types.Time)
 	},
 	"aws.connect.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsConnect).GetInstances()).ToDataRes(types.Array(types.Resource("aws.connect.instance")))
@@ -112809,6 +113096,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsQuicksight).Topics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.quicksight.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Flows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.spaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).Spaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksight).KnowledgeBases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.quicksight.keyRegistration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQuicksightKeyRegistration).__id, ok = v.Value.(string)
 		return
@@ -112911,6 +113214,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.quicksight.user.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQuicksightUser).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.user.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightUser).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.quicksight.user.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -113297,6 +113604,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsQuicksightDataSet).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.quicksight.dataSet.refreshSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSet).RefreshSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.quicksight.analysis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQuicksightAnalysis).__id, ok = v.Value.(string)
 		return
@@ -113451,6 +113762,346 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.quicksight.topic.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQuicksightTopic).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopic).RefreshSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.refreshType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).RefreshType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).Interval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.dayOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).DayOfWeek, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.dayOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).DayOfMonth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.timeOfDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).TimeOfDay, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.dataSet.refreshSchedule.startsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightDataSetRefreshSchedule).StartsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.dataSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).DataSet, ok = plugin.RawToTValue[*mqlAwsQuicksightDataSet](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.basedOnSpiceSchedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).BasedOnSpiceSchedule, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).Interval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.repeatOn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).RepeatOn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.topic.refreshSchedule.startsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightTopicRefreshSchedule).StartsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.agent.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.lifecycle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Lifecycle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).CreatedBy, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.agent.spaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightAgent).Spaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.flow.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.publishState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).PublishState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.runCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).RunCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.lastPublishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).LastPublishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).CreatedBy, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.lastUpdatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).LastUpdatedBy, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.lastUpdatedByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).LastUpdatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.lastPublishedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).LastPublishedBy, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.flow.lastPublishedByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightFlow).LastPublishedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.space.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.resourceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).ResourceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.sourceDocumentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).SourceDocumentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.sourceSizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).SourceSizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).CreatedBy, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.space.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightSpace).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.knowledgeBase.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.documentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).DocumentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.primaryOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).PrimaryOwner, ok = plugin.RawToTValue[*mqlAwsQuicksightUser](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.primaryOwnerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).PrimaryOwnerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.dataSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).DataSource, ok = plugin.RawToTValue[*mqlAwsQuicksightDataSource](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBase).RefreshSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).Interval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.dayOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).DayOfWeek, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.dayOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).DayOfMonth, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.quicksight.knowledgeBase.refreshSchedule.startsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQuicksightKnowledgeBaseRefreshSchedule).StartsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.connect.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -275347,6 +275998,10 @@ type mqlAwsQuicksight struct {
 	Analyses                     plugin.TValue[[]any]
 	Dashboards                   plugin.TValue[[]any]
 	Topics                       plugin.TValue[[]any]
+	Agents                       plugin.TValue[[]any]
+	Flows                        plugin.TValue[[]any]
+	Spaces                       plugin.TValue[[]any]
+	KnowledgeBases               plugin.TValue[[]any]
 }
 
 // createAwsQuicksight creates a new instance of this resource
@@ -275680,6 +276335,70 @@ func (c *mqlAwsQuicksight) GetTopics() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAwsQuicksight) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetFlows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Flows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "flows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flows()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetSpaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Spaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "spaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spaces()
+	})
+}
+
+func (c *mqlAwsQuicksight) GetKnowledgeBases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KnowledgeBases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight", c.__id, "knowledgeBases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.knowledgeBases()
+	})
+}
+
 // mqlAwsQuicksightKeyRegistration for the aws.quicksight.keyRegistration resource
 type mqlAwsQuicksightKeyRegistration struct {
 	MqlRuntime *plugin.Runtime
@@ -276000,6 +276719,7 @@ type mqlAwsQuicksightUser struct {
 	mqlAwsQuicksightUserInternal
 	Arn                                 plugin.TValue[string]
 	UserName                            plugin.TValue[string]
+	Email                               plugin.TValue[string]
 	PrincipalId                         plugin.TValue[string]
 	Role                                plugin.TValue[string]
 	IdentityType                        plugin.TValue[string]
@@ -276053,6 +276773,10 @@ func (c *mqlAwsQuicksightUser) GetArn() *plugin.TValue[string] {
 
 func (c *mqlAwsQuicksightUser) GetUserName() *plugin.TValue[string] {
 	return &c.UserName
+}
+
+func (c *mqlAwsQuicksightUser) GetEmail() *plugin.TValue[string] {
+	return &c.Email
 }
 
 func (c *mqlAwsQuicksightUser) GetPrincipalId() *plugin.TValue[string] {
@@ -276936,6 +277660,7 @@ type mqlAwsQuicksightDataSet struct {
 	DisableUseAsImportedSource    plugin.TValue[bool]
 	Permissions                   plugin.TValue[[]any]
 	Tags                          plugin.TValue[map[string]any]
+	RefreshSchedules              plugin.TValue[[]any]
 }
 
 // createAwsQuicksightDataSet creates a new instance of this resource
@@ -277096,6 +277821,22 @@ func (c *mqlAwsQuicksightDataSet) GetPermissions() *plugin.TValue[[]any] {
 func (c *mqlAwsQuicksightDataSet) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsQuicksightDataSet) GetRefreshSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RefreshSchedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.dataSet", c.__id, "refreshSchedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.refreshSchedules()
 	})
 }
 
@@ -277434,6 +278175,7 @@ type mqlAwsQuicksightTopic struct {
 	DataSets                 plugin.TValue[[]any]
 	Permissions              plugin.TValue[[]any]
 	Tags                     plugin.TValue[map[string]any]
+	RefreshSchedules         plugin.TValue[[]any]
 }
 
 // createAwsQuicksightTopic creates a new instance of this resource
@@ -277541,6 +278283,806 @@ func (c *mqlAwsQuicksightTopic) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+func (c *mqlAwsQuicksightTopic) GetRefreshSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RefreshSchedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.topic", c.__id, "refreshSchedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.refreshSchedules()
+	})
+}
+
+// mqlAwsQuicksightDataSetRefreshSchedule for the aws.quicksight.dataSet.refreshSchedule resource
+type mqlAwsQuicksightDataSetRefreshSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQuicksightDataSetRefreshScheduleInternal it will be used here
+	Arn         plugin.TValue[string]
+	Id          plugin.TValue[string]
+	RefreshType plugin.TValue[string]
+	Interval    plugin.TValue[string]
+	DayOfWeek   plugin.TValue[string]
+	DayOfMonth  plugin.TValue[string]
+	TimeOfDay   plugin.TValue[string]
+	Timezone    plugin.TValue[string]
+	StartsAt    plugin.TValue[*time.Time]
+}
+
+// createAwsQuicksightDataSetRefreshSchedule creates a new instance of this resource
+func createAwsQuicksightDataSetRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightDataSetRefreshSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.dataSet.refreshSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) MqlName() string {
+	return "aws.quicksight.dataSet.refreshSchedule"
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetRefreshType() *plugin.TValue[string] {
+	return &c.RefreshType
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetInterval() *plugin.TValue[string] {
+	return &c.Interval
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetDayOfWeek() *plugin.TValue[string] {
+	return &c.DayOfWeek
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetDayOfMonth() *plugin.TValue[string] {
+	return &c.DayOfMonth
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetTimeOfDay() *plugin.TValue[string] {
+	return &c.TimeOfDay
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+func (c *mqlAwsQuicksightDataSetRefreshSchedule) GetStartsAt() *plugin.TValue[*time.Time] {
+	return &c.StartsAt
+}
+
+// mqlAwsQuicksightTopicRefreshSchedule for the aws.quicksight.topic.refreshSchedule resource
+type mqlAwsQuicksightTopicRefreshSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightTopicRefreshScheduleInternal
+	DataSet              plugin.TValue[*mqlAwsQuicksightDataSet]
+	Enabled              plugin.TValue[bool]
+	BasedOnSpiceSchedule plugin.TValue[bool]
+	Interval             plugin.TValue[string]
+	RepeatOn             plugin.TValue[string]
+	Timezone             plugin.TValue[string]
+	StartsAt             plugin.TValue[*time.Time]
+}
+
+// createAwsQuicksightTopicRefreshSchedule creates a new instance of this resource
+func createAwsQuicksightTopicRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightTopicRefreshSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.topic.refreshSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) MqlName() string {
+	return "aws.quicksight.topic.refreshSchedule"
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetDataSet() *plugin.TValue[*mqlAwsQuicksightDataSet] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightDataSet](&c.DataSet, func() (*mqlAwsQuicksightDataSet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.topic.refreshSchedule", c.__id, "dataSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightDataSet), nil
+			}
+		}
+
+		return c.dataSet()
+	})
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetBasedOnSpiceSchedule() *plugin.TValue[bool] {
+	return &c.BasedOnSpiceSchedule
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetInterval() *plugin.TValue[string] {
+	return &c.Interval
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetRepeatOn() *plugin.TValue[string] {
+	return &c.RepeatOn
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+func (c *mqlAwsQuicksightTopicRefreshSchedule) GetStartsAt() *plugin.TValue[*time.Time] {
+	return &c.StartsAt
+}
+
+// mqlAwsQuicksightAgent for the aws.quicksight.agent resource
+type mqlAwsQuicksightAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightAgentInternal
+	Arn           plugin.TValue[string]
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Region        plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Status        plugin.TValue[string]
+	Lifecycle     plugin.TValue[string]
+	CreatedBy     plugin.TValue[*mqlAwsQuicksightUser]
+	CreatedByName plugin.TValue[string]
+	Spaces        plugin.TValue[[]any]
+}
+
+// createAwsQuicksightAgent creates a new instance of this resource
+func createAwsQuicksightAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightAgent) MqlName() string {
+	return "aws.quicksight.agent"
+}
+
+func (c *mqlAwsQuicksightAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightAgent) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightAgent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightAgent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQuicksightAgent) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightAgent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightAgent) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightAgent) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsQuicksightAgent) GetLifecycle() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Lifecycle, func() (string, error) {
+		return c.lifecycle()
+	})
+}
+
+func (c *mqlAwsQuicksightAgent) GetCreatedBy() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.CreatedBy, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.agent", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlAwsQuicksightAgent) GetCreatedByName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CreatedByName, func() (string, error) {
+		return c.createdByName()
+	})
+}
+
+func (c *mqlAwsQuicksightAgent) GetSpaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Spaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.agent", c.__id, "spaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spaces()
+	})
+}
+
+// mqlAwsQuicksightFlow for the aws.quicksight.flow resource
+type mqlAwsQuicksightFlow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQuicksightFlowInternal it will be used here
+	Arn                 plugin.TValue[string]
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Region              plugin.TValue[string]
+	PublishState        plugin.TValue[string]
+	RunCount            plugin.TValue[int64]
+	UserCount           plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	LastPublishedAt     plugin.TValue[*time.Time]
+	CreatedBy           plugin.TValue[*mqlAwsQuicksightUser]
+	CreatedByName       plugin.TValue[string]
+	LastUpdatedBy       plugin.TValue[*mqlAwsQuicksightUser]
+	LastUpdatedByName   plugin.TValue[string]
+	LastPublishedBy     plugin.TValue[*mqlAwsQuicksightUser]
+	LastPublishedByName plugin.TValue[string]
+}
+
+// createAwsQuicksightFlow creates a new instance of this resource
+func createAwsQuicksightFlow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightFlow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.flow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightFlow) MqlName() string {
+	return "aws.quicksight.flow"
+}
+
+func (c *mqlAwsQuicksightFlow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightFlow) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightFlow) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightFlow) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightFlow) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQuicksightFlow) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightFlow) GetPublishState() *plugin.TValue[string] {
+	return &c.PublishState
+}
+
+func (c *mqlAwsQuicksightFlow) GetRunCount() *plugin.TValue[int64] {
+	return &c.RunCount
+}
+
+func (c *mqlAwsQuicksightFlow) GetUserCount() *plugin.TValue[int64] {
+	return &c.UserCount
+}
+
+func (c *mqlAwsQuicksightFlow) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightFlow) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightFlow) GetLastPublishedAt() *plugin.TValue[*time.Time] {
+	return &c.LastPublishedAt
+}
+
+func (c *mqlAwsQuicksightFlow) GetCreatedBy() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.CreatedBy, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.flow", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlAwsQuicksightFlow) GetCreatedByName() *plugin.TValue[string] {
+	return &c.CreatedByName
+}
+
+func (c *mqlAwsQuicksightFlow) GetLastUpdatedBy() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.LastUpdatedBy, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.flow", c.__id, "lastUpdatedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.lastUpdatedBy()
+	})
+}
+
+func (c *mqlAwsQuicksightFlow) GetLastUpdatedByName() *plugin.TValue[string] {
+	return &c.LastUpdatedByName
+}
+
+func (c *mqlAwsQuicksightFlow) GetLastPublishedBy() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.LastPublishedBy, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.flow", c.__id, "lastPublishedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.lastPublishedBy()
+	})
+}
+
+func (c *mqlAwsQuicksightFlow) GetLastPublishedByName() *plugin.TValue[string] {
+	return &c.LastPublishedByName
+}
+
+// mqlAwsQuicksightSpace for the aws.quicksight.space resource
+type mqlAwsQuicksightSpace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightSpaceInternal
+	Arn                 plugin.TValue[string]
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Region              plugin.TValue[string]
+	ResourceCount       plugin.TValue[int64]
+	SourceDocumentCount plugin.TValue[int64]
+	SourceSizeBytes     plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	CreatedBy           plugin.TValue[*mqlAwsQuicksightUser]
+	CreatedByName       plugin.TValue[string]
+}
+
+// createAwsQuicksightSpace creates a new instance of this resource
+func createAwsQuicksightSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightSpace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.space", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightSpace) MqlName() string {
+	return "aws.quicksight.space"
+}
+
+func (c *mqlAwsQuicksightSpace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightSpace) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightSpace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightSpace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightSpace) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsQuicksightSpace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightSpace) GetResourceCount() *plugin.TValue[int64] {
+	return &c.ResourceCount
+}
+
+func (c *mqlAwsQuicksightSpace) GetSourceDocumentCount() *plugin.TValue[int64] {
+	return &c.SourceDocumentCount
+}
+
+func (c *mqlAwsQuicksightSpace) GetSourceSizeBytes() *plugin.TValue[int64] {
+	return &c.SourceSizeBytes
+}
+
+func (c *mqlAwsQuicksightSpace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightSpace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightSpace) GetCreatedBy() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.CreatedBy, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.space", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlAwsQuicksightSpace) GetCreatedByName() *plugin.TValue[string] {
+	return &c.CreatedByName
+}
+
+// mqlAwsQuicksightKnowledgeBase for the aws.quicksight.knowledgeBase resource
+type mqlAwsQuicksightKnowledgeBase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsQuicksightKnowledgeBaseInternal
+	Arn              plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Region           plugin.TValue[string]
+	Type             plugin.TValue[string]
+	Status           plugin.TValue[string]
+	DocumentCount    plugin.TValue[int64]
+	SizeBytes        plugin.TValue[int64]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	PrimaryOwner     plugin.TValue[*mqlAwsQuicksightUser]
+	PrimaryOwnerName plugin.TValue[string]
+	DataSource       plugin.TValue[*mqlAwsQuicksightDataSource]
+	RefreshSchedules plugin.TValue[[]any]
+}
+
+// createAwsQuicksightKnowledgeBase creates a new instance of this resource
+func createAwsQuicksightKnowledgeBase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightKnowledgeBase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.knowledgeBase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) MqlName() string {
+	return "aws.quicksight.knowledgeBase"
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetDocumentCount() *plugin.TValue[int64] {
+	return &c.DocumentCount
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetPrimaryOwner() *plugin.TValue[*mqlAwsQuicksightUser] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightUser](&c.PrimaryOwner, func() (*mqlAwsQuicksightUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.knowledgeBase", c.__id, "primaryOwner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightUser), nil
+			}
+		}
+
+		return c.primaryOwner()
+	})
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetPrimaryOwnerName() *plugin.TValue[string] {
+	return &c.PrimaryOwnerName
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetDataSource() *plugin.TValue[*mqlAwsQuicksightDataSource] {
+	return plugin.GetOrCompute[*mqlAwsQuicksightDataSource](&c.DataSource, func() (*mqlAwsQuicksightDataSource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.knowledgeBase", c.__id, "dataSource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsQuicksightDataSource), nil
+			}
+		}
+
+		return c.dataSource()
+	})
+}
+
+func (c *mqlAwsQuicksightKnowledgeBase) GetRefreshSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RefreshSchedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.quicksight.knowledgeBase", c.__id, "refreshSchedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.refreshSchedules()
+	})
+}
+
+// mqlAwsQuicksightKnowledgeBaseRefreshSchedule for the aws.quicksight.knowledgeBase.refreshSchedule resource
+type mqlAwsQuicksightKnowledgeBaseRefreshSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsQuicksightKnowledgeBaseRefreshScheduleInternal it will be used here
+	Id         plugin.TValue[string]
+	Enabled    plugin.TValue[bool]
+	Interval   plugin.TValue[string]
+	DayOfWeek  plugin.TValue[string]
+	DayOfMonth plugin.TValue[string]
+	StartsAt   plugin.TValue[*time.Time]
+}
+
+// createAwsQuicksightKnowledgeBaseRefreshSchedule creates a new instance of this resource
+func createAwsQuicksightKnowledgeBaseRefreshSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsQuicksightKnowledgeBaseRefreshSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.quicksight.knowledgeBase.refreshSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) MqlName() string {
+	return "aws.quicksight.knowledgeBase.refreshSchedule"
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetInterval() *plugin.TValue[string] {
+	return &c.Interval
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetDayOfWeek() *plugin.TValue[string] {
+	return &c.DayOfWeek
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetDayOfMonth() *plugin.TValue[string] {
+	return &c.DayOfMonth
+}
+
+func (c *mqlAwsQuicksightKnowledgeBaseRefreshSchedule) GetStartsAt() *plugin.TValue[*time.Time] {
+	return &c.StartsAt
 }
 
 // mqlAwsConnect for the aws.connect resource

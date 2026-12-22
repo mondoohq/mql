@@ -60,6 +60,7 @@ type mqlAwsQuicksightInternal struct {
 	settings     quicksightMemo[*qstypes.AccountSettings]
 	subscription quicksightMemo[*qstypes.AccountInfo]
 	ipRestricted quicksightMemo[*quicksight.DescribeIpRestrictionOutput]
+	refusals     regionRefusals
 }
 
 func (a *mqlAwsQuicksight) id() (string, error) {
@@ -496,6 +497,7 @@ func (a *mqlAwsQuicksight) quicksightRegional(what string, fn func(region string
 			if err != nil {
 				if isQuicksightAccessDenied(err) {
 					log.Warn().Str("region", region).Msgf("error accessing region for Quick Sight %s", what)
+					a.refusals.record(what, region, err)
 					return []any{}, nil
 				}
 				if IsServiceNotAvailableInRegionError(err) || isQuicksightAbsent(err) {
@@ -903,6 +905,7 @@ func (a *mqlAwsQuicksightNamespace) listUsers() ([]any, error) {
 					"__id":                                llx.StringDataPtr(u.Arn),
 					"arn":                                 llx.StringDataPtr(u.Arn),
 					"userName":                            llx.StringDataPtr(u.UserName),
+					"email":                               llx.StringDataPtr(nonEmptyPtr(u.Email)),
 					"principalId":                         llx.StringDataPtr(u.PrincipalId),
 					"role":                                llx.StringData(string(u.Role)),
 					"identityType":                        llx.StringData(string(u.IdentityType)),
@@ -1377,10 +1380,14 @@ func newQuicksightPermissions(runtime *plugin.Runtime, resourceArn string, perms
 }
 
 func (a *mqlAwsQuicksightPermission) principalNamespace() (*mqlAwsQuicksightNamespace, error) {
-	if a.namespace == "" {
+	return quicksightNamespaceByName(a.MqlRuntime, a.namespace)
+}
+
+func quicksightNamespaceByName(runtime *plugin.Runtime, name string) (*mqlAwsQuicksightNamespace, error) {
+	if name == "" {
 		return nil, nil
 	}
-	root, err := quicksightRoot(a.MqlRuntime)
+	root, err := quicksightRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -1389,7 +1396,7 @@ func (a *mqlAwsQuicksightPermission) principalNamespace() (*mqlAwsQuicksightName
 		return nil, namespaces.Error
 	}
 	for _, n := range namespaces.Data {
-		if ns := n.(*mqlAwsQuicksightNamespace); ns.Name.Data == a.namespace {
+		if ns := n.(*mqlAwsQuicksightNamespace); ns.Name.Data == name {
 			return ns, nil
 		}
 	}

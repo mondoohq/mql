@@ -45569,6 +45569,8 @@ private aws.comprehend.analysisJob @defaults("jobType name status") {
 // that encrypt SPICE data, and `dataSources` and `vpcConnections` describe how
 // Quick Sight reaches the data it analyzes. `dataSets`, `analyses`,
 // `dashboards`, and `topics` list the content and who it is shared with.
+// `agents`, `flows`, `spaces`, and `knowledgeBases` list the AI content and who
+// created or owns it.
 aws.quicksight {
   // Whether the account has a Quick Sight subscription
   subscribed() bool
@@ -45650,6 +45652,14 @@ aws.quicksight {
   dashboards() []aws.quicksight.dashboard
   // Q topics in every enabled region
   topics() []aws.quicksight.topic
+  // AI agents in every enabled region
+  agents() []aws.quicksight.agent
+  // Flows (automated multi-step AI workflows) in every enabled region
+  flows() []aws.quicksight.flow
+  // Spaces, the collections of content agents draw on, in every enabled region
+  spaces() []aws.quicksight.space
+  // Knowledge bases in every enabled region
+  knowledgeBases() []aws.quicksight.knowledgeBase
 }
 
 // Customer-managed KMS key registered with Amazon Quick Sight
@@ -45736,6 +45746,8 @@ private aws.quicksight.user @defaults("userName role identityType active") {
   arn string
   // User name
   userName string
+  // Email address of the user
+  email string
   // Principal ID of the user
   principalId string
   // Quick Sight role of the user
@@ -46027,6 +46039,10 @@ private aws.quicksight.dataSet @defaults("name importMode region") {
   permissions() []aws.quicksight.permission
   // Tags on the dataset
   tags() map[string]string
+  // Schedules that refresh the dataset in SPICE
+  //
+  // Null when the API does not describe the dataset, as for datasets built from uploaded files.
+  refreshSchedules() []aws.quicksight.dataSet.refreshSchedule
 }
 
 // Amazon Quick Sight analysis
@@ -46135,6 +46151,236 @@ private aws.quicksight.topic @defaults("name region") {
   permissions() []aws.quicksight.permission
   // Tags on the topic
   tags() map[string]string
+  // Schedules that refresh the topic, one per dataset
+  refreshSchedules() []aws.quicksight.topic.refreshSchedule
+}
+
+// Amazon Quick Sight dataset refresh schedule
+private aws.quicksight.dataSet.refreshSchedule @defaults("id refreshType interval") {
+  // ARN of the refresh schedule
+  arn string
+  // ID of the refresh schedule, unique within the dataset
+  id string
+  // Kind of refresh: FULL_REFRESH or INCREMENTAL_REFRESH
+  refreshType string
+  // Interval between refreshes
+  //
+  // One of MINUTE15, MINUTE30, HOURLY, DAILY, WEEKLY, or MONTHLY.
+  interval string
+  // Day of the week the refresh runs on
+  dayOfWeek string
+  // Day of the month the refresh runs on
+  dayOfMonth string
+  // Time of day the refresh runs, as HH:MM
+  timeOfDay string
+  // Time zone of the schedule
+  timezone string
+  // Time after which the schedule can run
+  startsAt time
+}
+
+// Amazon Quick Sight topic refresh schedule
+private aws.quicksight.topic.refreshSchedule @defaults("enabled interval") {
+  // Dataset the schedule refreshes
+  //
+  // Null when the dataset no longer exists.
+  dataSet() aws.quicksight.dataSet
+  // Whether the schedule is enabled
+  enabled bool
+  // Whether the refresh follows the SPICE refresh schedule of the dataset
+  basedOnSpiceSchedule bool
+  // Interval between refreshes: HOURLY, DAILY, WEEKLY, or MONTHLY
+  interval string
+  // Day or time the refresh repeats on, as Quick Sight reports it
+  repeatOn string
+  // Time zone of the schedule
+  timezone string
+  // Time the schedule starts
+  startsAt time
+}
+
+// Amazon Quick Sight agent
+//
+// AI agent users chat with. `createdBy` reports who created it, `lifecycle`
+// whether it is published, and `spaces` the content it draws on. The agent's
+// instructions and prompts are not exposed. The `arn` field selects an agent.
+private aws.quicksight.agent @defaults("name region") {
+  // ARN of the agent
+  arn string
+  // ID of the agent
+  id string
+  // Name of the agent
+  name string
+  // Description of the agent
+  description string
+  // Region of the agent
+  region string
+  // Time the agent was created
+  createdAt time
+  // Time the agent was last updated
+  updatedAt time
+  // Status of the agent: ACTIVE, UPDATING, FAILED, or CREATING
+  status() string
+  // Lifecycle state of the agent: PREVIEW or PUBLISHED
+  lifecycle() string
+  // Quick Sight user who created the agent
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the agent, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName() string
+  // Spaces attached to the agent
+  spaces() []aws.quicksight.space
+}
+
+// Amazon Quick Sight flow
+//
+// Automated multi-step AI workflow. `createdBy`, `lastUpdatedBy`, and
+// `lastPublishedBy` are separate facts: who made the flow, who last changed
+// it, and who last made it available to others. The flow's steps and prompts
+// are not exposed. The `arn` field selects a flow.
+private aws.quicksight.flow @defaults("name publishState region") {
+  // ARN of the flow
+  arn string
+  // ID of the flow
+  id string
+  // Name of the flow
+  name string
+  // Description of the flow
+  description string
+  // Region of the flow
+  region string
+  // Publish state of the flow: DRAFT, PUBLISHED, or PENDING_APPROVAL
+  publishState string
+  // Number of times the flow has run
+  runCount int
+  // Number of users who have used the flow
+  userCount int
+  // Time the flow was created
+  createdAt time
+  // Time the flow was last updated
+  updatedAt time
+  // Time the flow was last published
+  lastPublishedAt time
+  // Quick Sight user who created the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName string
+  // Quick Sight user who last updated the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  lastUpdatedBy() aws.quicksight.user
+  // Identifier of the principal who last updated the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  lastUpdatedByName string
+  // Quick Sight user who last published the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  lastPublishedBy() aws.quicksight.user
+  // Identifier of the principal who last published the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  lastPublishedByName string
+}
+
+// Amazon Quick Sight space
+//
+// Collection of files, dashboards, knowledge bases, and other content that
+// agents and users draw on. The `arn` field selects a space.
+private aws.quicksight.space @defaults("name region") {
+  // ARN of the space
+  arn string
+  // ID of the space
+  id string
+  // Name of the space
+  name string
+  // Description of the space
+  description string
+  // Region of the space
+  region string
+  // Number of resources in the space
+  resourceCount int
+  // Number of source documents in the space
+  sourceDocumentCount int
+  // Size of the source documents in bytes
+  sourceSizeBytes int
+  // Time the space was created
+  createdAt time
+  // Time the space was last updated
+  updatedAt time
+  // Quick Sight user who created the space
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the space, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName string
+}
+
+// Amazon Quick Sight knowledge base
+//
+// Documents ingested from a data source so that agents can answer from them.
+// `primaryOwner` reports who owns it, and `refreshSchedules` when it ingests
+// again unattended. The `arn` field selects a knowledge base.
+private aws.quicksight.knowledgeBase @defaults("name type status region") {
+  // ARN of the knowledge base
+  arn string
+  // ID of the knowledge base
+  id string
+  // Name of the knowledge base
+  name string
+  // Region of the knowledge base
+  region string
+  // Type of the knowledge base
+  type string
+  // Status of the knowledge base: CREATING, UPDATING, ACTIVE, FAILED, or DELETING
+  status string
+  // Number of documents in the knowledge base
+  documentCount int
+  // Size of the knowledge base in bytes
+  sizeBytes int
+  // Time the knowledge base was created
+  createdAt time
+  // Time the knowledge base was last updated
+  updatedAt time
+  // Quick Sight user who is the primary owner of the knowledge base
+  //
+  // Null when the user no longer exists.
+  primaryOwner() aws.quicksight.user
+  // User name of the primary owner of the knowledge base
+  //
+  // Still reported when the owner is no longer a Quick Sight user.
+  primaryOwnerName string
+  // Data source the knowledge base ingests
+  //
+  // Null when the data source no longer exists.
+  dataSource() aws.quicksight.dataSource
+  // Schedules that refresh the knowledge base
+  refreshSchedules() []aws.quicksight.knowledgeBase.refreshSchedule
+}
+
+// Amazon Quick Sight knowledge base refresh schedule
+private aws.quicksight.knowledgeBase.refreshSchedule @defaults("id interval enabled") {
+  // ID of the refresh schedule, unique within the knowledge base
+  id string
+  // Whether the schedule is enabled
+  enabled bool
+  // Interval between refreshes: HOURLY, DAILY, WEEKLY, or MONTHLY
+  interval string
+  // Day of the week a weekly refresh runs on
+  dayOfWeek string
+  // Day of the month a monthly refresh runs on, or LAST_DAY_OF_MONTH
+  dayOfMonth string
+  // Time after which the schedule can run
+  startsAt time
 }
 
 // Amazon Connect
