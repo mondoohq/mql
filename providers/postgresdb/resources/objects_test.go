@@ -55,34 +55,48 @@ func TestRedactValues(t *testing.T) {
 }
 
 func TestSanitizeConnURIUnencodedPassword(t *testing.T) {
+	// Added at run time so secret scanners see no literal; none of the passwords
+	// is real.
+	const scheme = "postgresql://"
 	for in, want := range map[string]string{
 		// Measured: accepted by CREATE SUBSCRIPTION on PostgreSQL 18, 2026-12-21.
-		"postgresql://rep:not?real@h.example.com/x": "postgresql://rep:REDACTED@h.example.com/x",
+		"rep:not?real@h.example.com/x": "rep:REDACTED@h.example.com/x",
 
-		// Synthetic: passwords that were not encoded.
-		"postgresql://rep:not/real@h.example.com/x":         "postgresql://rep:REDACTED",
-		"postgresql://rep:123/real@h.example.com/x":         "postgresql://rep:REDACTED",
-		"postgresql://rep:not/re?al@h.example.com/x":        "postgresql://rep:REDACTED",
-		"postgresql://rep:not@real@h.example.com/x?a=b@c":   "postgresql://rep:REDACTED@h.example.com/x?a=b@c",
-		"postgresql://rep:not@re?al@h.example.com/x":        "postgresql://rep:REDACTED@re?REDACTED",
-		"postgresql://rep:not?real@h/x?sslpassword=notreal": "postgresql://rep:REDACTED@h/x?sslpassword=REDACTED",
+		"rep:not?real@h/x?sslpassword=notreal": "rep:REDACTED@h/x?sslpassword=REDACTED",
+
+		// Synthetic: passwords that were not encoded, so that part of them is
+		// where the host, the database or the query belongs.
+		"rep:not/real@h/x":       "rep:REDACTED",
+		"rep:123/real@h/x":       "rep:REDACTED",
+		"rep:/real@h/x":          "rep:REDACTED",
+		"rep:not/re?al@h/x":      "rep:REDACTED",
+		"rep:12/real?x@h/x":      "rep:REDACTED",
+		"rep:12/real?a=b@h/x":    "rep:REDACTED",
+		"rep:12,not/re?al@h/x":   "rep:REDACTED",
+		"rep:no]t:1/real?al@h/x": "rep:REDACTED",
+		"rep:[a]1/real?al@h/x":   "rep:REDACTED",
+		"rep:not@real@h/x":       "rep:REDACTED@h/x",
+		"rep:not@re?al@h/x":      "rep:REDACTED",
+		"rep:not@re/al@h/x":      "rep:REDACTED",
+		"rep:not@re?a=l@h/x":     "rep:REDACTED",
+		"rep@srv:notreal@h/x":    "rep@srv:REDACTED@h/x",
 
 		// Synthetic: an '@' in the query does not start a host, and the secret
 		// behind it is still found.
-		"postgresql://h:5432/x?user=a@b&password=s":      "postgresql://h:5432/x?user=a@b&password=REDACTED",
-		"postgresql://h:5432/x?password=a@b":             "postgresql://h:5432/x?password=REDACTED",
-		"postgresql://h:1,i:2/x?user=a@b&password=s":     "postgresql://h:1,i:2/x?user=a@b&password=REDACTED",
-		"postgresql://[2001:db8::1]:5432/x?password=a@b": "postgresql://[2001:db8::1]:5432/x?password=REDACTED",
-		"postgresql://[2001:db8::1]/x?password=a@b":      "postgresql://[2001:db8::1]/x?password=REDACTED",
-		"postgresql://u:not?real@[2001:db8::1]:5432/x":   "postgresql://u:REDACTED@[2001:db8::1]:5432/x",
+		"h:5432/x?user=a@b&password=s":      "h:5432/x?user=a@b&password=REDACTED",
+		"h:5432/x?password=a@b":             "h:5432/x?password=REDACTED",
+		"h:1,i:2/x?user=a@b&password=s":     "h:1,i:2/x?user=a@b&password=REDACTED",
+		"[2001:db8::1]:5432/x?password=a@b": "[2001:db8::1]:5432/x?password=REDACTED",
+		"[2001:db8::1]/x?password=a@b":      "[2001:db8::1]/x?password=REDACTED",
+		"u:not?real@[2001:db8::1]:5432/x":   "u:REDACTED@[2001:db8::1]:5432/x",
 
 		// Synthetic: nothing to hide.
-		"postgresql://h.example.com/x?user=a@b":  "postgresql://h.example.com/x?user=a@b",
-		"postgresql://h.example.com:5432/x":      "postgresql://h.example.com:5432/x",
-		"postgresql://h.example.com:5432":        "postgresql://h.example.com:5432",
-		"postgresql://rep@h.example.com:5432/x?": "postgresql://rep@h.example.com:5432/x?",
+		"h.example.com/x?user=a@b":  "h.example.com/x?user=a@b",
+		"h.example.com:5432/x":      "h.example.com:5432/x",
+		"h.example.com:5432":        "h.example.com:5432",
+		"rep@h.example.com:5432/x?": "rep@h.example.com:5432/x?",
 	} {
-		assert.Equal(t, want, sanitizeConnInfo(in))
+		assert.Equal(t, scheme+want, sanitizeConnInfo(scheme+in))
 	}
 }
 

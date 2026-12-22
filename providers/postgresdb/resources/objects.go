@@ -5,6 +5,7 @@ package resources
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -401,58 +402,66 @@ func sanitizeConnKeywords(s string) string {
 	return out.String()
 }
 
-// connURIPassword returns the positions of the ':' and '@' around the password
-// in a connection URI without its scheme, or -1 for at when there is none.
-//
-// libpq ends the userinfo at the first '@' unless a '/' comes first, so a
-// password can contain a raw '?'. Further '@' before the end of the host come
-// from a password that was not encoded, and count as part of it.
-//
-// ok is false when a '/' comes first but the text before it is not a host with
-// an optional port, or the database name has an '@': that is a password with a
-// raw '/', and nothing after the ':' can be told apart from it.
-func connURIPassword(rest string) (colon, at int, ok bool) {
-	end := strings.IndexAny(rest, "@/")
-	if end < 0 {
-		end = len(rest)
+// connURIHosts matches the host list of a connection URI: comma-separated
+// hosts, each with an optional port, and IPv6 addresses in brackets.
+var connURIHosts = regexp.MustCompile(`^` + connURIHost + `(?:,` + connURIHost + `)*$`)
+
+const connURIHost = `(?:\[[0-9A-Za-z:.%]+\]|[^\[\]@:]*)(?::[0-9]*)?`
+
+// isWellFormedConnURI reports whether the part of a connection URI after the
+// userinfo reads as hosts, a database name and a query. If it does not, the
+// userinfo probably had a password that was not encoded, and part of that
+// password is in the text that follows.
+func isWellFormedConnURI(rest string) bool {
+	rest, query, _ := strings.Cut(rest, "?")
+	hosts, database, _ := strings.Cut(rest, "/")
+	if !connURIHosts.MatchString(hosts) || strings.Contains(database, "@") {
+		return false
 	}
-	colon = strings.IndexByte(rest[:end], ':')
-	if colon < 0 {
-		return -1, -1, true
+	if query == "" {
+		return true
 	}
-	if end < len(rest) && rest[end] == '@' {
+	for _, param := range strings.Split(query, "&") {
+		key, value, hasValue := strings.Cut(param, "=")
+		if !hasValue || strings.Contains(key, "@") {
+			return false
+		}
+		// A user name can have an '@' (user@server), and a secret is redacted
+		// whatever it contains.
+		if strings.Contains(value, "@") && key != "user" && !isSecretKey(key) {
+			return false
+		}
+	}
+	return true
+}
+
+// sanitizeConnURI redacts the userinfo password and secret query parameters
+// of a postgresql:// or postgres:// connection URI. Everything after the first
+// ':' is redacted if the URI is not well formed.
+func sanitizeConnURI(s string) string {
+	schemeEnd := strings.Index(s, "://") + len("://")
+	rest := s[schemeEnd:]
+	// libpq ends the userinfo at the first '@' unless a '/' comes first, so a
+	// password can contain a raw '?'.
+	userinfo, after := "", rest
+	if end := strings.IndexAny(rest, "@/"); end >= 0 && rest[end] == '@' {
+		// further '@' before the path belong to a password that was not encoded
 		host := len(rest)
 		if i := strings.IndexAny(rest[end:], "/?"); i >= 0 {
 			host = end + i
 		}
-		return colon, strings.LastIndexByte(rest[:host], '@'), true
+		end = strings.LastIndexByte(rest[:host], '@')
+		userinfo, after = rest[:end+1], rest[end+1:]
 	}
-	hosts, _, _ := strings.Cut(rest[:end], "?")
-	database, _, _ := strings.Cut(rest[end:], "?")
-	for _, host := range strings.Split(hosts, ",") {
-		// an IPv6 address is in brackets
-		if i := strings.LastIndexByte(host, ']'); i >= 0 {
-			host = host[i+1:]
-		}
-		if _, port, found := strings.Cut(host, ":"); found && strings.Trim(port, "0123456789") != "" {
-			return colon, -1, false
+	if !isWellFormedConnURI(after) {
+		if colon := strings.IndexByte(rest, ':'); colon >= 0 {
+			return s[:schemeEnd] + rest[:colon+1] + redactedValue
 		}
 	}
-	return colon, -1, !strings.Contains(database, "@")
-}
-
-// sanitizeConnURI redacts the userinfo password and secret query parameters
-// of a postgresql:// or postgres:// connection URI.
-func sanitizeConnURI(s string) string {
-	schemeEnd := strings.Index(s, "://") + len("://")
-	rest := s[schemeEnd:]
-	colon, at, ok := connURIPassword(rest)
-	if !ok {
-		return s[:schemeEnd] + rest[:colon+1] + redactedValue
+	if user, _, found := strings.Cut(userinfo, ":"); found {
+		userinfo = user + ":" + redactedValue + "@"
 	}
-	if at >= 0 {
-		rest = rest[:colon+1] + redactedValue + rest[at:]
-	}
+	rest = userinfo + after
 	query, hasQuery := "", false
 	rest, query, hasQuery = strings.Cut(rest, "?")
 
