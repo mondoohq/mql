@@ -226477,7 +226477,7 @@ func (c *mqlAwsKinesisFirehoseDeliveryStreamDestinationHttpEndpoint) GetRegion()
 type mqlAwsMemorydb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsMemorydbInternal it will be used here
+	mqlAwsMemorydbInternal
 	Clusters            plugin.TValue[[]any]
 	ParameterGroups     plugin.TValue[[]any]
 	MultiRegionClusters plugin.TValue[[]any]

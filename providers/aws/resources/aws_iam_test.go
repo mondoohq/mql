@@ -4,14 +4,17 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestIamPolicyCacheKeysAreDistinct is the regression test for the deleted
@@ -334,4 +337,62 @@ func TestNewSSHPublicKeyDetail(t *testing.T) {
 			assert.Equal(t, tt.want, newSSHPublicKeyDetail(tt.key))
 		})
 	}
+}
+
+// Synthetic: a refused ListMFADevices, on the first page or a later one, does
+// not say which MFA devices the user has.
+func TestIamUserMfaDevicesRefused(t *testing.T) {
+	secondPageRefused := func(params any) (any, error) {
+		in, ok := params.(*iam.ListMFADevicesInput)
+		if !ok {
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		}
+		if in.Marker != nil {
+			return refuseAll(params)
+		}
+		return &iam.ListMFADevicesOutput{
+			MFADevices:  []iamtypes.MFADevice{{SerialNumber: aws.String("arn:aws:iam::123456789012:mfa/alice")}},
+			IsTruncated: true,
+			Marker:      aws.String("page2"),
+		}, nil
+	}
+	for name, answer := range map[string]func(any) (any, error){"first page": refuseAll, "second page": secondPageRefused} {
+		t.Run(name, func(t *testing.T) {
+			testRefusedRead(t, "iam:ListMFADevices", answer, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+				return (&mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice")}).GetMfaDevices()
+			})
+			// The second accessor answers from the shared fetch.
+			testRefusedRead(t, "iam:ListMFADevices", answer, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+				u := &mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice")}
+				u.GetMfaDevices()
+				return u.GetAssignedMfaDevices()
+			})
+		})
+	}
+}
+
+// Synthetic: a refused GetLoginProfile is an error with or without structured
+// errors, and a missing profile stays null.
+func TestIamUserLoginProfileRefused(t *testing.T) {
+	user := func(t *testing.T, answer func(any) (any, error)) *mqlAwsIamUser {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return &mqlAwsIamUser{MqlRuntime: rt, Name: setString("alice"), Arn: setString("arn:aws:iam::123456789012:user/alice")}
+	}
+	t.Run("structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		require.Error(t, user(t, refuseAll).GetLoginProfile().Error)
+	})
+	t.Run("structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		requireForbidden(t, user(t, refuseAll).GetLoginProfile().Error, "iam:GetLoginProfile")
+	})
+	t.Run("no profile", func(t *testing.T) {
+		enableStructuredErrors(t)
+		got := user(t, func(any) (any, error) {
+			return nil, awsAPIErr(404, "NoSuchEntity", "Login Profile for User alice cannot be found.")
+		}).GetLoginProfile()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
 }

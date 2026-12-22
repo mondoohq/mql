@@ -798,7 +798,7 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				return refusedRead(err, "cognito-idp:ListUserPoolClients", &a.Clients)
 			}
 			return nil, err
 		}
@@ -808,6 +808,9 @@ func (a *mqlAwsCognitoUserPool) clients() ([]any, error) {
 				ClientId:   c.ClientId,
 			})
 			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return refusedRead(err, "cognito-idp:DescribeUserPoolClient", &a.Clients)
+				}
 				log.Warn().Str("userPoolId", aws.ToString(c.UserPoolId)).Str("clientId", aws.ToString(c.ClientId)).Err(err).Msg("could not describe Cognito user pool client")
 				continue
 			}
@@ -1013,7 +1016,7 @@ func (a *mqlAwsCognitoUserPool) identityProviders() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				return refusedRead(err, "cognito-idp:ListIdentityProviders", &a.IdentityProviders)
 			}
 			return nil, err
 		}
@@ -1023,6 +1026,9 @@ func (a *mqlAwsCognitoUserPool) identityProviders() ([]any, error) {
 				ProviderName: p.ProviderName,
 			})
 			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return refusedRead(err, "cognito-idp:DescribeIdentityProvider", &a.IdentityProviders)
+				}
 				log.Warn().Str("userPoolId", poolId).Str("providerName", aws.ToString(p.ProviderName)).Err(err).Msg("could not describe Cognito identity provider")
 				continue
 			}

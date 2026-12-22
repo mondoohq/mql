@@ -42,3 +42,12 @@ func TestCurrentVersionReplicaSetting(t *testing.T) {
 	assert.Contains(t, setting, "ReplicaProvisionedReadCapacityUnits")
 	assert.Contains(t, setting, "ReplicaProvisionedWriteCapacityUnits")
 }
+
+// Synthetic: a refused DescribeScalableTargets does not say the table has no
+// auto scaling.
+func TestDynamodbTableAutoScalingRefused(t *testing.T) {
+	testRefusedRead(t, "application-autoscaling:DescribeScalableTargets", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+		table := &mqlAwsDynamodbTable{MqlRuntime: rt, Region: setString("us-east-1"), Name: setString("orders")}
+		return table.GetAutoScalingEnabled()
+	})
+}

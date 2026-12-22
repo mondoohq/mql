@@ -1013,7 +1013,7 @@ func (a *mqlAwsDynamodbTable) autoScalingEnabled() (bool, error) {
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			return false, nil
+			return refusedRead(err, "application-autoscaling:DescribeScalableTargets", &a.AutoScalingEnabled)
 		}
 		return false, err
 	}

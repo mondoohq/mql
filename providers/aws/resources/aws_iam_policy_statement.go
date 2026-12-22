@@ -445,10 +445,9 @@ func resourceIsPublic(statements *plugin.TValue[[]any]) (bool, error) {
 //
 // Not every caller is migrated yet. resourceIsPublic above still collapses an
 // unread policy into false for s3.bucket, apigatewayv2.route,
-// sagemaker.modelPackageGroup, the bedrock resources and the snapshot
-// resources. Those are the same defect and want the same helper; each needs
-// its policy accessor to null a denied read first, or the null never reaches
-// here.
+// sagemaker.modelPackageGroup and the snapshot resources. Those are the same
+// defect and want the same helper; each needs its policy accessor to null a
+// denied read first, or the null never reaches here.
 func resourceIsPublicOrUnknown(statements *plugin.TValue[[]any], field *plugin.TValue[bool]) (bool, error) {
 	if statements.Error != nil {
 		return false, statements.Error
