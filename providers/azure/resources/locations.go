@@ -24,6 +24,9 @@ type mqlAzureSubscriptionLocationInternal struct {
 }
 
 type mqlAzureSubscriptionInternal struct {
+	// recordLock guards fillRecord.
+	recordLock sync.Mutex
+
 	resourcesByLocationLock    sync.Mutex
 	resourcesByLocationFetched atomic.Bool
 	// resourcesByLocation stays nil when the subscription's resource list
