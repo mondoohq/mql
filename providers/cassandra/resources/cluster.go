@@ -131,6 +131,14 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		return nil, err
 	}
 
+	isScylla, err := conn.IsScyllaDB()
+	if err != nil {
+		return nil, err
+	}
+	if isScylla {
+		return r.scyllaSecurity(session)
+	}
+
 	// system_views.settings is a virtual table of the running config. Read it
 	// all once; setting names vary by version (dotted, underscore, .class_name),
 	// so each logical value probes a candidate list.

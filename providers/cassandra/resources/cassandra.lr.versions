@@ -9,6 +9,8 @@ cassandra.cluster.name 13.0.0
 cassandra.cluster.nativeProtocolVersion 13.0.0
 cassandra.cluster.nodes 13.0.0
 cassandra.cluster.partitioner 13.0.0
+cassandra.cluster.product 14.1.3
+cassandra.cluster.productVersion 14.1.3
 cassandra.cluster.roles 13.0.0
 cassandra.cluster.security 13.0.0
 cassandra.cluster.version 13.0.0

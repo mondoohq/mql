@@ -6,9 +6,9 @@ package provider
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -166,11 +166,28 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.CassandraConne
 	if clusterID == "" {
 		clusterID = conn.ServerID()
 	}
+
+	isScylla, err := conn.IsScyllaDB()
+	if err != nil {
+		return err
+	}
+	product, name, version := connection.ProductCassandra, "Cassandra", releaseVersion
+	if isScylla {
+		// release_version is the Cassandra release ScyllaDB is compatible with,
+		// so it is no stand-in for a version the role may not read.
+		product, name = connection.ProductScyllaDB, "ScyllaDB"
+		version, err = conn.ScyllaDBVersion()
+		if err != nil {
+			log.Warn().Err(err).Msg("cassandra> cannot read the ScyllaDB version from system.versions")
+			version = ""
+		}
+	}
+
 	id := connection.NewCassandraClusterIdentifier(clusterID)
 	asset.Id = id
-	asset.Name = fmt.Sprintf("Cassandra %s", clusterName)
-	asset.Platform = connection.NewCassandraClusterPlatform(clusterID)
-	asset.Platform.Version = releaseVersion
+	asset.Name = name + " " + clusterName
+	asset.Platform = connection.NewCassandraClusterPlatform(clusterID, product)
+	asset.Platform.Version = version
 	asset.PlatformIds = []string{id}
 	return nil
 }

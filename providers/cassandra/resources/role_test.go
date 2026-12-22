@@ -77,17 +77,23 @@ func TestRefusedIsForbidden(t *testing.T) {
 // the factory default on a new cluster, and after ALTER ROLE changed it.
 func TestIsDefaultPassword(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		hash string
-		want bool
+		name  string
+		hash  string
+		want  bool
+		known bool
 	}{
-		{"default", "$2a$10$V7jQpHoilVfIYHQ5YOUHpeAvfjfArxysI7Yf4lxiYFdtVQDkLkbG2", true},
-		{"changed", "$2a$10$2pRE5OctL.UDsR26s4R9EOWgNmvtpHJYQQiQh6CZOz.1pcgHwGG/i", false},
-		{"no password", "", false},
-		{"not a bcrypt hash", "cassandra", false},
+		{"default", "$2a$10$V7jQpHoilVfIYHQ5YOUHpeAvfjfArxysI7Yf4lxiYFdtVQDkLkbG2", true, true},
+		{"changed", "$2a$10$2pRE5OctL.UDsR26s4R9EOWgNmvtpHJYQQiQh6CZOz.1pcgHwGG/i", false, true},
+		{"no password", "", false, true},
+		{"not a bcrypt hash", "cassandra", false, true},
+		// Generated with openssl passwd -6 for "cassandra" and "changed".
+		{"SHA-512-crypt default", "$6$abcdefgh12345678$hRRQ0SWCe0Xy3UBwXC8RWtOKSu47utJWtpChxdc28VTBmbhwf3HHp4Q4vUEMK3ZPtNOWIobTNapoF0.ZBNlFJ1", true, true},
+		{"SHA-512-crypt changed", "$6$abcdefgh12345678$YLxx4i4AfcKfn3VYxQDZqGqEO4.H.IP3A9XsAxjSj.CuUu/Q8OpPsIVUpF4/eNsGbZGaxiqwh9TWEUNcI0HIG0", false, true},
+		{"SHA-256-crypt", "$5$abcdefgh$x", false, false},
+		{"MD5-crypt", "$1$abcdefgh$x", false, false},
 	} {
-		if got := isDefaultPassword(tc.hash); got != tc.want {
-			t.Errorf("%s: isDefaultPassword(%q) = %v, want %v", tc.name, tc.hash, got, tc.want)
+		if got, known := isDefaultPassword(tc.hash); got != tc.want || known != tc.known {
+			t.Errorf("%s: isDefaultPassword(%q) = %v, %v, want %v, %v", tc.name, tc.hash, got, known, tc.want, tc.known)
 		}
 	}
 }

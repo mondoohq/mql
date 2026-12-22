@@ -36,6 +36,10 @@ type CassandraConnection struct {
 	sessionOnce sync.Once
 	session     *gocql.Session
 	sessionErr  error
+
+	productLock sync.Mutex
+	// isScyllaDB is nil until the product is known.
+	isScyllaDB *bool
 }
 
 func NewCassandraConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*CassandraConnection, error) {
