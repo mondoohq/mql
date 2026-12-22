@@ -1998,6 +1998,9 @@ func (a *mqlAwsSagemaker) getPipelines(conn *connection.AwsConnection) []*jobpoo
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("pipelines", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -2050,6 +2053,7 @@ func (a *mqlAwsSagemaker) getPipelines(conn *connection.AwsConnection) []*jobpoo
 
 type mqlAwsSagemakerPipelineInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched         bool
 	detailsLock            sync.Mutex
 	cacheRoleArn           *string
@@ -2085,7 +2089,7 @@ func (a *mqlAwsSagemakerPipeline) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheRoleArn = resp.RoleArn
 	status := string(resp.PipelineStatus)
 	a.cachePipelineStatus = &status
@@ -2166,6 +2170,9 @@ func (a *mqlAwsSagemaker) getDomains(conn *connection.AwsConnection) []*jobpool.
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("domains", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -3864,6 +3871,7 @@ func initAwsSagemakerModelPackageGroup(runtime *plugin.Runtime, args map[string]
 
 type mqlAwsSagemakerModelPackageGroupInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	fetched          bool
 	fetchLock        sync.Mutex
 	cacheDescription *string
@@ -3899,6 +3907,7 @@ func (a *mqlAwsSagemakerModelPackageGroup) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, nil)
 	a.cacheDescription = resp.ModelPackageGroupDescription
 	a.fetched = true
 	return nil
@@ -4358,6 +4367,9 @@ func (a *mqlAwsSagemaker) getUserProfiles(conn *connection.AwsConnection) []*job
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("userProfiles", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS SageMaker user profiles")
 						return res, nil
 					}

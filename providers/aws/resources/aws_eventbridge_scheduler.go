@@ -61,6 +61,7 @@ func (a *mqlAwsEventbridge) getSchedules(conn *connection.AwsConnection) []*jobp
 				})
 				if err != nil {
 					if Is400AccessDeniedError(err) {
+						a.refusals.record("schedules", region, err)
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -90,6 +91,9 @@ func (a *mqlAwsEventbridge) getSchedules(conn *connection.AwsConnection) []*jobp
 					mqlSchedRes.cacheName = sched.Name
 					mqlSchedRes.cacheGroupName = sched.GroupName
 					mqlSchedRes.cacheRegion = region
+					if sched.Target != nil {
+						mqlSchedRes.cacheTargetArn = convert.ToValue(sched.Target.Arn)
+					}
 					res = append(res, mqlSchedRes)
 				}
 
@@ -106,6 +110,9 @@ func (a *mqlAwsEventbridge) getSchedules(conn *connection.AwsConnection) []*jobp
 }
 
 type mqlAwsEventbridgeScheduleInternal struct {
+	// cacheTargetArn is the target ARN the list summary reports, so finding
+	// the schedules of a target needs no GetSchedule calls
+	cacheTargetArn string
 	cacheName      *string
 	cacheGroupName *string
 	cacheRegion    string
@@ -904,4 +911,15 @@ func (a *mqlAwsEventbridge) getScheduleGroups(conn *connection.AwsConnection) []
 		tasks = append(tasks, jobpool.NewJob(f))
 	}
 	return tasks
+}
+
+func (a *mqlAwsEventbridgeScheduleTarget) sagemakerPipeline() (*mqlAwsSagemakerPipeline, error) {
+	p, err := sagemakerPipelineByArn(a.MqlRuntime, a.Arn.Data)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		a.SagemakerPipeline.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
 }

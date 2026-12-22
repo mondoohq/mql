@@ -190,6 +190,7 @@ func (a *mqlAwsSagemaker) getExperiments(conn *connection.AwsConnection) []*jobp
 
 type mqlAwsSagemakerExperimentInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched   bool
 	detailsLock      sync.Mutex
 	cacheDescription *string
@@ -224,7 +225,7 @@ func (a *mqlAwsSagemakerExperiment) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheDescription = resp.Description
 	if resp.Source != nil {
 		a.cacheSourceArn = resp.Source.SourceArn
@@ -357,6 +358,7 @@ func (a *mqlAwsSagemaker) getTrials(conn *connection.AwsConnection) []*jobpool.J
 
 type mqlAwsSagemakerTrialInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched      bool
 	detailsLock         sync.Mutex
 	cacheExperimentName string
@@ -391,7 +393,7 @@ func (a *mqlAwsSagemakerTrial) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheExperimentName = convert.ToValue(resp.ExperimentName)
 	if resp.Source != nil {
 		a.cacheSourceArn = resp.Source.SourceArn
@@ -588,6 +590,7 @@ func (a *mqlAwsSagemaker) getTrialComponents(conn *connection.AwsConnection) []*
 
 type mqlAwsSagemakerTrialComponentInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched       bool
 	detailsLock          sync.Mutex
 	cacheSourceArn       *string
@@ -625,7 +628,7 @@ func (a *mqlAwsSagemakerTrialComponent) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	if resp.Source != nil {
 		a.cacheSourceArn = resp.Source.SourceArn
 		a.cacheSourceType = convert.ToValue(resp.Source.SourceType)
@@ -823,6 +826,7 @@ func (a *mqlAwsSagemaker) getProjects(conn *connection.AwsConnection) []*jobpool
 
 type mqlAwsSagemakerProjectInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched                       bool
 	detailsLock                          sync.Mutex
 	cacheProvisioningProductId           string
@@ -860,7 +864,7 @@ func (a *mqlAwsSagemakerProject) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	if resp.ServiceCatalogProvisioningDetails != nil {
 		a.cacheProvisioningProductId = convert.ToValue(resp.ServiceCatalogProvisioningDetails.ProductId)
 		a.cacheProvisioningArtifactId = convert.ToValue(resp.ServiceCatalogProvisioningDetails.ProvisioningArtifactId)

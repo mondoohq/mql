@@ -14,6 +14,7 @@ import (
 
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -401,4 +402,17 @@ func TestArnService(t *testing.T) {
 			assert.Equal(t, tc.want, arnService(tc.arn))
 		})
 	}
+}
+
+func TestRegionRefusals(t *testing.T) {
+	var r regionRefusals
+	refused := errors.New("AccessDenied")
+	r.record("pipelines", "us-east-1", refused)
+
+	// Synthetic: a refusal is remembered for its own list and region only.
+	err := r.check("pipelines", "us-east-1", "sagemaker:ListPipelines")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorIs(t, err, refused)
+	assert.NoError(t, r.check("pipelines", "us-west-2", "sagemaker:ListPipelines"))
+	assert.NoError(t, r.check("domains", "us-east-1", "sagemaker:ListDomains"))
 }

@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.28.0",
-  "generated_at": "2026-12-15T17:47:53-08:00",
+  "version": "14.28.4",
+  "generated_at": "2026-12-21T13:55:13-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -622,6 +622,7 @@
     "events:ListEndpoints",
     "events:ListEventBuses",
     "events:ListReplays",
+    "events:ListRuleNamesByTarget",
     "events:ListRules",
     "events:ListTagsForResource",
     "events:ListTargetsByRule",
@@ -1171,6 +1172,7 @@
     "sagemaker:DescribeNotebookInstanceLifecycleConfig",
     "sagemaker:DescribePartnerApp",
     "sagemaker:DescribePipeline",
+    "sagemaker:DescribePipelineExecution",
     "sagemaker:DescribeProcessingJob",
     "sagemaker:DescribeProject",
     "sagemaker:DescribeSpace",
@@ -1221,6 +1223,7 @@
     "sagemaker:ListNotebookInstanceLifecycleConfigs",
     "sagemaker:ListNotebookInstances",
     "sagemaker:ListPartnerApps",
+    "sagemaker:ListPipelineExecutions",
     "sagemaker:ListPipelines",
     "sagemaker:ListProcessingJobs",
     "sagemaker:ListProjects",
@@ -5318,6 +5321,12 @@
       "source_file": "aws_eventbridge_connections.go"
     },
     {
+      "permission": "events:ListRuleNamesByTarget",
+      "service": "events",
+      "action": "ListRuleNamesByTarget",
+      "source_file": "aws_eventbridge.go"
+    },
+    {
       "permission": "events:ListRules",
       "service": "events",
       "action": "ListRules",
@@ -8756,6 +8765,12 @@
       "source_file": "aws_sagemaker.go"
     },
     {
+      "permission": "sagemaker:DescribePipelineExecution",
+      "service": "sagemaker",
+      "action": "DescribePipelineExecution",
+      "source_file": "aws_sagemaker_identity.go"
+    },
+    {
       "permission": "sagemaker:DescribeProcessingJob",
       "service": "sagemaker",
       "action": "DescribeProcessingJob",
@@ -9054,6 +9069,12 @@
       "service": "sagemaker",
       "action": "ListPartnerApps",
       "source_file": "aws_sagemaker_mlflow.go"
+    },
+    {
+      "permission": "sagemaker:ListPipelineExecutions",
+      "service": "sagemaker",
+      "action": "ListPipelineExecutions",
+      "source_file": "aws_sagemaker_identity.go"
     },
     {
       "permission": "sagemaker:ListPipelines",
