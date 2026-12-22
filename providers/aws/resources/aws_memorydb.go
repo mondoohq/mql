@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/memorydb"
@@ -222,7 +223,8 @@ func (a *mqlAwsMemorydbCluster) acl() (*mqlAwsMemorydbAcl, error) {
 	if err != nil {
 		return nil, err
 	}
-	acls := obj.(*mqlAwsMemorydb).GetAcls()
+	memorydbRes := obj.(*mqlAwsMemorydb)
+	acls := memorydbRes.GetAcls()
 	if acls.Error != nil {
 		return nil, acls.Error
 	}
@@ -231,6 +233,9 @@ func (a *mqlAwsMemorydbCluster) acl() (*mqlAwsMemorydbAcl, error) {
 		if ok && acl.Name.Data == name && acl.Region.Data == a.Region.Data {
 			return acl, nil
 		}
+	}
+	if err := memorydbRes.aclReads.refusal(a.Region.Data); err != nil {
+		return refusedRead(err, "memorydb:DescribeAcls", &a.Acl)
 	}
 	a.Acl.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
@@ -318,6 +323,10 @@ func memorydbListTags(runtime *plugin.Runtime, arn string, region string) (map[s
 }
 
 // acls lists all MemoryDB access control lists across all regions
+//
+// A region that refuses the call is skipped, and remembered so that a cluster
+// there does not report its ACL as absent. When every region that offers the
+// service refused, nothing was read and the list is refused as a whole.
 func (a *mqlAwsMemorydb) acls() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	res := []any{}
@@ -332,7 +341,56 @@ func (a *mqlAwsMemorydb) acls() ([]any, error) {
 			res = append(res, poolOfJobs.Jobs[i].Result.([]any)...)
 		}
 	}
+	if err := a.aclReads.refusedEverywhere(); err != nil {
+		return refusedRead(err, "memorydb:DescribeAcls", &a.Acls)
+	}
 	return res, nil
+}
+
+type mqlAwsMemorydbInternal struct {
+	aclReads regionReads
+}
+
+// regionReads records which regions answered a listing and which refused it.
+type regionReads struct {
+	mu       sync.Mutex
+	answered bool
+	refused  map[string]error
+}
+
+func (r *regionReads) answer() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answered = true
+}
+
+func (r *regionReads) refuse(region string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.refused == nil {
+		r.refused = map[string]error{}
+	}
+	r.refused[region] = err
+}
+
+// refusal is the error the region refused the listing with, or nil.
+func (r *regionReads) refusal(region string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.refused[region]
+}
+
+// refusedEverywhere is one of the refusals when no region answered, or nil.
+func (r *regionReads) refusedEverywhere() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.answered {
+		return nil
+	}
+	for _, err := range r.refused {
+		return err
+	}
+	return nil
 }
 
 func (a *mqlAwsMemorydb) getAcls(conn *connection.AwsConnection) []*jobpool.Job {
@@ -356,6 +414,7 @@ func (a *mqlAwsMemorydb) getAcls(conn *connection.AwsConnection) []*jobpool.Job 
 				if err != nil {
 					if Is400AccessDeniedError(err) {
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+						a.aclReads.refuse(region, err)
 						return res, nil
 					}
 					if IsServiceNotAvailableInRegionError(err) {
@@ -372,6 +431,7 @@ func (a *mqlAwsMemorydb) getAcls(conn *connection.AwsConnection) []*jobpool.Job 
 					res = append(res, mqlAcl)
 				}
 			}
+			a.aclReads.answer()
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))

@@ -5,15 +5,18 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/smithy-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -768,4 +771,54 @@ func TestVolumePlacementPartitionNumber(t *testing.T) {
 	assert.Nil(t, volumePlacementPartitionNumber(nil).Value)
 	assert.Nil(t, volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{GroupId: aws.String("pg-0123")}).Value)
 	assert.Equal(t, int64(3), volumePlacementPartitionNumber(&ec2types.VolumePlacementResponse{PartitionNumber: aws.Int32(3)}).Value)
+}
+
+// Synthetic: a refused DescribeSnapshotAttribute leaves who the snapshot is
+// shared with unknown.
+func TestSnapshotSharingRefused(t *testing.T) {
+	snapshot := func(rt *plugin.Runtime) *mqlAwsEc2Snapshot {
+		return &mqlAwsEc2Snapshot{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("snap-1")}
+	}
+	t.Run("sharedExternally", func(t *testing.T) {
+		testRefusedRead(t, "ec2:DescribeSnapshotAttribute", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			return snapshot(rt).GetSharedExternally()
+		})
+	})
+	t.Run("sharedWithAccounts", func(t *testing.T) {
+		testRefusedRead(t, "ec2:DescribeSnapshotAttribute", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return snapshot(rt).GetSharedWithAccounts()
+		})
+	})
+}
+
+// Synthetic: permissions that were read answer both fields with a value.
+func TestSnapshotSharingRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		perms    []ec2types.CreateVolumePermission
+		accounts []any
+		external bool
+	}{
+		"private": {accounts: []any{}},
+		"shared":  {perms: []ec2types.CreateVolumePermission{{UserId: aws.String("210987654321")}}, accounts: []any{"210987654321"}, external: true},
+		"public":  {perms: []ec2types.CreateVolumePermission{{Group: ec2types.PermissionGroupAll}}, accounts: []any{}, external: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := testRuntime()
+			rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+				if _, ok := params.(*ec2.DescribeSnapshotAttributeInput); !ok {
+					return nil, fmt.Errorf("unexpected operation %T", params)
+				}
+				return &ec2.DescribeSnapshotAttributeOutput{CreateVolumePermissions: tc.perms}, nil
+			})
+			s := &mqlAwsEc2Snapshot{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("snap-1")}
+			accounts := s.GetSharedWithAccounts()
+			require.NoError(t, accounts.Error)
+			assert.False(t, accounts.IsNull())
+			assert.Equal(t, tc.accounts, accounts.Data)
+			external := s.GetSharedExternally()
+			require.NoError(t, external.Error)
+			assert.False(t, external.IsNull())
+			assert.Equal(t, tc.external, external.Data)
+		})
+	}
 }

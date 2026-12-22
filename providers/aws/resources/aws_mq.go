@@ -279,19 +279,57 @@ type mqlAwsMqBrokerInternal struct {
 	accountID                    string
 	cacheBrokerId                string
 	fetched                      bool
+	fetchErr                     error
 	lock                         sync.Mutex
+}
+
+// markDetailsUnread sets every field read from DescribeBroker to null, for a
+// broker whose description AWS refused. Left alone they would answer with
+// their zero values, which read as a private broker with its logs off.
+func (a *mqlAwsMqBroker) markDetailsUnread() {
+	const null = plugin.StateIsSet | plugin.StateIsNull
+	a.EngineVersion.State = null
+	a.PubliclyAccessible.State = null
+	a.AuthenticationStrategy.State = null
+	a.PendingAuthenticationStrategy.State = null
+	a.UseAwsOwnedKey.State = null
+	a.KmsKey.State = null
+	a.GeneralLogsEnabled.State = null
+	a.AuditLogsEnabled.State = null
+	a.GeneralLogGroup.State = null
+	a.AuditLogGroup.State = null
+	a.AutoMinorVersionUpgrade.State = null
+	a.StorageType.State = null
+	a.Subnets.State = null
+	a.SecurityGroups.State = null
+	a.PendingSecurityGroups.State = null
+	a.MaintenanceDayOfWeek.State = null
+	a.MaintenanceTimeOfDay.State = null
+	a.MaintenanceTimeZone.State = null
+	a.DataReplicationMode.State = null
+	a.PendingDataReplicationMode.State = null
+	a.DataReplicationRole.State = null
+	a.ReplicationPartnerBrokerId.State = null
+	a.ReplicationPartnerRegion.State = null
+	a.PendingEngineVersion.State = null
+	a.PendingHostInstanceType.State = null
+	a.LdapServerMetadata.State = null
+	a.Configurations.State = null
+	a.ActionsRequired.State = null
+	a.Users.State = null
+	a.Tags.State = null
 }
 
 // fetchDetails calls DescribeBroker to populate all lazy-loaded fields.
 // Most security-relevant fields are only available from the describe call.
 func (a *mqlAwsMqBroker) fetchDetails() error {
 	if a.fetched {
-		return nil
+		return a.fetchErr
 	}
 	a.lock.Lock()
 	defer a.lock.Unlock()
 	if a.fetched {
-		return nil
+		return a.fetchErr
 	}
 
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
@@ -304,8 +342,13 @@ func (a *mqlAwsMqBroker) fetchDetails() error {
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			log.Warn().Str("brokerId", a.cacheBrokerId).Msg("access denied describing MQ broker")
+			if plugin.StructuredErrors() {
+				a.fetchErr = llx.Forbidden(err, llx.WithPermissions("mq:DescribeBroker"))
+			} else {
+				a.markDetailsUnread()
+			}
 			a.fetched = true
-			return nil
+			return a.fetchErr
 		}
 		return err
 	}

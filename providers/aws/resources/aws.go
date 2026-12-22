@@ -219,6 +219,19 @@ func Is400AccessDeniedError(err error) bool {
 	return false
 }
 
+// refusedRead is a field's answer when AWS refused the call it is read from:
+// a Forbidden error naming the permission, or null while structured errors are
+// off. It never answers with the zero value, which would read as a setting
+// that is off or a list that is empty.
+func refusedRead[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	var zero T
+	if plugin.StructuredErrors() {
+		return zero, llx.Forbidden(err, llx.WithPermissions(permission))
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
+
 // isOrganizationsNotInUseError reports the answer AWS gives a standalone
 // account: AWSOrganizationsNotInUseException.
 //

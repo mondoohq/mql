@@ -3473,6 +3473,10 @@ func (a *mqlAwsEc2Snapshot) fetchCreateVolumePermissions() ([]ec2types.CreateVol
 		if err != nil {
 			if Is400AccessDeniedError(err) {
 				log.Debug().Str("snapshot", id).Msg("access denied when retrieving snapshot volume permissions")
+				if plugin.StructuredErrors() {
+					a.cvpErr = llx.Forbidden(err, llx.WithPermissions("ec2:DescribeSnapshotAttribute"))
+					return
+				}
 				a.cvpDenied = true
 				return
 			}
@@ -5745,6 +5749,11 @@ func (a *mqlAwsEc2Snapshot) sharedWithAccounts() ([]any, error) {
 	if perms.Error != nil {
 		return nil, perms.Error
 	}
+	if perms.IsNull() {
+		// The permissions were not readable, so nobody knows who has access.
+		a.SharedWithAccounts.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return accountIdsFromVolumePermissions(perms.Data), nil
 }
 
@@ -5752,6 +5761,10 @@ func (a *mqlAwsEc2Snapshot) sharedExternally() (bool, error) {
 	public := a.GetIsPublic()
 	if public.Error != nil {
 		return false, public.Error
+	}
+	if public.IsNull() {
+		a.SharedExternally.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	if public.Data {
 		return true, nil

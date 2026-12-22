@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsmiddleware "github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/smithy-go/middleware"
@@ -25,12 +26,19 @@ import (
 // and answer sees the typed SDK input.
 func stubAwsConn(t *testing.T, answer func(params any) (any, error)) *connection.AwsConnection {
 	t.Helper()
+	return stubRegionalAwsConn(t, func(_ string, params any) (any, error) { return answer(params) })
+}
+
+// stubRegionalAwsConn is stubAwsConn for an answer that depends on the region
+// the client was built for.
+func stubRegionalAwsConn(t *testing.T, answer func(region string, params any) (any, error)) *connection.AwsConnection {
+	t.Helper()
 	apiOption := func(s *middleware.Stack) error {
 		return s.Initialize.Add(middleware.InitializeMiddlewareFunc("mqlTier1TestStub",
 			func(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (
 				middleware.InitializeOutput, middleware.Metadata, error,
 			) {
-				out, err := answer(in.Parameters)
+				out, err := answer(awsmiddleware.GetRegion(ctx), in.Parameters)
 				if err != nil {
 					return middleware.InitializeOutput{}, middleware.Metadata{}, err
 				}

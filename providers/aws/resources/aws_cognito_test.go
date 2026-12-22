@@ -4,11 +4,14 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	cognitoidentityprovidertypes "github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestCognitoUserPoolArn pins the ARN shape the listing path and the reference
@@ -69,4 +72,42 @@ func TestCognitoUserPoolRegion(t *testing.T) {
 	assert.Equal(t, "", cognitoUserPoolRegion("_suffix"))
 	assert.Equal(t, "", cognitoUserPoolRegion("us-east-1_"))
 	assert.Equal(t, "", cognitoUserPoolRegion(""))
+}
+
+// Synthetic: the list call is refused, or it succeeds and describing each item
+// is refused. Neither may read as a user pool without clients or providers.
+func TestCognitoUserPoolRefusedLists(t *testing.T) {
+	pool := func(rt *plugin.Runtime) *mqlAwsCognitoUserPool {
+		return &mqlAwsCognitoUserPool{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("us-east-1_AbCdEf")}
+	}
+	clients := func(rt *plugin.Runtime) *plugin.TValue[[]any] { return pool(rt).GetClients() }
+	providers := func(rt *plugin.Runtime) *plugin.TValue[[]any] { return pool(rt).GetIdentityProviders() }
+	listOnly := func(params any) (any, error) {
+		switch params.(type) {
+		case *cognitoidentityprovider.ListUserPoolClientsInput:
+			return &cognitoidentityprovider.ListUserPoolClientsOutput{
+				UserPoolClients: []cognitoidentityprovidertypes.UserPoolClientDescription{{ClientId: aws.String("c1"), UserPoolId: aws.String("us-east-1_AbCdEf")}},
+			}, nil
+		case *cognitoidentityprovider.ListIdentityProvidersInput:
+			return &cognitoidentityprovider.ListIdentityProvidersOutput{
+				Providers: []cognitoidentityprovidertypes.ProviderDescription{{ProviderName: aws.String("corp-saml")}},
+			}, nil
+		case *cognitoidentityprovider.DescribeUserPoolClientInput, *cognitoidentityprovider.DescribeIdentityProviderInput:
+			return refuseAll(params)
+		}
+		return nil, fmt.Errorf("unexpected operation %T", params)
+	}
+
+	t.Run("clients list", func(t *testing.T) {
+		testRefusedRead(t, "cognito-idp:ListUserPoolClients", refuseAll, clients)
+	})
+	t.Run("clients describe", func(t *testing.T) {
+		testRefusedRead(t, "cognito-idp:DescribeUserPoolClient", listOnly, clients)
+	})
+	t.Run("identity providers list", func(t *testing.T) {
+		testRefusedRead(t, "cognito-idp:ListIdentityProviders", refuseAll, providers)
+	})
+	t.Run("identity providers describe", func(t *testing.T) {
+		testRefusedRead(t, "cognito-idp:DescribeIdentityProvider", listOnly, providers)
+	})
 }
