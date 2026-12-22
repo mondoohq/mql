@@ -15771,7 +15771,7 @@ private aws.s3.bucket @defaults("name location public") {
   //
   // Keys `TargetBucket` (the bucket that receives the access logs) and
   // `TargetPrefix` (the key prefix applied to log objects). Empty when server
-  // access logging is disabled.
+  // access logging is disabled. Null when the bucket could not be read.
   logging() map[string]string
   // Website configuration for the bucket
   website() aws.s3.bucket.websiteConfiguration

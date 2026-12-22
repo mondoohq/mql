@@ -1238,8 +1238,12 @@ func (a *mqlAwsS3Bucket) cors() ([]any, error) {
 
 func (a *mqlAwsS3Bucket) logging() (map[string]any, error) {
 	region, ok, err := a.bucketRegion()
-	if err != nil || !ok {
+	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		a.Logging.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	bucketname := a.Name.Data
@@ -1250,8 +1254,14 @@ func (a *mqlAwsS3Bucket) logging() (map[string]any, error) {
 		Bucket: &bucketname,
 	})
 	if err != nil {
-		if isS3BucketInaccessible(err) {
+		// Null for a bucket that no longer exists: an empty map means that
+		// logging is off.
+		if isNotFoundForS3(err) {
+			a.Logging.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
+		}
+		if isS3BucketInaccessible(err) {
+			return refusedRead(err, "s3:GetBucketLogging", &a.Logging)
 		}
 		return nil, err
 	}

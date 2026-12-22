@@ -375,3 +375,57 @@ func TestBucketPublicAccessBlockRead(t *testing.T) {
 		}
 	})
 }
+
+func TestBucketLogging(t *testing.T) {
+	bucket := func(rt *plugin.Runtime) *mqlAwsS3Bucket {
+		return &mqlAwsS3Bucket{
+			MqlRuntime: rt, Name: setString("acme-logs"), Location: setString("us-east-1"),
+			Exists: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}
+	}
+	answer := func(t *testing.T, out *s3.GetBucketLoggingOutput, err error) *plugin.Runtime {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*s3.GetBucketLoggingInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return out, err
+		})
+		return rt
+	}
+
+	// Synthetic: a bucket that was read, without and with logging.
+	t.Run("read", func(t *testing.T) {
+		got := bucket(answer(t, &s3.GetBucketLoggingOutput{}, nil)).GetLogging()
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.Equal(t, map[string]any{}, got.Data)
+
+		got = bucket(answer(t, &s3.GetBucketLoggingOutput{LoggingEnabled: &s3types.LoggingEnabled{
+			TargetBucket: new("acme-access-logs"), TargetPrefix: new("s3/"),
+		}}, nil)).GetLogging()
+		require.NoError(t, got.Error)
+		assert.Equal(t, map[string]any{"TargetBucket": "acme-access-logs", "TargetPrefix": "s3/"}, got.Data)
+	})
+
+	// Synthetic: nothing was read, so logging is unknown and not off.
+	t.Run("not read", func(t *testing.T) {
+		enableStructuredErrors(t)
+		gone := bucket(answer(t, nil, awsAPIErr(404, "NoSuchBucket", "The specified bucket does not exist")))
+		noRegion := bucket(answer(t, nil, nil))
+		noRegion.Location = setString("")
+		placeholder := bucket(answer(t, nil, nil))
+		placeholder.Exists.Data = false
+		for name, b := range map[string]*mqlAwsS3Bucket{"gone": gone, "unknown region": noRegion, "placeholder": placeholder} {
+			got := b.GetLogging()
+			require.NoError(t, got.Error, name)
+			assert.True(t, got.IsNull(), name)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "s3:GetBucketLogging", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[map[string]any] {
+			return bucket(rt).GetLogging()
+		})
+	})
+}
