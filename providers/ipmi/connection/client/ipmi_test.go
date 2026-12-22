@@ -34,7 +34,6 @@ func TestDeviceID(t *testing.T) {
 		ManufacturerID:   4753,
 		ManufacturerName: "Unknown",
 		ProductID:        3842,
-		ProductName:      "Unknown",
 		AdditionalDeviceSupport: AdditionalDeviceSupport{
 			SensorDevice:        true,
 			SDRRepositoryDevice: true,

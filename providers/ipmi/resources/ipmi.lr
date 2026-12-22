@@ -24,7 +24,8 @@ ipmi @root {
   // `productID`, `productName`, and `additionalDeviceSupport` (a nested dict
   // of booleans `sensorDevice`, `sdrRepositoryDevice`, `selDevice`,
   // `fruInventoryDevice`, `ipmbEventReciever`, `ipmbEventGenerator`,
-  // `bridge`, and `chassisDevice`).
+  // `bridge`, and `chassisDevice`). `productName` is null: the controller
+  // reports the product as a number its manufacturer assigned, without a name.
   deviceID() dict
   // GUID (Globally Unique ID) for management controller
   //
@@ -39,7 +40,8 @@ ipmi @root {
   // system interface. Each entry reports the access mode that decides
   // whether the channel answers at all, the privilege ceiling every session
   // on it is held to, and the authentication capabilities the controller
-  // advertises before a session exists.
+  // advertises before a session exists. Null when the session lacks the
+  // privilege to ask.
   channels() []ipmi.channel
   // Accounts configured on the management controller
   //
@@ -173,7 +175,8 @@ private ipmi.channel @defaults("id mediumType accessMode privilegeLimit") {
   // Whether the RMCP+ key-generation key is set to a value other than the default
   //
   // False means the key is left at the all-zero default, so the second key of
-  // the two-key login adds nothing.
+  // the two-key login adds nothing. Null when the controller does not report
+  // IPMI v2.0 capabilities, which the key belongs to.
   kgConfigured bool
   // Whether the channel accepts IPMI v1.5 connections
   supportsIpmi15 bool

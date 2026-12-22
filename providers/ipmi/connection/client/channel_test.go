@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	ipmiTransport "github.com/vmware/goipmi"
 )
 
 func TestDecodeChannelInfo(t *testing.T) {
@@ -43,6 +44,7 @@ func TestDecodeChannelAuthCapabilities(t *testing.T) {
 			data: []byte{0x01, 0xb5, 0x00, 0x02},
 			want: ChannelAuthCapabilities{
 				AuthTypes:                       []string{"none", "md5", "password", "oem"},
+				KgConfigured:                    new(false),
 				PerMessageAuthenticationEnabled: true,
 				UserLevelAuthenticationEnabled:  true,
 				SupportsIpmi20:                  true,
@@ -56,7 +58,7 @@ func TestDecodeChannelAuthCapabilities(t *testing.T) {
 			data: []byte{0x01, 0x81, 0x3f, 0x03},
 			want: ChannelAuthCapabilities{
 				AuthTypes:               []string{"none"},
-				KgConfigured:            true,
+				KgConfigured:            new(true),
 				NonNullUsernamesEnabled: true,
 				NullUsernamesEnabled:    true,
 				AnonymousLoginEnabled:   true,
@@ -67,9 +69,10 @@ func TestDecodeChannelAuthCapabilities(t *testing.T) {
 		{
 			// Without the extended-data flag the fourth byte is reserved,
 			// so v2.0 may not be reported even though the byte carries 0x03.
-			// A controller that predates v2.0 speaks v1.5.
+			// A controller that predates v2.0 speaks v1.5, and the key status
+			// (status bit 5) is reserved, so it is unknown rather than set.
 			name: "v1.5 only channel ignores the extended byte",
-			data: []byte{0x01, 0x15, 0x00, 0x03},
+			data: []byte{0x01, 0x15, 0x20, 0x03},
 			want: ChannelAuthCapabilities{
 				AuthTypes:                       []string{"none", "md5", "password"},
 				PerMessageAuthenticationEnabled: true,
@@ -85,6 +88,32 @@ func TestDecodeChannelAuthCapabilities(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, *caps)
 		})
+	}
+}
+
+// Synthetic: a controller that refuses Get Channel Info for every channel; no
+// target showed this.
+func TestChannelsAllRefused(t *testing.T) {
+	client, sim := newSimClientAndServer(t)
+	answer(sim, commandGetChannelInfo, uint8(ipmiTransport.ErrPrivLevel))
+	channels, err := client.Channels()
+	assert.Nil(t, channels)
+	assert.ErrorIs(t, err, ipmiTransport.ErrPrivLevel)
+}
+
+// Synthetic: a controller that names its channels and refuses to say who may
+// sign in on them; no target showed this.
+func TestChannelsAuthRefused(t *testing.T) {
+	client, sim := newSimClientAndServer(t)
+	answer(sim, ipmiTransport.CommandGetAuthCapabilities, simInvalidField)
+	answer(sim, commandGetChannelAccess, uint8(ipmiTransport.ErrPrivLevel))
+	channels, err := client.Channels()
+	require.NoError(t, err)
+	require.Len(t, channels, 2)
+	for _, ch := range channels {
+		assert.Nil(t, ch.Auth)
+		assert.Nil(t, ch.Access)
+		assert.Nil(t, ch.NonVolatileAccess)
 	}
 }
 

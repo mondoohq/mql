@@ -32,7 +32,7 @@ type Channel struct {
 // channel, from Get Channel Authentication Capabilities (§22.13).
 type ChannelAuthCapabilities struct {
 	AuthTypes                       []string
-	KgConfigured                    bool
+	KgConfigured                    *bool // nil without IPMI v2.0 extended data
 	PerMessageAuthenticationEnabled bool
 	UserLevelAuthenticationEnabled  bool
 	NonNullUsernamesEnabled         bool
@@ -59,15 +59,19 @@ var enumeratedChannels = []uint8{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15}
 
 // Channels enumerates the channels the controller implements. Channel
 // numbers the controller does not implement answer with an error completion
-// code and are skipped, so the returned list holds only real channels.
+// code and are skipped, so the returned list holds only real channels. The
+// session itself runs over a channel, so when none answers, the controller
+// refused the question and the last answer is returned as an error.
 func (c *IpmiClient) Channels() ([]*Channel, error) {
 	channels := make([]*Channel, 0, len(enumeratedChannels))
+	var refusal error
 	for _, num := range enumeratedChannels {
 		ch, err := c.ChannelInfo(num)
 		if err != nil {
 			// An unimplemented channel number is reported with an error
 			// completion code. That is the normal answer for most of the
 			// range, not a failure of the scan.
+			refusal = err
 			continue
 		}
 
@@ -85,6 +89,9 @@ func (c *IpmiClient) Channels() ([]*Channel, error) {
 		}
 
 		channels = append(channels, ch)
+	}
+	if len(channels) == 0 {
+		return nil, fmt.Errorf("ipmi: the controller answered for none of its channels: %w", refusal)
 	}
 	return channels, nil
 }
@@ -173,7 +180,6 @@ func decodeChannelAuthCapabilities(data []byte) (*ChannelAuthCapabilities, error
 		AuthTypes: types,
 		// Both flags are stored inverted on the wire: the bit is set when
 		// the protection is switched off.
-		KgConfigured:                    data[2]&0x20 != 0,
 		PerMessageAuthenticationEnabled: data[2]&0x10 == 0,
 		UserLevelAuthenticationEnabled:  data[2]&0x08 == 0,
 		NonNullUsernamesEnabled:         data[2]&0x04 != 0,
@@ -183,8 +189,11 @@ func decodeChannelAuthCapabilities(data []byte) (*ChannelAuthCapabilities, error
 
 	// The connection-support byte only carries meaning when the controller
 	// says it returned IPMI v2.0 extended data. A controller without it
-	// predates v2.0, so v1.5 is what its channels speak.
+	// predates v2.0, so v1.5 is what its channels speak, and the key status
+	// bit is reserved.
 	if data[1]&0x80 != 0 {
+		kg := data[2]&0x20 != 0
+		caps.KgConfigured = &kg
 		caps.SupportsIpmi20 = data[3]&0x02 != 0
 		caps.SupportsIpmi15 = data[3]&0x01 != 0
 	} else {

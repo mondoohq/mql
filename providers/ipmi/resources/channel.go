@@ -4,9 +4,12 @@
 package resources
 
 import (
+	"errors"
 	"strconv"
 
+	ipmiTransport "github.com/vmware/goipmi"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ipmi/connection"
 	"go.mondoo.com/mql/providers/ipmi/connection/client"
 	"go.mondoo.com/mql/types"
@@ -17,7 +20,7 @@ func (r *mqlIpmi) channels() ([]any, error) {
 
 	channels, err := conn.Client().Channels()
 	if err != nil {
-		return nil, err
+		return refusedChannels(err, &r.Channels)
 	}
 
 	res := make([]any, 0, len(channels))
@@ -46,6 +49,21 @@ func (r *mqlIpmi) channels() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// refusedChannels is the answer when the controller answers for no channel. An
+// empty list would claim that it has none. When the session lacks the
+// privilege, the list is null, or Forbidden when structured errors are on. Any
+// other failure is returned as is.
+func refusedChannels(err error, field *plugin.TValue[[]any]) ([]any, error) {
+	if !errors.Is(err, ipmiTransport.ErrPrivLevel) {
+		return nil, err
+	}
+	if plugin.StructuredErrors() {
+		return nil, llx.Forbidden(err)
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // setChannelAccessArgs fills one set of channel access fields. A controller
@@ -97,7 +115,7 @@ func setChannelAuthArgs(args map[string]*llx.RawData, auth *client.ChannelAuthCa
 	args["nonNullUsernamesEnabled"] = llx.BoolData(auth.NonNullUsernamesEnabled)
 	args["perMessageAuthenticationEnabled"] = llx.BoolData(auth.PerMessageAuthenticationEnabled)
 	args["userLevelAuthenticationEnabled"] = llx.BoolData(auth.UserLevelAuthenticationEnabled)
-	args["kgConfigured"] = llx.BoolData(auth.KgConfigured)
+	args["kgConfigured"] = llx.BoolDataPtr(auth.KgConfigured)
 	args["supportsIpmi15"] = llx.BoolData(auth.SupportsIpmi15)
 	args["supportsIpmi20"] = llx.BoolData(auth.SupportsIpmi20)
 }
