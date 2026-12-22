@@ -119,6 +119,8 @@ func oktaDecodeResponse(resp *okta.APIResponse, sdkErr error, out any) error {
 	if resp == nil || resp.Response == nil || resp.StatusCode >= http.StatusMultipleChoices {
 		return sdkErr
 	}
+	// The SDK (v6) replaces resp.Body with a buffer of the bytes it read, so the
+	// full payload is still here.
 	body, err := io.ReadAll(resp.Body)
 	if err != nil || len(body) == 0 {
 		return errors.Join(sdkErr, err)
@@ -141,6 +143,8 @@ func oktaApplicationPages(resp *okta.APIResponse, sdkErr error) ([]*oktaApplicat
 	}
 
 	for resp != nil && resp.HasNextPage() {
+		// Not the SDK's union type, on purpose: Next decodes into what it is
+		// given, so the later pages skip the union as the first one does.
 		var page []*oktaApplicationRaw
 		var err error
 		resp, err = resp.Next(&page)
@@ -157,8 +161,8 @@ func (o *mqlOkta) applications() ([]any, error) {
 	client := conn.Client()
 
 	ctx := context.Background()
-	_, resp, err := client.ApplicationAPI.ListApplications(ctx).Limit(queryLimit).Execute()
-	apps, err := oktaApplicationPages(resp, err)
+	_, resp, sdkErr := client.ApplicationAPI.ListApplications(ctx).Limit(queryLimit).Execute()
+	apps, err := oktaApplicationPages(resp, sdkErr)
 	if err != nil {
 		return nil, err
 	}
@@ -197,9 +201,9 @@ func initOktaApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	conn := runtime.Connection.(*connection.OktaConnection)
 	client := conn.Client()
 	ctx := context.Background()
-	_, resp, err := client.ApplicationAPI.GetApplication(ctx, id).Execute()
+	_, resp, sdkErr := client.ApplicationAPI.GetApplication(ctx, id).Execute()
 	var app *oktaApplicationRaw
-	if err := oktaDecodeResponse(resp, err, &app); err != nil {
+	if err := oktaDecodeResponse(resp, sdkErr, &app); err != nil {
 		if isOktaNotFound(resp) {
 			return nil, nil, fmt.Errorf("%w: okta.application %q", errOktaResourceNotFound, id)
 		}

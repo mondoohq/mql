@@ -264,11 +264,11 @@ func (o *mqlOktaGroup) applications() ([]any, error) {
 	client := conn.Client()
 	ctx := context.Background()
 
-	_, resp, err := client.GroupAPI.
+	_, resp, sdkErr := client.GroupAPI.
 		ListAssignedApplicationsForGroup(ctx, o.Id.Data).
 		Limit(queryLimit).
 		Execute()
-	apps, err := oktaApplicationPages(resp, err)
+	apps, err := oktaApplicationPages(resp, sdkErr)
 	if err != nil {
 		if isOktaFeatureUnavailable(resp, err) {
 			return oktaUnreadableList(&o.Applications)
