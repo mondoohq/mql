@@ -20,6 +20,7 @@ import (
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // batchStatusHasNoBody gates whether a sub-response reaches the deserializer.
@@ -639,4 +640,24 @@ func TestBatchEndpointNamesTheCallWithoutIDs(t *testing.T) {
 	reqInfo, err = f.client().Users().ByUserId("someone").Settings().ToGetRequestInformation(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "v1.0/users/{user-id}/settings", batchEndpoint(f.client().GetAdapter(), reqInfo))
+}
+
+func TestClassifyBatchErrors(t *testing.T) {
+	// Synthetic: one failed sub-request per status class; no target showed this.
+	base := errors.New("batch request failed")
+	errs := map[string]error{"auth": base, "denied": base, "throttled": base, "down": base, "bad": base, "parse": base}
+	statuses := map[string]int32{"auth": 401, "denied": 403, "throttled": 429, "down": 503, "bad": 400, "parse": 200, "ok": 200}
+	classifyBatchErrors(errs, statuses, "User.Read.All")
+
+	assert.ErrorIs(t, errs["auth"], llx.ErrUnauthenticated)
+	assert.ErrorIs(t, errs["throttled"], llx.ErrTooManyRequests)
+	assert.ErrorIs(t, errs["down"], llx.ErrTargetUnavailable)
+	assert.Equal(t, base, errs["bad"], "a bad request stays unclassified")
+	assert.Equal(t, base, errs["parse"], "a body that did not parse is not a refusal")
+	assert.NotContains(t, errs, "ok")
+
+	var denied *llx.Error
+	require.ErrorAs(t, errs["denied"], &denied)
+	assert.ErrorIs(t, denied, llx.ErrForbidden)
+	assert.Equal(t, []string{"User.Read.All"}, denied.Permissions)
 }

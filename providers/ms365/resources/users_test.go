@@ -568,3 +568,59 @@ func TestBuildUserAuthenticationLastUsedDateTime(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, email[0].(map[string]any)["lastUsedDateTime"], "the year-1 placeholder reads as null")
 }
+
+func TestIsAgentUser(t *testing.T) {
+	// Synthetic: an agent user and a human user as Graph types them through
+	// @odata.type; no target showed this.
+	agent := parseGraph(t, `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-agent"}`, models.CreateUserFromDiscriminatorValue)
+	assert.True(t, isAgentUser(agent.(models.Userable)))
+	// a listing hands over the embedded base user, which must keep the type
+	assert.True(t, isAgentUser(&agent.(*models.AgentUser).User))
+
+	human := parseGraph(t, `{"id": "u-human"}`, models.CreateUserFromDiscriminatorValue)
+	assert.False(t, isAgentUser(human.(models.Userable)))
+}
+
+func TestFetchAgentUserParents(t *testing.T) {
+	// Synthetic: shaped after the agentUser v1.0 reference; no target showed this.
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/users/u-agent":  {status: http.StatusOK, body: `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-agent", "identityParentId": "sp-agent"}`},
+		"/users/u-orphan": {status: http.StatusOK, body: `{"@odata.type": "#microsoft.graph.agentUser", "id": "u-orphan", "identityParentId": null}`},
+		"/users/u-denied": {status: http.StatusForbidden, body: `{"error":{"code":"Authorization_RequestDenied","message":"denied"}}`},
+		// u-deleted has no route: the fake answers 404
+	})
+	data, errs, err := fetchAgentUserParents(context.Background(), f.client(), []string{"u-agent", "u-orphan", "u-denied", "u-deleted"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"u-agent": "sp-agent"}, data)
+	require.Len(t, errs, 1, "a deleted user reads null, a refused one is an error")
+	assert.ErrorIs(t, errs["u-denied"], llx.ErrForbidden)
+	for _, step := range f.steps {
+		assert.Contains(t, step, "identityParentId", "Graph returns the property only when it is selected")
+	}
+}
+
+func TestListUserSponsors(t *testing.T) {
+	// Synthetic: a user and a group sponsor over two pages; no target showed this.
+	f := newFakeGraph(t, map[string]fakeRoute{
+		"/users/u-1/sponsors": {status: http.StatusOK, body: `{
+			"value": [{"@odata.type": "#microsoft.graph.user", "id": "u-sponsor", "displayName": "Alex", "accountEnabled": false}],
+			"@odata.nextLink": "{{base}}/page2"}`},
+		"/page2":                   {status: http.StatusOK, body: `{"value": [{"@odata.type": "#microsoft.graph.group", "id": "g-sponsor"}]}`},
+		"/users/u-none/sponsors":   {status: http.StatusOK, body: `{"value": []}`},
+		"/users/u-denied/sponsors": {status: http.StatusForbidden, body: `{"error":{"code":"Authorization_RequestDenied","message":"denied"}}`},
+	})
+	sponsors, err := listUserSponsors(context.Background(), f.client(), "u-1")
+	require.NoError(t, err)
+	sponsorUsers, groupIDs := splitSponsors(sponsors)
+	require.Len(t, sponsorUsers, 1)
+	assert.Equal(t, "u-sponsor", *sponsorUsers[0].GetId())
+	assert.False(t, *sponsorUsers[0].GetAccountEnabled())
+	assert.Equal(t, []string{"g-sponsor"}, groupIDs)
+
+	sponsors, err = listUserSponsors(context.Background(), f.client(), "u-none")
+	require.NoError(t, err)
+	assert.Empty(t, sponsors)
+
+	_, err = listUserSponsors(context.Background(), f.client(), "u-denied")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+}

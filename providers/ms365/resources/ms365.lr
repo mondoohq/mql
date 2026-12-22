@@ -2708,6 +2708,25 @@ private microsoft.user @defaults("id displayName userPrincipalName") {
   // them now. Requires the RoleEligibilitySchedule.Read.Directory
   // permission and Microsoft Entra ID P2.
   directoryRoleEligibilities() []microsoft.identityAndAccess.roleEligibilityScheduleInstance
+  // Agent identity that signs in as this user
+  //
+  // Set only for an agent user, the user account an AI agent works through
+  // when it needs a mailbox, group memberships, or other access that requires
+  // a user. Null for every other user, and when the agent identity no longer
+  // exists. Requires the User.Read.All and Application.Read.All permissions.
+  agentIdentity() microsoft.serviceprincipal
+  // Users responsible for this user's access
+  //
+  // Sponsors answer for the access of a guest or an agent user and keep its
+  // information up to date. Groups that sponsor the user are in
+  // sponsorGroups. Costs one request per user, shared with sponsorGroups.
+  // Requires the User.Read.All permission.
+  sponsors() []microsoft.user
+  // Groups responsible for this user's access
+  //
+  // The groups among the user's sponsors. Requires the User.Read.All
+  // permission, and GroupMember.Read.All to read the groups.
+  sponsorGroups() []microsoft.group
 }
 
 // Microsoft user authentication method states
@@ -3912,6 +3931,23 @@ microsoft.serviceprincipal @defaults("name") {
   homepageUrl string
   // Service principal terms of service URL
   termsOfServiceUrl string
+  // Whether the service principal is the identity of an AI agent
+  //
+  // True for a Microsoft Entra agent identity, the account an AI agent signs
+  // in with. False for an application, for a managed identity, and for the
+  // blueprint principal that agent identities are created from.
+  isAgentIdentity bool
+  // When the agent identity was created
+  //
+  // Null for a service principal that is not an agent identity.
+  agentIdentityCreatedAt() time
+  // Blueprint principal the agent identity was created from
+  //
+  // The service principal of the agent identity blueprint, which holds the
+  // configuration and credentials its agent identities share. Null for a
+  // service principal that is not an agent identity, and when the tenant has
+  // no service principal for the blueprint.
+  agentIdentityBlueprint() microsoft.serviceprincipal
   // Lifecycle policy compliance state of the agent identity
   //
   // One of compliant, warning, warningNotify, nonCompliant, or

@@ -3430,6 +3430,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.user.directoryRoleEligibilities": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUser).GetDirectoryRoleEligibilities()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.roleEligibilityScheduleInstance")))
 	},
+	"microsoft.user.agentIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetAgentIdentity()).ToDataRes(types.Resource("microsoft.serviceprincipal"))
+	},
+	"microsoft.user.sponsors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetSponsors()).ToDataRes(types.Array(types.Resource("microsoft.user")))
+	},
+	"microsoft.user.sponsorGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetSponsorGroups()).ToDataRes(types.Array(types.Resource("microsoft.group")))
+	},
 	"microsoft.user.authenticationRequirements.perUserMfaState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUserAuthenticationRequirements).GetPerUserMfaState()).ToDataRes(types.String)
 	},
@@ -4356,6 +4365,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetTermsOfServiceUrl()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.isAgentIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetIsAgentIdentity()).ToDataRes(types.Bool)
+	},
+	"microsoft.serviceprincipal.agentIdentityCreatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetAgentIdentityCreatedAt()).ToDataRes(types.Time)
+	},
+	"microsoft.serviceprincipal.agentIdentityBlueprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetAgentIdentityBlueprint()).ToDataRes(types.Resource("microsoft.serviceprincipal"))
 	},
 	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyComplianceState()).ToDataRes(types.String)
@@ -11707,6 +11725,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftUser).DirectoryRoleEligibilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"microsoft.user.agentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).AgentIdentity, ok = plugin.RawToTValue[*mqlMicrosoftServiceprincipal](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.sponsors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).Sponsors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.sponsorGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).SponsorGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"microsoft.user.authenticationRequirements.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftUserAuthenticationRequirements).__id, ok = v.Value.(string)
 		return
@@ -13049,6 +13079,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftServiceprincipal).TermsOfServiceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.isAgentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).IsAgentIdentity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.agentIdentityCreatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).AgentIdentityCreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.agentIdentityBlueprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).AgentIdentityBlueprint, ok = plugin.RawToTValue[*mqlMicrosoftServiceprincipal](v.Value, v.Error)
 		return
 	},
 	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27539,7 +27581,7 @@ func (c *mqlMicrosoftConditionalAccessCountryNamedLocation) GetLookupMethod() *p
 type mqlMicrosoftUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftUserInternal it will be used here
+	mqlMicrosoftUserInternal
 	Id                         plugin.TValue[string]
 	AccountEnabled             plugin.TValue[bool]
 	IsAdministrator            plugin.TValue[bool]
@@ -27578,6 +27620,9 @@ type mqlMicrosoftUser struct {
 	TransitiveMemberOf         plugin.TValue[[]any]
 	DirectoryRoleAssignments   plugin.TValue[[]any]
 	DirectoryRoleEligibilities plugin.TValue[[]any]
+	AgentIdentity              plugin.TValue[*mqlMicrosoftServiceprincipal]
+	Sponsors                   plugin.TValue[[]any]
+	SponsorGroups              plugin.TValue[[]any]
 }
 
 // createMicrosoftUser creates a new instance of this resource
@@ -27881,6 +27926,54 @@ func (c *mqlMicrosoftUser) GetDirectoryRoleEligibilities() *plugin.TValue[[]any]
 		}
 
 		return c.directoryRoleEligibilities()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetAgentIdentity() *plugin.TValue[*mqlMicrosoftServiceprincipal] {
+	return plugin.GetOrCompute[*mqlMicrosoftServiceprincipal](&c.AgentIdentity, func() (*mqlMicrosoftServiceprincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "agentIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftServiceprincipal), nil
+			}
+		}
+
+		return c.agentIdentity()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetSponsors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sponsors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "sponsors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sponsors()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetSponsorGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SponsorGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "sponsorGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sponsorGroups()
 	})
 }
 
@@ -30887,6 +30980,9 @@ type mqlMicrosoftServiceprincipal struct {
 	Enabled                                            plugin.TValue[bool]
 	HomepageUrl                                        plugin.TValue[string]
 	TermsOfServiceUrl                                  plugin.TValue[string]
+	IsAgentIdentity                                    plugin.TValue[bool]
+	AgentIdentityCreatedAt                             plugin.TValue[*time.Time]
+	AgentIdentityBlueprint                             plugin.TValue[*mqlMicrosoftServiceprincipal]
 	LifecyclePolicyComplianceState                     plugin.TValue[string]
 	LifecyclePolicyComplianceStateReason               plugin.TValue[string]
 	LifecyclePolicyComplianceStateLastModifiedDateTime plugin.TValue[*time.Time]
@@ -31009,6 +31105,32 @@ func (c *mqlMicrosoftServiceprincipal) GetHomepageUrl() *plugin.TValue[string] {
 
 func (c *mqlMicrosoftServiceprincipal) GetTermsOfServiceUrl() *plugin.TValue[string] {
 	return &c.TermsOfServiceUrl
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetIsAgentIdentity() *plugin.TValue[bool] {
+	return &c.IsAgentIdentity
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetAgentIdentityCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.AgentIdentityCreatedAt, func() (*time.Time, error) {
+		return c.agentIdentityCreatedAt()
+	})
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetAgentIdentityBlueprint() *plugin.TValue[*mqlMicrosoftServiceprincipal] {
+	return plugin.GetOrCompute[*mqlMicrosoftServiceprincipal](&c.AgentIdentityBlueprint, func() (*mqlMicrosoftServiceprincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.serviceprincipal", c.__id, "agentIdentityBlueprint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftServiceprincipal), nil
+			}
+		}
+
+		return c.agentIdentityBlueprint()
+	})
 }
 
 func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyComplianceState() *plugin.TValue[string] {

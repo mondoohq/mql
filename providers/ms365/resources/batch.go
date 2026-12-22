@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/kiota-abstractions-go/serialization"
 	msgraphgocore "github.com/microsoftgraph/msgraph-sdk-go-core"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 )
 
 // batchItemRequest pairs a caller-defined key with the Graph request to issue
@@ -513,6 +514,24 @@ func handleBatchChunk[T serialization.Parsable](
 		}
 	}
 	return retry, retryAfter
+}
+
+// classifyBatchErrors replaces the errors of failed sub-requests with ones that
+// carry what Graph's status said, naming the permissions the call needs for a
+// refusal. A key whose sub-request succeeded keeps its error.
+func classifyBatchErrors(errs map[string]error, statuses map[string]int32, permissions ...string) {
+	for key, err := range errs {
+		switch code := statuses[key]; {
+		case code == http.StatusUnauthorized:
+			errs[key] = llx.Unauthenticated(err)
+		case code == http.StatusForbidden:
+			errs[key] = llx.Forbidden(err, llx.WithPermissions(permissions...))
+		case code == http.StatusTooManyRequests:
+			errs[key] = llx.TooManyRequests(err)
+		case code >= 500 && code <= 599:
+			errs[key] = llx.Unavailable(err)
+		}
+	}
 }
 
 // batchEndpoint names the Graph call a request makes, built from the API

@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -37,6 +39,18 @@ var userSelectFields = []string{
 	// also fetched in bulk so job()/contact() resolve from the list response
 	// instead of an N+1 per-user Get
 	"businessPhones", "faxNumber", "mailNickname",
+}
+
+type mqlMicrosoftUserInternal struct {
+	// isAgentUser is set when Graph returned the user as an agent user
+	isAgentUser bool
+
+	// sponsorLock guards the user's sponsors, read once for sponsors and
+	// sponsorGroups
+	sponsorLock     sync.Mutex
+	sponsorsFetched bool
+	sponsorUsers    []models.Userable
+	sponsorGroupIDs []string
 }
 
 func (a *mqlMicrosoft) users() (*mqlMicrosoftUsers, error) {
@@ -440,7 +454,11 @@ func newMqlMicrosoftUser(runtime *plugin.Runtime, u models.Userable) (*mqlMicros
 	if err != nil {
 		return nil, err
 	}
-	return graphUser.(*mqlMicrosoftUser), nil
+	res := graphUser.(*mqlMicrosoftUser)
+	if isAgentUser(u) {
+		res.isAgentUser = true
+	}
+	return res, nil
 }
 
 // https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0#properties
@@ -1577,4 +1595,190 @@ func groupsWithID(groups []models.Groupable) []models.Groupable {
 		res = append(res, g)
 	}
 	return res
+}
+
+// odataTypeAgentUser is the type Graph gives an agent user, the user account
+// of an AI agent.
+const odataTypeAgentUser = "#microsoft.graph.agentUser"
+
+// isAgentUser reports whether Graph returned the user as an agent user. The
+// type is read from the entry rather than from its Go type, because a listing
+// hands an agent user over as the models.User it embeds.
+func isAgentUser(u models.Userable) bool {
+	t := u.GetOdataType()
+	return t != nil && *t == odataTypeAgentUser
+}
+
+// agentIdentity resolves the agent identity behind an agent user. No other
+// user costs a request.
+func (a *mqlMicrosoftUser) agentIdentity() (*mqlMicrosoftServiceprincipal, error) {
+	if !a.isAgentUser {
+		a.AgentIdentity.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	ms, err := a.microsoftParent()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ms.userBatches.agentParent.resolve(a.Id.Data, ms.indexedAgentUserIDs(), ms.loadAgentUserParents)
+	if err != nil {
+		return nil, err
+	}
+	parentID, _ := v.(string)
+	if parentID == "" {
+		a.AgentIdentity.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	sps := ms.GetServiceprincipals()
+	if sps.Error != nil {
+		return nil, sps.Error
+	}
+	parent := findServicePrincipal(sps.Data, func(sp *mqlMicrosoftServiceprincipal) bool {
+		return strings.EqualFold(sp.Id.Data, parentID)
+	})
+	if parent == nil {
+		a.AgentIdentity.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return parent, nil
+}
+
+func (m *mqlMicrosoft) loadAgentUserParents(ids []string) (map[string]any, map[string]error, error) {
+	conn := m.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, nil, err
+	}
+	return fetchAgentUserParents(context.Background(), graphClient, ids)
+}
+
+// fetchAgentUserParents reads the object ID of the agent identity behind each
+// of the given agent users in one batched Graph request. identityParentId is
+// documented for agent users only, so it is selected here and not in
+// userSelectFields, where a rejected property would fail every user listing.
+// An agent user deleted since the listing answers 404 and is in neither
+// result.
+//
+// Permissions: User.Read.All
+// see https://learn.microsoft.com/en-us/graph/api/resources/agentuser?view=graph-rest-1.0
+func fetchAgentUserParents(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, ids []string) (map[string]any, map[string]error, error) {
+	build := func(id string) (*abstractions.RequestInformation, error) {
+		return graphClient.Users().ByUserId(id).ToGetRequestInformation(ctx, &users.UserItemRequestBuilderGetRequestConfiguration{
+			QueryParameters: &users.UserItemRequestBuilderGetQueryParameters{
+				Select: []string{"id", "identityParentId"},
+			},
+		})
+	}
+	data := make(map[string]any, len(ids))
+	errs, statuses, err := batchEach(ctx, graphClient.GetAdapter(), ids, build, models.CreateUserFromDiscriminatorValue,
+		func(id string, u models.Userable) error {
+			if parent := u.GetIdentityParentId(); parent != nil {
+				data[id] = *parent
+			}
+			return nil
+		})
+	if err != nil {
+		return nil, nil, err
+	}
+	for id, code := range statuses {
+		if code == http.StatusNotFound {
+			delete(errs, id)
+		}
+	}
+	classifyBatchErrors(errs, statuses, "User.Read.All")
+	return data, errs, nil
+}
+
+func (a *mqlMicrosoftUser) sponsors() ([]any, error) {
+	sponsorUsers, _, err := a.fetchSponsors()
+	if err != nil {
+		return nil, err
+	}
+	ms, err := a.microsoftParent()
+	if err != nil {
+		return nil, err
+	}
+	return newMqlOwnerUsers(ms, sponsorUsers)
+}
+
+func (a *mqlMicrosoftUser) sponsorGroups() ([]any, error) {
+	_, groupIDs, err := a.fetchSponsors()
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(groupIDs))
+	for _, id := range groupIDs {
+		// A group often sponsors many users, and NewResource asks Graph for
+		// it each time before it consults the cache.
+		if cached, ok := a.MqlRuntime.Resources.Get(ResourceMicrosoftGroup + "\x00" + id); ok {
+			res = append(res, cached)
+			continue
+		}
+		group, err := NewResource(a.MqlRuntime, ResourceMicrosoftGroup, map[string]*llx.RawData{
+			"id": llx.StringData(id),
+		})
+		if err != nil {
+			return nil, classifyGraphError(err, "GroupMember.Read.All")
+		}
+		res = append(res, group)
+	}
+	return res, nil
+}
+
+// fetchSponsors reads the user's sponsors once.
+func (a *mqlMicrosoftUser) fetchSponsors() ([]models.Userable, []string, error) {
+	a.sponsorLock.Lock()
+	defer a.sponsorLock.Unlock()
+	if a.sponsorsFetched {
+		return a.sponsorUsers, a.sponsorGroupIDs, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.Ms365Connection)
+	graphClient, err := conn.GraphClient()
+	if err != nil {
+		return nil, nil, err
+	}
+	sponsors, err := listUserSponsors(context.Background(), graphClient, a.Id.Data)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.sponsorUsers, a.sponsorGroupIDs = splitSponsors(sponsors)
+	a.sponsorsFetched = true
+	return a.sponsorUsers, a.sponsorGroupIDs, nil
+}
+
+// listUserSponsors lists the users and groups that sponsor a user. It selects
+// the fields a user is built from, so reading a sponsor costs no further call.
+//
+// Permissions: User.Read.All
+// see https://learn.microsoft.com/en-us/graph/api/user-list-sponsors?view=graph-rest-1.0
+func listUserSponsors(ctx context.Context, graphClient *msgraphsdkgo.GraphServiceClient, userID string) ([]models.DirectoryObjectable, error) {
+	resp, err := graphClient.Users().ByUserId(userID).Sponsors().Get(ctx, &users.ItemSponsorsRequestBuilderGetRequestConfiguration{
+		QueryParameters: &users.ItemSponsorsRequestBuilderGetQueryParameters{
+			Select: userSelectFields,
+		},
+	})
+	if err != nil {
+		return nil, classifyGraphError(err, "User.Read.All")
+	}
+	sponsors, err := iterate[models.DirectoryObjectable](ctx, resp, graphClient.GetAdapter(), models.CreateDirectoryObjectCollectionResponseFromDiscriminatorValue)
+	if err != nil {
+		return nil, classifyGraphError(err, "User.Read.All")
+	}
+	return sponsors, nil
+}
+
+// splitSponsors separates a user's sponsors into users and the IDs of groups,
+// the two kinds of object Graph accepts as a sponsor.
+func splitSponsors(sponsors []models.DirectoryObjectable) (sponsorUsers []models.Userable, groupIDs []string) {
+	for _, sponsor := range sponsors {
+		if sponsor == nil || sponsor.GetId() == nil {
+			continue
+		}
+		switch s := sponsor.(type) {
+		case models.Userable:
+			sponsorUsers = append(sponsorUsers, s)
+		case models.Groupable:
+			groupIDs = append(groupIDs, *s.GetId())
+		}
+	}
+	return sponsorUsers, groupIDs
 }

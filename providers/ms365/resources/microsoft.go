@@ -66,6 +66,7 @@ type userBatchCaches struct {
 	identityLifecycle batchFieldCache
 	memberOf          batchFieldCache
 	transitiveOf      batchFieldCache
+	agentParent       batchFieldCache
 }
 
 // spBatchCaches holds one cache per per-service-principal field resolved
@@ -160,6 +161,19 @@ func (a *mqlMicrosoft) indexedUserIDs() []string {
 	ids := make([]string, 0, len(a.idxUsersById))
 	for id := range a.idxUsersById {
 		ids = append(ids, id)
+	}
+	return ids
+}
+
+// indexedAgentUserIDs returns the ids of the agent users materialized so far.
+func (a *mqlMicrosoft) indexedAgentUserIDs() []string {
+	idxUsersById.RLock()
+	defer idxUsersById.RUnlock()
+	var ids []string
+	for id, user := range a.idxUsersById {
+		if user.isAgentUser {
+			ids = append(ids, id)
+		}
 	}
 	return ids
 }
