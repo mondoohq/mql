@@ -17385,6 +17385,13 @@ private aws.dynamodb.table @defaults("name region") {
   // DELETING, or ACTIVE), IndexSizeBytes, ItemCount, Backfilling, KeySchema,
   // Projection, and ProvisionedThroughput.
   globalSecondaryIndexes() []dict
+  // Resource-based policy JSON attached to the table
+  //
+  // Grants access to the table to principals, including those of other
+  // accounts. Empty when the table has no resource-based policy.
+  resourcePolicy() string
+  // Parsed statements of the resource-based policy
+  policyStatements() []aws.iam.policyStatement
   // IAM Access Analyzer findings reporting external or public access to this table
   //
   // Only external-access findings. Errors when no external-access analyzer is

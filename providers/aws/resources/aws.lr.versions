@@ -4650,9 +4650,11 @@ aws.dynamodb.table.managedBy 13.39.2
 aws.dynamodb.table.name 11.15.2
 aws.dynamodb.table.pitrRecoveryPeriodInDays 13.39.2
 aws.dynamodb.table.pointInTimeRecoveryEnabled 13.39.2
+aws.dynamodb.table.policyStatements 14.30.1
 aws.dynamodb.table.provisionedThroughput 11.15.2
 aws.dynamodb.table.region 11.15.2
 aws.dynamodb.table.replicaRegions 11.16.1
+aws.dynamodb.table.resourcePolicy 14.30.1
 aws.dynamodb.table.restoreDateTime 13.39.2
 aws.dynamodb.table.restoreInProgress 13.39.2
 aws.dynamodb.table.restoredFromBackup 13.39.2

@@ -1360,6 +1360,35 @@ func (a *mqlAwsDynamodbTable) tableId() (string, error) {
 	return a.TableId.Data, nil
 }
 
+// resourcePolicy reads the policy attached to the table. DynamoDB answers a
+// table without one with PolicyNotFoundException, which is an empty policy.
+func (a *mqlAwsDynamodbTable) resourcePolicy() (string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Dynamodb(a.Region.Data).GetResourcePolicy(context.Background(), &dynamodb.GetResourcePolicyInput{
+		ResourceArn: aws.String(a.Arn.Data),
+	})
+	if err != nil {
+		var noPolicy *ddtypes.PolicyNotFoundException
+		if errors.As(err, &noPolicy) {
+			return "", nil
+		}
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "dynamodb:GetResourcePolicy", &a.ResourcePolicy)
+		}
+		return "", err
+	}
+	return aws.ToString(resp.Policy), nil
+}
+
+func (a *mqlAwsDynamodbTable) policyStatements() ([]any, error) {
+	policy := a.GetResourcePolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
+}
+
 func (a *mqlAwsDynamodbTable) id() (string, error) {
 	return a.Arn.Data, nil
 }

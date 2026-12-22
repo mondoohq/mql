@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.30.0",
-  "generated_at": "2026-12-21T21:01:48-08:00",
+  "generated_at": "2026-12-21T21:12:32-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -429,6 +429,7 @@
     "dynamodb:DescribeLimits",
     "dynamodb:DescribeTable",
     "dynamodb:DescribeTimeToLive",
+    "dynamodb:GetResourcePolicy",
     "dynamodb:ListBackups",
     "dynamodb:ListExports",
     "dynamodb:ListGlobalTables",
@@ -4093,6 +4094,12 @@
       "permission": "dynamodb:DescribeTimeToLive",
       "service": "dynamodb",
       "action": "DescribeTimeToLive",
+      "source_file": "aws_dynamodb.go"
+    },
+    {
+      "permission": "dynamodb:GetResourcePolicy",
+      "service": "dynamodb",
+      "action": "GetResourcePolicy",
       "source_file": "aws_dynamodb.go"
     },
     {
