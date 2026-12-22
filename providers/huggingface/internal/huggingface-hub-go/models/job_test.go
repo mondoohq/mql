@@ -97,6 +97,8 @@ func TestScheduledJobDecode(t *testing.T) {
 		"schedule": "0 9 * * 1",
 		"suspend": true,
 		"concurrency": false,
+		"suspendReason": "owner has no credits",
+		"initiator": {"id": "0123456789abcdef01234567", "name": "alice", "type": "user", "avatarUrl": "x"},
 		"status": {"lastJob": {"id": "687fb701029421ae5549d998", "at": "2026-07-28T09:00:00.000Z"}, "nextJobRunAt": "2026-08-04T09:00:00.000Z"},
 		"owner": {"id": "5e9ecfc04957053f60648a3e", "name": "acme", "type": "org", "avatarUrl": "x"},
 		"jobSpec": {
@@ -105,6 +107,7 @@ func TestScheduledJobDecode(t *testing.T) {
 			"timeout": 600,
 			"environment": {"DB_PASSWORD": "hunter2"},
 			"secrets": ["HF_TOKEN"],
+			"hfToken": {"ownerName": "acme-ci", "orgName": "acme", "tokenRole": "fineGrained", "tokenId": "bbbbbbbbbbbbbbbbbbbbbbbb", "settingsUrl": "https://example.com/settings"},
 			"labels": {"name": "weekly"},
 			"expose": {"ports": [8000], "portsPublic": []}
 		}
@@ -121,6 +124,9 @@ func TestScheduledJobDecode(t *testing.T) {
 	assert.Equal(t, "2026-07-28T09:00:00.000Z", s.Status.LastJob.At)
 	assert.Equal(t, "2026-08-04T09:00:00.000Z", s.Status.NextJobRunAt)
 	assert.Equal(t, "python:3.12", s.JobSpec.DockerImage)
+	assert.Equal(t, "owner has no credits", s.SuspendReason)
+	assert.Equal(t, &JobAccount{ID: "0123456789abcdef01234567", Name: "alice", Type: "user"}, s.Initiator)
+	assert.Equal(t, &JobToken{OwnerName: "acme-ci", OrgName: "acme", TokenRole: "fineGrained", TokenID: "bbbbbbbbbbbbbbbbbbbbbbbb"}, s.JobSpec.HFToken)
 	require.NotNil(t, s.JobSpec.Timeout)
 	assert.Equal(t, float64(600), *s.JobSpec.Timeout)
 	assert.Equal(t, JobSecretNames{"HF_TOKEN"}, s.JobSpec.Secrets)
@@ -129,4 +135,17 @@ func TestScheduledJobDecode(t *testing.T) {
 	reencoded, err := json.Marshal(s)
 	require.NoError(t, err)
 	assert.NotContains(t, string(reencoded), "hunter2")
+}
+
+// Synthetic: a job of GET /api/jobs/{namespace} carries the token at its top
+// level, and a job without one leaves the field out; no live account was
+// checked.
+func TestJobTokenDecode(t *testing.T) {
+	var j Job
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"j1","hfToken":{"ownerName":"alice","tokenRole":"write"}}`), &j))
+	assert.Equal(t, &JobToken{OwnerName: "alice", TokenRole: "write"}, j.HFToken)
+
+	var bare Job
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"j2"}`), &bare))
+	assert.Nil(t, bare.HFToken)
 }

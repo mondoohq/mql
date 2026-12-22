@@ -104,6 +104,14 @@ func (c *Client) ListOrgMemberTokens(ctx context.Context, org string) ([]models.
 	return c.api.ListOrgMemberTokens(ctx, org)
 }
 
+func (c *Client) ListServiceAccounts(ctx context.Context, org string) ([]models.ServiceAccount, error) {
+	return c.api.ListServiceAccounts(ctx, org)
+}
+
+func (c *Client) GetServiceAccount(ctx context.Context, org, serviceAccountID string) (*models.ServiceAccount, error) {
+	return c.api.GetServiceAccount(ctx, org, serviceAccountID)
+}
+
 func (c *Client) ListTrustedPublishers(ctx context.Context, repoType models.RepoType, repoID string) ([]models.TrustedPublisher, error) {
 	return c.api.ListTrustedPublishers(ctx, repoType, repoID)
 }

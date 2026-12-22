@@ -16,31 +16,34 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceHuggingface                                    string = "huggingface"
-	ResourceHuggingfaceUser                                string = "huggingface.user"
-	ResourceHuggingfaceOrganization                        string = "huggingface.organization"
-	ResourceHuggingfaceOrganizationMember                  string = "huggingface.organization.member"
-	ResourceHuggingfaceOrganizationMemberResourceGroup     string = "huggingface.organization.member.resourceGroup"
-	ResourceHuggingfaceOrganizationNetworkSecuritySettings string = "huggingface.organization.networkSecuritySettings"
-	ResourceHuggingfaceOrganizationContentRule             string = "huggingface.organization.contentRule"
-	ResourceHuggingfaceOrganizationMemberToken             string = "huggingface.organization.memberToken"
-	ResourceHuggingfaceAccessToken                         string = "huggingface.accessToken"
-	ResourceHuggingfaceAccessTokenScope                    string = "huggingface.accessToken.scope"
-	ResourceHuggingfaceModel                               string = "huggingface.model"
-	ResourceHuggingfaceModelInferenceProvider              string = "huggingface.model.inferenceProvider"
-	ResourceHuggingfaceDataset                             string = "huggingface.dataset"
-	ResourceHuggingfaceSpace                               string = "huggingface.space"
-	ResourceHuggingfaceSpaceSecret                         string = "huggingface.space.secret"
-	ResourceHuggingfaceTrustedPublisher                    string = "huggingface.trustedPublisher"
-	ResourceHuggingfaceAccessRequest                       string = "huggingface.accessRequest"
-	ResourceHuggingfaceSpaceRuntimeStatus                  string = "huggingface.space.runtimeStatus"
-	ResourceHuggingfaceSpaceDomain                         string = "huggingface.space.domain"
-	ResourceHuggingfaceRepositoryScan                      string = "huggingface.repositoryScan"
-	ResourceHuggingfaceRepositoryScanFile                  string = "huggingface.repositoryScan.file"
-	ResourceHuggingfaceWebhook                             string = "huggingface.webhook"
-	ResourceHuggingfaceInferenceEndpoint                   string = "huggingface.inferenceEndpoint"
-	ResourceHuggingfaceJob                                 string = "huggingface.job"
-	ResourceHuggingfaceScheduledJob                        string = "huggingface.scheduledJob"
+	ResourceHuggingface                                      string = "huggingface"
+	ResourceHuggingfaceUser                                  string = "huggingface.user"
+	ResourceHuggingfaceOrganization                          string = "huggingface.organization"
+	ResourceHuggingfaceOrganizationServiceAccount            string = "huggingface.organization.serviceAccount"
+	ResourceHuggingfaceOrganizationServiceAccountAccessToken string = "huggingface.organization.serviceAccount.accessToken"
+	ResourceHuggingfaceOrganizationMember                    string = "huggingface.organization.member"
+	ResourceHuggingfaceOrganizationMemberResourceGroup       string = "huggingface.organization.member.resourceGroup"
+	ResourceHuggingfaceOrganizationNetworkSecuritySettings   string = "huggingface.organization.networkSecuritySettings"
+	ResourceHuggingfaceOrganizationContentRule               string = "huggingface.organization.contentRule"
+	ResourceHuggingfaceOrganizationMemberToken               string = "huggingface.organization.memberToken"
+	ResourceHuggingfaceAccessToken                           string = "huggingface.accessToken"
+	ResourceHuggingfaceAccessTokenScope                      string = "huggingface.accessToken.scope"
+	ResourceHuggingfaceModel                                 string = "huggingface.model"
+	ResourceHuggingfaceModelInferenceProvider                string = "huggingface.model.inferenceProvider"
+	ResourceHuggingfaceDataset                               string = "huggingface.dataset"
+	ResourceHuggingfaceSpace                                 string = "huggingface.space"
+	ResourceHuggingfaceSpaceSecret                           string = "huggingface.space.secret"
+	ResourceHuggingfaceTrustedPublisher                      string = "huggingface.trustedPublisher"
+	ResourceHuggingfaceAccessRequest                         string = "huggingface.accessRequest"
+	ResourceHuggingfaceSpaceRuntimeStatus                    string = "huggingface.space.runtimeStatus"
+	ResourceHuggingfaceSpaceDomain                           string = "huggingface.space.domain"
+	ResourceHuggingfaceRepositoryScan                        string = "huggingface.repositoryScan"
+	ResourceHuggingfaceRepositoryScanFile                    string = "huggingface.repositoryScan.file"
+	ResourceHuggingfaceWebhook                               string = "huggingface.webhook"
+	ResourceHuggingfaceInferenceEndpoint                     string = "huggingface.inferenceEndpoint"
+	ResourceHuggingfaceJob                                   string = "huggingface.job"
+	ResourceHuggingfaceJobAccessToken                        string = "huggingface.jobAccessToken"
+	ResourceHuggingfaceScheduledJob                          string = "huggingface.scheduledJob"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -58,6 +61,14 @@ func init() {
 		"huggingface.organization": {
 			// to override args, implement: initHuggingfaceOrganization(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceOrganization,
+		},
+		"huggingface.organization.serviceAccount": {
+			// to override args, implement: initHuggingfaceOrganizationServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationServiceAccount,
+		},
+		"huggingface.organization.serviceAccount.accessToken": {
+			// to override args, implement: initHuggingfaceOrganizationServiceAccountAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceOrganizationServiceAccountAccessToken,
 		},
 		"huggingface.organization.member": {
 			// to override args, implement: initHuggingfaceOrganizationMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -142,6 +153,10 @@ func init() {
 		"huggingface.job": {
 			// to override args, implement: initHuggingfaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceJob,
+		},
+		"huggingface.jobAccessToken": {
+			// to override args, implement: initHuggingfaceJobAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceJobAccessToken,
 		},
 		"huggingface.scheduledJob": {
 			// to override args, implement: initHuggingfaceScheduledJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -304,6 +319,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.organization.memberTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceOrganization).GetMemberTokens()).ToDataRes(types.Array(types.Resource("huggingface.organization.memberToken")))
+	},
+	"huggingface.organization.serviceAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganization).GetServiceAccounts()).ToDataRes(types.Array(types.Resource("huggingface.organization.serviceAccount")))
+	},
+	"huggingface.organization.serviceAccount.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetUsername()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetName()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetEmail()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetDescription()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.serviceAccount.accessTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccount).GetAccessTokens()).ToDataRes(types.Array(types.Resource("huggingface.organization.serviceAccount.accessToken")))
+	},
+	"huggingface.organization.serviceAccount.accessToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.accessToken.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetDisplayName()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.accessToken.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetRole()).ToDataRes(types.String)
+	},
+	"huggingface.organization.serviceAccount.accessToken.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.serviceAccount.accessToken.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetLastUsedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.serviceAccount.accessToken.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"huggingface.organization.serviceAccount.accessToken.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.repositoryIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetRepositoryIds()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.repositoryPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetRepositoryPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.resourceGroupIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetResourceGroupIds()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.resourceGroupPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetResourceGroupPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.userPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetUserPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.endpointPatterns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetEndpointPatterns()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.organization.serviceAccount.accessToken.networkSecuritySkipped": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetNetworkSecuritySkipped()).ToDataRes(types.Bool)
+	},
+	"huggingface.organization.serviceAccount.accessToken.canReadGatedRepos": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).GetCanReadGatedRepos()).ToDataRes(types.Bool)
 	},
 	"huggingface.organization.member.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceOrganizationMember).GetId()).ToDataRes(types.String)
@@ -923,6 +1007,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.job.createdBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceJob).GetCreatedBy()).ToDataRes(types.String)
 	},
+	"huggingface.job.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetCreator()).ToDataRes(types.Resource("huggingface.organization.member"))
+	},
+	"huggingface.job.accessToken": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetAccessToken()).ToDataRes(types.Resource("huggingface.jobAccessToken"))
+	},
 	"huggingface.job.initiatorType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceJob).GetInitiatorType()).ToDataRes(types.String)
 	},
@@ -962,6 +1052,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.job.statusMessage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceJob).GetStatusMessage()).ToDataRes(types.String)
 	},
+	"huggingface.jobAccessToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.jobAccessToken.ownerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetOwnerName()).ToDataRes(types.String)
+	},
+	"huggingface.jobAccessToken.organizationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetOrganizationName()).ToDataRes(types.String)
+	},
+	"huggingface.jobAccessToken.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetRole()).ToDataRes(types.String)
+	},
+	"huggingface.jobAccessToken.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetOwner()).ToDataRes(types.Resource("huggingface.organization.member"))
+	},
+	"huggingface.jobAccessToken.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetServiceAccount()).ToDataRes(types.Resource("huggingface.organization.serviceAccount"))
+	},
+	"huggingface.jobAccessToken.memberToken": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJobAccessToken).GetMemberToken()).ToDataRes(types.Resource("huggingface.organization.memberToken"))
+	},
 	"huggingface.scheduledJob.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceScheduledJob).GetId()).ToDataRes(types.String)
 	},
@@ -973,6 +1084,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.scheduledJob.suspend": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceScheduledJob).GetSuspend()).ToDataRes(types.Bool)
+	},
+	"huggingface.scheduledJob.suspendReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSuspendReason()).ToDataRes(types.String)
 	},
 	"huggingface.scheduledJob.concurrency": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceScheduledJob).GetConcurrency()).ToDataRes(types.Bool)
@@ -988,6 +1102,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.scheduledJob.owner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceScheduledJob).GetOwner()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.initiatorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetInitiatorType()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.initiatorName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetInitiatorName()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetCreator()).ToDataRes(types.Resource("huggingface.organization.member"))
+	},
+	"huggingface.scheduledJob.accessToken": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetAccessToken()).ToDataRes(types.Resource("huggingface.jobAccessToken"))
 	},
 	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceScheduledJob).GetDockerImage()).ToDataRes(types.String)
@@ -1154,6 +1280,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.organization.memberTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceOrganization).MemberTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganization).ServiceAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.serviceAccount.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccount).AccessTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.repositoryIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).RepositoryIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.repositoryPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).RepositoryPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.resourceGroupIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).ResourceGroupIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.resourceGroupPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).ResourceGroupPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.userPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).UserPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.endpointPatterns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).EndpointPatterns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.networkSecuritySkipped": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).NetworkSecuritySkipped, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.organization.serviceAccount.accessToken.canReadGatedRepos": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceOrganizationServiceAccountAccessToken).CanReadGatedRepos, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"huggingface.organization.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2064,6 +2290,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceJob).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"huggingface.job.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Creator, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.accessToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).AccessToken, ok = plugin.RawToTValue[*mqlHuggingfaceJobAccessToken](v.Value, v.Error)
+		return
+	},
 	"huggingface.job.initiatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceJob).InitiatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2116,6 +2350,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceJob).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"huggingface.jobAccessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.jobAccessToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.ownerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).OwnerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.organizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).OrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).Owner, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).ServiceAccount, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationServiceAccount](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobAccessToken.memberToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJobAccessToken).MemberToken, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationMemberToken](v.Value, v.Error)
+		return
+	},
 	"huggingface.scheduledJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceScheduledJob).__id, ok = v.Value.(string)
 		return
@@ -2136,6 +2402,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceScheduledJob).Suspend, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"huggingface.scheduledJob.suspendReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).SuspendReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"huggingface.scheduledJob.concurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceScheduledJob).Concurrency, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -2154,6 +2424,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.scheduledJob.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceScheduledJob).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.initiatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).InitiatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.initiatorName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).InitiatorName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Creator, ok = plugin.RawToTValue[*mqlHuggingfaceOrganizationMember](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.accessToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).AccessToken, ok = plugin.RawToTValue[*mqlHuggingfaceJobAccessToken](v.Value, v.Error)
 		return
 	},
 	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2508,7 +2794,7 @@ func (c *mqlHuggingfaceUser) GetAccessToken() *plugin.TValue[*mqlHuggingfaceAcce
 type mqlHuggingfaceOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHuggingfaceOrganizationInternal it will be used here
+	mqlHuggingfaceOrganizationInternal
 	Id                   plugin.TValue[string]
 	Name                 plugin.TValue[string]
 	Fullname             plugin.TValue[string]
@@ -2522,6 +2808,7 @@ type mqlHuggingfaceOrganization struct {
 	Members              plugin.TValue[[]any]
 	NetworkSecurity      plugin.TValue[*mqlHuggingfaceOrganizationNetworkSecuritySettings]
 	MemberTokens         plugin.TValue[[]any]
+	ServiceAccounts      plugin.TValue[[]any]
 }
 
 // createHuggingfaceOrganization creates a new instance of this resource
@@ -2647,6 +2934,232 @@ func (c *mqlHuggingfaceOrganization) GetMemberTokens() *plugin.TValue[[]any] {
 
 		return c.memberTokens()
 	})
+}
+
+func (c *mqlHuggingfaceOrganization) GetServiceAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization", c.__id, "serviceAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccounts()
+	})
+}
+
+// mqlHuggingfaceOrganizationServiceAccount for the huggingface.organization.serviceAccount resource
+type mqlHuggingfaceOrganizationServiceAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceOrganizationServiceAccountInternal
+	Id           plugin.TValue[string]
+	Username     plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Email        plugin.TValue[string]
+	Description  plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	AccessTokens plugin.TValue[[]any]
+}
+
+// createHuggingfaceOrganizationServiceAccount creates a new instance of this resource
+func createHuggingfaceOrganizationServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationServiceAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.serviceAccount", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) MqlName() string {
+	return "huggingface.organization.serviceAccount"
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccount) GetAccessTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessTokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.organization.serviceAccount", c.__id, "accessTokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessTokens()
+	})
+}
+
+// mqlHuggingfaceOrganizationServiceAccountAccessToken for the huggingface.organization.serviceAccount.accessToken resource
+type mqlHuggingfaceOrganizationServiceAccountAccessToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceOrganizationServiceAccountAccessTokenInternal it will be used here
+	Id                       plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	Role                     plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	LastUsedAt               plugin.TValue[*time.Time]
+	ExpiresAt                plugin.TValue[*time.Time]
+	Permissions              plugin.TValue[[]any]
+	RepositoryIds            plugin.TValue[[]any]
+	RepositoryPermissions    plugin.TValue[[]any]
+	ResourceGroupIds         plugin.TValue[[]any]
+	ResourceGroupPermissions plugin.TValue[[]any]
+	UserPermissions          plugin.TValue[[]any]
+	EndpointPatterns         plugin.TValue[[]any]
+	NetworkSecuritySkipped   plugin.TValue[bool]
+	CanReadGatedRepos        plugin.TValue[bool]
+}
+
+// createHuggingfaceOrganizationServiceAccountAccessToken creates a new instance of this resource
+func createHuggingfaceOrganizationServiceAccountAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceOrganizationServiceAccountAccessToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.organization.serviceAccount.accessToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) MqlName() string {
+	return "huggingface.organization.serviceAccount.accessToken"
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetRepositoryIds() *plugin.TValue[[]any] {
+	return &c.RepositoryIds
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetRepositoryPermissions() *plugin.TValue[[]any] {
+	return &c.RepositoryPermissions
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetResourceGroupIds() *plugin.TValue[[]any] {
+	return &c.ResourceGroupIds
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetResourceGroupPermissions() *plugin.TValue[[]any] {
+	return &c.ResourceGroupPermissions
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetUserPermissions() *plugin.TValue[[]any] {
+	return &c.UserPermissions
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetEndpointPatterns() *plugin.TValue[[]any] {
+	return &c.EndpointPatterns
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetNetworkSecuritySkipped() *plugin.TValue[bool] {
+	return &c.NetworkSecuritySkipped
+}
+
+func (c *mqlHuggingfaceOrganizationServiceAccountAccessToken) GetCanReadGatedRepos() *plugin.TValue[bool] {
+	return &c.CanReadGatedRepos
 }
 
 // mqlHuggingfaceOrganizationMember for the huggingface.organization.member resource
@@ -4744,6 +5257,8 @@ type mqlHuggingfaceJob struct {
 	Flavor         plugin.TValue[string]
 	Owner          plugin.TValue[string]
 	CreatedBy      plugin.TValue[string]
+	Creator        plugin.TValue[*mqlHuggingfaceOrganizationMember]
+	AccessToken    plugin.TValue[*mqlHuggingfaceJobAccessToken]
 	InitiatorType  plugin.TValue[string]
 	InitiatorName  plugin.TValue[string]
 	ScheduledJob   plugin.TValue[*mqlHuggingfaceScheduledJob]
@@ -4848,6 +5363,38 @@ func (c *mqlHuggingfaceJob) GetCreatedBy() *plugin.TValue[string] {
 	return &c.CreatedBy
 }
 
+func (c *mqlHuggingfaceJob) GetCreator() *plugin.TValue[*mqlHuggingfaceOrganizationMember] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationMember](&c.Creator, func() (*mqlHuggingfaceOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "creator")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationMember), nil
+			}
+		}
+
+		return c.creator()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetAccessToken() *plugin.TValue[*mqlHuggingfaceJobAccessToken] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJobAccessToken](&c.AccessToken, func() (*mqlHuggingfaceJobAccessToken, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "accessToken")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJobAccessToken), nil
+			}
+		}
+
+		return c.accessToken()
+	})
+}
+
 func (c *mqlHuggingfaceJob) GetInitiatorType() *plugin.TValue[string] {
 	return &c.InitiatorType
 }
@@ -4936,29 +5483,149 @@ func (c *mqlHuggingfaceJob) GetStatusMessage() *plugin.TValue[string] {
 	return &c.StatusMessage
 }
 
+// mqlHuggingfaceJobAccessToken for the huggingface.jobAccessToken resource
+type mqlHuggingfaceJobAccessToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceJobAccessTokenInternal
+	Id               plugin.TValue[string]
+	OwnerName        plugin.TValue[string]
+	OrganizationName plugin.TValue[string]
+	Role             plugin.TValue[string]
+	Owner            plugin.TValue[*mqlHuggingfaceOrganizationMember]
+	ServiceAccount   plugin.TValue[*mqlHuggingfaceOrganizationServiceAccount]
+	MemberToken      plugin.TValue[*mqlHuggingfaceOrganizationMemberToken]
+}
+
+// createHuggingfaceJobAccessToken creates a new instance of this resource
+func createHuggingfaceJobAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceJobAccessToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.jobAccessToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceJobAccessToken) MqlName() string {
+	return "huggingface.jobAccessToken"
+}
+
+func (c *mqlHuggingfaceJobAccessToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetOwnerName() *plugin.TValue[string] {
+	return &c.OwnerName
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetOrganizationName() *plugin.TValue[string] {
+	return &c.OrganizationName
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetOwner() *plugin.TValue[*mqlHuggingfaceOrganizationMember] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationMember](&c.Owner, func() (*mqlHuggingfaceOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.jobAccessToken", c.__id, "owner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationMember), nil
+			}
+		}
+
+		return c.owner()
+	})
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetServiceAccount() *plugin.TValue[*mqlHuggingfaceOrganizationServiceAccount] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationServiceAccount](&c.ServiceAccount, func() (*mqlHuggingfaceOrganizationServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.jobAccessToken", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlHuggingfaceJobAccessToken) GetMemberToken() *plugin.TValue[*mqlHuggingfaceOrganizationMemberToken] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationMemberToken](&c.MemberToken, func() (*mqlHuggingfaceOrganizationMemberToken, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.jobAccessToken", c.__id, "memberToken")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationMemberToken), nil
+			}
+		}
+
+		return c.memberToken()
+	})
+}
+
 // mqlHuggingfaceScheduledJob for the huggingface.scheduledJob resource
 type mqlHuggingfaceScheduledJob struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlHuggingfaceScheduledJobInternal
-	Id           plugin.TValue[string]
-	CreatedAt    plugin.TValue[*time.Time]
-	Schedule     plugin.TValue[string]
-	Suspend      plugin.TValue[bool]
-	Concurrency  plugin.TValue[bool]
-	LastJob      plugin.TValue[*mqlHuggingfaceJob]
-	LastJobAt    plugin.TValue[*time.Time]
-	NextJobRunAt plugin.TValue[*time.Time]
-	Owner        plugin.TValue[string]
-	DockerImage  plugin.TValue[string]
-	SpaceId      plugin.TValue[string]
-	Space        plugin.TValue[*mqlHuggingfaceSpace]
-	Flavor       plugin.TValue[string]
-	Labels       plugin.TValue[map[string]any]
-	SecretNames  plugin.TValue[[]any]
-	ExposedPorts plugin.TValue[[]any]
-	PublicPorts  plugin.TValue[[]any]
-	Timeout      plugin.TValue[int64]
+	Id            plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	Schedule      plugin.TValue[string]
+	Suspend       plugin.TValue[bool]
+	SuspendReason plugin.TValue[string]
+	Concurrency   plugin.TValue[bool]
+	LastJob       plugin.TValue[*mqlHuggingfaceJob]
+	LastJobAt     plugin.TValue[*time.Time]
+	NextJobRunAt  plugin.TValue[*time.Time]
+	Owner         plugin.TValue[string]
+	InitiatorType plugin.TValue[string]
+	InitiatorName plugin.TValue[string]
+	Creator       plugin.TValue[*mqlHuggingfaceOrganizationMember]
+	AccessToken   plugin.TValue[*mqlHuggingfaceJobAccessToken]
+	DockerImage   plugin.TValue[string]
+	SpaceId       plugin.TValue[string]
+	Space         plugin.TValue[*mqlHuggingfaceSpace]
+	Flavor        plugin.TValue[string]
+	Labels        plugin.TValue[map[string]any]
+	SecretNames   plugin.TValue[[]any]
+	ExposedPorts  plugin.TValue[[]any]
+	PublicPorts   plugin.TValue[[]any]
+	Timeout       plugin.TValue[int64]
 }
 
 // createHuggingfaceScheduledJob creates a new instance of this resource
@@ -5014,6 +5681,10 @@ func (c *mqlHuggingfaceScheduledJob) GetSuspend() *plugin.TValue[bool] {
 	return &c.Suspend
 }
 
+func (c *mqlHuggingfaceScheduledJob) GetSuspendReason() *plugin.TValue[string] {
+	return &c.SuspendReason
+}
+
 func (c *mqlHuggingfaceScheduledJob) GetConcurrency() *plugin.TValue[bool] {
 	return &c.Concurrency
 }
@@ -5044,6 +5715,46 @@ func (c *mqlHuggingfaceScheduledJob) GetNextJobRunAt() *plugin.TValue[*time.Time
 
 func (c *mqlHuggingfaceScheduledJob) GetOwner() *plugin.TValue[string] {
 	return &c.Owner
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetInitiatorType() *plugin.TValue[string] {
+	return &c.InitiatorType
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetInitiatorName() *plugin.TValue[string] {
+	return &c.InitiatorName
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetCreator() *plugin.TValue[*mqlHuggingfaceOrganizationMember] {
+	return plugin.GetOrCompute[*mqlHuggingfaceOrganizationMember](&c.Creator, func() (*mqlHuggingfaceOrganizationMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "creator")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceOrganizationMember), nil
+			}
+		}
+
+		return c.creator()
+	})
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetAccessToken() *plugin.TValue[*mqlHuggingfaceJobAccessToken] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJobAccessToken](&c.AccessToken, func() (*mqlHuggingfaceJobAccessToken, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "accessToken")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJobAccessToken), nil
+			}
+		}
+
+		return c.accessToken()
+	})
 }
 
 func (c *mqlHuggingfaceScheduledJob) GetDockerImage() *plugin.TValue[string] {
