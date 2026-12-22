@@ -4441,6 +4441,14 @@ private aws.sagemaker.mlflowTrackingServer @defaults("name status mlflowVersion"
   size() string
   // Weekly maintenance window start, as day and time in UTC
   weeklyMaintenanceWindowStart() string
+  // Identity that created the tracking server
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the tracking server
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // Amazon SageMaker partner AI app
@@ -4982,6 +4990,88 @@ private aws.sagemaker.pipeline @defaults("arn name") {
   definition() string
   // Maximum parallelism for pipeline steps
   parallelismConfiguration() dict
+  // Identity that created the pipeline
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the pipeline
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
+  // EventBridge Scheduler schedules that start the pipeline
+  schedules() []aws.eventbridge.schedule
+  // EventBridge rules that start the pipeline, on a schedule or on matching events
+  eventRules() []aws.eventbridge.rule
+  // Most recent executions of the pipeline, newest first
+  //
+  // At most the 100 newest executions.
+  executions() []aws.sagemaker.pipeline.execution
+}
+
+// AWS SageMaker pipeline execution
+//
+// One run of a SageMaker pipeline, with its `status`, `startedAt`, and
+// `failureReason`. `createdBy` reports who started the run, which can differ
+// from who created the pipeline and from the role the pipeline runs as.
+private aws.sagemaker.pipeline.execution @defaults("arn status startedAt") {
+  // ARN of the pipeline execution
+  arn string
+  // Display name of the pipeline execution
+  displayName string
+  // Status: Executing, Stopping, Stopped, Failed, Succeeded, or CompletedWithFailures
+  status string
+  // Time the pipeline execution started
+  startedAt time
+  // Reason the pipeline execution failed
+  //
+  // Null when the execution did not fail.
+  failureReason string
+  // Identity that started the pipeline execution
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the pipeline execution
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
+}
+
+// AWS SageMaker user identity
+//
+// Who created or last modified a SageMaker resource. `userProfile` and
+// `domain` identify a Studio user. `iamIdentityArn`, `iamRole`, `iamUser`,
+// `principalId`, and `sourceIdentity` identify the IAM principal, which
+// SageMaker reports only for model packages, model package groups, projects,
+// hubs, and hub content.
+private aws.sagemaker.userIdentity @defaults("userProfileName iamIdentityArn") {
+  // Name of the Studio user profile
+  //
+  // Unique only within its domain, and still reported after the user profile is deleted. Null when no Studio user is recorded.
+  userProfileName string
+  // Studio user profile of the user
+  //
+  // Null when no Studio user is recorded or the user profile no longer exists.
+  userProfile() aws.sagemaker.userProfile
+  // Studio domain of the user
+  //
+  // Null when no Studio user is recorded or the domain no longer exists.
+  domain() aws.sagemaker.domain
+  // ARN of the IAM identity
+  //
+  // For an assumed role this is the session ARN, whose last segment names the session. Null when no IAM identity is recorded.
+  iamIdentityArn string
+  // ID of the principal that assumed the IAM identity
+  principalId string
+  // Person or application that assumed the IAM identity, as set in the session's source identity
+  sourceIdentity string
+  // IAM role the identity used, including the role behind an assumed-role session
+  //
+  // Null when the identity is not a role, or the role no longer exists or belongs to another account.
+  iamRole() aws.iam.role
+  // IAM user the identity is
+  //
+  // Null when the identity is not an IAM user, or the user no longer exists or belongs to another account.
+  iamUser() aws.iam.user
 }
 
 // AWS SageMaker domain
@@ -5337,6 +5427,14 @@ private aws.sagemaker.modelPackage @defaults("arn name approvalStatus") {
   skipModelValidation() string
   // Time when the model package was last modified
   lastModifiedTime() time
+  // Identity that created the model package
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the model package
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker model package group
@@ -5372,6 +5470,10 @@ private aws.sagemaker.modelPackageGroup @defaults("arn name status") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // Identity that created the model package group
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  createdBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker model card
@@ -5398,6 +5500,14 @@ private aws.sagemaker.modelCard @defaults("arn name modelCardStatus") {
   modelCardVersion() int
   // Processing status of model card deletion
   modelCardProcessingStatus() string
+  // Identity that created the model card
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the model card
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker space
@@ -5422,6 +5532,10 @@ private aws.sagemaker.space @defaults("arn name status") {
   domain() aws.sagemaker.domain
   // Owner user profile name
   ownerUserProfileName() string
+  // User profile that owns the space
+  //
+  // Resolved within the space's domain, since user profile names are unique only per domain. Null when the space has no owner or the user profile no longer exists.
+  ownerUserProfile() aws.sagemaker.userProfile
   // Sharing type of the space
   sharingType() string
   // URL of the space
@@ -5456,6 +5570,10 @@ private aws.sagemaker.userProfile @defaults("arn name status") {
   singleSignOnUserIdentifier() string
   // IAM Identity Center user value
   singleSignOnUserValue() string
+  // IAM role the user's private spaces run as
+  //
+  // Null when the user profile sets no role of its own, in which case the domain's `defaultExecutionRole` applies, or when the role no longer exists or belongs to another account.
+  executionRole() aws.iam.role
 }
 
 // AWS SageMaker endpoint configuration
@@ -5588,6 +5706,22 @@ private aws.sagemaker.monitoringSchedule @defaults("arn name status") {
   endpoint() aws.sagemaker.endpoint
   // Failure reason if the monitoring schedule failed
   failureReason() string
+  // IAM role the scheduled monitoring jobs run as
+  //
+  // Read from the job definition the schedule embeds or names. Null when that job definition or the role no longer exists, or the role belongs to another account.
+  iamRole() aws.iam.role
+  // Status of the last monitoring execution
+  //
+  // One of Pending, Completed, CompletedWithViolations, InProgress, Failed, Stopping, or Stopped. Null when the schedule has not run.
+  lastExecutionStatus() string
+  // Time the last monitoring execution was scheduled for
+  //
+  // Null when the schedule has not run.
+  lastExecutionScheduledAt() time
+  // Reason the last monitoring execution failed
+  //
+  // Null when the schedule has not run or its last execution did not fail.
+  lastExecutionFailureReason() string
 }
 
 // AWS SageMaker monitoring schedule configuration
@@ -5835,6 +5969,14 @@ private aws.sagemaker.experiment @defaults("arn name") {
   tags() map[string]string
   // Source of the experiment
   source() aws.sagemaker.experiment.source
+  // Identity that created the experiment
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the experiment
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker experiment source
@@ -5867,6 +6009,14 @@ private aws.sagemaker.trial @defaults("arn name") {
   source() aws.sagemaker.trial.source
   // Components of the trial
   components() []aws.sagemaker.trialComponent
+  // Identity that created the trial
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the trial
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker trial source
@@ -5905,6 +6055,14 @@ private aws.sagemaker.trialComponent @defaults("arn name") {
   outputArtifacts() dict
   // Metrics for the trial component
   metrics() []aws.sagemaker.trialComponent.metricSummary
+  // Identity that created the trial component
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the trial component
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker trial component source
@@ -5959,6 +6117,14 @@ private aws.sagemaker.project @defaults("arn name status") {
   serviceCatalogProvisioningDetails() aws.sagemaker.project.provisioningDetails
   // Service Catalog provisioned product details
   serviceCatalogProvisionedProductDetails() aws.sagemaker.project.provisionedProductDetails
+  // Identity that created the project
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the project
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker project provisioning details
@@ -6631,6 +6797,14 @@ private aws.sagemaker.artifact @defaults("arn name artifactType") {
   lineageGroup() aws.sagemaker.lineageGroup
   // Tags for the artifact
   tags() map[string]string
+  // Identity that created the artifact
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the artifact
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker lineage action
@@ -6661,6 +6835,14 @@ private aws.sagemaker.action @defaults("arn name actionType status") {
   lineageGroup() aws.sagemaker.lineageGroup
   // Tags for the action
   tags() map[string]string
+  // Identity that created the action
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the action
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker lineage context
@@ -6689,6 +6871,14 @@ private aws.sagemaker.context @defaults("arn name contextType") {
   lineageGroup() aws.sagemaker.lineageGroup
   // Tags for the context
   tags() map[string]string
+  // Identity that created the context
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the context
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker lineage association (edge between source and destination entities)
@@ -6741,6 +6931,14 @@ private aws.sagemaker.hub @defaults("arn name status") {
   s3OutputPath() string
   // List of contents in the hub (models, notebooks, model references)
   contents() []aws.sagemaker.hubContent
+  // Identity that created the hub
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the hub
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker JumpStart hub content
@@ -6783,6 +6981,14 @@ private aws.sagemaker.hubContent @defaults("arn name contentType status") {
   markdown() string
   // Failure reason if the content is in a failed state
   failureReason() string
+  // Identity that created the hub content
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the hub content
+  //
+  // The IAM identity is reported for this resource along with the Studio user profile. Null when SageMaker recorded neither.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // AWS SageMaker lineage group
@@ -6803,6 +7009,14 @@ private aws.sagemaker.lineageGroup @defaults("arn name") {
   description() string
   // Tags for the lineage group
   tags() map[string]string
+  // Identity that created the lineage group
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  createdBy() aws.sagemaker.userIdentity
+  // Identity that last modified the lineage group
+  //
+  // SageMaker reports only the Studio user profile for this resource, never an IAM identity. Null when SageMaker recorded no user.
+  lastModifiedBy() aws.sagemaker.userIdentity
 }
 
 // Amazon Simple Email Service (SES)
@@ -12951,6 +13165,10 @@ private aws.eventbridge.rule.target @defaults("id arn") {
   retryMaxAttempts int
   // Maximum age of an event, in seconds, that will still be delivered
   retryMaxEventAgeSeconds int
+  // SageMaker pipeline the target starts
+  //
+  // Null when the target is not a SageMaker pipeline, or the pipeline does not exist or belongs to another account.
+  sagemakerPipeline() aws.sagemaker.pipeline
 }
 
 // Amazon EventBridge connection
@@ -13735,6 +13953,10 @@ private aws.eventbridge.schedule.target @defaults("targetType arn") {
   sqsParameters() aws.eventbridge.schedule.target.sqsParameters
   // Universal target, populated only when arn matches arn:aws:scheduler:::aws-sdk:<service>:<action>
   universalTarget() aws.eventbridge.schedule.target.universalTarget
+  // SageMaker pipeline the target starts
+  //
+  // Null when the target is not a SageMaker pipeline, or the pipeline does not exist or belongs to another account.
+  sagemakerPipeline() aws.sagemaker.pipeline
 }
 
 // ECS RunTask invocation parameters
@@ -45347,6 +45569,8 @@ private aws.comprehend.analysisJob @defaults("jobType name status") {
 // that encrypt SPICE data, and `dataSources` and `vpcConnections` describe how
 // Quick Sight reaches the data it analyzes. `dataSets`, `analyses`,
 // `dashboards`, and `topics` list the content and who it is shared with.
+// `agents`, `flows`, `spaces`, and `knowledgeBases` list the AI content and who
+// created or owns it.
 aws.quicksight {
   // Whether the account has a Quick Sight subscription
   subscribed() bool
@@ -45428,6 +45652,14 @@ aws.quicksight {
   dashboards() []aws.quicksight.dashboard
   // Q topics in every enabled region
   topics() []aws.quicksight.topic
+  // AI agents in every enabled region
+  agents() []aws.quicksight.agent
+  // Flows (automated multi-step AI workflows) in every enabled region
+  flows() []aws.quicksight.flow
+  // Spaces, the collections of content agents draw on, in every enabled region
+  spaces() []aws.quicksight.space
+  // Knowledge bases in every enabled region
+  knowledgeBases() []aws.quicksight.knowledgeBase
 }
 
 // Customer-managed KMS key registered with Amazon Quick Sight
@@ -45514,6 +45746,8 @@ private aws.quicksight.user @defaults("userName role identityType active") {
   arn string
   // User name
   userName string
+  // Email address of the user
+  email string
   // Principal ID of the user
   principalId string
   // Quick Sight role of the user
@@ -45805,6 +46039,10 @@ private aws.quicksight.dataSet @defaults("name importMode region") {
   permissions() []aws.quicksight.permission
   // Tags on the dataset
   tags() map[string]string
+  // Schedules that refresh the dataset in SPICE
+  //
+  // Null when the API does not describe the dataset, as for datasets built from uploaded files.
+  refreshSchedules() []aws.quicksight.dataSet.refreshSchedule
 }
 
 // Amazon Quick Sight analysis
@@ -45913,6 +46151,236 @@ private aws.quicksight.topic @defaults("name region") {
   permissions() []aws.quicksight.permission
   // Tags on the topic
   tags() map[string]string
+  // Schedules that refresh the topic, one per dataset
+  refreshSchedules() []aws.quicksight.topic.refreshSchedule
+}
+
+// Amazon Quick Sight dataset refresh schedule
+private aws.quicksight.dataSet.refreshSchedule @defaults("id refreshType interval") {
+  // ARN of the refresh schedule
+  arn string
+  // ID of the refresh schedule, unique within the dataset
+  id string
+  // Kind of refresh: FULL_REFRESH or INCREMENTAL_REFRESH
+  refreshType string
+  // Interval between refreshes
+  //
+  // One of MINUTE15, MINUTE30, HOURLY, DAILY, WEEKLY, or MONTHLY.
+  interval string
+  // Day of the week the refresh runs on
+  dayOfWeek string
+  // Day of the month the refresh runs on
+  dayOfMonth string
+  // Time of day the refresh runs, as HH:MM
+  timeOfDay string
+  // Time zone of the schedule
+  timezone string
+  // Time after which the schedule can run
+  startsAt time
+}
+
+// Amazon Quick Sight topic refresh schedule
+private aws.quicksight.topic.refreshSchedule @defaults("enabled interval") {
+  // Dataset the schedule refreshes
+  //
+  // Null when the dataset no longer exists.
+  dataSet() aws.quicksight.dataSet
+  // Whether the schedule is enabled
+  enabled bool
+  // Whether the refresh follows the SPICE refresh schedule of the dataset
+  basedOnSpiceSchedule bool
+  // Interval between refreshes: HOURLY, DAILY, WEEKLY, or MONTHLY
+  interval string
+  // Day or time the refresh repeats on, as Quick Sight reports it
+  repeatOn string
+  // Time zone of the schedule
+  timezone string
+  // Time the schedule starts
+  startsAt time
+}
+
+// Amazon Quick Sight agent
+//
+// AI agent users chat with. `createdBy` reports who created it, `lifecycle`
+// whether it is published, and `spaces` the content it draws on. The agent's
+// instructions and prompts are not exposed. The `arn` field selects an agent.
+private aws.quicksight.agent @defaults("name region") {
+  // ARN of the agent
+  arn string
+  // ID of the agent
+  id string
+  // Name of the agent
+  name string
+  // Description of the agent
+  description string
+  // Region of the agent
+  region string
+  // Time the agent was created
+  createdAt time
+  // Time the agent was last updated
+  updatedAt time
+  // Status of the agent: ACTIVE, UPDATING, FAILED, or CREATING
+  status() string
+  // Lifecycle state of the agent: PREVIEW or PUBLISHED
+  lifecycle() string
+  // Quick Sight user who created the agent
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the agent, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName() string
+  // Spaces attached to the agent
+  spaces() []aws.quicksight.space
+}
+
+// Amazon Quick Sight flow
+//
+// Automated multi-step AI workflow. `createdBy`, `lastUpdatedBy`, and
+// `lastPublishedBy` are separate facts: who made the flow, who last changed
+// it, and who last made it available to others. The flow's steps and prompts
+// are not exposed. The `arn` field selects a flow.
+private aws.quicksight.flow @defaults("name publishState region") {
+  // ARN of the flow
+  arn string
+  // ID of the flow
+  id string
+  // Name of the flow
+  name string
+  // Description of the flow
+  description string
+  // Region of the flow
+  region string
+  // Publish state of the flow: DRAFT, PUBLISHED, or PENDING_APPROVAL
+  publishState string
+  // Number of times the flow has run
+  runCount int
+  // Number of users who have used the flow
+  userCount int
+  // Time the flow was created
+  createdAt time
+  // Time the flow was last updated
+  updatedAt time
+  // Time the flow was last published
+  lastPublishedAt time
+  // Quick Sight user who created the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName string
+  // Quick Sight user who last updated the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  lastUpdatedBy() aws.quicksight.user
+  // Identifier of the principal who last updated the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  lastUpdatedByName string
+  // Quick Sight user who last published the flow
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  lastPublishedBy() aws.quicksight.user
+  // Identifier of the principal who last published the flow, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  lastPublishedByName string
+}
+
+// Amazon Quick Sight space
+//
+// Collection of files, dashboards, knowledge bases, and other content that
+// agents and users draw on. The `arn` field selects a space.
+private aws.quicksight.space @defaults("name region") {
+  // ARN of the space
+  arn string
+  // ID of the space
+  id string
+  // Name of the space
+  name string
+  // Description of the space
+  description string
+  // Region of the space
+  region string
+  // Number of resources in the space
+  resourceCount int
+  // Number of source documents in the space
+  sourceDocumentCount int
+  // Size of the source documents in bytes
+  sourceSizeBytes int
+  // Time the space was created
+  createdAt time
+  // Time the space was last updated
+  updatedAt time
+  // Quick Sight user who created the space
+  //
+  // Null when the user no longer exists or the recorded identity is not a Quick Sight user.
+  createdBy() aws.quicksight.user
+  // Identifier of the principal who created the space, as Quick Sight recorded it
+  //
+  // Still reported when the principal is not, or is no longer, a Quick Sight user.
+  createdByName string
+}
+
+// Amazon Quick Sight knowledge base
+//
+// Documents ingested from a data source so that agents can answer from them.
+// `primaryOwner` reports who owns it, and `refreshSchedules` when it ingests
+// again unattended. The `arn` field selects a knowledge base.
+private aws.quicksight.knowledgeBase @defaults("name type status region") {
+  // ARN of the knowledge base
+  arn string
+  // ID of the knowledge base
+  id string
+  // Name of the knowledge base
+  name string
+  // Region of the knowledge base
+  region string
+  // Type of the knowledge base
+  type string
+  // Status of the knowledge base: CREATING, UPDATING, ACTIVE, FAILED, or DELETING
+  status string
+  // Number of documents in the knowledge base
+  documentCount int
+  // Size of the knowledge base in bytes
+  sizeBytes int
+  // Time the knowledge base was created
+  createdAt time
+  // Time the knowledge base was last updated
+  updatedAt time
+  // Quick Sight user who is the primary owner of the knowledge base
+  //
+  // Null when the user no longer exists.
+  primaryOwner() aws.quicksight.user
+  // User name of the primary owner of the knowledge base
+  //
+  // Still reported when the owner is no longer a Quick Sight user.
+  primaryOwnerName string
+  // Data source the knowledge base ingests
+  //
+  // Null when the data source no longer exists.
+  dataSource() aws.quicksight.dataSource
+  // Schedules that refresh the knowledge base
+  refreshSchedules() []aws.quicksight.knowledgeBase.refreshSchedule
+}
+
+// Amazon Quick Sight knowledge base refresh schedule
+private aws.quicksight.knowledgeBase.refreshSchedule @defaults("id interval enabled") {
+  // ID of the refresh schedule, unique within the knowledge base
+  id string
+  // Whether the schedule is enabled
+  enabled bool
+  // Interval between refreshes: HOURLY, DAILY, WEEKLY, or MONTHLY
+  interval string
+  // Day of the week a weekly refresh runs on
+  dayOfWeek string
+  // Day of the month a monthly refresh runs on, or LAST_DAY_OF_MONTH
+  dayOfMonth string
+  // Time after which the schedule can run
+  startsAt time
 }
 
 // Amazon Connect

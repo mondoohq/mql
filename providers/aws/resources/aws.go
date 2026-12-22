@@ -416,6 +416,27 @@ func toInterfaceArr(a []string) []any {
 	return res
 }
 
+// regionRefusals remembers which regions refused a list call. A list over every
+// region logs a refusal and goes on, so a resource missing from it is only
+// known to be absent when its region answered.
+type regionRefusals struct {
+	errs sync.Map
+}
+
+func (r *regionRefusals) record(list, region string, err error) {
+	r.errs.Store(list+"/"+region, err)
+}
+
+// check returns the classified refusal of list in region, or nil when the
+// region did not refuse it.
+func (r *regionRefusals) check(list, region, permission string) error {
+	err, ok := r.errs.Load(list + "/" + region)
+	if !ok {
+		return nil
+	}
+	return llx.Forbidden(err.(error), llx.WithPermissions(permission))
+}
+
 // arnService returns the service segment of an ARN in any partition (aws,
 // aws-cn, aws-us-gov, ...), or "" when the value is not an ARN.
 func arnService(arnVal string) string {

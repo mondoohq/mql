@@ -19,6 +19,18 @@ import (
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
+type mqlAwsEventbridgeInternal struct {
+	refusals regionRefusals
+}
+
+func eventbridgeRoot(runtime *plugin.Runtime) (*mqlAwsEventbridge, error) {
+	res, err := CreateResource(runtime, ResourceAwsEventbridge, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEventbridge), nil
+}
+
 func (a *mqlAwsEventbridge) id() (string, error) {
 	return "aws.eventbridge", nil
 }
@@ -63,6 +75,7 @@ func (a *mqlAwsEventbridge) getEventBuses(conn *connection.AwsConnection) []*job
 				})
 				if err != nil {
 					if Is400AccessDeniedError(err) {
+						a.refusals.record("eventBuses", region, err)
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -425,4 +438,66 @@ func (a *mqlAwsEventbridgeRuleTarget) deadLetterQueue() (*mqlAwsSqsQueue, error)
 		return nil, err
 	}
 	return q.(*mqlAwsSqsQueue), nil
+}
+
+func (a *mqlAwsEventbridgeRuleTarget) sagemakerPipeline() (*mqlAwsSagemakerPipeline, error) {
+	p, err := sagemakerPipelineByArn(a.MqlRuntime, a.Arn.Data)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		a.SagemakerPipeline.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
+// rulesByTarget returns the rules of the event bus that have targetArn as a
+// target. One call per bus answers it, instead of listing every rule's targets.
+func (a *mqlAwsEventbridgeEventBus) rulesByTarget(targetArn string) ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.EventBridge(a.Region.Data)
+	busName := a.Name.Data
+	names := []string{}
+	var nextToken *string
+	for {
+		resp, err := svc.ListRuleNamesByTarget(context.Background(), &eventbridge.ListRuleNamesByTargetInput{
+			TargetArn:    &targetArn,
+			EventBusName: &busName,
+			NextToken:    nextToken,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("events:ListRuleNamesByTarget"))
+			}
+			return nil, err
+		}
+		names = append(names, resp.RuleNames...)
+		if convert.ToValue(resp.NextToken) == "" {
+			break
+		}
+		nextToken = resp.NextToken
+	}
+	if len(names) == 0 {
+		return []any{}, nil
+	}
+
+	rules := a.GetRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	byName := make(map[string]any, len(rules.Data))
+	for _, r := range rules.Data {
+		byName[r.(*mqlAwsEventbridgeRule).Name.Data] = r
+	}
+	res := make([]any, 0, len(names))
+	for _, name := range names {
+		rule, ok := byName[name]
+		if !ok {
+			// rules() is empty when events:ListRules is refused. Leaving the
+			// rule out would read as "nothing starts this target".
+			return nil, fmt.Errorf("rule %q of event bus %q targets %s but could not be listed", name, busName, targetArn)
+		}
+		res = append(res, rule)
+	}
+	return res, nil
 }
