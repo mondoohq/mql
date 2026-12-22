@@ -71,6 +71,25 @@ func listedAccountsByID(runtime *plugin.Runtime) (map[string]any, error) {
 	return byID, nil
 }
 
+// accountByID returns the account with the given id, preferring the instance the
+// scan already holds, so that what it caches is shared.
+func accountByID(runtime *plugin.Runtime, id string) (*mqlCloudflareAccount, error) {
+	if cached, ok := runtime.Resources.Get("cloudflare.account\x00" + id); ok {
+		if acc, ok := cached.(*mqlCloudflareAccount); ok {
+			return acc, nil
+		}
+	}
+	byID, err := listedAccountsByID(runtime)
+	if err != nil {
+		return nil, err
+	}
+	res, err := accountOrStub(runtime, byID, id)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlCloudflareAccount), nil
+}
+
 // accountOrStub returns the listed account with the given id. An account
 // outside the token's reach keeps its id, with every field the accounts list
 // would have supplied set to null.
