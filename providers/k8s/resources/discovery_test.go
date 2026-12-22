@@ -258,6 +258,22 @@ func TestDiscoverStagedKyvernoRemovesTargetFromNamespaceAssets(t *testing.T) {
 	assert.Equal(t, []string{DiscoveryPods}, byName["team-a"].Connections[0].Discover.Targets)
 }
 
+// A stage-2 connection (OPTION_NAMESPACE_STAGE set) must run the namespace
+// stage even if its targets still name Kyverno. Otherwise a manually supplied
+// kyverno target re-enters cluster discovery and re-emits the namespace assets.
+func TestDiscoverStagedNamespaceStageIgnoresStaleKyvernoTarget(t *testing.T) {
+	conn := inheritanceTestConn(
+		nil,
+		[]string{DiscoveryKyverno, DiscoveryPods},
+		newTestPod("team-a", "web", "uid-web", map[string]string{"app": "web"}),
+	)
+
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 1)
+	assert.Equal(t, "team-a/web", inv.Spec.Assets[0].Name)
+}
+
 func newTestNamespace(name, uid string) corev1.Namespace {
 	return corev1.Namespace{
 		APIVersion: "v1",

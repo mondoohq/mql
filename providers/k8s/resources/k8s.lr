@@ -3174,7 +3174,7 @@ private k8s.container @defaults("name") {
   // One entry per variable, with keys `name`, `value` (a literal value), and
   // `valueFrom` for values sourced from elsewhere (`configMapKeyRef`,
   // `secretKeyRef`, `fieldRef`, `resourceFieldRef`, or `fileKeyRef`).
-  // Deprecated: use envs for the complete list of environment variables.
+  // Deprecated in favor of envs, which carries the complete list of environment variables.
   env @maturity("deprecated") dict
   // Complete list of environment variable entries for this container.
   envs []dict
@@ -3183,7 +3183,7 @@ private k8s.container @defaults("name") {
   // One entry per source, with keys `configMapRef` or `secretRef` naming the
   // ConfigMap or Secret whose keys become environment variables, and an
   // optional `prefix` prepended to each variable name.
-  // Deprecated: use envFromEntries for the complete list of environment sources.
+  // Deprecated in favor of envFromEntries, which carries the complete list of environment sources.
   envFrom @maturity("deprecated") dict
   // Complete list of environment source entries for this container.
   envFromEntries []dict
@@ -3429,7 +3429,7 @@ private k8s.initContainer @defaults("name") {
   // source (`fieldRef`, `resourceFieldRef`, `configMapKeyRef`,
   // `secretKeyRef`, or `fileKeyRef`). Values pulled from a ConfigMap or Secret can expose
   // sensitive data to the container.
-  // Deprecated: use envs for the complete list of environment variables.
+  // Deprecated in favor of envs, which carries the complete list of environment variables.
   env @maturity("deprecated") dict
   // Complete list of environment variable entries for this container.
   envs []dict
@@ -3437,7 +3437,7 @@ private k8s.initContainer @defaults("name") {
   //
   // Each entry references a `configMapRef` or `secretRef` whose keys become
   // environment variables, with an optional `prefix` applied to every name.
-  // Deprecated: use envFromEntries for the complete list of environment sources.
+  // Deprecated in favor of envFromEntries, which carries the complete list of environment sources.
   envFrom @maturity("deprecated") dict
   // Complete list of environment source entries for this container.
   envFromEntries []dict
@@ -3608,7 +3608,7 @@ private k8s.ephemeralContainer @defaults("name") {
   // One entry per variable, each with `name` and either an inline `value`
   // or a `valueFrom` source (`fieldRef`, `resourceFieldRef`,
   // `configMapKeyRef`, `secretKeyRef`, or `fileKeyRef`).
-  // Deprecated: use envs for the complete list of environment variables.
+  // Deprecated in favor of envs, which carries the complete list of environment variables.
   env @maturity("deprecated") dict
   // Complete list of environment variable entries for this container.
   envs []dict
@@ -3617,7 +3617,7 @@ private k8s.ephemeralContainer @defaults("name") {
   // One entry per source, each with an optional `prefix` and either a
   // `configMapRef` or `secretRef` naming the ConfigMap or Secret whose keys
   // become environment variables.
-  // Deprecated: use envFromEntries for the complete list of environment sources.
+  // Deprecated in favor of envFromEntries, which carries the complete list of environment sources.
   envFrom @maturity("deprecated") dict
   // Complete list of environment source entries for this container.
   envFromEntries []dict
