@@ -5556,6 +5556,7 @@ aws.ec2.volume.region 11.15.2
 aws.ec2.volume.size 11.15.2
 aws.ec2.volume.snapshot 13.35.2
 aws.ec2.volume.snapshotId 13.35.2
+aws.ec2.volume.snapshots 14.30.1
 aws.ec2.volume.sourceVolume 13.39.2
 aws.ec2.volume.sseType 11.16.1
 aws.ec2.volume.state 11.15.2

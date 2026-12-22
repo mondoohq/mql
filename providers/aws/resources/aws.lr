@@ -24525,6 +24525,8 @@ private aws.ec2.volume @defaults("id region volumeType size encrypted state") {
   snapshotId string
   // Snapshot the volume was created from, when it is still present in this account
   snapshot() aws.ec2.snapshot
+  // Snapshots this account owns that were taken of the volume
+  snapshots() []aws.ec2.snapshot
   // Whether the volume was created from a snapshot using fast snapshot restore
   fastRestored bool
   // Source volume this volume was copied from, when it is still present in this account

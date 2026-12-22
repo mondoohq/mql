@@ -29528,6 +29528,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.volume.snapshot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Volume).GetSnapshot()).ToDataRes(types.Resource("aws.ec2.snapshot"))
 	},
+	"aws.ec2.volume.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Volume).GetSnapshots()).ToDataRes(types.Array(types.Resource("aws.ec2.snapshot")))
+	},
 	"aws.ec2.volume.fastRestored": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Volume).GetFastRestored()).ToDataRes(types.Bool)
 	},
@@ -84360,6 +84363,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.volume.snapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2Volume).Snapshot, ok = plugin.RawToTValue[*mqlAwsEc2Snapshot](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.volume.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Volume).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.volume.fastRestored": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -202584,6 +202591,7 @@ type mqlAwsEc2Volume struct {
 	SseType                         plugin.TValue[string]
 	SnapshotId                      plugin.TValue[string]
 	Snapshot                        plugin.TValue[*mqlAwsEc2Snapshot]
+	Snapshots                       plugin.TValue[[]any]
 	FastRestored                    plugin.TValue[bool]
 	SourceVolume                    plugin.TValue[*mqlAwsEc2Volume]
 	Instances                       plugin.TValue[[]any]
@@ -202746,6 +202754,22 @@ func (c *mqlAwsEc2Volume) GetSnapshot() *plugin.TValue[*mqlAwsEc2Snapshot] {
 		}
 
 		return c.snapshot()
+	})
+}
+
+func (c *mqlAwsEc2Volume) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.volume", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
 	})
 }
 

@@ -846,3 +846,37 @@ func TestSnapshotSharingRead(t *testing.T) {
 		})
 	}
 }
+
+func TestVolumeSnapshots(t *testing.T) {
+	volume := func(rt *plugin.Runtime) *mqlAwsEc2Volume {
+		return &mqlAwsEc2Volume{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("vol-1")}
+	}
+
+	// Synthetic: two pages of snapshots; no target showed this.
+	t.Run("own snapshots of the volume", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*ec2.DescribeSnapshotsInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			assert.Equal(t, []string{"self"}, in.OwnerIds)
+			assert.Equal(t, []ec2types.Filter{{Name: aws.String("volume-id"), Values: []string{"vol-1"}}}, in.Filters)
+			if in.NextToken == nil {
+				return &ec2.DescribeSnapshotsOutput{NextToken: aws.String("next"), Snapshots: []ec2types.Snapshot{{SnapshotId: aws.String("snap-1"), VolumeId: aws.String("vol-1")}}}, nil
+			}
+			return &ec2.DescribeSnapshotsOutput{Snapshots: []ec2types.Snapshot{{SnapshotId: aws.String("snap-2"), VolumeId: aws.String("vol-1")}}}, nil
+		})
+		got := volume(rt).GetSnapshots()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+		assert.Equal(t, "snap-1", got.Data[0].(*mqlAwsEc2Snapshot).Id.Data)
+		assert.Equal(t, "snap-2", got.Data[1].(*mqlAwsEc2Snapshot).Id.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "ec2:DescribeSnapshots", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return volume(rt).GetSnapshots()
+		})
+	})
+}
