@@ -319,6 +319,7 @@ keycloak.role.users 14.1.4
 keycloak.serverCertificates 14.1.4
 keycloak.serverUrl 13.0.0
 keycloak.serverUrlScheme 14.1.4
+keycloak.serverVersion 14.2.2
 keycloak.user 13.0.0
 keycloak.user.allRoles 13.0.0
 keycloak.user.attributes 13.0.0
