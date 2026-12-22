@@ -9350,6 +9350,14 @@ systemd.timer @defaults("name enabled running") {
   running bool
   // The unit that this timer activates (e.g., "apt-daily.service")
   activates() string
+  // Unit that this timer activates
+  //
+  // The execution settings of the unit named by `activates`, including the
+  // account it runs as in `user`. Null when the timer is not installed. For
+  // example
+  // `systemd.timers.where(activatedUnit.user == "" && activatedUnit.dynamicUser == false)`
+  // finds jobs that run as root.
+  activatedUnit() systemd.unit
   // Calendar expression for the timer schedule (empty for monotonic timers)
   onCalendar() string
   // Whether missed runs are triggered on next start
@@ -9624,6 +9632,75 @@ systemd.unit @defaults("name user noNewPrivileges protectSystem") {
 // `systemd.units.where(user == "" && noNewPrivileges == false)`.
 systemd.units {
   []systemd.unit
+}
+
+// Services and timers of users' own systemd instances
+//
+// Units that `systemctl --user` manages, which run in a user's session, or
+// without one when lingering is on, and which `services`, `systemd.units` and
+// `systemd.timers` do not list. Read from the unit files, so the run state is
+// not reported and units created at run time are missing. For example
+// `systemd.userUnits.where(scope == "user" && enabled)` lists what users
+// start on their own.
+systemd.userUnits {
+  []systemd.userUnit
+  // Unit directories that could not be listed
+  //
+  // When the scan does not run as root, this includes directories in other
+  // users' private homes, whether or not they exist. The list is complete only
+  // when this is empty.
+  unreadableDirectories() []string
+}
+
+// systemd service or timer of a user's own instance
+//
+// Single unit as one user has it, or as it is installed for every user. A
+// unit that is installed for every user and that a user enabled is listed
+// twice: once in the `global` scope and once for that user.
+private systemd.userUnit @defaults("name scope enabled path") {
+  // Full unit name including its suffix (e.g., agent.service)
+  name string
+  // Unit type (service or timer)
+  type string
+  // Whether the unit belongs to one user or to every user
+  //
+  // One of `user` (in a user's home, or enabled by that user) or `global`
+  // (installed for every user under /etc/systemd/user or /usr/lib/systemd/user).
+  scope string
+  // User the unit belongs to and runs as
+  //
+  // Null in the `global` scope, where the unit runs as each user that has an
+  // instance.
+  user() user
+  // Path to the unit file
+  path string
+  // Unit description, null when the unit file sets none
+  description() string
+  // Whether the unit starts on its own
+  //
+  // True when the unit is linked from a target or another unit in the
+  // configuration of its scope, as `systemctl --user enable` does. A service
+  // that a timer starts is usually not enabled itself.
+  enabled bool
+  // Whether the unit is masked and cannot start
+  masked bool
+  // Calendar expressions of a timer, one per line
+  //
+  // Null for a service, and for a timer that runs at an interval instead.
+  onCalendar() string
+  // Name of the unit a timer activates, null for a service
+  activates() string
+  // Unit a timer activates
+  //
+  // The unit of the same user, or else the one installed for every user. Null
+  // for a service, and when no such unit file exists.
+  activatedUnit() systemd.userUnit
+  // Files a service executes
+  //
+  // The program of every command in the unit's Exec settings, resolved as in
+  // `systemd.unit`. Empty for a timer. The command's arguments are not
+  // reported.
+  execFiles() []file
 }
 
 // systemd-resolved DNS resolver state
@@ -14632,6 +14709,12 @@ process @defaults("executable pid state") {
   executable() string
   // Full command used to run this process
   command() string
+  // User the process runs as
+  //
+  // The account with the effective user ID of the process. Null when no
+  // account has that ID, on Windows, and for a container whose processes are
+  // listed through the Docker API.
+  user() user
   // Command-line flags of this process, mapped to their values
   //
   // A flag's value is the text after `=`, or the next word when that word is
@@ -20794,6 +20877,12 @@ private launchd.job @defaults("label type") {
   environmentVariables map[string]string
   // User the job runs as
   userName string
+  // User whose home holds the job
+  //
+  // The owner of an agent in ~/Library/LaunchAgents, which launchd runs as
+  // that user. Null for system and library jobs, where `userName` names the
+  // account a daemon runs as.
+  user() user
   // Group the job runs as
   groupName string
   // macOS launchd process type (e.g., Adaptive, Interactive, Background, Standard)

@@ -862,3 +862,28 @@ func TestLaunchdDaemonDisabledFromOverrides(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, job.Disabled.Data)
 }
+
+// Synthetic: an agent in one user's home belongs to that user, a job outside
+// the homes to nobody.
+func TestLaunchdJobUser(t *testing.T) {
+	plistData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.example.agent</string></dict></plist>`)
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/Users/alice/Library/LaunchAgents/com.example.agent.plist", plistData)
+	writeMemFSFile(t, mem, "/Library/LaunchAgents/com.example.agent.plist", plistData)
+	rt := memFSRuntime(t, mem)
+	alice := testHomeUser("alice", 501)
+	alice.Home.Data = "/Users/alice"
+	seedUsersCache(t, rt, alice)
+
+	l := &mqlLaunchd{MqlRuntime: rt}
+	afs := &afero.Afero{Fs: mem}
+	jobs, err := l.parseUserAgents(afs)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Same(t, alice, jobs[0].(*mqlLaunchdJob).GetUser().Data)
+
+	shared, err := l.parseJobFile(afs, "/Library/LaunchAgents/com.example.agent.plist", "library", "agent", nil)
+	require.NoError(t, err)
+	assert.True(t, shared.GetUser().IsNull())
+}

@@ -200,6 +200,11 @@ func TestSystemdUnitLookupsListOnceWithoutRunningSystemd(t *testing.T) {
 	assert.Equal(t, "Discard unused blocks once a week", fstrim.Description.Data)
 	assert.True(t, timer("apt-daily.timer").Enabled.Data, "the .timer suffix names the same unit")
 	assert.False(t, timer("aidecheck").Installed.Data)
+	assert.True(t, timer("aidecheck").GetActivatedUnit().IsNull())
+	unit := fstrim.GetActivatedUnit()
+	require.NoError(t, unit.Error)
+	assert.Equal(t, "fstrim.service", unit.Data.Name.Data)
+	assert.True(t, unit.Data.Installed.Data)
 
 	listings := map[string]int{}
 	for _, cmd := range rec.commands {

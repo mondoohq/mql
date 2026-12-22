@@ -3842,6 +3842,7 @@ launchd.job.startInterval 11.8.3
 launchd.job.stderrPath 11.8.3
 launchd.job.stdoutPath 11.8.3
 launchd.job.type 11.8.3
+launchd.job.user 14.75.1
 launchd.job.userName 11.8.3
 launchd.job.watchPaths 11.8.3
 launchd.job.workingDirectory 11.8.3
@@ -5758,6 +5759,7 @@ process.flags 9.0.1
 process.pid 9.0.1
 process.selinuxContext 14.68.2
 process.state 9.0.1
+process.user 14.75.1
 processes 9.0.1
 processes.list 9.0.1
 prolog.package 13.13.1
@@ -6721,6 +6723,7 @@ systemd.target.wants 13.16.10
 systemd.targets 13.16.10
 systemd.targets.list 13.16.10
 systemd.timer 13.7.1
+systemd.timer.activatedUnit 14.75.1
 systemd.timer.activates 13.7.1
 systemd.timer.description 13.7.1
 systemd.timer.enabled 13.7.1
@@ -6790,6 +6793,22 @@ systemd.unit.unitFileState 13.40.5
 systemd.unit.user 13.40.5
 systemd.units 13.40.5
 systemd.units.list 13.40.5
+systemd.userUnit 14.75.1
+systemd.userUnit.activatedUnit 14.75.1
+systemd.userUnit.activates 14.75.1
+systemd.userUnit.description 14.75.1
+systemd.userUnit.enabled 14.75.1
+systemd.userUnit.execFiles 14.75.1
+systemd.userUnit.masked 14.75.1
+systemd.userUnit.name 14.75.1
+systemd.userUnit.onCalendar 14.75.1
+systemd.userUnit.path 14.75.1
+systemd.userUnit.scope 14.75.1
+systemd.userUnit.type 14.75.1
+systemd.userUnit.user 14.75.1
+systemd.userUnits 14.75.1
+systemd.userUnits.list 14.75.1
+systemd.userUnits.unreadableDirectories 14.75.1
 t3code 14.57.1
 t3code.agent 14.57.1
 t3code.agent.displayName 14.57.1

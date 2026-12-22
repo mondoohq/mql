@@ -273,6 +273,8 @@ const (
 	ResourceSystemdTargets                                 string = "systemd.targets"
 	ResourceSystemdUnit                                    string = "systemd.unit"
 	ResourceSystemdUnits                                   string = "systemd.units"
+	ResourceSystemdUserUnits                               string = "systemd.userUnits"
+	ResourceSystemdUserUnit                                string = "systemd.userUnit"
 	ResourceSystemdResolved                                string = "systemd.resolved"
 	ResourceSystemdTimesyncd                               string = "systemd.timesyncd"
 	ResourceSystemdCoredump                                string = "systemd.coredump"
@@ -1986,6 +1988,14 @@ func init() {
 		"systemd.units": {
 			// to override args, implement: initSystemdUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSystemdUnits,
+		},
+		"systemd.userUnits": {
+			// to override args, implement: initSystemdUserUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSystemdUserUnits,
+		},
+		"systemd.userUnit": {
+			// to override args, implement: initSystemdUserUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSystemdUserUnit,
 		},
 		"systemd.resolved": {
 			// to override args, implement: initSystemdResolved(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -11507,6 +11517,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"systemd.timer.activates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdTimer).GetActivates()).ToDataRes(types.String)
 	},
+	"systemd.timer.activatedUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdTimer).GetActivatedUnit()).ToDataRes(types.Resource("systemd.unit"))
+	},
 	"systemd.timer.onCalendar": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdTimer).GetOnCalendar()).ToDataRes(types.String)
 	},
@@ -11722,6 +11735,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"systemd.units.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.unit")))
+	},
+	"systemd.userUnits.unreadableDirectories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnits).GetUnreadableDirectories()).ToDataRes(types.Array(types.String))
+	},
+	"systemd.userUnits.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.userUnit")))
+	},
+	"systemd.userUnit.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetName()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetType()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetScope()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"systemd.userUnit.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetPath()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetDescription()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"systemd.userUnit.masked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetMasked()).ToDataRes(types.Bool)
+	},
+	"systemd.userUnit.onCalendar": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetOnCalendar()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.activates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetActivates()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.activatedUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetActivatedUnit()).ToDataRes(types.Resource("systemd.userUnit"))
+	},
+	"systemd.userUnit.execFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetExecFiles()).ToDataRes(types.Array(types.Resource("file")))
 	},
 	"systemd.resolved.active": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdResolved).GetActive()).ToDataRes(types.Bool)
@@ -15178,6 +15233,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"process.command": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetCommand()).ToDataRes(types.String)
+	},
+	"process.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetUser()).ToDataRes(types.Resource("user"))
 	},
 	"process.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetFlags()).ToDataRes(types.Map(types.String, types.String))
@@ -19243,6 +19301,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"launchd.job.userName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLaunchdJob).GetUserName()).ToDataRes(types.String)
+	},
+	"launchd.job.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLaunchdJob).GetUser()).ToDataRes(types.Resource("user"))
 	},
 	"launchd.job.groupName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLaunchdJob).GetGroupName()).ToDataRes(types.String)
@@ -38264,6 +38325,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSystemdTimer).Activates, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"systemd.timer.activatedUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdTimer).ActivatedUnit, ok = plugin.RawToTValue[*mqlSystemdUnit](v.Value, v.Error)
+		return
+	},
 	"systemd.timer.onCalendar": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdTimer).OnCalendar, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -38578,6 +38643,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"systemd.units.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdUnits).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnits.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).__id, ok = v.Value.(string)
+		return
+	},
+	"systemd.userUnits.unreadableDirectories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).UnreadableDirectories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnits.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).__id, ok = v.Value.(string)
+		return
+	},
+	"systemd.userUnit.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.masked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Masked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.onCalendar": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).OnCalendar, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.activates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Activates, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.activatedUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).ActivatedUnit, ok = plugin.RawToTValue[*mqlSystemdUserUnit](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.execFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).ExecFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"systemd.resolved.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43682,6 +43811,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
 		return
 	},
 	"process.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -49906,6 +50039,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"launchd.job.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLaunchdJob).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"launchd.job.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLaunchdJob).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
 		return
 	},
 	"launchd.job.groupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91961,16 +92098,17 @@ type mqlSystemdTimer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSystemdTimerInternal
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Installed   plugin.TValue[bool]
-	Enabled     plugin.TValue[bool]
-	Masked      plugin.TValue[bool]
-	Static      plugin.TValue[bool]
-	Running     plugin.TValue[bool]
-	Activates   plugin.TValue[string]
-	OnCalendar  plugin.TValue[string]
-	Persistent  plugin.TValue[bool]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Installed     plugin.TValue[bool]
+	Enabled       plugin.TValue[bool]
+	Masked        plugin.TValue[bool]
+	Static        plugin.TValue[bool]
+	Running       plugin.TValue[bool]
+	Activates     plugin.TValue[string]
+	ActivatedUnit plugin.TValue[*mqlSystemdUnit]
+	OnCalendar    plugin.TValue[string]
+	Persistent    plugin.TValue[bool]
 }
 
 // createSystemdTimer creates a new instance of this resource
@@ -92041,6 +92179,22 @@ func (c *mqlSystemdTimer) GetRunning() *plugin.TValue[bool] {
 func (c *mqlSystemdTimer) GetActivates() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Activates, func() (string, error) {
 		return c.activates()
+	})
+}
+
+func (c *mqlSystemdTimer) GetActivatedUnit() *plugin.TValue[*mqlSystemdUnit] {
+	return plugin.GetOrCompute[*mqlSystemdUnit](&c.ActivatedUnit, func() (*mqlSystemdUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.timer", c.__id, "activatedUnit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSystemdUnit), nil
+			}
+		}
+
+		return c.activatedUnit()
 	})
 }
 
@@ -92777,6 +92931,215 @@ func (c *mqlSystemdUnits) GetList() *plugin.TValue[[]any] {
 		}
 
 		return c.list()
+	})
+}
+
+// mqlSystemdUserUnits for the systemd.userUnits resource
+type mqlSystemdUserUnits struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSystemdUserUnitsInternal
+	UnreadableDirectories plugin.TValue[[]any]
+	List                  plugin.TValue[[]any]
+}
+
+// createSystemdUserUnits creates a new instance of this resource
+func createSystemdUserUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSystemdUserUnits{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("systemd.userUnits", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSystemdUserUnits) MqlName() string {
+	return "systemd.userUnits"
+}
+
+func (c *mqlSystemdUserUnits) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSystemdUserUnits) GetUnreadableDirectories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableDirectories, func() ([]any, error) {
+		return c.unreadableDirectories()
+	})
+}
+
+func (c *mqlSystemdUserUnits) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnits", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlSystemdUserUnit for the systemd.userUnit resource
+type mqlSystemdUserUnit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSystemdUserUnitInternal
+	Name          plugin.TValue[string]
+	Type          plugin.TValue[string]
+	Scope         plugin.TValue[string]
+	User          plugin.TValue[*mqlUser]
+	Path          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Enabled       plugin.TValue[bool]
+	Masked        plugin.TValue[bool]
+	OnCalendar    plugin.TValue[string]
+	Activates     plugin.TValue[string]
+	ActivatedUnit plugin.TValue[*mqlSystemdUserUnit]
+	ExecFiles     plugin.TValue[[]any]
+}
+
+// createSystemdUserUnit creates a new instance of this resource
+func createSystemdUserUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSystemdUserUnit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("systemd.userUnit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSystemdUserUnit) MqlName() string {
+	return "systemd.userUnit"
+}
+
+func (c *mqlSystemdUserUnit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSystemdUserUnit) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSystemdUserUnit) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSystemdUserUnit) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlSystemdUserUnit) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlSystemdUserUnit) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlSystemdUserUnit) GetMasked() *plugin.TValue[bool] {
+	return &c.Masked
+}
+
+func (c *mqlSystemdUserUnit) GetOnCalendar() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OnCalendar, func() (string, error) {
+		return c.onCalendar()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetActivates() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Activates, func() (string, error) {
+		return c.activates()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetActivatedUnit() *plugin.TValue[*mqlSystemdUserUnit] {
+	return plugin.GetOrCompute[*mqlSystemdUserUnit](&c.ActivatedUnit, func() (*mqlSystemdUserUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "activatedUnit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSystemdUserUnit), nil
+			}
+		}
+
+		return c.activatedUnit()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetExecFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExecFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "execFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.execFiles()
 	})
 }
 
@@ -106169,6 +106532,7 @@ type mqlProcess struct {
 	State          plugin.TValue[string]
 	Executable     plugin.TValue[string]
 	Command        plugin.TValue[string]
+	User           plugin.TValue[*mqlUser]
 	Flags          plugin.TValue[map[string]any]
 	SelinuxContext plugin.TValue[*mqlSelinuxContext]
 }
@@ -106229,6 +106593,22 @@ func (c *mqlProcess) GetExecutable() *plugin.TValue[string] {
 func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Command, func() (string, error) {
 		return c.command()
+	})
+}
+
+func (c *mqlProcess) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
 	})
 }
 
@@ -125713,7 +126093,7 @@ func (c *mqlLaunchd) GetJobs() *plugin.TValue[[]any] {
 type mqlLaunchdJob struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlLaunchdJobInternal it will be used here
+	mqlLaunchdJobInternal
 	Label                 plugin.TValue[string]
 	Path                  plugin.TValue[string]
 	Type                  plugin.TValue[string]
@@ -125726,6 +126106,7 @@ type mqlLaunchdJob struct {
 	WorkingDirectory      plugin.TValue[string]
 	EnvironmentVariables  plugin.TValue[map[string]any]
 	UserName              plugin.TValue[string]
+	User                  plugin.TValue[*mqlUser]
 	GroupName             plugin.TValue[string]
 	ProcessType           plugin.TValue[string]
 	StartInterval         plugin.TValue[int64]
@@ -125823,6 +126204,22 @@ func (c *mqlLaunchdJob) GetEnvironmentVariables() *plugin.TValue[map[string]any]
 
 func (c *mqlLaunchdJob) GetUserName() *plugin.TValue[string] {
 	return &c.UserName
+}
+
+func (c *mqlLaunchdJob) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("launchd.job", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
 }
 
 func (c *mqlLaunchdJob) GetGroupName() *plugin.TValue[string] {

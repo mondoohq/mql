@@ -126,6 +126,9 @@ func (l *mqlLaunchd) parseUserAgents(afs *afero.Afero) ([]any, error) {
 			log.Debug().Err(err).Str("path", userAgentDir).Msg("launchd> skipping user LaunchAgents directory")
 			continue
 		}
+		for _, job := range jobs {
+			job.(*mqlLaunchdJob).owner = user
+		}
 		allJobs = append(allJobs, jobs...)
 	}
 
@@ -239,8 +242,20 @@ func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string
 	return job.(*mqlLaunchdJob), nil
 }
 
+type mqlLaunchdJobInternal struct {
+	// owner is the user whose home holds the job, nil for any other job
+	owner *mqlUser
+}
+
 func (j *mqlLaunchdJob) id() (string, error) {
 	return j.Path.Data, nil
+}
+
+func (j *mqlLaunchdJob) user() (*mqlUser, error) {
+	if j.owner == nil {
+		j.User.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return j.owner, nil
 }
 
 // launchdOverrideSet holds the enabled/disabled overrides launchd keeps for
