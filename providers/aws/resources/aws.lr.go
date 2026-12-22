@@ -10555,6 +10555,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.endpoint.productionVariant.modelName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointProductionVariant).GetModelName()).ToDataRes(types.String)
 	},
+	"aws.sagemaker.endpoint.productionVariant.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpointProductionVariant).GetModel()).ToDataRes(types.Resource("aws.sagemaker.model"))
+	},
 	"aws.sagemaker.endpoint.productionVariant.instanceType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointProductionVariant).GetInstanceType()).ToDataRes(types.String)
 	},
@@ -56837,6 +56840,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.endpoint.productionVariant.modelName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpointProductionVariant).ModelName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpoint.productionVariant.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpointProductionVariant).Model, ok = plugin.RawToTValue[*mqlAwsSagemakerModel](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.endpoint.productionVariant.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -131717,6 +131724,7 @@ type mqlAwsSagemakerEndpointProductionVariant struct {
 	mqlAwsSagemakerEndpointProductionVariantInternal
 	VariantName             plugin.TValue[string]
 	ModelName               plugin.TValue[string]
+	Model                   plugin.TValue[*mqlAwsSagemakerModel]
 	InstanceType            plugin.TValue[string]
 	CurrentInstanceCount    plugin.TValue[int64]
 	DesiredInstanceCount    plugin.TValue[int64]
@@ -131773,6 +131781,22 @@ func (c *mqlAwsSagemakerEndpointProductionVariant) GetVariantName() *plugin.TVal
 func (c *mqlAwsSagemakerEndpointProductionVariant) GetModelName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ModelName, func() (string, error) {
 		return c.modelName()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpointProductionVariant) GetModel() *plugin.TValue[*mqlAwsSagemakerModel] {
+	return plugin.GetOrCompute[*mqlAwsSagemakerModel](&c.Model, func() (*mqlAwsSagemakerModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sagemaker.endpoint.productionVariant", c.__id, "model")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSagemakerModel), nil
+			}
+		}
+
+		return c.model()
 	})
 }
 

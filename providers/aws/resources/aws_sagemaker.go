@@ -621,6 +621,7 @@ type mqlAwsSagemakerEndpointProductionVariantInternal struct {
 	cacheVariantStatuses         []any
 	configFetched                bool
 	configLock                   sync.Mutex
+	configErr                    error
 	cacheModelName               string
 	cacheInstanceType            string
 }
@@ -658,6 +659,7 @@ func (a *mqlAwsSagemakerEndpointProductionVariant) fetchConfig() error {
 		EndpointConfigName: &a.cacheEndpointConfigName,
 	})
 	if err != nil {
+		a.configErr = err
 		a.configFetched = true
 		return nil // Gracefully degrade — don't fail the whole resource
 	}
@@ -678,6 +680,51 @@ func (a *mqlAwsSagemakerEndpointProductionVariant) modelName() (string, error) {
 		return "", err
 	}
 	return a.cacheModelName, nil
+}
+
+// model resolves the variant's model with one DescribeModel call, and keeps
+// the response as the model's detail. An endpoint configuration that could not
+// be read leaves the model unknown, which is an error here and not "no model".
+func (a *mqlAwsSagemakerEndpointProductionVariant) model() (*mqlAwsSagemakerModel, error) {
+	if err := a.fetchConfig(); err != nil {
+		return nil, err
+	}
+	if a.configErr != nil {
+		if Is400AccessDeniedError(a.configErr) {
+			return refusedRead(a.configErr, "sagemaker:DescribeEndpointConfig", &a.Model)
+		}
+		return nil, a.configErr
+	}
+	if a.cacheModelName == "" {
+		a.Model.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	_, region, _, _ := parseSagemakerArn(a.cacheParentId)
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Sagemaker(region).DescribeModel(context.Background(), &sagemaker.DescribeModelInput{ModelName: &a.cacheModelName})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "sagemaker:DescribeModel", &a.Model)
+		}
+		return nil, err
+	}
+	res, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerModel, map[string]*llx.RawData{
+		"arn":       llx.StringDataPtr(resp.ModelArn),
+		"name":      llx.StringDataPtr(resp.ModelName),
+		"region":    llx.StringData(region),
+		"createdAt": llx.TimeDataPtr(resp.CreationTime),
+	})
+	if err != nil {
+		return nil, err
+	}
+	model := res.(*mqlAwsSagemakerModel)
+	// The runtime may have returned a model that is already in use.
+	model.detailsLock.Lock()
+	defer model.detailsLock.Unlock()
+	if !model.detailsFetched {
+		model.setDetails(resp)
+	}
+	return model, nil
 }
 
 func (a *mqlAwsSagemakerEndpointProductionVariant) instanceType() (string, error) {
@@ -940,6 +987,13 @@ func (a *mqlAwsSagemakerModel) fetchDetails() error {
 		return err
 	}
 
+	a.setDetails(resp)
+	return nil
+}
+
+// setDetails keeps a DescribeModel response for the fields it backs. The
+// caller holds detailsLock.
+func (a *mqlAwsSagemakerModel) setDetails(resp *sagemaker.DescribeModelOutput) {
 	a.cacheRoleArn = resp.ExecutionRoleArn
 	if resp.EnableNetworkIsolation != nil {
 		a.cacheEnableNetworkIsolation = *resp.EnableNetworkIsolation
@@ -954,7 +1008,6 @@ func (a *mqlAwsSagemakerModel) fetchDetails() error {
 	a.cacheContainers = resp.Containers
 	a.cacheInferExecConfig, _ = convert.JsonToDict(resp.InferenceExecutionConfig)
 	a.detailsFetched = true
-	return nil
 }
 
 // buildContainer maps a SageMaker ContainerDefinition to the typed

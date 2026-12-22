@@ -4650,6 +4650,11 @@ private aws.sagemaker.endpoint.productionVariant @defaults("variantName") {
   variantName string
   // Name of the model deployed (from the endpoint configuration)
   modelName() string
+  // Model the variant serves, with its network isolation, VPC, and IAM role
+  //
+  // Null when the endpoint configuration names no model for the variant, as
+  // for endpoints that host inference components.
+  model() aws.sagemaker.model
   // ML instance type (from the endpoint configuration)
   instanceType() string
   // Current number of instances

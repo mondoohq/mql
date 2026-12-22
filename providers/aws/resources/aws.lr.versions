@@ -13157,6 +13157,7 @@ aws.sagemaker.endpoint.productionVariant.desiredServerlessConfig 13.13.4
 aws.sagemaker.endpoint.productionVariant.desiredWeight 13.13.4
 aws.sagemaker.endpoint.productionVariant.instanceType 13.13.4
 aws.sagemaker.endpoint.productionVariant.managedInstanceScaling 13.13.4
+aws.sagemaker.endpoint.productionVariant.model 14.30.1
 aws.sagemaker.endpoint.productionVariant.modelName 13.13.4
 aws.sagemaker.endpoint.productionVariant.routingConfig 13.13.4
 aws.sagemaker.endpoint.productionVariant.status 13.13.4
