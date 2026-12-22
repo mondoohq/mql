@@ -181,7 +181,20 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.GrafanaConnection) error {
 	asset.Id = conn.Conf.Type
+
+	// A credential that may not read the organization still identifies the
+	// server. Any other failure is returned: naming the asset after the server
+	// alone because of a timeout would report it as a second asset.
+	org, err := conn.Organization(context.Background())
+	if errors.Is(err, llx.ErrForbidden) {
+		org = &connection.Organization{}
+	} else if err != nil {
+		return err
+	}
 	asset.Name = "Grafana"
+	if org.Name != "" {
+		asset.Name = "Grafana organization " + org.Name
+	}
 
 	platform, err := conn.PlatformInfo()
 	if err != nil {
@@ -189,7 +202,7 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.GrafanaConnect
 	}
 
 	asset.Platform = platform
-	asset.PlatformIds = []string{conn.Identifier()}
+	asset.PlatformIds = []string{conn.Identifier(org.ID)}
 	return nil
 }
 
