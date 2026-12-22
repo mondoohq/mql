@@ -59,6 +59,8 @@ var scyllaSettingNames = []string{
 	"client_encryption_options",
 	"server_encryption_options",
 	"audit",
+	"rpc_address",
+	"native_transport_port",
 }
 
 // scyllaSecurity reads the security posture of a ScyllaDB cluster, which has
@@ -144,6 +146,17 @@ func scyllaSecurityArgs(settings map[string]string) (map[string]*llx.RawData, er
 	if audit != nil {
 		args["auditLoggingEnabled"] = llx.BoolData(scyllaAuditOn(*audit))
 	}
+
+	address, err := scyllaString(settings, "rpc_address")
+	if err != nil {
+		return nil, err
+	}
+	args["nativeTransportAddress"] = llx.NilData
+	if address != nil && *address != "" {
+		args["nativeTransportAddress"] = llx.StringData(*address)
+	}
+	// The JSON of a number is the number, as system_views.settings has it.
+	args["nativeTransportPort"] = settingInt(settings, "native_transport_port")
 
 	client, err := scyllaMap(settings, "client_encryption_options")
 	if err != nil {

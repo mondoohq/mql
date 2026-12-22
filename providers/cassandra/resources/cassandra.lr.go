@@ -172,6 +172,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.security.networkAuthorizer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetNetworkAuthorizer()).ToDataRes(types.String)
 	},
+	"cassandra.security.nativeTransportAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetNativeTransportAddress()).ToDataRes(types.String)
+	},
+	"cassandra.security.nativeTransportPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetNativeTransportPort()).ToDataRes(types.Int)
+	},
 	"cassandra.security.authenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetAuthenticationEnabled()).ToDataRes(types.Bool)
 	},
@@ -383,6 +389,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cassandra.security.networkAuthorizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraSecurity).NetworkAuthorizer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.nativeTransportAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).NativeTransportAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.nativeTransportPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).NativeTransportPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cassandra.security.authenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -796,6 +810,8 @@ type mqlCassandraSecurity struct {
 	Authorizer                                     plugin.TValue[string]
 	RoleManager                                    plugin.TValue[string]
 	NetworkAuthorizer                              plugin.TValue[string]
+	NativeTransportAddress                         plugin.TValue[string]
+	NativeTransportPort                            plugin.TValue[int64]
 	AuthenticationEnabled                          plugin.TValue[bool]
 	AuthorizationEnabled                           plugin.TValue[bool]
 	ClientEncryptionEnabled                        plugin.TValue[bool]
@@ -866,6 +882,14 @@ func (c *mqlCassandraSecurity) GetRoleManager() *plugin.TValue[string] {
 
 func (c *mqlCassandraSecurity) GetNetworkAuthorizer() *plugin.TValue[string] {
 	return &c.NetworkAuthorizer
+}
+
+func (c *mqlCassandraSecurity) GetNativeTransportAddress() *plugin.TValue[string] {
+	return &c.NativeTransportAddress
+}
+
+func (c *mqlCassandraSecurity) GetNativeTransportPort() *plugin.TValue[int64] {
+	return &c.NativeTransportPort
 }
 
 func (c *mqlCassandraSecurity) GetAuthenticationEnabled() *plugin.TValue[bool] {
