@@ -1144,6 +1144,7 @@ const (
 	ResourceAwsBedrockFoundationModel                                           string = "aws.bedrock.foundationModel"
 	ResourceAwsBedrockCustomModel                                               string = "aws.bedrock.customModel"
 	ResourceAwsBedrockGuardrail                                                 string = "aws.bedrock.guardrail"
+	ResourceAwsBedrockGuardrailVersion                                          string = "aws.bedrock.guardrailVersion"
 	ResourceAwsBedrockModelInvocationLoggingConfiguration                       string = "aws.bedrock.modelInvocationLoggingConfiguration"
 	ResourceAwsBedrockProvisionedModelThroughput                                string = "aws.bedrock.provisionedModelThroughput"
 	ResourceAwsBedrockAgent                                                     string = "aws.bedrock.agent"
@@ -5830,6 +5831,10 @@ func init() {
 		"aws.bedrock.guardrail": {
 			Init:   initAwsBedrockGuardrail,
 			Create: createAwsBedrockGuardrail,
+		},
+		"aws.bedrock.guardrailVersion": {
+			// to override args, implement: initAwsBedrockGuardrailVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBedrockGuardrailVersion,
 		},
 		"aws.bedrock.modelInvocationLoggingConfiguration": {
 			// to override args, implement: initAwsBedrockModelInvocationLoggingConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -44546,6 +44551,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.customModel.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetDeployments()).ToDataRes(types.Array(types.Resource("aws.bedrock.customModelDeployment")))
+	},
 	"aws.bedrock.customModel.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -44612,6 +44620,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.guardrail.crossRegionProfileArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetCrossRegionProfileArn()).ToDataRes(types.String)
 	},
+	"aws.bedrock.guardrail.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetVersions()).ToDataRes(types.Array(types.Resource("aws.bedrock.guardrailVersion")))
+	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -44626,6 +44637,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetBlockedOutputsMessaging()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrailVersion.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrailVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrailVersion.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrailVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrailVersion.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrailVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrailVersion.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrailVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.guardrailVersion.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrailVersion).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelInvocationLoggingConfiguration).GetRegion()).ToDataRes(types.String)
@@ -46273,6 +46299,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.importedModel.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.importedModel.importJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetImportJob()).ToDataRes(types.Resource("aws.bedrock.modelImportJob"))
 	},
 	"aws.bedrock.importedModel.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
@@ -106107,6 +106136,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockCustomModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.customModel.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.customModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockCustomModel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -106199,6 +106232,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockGuardrail).CrossRegionProfileArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.guardrail.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -106217,6 +106254,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).BlockedOutputsMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrailVersion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.bedrock.guardrailVersion.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrailVersion.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrailVersion.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrailVersion.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrailVersion.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrailVersion).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -108557,6 +108618,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.importedModel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockImportedModel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.importJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).ImportJob, ok = plugin.RawToTValue[*mqlAwsBedrockModelImportJob](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.importedModel.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -257911,6 +257976,7 @@ type mqlAwsBedrockCustomModel struct {
 	PolicyStatements    plugin.TValue[[]any]
 	IsPublic            plugin.TValue[bool]
 	HasWildcardPolicy   plugin.TValue[bool]
+	Deployments         plugin.TValue[[]any]
 	Tags                plugin.TValue[map[string]any]
 	CloudformationStack plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy           plugin.TValue[string]
@@ -258093,6 +258159,22 @@ func (c *mqlAwsBedrockCustomModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockCustomModel) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.customModel", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
 func (c *mqlAwsBedrockCustomModel) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -258145,6 +258227,7 @@ type mqlAwsBedrockGuardrail struct {
 	ContextualGroundingPolicy  plugin.TValue[any]
 	AutomatedReasoningPolicy   plugin.TValue[any]
 	CrossRegionProfileArn      plugin.TValue[string]
+	Versions                   plugin.TValue[[]any]
 	Tags                       plugin.TValue[map[string]any]
 	CloudformationStack        plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                  plugin.TValue[string]
@@ -258295,6 +258378,22 @@ func (c *mqlAwsBedrockGuardrail) GetCrossRegionProfileArn() *plugin.TValue[strin
 	})
 }
 
+func (c *mqlAwsBedrockGuardrail) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.guardrail", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
 func (c *mqlAwsBedrockGuardrail) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -258333,6 +258432,70 @@ func (c *mqlAwsBedrockGuardrail) GetBlockedOutputsMessaging() *plugin.TValue[str
 	return plugin.GetOrCompute[string](&c.BlockedOutputsMessaging, func() (string, error) {
 		return c.blockedOutputsMessaging()
 	})
+}
+
+// mqlAwsBedrockGuardrailVersion for the aws.bedrock.guardrailVersion resource
+type mqlAwsBedrockGuardrailVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsBedrockGuardrailVersionInternal it will be used here
+	Version     plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Description plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createAwsBedrockGuardrailVersion creates a new instance of this resource
+func createAwsBedrockGuardrailVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBedrockGuardrailVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.bedrock.guardrailVersion", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) MqlName() string {
+	return "aws.bedrock.guardrailVersion"
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockGuardrailVersion) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlAwsBedrockModelInvocationLoggingConfiguration for the aws.bedrock.modelInvocationLoggingConfiguration resource
@@ -264031,6 +264194,7 @@ type mqlAwsBedrockImportedModel struct {
 	ModelArchitecture   plugin.TValue[string]
 	InstructSupported   plugin.TValue[bool]
 	CreatedAt           plugin.TValue[*time.Time]
+	ImportJob           plugin.TValue[*mqlAwsBedrockModelImportJob]
 	KmsKey              plugin.TValue[*mqlAwsKmsKey]
 	ResourcePolicy      plugin.TValue[string]
 	PolicyStatements    plugin.TValue[[]any]
@@ -264100,6 +264264,22 @@ func (c *mqlAwsBedrockImportedModel) GetInstructSupported() *plugin.TValue[bool]
 
 func (c *mqlAwsBedrockImportedModel) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlAwsBedrockImportedModel) GetImportJob() *plugin.TValue[*mqlAwsBedrockModelImportJob] {
+	return plugin.GetOrCompute[*mqlAwsBedrockModelImportJob](&c.ImportJob, func() (*mqlAwsBedrockModelImportJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.importedModel", c.__id, "importJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockModelImportJob), nil
+			}
+		}
+
+		return c.importJob()
+	})
 }
 
 func (c *mqlAwsBedrockImportedModel) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {

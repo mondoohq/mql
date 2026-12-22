@@ -352,3 +352,45 @@ func TestBedrockCustomModelRefusedResourcePolicy(t *testing.T) {
 		assert.False(t, wildcard.Data)
 	})
 }
+
+func TestBedrockGuardrailVersions(t *testing.T) {
+	const guardrailArn = "arn:aws:bedrock:us-east-1:123456789012:guardrail/g-1"
+	guardrail := func(rt *plugin.Runtime) *mqlAwsBedrockGuardrail {
+		return &mqlAwsBedrockGuardrail{MqlRuntime: rt, Region: setString("us-east-1"), Arn: setString(guardrailArn)}
+	}
+
+	// Synthetic: the working version and one published version.
+	t.Run("versions", func(t *testing.T) {
+		created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*bedrock.ListGuardrailsInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			assert.Equal(t, guardrailArn, *in.GuardrailIdentifier)
+			draft, one := "DRAFT", "1"
+			id := guardrailArn
+			return &bedrock.ListGuardrailsOutput{Guardrails: []bedrocktypes.GuardrailSummary{
+				{Arn: &id, Version: &draft, Status: bedrocktypes.GuardrailStatusUpdating},
+				{Arn: &id, Version: &one, Status: bedrocktypes.GuardrailStatusReady, CreatedAt: &created},
+			}}, nil
+		})
+		got := guardrail(rt).GetVersions()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+		draft := got.Data[0].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "DRAFT", draft.Version.Data)
+		assert.Equal(t, "UPDATING", draft.Status.Data)
+		one := got.Data[1].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "1", one.Version.Data)
+		assert.Equal(t, "READY", one.Status.Data)
+		assert.Equal(t, created, *one.CreatedAt.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:ListGuardrails", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return guardrail(rt).GetVersions()
+		})
+	})
+}

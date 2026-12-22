@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.30.0",
-  "generated_at": "2026-12-21T21:12:32-08:00",
+  "generated_at": "2026-12-21T21:15:43-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -2619,6 +2619,12 @@
       "service": "bedrock",
       "action": "GetModelImportJob",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetModelImportJob",
+      "service": "bedrock",
+      "action": "GetModelImportJob",
+      "source_file": "aws_bedrock_enrichment.go"
     },
     {
       "permission": "bedrock:GetModelInvocationJob",

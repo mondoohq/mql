@@ -272,6 +272,57 @@ func (a *mqlAwsBedrockImportedModel) fetchDetail() (*bedrock.GetImportedModelOut
 	return a.detail, nil
 }
 
+// importJob resolves the job that imported the model with one
+// GetModelImportJob call, and keeps the response as the job's detail.
+func (a *mqlAwsBedrockImportedModel) importJob() (*mqlAwsBedrockModelImportJob, error) {
+	model, err := a.fetchDetail()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetImportedModel", &a.ImportJob)
+		}
+		return nil, err
+	}
+	jobArn := convert.ToValue(model.JobArn)
+	if jobArn == "" {
+		a.ImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	region := a.Region.Data
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	job, err := conn.Bedrock(region).GetModelImportJob(context.Background(), &bedrock.GetModelImportJobInput{JobIdentifier: &jobArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetModelImportJob", &a.ImportJob)
+		}
+		if isResourceNotFoundError(err) {
+			a.ImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	res, err := CreateResource(a.MqlRuntime, "aws.bedrock.modelImportJob", map[string]*llx.RawData{
+		"__id":             llx.StringData(jobArn),
+		"jobArn":           llx.StringData(jobArn),
+		"jobName":          llx.StringDataPtr(job.JobName),
+		"region":           llx.StringData(region),
+		"status":           llx.StringData(string(job.Status)),
+		"importedModelArn": llx.StringDataPtr(job.ImportedModelArn),
+		"createdAt":        llx.TimeDataPtr(job.CreationTime),
+		"lastModifiedTime": llx.TimeDataPtr(job.LastModifiedTime),
+		"endTime":          llx.TimeDataPtr(job.EndTime),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlJob := res.(*mqlAwsBedrockModelImportJob)
+	// Does nothing when a job from the list already read its detail.
+	mqlJob.detailOnce.Do(func() {
+		mqlJob.cacheRegion = region
+		mqlJob.detail = job
+	})
+	return mqlJob, nil
+}
+
 func (a *mqlAwsBedrockImportedModel) kmsKey() (*mqlAwsKmsKey, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {

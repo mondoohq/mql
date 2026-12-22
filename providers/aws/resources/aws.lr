@@ -40265,6 +40265,8 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition.
   hasWildcardPolicy() bool
+  // On-demand deployments serving the model
+  deployments() []aws.bedrock.customModelDeployment
   // Tags assigned to the custom model
   tags() map[string]string
   // CloudFormation stack that manages this custom model, if any
@@ -40342,6 +40344,8 @@ private aws.bedrock.guardrail @defaults("id name status") {
   //
   // Empty when the guardrail evaluates requests only in its own region.
   crossRegionProfileArn() string
+  // Versions of the guardrail, including the DRAFT working version
+  versions() []aws.bedrock.guardrailVersion
   // Tags assigned to the guardrail
   tags() map[string]string
   // CloudFormation stack that manages this guardrail, if any
@@ -40354,6 +40358,22 @@ private aws.bedrock.guardrail @defaults("id name status") {
   blockedInputMessaging() string
   // Message returned to the user when the guardrail blocks a model response
   blockedOutputsMessaging() string
+}
+
+// Amazon Bedrock guardrail version
+private aws.bedrock.guardrailVersion @defaults("version status createdAt") {
+  // Version number, or DRAFT for the working version
+  version string
+  // Status of the version
+  //
+  // One of CREATING, UPDATING, VERSIONING, READY, FAILED, or DELETING.
+  status string
+  // Description of the version
+  description string
+  // Time the version was created
+  createdAt time
+  // Time the version was last updated
+  updatedAt time
 }
 
 // Amazon Bedrock model invocation logging configuration
@@ -42187,6 +42207,10 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   instructSupported bool
   // Time the model was imported
   createdAt time
+  // Import job that produced the model, with the IAM role and VPC it ran with
+  //
+  // Null when AWS reports no job for the model, or no longer has the job.
+  importJob() aws.bedrock.modelImportJob
   // Customer-managed KMS key used to encrypt the model
   kmsKey() aws.kms.key
   // Resource-based policy JSON controlling cross-account access to the model
