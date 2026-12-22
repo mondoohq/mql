@@ -58,10 +58,12 @@ type MultiTenancyConfig struct {
 type ReplicationConfig struct {
 	Factor           int64  `json:"factor"`
 	DeletionStrategy string `json:"deletionStrategy"`
-	// AsyncConfig is non-nil exactly when the server sent an asyncConfig
-	// object, which is how it signals asynchronous replication. Its settings
-	// are not read.
-	AsyncConfig *struct{} `json:"asyncConfig"`
+	// AsyncEnabled is nil when the server did not send asyncEnabled. Servers
+	// from 1.26 on always send it. Since 1.38 it is no longer a setting: the
+	// server derives it from the replication factor and its
+	// ASYNC_REPLICATION_DISABLED option. The asyncConfig block only tunes
+	// asynchronous replication and says nothing about whether it runs.
+	AsyncEnabled *bool `json:"asyncEnabled"`
 }
 
 type ObjectTTLConfig struct {

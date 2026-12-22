@@ -334,18 +334,26 @@ func TestTenantsRefused(t *testing.T) {
 // checked. Each read-only-when-configured block reads null or false when the
 // server leaves it out, and by value when it sends it.
 func TestCollectionArgsNullCases(t *testing.T) {
-	t.Run("no asyncConfig", func(t *testing.T) {
+	t.Run("asyncEnabled not reported", func(t *testing.T) {
 		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 2}}`))
-		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
 		assert.Equal(t, int64(2), args["replicationFactor"].Value)
 	})
-	t.Run("asyncConfig present", func(t *testing.T) {
-		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 2, "asyncConfig": {"maxWorkers": 4}}}`))
+	t.Run("asyncEnabled without asyncConfig", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": true}}`))
 		assert.Equal(t, true, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("asyncConfig with asyncEnabled off", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": false, "asyncConfig": {"maxWorkers": 4}}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("single replica", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 1, "asyncEnabled": true}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
 	})
 	t.Run("no replicationConfig", func(t *testing.T) {
 		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A"}`))
-		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
 		assert.Equal(t, int64(0), args["replicationFactor"].Value)
 		assert.Nil(t, args["replicationDeletionStrategy"].Value)
 	})

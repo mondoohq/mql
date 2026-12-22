@@ -40,18 +40,18 @@ func TestClassDecodesAbsentBlocksAsNil(t *testing.T) {
 	assert.Nil(t, class.MultiTenancyConfig)
 }
 
-func TestClassAsyncReplicationPresence(t *testing.T) {
-	cases := map[string]bool{
-		`{"class": "A", "replicationConfig": {"factor": 1}}`:                                       false,
-		`{"class": "A", "replicationConfig": {"factor": 1, "asyncConfig": null}}`:                  false,
-		`{"class": "A", "replicationConfig": {"factor": 1, "asyncConfig": {}}}`:                    true,
-		`{"class": "A", "replicationConfig": {"factor": 3, "asyncConfig": {"maxWorkers": 4}}}`:     true,
-		`{"class": "A", "replicationConfig": {"factor": 3, "asyncConfig": {"frequency": 5000.5}}}`: true,
+func TestClassAsyncEnabled(t *testing.T) {
+	on, off := true, false
+	cases := map[string]*bool{
+		`{"class": "A", "replicationConfig": {"factor": 3}}`:                                   nil,
+		`{"class": "A", "replicationConfig": {"factor": 3, "asyncConfig": {"maxWorkers": 4}}}`: nil,
+		`{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": false}}`:            &off,
+		`{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": true}}`:             &on,
 	}
-	for body, present := range cases {
+	for body, want := range cases {
 		class := decodeClass(t, body)
 		require.NotNil(t, class.ReplicationConfig, body)
-		assert.Equal(t, present, class.ReplicationConfig.AsyncConfig != nil, body)
+		assert.Equal(t, want, class.ReplicationConfig.AsyncEnabled, body)
 	}
 }
 
