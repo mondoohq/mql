@@ -15243,6 +15243,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.selinuxContext": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetSelinuxContext()).ToDataRes(types.Resource("selinux.context"))
 	},
+	"process.parent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetParent()).ToDataRes(types.Resource("process"))
+	},
+	"process.workingDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetWorkingDirectory()).ToDataRes(types.String)
+	},
+	"process.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetStartTime()).ToDataRes(types.Time)
+	},
+	"process.residentMemory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetResidentMemory()).ToDataRes(types.Int)
+	},
+	"process.cpuTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetCpuTime()).ToDataRes(types.Time)
+	},
 	"processes.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcesses).GetList()).ToDataRes(types.Array(types.Resource("process")))
 	},
@@ -43823,6 +43838,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.selinuxContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).SelinuxContext, ok = plugin.RawToTValue[*mqlSelinuxContext](v.Value, v.Error)
+		return
+	},
+	"process.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).Parent, ok = plugin.RawToTValue[*mqlProcess](v.Value, v.Error)
+		return
+	},
+	"process.workingDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).WorkingDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"process.residentMemory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).ResidentMemory, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"process.cpuTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).CpuTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"processes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -106528,13 +106563,18 @@ type mqlProcess struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlProcessInternal
-	Pid            plugin.TValue[int64]
-	State          plugin.TValue[string]
-	Executable     plugin.TValue[string]
-	Command        plugin.TValue[string]
-	User           plugin.TValue[*mqlUser]
-	Flags          plugin.TValue[map[string]any]
-	SelinuxContext plugin.TValue[*mqlSelinuxContext]
+	Pid              plugin.TValue[int64]
+	State            plugin.TValue[string]
+	Executable       plugin.TValue[string]
+	Command          plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	Flags            plugin.TValue[map[string]any]
+	SelinuxContext   plugin.TValue[*mqlSelinuxContext]
+	Parent           plugin.TValue[*mqlProcess]
+	WorkingDirectory plugin.TValue[string]
+	StartTime        plugin.TValue[*time.Time]
+	ResidentMemory   plugin.TValue[int64]
+	CpuTime          plugin.TValue[*time.Time]
 }
 
 // createProcess creates a new instance of this resource
@@ -106631,6 +106671,46 @@ func (c *mqlProcess) GetSelinuxContext() *plugin.TValue[*mqlSelinuxContext] {
 		}
 
 		return c.selinuxContext()
+	})
+}
+
+func (c *mqlProcess) GetParent() *plugin.TValue[*mqlProcess] {
+	return plugin.GetOrCompute[*mqlProcess](&c.Parent, func() (*mqlProcess, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "parent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlProcess), nil
+			}
+		}
+
+		return c.parent()
+	})
+}
+
+func (c *mqlProcess) GetWorkingDirectory() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WorkingDirectory, func() (string, error) {
+		return c.workingDirectory()
+	})
+}
+
+func (c *mqlProcess) GetStartTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.StartTime, func() (*time.Time, error) {
+		return c.startTime()
+	})
+}
+
+func (c *mqlProcess) GetResidentMemory() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ResidentMemory, func() (int64, error) {
+		return c.residentMemory()
+	})
+}
+
+func (c *mqlProcess) GetCpuTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CpuTime, func() (*time.Time, error) {
+		return c.cpuTime()
 	})
 }
 
