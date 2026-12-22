@@ -437,7 +437,7 @@ func isWellFormedConnURI(rest string) bool {
 
 // sanitizeConnURI redacts the userinfo password and secret query parameters
 // of a postgresql:// or postgres:// connection URI. Everything after the first
-// ':' is redacted if the URI is not well formed.
+// ':' or '?' is redacted if the URI is not well formed.
 func sanitizeConnURI(s string) string {
 	schemeEnd := strings.Index(s, "://") + len("://")
 	rest := s[schemeEnd:]
@@ -454,8 +454,9 @@ func sanitizeConnURI(s string) string {
 		userinfo, after = rest[:end+1], rest[end+1:]
 	}
 	if !isWellFormedConnURI(after) {
-		if colon := strings.IndexByte(rest, ':'); colon >= 0 {
-			return s[:schemeEnd] + rest[:colon+1] + redactedValue
+		// The password starts after the first ':', or in the query.
+		if i := strings.IndexAny(rest, ":?"); i >= 0 {
+			return s[:schemeEnd] + rest[:i+1] + redactedValue
 		}
 	}
 	if user, _, found := strings.Cut(userinfo, ":"); found {

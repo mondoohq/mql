@@ -81,6 +81,13 @@ func TestSanitizeConnURIUnencodedPassword(t *testing.T) {
 		"rep:not@re?a=l@h/x":     "rep:REDACTED",
 		"rep@srv:notreal@h/x":    "rep@srv:REDACTED@h/x",
 
+		// Synthetic: not well formed, with the only ':' in or after a secret in
+		// the query.
+		"h/x?password=not:real&application_name=a@b": "h/x?REDACTED",
+		"h/x?application_name=a@b&password=notreal":  "h/x?REDACTED",
+		"h/x?password=notreal&options=a:b@c":         "h/x?REDACTED",
+		"rep@h/x?password=not:real&x":                "rep@h/x?REDACTED",
+
 		// Synthetic: an '@' in the query does not start a host, and the secret
 		// behind it is still found.
 		"h:5432/x?user=a@b&password=s":      "h:5432/x?user=a@b&password=REDACTED",
