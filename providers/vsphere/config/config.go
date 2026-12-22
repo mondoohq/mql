@@ -31,7 +31,7 @@ var Config = plugin.Provider{
 			Long: `Use the vsphere provider to query VMware vSphere installations. 
 
 Examples:
-  cnspec scan vsphere <USER>@<HOST> --askpass
+  cnspec scan vsphere <USER>@<HOST> --ask-pass
 	cnspec shell vsphere <USER>@<HOST> --password <YOUR-PASSWORD>
 `,
 			Discovery: []string{
