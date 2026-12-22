@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -152,4 +154,89 @@ func TestGithubNeedsFix(t *testing.T) {
 	apps, _, err := client.Organizations.ListInstallations(context.Background(), orgName, &github.ListOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, apps)
+}
+
+// rateLimitedConnection returns a connection to a server that answers the
+// first `limited` requests with 403 and the given headers, then succeeds.
+func rateLimitedConnection(t *testing.T, limited int32, headers map[string]string) (*GithubConnection, *atomic.Int32) {
+	t.Helper()
+	requests := &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) <= limited {
+			for k, v := range headers {
+				w.Header().Set(k, v)
+			}
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	t.Cleanup(srv.Close)
+
+	conn, err := NewGithubConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{
+			Options: map[string]string{OPTION_ENTERPRISE_URL: srv.URL, OPTION_TOKEN: "t"},
+		}},
+	})
+	require.NoError(t, err)
+	return conn, requests
+}
+
+func primaryLimitHeaders(reset time.Time) map[string]string {
+	return map[string]string{
+		"X-RateLimit-Remaining": "0",
+		"X-RateLimit-Reset":     strconv.FormatInt(reset.Unix(), 10),
+	}
+}
+
+func TestGithubVerifyFailsFastOnLongRateLimit(t *testing.T) {
+	reset := time.Now().Add(45 * time.Minute)
+	for name, tc := range map[string]struct {
+		headers map[string]string
+		kind    string
+	}{
+		"primary":   {primaryLimitHeaders(reset), "primary"},
+		"secondary": {map[string]string{"Retry-After": "2700"}, "secondary"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, requests := rateLimitedConnection(t, 100, tc.headers)
+
+			result := make(chan error, 1)
+			go func() { result <- conn.Verify() }()
+			select {
+			case err := <-result:
+				require.ErrorContains(t, err, "GitHub API "+tc.kind+" rate limit exceeded, resets at "+reset.UTC().Format("2006-01-02T15:"))
+			case <-time.After(5 * time.Second):
+				t.Fatal("Verify waits for the rate limit instead of failing")
+			}
+			require.EqualValues(t, 1, requests.Load())
+		})
+	}
+}
+
+func TestGithubVerifyWaitsOutShortRateLimit(t *testing.T) {
+	conn, requests := rateLimitedConnection(t, 1, map[string]string{"Retry-After": "1"})
+	require.NoError(t, conn.Verify())
+	require.EqualValues(t, 2, requests.Load())
+}
+
+func TestGithubRateLimitResetInThePastBacksOff(t *testing.T) {
+	conn, requests := rateLimitedConnection(t, 2, primaryLimitHeaders(time.Now().Add(-time.Minute)))
+	start := time.Now()
+	require.NoError(t, conn.Verify())
+	require.GreaterOrEqual(t, time.Since(start), 3*time.Second) // 1s, then 2s
+	require.EqualValues(t, 3, requests.Load())
+}
+
+func TestGithubScanRequestWaitsForResetUntilCancelled(t *testing.T) {
+	conn, requests := rateLimitedConnection(t, 100, primaryLimitHeaders(time.Now().Add(45*time.Minute)))
+	ctx, cancel := context.WithTimeout(conn.Context(), 500*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	_, _, err := conn.Client().Meta.Zen(ctx)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.GreaterOrEqual(t, time.Since(start), 500*time.Millisecond)
+	require.Less(t, time.Since(start), 5*time.Second)
+	require.EqualValues(t, 1, requests.Load())
 }
