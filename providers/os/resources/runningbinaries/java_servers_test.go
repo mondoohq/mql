@@ -12,12 +12,16 @@ import (
 	"fmt"
 	"io"
 	iofs "io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -2469,13 +2473,32 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 		assert.Equal(t, "kafka", got[0].Hosted.Name)
 		assert.Equal(t, "3.9.2", got[0].Hosted.Version)
 	})
-	t.Run("the Confluent suffix in an Apache layout stays kafka", func(t *testing.T) {
+	t.Run("the Confluent suffix decides, not the directory: libs/ too", func(t *testing.T) {
 		args := slicesReplace(slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-7.9.0-ccs.jar"), "/opt/kafka_2.13-4.4.0", "/opt/k")
 		fs := installation(t, map[string]any{"/opt/k/libs/kafka_2.13-7.9.0-ccs.jar": jar})
 		got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/k", Args: args}})
 		require.Len(t, got, 1)
-		assert.Equal(t, "kafka", got[0].Hosted.Name)
+		assert.Equal(t, "confluent-kafka", got[0].Hosted.Name)
 		assert.Equal(t, "7.9.0-ccs", got[0].Hosted.Version)
+	})
+	t.Run("another vendor suffix is not Apache Kafka: not reported", func(t *testing.T) {
+		for _, v := range []string{"7.9.0-ce", "7.9.0-ccs-SNAPSHOT", "3.9.2-SNAPSHOT", "3.9.2-confluent", "3.9"} {
+			ce := jarBytes(t, map[string]string{
+				"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: " + v + "\r\n\r\n",
+				"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
+			})
+			fs := installation(t, map[string]any{dir + "kafka_2.13-" + v + ".jar": ce})
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}}), v)
+			fs = installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-" + v + ".jar": ce})
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-"+v+".jar")}}), v)
+		}
+	})
+	t.Run("the versions of Apache releases are kafka", func(t *testing.T) {
+		for _, v := range []string{"3.9.2", "4.4.0", "0.10.2.1", "4.0.0-rc1"} {
+			assert.True(t, apacheKafkaVersion.MatchString(v), v)
+			assert.False(t, confluentKafkaVersion.MatchString(v), v)
+		}
+		assert.True(t, confluentKafkaVersion.MatchString("7.9.0-ccs"))
 	})
 	t.Run("a directory of another name is no Kafka home", func(t *testing.T) {
 		moved := slicesReplace(kafkaConfluentArgs, "/share/java/kafka/", "/share/java/other/")
@@ -2651,4 +2674,129 @@ func TestModulePathSkipsTheValuesOfOtherOptions(t *testing.T) {
 	assert.False(t, ok, "two module paths")
 	_, ok = modulePath([]string{"--module-path"})
 	assert.False(t, ok)
+}
+
+func TestAProcessThatNamesEightArchivesHoldsOneOfThemAtATime(t *testing.T) {
+	// java -cp d0/libs/*:...:d7/libs/* kafka.Kafka with a valid archive in each
+	// directory that is no broker (no kafka/Kafka.class): the bytes of an archive
+	// are dropped as soon as its names are read
+	const size = 12 << 20
+	jar := archiveOf(t, map[string]string{"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nVersion: 3.9.1\n"}, 10, size)
+	files := map[string]any{}
+	var cp []string
+	for d := range 8 {
+		dir := fmt.Sprintf("/home/u/k%d/libs", d)
+		files[dir+"/kafka_2.13-3.9.1.jar"] = jar
+		cp = append(cp, dir+"/*")
+	}
+	fs := installation(t, files)
+	args := slices.Clone(kafkaKraftArgs)
+	for k, a := range args {
+		if a == "-cp" {
+			args[k+1] = strings.Join(cp, ":")
+		}
+	}
+	j := jfs(fs)
+	// garbage is collected early, so that what is sampled is what is held; the
+	// live heap is read from runtime/metrics (no stop-the-world) every few
+	// milliseconds
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	heap := func() uint64 {
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
+	runtime.GC()
+	base := heap()
+	var peak atomic.Uint64
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(2 * time.Millisecond):
+				h := heap()
+				for p := peak.Load(); h > p && !peak.CompareAndSwap(p, h); p = peak.Load() {
+				}
+			}
+		}
+	}()
+	got := hostedJavaServers(j, []javaProc{{Pid: 1, Uid: 1000, Cwd: "/", Args: args}})
+	close(stop)
+	<-done
+	assert.Empty(t, got)
+	above := int64(peak.Load()) - int64(base)
+	t.Logf("peak %d MiB above the base for 8 archives of %d MiB", above>>20, size>>20)
+	// without the drop the peak is about 109 MiB: eight archives held
+	assert.Less(t, above, int64(5*size), "one archive at a time (and its read buffer), not eight")
+}
+
+func TestAnArchiveIsNotReadForANameAskedAfterItsFirstCall(t *testing.T) {
+	jar := jarBytes(t, map[string]string{"a": "1", "b": "2"})
+	j := jfs(installation(t, map[string]any{"/x.jar": jar}))
+	assert.Equal(t, "1", string(j.jarEntries("/x.jar", "a")["a"]))
+	assert.Empty(t, j.jarEntries("/x.jar", "b"), "the bytes of the archive are gone: it fails closed")
+	assert.Equal(t, "1", string(j.jarEntries("/x.jar", "a")["a"]), "what was read is kept")
+}
+
+// slowFile gives a read that timed out, as the cat file system does.
+type slowFile struct{ afero.File }
+
+func (slowFile) Bytes() ([]byte, error) {
+	return nil, &os.PathError{Op: "read", Path: "/slow", Err: os.ErrDeadlineExceeded}
+}
+
+type slowFs struct{ afero.Fs }
+
+func (s slowFs) OpenLimited(name string, limit int64) (afero.File, error) {
+	f, err := s.Fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return slowFile{f}, nil
+}
+
+func TestASudoReadThatTimedOutIsChargedInFull(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, "/slow", []byte("x"), 0o644))
+	j := newJavaFS(slowFs{mem})
+	j.kind = fsCat
+	_, ok := j.readFile("/slow")
+	assert.False(t, ok)
+	assert.Equal(t, maxJavaBytes-maxPlainFile, j.left, "the command goes on reading up to the limit")
+	// a path is charged once
+	_, _ = j.readFile("/slow")
+	assert.Equal(t, maxJavaBytes-maxPlainFile, j.left)
+}
+
+// archiveOf is an archive with the given text entries and n small class files
+// (stored), padded with one stored entry to size bytes: the shape of a server
+// jar (opensearch-3.10.1.jar: 9,228 entries, 1,022,656 bytes of directory,
+// 18,234,907 bytes), without its content.
+func archiveOf(t *testing.T, texts map[string]string, n, size int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, text := range texts {
+		w, err := zw.Create(name)
+		require.NoError(t, err)
+		_, err = io.WriteString(w, text)
+		require.NoError(t, err)
+	}
+	for i := range n {
+		w, err := zw.Create("org/example/internal/package" + strconv.Itoa(i%97) + "/ClassNumber" + strconv.Itoa(i) + ".class")
+		require.NoError(t, err)
+		_, err = w.Write([]byte{0xca, 0xfe, 0xba, 0xbe})
+		require.NoError(t, err)
+	}
+	if pad := size - buf.Len() - 4096; pad > 0 {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: "pad.bin", Method: zip.Store})
+		require.NoError(t, err)
+		_, err = w.Write(make([]byte, pad))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
 }

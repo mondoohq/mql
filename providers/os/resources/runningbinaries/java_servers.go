@@ -130,9 +130,10 @@ var (
 	// maxLargeJarSize is the largest archive that is read at offsets, and the
 	// most that a scan reads of such archives in all (see largeArchive).
 	maxLargeJarSize int64 = 1 << 30
-	// maxLargeFailures is how many archives over maxJarSize a scan may open that
-	// then prove to be nothing: the slot is taken only by an archive that
-	// passed the proof of a matcher.
+	// maxLargeFailures is how many archives over maxJarSize a scan may give up
+	// on after they were proven by a matcher and then could not be read to the
+	// end as they were parsed (a file that is rewritten while it is read). An
+	// archive that is refused or not proven costs its directory and no attempt.
 	maxLargeFailures = 2
 	// maxJarEntry is the largest entry read from an archive, in bytes inflated.
 	// What is read is a manifest or a properties file: the largest real ones of
@@ -370,7 +371,7 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			Msg("running binaries: Java server detection stopped at a limit of the scan, the remaining JVMs get no hosted entry")
 	} else if fs.largeDropped > 0 {
 		log.Warn().Int("archives", fs.largeDropped).Str("limit", "large-archives").
-			Msg("running binaries: an archive over the limit of an ordinary one was not read, the scan reads one such archive")
+			Msg("running binaries: an archive over the size of an ordinary one was not read: a scan reads one such archive, and gives up after two that fail")
 	}
 	res := make([]Binary, 0, len(order))
 	for _, entry := range order {
@@ -413,8 +414,9 @@ func matchJavaServer(fs *javaFS, p javaProc) (entry string, id Identity, ok bool
 	} {
 		if entry, id, ok := match(fs, p, l); ok {
 			// The entry is reported with the digest of the archive that proved
-			// it, taken when it was read: one that was not read has none.
-			if fs.digests[entry] == "" {
+			// it: an ordinary archive was hashed when it was read, a large one
+			// is hashed now that it is proven; one that was not read has none.
+			if !fs.hashLarge(entry) || fs.digests[entry] == "" {
 				return "", Identity{}, false
 			}
 			return entry, id, true
@@ -967,9 +969,13 @@ func matchGraylog(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
 // kafkaMainClassEntry is the class kafka.Kafka that the broker jar holds.
 const kafkaMainClassEntry = "kafka/Kafka.class"
 
-// confluentCommunitySuffix ends the version of the community build of the
-// Confluent Platform (7.9.0-ccs).
-const confluentCommunitySuffix = "-ccs"
+// apacheKafkaVersion is the version of an Apache Kafka release: 3.9.2, 4.4.0,
+// 0.10.2.1, 4.0.0-rc1.
+var apacheKafkaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(\.\d+)?(-rc\d+)?$`)
+
+// confluentKafkaVersion is the version of the community build of the Confluent
+// Platform: 7.9.0-ccs.
+var confluentKafkaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(\.\d+)?-ccs$`)
 
 var kafkaServerJar = regexp.MustCompile(`^kafka_\d+\.\d+-(\d[^/]*)\.jar$`)
 
@@ -1033,20 +1039,21 @@ func matchKafka(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
 			continue
 		}
 		manifestVersion := parseManifest(entries["META-INF/MANIFEST.MF"])["version"]
-		if manifestVersion == "" {
-			continue
-		}
+		// Apache Kafka numbers its releases 3.9.2, 4.4.0, 4.0.0-rc1 or 0.10.2.1.
+		// The community build of the Confluent Platform adds -ccs (7.9.0-ccs): it
+		// is not Apache Kafka 7.9.0, which a comparison with the ranges of
+		// Apache's advisories would read as newer than all of them, so it is
+		// reported as its own product, wherever its jar is. Any other version
+		// (another vendor's suffix such as 7.9.0-ce, a snapshot) is not claimed
+		// as Apache Kafka: the jar is not reported. Verified for -ccs on
+		// confluent-kafka 7.9.0; the -ce build of confluent-server is not.
 		id := Identity{Name: "kafka", Vendor: vendorApache}
-		// Confluent's package ships its own build of Kafka in share/java/kafka/,
-		// numbered 7.9.0-ccs for the release that is based on Apache Kafka 3.9. It
-		// is not Apache Kafka 7.9.0: reported as kafka, a comparison with the
-		// ranges of Apache's advisories would read it as newer than all of them.
-		// The suffix of the version decides, not the directory alone: an Apache
-		// jar in that directory stays kafka. Verified for -ccs (the community
-		// build, confluent-kafka 7.9.0); the -ce build of confluent-server is not
-		// checked on a real package, so it is not named here.
-		if strings.HasSuffix(dir, "/share/java/kafka") && strings.HasSuffix(manifestVersion, confluentCommunitySuffix) {
+		switch {
+		case apacheKafkaVersion.MatchString(manifestVersion):
+		case confluentKafkaVersion.MatchString(manifestVersion):
 			id = Identity{Name: "confluent-kafka", Vendor: "Confluent"}
+		default:
+			continue
 		}
 		id.setVersion(agreedVersion(manifestVersion, nameVersion))
 		return jar, id, true
@@ -1282,14 +1289,19 @@ type javaFS struct {
 	// largeDone is set once an archive over maxJarSize passed the proof of a
 	// matcher and is reported: one such archive per scan. largePending is the
 	// one that was opened by the process under examination and has not been
-	// proven yet, largeFailed counts the attempts that were not (the one under
-	// examination counts until it is proven), and largeLeft is what may still be
-	// read of such archives in all, the sequential read for the digest included.
-	largeDone        bool
-	largePending     string
-	largePendingSize int64
-	largeFailed      int
-	largeLeft        int64
+	// settled yet, largeFailed counts the archives whose sequential read for the
+	// digest failed, and largeLeft is what may still be read of such archives in
+	// all, the sequential read for the digest included.
+	largeDone    bool
+	largePending string
+	// largeFile is the open handle of the pending archive (closed by
+	// settleLarge), largeSize its size and largeRegions the parts of it that
+	// were validated, which the sequential read for the digest must match.
+	largeFile    afero.File
+	largeSize    int64
+	largeRegions *zipRegions
+	largeFailed  int
+	largeLeft    int64
 	// largeDropped counts the archives over maxJarSize that were not read
 	// because of a limit of the scan
 	largeDropped int
@@ -1530,7 +1542,13 @@ func (j *javaFS) readWhole(p string, f afero.File, size, limit int64) ([]byte, b
 	// to read, not nothing
 	if !j.charged[p] {
 		j.charged[p] = true
-		j.charge(int64(len(b)))
+		n := int64(len(b))
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			// a read that timed out left its command running on the target, which
+			// goes on reading up to the limit: it is charged in full
+			n = size
+		}
+		j.charge(n)
 	}
 	if err != nil || int64(len(b)) > limit {
 		return nil, false
@@ -1574,15 +1592,16 @@ func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
 
 // jarEntries reads the first entry of each name. The archive is read whole once
 // per scan, checked before archive/zip sees it (see boundedZip), and hashed
-// from the same bytes; a name is tried once per archive. The archive's bytes
-// are dropped by release when the process that needed them is done, so a scan
-// of 32 installations holds one installation's archives at a time and not all
-// of them. The entries and the digest are kept only when the process runs an
-// installation that is reported (see release). An entry that was not
-// asked for before the release is not there afterwards: the matchers ask for
-// the same names of an archive for every process. An archive over maxJarSize
-// is read at offsets instead (see largeArchive), which only a file that is read
-// at an offset can be.
+// from the same bytes; a name is tried once per archive. The archive's bytes are
+// dropped as soon as the names of this call are read from it, so that a process
+// that names eight directories of archives of 32 MiB holds one of them at a
+// time and not eight. Every matcher asks all its names of an archive in one
+// call; a name asked for later, in the same process or another, is not read: it
+// is not there (the request fails closed), and only the entries that were read
+// and the digest are kept, and only for a process that runs an installation that
+// is reported (see release). An archive over maxJarSize is read at offsets
+// instead (see largeArchive), which only a file that is read at an offset can
+// be.
 func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 	if len(jar) > maxJavaPath {
 		return map[string][]byte{}
@@ -1623,6 +1642,8 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 			}
 		}
 	}
+	// the archive's bytes are not needed any more
+	ar.zr = nil
 	return res
 }
 
@@ -1657,33 +1678,6 @@ func (j *javaFS) release(keep bool) {
 	j.touchedArchives, j.touchedFiles = nil, nil
 }
 
-// settleLarge ends the examination of a process that opened a large archive.
-// The archive takes the slot of the scan only if the matcher proved it and the
-// process runs the installation it identifies (entry); any other archive is
-// forgotten: its entries and its digest are dropped, and the attempt stays
-// counted as a failure. A junk graylog.jar of an ordinary user therefore costs
-// one of two attempts and does not hide the real one.
-func (j *javaFS) settleLarge(ok bool, entry string) {
-	pending := j.largePending
-	if pending == "" {
-		return
-	}
-	j.largePending = ""
-	if ok && entry == pending {
-		j.largeDone = true
-		j.largeFailed--
-		return
-	}
-	// the sequential read of an archive that was not proven is given back
-	j.largeLeft += j.largePendingSize
-	j.largePendingSize = 0
-	if ar := j.archives[pending]; ar != nil {
-		ar.entries = map[string]fileResult{}
-		ar.zr = nil
-	}
-	delete(j.digests, pending)
-}
-
 // openArchive opens an archive for the names of the first call.
 func (j *javaFS) openArchive(jar string, ar *javaArchive, names []string) {
 	limit := maxJarSize
@@ -1694,14 +1688,21 @@ func (j *javaFS) openArchive(jar string, ar *javaArchive, names []string) {
 	if !ok {
 		return
 	}
-	defer f.Close()
+	kept := false
+	defer func() {
+		// a large archive that is waiting for the proof of a matcher keeps its
+		// handle, for the read of its digest
+		if !kept {
+			f.Close()
+		}
+	}()
 	if size <= maxJarSize {
 		if b, ok := j.readWhole(jar, f, size, maxJarSize); ok {
 			ar.zr = boundedZip(bytes.NewReader(b), int64(len(b)), ordinaryZip)
 		}
 		return
 	}
-	j.largeArchive(jar, ar, f, size, names)
+	kept = j.largeArchive(jar, ar, f, size, names)
 }
 
 // largeArchive opens an archive over maxJarSize: graylog.jar is 290 MB with
@@ -1711,60 +1712,94 @@ func (j *javaFS) openArchive(jar string, ar *javaArchive, names []string) {
 // (an *os.File of the local disk or an *sftp.File, by the type of the open
 // handle, not of the file system): the sudo (cat) file system, the container
 // API and scp are never asked for it, because they read the whole file into
-// memory or download it. One such archive is reported per scan, and at most
-// maxLargeFailures that were not proven are opened.
+// memory or download it. One such archive is reported per scan.
 //
-// The archive is checked before it is used (see boundedZip), its names are read
-// now, and the digest of the whole file is taken from the same handle with one
-// sequential read, during which the bytes at the validated regions and of the
-// entries that were read are compared with what was parsed: a file that its
-// owner rewrites between the two reads is dropped, so that the digest and the
-// version come from the same bytes. The directory is charged to the byte budget
-// of the scan, the sequential read to largeLeft (a scan reads at most
-// maxLargeJarSize of large archives in all).
-func (j *javaFS) largeArchive(jar string, ar *javaArchive, f afero.File, size int64, names []string) {
+// The archive is checked before it is used (see boundedZip), and its names are
+// read now. Its digest is taken only after a matcher has proven it (hashLarge):
+// one sequential read from the same handle, during which the bytes at the
+// validated regions and of the entries that were read are compared with what was
+// parsed, so that a file that its owner rewrites in between is dropped and the
+// digest and the version come from the same bytes. An archive that is refused or
+// that no matcher proves costs its directory, which is charged to the byte budget
+// of the scan, and nothing else; only one that fails the sequential read counts
+// as a failure (at most maxLargeFailures per scan). The sequential read is
+// charged to largeLeft (a scan reads at most maxLargeJarSize of it).
+//
+// It returns whether the handle is kept for hashLarge.
+func (j *javaFS) largeArchive(jar string, ar *javaArchive, f afero.File, size int64, names []string) bool {
 	if !offsetHandle(f) {
-		return
+		return false
 	}
 	if j.largeDone || j.largePending != "" || j.largeFailed >= maxLargeFailures || size > j.largeLeft {
 		// an archive that is not read because of a limit of the scan is said
-		// once, with the other limits (see hostedJavaServers)
+		// once, next to the other limits (see hostedJavaServers)
 		j.largeDropped++
-		j.hit("large-archives")
-		return
+		return false
 	}
-	// a failure until a matcher has proven the archive (settleLarge)
-	j.largeFailed++
-	j.largePending = jar
 	zr, regions := boundedZipRecorded(f, size, largeZip)
 	// what was read to validate it is charged, whether it was an archive or not
 	j.charge(regions.dirBytes())
 	if zr == nil {
-		j.largePending = ""
-		return
+		return false
 	}
 	got, inflated := readZipEntries(zr, names)
 	j.charge(inflated)
-	if j.afterEntries != nil {
-		j.afterEntries()
-	}
-	// the sequential read: given back when the archive does not prove itself, so
-	// that a junk archive does not use up what the real one needs; the number of
-	// attempts and the time of the scan bound the total
-	j.largeLeft -= size
-	j.largePendingSize = size
-	sum, ok := hashChecked(&timedReader{r: io.NewSectionReader(f, 0, size), deadline: j.deadline}, size, regions.all())
-	if !ok {
-		j.largePending, j.largePendingSize = "", 0
-		j.largeLeft += size
-		return
-	}
 	for _, name := range names {
 		b, ok := got[name]
 		ar.entries[name] = fileResult{b, ok}
 	}
-	ar.zr, ar.sealed = zr, true
-	j.digests[jar] = sum
+	ar.sealed = true
+	j.largePending, j.largeFile, j.largeSize, j.largeRegions = jar, f, size, regions
+	return true
+}
+
+// hashLarge takes the digest of the large archive the process under examination
+// opened, once a matcher has proven it. It is false when the archive cannot be
+// read as it was parsed: a read that fails, the time of the scan that is spent,
+// a byte of a validated region that differs. The attempt then counts as a
+// failure, and what was read of it is given back to largeLeft.
+func (j *javaFS) hashLarge(entry string) bool {
+	if j.largePending == "" || entry != j.largePending {
+		return true
+	}
+	if j.afterEntries != nil {
+		j.afterEntries()
+	}
+	j.largeLeft -= j.largeSize
+	sum, ok := hashChecked(&timedReader{r: io.NewSectionReader(j.largeFile, 0, j.largeSize), deadline: j.deadline}, j.largeSize, j.largeRegions.all())
+	if !ok {
+		j.largeLeft += j.largeSize
+		j.largeFailed++
+		return false
+	}
+	j.digests[entry] = sum
+	return true
+}
+
+// settleLarge ends the examination of a process that opened a large archive.
+// The archive takes the slot of the scan only if the matcher proved it, the
+// process runs the installation it identifies (entry) and its digest was taken;
+// any other archive is forgotten: its entries are dropped and its handle closed.
+// A proven and hashed archive whose process is then not reported (the limit of
+// installations) keeps what it took off largeLeft and does not take the slot:
+// nothing more can be reported after that limit, so nothing is lost by it.
+func (j *javaFS) settleLarge(ok bool, entry string) {
+	pending := j.largePending
+	if pending == "" {
+		return
+	}
+	j.largePending = ""
+	j.largeFile.Close()
+	j.largeFile, j.largeRegions = nil, nil
+	if ok && entry == pending && j.digests[pending] != "" {
+		j.largeDone = true
+		return
+	}
+	if ar := j.archives[pending]; ar != nil {
+		ar.entries = map[string]fileResult{}
+		ar.zr = nil
+	}
+	delete(j.digests, pending)
 }
 
 // charge takes n bytes off the byte budget of the scan, and ends the reading

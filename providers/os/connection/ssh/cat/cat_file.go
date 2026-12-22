@@ -83,7 +83,7 @@ func (f *File) readContent() ([]byte, error) {
 		return r.data, r.err
 	case <-time.After(f.timeout):
 		log.Warn().Str("path", f.path).Dur("timeout", f.timeout).Msg("limited read timed out")
-		return nil, &os.PathError{Op: "read", Path: f.path, Err: errors.New("timed out")}
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: os.ErrDeadlineExceeded}
 	}
 }
 

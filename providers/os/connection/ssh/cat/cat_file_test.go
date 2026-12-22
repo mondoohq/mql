@@ -405,3 +405,25 @@ func TestBase64OfAHeadCutDecodes(t *testing.T) {
 		assert.Equal(t, len(raw), len(got), n)
 	}
 }
+
+func TestBase64OutputThatIsNotBase64IsRefused(t *testing.T) {
+	good := wrapBase64([]byte("some bytes of a jar"))
+	for name, text := range map[string][]byte{
+		"corrupt":                      []byte("!!!! not base64 ????\n"),
+		"a banner line before it":      append([]byte("Warning: Permanently added 'host' (ED25519) to the list of known hosts.\n"), good...),
+		"a motd that looks like text":  append([]byte("Last login: Mon Dec 22 12:00:00 2026 from 10.0.0.1\n"), good...),
+		"cut in the middle of a group": good[:len(good)-3],
+	} {
+		t.Run(name, func(t *testing.T) {
+			fs := &Fs{commandRunner: newOutputRun(t, text), statter: fakeStat{}}
+			got, err := NewFile(fs, "/a.jar", true).Bytes()
+			assert.Error(t, err)
+			assert.Empty(t, got)
+		})
+	}
+	// and the good text decodes
+	fs := &Fs{commandRunner: newOutputRun(t, good), statter: fakeStat{}}
+	got, err := NewFile(fs, "/a.jar", true).Bytes()
+	require.NoError(t, err)
+	assert.Equal(t, "some bytes of a jar", string(got))
+}

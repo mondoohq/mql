@@ -193,36 +193,6 @@ func TestASymlinkToAFileThatIsNoArchiveIsNoJar(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// archiveOf is an archive with the given text entries and n small class files
-// (stored), padded with one stored entry to size bytes: the shape of a server
-// jar (opensearch-3.10.1.jar: 9,228 entries, 1,022,656 bytes of directory,
-// 18,234,907 bytes), without its content.
-func archiveOf(t *testing.T, texts map[string]string, n, size int) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for name, text := range texts {
-		w, err := zw.Create(name)
-		require.NoError(t, err)
-		_, err = io.WriteString(w, text)
-		require.NoError(t, err)
-	}
-	for i := range n {
-		w, err := zw.Create("org/example/internal/package" + strconv.Itoa(i%97) + "/ClassNumber" + strconv.Itoa(i) + ".class")
-		require.NoError(t, err)
-		_, err = w.Write([]byte{0xca, 0xfe, 0xba, 0xbe})
-		require.NoError(t, err)
-	}
-	if pad := size - buf.Len() - 4096; pad > 0 {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: "pad.bin", Method: zip.Store})
-		require.NoError(t, err)
-		_, err = w.Write(make([]byte, pad))
-		require.NoError(t, err)
-	}
-	require.NoError(t, zw.Close())
-	return buf.Bytes()
-}
-
 func graylogJarOf(version string, t *testing.T, size int) []byte {
 	return archiveOf(t, map[string]string{
 		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nMain-Class: org.graylog2.bootstrap.Main\n",
@@ -290,14 +260,15 @@ func TestAJunkLargeArchiveDoesNotHideTheRealOne(t *testing.T) {
 		assert.Equal(t, filepath.Join(dir, "real/graylog.jar"), got[0].Path)
 		assert.Equal(t, sha(real), got[0].Digest)
 	})
-	t.Run("a file that is no archive and a junk one", func(t *testing.T) {
-		got := hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{proc(1, "junk2"), proc(2, "junk1"), proc(3, "real")})
-		assert.Empty(t, got, "two failed attempts are the limit of a scan")
-	})
-	t.Run("the limit is on the failures", func(t *testing.T) {
-		got := hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{proc(1, "junk1"), proc(2, "real"), proc(3, "junk3")})
+	t.Run("junk that is refused or not proven costs no attempt", func(t *testing.T) {
+		// a file that is no archive, a valid archive that is not Graylog's and
+		// another one: none of them gets as far as the sequential read
+		j := newJavaFS(afero.NewOsFs())
+		got := hostedJavaServers(j, []javaProc{proc(1, "junk2"), proc(2, "junk1"), proc(3, "junk3"), proc(4, "real")})
 		require.Len(t, got, 1)
 		assert.Equal(t, sha(real), got[0].Digest)
+		assert.Zero(t, j.largeFailed)
+		assert.Equal(t, maxLargeJarSize-int64(len(real)), j.largeLeft, "only the real archive was read to the end")
 	})
 	t.Run("one real archive takes the slot", func(t *testing.T) {
 		onDisk(t, dir, map[string][]byte{"real2/graylog.jar": graylogJarOf("7.2.2", t, 2<<20)})
@@ -538,7 +509,7 @@ func TestASecondRealLargeArchiveIsSaidOnceAsALimit(t *testing.T) {
 		graylogProc(2, 0, filepath.Join(dir, "b")),
 	})
 	require.Len(t, got, 1)
-	assert.Equal(t, "large-archives", j.limit)
+	assert.Empty(t, j.limit, "it is no limit that ends the reading")
 	assert.Equal(t, 1, strings.Count(buf.String(), "running binaries:"), "one warning: %s", buf.String())
 	assert.Contains(t, buf.String(), `"limit":"large-archives"`)
 	assert.Contains(t, buf.String(), `"archives":1`)
@@ -565,4 +536,139 @@ func TestTheDirectoryOfALargeArchiveIsChargedToTheBudget(t *testing.T) {
 		assert.Empty(t, hostedJavaServers(j, []javaProc{graylogProc(1, 0, filepath.Join(dir, "graylog"))}))
 		assert.Positive(t, maxJavaBytes-j.left, "the end of the file was read before the directory was refused")
 	})
+}
+
+func TestSparseJunkFromOrdinaryUsersDoesNotHideTheRealGraylog(t *testing.T) {
+	// two files of 150 MiB that are no archives (holes), from ordinary users, and
+	// then the real Graylog of another ordinary user
+	smallArchives(t, 1<<20)
+	oldLarge := maxLargeJarSize
+	maxLargeJarSize = 200 << 20
+	defer func() { maxLargeJarSize = oldLarge }()
+	dir := t.TempDir()
+	for _, n := range []string{"junk1", "junk2"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, n), 0o755))
+		f, err := os.Create(filepath.Join(dir, n, "graylog.jar"))
+		require.NoError(t, err)
+		require.NoError(t, f.Truncate(150<<20))
+		require.NoError(t, f.Close())
+	}
+	sparseJar(t, filepath.Join(dir, "real/graylog.jar"), graylogTexts("7.2.3"), 60<<20)
+	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{
+		graylogProc(1, 1000, filepath.Join(dir, "junk1")),
+		graylogProc(2, 1001, filepath.Join(dir, "junk2")),
+		graylogProc(3, 1002, filepath.Join(dir, "real")),
+	})
+	require.Len(t, got, 1)
+	assert.Equal(t, "7.2.3", got[0].Hosted.Version)
+}
+
+func TestOnlyAnArchiveThatFailedTheSequentialReadCountsAsAFailure(t *testing.T) {
+	smallArchives(t, 1<<20)
+	dir := t.TempDir()
+	onDisk(t, dir, map[string][]byte{
+		"a/graylog.jar": graylogJarOf("7.2.3", t, 2<<20),
+		"b/graylog.jar": graylogJarOf("7.2.2", t, 2<<20),
+		"c/graylog.jar": graylogJarOf("7.2.1", t, 2<<20),
+	})
+	// the files are shortened while they are read: every proof is followed by a
+	// sequential read that fails
+	j := rewritingScan(func() {})
+	var truncate []string
+	for _, n := range []string{"a", "b", "c"} {
+		truncate = append(truncate, filepath.Join(dir, n, "graylog.jar"))
+	}
+	calls := 0
+	j.afterEntries = func() {
+		require.NoError(t, os.Truncate(truncate[calls], 2<<20-1000))
+		calls++
+	}
+	buf := logged(t)
+	got := hostedJavaServers(j, []javaProc{
+		graylogProc(1, 0, filepath.Join(dir, "a")),
+		graylogProc(2, 0, filepath.Join(dir, "b")),
+		graylogProc(3, 0, filepath.Join(dir, "c")),
+	})
+	assert.Empty(t, got)
+	assert.Equal(t, 2, calls, "two failed attempts are the limit of a scan, the third is not opened")
+	assert.Equal(t, 2, j.largeFailed)
+	assert.Equal(t, maxLargeJarSize, j.largeLeft, "what was read of them is given back")
+	assert.Contains(t, buf.String(), `"limit":"large-archives"`)
+}
+
+func TestTheWarningOfAScanNamesTheLimitThatSkippedJVMsAndCountsTheLargeArchives(t *testing.T) {
+	smallArchives(t, 1<<20)
+	old := maxHostedInstallations
+	maxHostedInstallations = 1
+	defer func() { maxHostedInstallations = old }()
+	buf := logged(t)
+	dir := t.TempDir()
+	onDisk(t, dir, map[string][]byte{
+		"a/graylog.jar": graylogJarOf("7.2.3", t, 2<<20),
+		"b/graylog.jar": graylogJarOf("7.2.2", t, 2<<20),
+	})
+	home := filepath.Join(dir, "t/apache-tomcat-9.0.125")
+	for p, c := range tomcatFiles(t, home) {
+		var b []byte
+		switch v := c.(type) {
+		case string:
+			b = []byte(v)
+		case []byte:
+			b = v
+		}
+		onDisk(t, "/", map[string][]byte{p: b})
+	}
+	procs := []javaProc{graylogProc(1, 0, filepath.Join(dir, "a")), graylogProc(2, 0, filepath.Join(dir, "b"))}
+	procs = append(procs, javaProc{Pid: 3, Uid: 0, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), procs)
+	require.Len(t, got, 1)
+	assert.Contains(t, buf.String(), `"limit":"installations"`, "the limit that skipped the JVM, not large-archives")
+	assert.Contains(t, buf.String(), `"archives":1`)
+}
+
+func openDescriptors(t *testing.T) int {
+	t.Helper()
+	es, err := os.ReadDir("/dev/fd")
+	require.NoError(t, err)
+	return len(es)
+}
+
+func TestNoScanLeavesALargeArchiveOpen(t *testing.T) {
+	smallArchives(t, 1<<20)
+	dir := t.TempDir()
+	junk := archiveOf(t, map[string]string{"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\n", "version.properties": "project.version=0.0.1\n"}, 200, 2<<20)
+	onDisk(t, dir, map[string][]byte{
+		"real/graylog.jar":   graylogJarOf("7.2.3", t, 2<<20),
+		"real2/graylog.jar":  graylogJarOf("7.2.2", t, 2<<20),
+		"junk/graylog.jar":   junk,
+		"notzip/graylog.jar": make([]byte, 2<<20),
+	})
+	proc := func(pid int64, name string) javaProc { return graylogProc(pid, 0, filepath.Join(dir, name)) }
+	for _, tc := range []struct {
+		name  string
+		procs []javaProc
+		hook  func(j *javaFS)
+		want  int
+	}{
+		{"proven and reported", []javaProc{proc(1, "real")}, nil, 1},
+		{"valid but not Graylog's", []javaProc{proc(1, "junk")}, nil, 0},
+		{"no archive", []javaProc{proc(1, "notzip")}, nil, 0},
+		{"proven, then the read fails", []javaProc{proc(1, "real2")}, func(j *javaFS) {
+			j.afterEntries = func() { require.NoError(t, os.Truncate(filepath.Join(dir, "real2/graylog.jar"), 2<<20-1000)) }
+		}, 0},
+		{"a second large archive in the scan", []javaProc{proc(1, "real"), proc(2, "real2")}, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NoError(t, os.Truncate(filepath.Join(dir, "real2/graylog.jar"), 0))
+			onDisk(t, dir, map[string][]byte{"real2/graylog.jar": graylogJarOf("7.2.2", t, 2<<20)})
+			before := openDescriptors(t)
+			j := newJavaFS(afero.NewOsFs())
+			if tc.hook != nil {
+				tc.hook(j)
+			}
+			got := hostedJavaServers(j, tc.procs)
+			assert.Len(t, got, tc.want)
+			assert.Equal(t, before, openDescriptors(t), "every archive that was opened is closed")
+		})
+	}
 }
