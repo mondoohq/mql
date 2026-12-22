@@ -1768,8 +1768,10 @@ claude.organization.analyticsActorUsageEntry @defaults("actorType actorId produc
   apiKey() claude.organization.apiKey
   // Identifier of the deployment that started the managed agent session
   //
-  // Null for usage outside a managed agent session and for sessions no
-  // deployment started.
+  // The report covers every workspace of the organization, so this also names
+  // deployments outside the workspace of the API credential, for which
+  // `deployment` is null. Null for usage outside a managed agent session and
+  // for sessions no deployment started.
   deploymentId string
   // Deployment that started the managed agent session
   //
