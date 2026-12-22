@@ -1691,6 +1691,10 @@ docker.container.apparmorProfile 14.17.1
 docker.container.capAdd 14.17.1
 docker.container.capDrop 14.17.1
 docker.container.cgroupnsMode 14.17.1
+docker.container.change 14.76.1
+docker.container.change.kind 14.76.1
+docker.container.change.path 14.76.1
+docker.container.changes 14.76.1
 docker.container.command 9.0.0
 docker.container.cpuShares 14.17.1
 docker.container.createdAt 14.45.2
@@ -1735,6 +1739,7 @@ docker.container.port.hostPort 14.17.1
 docker.container.port.protocol 14.17.1
 docker.container.ports 14.17.1
 docker.container.privileged 14.17.1
+docker.container.processes 14.76.1
 docker.container.readOnlyRootfs 14.17.1
 docker.container.restartMaxRetries 14.17.1
 docker.container.restartPolicy 14.17.1
