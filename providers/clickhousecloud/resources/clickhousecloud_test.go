@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"go.mondoo.com/mql/llx"
@@ -18,7 +19,8 @@ import (
 )
 
 // newFakeRuntime connects a runtime to an httptest server that answers each
-// organization-relative path from routes with the given body.
+// organization-relative path from routes with the given body. A route whose body
+// is a number answers with that HTTP status.
 func newFakeRuntime(t *testing.T, routes map[string]string) *plugin.Runtime {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +31,10 @@ func newFakeRuntime(t *testing.T, routes map[string]string) *plugin.Runtime {
 		body, ok := routes[path]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if code, err := strconv.Atoi(body); err == nil {
+			w.WriteHeader(code)
 			return
 		}
 		_, _ = w.Write([]byte(body))

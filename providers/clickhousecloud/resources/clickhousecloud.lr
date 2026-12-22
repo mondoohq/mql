@@ -20,8 +20,9 @@ clickhousecloud @root {
 //
 // The connected ClickHouse Cloud organization: its name and the services, API
 // keys, and members reached from here. Populated from the ClickHouse Cloud
-// control-plane API; data the API key is not permitted to read is left empty
-// rather than failing.
+// control-plane API. Services, API keys, and members the API key is not
+// permitted to read are left empty rather than failing; roles and invitations
+// report the refusal.
 clickhousecloud.organization @defaults("name") {
   // Organization ID
   id string
@@ -35,6 +36,16 @@ clickhousecloud.organization @defaults("name") {
   apiKeys() []clickhousecloud.apiKey
   // Members of the organization
   members() []clickhousecloud.member
+  // Roles defined in the organization
+  //
+  // The predefined system roles and the custom roles of the organization, each
+  // with its policies and the members and API keys it is assigned to.
+  roles() []clickhousecloud.role
+  // Invitations to join the organization that have not been accepted
+  //
+  // Use expiresAt to separate invitations that can still be accepted from
+  // expired ones.
+  invitations() []clickhousecloud.invitation
   // Private endpoints registered on the organization
   privateEndpoints() []clickhousecloud.privateEndpoint
   // Managed Postgres services in the organization
@@ -264,8 +275,13 @@ clickhousecloud.apiKey @defaults("name state") {
   name string
   // Key state, for example "enabled" or "disabled"
   state string
-  // Roles granted to the key, for example "Admin" or "Developer"
+  // Names of the roles granted to the key, for example "Admin" or "Developer"
   roles []string
+  // Roles assigned to the key, with their policies
+  //
+  // A role the organization's role list does not return still appears, with only
+  // its id, name, and type set. Null when the API reports no assignments field.
+  assignedRoles() []clickhousecloud.role
   // Whether the key never expires
   //
   // True when no expiration time is set. A non-expiring key is a finding.
@@ -280,11 +296,12 @@ clickhousecloud.apiKey @defaults("name state") {
 
 // ClickHouse Cloud organization member
 //
-// A member of the organization and their role. The email field selects the
-// member, for example
-// clickhousecloud.organization.members.where(role == "admin"). Read from the
-// organization members endpoint.
-clickhousecloud.member @defaults("email role") {
+// A member of the organization, when they joined, and the roles assigned to
+// them. The email field selects the member, for example
+// clickhousecloud.organization.members.where(email == "jane@example.com").
+// Members who hold a role are found through assignedRoles, for example
+// clickhousecloud.organization.members.where(assignedRoles.any(name == "Admin")).
+clickhousecloud.member @defaults("email name") {
   // User ID of the member
   userId string
   // Member email address
@@ -292,7 +309,95 @@ clickhousecloud.member @defaults("email role") {
   // Member name
   name string
   // Organization role, for example "admin" or "developer"
-  role string
+  //
+  // Deprecated in favor of assignedRoles. In an organization that has migrated to
+  // custom roles, this value is frozen at the role held before the migration and
+  // does not reflect the member's current access.
+  role @maturity("deprecated") string
+  // Roles assigned to the member
+  //
+  // A role the organization's role list does not return still appears, with only
+  // its id, name, and type set. Null when the API reports no assignments field.
+  assignedRoles() []clickhousecloud.role
+  // Time the member joined the organization
+  joinedAt time
+}
+
+// ClickHouse Cloud role
+//
+// A role that grants access in the organization, either a predefined system
+// role or a custom one, with the policies it applies and the members and API
+// keys it is assigned to. The name field selects the role, for example
+// clickhousecloud.organization.roles.where(name == "Admin").
+clickhousecloud.role @defaults("name type") {
+  // Role ID
+  id string
+  // Role name
+  name string
+  // Role type: "system" (predefined) or "custom" (defined by the organization)
+  type string
+  // Policies that define what the role allows and denies
+  policies []clickhousecloud.role.policy
+  // Identifiers of everything the role is assigned to
+  //
+  // Entries have the form "user/<userId>" or "apiKey/<keyId>". An entry that
+  // neither members nor apiKeys resolves belongs to a user or key that the
+  // organization no longer lists.
+  actorIds []string
+  // Organization members the role is assigned to
+  members() []clickhousecloud.member
+  // API keys the role is assigned to
+  apiKeys() []clickhousecloud.apiKey
+  // Time the role was created
+  createdAt time
+  // Time the role was last updated
+  updatedAt time
+}
+
+// ClickHouse Cloud role policy
+//
+// One policy of a role: whether it allows or denies, the permissions it covers,
+// and the resources it applies to.
+clickhousecloud.role.policy @defaults("effect permissions resources") {
+  // Policy ID
+  id string
+  // Whether the policy grants or refuses its permissions: "ALLOW" or "DENY"
+  effect string
+  // Permissions the policy covers, for example "control-plane:organization:view"
+  permissions []string
+  // Resources the policy applies to
+  //
+  // Entries have the form "instance/<id>" for one service, or "instance/*" for
+  // every service.
+  resources []string
+  // SQL console role the policy confers: "sql-console-readonly" or "sql-console-admin"
+  //
+  // Null when the policy confers none.
+  sqlConsoleRole string
+  // Database grants attached to the policy, for example database names
+  databaseGrants []string
+}
+
+// ClickHouse Cloud organization invitation
+//
+// An invitation for an email address to join the organization, with the roles
+// the user receives on accepting it. The email field selects the invitation,
+// for example
+// clickhousecloud.organization.invitations.where(email == "jane@example.com").
+clickhousecloud.invitation @defaults("email expiresAt") {
+  // Invitation ID
+  id string
+  // Email address the invitation was sent to, in lowercase
+  email string
+  // Roles the user receives on accepting the invitation
+  //
+  // A role the organization's role list does not return still appears, with only
+  // its id, name, and type set. Null when the API reports no assignments field.
+  assignedRoles() []clickhousecloud.role
+  // Time the invitation was created
+  createdAt time
+  // Time the invitation expires
+  expiresAt time
 }
 
 // ClickHouse Cloud managed Postgres service

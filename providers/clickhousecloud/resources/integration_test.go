@@ -76,8 +76,20 @@ func TestIntegrationOrganization(t *testing.T) {
 func TestIntegrationResolveAll(t *testing.T) {
 	org := mustOrg(t, newIntegrationRuntime(t))
 
-	resolveList(t, "members", org.GetMembers())
-	resolveList(t, "apiKeys", org.GetApiKeys())
+	for _, x := range resolveList(t, "members", org.GetMembers()) {
+		resolveList(t, "member.assignedRoles", x.(*mqlClickhousecloudMember).GetAssignedRoles())
+	}
+	for _, x := range resolveList(t, "apiKeys", org.GetApiKeys()) {
+		resolveList(t, "apiKey.assignedRoles", x.(*mqlClickhousecloudApiKey).GetAssignedRoles())
+	}
+	for _, x := range resolveList(t, "roles", org.GetRoles()) {
+		role := x.(*mqlClickhousecloudRole)
+		resolveList(t, "role.members", role.GetMembers())
+		resolveList(t, "role.apiKeys", role.GetApiKeys())
+	}
+	for _, x := range resolveList(t, "invitations", org.GetInvitations()) {
+		resolveList(t, "invitation.assignedRoles", x.(*mqlClickhousecloudInvitation).GetAssignedRoles())
+	}
 	resolveList(t, "privateEndpoints", org.GetPrivateEndpoints())
 	for _, x := range resolveList(t, "postgresServices", org.GetPostgresServices()) {
 		pg := x.(*mqlClickhousecloudPostgresService)

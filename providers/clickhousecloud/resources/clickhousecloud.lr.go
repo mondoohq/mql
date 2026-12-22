@@ -25,6 +25,9 @@ const (
 	ResourceClickhousecloudServiceEndpoint         string = "clickhousecloud.service.endpoint"
 	ResourceClickhousecloudApiKey                  string = "clickhousecloud.apiKey"
 	ResourceClickhousecloudMember                  string = "clickhousecloud.member"
+	ResourceClickhousecloudRole                    string = "clickhousecloud.role"
+	ResourceClickhousecloudRolePolicy              string = "clickhousecloud.role.policy"
+	ResourceClickhousecloudInvitation              string = "clickhousecloud.invitation"
 	ResourceClickhousecloudPostgresService         string = "clickhousecloud.postgresService"
 	ResourceClickhousecloudPostgresServiceIpAccess string = "clickhousecloud.postgresService.ipAccess"
 )
@@ -68,6 +71,18 @@ func init() {
 		"clickhousecloud.member": {
 			// to override args, implement: initClickhousecloudMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClickhousecloudMember,
+		},
+		"clickhousecloud.role": {
+			// to override args, implement: initClickhousecloudRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudRole,
+		},
+		"clickhousecloud.role.policy": {
+			// to override args, implement: initClickhousecloudRolePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudRolePolicy,
+		},
+		"clickhousecloud.invitation": {
+			// to override args, implement: initClickhousecloudInvitation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClickhousecloudInvitation,
 		},
 		"clickhousecloud.postgresService": {
 			// to override args, implement: initClickhousecloudPostgresService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -165,6 +180,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"clickhousecloud.organization.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudOrganization).GetMembers()).ToDataRes(types.Array(types.Resource("clickhousecloud.member")))
+	},
+	"clickhousecloud.organization.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudOrganization).GetRoles()).ToDataRes(types.Array(types.Resource("clickhousecloud.role")))
+	},
+	"clickhousecloud.organization.invitations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudOrganization).GetInvitations()).ToDataRes(types.Array(types.Resource("clickhousecloud.invitation")))
 	},
 	"clickhousecloud.organization.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudOrganization).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("clickhousecloud.privateEndpoint")))
@@ -349,6 +370,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"clickhousecloud.apiKey.roles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudApiKey).GetRoles()).ToDataRes(types.Array(types.String))
 	},
+	"clickhousecloud.apiKey.assignedRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudApiKey).GetAssignedRoles()).ToDataRes(types.Array(types.Resource("clickhousecloud.role")))
+	},
 	"clickhousecloud.apiKey.neverExpires": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudApiKey).GetNeverExpires()).ToDataRes(types.Bool)
 	},
@@ -372,6 +396,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"clickhousecloud.member.role": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudMember).GetRole()).ToDataRes(types.String)
+	},
+	"clickhousecloud.member.assignedRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudMember).GetAssignedRoles()).ToDataRes(types.Array(types.Resource("clickhousecloud.role")))
+	},
+	"clickhousecloud.member.joinedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudMember).GetJoinedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.role.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetName()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetType()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetPolicies()).ToDataRes(types.Array(types.Resource("clickhousecloud.role.policy")))
+	},
+	"clickhousecloud.role.actorIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetActorIds()).ToDataRes(types.Array(types.String))
+	},
+	"clickhousecloud.role.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetMembers()).ToDataRes(types.Array(types.Resource("clickhousecloud.member")))
+	},
+	"clickhousecloud.role.apiKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetApiKeys()).ToDataRes(types.Array(types.Resource("clickhousecloud.apiKey")))
+	},
+	"clickhousecloud.role.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.role.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRole).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.role.policy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.policy.effect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetEffect()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.policy.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"clickhousecloud.role.policy.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetResources()).ToDataRes(types.Array(types.String))
+	},
+	"clickhousecloud.role.policy.sqlConsoleRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetSqlConsoleRole()).ToDataRes(types.String)
+	},
+	"clickhousecloud.role.policy.databaseGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudRolePolicy).GetDatabaseGrants()).ToDataRes(types.Array(types.String))
+	},
+	"clickhousecloud.invitation.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudInvitation).GetId()).ToDataRes(types.String)
+	},
+	"clickhousecloud.invitation.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudInvitation).GetEmail()).ToDataRes(types.String)
+	},
+	"clickhousecloud.invitation.assignedRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudInvitation).GetAssignedRoles()).ToDataRes(types.Array(types.Resource("clickhousecloud.role")))
+	},
+	"clickhousecloud.invitation.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudInvitation).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"clickhousecloud.invitation.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClickhousecloudInvitation).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"clickhousecloud.postgresService.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClickhousecloudPostgresService).GetId()).ToDataRes(types.String)
@@ -478,6 +568,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousecloud.organization.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudOrganization).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.organization.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudOrganization).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.organization.invitations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudOrganization).Invitations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"clickhousecloud.organization.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -748,6 +846,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClickhousecloudApiKey).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"clickhousecloud.apiKey.assignedRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudApiKey).AssignedRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"clickhousecloud.apiKey.neverExpires": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudApiKey).NeverExpires, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -782,6 +884,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"clickhousecloud.member.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClickhousecloudMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.member.assignedRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudMember).AssignedRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.member.joinedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudMember).JoinedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.role.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.actorIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).ActorIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).ApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRole).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.role.policy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.effect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).Effect, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.sqlConsoleRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).SqlConsoleRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.role.policy.databaseGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudRolePolicy).DatabaseGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.invitation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).__id, ok = v.Value.(string)
+		return
+	},
+	"clickhousecloud.invitation.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.invitation.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.invitation.assignedRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).AssignedRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.invitation.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"clickhousecloud.invitation.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClickhousecloudInvitation).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"clickhousecloud.postgresService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -948,13 +1150,15 @@ func (c *mqlClickhousecloud) MqlID() string {
 type mqlClickhousecloudOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClickhousecloudOrganizationInternal it will be used here
+	mqlClickhousecloudOrganizationInternal
 	Id               plugin.TValue[string]
 	Name             plugin.TValue[string]
 	CreatedAt        plugin.TValue[*time.Time]
 	Services         plugin.TValue[[]any]
 	ApiKeys          plugin.TValue[[]any]
 	Members          plugin.TValue[[]any]
+	Roles            plugin.TValue[[]any]
+	Invitations      plugin.TValue[[]any]
 	PrivateEndpoints plugin.TValue[[]any]
 	PostgresServices plugin.TValue[[]any]
 }
@@ -1048,6 +1252,38 @@ func (c *mqlClickhousecloudOrganization) GetMembers() *plugin.TValue[[]any] {
 		}
 
 		return c.members()
+	})
+}
+
+func (c *mqlClickhousecloudOrganization) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.organization", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+func (c *mqlClickhousecloudOrganization) GetInvitations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Invitations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.organization", c.__id, "invitations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.invitations()
 	})
 }
 
@@ -1605,15 +1841,16 @@ func (c *mqlClickhousecloudServiceEndpoint) GetPort() *plugin.TValue[int64] {
 type mqlClickhousecloudApiKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClickhousecloudApiKeyInternal it will be used here
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	State        plugin.TValue[string]
-	Roles        plugin.TValue[[]any]
-	NeverExpires plugin.TValue[bool]
-	ExpiresAt    plugin.TValue[*time.Time]
-	UsedAt       plugin.TValue[*time.Time]
-	CreatedAt    plugin.TValue[*time.Time]
+	mqlClickhousecloudApiKeyInternal
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	State         plugin.TValue[string]
+	Roles         plugin.TValue[[]any]
+	AssignedRoles plugin.TValue[[]any]
+	NeverExpires  plugin.TValue[bool]
+	ExpiresAt     plugin.TValue[*time.Time]
+	UsedAt        plugin.TValue[*time.Time]
+	CreatedAt     plugin.TValue[*time.Time]
 }
 
 // createClickhousecloudApiKey creates a new instance of this resource
@@ -1664,6 +1901,22 @@ func (c *mqlClickhousecloudApiKey) GetRoles() *plugin.TValue[[]any] {
 	return &c.Roles
 }
 
+func (c *mqlClickhousecloudApiKey) GetAssignedRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssignedRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.apiKey", c.__id, "assignedRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignedRoles()
+	})
+}
+
 func (c *mqlClickhousecloudApiKey) GetNeverExpires() *plugin.TValue[bool] {
 	return &c.NeverExpires
 }
@@ -1684,11 +1937,13 @@ func (c *mqlClickhousecloudApiKey) GetCreatedAt() *plugin.TValue[*time.Time] {
 type mqlClickhousecloudMember struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlClickhousecloudMemberInternal it will be used here
-	UserId plugin.TValue[string]
-	Email  plugin.TValue[string]
-	Name   plugin.TValue[string]
-	Role   plugin.TValue[string]
+	mqlClickhousecloudMemberInternal
+	UserId        plugin.TValue[string]
+	Email         plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Role          plugin.TValue[string]
+	AssignedRoles plugin.TValue[[]any]
+	JoinedAt      plugin.TValue[*time.Time]
 }
 
 // createClickhousecloudMember creates a new instance of this resource
@@ -1737,6 +1992,279 @@ func (c *mqlClickhousecloudMember) GetName() *plugin.TValue[string] {
 
 func (c *mqlClickhousecloudMember) GetRole() *plugin.TValue[string] {
 	return &c.Role
+}
+
+func (c *mqlClickhousecloudMember) GetAssignedRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssignedRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.member", c.__id, "assignedRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignedRoles()
+	})
+}
+
+func (c *mqlClickhousecloudMember) GetJoinedAt() *plugin.TValue[*time.Time] {
+	return &c.JoinedAt
+}
+
+// mqlClickhousecloudRole for the clickhousecloud.role resource
+type mqlClickhousecloudRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClickhousecloudRoleInternal
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Type      plugin.TValue[string]
+	Policies  plugin.TValue[[]any]
+	ActorIds  plugin.TValue[[]any]
+	Members   plugin.TValue[[]any]
+	ApiKeys   plugin.TValue[[]any]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createClickhousecloudRole creates a new instance of this resource
+func createClickhousecloudRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudRole) MqlName() string {
+	return "clickhousecloud.role"
+}
+
+func (c *mqlClickhousecloudRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudRole) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlClickhousecloudRole) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlClickhousecloudRole) GetPolicies() *plugin.TValue[[]any] {
+	return &c.Policies
+}
+
+func (c *mqlClickhousecloudRole) GetActorIds() *plugin.TValue[[]any] {
+	return &c.ActorIds
+}
+
+func (c *mqlClickhousecloudRole) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.role", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlClickhousecloudRole) GetApiKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.role", c.__id, "apiKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiKeys()
+	})
+}
+
+func (c *mqlClickhousecloudRole) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClickhousecloudRole) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlClickhousecloudRolePolicy for the clickhousecloud.role.policy resource
+type mqlClickhousecloudRolePolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlClickhousecloudRolePolicyInternal it will be used here
+	Id             plugin.TValue[string]
+	Effect         plugin.TValue[string]
+	Permissions    plugin.TValue[[]any]
+	Resources      plugin.TValue[[]any]
+	SqlConsoleRole plugin.TValue[string]
+	DatabaseGrants plugin.TValue[[]any]
+}
+
+// createClickhousecloudRolePolicy creates a new instance of this resource
+func createClickhousecloudRolePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudRolePolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.role.policy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudRolePolicy) MqlName() string {
+	return "clickhousecloud.role.policy"
+}
+
+func (c *mqlClickhousecloudRolePolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetEffect() *plugin.TValue[string] {
+	return &c.Effect
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetResources() *plugin.TValue[[]any] {
+	return &c.Resources
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetSqlConsoleRole() *plugin.TValue[string] {
+	return &c.SqlConsoleRole
+}
+
+func (c *mqlClickhousecloudRolePolicy) GetDatabaseGrants() *plugin.TValue[[]any] {
+	return &c.DatabaseGrants
+}
+
+// mqlClickhousecloudInvitation for the clickhousecloud.invitation resource
+type mqlClickhousecloudInvitation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClickhousecloudInvitationInternal
+	Id            plugin.TValue[string]
+	Email         plugin.TValue[string]
+	AssignedRoles plugin.TValue[[]any]
+	CreatedAt     plugin.TValue[*time.Time]
+	ExpiresAt     plugin.TValue[*time.Time]
+}
+
+// createClickhousecloudInvitation creates a new instance of this resource
+func createClickhousecloudInvitation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClickhousecloudInvitation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("clickhousecloud.invitation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClickhousecloudInvitation) MqlName() string {
+	return "clickhousecloud.invitation"
+}
+
+func (c *mqlClickhousecloudInvitation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClickhousecloudInvitation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClickhousecloudInvitation) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlClickhousecloudInvitation) GetAssignedRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssignedRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("clickhousecloud.invitation", c.__id, "assignedRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignedRoles()
+	})
+}
+
+func (c *mqlClickhousecloudInvitation) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClickhousecloudInvitation) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 // mqlClickhousecloudPostgresService for the clickhousecloud.postgresService resource
