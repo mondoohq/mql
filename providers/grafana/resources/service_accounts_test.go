@@ -232,33 +232,36 @@ func TestServiceAccountPagination_ServerIgnoresPerPage(t *testing.T) {
 		"server returned everything in page 1 — must not re-fetch")
 }
 
-// TestServiceAccountTokens_HasExpirationLogic exercises the simplified
-// hasExpiration branch (parseGrafanaTime zero-sentinel handling) end-to-end on
-// the JSON shape returned by /api/serviceaccounts/{id}/tokens.
-func TestServiceAccountTokens_HasExpirationLogic(t *testing.T) {
-	tests := []struct {
-		name     string
-		raw      string
-		wantHas  bool
-		wantSecs float64
-	}{
-		{"empty expiration", "", false, 0},
-		{"grafana zero sentinel", "0001-01-01T00:00:00Z", false, 0},
-		{"valid future timestamp", "2099-01-01T00:00:00Z", true, 1234},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			exp := parseGrafanaTime(tt.raw)
-			hasExp := !exp.IsZero()
-			assert.Equal(t, tt.wantHas, hasExp)
-			// Mirror the secondsUntilExp gating in tokens()
-			secs := tt.wantSecs
-			if !hasExp {
-				secs = 0
-			}
-			assert.Equal(t, tt.wantSecs, secs)
+func TestServiceAccountTokensExpiration(t *testing.T) {
+	// Measured: grafana/grafana 13.4.0 (Docker), 2026-12-21,
+	// GET /api/serviceaccounts/3/tokens. The last token was added by hand
+	// (synthetic) with the zero time that older versions send.
+	const body = `[
+		{"id":3,"name":"gone","created":"2026-12-22T03:17:07Z","lastUsedAt":null,"expiration":"2026-12-22T03:17:08Z","secondsUntilExpiration":0,"hasExpired":true,"isRevoked":false},
+		{"id":2,"name":"short","created":"2026-12-22T03:17:06Z","lastUsedAt":null,"expiration":"2026-12-22T04:17:06Z","secondsUntilExpiration":3596.43413957,"hasExpired":false,"isRevoked":false},
+		{"id":1,"name":"forever","created":"2026-12-22T03:07:06Z","lastUsedAt":"2026-12-22T03:16:51Z","expiration":null,"secondsUntilExpiration":0,"hasExpired":false,"isRevoked":false},
+		{"id":4,"name":"zero","created":"2026-12-22T03:07:06Z","lastUsedAt":null,"expiration":"0001-01-01T00:00:00Z","secondsUntilExpiration":0,"hasExpired":false,"isRevoked":false}
+	]`
+	srv := statusServer(t, http.StatusOK, body)
+	sa := &mqlGrafanaServiceAccount{MqlRuntime: newTestRuntime(t, srv.URL)}
+	sa.Id.Data = 3
+	tokens, err := sa.tokens()
+	require.NoError(t, err)
+	require.Len(t, tokens, 4)
+
+	for i, want := range []struct {
+		expires, expired bool
+		seconds          float64
+	}{{true, true, 0}, {true, false, 3596.43413957}, {false, false, 0}, {false, false, 0}} {
+		tok := tokens[i].(*mqlGrafanaServiceAccountToken)
+		t.Run(tok.Name.Data, func(t *testing.T) {
+			assert.Equal(t, want.expires, tok.HasExpiration.Data)
+			assert.Equal(t, !want.expires, tok.Expiration.IsNull())
+			assert.Equal(t, want.expired, tok.IsExpired.Data)
+			assert.Equal(t, want.seconds, tok.SecondsUntilExpiration.Data)
 		})
 	}
+	assert.Equal(t, "2026-12-22T04:17:06Z", tokens[1].(*mqlGrafanaServiceAccountToken).Expiration.Data.UTC().Format(time.RFC3339))
 }
 
 // TestTokenDecode_RevokedAndLastUsed pins the struct tags for the two fields a
