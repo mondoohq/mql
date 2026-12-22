@@ -12284,6 +12284,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.file.stage.runsAsRoot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetRunsAsRoot()).ToDataRes(types.Bool)
 	},
+	"docker.file.stage.hasUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileStage).GetHasUser()).ToDataRes(types.Bool)
+	},
 	"docker.file.stage.hasHealthcheck": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetHasHealthcheck()).ToDataRes(types.Bool)
 	},
@@ -39480,6 +39483,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.file.stage.runsAsRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileStage).RunsAsRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.file.stage.hasUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileStage).HasUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"docker.file.stage.hasHealthcheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -95257,6 +95264,7 @@ type mqlDockerFileStage struct {
 	Stopsignal     plugin.TValue[*mqlDockerFileStopsignal]
 	Onbuild        plugin.TValue[[]any]
 	RunsAsRoot     plugin.TValue[bool]
+	HasUser        plugin.TValue[bool]
 	HasHealthcheck plugin.TValue[bool]
 	Final          plugin.TValue[bool]
 }
@@ -95379,6 +95387,10 @@ func (c *mqlDockerFileStage) GetOnbuild() *plugin.TValue[[]any] {
 
 func (c *mqlDockerFileStage) GetRunsAsRoot() *plugin.TValue[bool] {
 	return &c.RunsAsRoot
+}
+
+func (c *mqlDockerFileStage) GetHasUser() *plugin.TValue[bool] {
+	return &c.HasUser
 }
 
 func (c *mqlDockerFileStage) GetHasHealthcheck() *plugin.TValue[bool] {

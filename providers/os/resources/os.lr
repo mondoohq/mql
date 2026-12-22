@@ -10595,8 +10595,14 @@ private docker.file.stage @defaults("from.name") {
   // such as an `ARG` without a default. A stage without `USER` has the user
   // of the stage it is built from (`FROM <stage>`). A stage built from an
   // image and without `USER` counts as root, because the image's user is not
-  // visible from the Dockerfile alone.
+  // visible from the Dockerfile alone. `hasUser` is false for such a stage.
   runsAsRoot bool
+  // Whether the Dockerfile sets the user of this stage
+  //
+  // True when the stage has a `USER` instruction, or the stage it is built
+  // from (`FROM <stage>`) does. When false, the base image decides: the image
+  // can set a user of its own, and runs as root when it sets none.
+  hasUser bool
   // Whether this stage defines a HEALTHCHECK
   //
   // True when the stage's last `HEALTHCHECK` instruction defines a check.

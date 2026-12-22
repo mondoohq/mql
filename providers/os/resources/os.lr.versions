@@ -1931,6 +1931,7 @@ docker.file.stage.file 11.0.2
 docker.file.stage.final 13.21.1
 docker.file.stage.from 11.0.2
 docker.file.stage.hasHealthcheck 13.21.1
+docker.file.stage.hasUser 14.76.1
 docker.file.stage.healthcheck 11.8.14
 docker.file.stage.labels 11.0.2
 docker.file.stage.maintainer 14.66.1

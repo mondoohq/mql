@@ -560,6 +560,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 	if userRaw != nil {
 		runsAsRoot = userIsRoot
 	}
+	hasUser := userRaw != nil || st.parentHasUser
 
 	baseStage := llx.NilData
 	// FROM can only name a stage defined before it, and only by name:
@@ -584,6 +585,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 		"workdir":        llx.ArrayData(workdir, types.Resource(ResourceDockerFileWorkdir)),
 		"onbuild":        llx.ArrayData(onbuild, types.Resource(ResourceDockerFileOnbuild)),
 		"runsAsRoot":     llx.BoolData(runsAsRoot),
+		"hasUser":        llx.BoolData(hasUser),
 		"hasHealthcheck": llx.BoolData(healthcheckRaw != nil && !isHealthcheckNone(healthcheckRaw)),
 		"final":          llx.BoolData(isFinal),
 	}
@@ -754,7 +756,7 @@ func (p *mqlDockerFile) stage2resource(stage instructions.Stage, isFinal bool, e
 	if exposeErr != nil {
 		mqlStage.Expose = plugin.TValue[[]any]{Error: exposeErr, State: plugin.StateIsSet}
 	}
-	eval.finishStage(stage, st, runsAsRoot)
+	eval.finishStage(stage, st, runsAsRoot, hasUser)
 
 	return mqlStage, nil
 }
