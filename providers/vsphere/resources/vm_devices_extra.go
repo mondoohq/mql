@@ -263,7 +263,10 @@ func (n *mqlVsphereVmNetworkAdapter) portGroup() (*mqlVsphereVswitchPortgroup, e
 	if err != nil {
 		return nil, err
 	}
-	if pg, ok := inv.dvPortGroups[moid]; ok {
+	// The adapter carries the bare port group key, for example dvportgroup-12,
+	// while the inventory is indexed by the encoded reference.
+	ref := types.ManagedObjectReference{Type: "DistributedVirtualPortgroup", Value: moid}
+	if pg, ok := inv.dvPortGroups[ref.Encode()]; ok {
 		return pg, nil
 	}
 	n.PortGroup.State = plugin.StateIsSet | plugin.StateIsNull

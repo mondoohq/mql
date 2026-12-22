@@ -217,3 +217,23 @@ func TestHostCertificateX509CertificateNullWithoutPem(t *testing.T) {
 		assert.True(t, r.X509Certificate.IsNull())
 	}
 }
+
+// Synthetic: hosts before vSphere 8.0.3 do not report UEFI Secure Boot, and a
+// host without a firewall configuration has no default policy.
+func TestHostHardeningArgsUnreported(t *testing.T) {
+	_, incoming, outgoing, secureBoot := hostHardeningArgs(&mo.HostSystem{
+		Config:     &types.HostConfigInfo{},
+		Capability: &types.HostCapability{},
+	})
+	assert.Nil(t, incoming)
+	assert.Nil(t, outgoing)
+	assert.Nil(t, secureBoot)
+}
+
+// Synthetic: two keys of the same edition carry the same name.
+func TestLicenseResourceId(t *testing.T) {
+	a := licenseResourceId("AAAAA-00000-00000-00000-00001", "vSphere 8 Enterprise Plus")
+	b := licenseResourceId("AAAAA-00000-00000-00000-00002", "vSphere 8 Enterprise Plus")
+	assert.NotEqual(t, a, b)
+	assert.NotContains(t, a, "AAAAA")
+}

@@ -5,10 +5,14 @@ package connection
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"net"
+	"net/http"
 	"net/url"
 	"strconv"
 	"sync"
+	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -54,6 +58,25 @@ func vSphereConnectionURL(hostname string, port int32, user string, password str
 	return u, nil
 }
 
+// connectTimeout bounds one connection attempt, including the TLS handshake.
+//
+// vCenter announces its lookup service under its own hostname, which may not be
+// reachable from here. govmomi falls back to the address of the API, but only
+// after the attempt failed, which takes the operating system over a minute, and
+// it does so for every SSO service it looks up.
+const connectTimeout = 10 * time.Second
+
+// limitConnectTime bounds the time a transport spends on establishing a
+// connection. All service clients of a vSphere client share its transport. The
+// dial function govmomi sets ignores its context, so it is replaced.
+func limitConnectTime(t *http.Transport, timeout time.Duration) {
+	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return (&tls.Dialer{Config: t.TLSClientConfig}).DialContext(ctx, network, addr)
+	}
+}
+
 func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*VsphereConnection, error) {
 	conn := &VsphereConnection{
 		Connection: plugin.NewConnection(id, asset),
@@ -83,6 +106,7 @@ func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	if err != nil {
 		return nil, err
 	}
+	limitConnectTime(client.DefaultTransport(), connectTimeout)
 	conn.client = client
 	conn.selectedPlatformID = conf.PlatformId
 

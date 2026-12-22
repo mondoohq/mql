@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/simulator/esx"
 
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -22,39 +24,35 @@ func newTestService() (*vsimulator.VsphereSimulator, *Service, *plugin.ConnectRe
 	if err != nil {
 		panic(err)
 	}
-
-	port, err := strconv.Atoi(vs.Server.URL.Port())
-	if err != nil {
-		panic(err)
-	}
-
 	srv := &Service{
 		Service: plugin.NewService(),
 	}
-
-	resp, err := srv.Connect(&plugin.ConnectReq{
-		Asset: &inventory.Asset{
-			Connections: []*inventory.Config{
-				{
-					Type:     "vsphere",
-					Host:     vs.Server.URL.Hostname(),
-					Port:     int32(port),
-					Insecure: true, // allows self-signed certificates
-					Credentials: []*vault.Credential{
-						{
-							Type:   vault.CredentialType_password,
-							User:   vsimulator.Username,
-							Secret: []byte(vsimulator.Password),
-						},
-					},
-				},
-			},
-		},
-	}, nil)
+	resp, err := connectSimulator(vs, srv, &inventory.Config{})
 	if err != nil {
 		panic(err)
 	}
 	return vs, srv, resp
+}
+
+// connectSimulator connects to the simulator with the address and credentials
+// added to conf.
+func connectSimulator(vs *vsimulator.VsphereSimulator, srv *Service, conf *inventory.Config) (*plugin.ConnectRes, error) {
+	port, err := strconv.Atoi(vs.Server.URL.Port())
+	if err != nil {
+		return nil, err
+	}
+	conf.Type = "vsphere"
+	conf.Host = vs.Server.URL.Hostname()
+	conf.Port = int32(port)
+	conf.Insecure = true // allows self-signed certificates
+	conf.Credentials = []*vault.Credential{{
+		Type:   vault.CredentialType_password,
+		User:   vsimulator.Username,
+		Secret: []byte(vsimulator.Password),
+	}}
+	return srv.Connect(&plugin.ConnectReq{
+		Asset: &inventory.Asset{Connections: []*inventory.Config{conf}},
+	}, nil)
 }
 
 func TestResource_Vsphere(t *testing.T) {
@@ -167,40 +165,174 @@ func TestVmAndDvsHardeningFields(t *testing.T) {
 	assert.Equal(t, []byte{0}, hc.Data.Value)
 }
 
-func TestVsphereDiscovery(t *testing.T) {
-	vs, err := vsimulator.New()
+// nestedInventory is a vCenter with one datacenter at the root and one inside
+// a folder, whose hosts, VMs, datastores and networks are in folders too. Both
+// have a switch named DVS0. `govc find` on the same model lists the objects the
+// tests expect.
+func nestedInventory(t *testing.T) *vsimulator.VsphereSimulator {
+	t.Helper()
+	model := simulator.VPX()
+	model.Datacenter = 2
+	model.Folder = 1
+	model.Host = 1
+	model.ClusterHost = 2
+	model.Machine = 1
+	vs, err := vsimulator.NewModel(model)
 	require.NoError(t, err)
+	t.Cleanup(vs.Close)
+	return vs
+}
 
-	port, err := strconv.Atoi(vs.Server.URL.Port())
-	require.NoError(t, err)
-
-	srv := &Service{
-		Service: plugin.NewService(),
+func names(t *testing.T, srv *Service, connID uint32, resource string, list *plugin.DataRes, name string) []string {
+	t.Helper()
+	out := []string{}
+	for _, el := range list.Data.Array {
+		out = append(out, string(field(t, srv, connID, resource, string(el.Value), name).Data.Value))
 	}
+	return out
+}
 
-	resp, err := srv.Connect(&plugin.ConnectReq{
-		Asset: &inventory.Asset{
-			Connections: []*inventory.Config{
-				{
-					Type:     "vsphere",
-					Host:     vs.Server.URL.Hostname(),
-					Port:     int32(port),
-					Insecure: true, // allows self-signed certificates
-					Discover: &inventory.Discovery{
-						Targets: []string{"api"},
-					},
-					Credentials: []*vault.Credential{
-						{
-							Type:   vault.CredentialType_password,
-							User:   vsimulator.Username,
-							Secret: []byte(vsimulator.Password),
-						},
-					},
-				},
-			},
-		},
-	}, nil)
+// Measured: vcsim (govmomi 0.56) with the inventory above, compared with
+// `govc find`, 2026-12-21.
+func TestInventoryInsideFolders(t *testing.T) {
+	vs := nestedInventory(t)
+	srv := &Service{Service: plugin.NewService()}
+	connRes, err := connectSimulator(vs, srv, &inventory.Config{})
 	require.NoError(t, err)
-	assert.NotNil(t, resp.Asset)
-	// assert.Equal(t, 8, len(resp.Inventory.Spec.Assets)) // api + esx + vm
+
+	dcs := rootField(t, srv, connRes.Id, "datacenters")
+	assert.ElementsMatch(t, []string{"/DC0", "/F0/DC1"}, names(t, srv, connRes.Id, "vsphere.datacenter", dcs, "inventoryPath"))
+
+	switches := map[string]bool{}
+	for _, dc := range dcs.Data.Array {
+		id := string(dc.Value)
+		get := func(name string) *plugin.DataRes {
+			return field(t, srv, connRes.Id, "vsphere.datacenter", id, name)
+		}
+		dcName := string(get("name").Data.Value)
+		assert.ElementsMatch(t, []string{dcName + "_H0", dcName + "_C0_H0", dcName + "_C0_H1"},
+			names(t, srv, connRes.Id, "vsphere.host", get("hosts"), "name"))
+		assert.ElementsMatch(t, []string{dcName + "_H0_VM0", dcName + "_C0_RP0_VM0"},
+			names(t, srv, connRes.Id, "vsphere.vm", get("vms"), "name"))
+		assert.Contains(t, names(t, srv, connRes.Id, "vsphere.vswitch.portgroup", get("distributedPortGroups"), "name"), dcName+"_DVPG0")
+
+		dvs := get("distributedSwitches")
+		assert.Equal(t, []string{"DVS0"}, names(t, srv, connRes.Id, "vsphere.vswitch.dvs", dvs, "name"))
+		for _, moid := range names(t, srv, connRes.Id, "vsphere.vswitch.dvs", dvs, "moid") {
+			switches[moid] = true
+		}
+	}
+	// The switches share a name but are two objects.
+	assert.Len(t, switches, 2)
+}
+
+// connectAsset runs the discovery and connects to the discovered asset with
+// the given name, the way a scan does.
+func connectAsset(t *testing.T, vs *vsimulator.VsphereSimulator, srv *Service, name string) *plugin.ConnectRes {
+	t.Helper()
+	res, err := connectSimulator(vs, srv, &inventory.Config{Discover: &inventory.Discovery{Targets: []string{"all"}}})
+	require.NoError(t, err)
+	for _, asset := range res.Inventory.Spec.Assets {
+		if asset.Name == name {
+			child, err := srv.Connect(&plugin.ConnectReq{Asset: asset}, nil)
+			require.NoError(t, err)
+			return child
+		}
+	}
+	t.Fatalf("asset %s was not discovered", name)
+	return nil
+}
+
+func singular(t *testing.T, srv *Service, connID uint32, resource string) string {
+	t.Helper()
+	res, err := srv.GetData(&plugin.DataReq{Connection: connID, Resource: resource})
+	require.NoError(t, err)
+	require.Empty(t, res.Error)
+	return string(res.Data.Value)
+}
+
+// Measured: vcsim host 8.0.2 build 21997540, 2026-12-21. The host answers the
+// same through vsphere.datacenters.hosts.
+func TestHostAsset(t *testing.T) {
+	vs := nestedInventory(t)
+	srv := &Service{Service: plugin.NewService()}
+	child := connectAsset(t, vs, srv, "DC1_C0_H0")
+	assert.Equal(t, "vsphere.host", child.Root)
+
+	id := singular(t, srv, child.Id, "vsphere.host")
+	get := func(name string) *llx.Primitive {
+		return field(t, srv, child.Id, "vsphere.host", id, name).Data
+	}
+	assert.Equal(t, "DC1_C0_H0", string(get("name").Value))
+	assert.Equal(t, "VMware, Inc.", string(get("vendor").Value))
+	assert.Len(t, get("firewallRulesets").Array, 42)
+	assert.NotEmpty(t, get("datastores").Array)
+	assert.NotEmpty(t, get("bootInfo").Value)
+	assert.NotEmpty(t, get("dnsConfig").Value)
+	cluster := string(get("cluster").Value)
+	require.NotEmpty(t, cluster)
+	assert.Equal(t, "DC1_C0", string(field(t, srv, child.Id, "vsphere.cluster", cluster, "name").Data.Value))
+}
+
+// Measured: vcsim, 2026-12-21. The VM answers the same through
+// vsphere.datacenters.vms.
+func TestVmAsset(t *testing.T) {
+	vs := nestedInventory(t)
+	srv := &Service{Service: plugin.NewService()}
+	child := connectAsset(t, vs, srv, "DC1_C0_RP0_VM0")
+
+	id := singular(t, srv, child.Id, "vsphere.vm")
+	get := func(name string) *llx.Primitive {
+		return field(t, srv, child.Id, "vsphere.vm", id, name).Data
+	}
+	assert.Equal(t, "DC1_C0_RP0_VM0", string(get("name").Value))
+	assert.Equal(t, esx.HardwareVersion, string(get("hardwareVersion").Value))
+	assert.Len(t, get("disks").Array, 1)
+	host := string(get("host").Value)
+	require.NotEmpty(t, host)
+	assert.Contains(t, string(field(t, srv, child.Id, "vsphere.host", host, "name").Data.Value), "DC1_C0_H")
+
+	nics := get("networkAdapters").Array
+	require.Len(t, nics, 1)
+	pg := field(t, srv, child.Id, "vsphere.vm.networkAdapter", string(nics[0].Value), "portGroup").Data
+	require.NotEmpty(t, pg.Value)
+	assert.Equal(t, "DC1_DVPG0", string(field(t, srv, child.Id, "vsphere.vswitch.portgroup", string(pg.Value), "name").Data.Value))
+}
+
+// On the vCenter itself there is no single host or VM to answer for.
+func TestSingularResourcesNeedAnAsset(t *testing.T) {
+	vs, srv, connRes := newTestService()
+	defer vs.Close()
+	for _, resource := range []string{"vsphere.host", "vsphere.vm"} {
+		_, err := srv.GetData(&plugin.DataReq{Connection: connRes.Id, Resource: resource})
+		assert.ErrorContains(t, err, "ambiguous", resource)
+	}
+}
+
+// Measured: vcsim, 2026-12-21, compared with `govc find -type h` and
+// `govc find -type m`.
+func TestVsphereDiscovery(t *testing.T) {
+	vs := nestedInventory(t)
+	srv := &Service{Service: plugin.NewService()}
+
+	for target, want := range map[string]map[string]int{
+		"auto":          {"vmware-esxi": 6},
+		"host-machines": {"vmware-esxi": 6},
+		"instances":     {"vmware-vm": 4},
+		"all":           {"vmware-esxi": 6, "vmware-vm": 4},
+	} {
+		res, err := connectSimulator(vs, srv, &inventory.Config{Discover: &inventory.Discovery{Targets: []string{target}}})
+		require.NoError(t, err)
+		assert.Equal(t, "vmware-vsphere", res.Asset.Platform.Name)
+
+		got := map[string]int{}
+		ids := map[string]bool{}
+		for _, asset := range res.Inventory.Spec.Assets {
+			got[asset.Platform.Name]++
+			require.Len(t, asset.PlatformIds, 1)
+			ids[asset.PlatformIds[0]] = true
+		}
+		assert.Equal(t, want, got, target)
+		assert.Len(t, ids, len(res.Inventory.Spec.Assets), "every asset has its own platform ID")
+	}
 }
