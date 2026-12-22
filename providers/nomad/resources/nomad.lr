@@ -507,6 +507,9 @@ private nomad.job.taskGroup @defaults("name count") {
   // accessMode, attachmentMode and perAlloc.
   volumes []dict
   // Names of the host volumes the group claims
+  //
+  // The names the client nodes give the volumes, which are the `source` of the
+  // entries in volumes and match the names in hostVolumes of nomad.node.
   hostVolumes []string
   // Tasks of the group
   tasks []nomad.job.task

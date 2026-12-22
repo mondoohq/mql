@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/nomad/api"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func strPtr(s string) *string { return &s }
@@ -22,12 +23,14 @@ func TestDecodeTaskGroup(t *testing.T) {
 			{Name: "a", Driver: "podman", Config: map[string]any{"privileged": "true", "cap_add": "SYS_ADMIN"}},
 			{Name: "b", Driver: "exec", Config: map[string]any{"privileged": 1, "volumes": []any{"/a:/b", 7}}},
 		},
-		Volumes: map[string]*api.VolumeRequest{"x": nil, "logs": {Type: "host", Source: "logs"}},
+		Volumes: map[string]*api.VolumeRequest{"x": nil, "logs": {Type: "host", Source: "node-logs"}},
 	})
 	assert.Equal(t, "g", tg.Name)
 	assert.Equal(t, int64(0), tg.Count)
 	assert.Equal(t, "", tg.NetworkMode)
-	assert.Equal(t, []string{"logs"}, tg.HostVolumes, "a volume without a name keeps its key")
+	assert.Equal(t, []string{"node-logs"}, tg.HostVolumes)
+	require.Len(t, tg.Volumes, 1)
+	assert.Equal(t, "logs", tg.Volumes[0].(map[string]any)["name"], "a volume without a name keeps its key")
 	assert.Len(t, tg.Volumes, 1)
 	assert.Len(t, tg.Tasks, 2)
 
