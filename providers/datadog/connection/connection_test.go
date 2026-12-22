@@ -120,3 +120,61 @@ func TestUnstableOperationsAreRecognized(t *testing.T) {
 		}
 	}
 }
+
+func TestNewAuthContext(t *testing.T) {
+	t.Run("access token replaces the keys", func(t *testing.T) {
+		ctx, err := newAuthContext("", "", "token", "ap1.datadoghq.com")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got, _ := ctx.Value(datadog.ContextAccessToken).(string); got != "token" {
+			t.Errorf("access token = %q, want %q", got, "token")
+		}
+		if ctx.Value(datadog.ContextAPIKeys) != nil {
+			t.Error("API keys must not be set when an access token is used")
+		}
+		vars, _ := ctx.Value(datadog.ContextServerVariables).(map[string]string)
+		if vars["site"] != "ap1.datadoghq.com" {
+			t.Errorf("site = %q, want %q", vars["site"], "ap1.datadoghq.com")
+		}
+	})
+
+	t.Run("access token wins over the keys", func(t *testing.T) {
+		ctx, err := newAuthContext("api", "app", "token", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if ctx.Value(datadog.ContextAPIKeys) != nil {
+			t.Error("API keys must not be set when an access token is used")
+		}
+		if ctx.Value(datadog.ContextServerVariables) != nil {
+			t.Error("server variables must not be set without a site")
+		}
+	})
+
+	t.Run("keys without an access token", func(t *testing.T) {
+		ctx, err := newAuthContext("api", "app", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		keys, _ := ctx.Value(datadog.ContextAPIKeys).(map[string]datadog.APIKey)
+		if keys["apiKeyAuth"].Key != "api" || keys["appKeyAuth"].Key != "app" {
+			t.Errorf("API keys = %v", keys)
+		}
+		if ctx.Value(datadog.ContextAccessToken) != nil {
+			t.Error("access token must not be set")
+		}
+	})
+
+	for _, tc := range []struct{ name, apiKey, appKey string }{
+		{"no credentials", "", ""},
+		{"API key only", "api", ""},
+		{"application key only", "", "app"},
+	} {
+		t.Run(tc.name+" is refused", func(t *testing.T) {
+			if _, err := newAuthContext(tc.apiKey, tc.appKey, "", ""); err == nil {
+				t.Error("expected an error")
+			}
+		})
+	}
+}
