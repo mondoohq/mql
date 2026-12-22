@@ -190310,7 +190310,7 @@ func (c *mqlAwsDmsReplicationSubnetGroup) GetSubnets() *plugin.TValue[[]any] {
 type mqlAwsApigateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsApigatewayInternal it will be used here
+	mqlAwsApigatewayInternal
 	RestApis    plugin.TValue[[]any]
 	ApiKeys     plugin.TValue[[]any]
 	UsagePlans  plugin.TValue[[]any]

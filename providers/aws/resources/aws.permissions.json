@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.28.4",
-  "generated_at": "2026-12-21T13:55:13-08:00",
+  "version": "14.29.0",
+  "generated_at": "2026-12-21T16:58:37-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -48,6 +48,7 @@
     "aoss:ListTagsForResource",
     "aoss:ListVpcEndpoints",
     "apigateway:GET",
+    "apigateway:ListRoutingRules",
     "appflow:DescribeConnectorProfiles",
     "appflow:DescribeFlow",
     "appflow:ListFlows",
@@ -1737,7 +1738,7 @@
     {
       "permission": "apigateway:GET",
       "service": "apigateway",
-      "action": "GetBasePathMappings",
+      "action": "GetApiMappings",
       "source_file": "aws_apigateway_domainname.go"
     },
     {
@@ -1751,6 +1752,12 @@
       "service": "apigateway",
       "action": "GetApis",
       "source_file": "aws_apigatewayv2.go"
+    },
+    {
+      "permission": "apigateway:ListRoutingRules",
+      "service": "apigateway",
+      "action": "ListRoutingRules",
+      "source_file": "aws_apigateway_domainname.go"
     },
     {
       "permission": "appflow:DescribeConnectorProfiles",

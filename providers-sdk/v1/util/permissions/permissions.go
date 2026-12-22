@@ -392,6 +392,7 @@ var awsPermissionOverrides = map[string]string{
 
 	// API Gateway reads are all governed by the single apigateway:GET action.
 	"apigateway:GetApiKeys":           "apigateway:GET",
+	"apigateway:GetApiMappings":       "apigateway:GET",
 	"apigateway:GetApis":              "apigateway:GET",
 	"apigateway:GetAuthorizers":       "apigateway:GET",
 	"apigateway:GetBasePathMappings":  "apigateway:GET",

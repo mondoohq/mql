@@ -5,15 +5,18 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/smithy-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -728,6 +731,30 @@ func TestVolumeTrimOnAttach(t *testing.T) {
 	assert.Equal(t, true, volumeTrimOnAttach(ec2types.TrimOnAttachEnabled).Value)
 	assert.Equal(t, false, volumeTrimOnAttach(ec2types.TrimOnAttachDisabled).Value)
 	assert.Nil(t, volumeTrimOnAttach("").Value)
+}
+
+func TestVolumePerformanceIsNullWhenAwsSendsNone(t *testing.T) {
+	// Synthetic: an st1 volume carries neither value, a gp3 volume both.
+	rt := testRuntime()
+	conn := stubAwsConn(t, func(params any) (any, error) {
+		if _, ok := params.(*ec2.DescribeVolumesInput); ok {
+			return &ec2.DescribeVolumesOutput{Volumes: []ec2types.Volume{
+				{VolumeId: aws.String("vol-1"), VolumeType: ec2types.VolumeTypeSt1},
+				{VolumeId: aws.String("vol-2"), VolumeType: ec2types.VolumeTypeGp3, Iops: aws.Int32(3000), Throughput: aws.Int32(125)},
+			}}, nil
+		}
+		return nil, fmt.Errorf("unexpected operation %T", params)
+	})
+	conn.Filters = connection.DiscoveryFilters{General: connection.GeneralDiscoveryFilters{Regions: []string{"us-east-1"}}}
+	rt.Connection = conn
+	volumes, err := (&mqlAwsEc2{MqlRuntime: rt}).volumes()
+	require.NoError(t, err)
+	require.Len(t, volumes, 2)
+	st1, gp3 := volumes[0].(*mqlAwsEc2Volume), volumes[1].(*mqlAwsEc2Volume)
+	assert.True(t, st1.Iops.IsNull())
+	assert.True(t, st1.Throughput.IsNull())
+	assert.Equal(t, plugin.TValue[int64]{Data: 3000, State: plugin.StateIsSet}, gp3.Iops)
+	assert.Equal(t, plugin.TValue[int64]{Data: 125, State: plugin.StateIsSet}, gp3.Throughput)
 }
 
 func TestVolumeMultiAzConfiguration(t *testing.T) {

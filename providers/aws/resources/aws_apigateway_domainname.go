@@ -5,10 +5,14 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/apigateway"
 	"github.com/aws/aws-sdk-go-v2/service/apigateway/types"
+	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -21,6 +25,127 @@ import (
 // apigatewayDomainNameArnPattern is the ARN API Gateway gives a public custom
 // domain name. It is used only when the API leaves domainNameArn empty.
 const apigatewayDomainNameArnPattern = "arn:aws:apigateway:%s::/domainnames/%s"
+
+type mqlAwsApigatewayInternal struct {
+	publicDomainApisLock sync.Mutex
+	publicDomainApis     map[string]publicDomainApis
+}
+
+// publicDomainApis is the outcome of one Region's publicDomainRestApis read.
+type publicDomainApis struct {
+	ids map[string]struct{}
+	err error
+}
+
+// publicDomainRestApis returns the ids of the APIs that a public custom domain
+// name in the region routes to. It asks the API directly rather than reading
+// domainNames, which leaves out the domain names a tag filter excludes. With
+// an error, the ids found up to that point are returned too.
+func (a *mqlAwsApigateway) publicDomainRestApis(region string) (map[string]struct{}, error) {
+	a.publicDomainApisLock.Lock()
+	defer a.publicDomainApisLock.Unlock()
+	if known, ok := a.publicDomainApis[region]; ok {
+		return known.ids, known.err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	ids := map[string]struct{}{}
+	err := collectPublicDomainApis(context.Background(), conn, region, ids)
+	if a.publicDomainApis == nil {
+		a.publicDomainApis = map[string]publicDomainApis{}
+	}
+	a.publicDomainApis[region] = publicDomainApis{ids: ids, err: err}
+	return ids, err
+}
+
+// collectPublicDomainApis adds the ids of the APIs served by the region's
+// public custom domain names to ids. A refused read does not stop it, and the
+// first refusal is returned once every other domain name was read.
+func collectPublicDomainApis(ctx context.Context, conn *connection.AwsConnection, region string, ids map[string]struct{}) error {
+	v2 := conn.Apigatewayv2(region)
+	var refused error
+	paginator := apigateway.NewGetDomainNamesPaginator(conn.Apigateway(region), &apigateway.GetDomainNamesInput{})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return llx.Forbidden(err, llx.WithPermissions("apigateway:GET"))
+			}
+			return err
+		}
+		for _, dn := range page.Items {
+			if !apigatewayDomainIsPublic(dn) {
+				continue
+			}
+			err := collectDomainApis(ctx, v2, dn, ids)
+			if err != nil && !errors.Is(err, llx.ErrForbidden) {
+				return err
+			}
+			if refused == nil {
+				refused = err
+			}
+		}
+	}
+	return refused
+}
+
+// collectDomainApis adds the ids of the APIs one custom domain name routes to.
+// It routes through its API mappings, its routing rules, or both, as its
+// routing mode says. The mappings come from the v2 API, which also manages the
+// ones with several path levels.
+func collectDomainApis(ctx context.Context, svc *apigatewayv2.Client, dn types.DomainName, ids map[string]struct{}) error {
+	if dn.RoutingMode != types.RoutingModeRoutingRuleOnly {
+		input := &apigatewayv2.GetApiMappingsInput{DomainName: dn.DomainName}
+		for {
+			out, err := svc.GetApiMappings(ctx, input)
+			if err != nil {
+				if Is400AccessDeniedError(err) {
+					return llx.Forbidden(err, llx.WithPermissions("apigateway:GET"))
+				}
+				return err
+			}
+			for _, m := range out.Items {
+				ids[convert.ToValue(m.ApiId)] = struct{}{}
+			}
+			if convert.ToValue(out.NextToken) == "" {
+				break
+			}
+			input.NextToken = out.NextToken
+		}
+	}
+
+	if dn.RoutingMode != types.RoutingModeRoutingRuleOnly && dn.RoutingMode != types.RoutingModeRoutingRuleThenBasePathMapping {
+		return nil
+	}
+	input := &apigatewayv2.ListRoutingRulesInput{DomainName: dn.DomainName}
+	for {
+		out, err := svc.ListRoutingRules(ctx, input)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return llx.Forbidden(err, llx.WithPermissions("apigateway:ListRoutingRules"))
+			}
+			return err
+		}
+		for _, rule := range out.RoutingRules {
+			for _, action := range rule.Actions {
+				if action.InvokeApi != nil {
+					ids[convert.ToValue(action.InvokeApi.ApiId)] = struct{}{}
+				}
+			}
+		}
+		if convert.ToValue(out.NextToken) == "" {
+			return nil
+		}
+		input.NextToken = out.NextToken
+	}
+}
+
+// apigatewayDomainIsPublic reports whether a custom domain name has an endpoint
+// on the internet, EDGE or REGIONAL.
+func apigatewayDomainIsPublic(dn types.DomainName) bool {
+	return dn.EndpointConfiguration != nil &&
+		(slices.Contains(dn.EndpointConfiguration.Types, types.EndpointTypeEdge) ||
+			slices.Contains(dn.EndpointConfiguration.Types, types.EndpointTypeRegional))
+}
 
 type mqlAwsApigatewayDomainNameInternal struct {
 	cacheCertificateArn                      *string

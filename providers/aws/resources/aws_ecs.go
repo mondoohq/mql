@@ -299,20 +299,25 @@ func newMqlEcsExecuteCommandConfiguration(runtime *plugin.Runtime, clusterArn, r
 	ec := cfg.ExecuteCommandConfiguration
 
 	var logGroupName, s3Bucket, s3KeyPrefix string
-	var cwEncrypted, s3Encrypted bool
+	// A destination that is not configured has no encryption setting.
+	cwEncrypted, s3Encrypted := llx.NilData, llx.NilData
 	if ec.LogConfiguration != nil {
 		logGroupName = convert.ToValue(ec.LogConfiguration.CloudWatchLogGroupName)
 		s3Bucket = convert.ToValue(ec.LogConfiguration.S3BucketName)
 		s3KeyPrefix = convert.ToValue(ec.LogConfiguration.S3KeyPrefix)
-		cwEncrypted = ec.LogConfiguration.CloudWatchEncryptionEnabled
-		s3Encrypted = ec.LogConfiguration.S3EncryptionEnabled
+		if logGroupName != "" {
+			cwEncrypted = llx.BoolData(ec.LogConfiguration.CloudWatchEncryptionEnabled)
+		}
+		if s3Bucket != "" {
+			s3Encrypted = llx.BoolData(ec.LogConfiguration.S3EncryptionEnabled)
+		}
 	}
 
 	res, err := CreateResource(runtime, "aws.ecs.cluster.executeCommandConfiguration", map[string]*llx.RawData{
 		"__id":                        llx.StringData(clusterArn + "/executeCommandConfiguration"),
 		"logging":                     llx.StringData(string(ec.Logging)),
-		"cloudWatchEncryptionEnabled": llx.BoolData(cwEncrypted),
-		"s3EncryptionEnabled":         llx.BoolData(s3Encrypted),
+		"cloudWatchEncryptionEnabled": cwEncrypted,
+		"s3EncryptionEnabled":         s3Encrypted,
 		"s3KeyPrefix":                 llx.StringData(s3KeyPrefix),
 	})
 	if err != nil {

@@ -218,6 +218,7 @@ func (a *mqlAwsSagemakerEndpointConfig) enableNetworkIsolation() (bool, error) {
 		return false, err
 	}
 	if resp.EnableNetworkIsolation == nil {
+		a.EnableNetworkIsolation.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
 	return *resp.EnableNetworkIsolation, nil

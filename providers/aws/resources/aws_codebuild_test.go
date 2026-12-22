@@ -105,3 +105,15 @@ func TestCodebuildSourceAuth(t *testing.T) {
 		})
 	}
 }
+
+func TestCodebuildCloudWatchLogsEnabled(t *testing.T) {
+	// Synthetic: CodeBuild logs to CloudWatch unless the project turns it off.
+	assert.True(t, codebuildCloudWatchLogsEnabled(nil))
+	assert.True(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{S3Logs: &cbtypes.S3LogsConfig{}}))
+	assert.True(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{
+		CloudWatchLogs: &cbtypes.CloudWatchLogsConfig{Status: cbtypes.LogsConfigStatusTypeEnabled},
+	}))
+	assert.False(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{
+		CloudWatchLogs: &cbtypes.CloudWatchLogsConfig{Status: cbtypes.LogsConfigStatusTypeDisabled},
+	}))
+}

@@ -6,17 +6,22 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	nethttp "net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	s3controltypes "github.com/aws/aws-sdk-go-v2/service/s3control/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/resources/awspolicy"
 )
 
@@ -204,4 +209,169 @@ func TestS3PolicyGrantsPublicAccess(t *testing.T) {
 	// a wildcard principal under Deny is not a public grant
 	assert.False(t, s3PolicyGrantsPublicAccess(parse(t, `{"Version":"2012-10-17","Statement":[
 		{"Effect":"Deny","Principal":{"AWS":"*"},"Action":"s3:*","Resource":"arn:aws:s3:::b/*"}]}`)))
+}
+
+func TestEnforceSslOnlyNeedsADenyThatCoversTheBucket(t *testing.T) {
+	const insecure = `"Condition":{"Bool":{"aws:SecureTransport":"false"}}`
+	const bucket, objects = `"arn:aws:s3:::acme-logs"`, `"arn:aws:s3:::acme-logs/*"`
+	const everything = `"Resource":[` + bucket + `,` + objects + `]`
+	const base = `"Effect":"Deny","Principal":"*","Action":"s3:*",`
+	// Synthetic: bucket policies that deny requests without TLS to varying extent.
+	for _, tc := range []struct {
+		name       string
+		statements string
+		want       bool
+	}{
+		{"bucket and objects", `{` + base + everything + `,` + insecure + `}`, true},
+		{"principal as a map", `{"Effect":"Deny","Principal":{"AWS":"*"},"Action":"*",` + everything + `,` + insecure + `}`, true},
+		{"one pattern for both", `{` + base + `"Resource":"arn:aws:s3:::acme-logs*",` + insecure + `}`, true},
+		{"any resource", `{` + base + `"Resource":"*",` + insecure + `}`, true},
+		{"other partition", `{` + base + `"Resource":["arn:aws-us-gov:s3:::acme-logs","arn:aws-us-gov:s3:::acme-logs/*"],` + insecure + `}`, true},
+		{"split over two statements", `{` + base + `"Resource":` + bucket + `,` + insecure + `},{` + base + `"Resource":` + objects + `,` + insecure + `}`, true},
+		{"objects only", `{` + base + `"Resource":` + objects + `,` + insecure + `}`, false},
+		{"bucket only", `{` + base + `"Resource":` + bucket + `,` + insecure + `}`, false},
+		{"one prefix", `{` + base + `"Resource":[` + bucket + `,"arn:aws:s3:::acme-logs/a/*"],` + insecure + `}`, false},
+		{"another bucket", `{` + base + `"Resource":["arn:aws:s3:::acme","arn:aws:s3:::acme/*"],` + insecure + `}`, false},
+		{"all but some resources", `{` + base + `"NotResource":"arn:aws:s3:::acme-logs/public/*",` + insecure + `}`, false},
+		{"one action", `{"Effect":"Deny","Principal":"*","Action":"s3:GetObject",` + everything + `,` + insecure + `}`, false},
+		{"all but one action", `{"Effect":"Deny","Principal":"*","NotAction":"s3:GetObject",` + everything + `,` + insecure + `}`, false},
+		{"one account", `{"Effect":"Deny","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Action":"s3:*",` + everything + `,` + insecure + `}`, false},
+		{"all but one role", `{"Effect":"Deny","NotPrincipal":{"AWS":"arn:aws:iam::123456789012:role/legacy"},"Action":"s3:*",` + everything + `,` + insecure + `}`, false},
+		{"services only", `{"Effect":"Deny","Principal":{"Service":"*"},"Action":"s3:*",` + everything + `,` + insecure + `}`, false},
+		{"a second operator", `{` + base + everything + `,"Condition":{"Bool":{"aws:SecureTransport":"false"},"IpAddress":{"aws:SourceIp":"203.0.113.0/24"}}}`, false},
+		{"a second key", `{` + base + everything + `,"Condition":{"Bool":{"aws:SecureTransport":"false","aws:ViaAWSService":"false"}}}`, false},
+		{"an Allow", `{"Effect":"Allow","Principal":"*","Action":"s3:*",` + everything + `,` + insecure + `}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := testRuntime()
+			b := &mqlAwsS3Bucket{MqlRuntime: rt, Name: setString("acme-logs"), Arn: setString("arn:aws:s3:::acme-logs")}
+			b.Policy = plugin.TValue[*mqlAwsS3BucketPolicy]{State: plugin.StateIsSet, Data: &mqlAwsS3BucketPolicy{
+				MqlRuntime: rt, Document: setString(`{"Version":"2012-10-17","Statement":[` + tc.statements + `]}`),
+			}}
+			got, err := b.enforceSslOnly()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestPolicyWildcardMatch(t *testing.T) {
+	assert.True(t, policyWildcardMatch("*", ""))
+	assert.True(t, policyWildcardMatch("a*c", "abbc"))
+	assert.True(t, policyWildcardMatch("a?c", "abc"))
+	assert.False(t, policyWildcardMatch("a?c", "ac"))
+	assert.False(t, policyWildcardMatch("abc", "abcd"))
+	assert.False(t, policyWildcardMatch("a*c", "abcd"))
+	assert.False(t, policyWildcardMatch("ABC", "abc"))
+	assert.False(t, policyWildcardMatch("?", ""))
+	assert.False(t, policyWildcardMatch("", "a"))
+	assert.True(t, policyWildcardMatch("", ""))
+
+	// A trailing star, consecutive stars, and a match that takes extending the
+	// last star past its first candidate.
+	assert.True(t, policyWildcardMatch("abc*", "abc"))
+	assert.True(t, policyWildcardMatch("abc*", "abcdef"))
+	assert.True(t, policyWildcardMatch("a**c", "abbc"))
+	assert.True(t, policyWildcardMatch("**", ""))
+	assert.True(t, policyWildcardMatch("a*bc", "abbc"))
+}
+
+func TestPolicyWildcardMatchManyStars(t *testing.T) {
+	// Synthetic: a pattern that takes exponential time when every star is
+	// retried at every position.
+	arn := strings.Repeat("a", 80)
+	done := make(chan bool, 2)
+	go func() {
+		done <- policyWildcardMatch(strings.Repeat("*a", 5000)+"b", arn)
+		done <- policyWildcardMatch(strings.Repeat("*a", 40)+"b", arn)
+	}()
+	for range 2 {
+		select {
+		case matched := <-done:
+			assert.False(t, matched)
+		case <-time.After(5 * time.Second):
+			t.Fatal("matching a pattern with many stars did not finish")
+		}
+	}
+}
+
+func TestBucketPublicAccessBlockRead(t *testing.T) {
+	newBucket := func(t *testing.T, config *s3types.PublicAccessBlockConfiguration, refuse error) *mqlAwsS3Bucket {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*s3.GetPublicAccessBlockInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			if refuse != nil {
+				return nil, refuse
+			}
+			return &s3.GetPublicAccessBlockOutput{PublicAccessBlockConfiguration: config}, nil
+		})
+		return &mqlAwsS3Bucket{
+			MqlRuntime: rt, Name: setString("acme-logs"), Arn: setString("arn:aws:s3:::acme-logs"), Location: setString("us-east-1"),
+			Exists: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+		}
+	}
+	flags := func(b *mqlAwsS3Bucket) map[string]*plugin.TValue[bool] {
+		return map[string]*plugin.TValue[bool]{
+			"blockPublicAcls": b.GetBlockPublicAcls(), "blockPublicPolicy": b.GetBlockPublicPolicy(),
+			"ignorePublicAcls": b.GetIgnorePublicAcls(), "restrictPublicBuckets": b.GetRestrictPublicBuckets(),
+		}
+	}
+
+	t.Run("no configuration means off", func(t *testing.T) {
+		// Synthetic: the answer for a bucket without a configuration.
+		b := newBucket(t, nil, awsAPIErr(404, "NoSuchPublicAccessBlockConfiguration", "The public access block configuration was not found"))
+		for name, got := range flags(b) {
+			require.NoError(t, got.Error, name)
+			assert.False(t, got.IsNull(), name)
+			assert.False(t, got.Data, name)
+		}
+		assert.True(t, b.GetBlockPublicAccess().IsNull())
+	})
+	t.Run("configured", func(t *testing.T) {
+		b := newBucket(t, &s3types.PublicAccessBlockConfiguration{
+			BlockPublicAcls: new(true), BlockPublicPolicy: new(true), IgnorePublicAcls: new(true), RestrictPublicBuckets: new(true),
+		}, nil)
+		for name, got := range flags(b) {
+			require.NoError(t, got.Error, name)
+			assert.True(t, got.Data, name)
+		}
+	})
+
+	// Synthetic: the refusal of a role without s3:GetBucketPublicAccessBlock.
+	denied := awsAPIErr(403, "AccessDenied", "Access Denied")
+	t.Run("refused, structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		b := newBucket(t, nil, denied)
+		for name, got := range flags(b) {
+			require.NoError(t, got.Error, name)
+			assert.True(t, got.IsNull(), name)
+		}
+		for name, null := range map[string]bool{
+			"blockPublicAccess": b.GetBlockPublicAccess().IsNull(), "publicAccessBlock": b.GetPublicAccessBlock().IsNull(),
+		} {
+			assert.True(t, null, name)
+		}
+	})
+	t.Run("refused, structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		b := newBucket(t, nil, denied)
+		for _, got := range flags(b) {
+			requireForbidden(t, got.Error, "s3:GetBucketPublicAccessBlock")
+		}
+		requireForbidden(t, b.GetBlockPublicAccess().Error, "s3:GetBucketPublicAccessBlock")
+		requireForbidden(t, b.GetPublicAccessBlock().Error, "s3:GetBucketPublicAccessBlock")
+		// public reads the configuration too and keeps its other sources.
+		_, err := b.fetchPublicAccessBlock()
+		require.NoError(t, err)
+	})
+	t.Run("bucket whose region is not known", func(t *testing.T) {
+		b := newBucket(t, nil, nil)
+		b.Location = setString("")
+		for name, got := range flags(b) {
+			require.NoError(t, got.Error, name)
+			assert.True(t, got.IsNull(), name)
+		}
+	})
 }
