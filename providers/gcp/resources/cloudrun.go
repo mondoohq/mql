@@ -1133,9 +1133,13 @@ func (g *mqlGcpProjectCloudRunServiceService) publicInvocable() (bool, error) {
 		return false, g.InvokerIamDisabled.Error
 	}
 	// Without the invoker IAM check, callers need no permission and the policy
-	// does not matter.
+	// does not matter. Identity-Aware Proxy still authenticates them when it is
+	// in front of the service.
 	if g.InvokerIamDisabled.Data {
-		return true, nil
+		if g.IapEnabled.Error != nil {
+			return false, g.IapEnabled.Error
+		}
+		return !g.IapEnabled.Data, nil
 	}
 	return publicFromIamPolicy(&g.PublicInvocable, g.GetIamPolicy())
 }

@@ -79,3 +79,16 @@ func TestCloudRunServicePublicInvocable(t *testing.T) {
 		assert.ErrorIs(t, got.Error, llx.ErrForbidden)
 	})
 }
+
+func TestCloudRunServicePublicInvocableBehindIAP(t *testing.T) {
+	for _, iap := range []bool{true, false} {
+		svc := &mqlGcpProjectCloudRunServiceService{
+			Ingress:            plugin.TValue[string]{Data: "INGRESS_TRAFFIC_ALL", State: plugin.StateIsSet},
+			InvokerIamDisabled: plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+			IapEnabled:         plugin.TValue[bool]{Data: iap, State: plugin.StateIsSet},
+		}
+		public, err := svc.publicInvocable()
+		require.NoError(t, err)
+		assert.Equal(t, !iap, public)
+	}
+}
