@@ -54,7 +54,8 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		FROM sys.databases d WHERE d.name = @p1`
 
 	var databaseID, compatLevel int64
-	var dbName, ownerName, collation, containment, stateDesc, recoveryModel string
+	var dbName, ownerName, collation, containment, stateDesc string
+	var recoveryModel sql.NullString
 	var ownerSid []byte
 	var ownerPrincipalID sql.NullInt64
 	var createDate sql.NullTime
@@ -87,7 +88,7 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		"containment":        llx.StringData(containment),
 		"stateDesc":          llx.StringData(stateDesc),
 		"isBrokerEnabled":    llx.BoolData(isBroker),
-		"recoveryModel":      llx.StringData(recoveryModel),
+		"recoveryModel":      nullString(recoveryModel),
 	})
 	if err != nil {
 		return nil, nil, err

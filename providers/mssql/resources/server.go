@@ -398,7 +398,8 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 	list := []any{}
 	for rows.Next() {
 		var databaseID, compatLevel int64
-		var name, ownerName, collation, containment, stateDesc, recoveryModel string
+		var name, ownerName, collation, containment, stateDesc string
+		var recoveryModel sql.NullString
 		var ownerSid []byte
 		var ownerPrincipalID sql.NullInt64
 		var createDate sql.NullTime
@@ -425,7 +426,7 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 			"containment":        llx.StringData(containment),
 			"stateDesc":          llx.StringData(stateDesc),
 			"isBrokerEnabled":    llx.BoolData(isBroker),
-			"recoveryModel":      llx.StringData(recoveryModel),
+			"recoveryModel":      nullString(recoveryModel),
 		})
 		if err != nil {
 			return nil, err

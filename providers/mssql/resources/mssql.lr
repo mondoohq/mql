@@ -393,7 +393,8 @@ mssql.database @defaults("name") {
   // Recovery model: FULL, BULK_LOGGED, or SIMPLE
   //
   // SIMPLE keeps no log to back up, so the database can only be restored to the
-  // time of a full or differential backup.
+  // time of a full or differential backup. Null when the server does not report
+  // it.
   recoveryModel string
   // When the last full backup finished
   //
