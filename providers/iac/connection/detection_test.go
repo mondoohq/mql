@@ -66,6 +66,17 @@ func TestAnchorIDIsUniquePerToolAndPath(t *testing.T) {
 	assert.NotEqual(t, AnchorID("a", "b/c"), AnchorID("a/b", "c"))
 }
 
+// Measured: cnspec 14.23.0 scanning an IaC repository, 2026-12-21. The platform
+// rejected the upload with `invalid byte sequence for encoding "UTF8": 0x00`,
+// because the relationship's resource id held a NUL separator.
+func TestRelationshipResourceIDIsStorableText(t *testing.T) {
+	child := testChild()
+	NewDetection("terraform", "envs/prod", nil, child, RootRef(testRoot()), nil)
+
+	require.Len(t, child.Relationships, 1)
+	assert.Equal(t, "terraform:envs/prod", child.Relationships[0].ResourceId)
+}
+
 func TestAdoptAssetSharesOneAssetBetweenTwoDetections(t *testing.T) {
 	child := testChild()
 	root := testRoot()
