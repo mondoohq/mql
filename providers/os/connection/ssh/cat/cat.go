@@ -6,6 +6,7 @@ package cat
 import (
 	"io"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -16,6 +17,14 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/local/statutil"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
+
+// LimitedReadTimeout is how long a read of OpenLimited waits for its command. A
+// read of a few MB over SSH with sudo takes well under a second (see the debug
+// line "limited read"), so this leaves a wide margin and still bounds a scan
+// that a stuck command would hold. The command runner has no context to cancel:
+// when the time is up the read fails and the command is left to finish on its
+// own.
+var LimitedReadTimeout = 15 * time.Second
 
 type CommandRunner interface {
 	RunCommand(command string) (*shared.Command, error)
@@ -82,6 +91,33 @@ func (cat *Fs) Open(name string) (afero.File, error) {
 	}
 
 	return NewFile(cat, name, cat.useBase64encoding()), nil
+}
+
+// OpenLimited opens a regular file that is read through "head -c", so that at
+// most limit+1 bytes are read whatever the path is swapped for after the stat
+// (a device such as /dev/zero, a file that grows): a caller that gets more than
+// limit bytes knows the file is over its limit. The whole file is not read by
+// cat, and a path that is not a regular file by the time of the read yields an
+// error instead of content. head -c is in GNU coreutils, busybox and the BSDs;
+// where it is missing the read fails. The read runs under LimitedReadTimeout.
+func (cat *Fs) OpenLimited(name string, limit int64) (afero.File, error) {
+	// an absolute path only: the name is part of a command line, where a
+	// relative one could start with "#" (a comment that drops the rest of the
+	// command) or with "-" (an option)
+	if limit < 0 || !path.IsAbs(name) {
+		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrInvalid}
+	}
+	fi, err := cat.statter.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("not a regular file")}
+	}
+	f := NewFile(cat, name, cat.useBase64encoding())
+	f.limit = limit + 1
+	f.timeout = LimitedReadTimeout
+	return f, nil
 }
 
 var NotImplemented = errors.New("not implemented")

@@ -6,6 +6,8 @@ package runningbinaries
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	iofs "io/fs"
@@ -16,10 +18,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
+	"go.mondoo.com/mql/providers/os/connection/ssh/sftp"
 )
 
 // The argument lists below were read from /proc/<pid>/cmdline of Java
@@ -277,7 +283,14 @@ const (
 	wildflyCoreManifest    = "Manifest-Version: 1.0\nImplementation-Title: WildFly: Version\nImplementation-Version: 34.0.1.Final\n"
 	jettyStartManifest     = "Manifest-Version: 1.0\nCreated-By: Apache Maven Bundle Plugin 5.1.9\nMain-Class: org.eclipse.jetty.start.Main\nImplementation-Vendor: Eclipse Jetty Project\nImplementation-Version: 12.1.16\nBundle-Version: 12.1.16\n"
 	jettyVersionTxt        = "12.1.16 - 27 November 2026\n + 577 Question: AbstractProxyServlet onServerResponseHeaders addHeader rather than setHeader\n"
-	payaraManifest         = "Manifest-Version: 1.0\nBundle-ManifestVersion: 2\nBundle-Version: 6.2025.11\nExport-Package: org.glassfish.embeddable;version=\"6.2025.11\",org.glassfi\n sh.embeddable.spi;version=\"6.2025.11\";uses:=\"org.glassfish.embeddable\",\n org.glassfish.embeddable.spi\";version=\"6.2025.11\"\n"
+	// the manifests that prove an archive is the one it is named after
+	tomeeCatalinaManifest      = "Manifest-Version: 1.0\nImplementation-Title: TomEE :: TomEE :: Catalina\nImplementation-Version: 10.3.0\n"
+	tomcatBootstrapManifest    = "Manifest-Version: 1.0\nMain-Class: org.apache.catalina.startup.Bootstrap\n"
+	glassfishBootstrapManifest = "Manifest-Version: 1.0\nMain-Class: com.sun.enterprise.glassfish.bootstrap.GlassFishMain\n"
+	payaraBootstrapManifest    = "Manifest-Version: 1.0\nMain-Class: com.sun.enterprise.glassfish.bootstrap.ASMain\n"
+	libertyServerManifest      = "Manifest-Version: 1.0\nBundle-SymbolicName: com.ibm.ws.kernel.boot.ws-server\n"
+	jettyStartNoVersion        = "Manifest-Version: 1.0\nMain-Class: org.eclipse.jetty.start.Main\n"
+	payaraManifest             = "Manifest-Version: 1.0\nMain-Class: com.sun.enterprise.glassfish.bootstrap.ASMain\nBundle-ManifestVersion: 2\nBundle-Version: 6.2025.11\nExport-Package: org.glassfish.embeddable;version=\"6.2025.11\",org.glassfi\n sh.embeddable.spi;version=\"6.2025.11\";uses:=\"org.glassfish.embeddable\",\n org.glassfish.embeddable.spi\";version=\"6.2025.11\"\n"
 	// the keys of the branding files of Payara Server 6.2025.11 and Eclipse
 	// GlassFish 7.1.1, read from their upstream archives
 	payaraBranding    = "#\n# Copyright (c) 2011-2013 Oracle and/or its affiliates. All rights reserved.\n#\nproduct_name=Payara Server\nbrief_product_name=Payara Server\nabbrev_product_name=Payara\nmajor_version=6\nminor_version=2025\nupdate_version=11\nbuild_id=43\nversion_prefix=\nversion_suffix=\ndefault_domain_template=appserver-domain.jar\nadmin_client_command_name=asadmin\ndistribution=payara\n"
@@ -322,7 +335,7 @@ func installation(t *testing.T, files map[string]any) afero.Fs {
 
 func tomcatFiles(t *testing.T, home string) map[string]any {
 	return map[string]any{
-		home + "/bin/bootstrap.jar": manifestJar(t, "Manifest-Version: 1.0\nImplementation-Version: 9.0.125\n"),
+		home + "/bin/bootstrap.jar": manifestJar(t, tomcatBootstrapManifest),
 		home + "/lib/catalina.jar":  manifestJar(t, tomcatCatalinaManifest),
 	}
 }
@@ -340,11 +353,11 @@ func TestMatchJavaServer(t *testing.T) {
 		"/opt/apache-tomcat-10.1.63/bin/bootstrap.jar":    "x",
 		"/opt/tomcat-hw/bin/bootstrap.jar":                "x",
 		"/usr/share/tomcat10/bin/bootstrap.jar":           "x",
-		"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar": "x",
+		"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar": manifestJar(t, tomcatBootstrapManifest),
 		"/opt/wildfly-26.1.3.Final/jboss-modules.jar":     "x",
 		"/opt/wildfly-42.0.1.Final/jboss-modules.jar":     "x",
 		// TomEE
-		"/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar": "x",
+		"/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar": manifestJar(t, tomeeCatalinaManifest),
 		"/opt/apache-tomee-plus-10.3.0/lib/openejb-core-10.3.0.jar":   manifestJar(t, openejbCoreManifest),
 		"/opt/apache-tomee-plus-10.3.0/lib/openejb-javaagent.jar":     "agent",
 		// WildFly
@@ -362,10 +375,10 @@ func TestMatchJavaServer(t *testing.T) {
 		"/opt/payara6/glassfish/modules/glassfish.jar":                           manifestJar(t, payaraManifest),
 		"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
 		// GlassFish 7.1.1 has no modules/glassfish.jar
-		"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar": jarBytes(t, map[string]string{"x": "y"}),
+		"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar": manifestJar(t, glassfishBootstrapManifest),
 		// Open Liberty
 		"/opt/wlp/lib/versions/openliberty.properties": libertyProps,
-		"/opt/wlp/bin/tools/ws-server.jar":             "x",
+		"/opt/wlp/bin/tools/ws-server.jar":             manifestJar(t, libertyServerManifest),
 	}
 	fs := installation(t, files)
 
@@ -399,7 +412,7 @@ func TestMatchJavaServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
 			if tt.want == "" {
 				assert.False(t, ok, "got %s at %s", id.Name, entry)
 				return
@@ -418,30 +431,30 @@ func TestTomeeNeedsTheAgent(t *testing.T) {
 
 	files := tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0")
 	fs := installation(t, files)
-	_, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: noAgent})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: noAgent})
 	require.True(t, ok)
 	assert.Equal(t, "tomcat", id.Name)
 
 	files["/opt/apache-tomee-plus-10.3.0/lib/openejb-javaagent.jar"] = "agent"
 	files["/opt/apache-tomee-plus-10.3.0/lib/openejb-core-10.3.0.jar"] = manifestJar(t, openejbCoreManifest)
-	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = "x"
+	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = manifestJar(t, tomeeCatalinaManifest)
 	fs = installation(t, files)
-	_, id, ok = matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: noAgent})
+	_, id, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: noAgent})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Equal(t, "10.3.0", id.Version)
 
 	// the agent argument alone is enough
-	_, id, ok = matchJavaServer(newJavaFS(installation(t, tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0"))), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, ok = matchJavaServer(jfs(installation(t, tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0"))), javaProc{Cwd: "/", Args: tomeeArgs})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Empty(t, id.Version, "no openejb-core jar, no version")
 
 	// openejb-core with no tomee-catalina of the same version beside it: its
 	// numbering is not known to be TomEE's
-	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = "x"
+	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = manifestJar(t, tomeeCatalinaManifest)
 	delete(files, "/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar")
-	_, id, ok = matchJavaServer(newJavaFS(installation(t, files)), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, ok = matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: tomeeArgs})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Empty(t, id.Version)
@@ -472,13 +485,13 @@ func TestServerWithoutVersionFileKeepsItsEntry(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fs := installation(t, map[string]any{
 				"/opt/apache-tomee-plus-10.3.0/lib/openejb-javaagent.jar": "x",
-				"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar":         "x",
-				"/opt/apache-tomcat-9.0.125/lib/catalina.jar":             jarBytes(t, map[string]string{"x": "y"}),
+				"/opt/apache-tomee-plus-10.3.0/bin/bootstrap.jar":         manifestJar(t, tomcatBootstrapManifest),
+				"/opt/apache-tomcat-9.0.125/lib/catalina.jar":             manifestJar(t, "Implementation-Title: Apache Tomcat\n"),
 				"/opt/wildfly-26.1.3.Final/jboss-modules.jar":             "x",
 				// the product is WildFly, the version key is missing
 				"/opt/wildfly-26.1.3.Final/modules/system/layers/base/org/jboss/as/product/main/dir/META-INF/MANIFEST.MF": "JBoss-Product-Release-Name: WildFly Full\n",
 			})
-			_, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: c.cwd, Args: c.args})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: c.cwd, Args: c.args})
 			require.True(t, ok)
 			assert.Equal(t, c.name, id.Name)
 			assert.Empty(t, id.Version)
@@ -497,7 +510,7 @@ func TestTomcatVersionFallbackServerInfo(t *testing.T) {
 			"org/apache/catalina/util/ServerInfo.properties": tomcatServerInfo,
 		}),
 	})
-	_, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args})
 	require.True(t, ok)
 	assert.Equal(t, "9.0.125", id.Version)
 	assert.Equal(t, SourceInstallMetadata, id.VersionSource)
@@ -510,10 +523,10 @@ func TestTomeeVersion(t *testing.T) {
 		home + "/lib/openejb-core-10.3.0.jar":         "not even a jar",
 		home + "/lib/openejb-core-10.3.0-sources.jar": "x",
 		home + "/lib/openejb-javaagent.jar":           "x",
-		home + "/bin/bootstrap.jar":                   "x",
-		home + "/lib/tomee-catalina-10.3.0.jar":       "x",
+		home + "/bin/bootstrap.jar":                   manifestJar(t, tomcatBootstrapManifest),
+		home + "/lib/tomee-catalina-10.3.0.jar":       manifestJar(t, tomeeCatalinaManifest),
 	})
-	_, id, _ := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, _ := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: tomeeArgs})
 	assert.Equal(t, "10.3.0", id.Version)
 
 	// a file name without a version: the manifest of the jar, with its
@@ -521,10 +534,10 @@ func TestTomeeVersion(t *testing.T) {
 	fs = installation(t, map[string]any{
 		home + "/lib/openejb-core.jar":          manifestJar(t, openejbCoreManifest),
 		home + "/lib/openejb-javaagent.jar":     "x",
-		home + "/bin/bootstrap.jar":             "x",
-		home + "/lib/tomee-catalina-10.3.0.jar": "x",
+		home + "/bin/bootstrap.jar":             manifestJar(t, tomcatBootstrapManifest),
+		home + "/lib/tomee-catalina-10.3.0.jar": manifestJar(t, tomeeCatalinaManifest),
 	})
-	_, id, _ = matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, _ = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: tomeeArgs})
 	assert.Equal(t, "10.3.0", id.Version)
 	assert.Equal(t, SourceInstallMetadata, id.VersionSource)
 }
@@ -543,7 +556,7 @@ func TestWildFlyVersion(t *testing.T) {
 			version: manifestJar(t, wildflyCoreManifest),
 			server:  manifestJar(t, wildflyCoreManifest),
 		})
-		_, id, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, id, ok := matchJavaServer(jfs(fs), proc)
 		require.True(t, ok)
 		assert.Equal(t, "42.0.1.Final", id.Version)
 	})
@@ -555,7 +568,7 @@ func TestWildFlyVersion(t *testing.T) {
 			version:  manifestJar(t, wildflyCoreManifest),
 			server:   manifestJar(t, wildflyCoreManifest),
 		})
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(jfs(fs), proc)
 		assert.False(t, ok)
 	})
 
@@ -565,7 +578,7 @@ func TestWildFlyVersion(t *testing.T) {
 			product + "/a.jar": manifestJar(t, wildfly42Manifest),
 			product + "/b.jar": manifestJar(t, wildfly42Manifest),
 		})
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(jfs(fs), proc)
 		assert.False(t, ok)
 	})
 
@@ -574,7 +587,7 @@ func TestWildFlyVersion(t *testing.T) {
 			launcher:                              "x",
 			product + "/dir/META-INF/MANIFEST.MF": strings.ReplaceAll(wildfly26Manifest, "\n", "\r\n"),
 		})
-		_, id, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, id, ok := matchJavaServer(jfs(fs), proc)
 		require.True(t, ok)
 		assert.Equal(t, "26.1.3.Final", id.Version)
 	})
@@ -585,7 +598,7 @@ func TestWildFlyVersion(t *testing.T) {
 			launcher:                              "x",
 			product + "/dir/META-INF/MANIFEST.MF": "JBoss-Product-Release-Name: Acme Application Server\nJBoss-Product-Release-Version: 8.0.0.GA\n",
 		})
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(jfs(fs), proc)
 		assert.False(t, ok)
 	})
 }
@@ -596,11 +609,11 @@ func TestJettyVersion(t *testing.T) {
 
 	// the manifest of start.jar, else the first token of VERSION.txt
 	fs := installation(t, map[string]any{
-		"/opt/jetty-home-12.1.16/start.jar":   "not a jar",
+		"/opt/jetty-home-12.1.16/start.jar":   manifestJar(t, jettyStartNoVersion),
 		"/opt/jetty-home-12.1.16/VERSION.txt": jettyVersionTxt,
 		lib:                                   "x",
 	})
-	_, id, ok := matchJavaServer(newJavaFS(fs), proc)
+	_, id, ok := matchJavaServer(jfs(fs), proc)
 	require.True(t, ok)
 	assert.Equal(t, "12.1.16", id.Version)
 	assert.Equal(t, SourceInstallMetadata, id.VersionSource)
@@ -613,7 +626,7 @@ func TestJettyVersion(t *testing.T) {
 			lib:                                   "x",
 		}
 		delete(files, drop)
-		_, _, ok := matchJavaServer(newJavaFS(installation(t, files)), proc)
+		_, _, ok := matchJavaServer(jfs(installation(t, files)), proc)
 		assert.False(t, ok, "without %s", drop)
 	}
 }
@@ -624,40 +637,40 @@ func TestPayaraAndGlassFishNeedTheBranding(t *testing.T) {
 	fs := installation(t, map[string]any{
 		"/opt/payara6/glassfish/modules/glassfish.jar": manifestJar(t, payaraManifest),
 	})
-	_, _, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, _, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
 	assert.False(t, ok)
 
 	fs = installation(t, map[string]any{
 		"/opt/payara6/glassfish/config/branding/glassfish-version.properties": "product_name=Something Else\n",
 	})
-	_, _, ok = matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
 	assert.False(t, ok)
 
 	// no archive manifest: the three version keys
 	fs = installation(t, map[string]any{
 		"/opt/payara6/glassfish/config/branding/glassfish-version.properties": payaraBranding,
-		"/opt/payara6/glassfish/modules/glassfish.jar":                        "not a jar",
+		"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, payaraBootstrapManifest),
 	})
-	_, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
 	require.True(t, ok)
 	assert.Equal(t, "payara", id.Name)
 	assert.Equal(t, "6.2025.11", id.Version)
 
 	// an installRoot not called glassfish is something else
 	args := append([]string{"java"}, "-Dcom.sun.aas.installRoot=/opt/x/other", "Main")
-	_, _, ok = matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: args})
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: args})
 	assert.False(t, ok)
 }
 
 func TestOpenLibertyNeedsItsProductFile(t *testing.T) {
 	proc := javaProc{Cwd: "/opt/wlp/usr/servers/defaultServer", Args: libertyArgs}
-	_, _, ok := matchJavaServer(newJavaFS(installation(t, nil)), proc)
+	_, _, ok := matchJavaServer(jfs(installation(t, nil)), proc)
 	assert.False(t, ok, "no properties file: the commercial edition is not reported")
 
 	fs := installation(t, map[string]any{
 		"/opt/wlp/lib/versions/openliberty.properties": strings.Replace(libertyProps, "io.openliberty", "com.ibm.websphere.appserver", 1),
 	})
-	_, _, ok = matchJavaServer(newJavaFS(fs), proc)
+	_, _, ok = matchJavaServer(jfs(fs), proc)
 	assert.False(t, ok)
 }
 
@@ -683,26 +696,26 @@ func TestJarLimits(t *testing.T) {
 	jar := manifestJar(t, "Implementation-Version: 1.0\n")
 	fs := installation(t, map[string]any{"/a.jar": jar})
 
-	assert.Equal(t, "1.0", newJavaFS(fs).jarManifest("/a.jar")["implementation-version"])
+	assert.Equal(t, "1.0", jfs(fs).jarManifest("/a.jar")["implementation-version"])
 
 	t.Run("archive over the limit", func(t *testing.T) {
 		old := maxJarSize
 		maxJarSize = int64(len(jar)) - 1
 		defer func() { maxJarSize = old }()
-		assert.Nil(t, newJavaFS(fs).jarManifest("/a.jar"))
+		assert.Nil(t, jfs(fs).jarManifest("/a.jar"))
 	})
 	t.Run("entry over the limit", func(t *testing.T) {
 		old := maxJarEntry
 		maxJarEntry = 10
 		defer func() { maxJarEntry = old }()
-		assert.Nil(t, newJavaFS(fs).jarManifest("/a.jar"))
-		_, ok := newJavaFS(installation(t, map[string]any{"/p": "more than ten bytes"})).readFile("/p")
+		assert.Nil(t, jfs(fs).jarManifest("/a.jar"))
+		_, ok := jfs(installation(t, map[string]any{"/p": "more than ten bytes"})).readFile("/p")
 		assert.False(t, ok)
 	})
 	t.Run("not an archive, not there", func(t *testing.T) {
 		fs := installation(t, map[string]any{"/b.jar": "text"})
-		assert.Nil(t, newJavaFS(fs).jarManifest("/b.jar"))
-		assert.Nil(t, newJavaFS(fs).jarManifest("/missing.jar"))
+		assert.Nil(t, jfs(fs).jarManifest("/b.jar"))
+		assert.Nil(t, jfs(fs).jarManifest("/missing.jar"))
 	})
 }
 
@@ -713,6 +726,7 @@ func TestParseJavaProcs(t *testing.T) {
 	out := strings.Join([]string{
 		"\x01pid 4519",
 		"\x01cwd /opt/apache-tomcat-9.0.125",
+		"\x01uid 0",
 		"+/usr/bin/java",
 		"+-Dgreeting=hello world",
 		"+-Dtab=a\tb",
@@ -723,6 +737,7 @@ func TestParseJavaProcs(t *testing.T) {
 		"\x01end",
 		"\x01pid 6753",
 		"\x01cwd ",
+		"\x01uid 1001",
 		"+/usr/bin/java",
 		"+-jar",
 		"+/opt/wildfly-42.0.1.Final/jboss-modules.jar",
@@ -741,9 +756,9 @@ func TestParseJavaProcs(t *testing.T) {
 	pids := []int64{4519, 6753, 7000, 8000}
 	procs := parseJavaProcs(strings.NewReader(out), pids)
 	assert.Equal(t, []javaProc{
-		{Pid: 4519, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
-		{Pid: 6753, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
-		{Pid: 8000, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
+		{Pid: 4519, Uid: 0, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
+		{Pid: 6753, Uid: 1001, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
+		{Pid: 8000, Uid: -1, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
 	}, procs)
 }
 
@@ -753,6 +768,7 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	out := strings.Join([]string{
 		"\x01pid 10",
 		"\x01cwd /srv",
+		"\x01uid 1000",
 		"+java",
 		"+\x01end",
 		"+\x01pid 1",
@@ -785,8 +801,8 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	}, "\n")
 	procs := parseJavaProcs(strings.NewReader(out), []int64{10, 20, 30, 40})
 	assert.Equal(t, []javaProc{
-		{Pid: 10, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
-		{Pid: 20, Cwd: "/srv", Args: []string{"java"}},
+		{Pid: 10, Uid: 1000, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
+		{Pid: 20, Uid: -1, Cwd: "/srv", Args: []string{"java"}},
 	}, procs)
 }
 
@@ -804,7 +820,7 @@ func TestHostedJavaServersGroupByInstallation(t *testing.T) {
 		product: manifestJar(t, wildfly42Manifest),
 	})
 	cwd := "/opt/wildfly-42.0.1.Final"
-	got := hostedJavaServers(fs, []javaProc{
+	got := hostedJavaServers(jfs(fs), []javaProc{
 		{Pid: 6911, Cwd: cwd, Args: wildfly42ServerOne},
 		{Pid: 6753, Cwd: cwd, Args: wildfly42ProcessController},
 		{Pid: 7041, Cwd: cwd, Args: wildfly42ServerTwo},
@@ -891,7 +907,7 @@ func TestRegularFilesOnly(t *testing.T) {
 
 	t.Run("entry archive missing", func(t *testing.T) {
 		fs := installation(t, map[string]any{home + "/bin/bootstrap.jar": "x"})
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(jfs(fs), proc)
 		assert.False(t, ok)
 	})
 
@@ -900,15 +916,15 @@ func TestRegularFilesOnly(t *testing.T) {
 		delete(files, home+"/lib/catalina.jar")
 		fs := installation(t, files)
 		require.NoError(t, fs.MkdirAll(home+"/lib/catalina.jar", 0o755))
-		_, _, ok := matchJavaServer(newJavaFS(fs), proc)
+		_, _, ok := matchJavaServer(jfs(fs), proc)
 		assert.False(t, ok)
 	})
 
 	t.Run("tomee without a tomee-catalina jar falls back to bootstrap.jar", func(t *testing.T) {
 		tomee := javaProc{Cwd: "/", Args: tomeeArgs}
 		th := "/opt/apache-tomee-plus-10.3.0"
-		fs := installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x", th + "/bin/bootstrap.jar": "x"})
-		entry, id, ok := matchJavaServer(newJavaFS(fs), tomee)
+		fs := installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x", th + "/bin/bootstrap.jar": manifestJar(t, tomcatBootstrapManifest)})
+		entry, id, ok := matchJavaServer(jfs(fs), tomee)
 		require.True(t, ok)
 		assert.Equal(t, th+"/bin/bootstrap.jar", entry)
 		assert.Empty(t, id.Version)
@@ -916,14 +932,14 @@ func TestRegularFilesOnly(t *testing.T) {
 		// a directory there is no file to hash
 		fs = installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x"})
 		require.NoError(t, fs.MkdirAll(th+"/bin/bootstrap.jar", 0o755))
-		_, _, ok = matchJavaServer(newJavaFS(fs), tomee)
+		_, _, ok = matchJavaServer(jfs(fs), tomee)
 		assert.False(t, ok)
 	})
 
 	t.Run("a directory is no version file, a file is no directory", func(t *testing.T) {
 		fs := installation(t, map[string]any{"/f": "text"})
 		require.NoError(t, fs.MkdirAll("/d", 0o755))
-		j := newJavaFS(fs)
+		j := jfs(fs)
 		_, ok := j.readFile("/d")
 		assert.False(t, ok)
 		assert.Empty(t, j.readDir("/f"))
@@ -932,7 +948,7 @@ func TestRegularFilesOnly(t *testing.T) {
 	t.Run("a non-regular file is never opened", func(t *testing.T) {
 		// a FIFO would block the open, a device could have side effects
 		fs := &irregularFs{Fs: installation(t, map[string]any{"/fifo": "x", "/fifo.jar": "x"}), t: t}
-		j := newJavaFS(fs)
+		j := jfs(fs)
 		assert.False(t, j.regular("/fifo"))
 		_, ok := j.readFile("/fifo")
 		assert.False(t, ok)
@@ -984,7 +1000,7 @@ func TestOneLookupPerInstallation(t *testing.T) {
 	for pid := int64(1); pid <= 40; pid++ {
 		procs = append(procs, javaProc{Pid: pid, Cwd: home, Args: tomcat9Args})
 	}
-	got := hostedJavaServers(cfs, procs)
+	got := hostedJavaServers(jfs(cfs), procs)
 	require.Len(t, got, 1)
 	assert.Len(t, got[0].Pids, 40)
 	assert.Equal(t, "9.0.125", got[0].Hosted.Version)
@@ -995,11 +1011,11 @@ func TestJettyVersionFileWithJettyPrefix(t *testing.T) {
 	// not observed on a real installation: older release files name the
 	// product in front of the version
 	fs := installation(t, map[string]any{
-		"/opt/jetty-home-12.1.16/start.jar":                    "not a jar",
+		"/opt/jetty-home-12.1.16/start.jar":                    manifestJar(t, jettyStartNoVersion),
 		"/opt/jetty-home-12.1.16/VERSION.txt":                  "jetty-9.4.53.v20231009 - 09 October 2023\n",
 		"/opt/jetty-home-12.1.16/lib/jetty-server-12.1.16.jar": "x",
 	})
-	_, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: jettyArgs})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: jettyArgs})
 	require.True(t, ok)
 	assert.Equal(t, "9.4.53.v20231009", id.Version)
 }
@@ -1033,9 +1049,9 @@ func TestGlassFishOlderLayout(t *testing.T) {
 	// not observed: modules/glassfish.jar, when lib/bootstrap has none
 	fs := installation(t, map[string]any{
 		"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
-		"/opt/glassfish7/glassfish/modules/glassfish.jar":                        "x",
+		"/opt/glassfish7/glassfish/modules/glassfish.jar":                        manifestJar(t, glassfishBootstrapManifest),
 	})
-	entry, id, ok := matchJavaServer(newJavaFS(fs), javaProc{Cwd: "/", Args: glassfishArgs})
+	entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: glassfishArgs})
 	require.True(t, ok)
 	assert.Equal(t, "/opt/glassfish7/glassfish/modules/glassfish.jar", entry)
 	assert.Equal(t, "7.1.1", id.Version)
@@ -1045,11 +1061,565 @@ func TestTomcatBasesOfOneHomeAreOneEntry(t *testing.T) {
 	fs := installation(t, tomcatFiles(t, "/opt/apache-tomcat-10.1.63"))
 	other := slicesWithout(tomcatBaseArgs, "-Dcatalina.base=/srv/tomcat-inst1")
 	other = append([]string{other[0], "-Dcatalina.base=/srv/tomcat-inst2"}, other[1:]...)
-	got := hostedJavaServers(fs, []javaProc{
+	got := hostedJavaServers(jfs(fs), []javaProc{
 		{Pid: 1, Cwd: "/srv/tomcat-inst1", Args: tomcatBaseArgs},
 		{Pid: 2, Cwd: "/srv/tomcat-inst2", Args: other},
 	})
 	require.Len(t, got, 1)
 	assert.Equal(t, "/opt/apache-tomcat-10.1.63/lib/catalina.jar", got[0].Path)
 	assert.Equal(t, []int64{1, 2}, got[0].Pids)
+}
+
+// The argument lists of the Java-hosted products below were read from
+// /proc/<pid>/cmdline on the same host, December 2026. The long class paths of
+// Kafka are shortened to the entries that matter (marked), the JVM flags a
+// matcher does not read are left out of the others (marked).
+
+// jfs is a reader of an installation held in memory, which reads like a file
+// system that is read at a bound.
+func jfs(fs afero.Fs) *javaFS {
+	j := newJavaFS(fs)
+	j.kind = fsMemory
+	return j
+}
+
+func TestParseJavaProcsUid(t *testing.T) {
+	out := strings.Join([]string{
+		// a uid after the arguments is a frame inside the record: dropped
+		"\x01pid 1", "\x01cwd /", "\x01uid 0", "+java", "\x01uid 5", "\x01end",
+		// a uid that is no number, and a negative one, is unknown
+		"\x01pid 2", "\x01cwd /", "\x01uid x", "+java", "\x01end",
+		"\x01pid 3", "\x01cwd /", "\x01uid -4", "+java", "\x01end",
+		// the first uid counts, a second one before the arguments is dropped
+		"\x01pid 4", "\x01cwd /", "\x01uid 7", "\x01uid 0", "+java", "\x01end",
+		// no uid line (the process vanished): unknown
+		"\x01pid 5", "\x01cwd /", "+java", "\x01end",
+		"",
+	}, "\n")
+	got := map[int64]int64{}
+	for _, p := range parseJavaProcs(strings.NewReader(out), []int64{1, 2, 3, 4, 5}) {
+		got[p.Pid] = p.Uid
+	}
+	assert.Equal(t, map[int64]int64{2: -1, 3: -1, 5: -1}, got)
+}
+
+func sha(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+func TestParseLaunch(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		jar   string
+		class string
+		opts  int
+		app   []string
+		argf  bool
+	}{
+		{"class", []string{"-Xmx1g", "-Dx=y", "com.example.Main", "a"}, "", "com.example.Main", 2, []string{"a"}, false},
+		{"jar", []string{"-Xmx1g", "-jar", "app.jar", "server"}, "app.jar", "", 3 - 1, []string{"server"}, false},
+		// the packages' start scripts put options after -jar
+		{"options after -jar", []string{"-jar", "-Dlog4j.configurationFile=file:///etc/x.xml", "-Dgraylog2.installation_source=deb", "/usr/share/graylog-server/graylog.jar", "server", "-f", "/etc/graylog/server/server.conf"},
+			"/usr/share/graylog-server/graylog.jar", "", 3, []string{"server", "-f", "/etc/graylog/server/server.conf"}, false},
+		{"-jar after the main class is the application's", []string{"com.example.Launcher", "-jar", "/opt/jetty/start.jar"}, "", "com.example.Launcher", 0, []string{"-jar", "/opt/jetty/start.jar"}, false},
+		{"-D after the class is the application's", []string{"-Da=b", "org.apache.catalina.startup.Bootstrap", "-Dcatalina.home=/x"}, "", "org.apache.catalina.startup.Bootstrap", 1, []string{"-Dcatalina.home=/x"}, false},
+		{"value options", []string{"--enable-native-access", "ALL-UNNAMED", "-d", "m", "--source", "21", "-cp", "a:b", "Main"}, "", "Main", 8, nil, false},
+		{"module", []string{"-p", "mods", "-m", "mod/cls", "x"}, "", "mod/cls", 2, []string{"x"}, false},
+		{"joined module", []string{"--module=mod/cls", "x"}, "", "mod/cls", 0, []string{"x"}, false},
+		{"argfile before the target", []string{"-Xmx1g", "@/etc/app.args"}, "", "", 1, nil, true},
+		{"argfile after the target is the application's", []string{"Main", "@x"}, "", "Main", 0, []string{"@x"}, false},
+		{"-jar and nothing", []string{"-jar"}, "", "", 1, nil, false},
+		{"-jar and options only", []string{"-jar", "-Dx=y"}, "", "", 2, nil, false},
+		{"-m and nothing", []string{"-m"}, "", "", 1, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := parseLaunch(tt.args)
+			assert.Equal(t, tt.jar, l.jar)
+			assert.Equal(t, tt.class, l.class)
+			assert.Equal(t, tt.argf, l.argfile)
+			assert.Len(t, l.opts, tt.opts)
+			assert.ElementsMatch(t, tt.app, l.app)
+		})
+	}
+}
+
+func TestJavaServersNeedTheLauncherTheyAreNamedBy(t *testing.T) {
+	jetty := map[string]any{
+		"/opt/jetty-home-12.1.16/start.jar":                    manifestJar(t, jettyStartManifest),
+		"/opt/jetty-home-12.1.16/VERSION.txt":                  jettyVersionTxt,
+		"/opt/jetty-home-12.1.16/lib/jetty-server-12.1.16.jar": "x",
+		"/opt/wlp/lib/versions/openliberty.properties":         libertyProps,
+		"/opt/wlp/bin/tools/ws-server.jar":                     manifestJar(t, libertyServerManifest),
+	}
+	fs := installation(t, jetty)
+	run := func(args ...string) (string, bool) {
+		entry, _, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: append([]string{"java"}, args...)})
+		return entry, ok
+	}
+	// the real command lines
+	_, ok := run("-jar", "/opt/jetty-home-12.1.16/start.jar", "jetty.http.port=8194")
+	assert.True(t, ok)
+	_, ok = run("-jar", "-Dx=y", "/opt/jetty-home-12.1.16/start.jar")
+	assert.True(t, ok, "options between -jar and the archive")
+	_, ok = run("-Djava.awt.headless=true", "-jar", "/opt/wlp/bin/tools/ws-server.jar", "defaultServer")
+	assert.True(t, ok)
+	// a class that gets -jar as an argument is not Jetty
+	_, ok = run("com.example.Launcher", "-jar", "/opt/jetty-home-12.1.16/start.jar")
+	assert.False(t, ok)
+	_, ok = run("-cp", "x.jar", "com.example.Launcher", "-jar", "/opt/wlp/bin/tools/ws-server.jar")
+	assert.False(t, ok)
+	// an @argfile may hold anything
+	_, ok = run("@/etc/java.args", "-jar", "/opt/jetty-home-12.1.16/start.jar")
+	assert.False(t, ok)
+	_, ok = run("-jar", "@/etc/java.args", "/opt/jetty-home-12.1.16/start.jar")
+	assert.False(t, ok)
+	// Tomcat's main class as an argument of another class
+	tc := tomcatFiles(t, "/opt/apache-tomcat-9.0.125")
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: append([]string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "com.example.Launcher"}, "org.apache.catalina.startup.Bootstrap", "start")})
+	assert.False(t, ok)
+	// a -D after the main class is the application's
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: []string{"java", "org.apache.catalina.startup.Bootstrap", "start", "-Dcatalina.home=/opt/apache-tomcat-9.0.125"}})
+	assert.False(t, ok)
+	// the module form of the main class
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: []string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "--module=m/org.apache.catalina.startup.Bootstrap"}})
+	assert.False(t, ok, "module/class is not the class")
+}
+
+// The releases of Payara and GlassFish, copied from their upstream archives on
+// Maven Central (the branding file, and the Bundle-Version of
+// glassfish.jar). The Bundle-Version of Payara 6 is the number of an internal
+// module for most of them.
+func TestPayaraAndGlassFishVersions(t *testing.T) {
+	branding := func(major, minor, update string) string {
+		return "product_name=Payara Server\nbrief_product_name=Payara Server\nabbrev_product_name=Payara\nmajor_version=" + major + "\nminor_version=" + minor + "\nupdate_version=" + update + "\nbuild_id=25\n"
+	}
+	asMain := "Main-Class: com.sun.enterprise.glassfish.bootstrap.ASMain\nBundle-Version: "
+	for _, tt := range []struct {
+		release, bundle string
+		keys            [3]string
+	}{
+		{"5.2022.5", "5.2022.5", [3]string{"5", "2022", "5"}},
+		{"6.2023.12", "6.10.0", [3]string{"6", "2023", "12"}},
+		{"6.2024.11", "6.21.0", [3]string{"6", "2024", "11"}},
+		{"6.2024.12", "6.22.0", [3]string{"6", "2024", "12"}},
+		{"6.2025.1", "6.23.0", [3]string{"6", "2025", "1"}},
+		{"6.2025.11", "6.2025.11", [3]string{"6", "2025", "11"}},
+	} {
+		t.Run(tt.release, func(t *testing.T) {
+			fs := installation(t, map[string]any{
+				"/opt/payara6/glassfish/config/branding/glassfish-version.properties": branding(tt.keys[0], tt.keys[1], tt.keys[2]),
+				"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, "Manifest-Version: 1.0\n"+asMain+tt.bundle+"\n"),
+			})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+			require.True(t, ok)
+			assert.Equal(t, tt.release, id.Version)
+
+			// without the branding keys the Bundle-Version is a release only
+			// when it is not that of the internal module
+			fs = installation(t, map[string]any{
+				"/opt/payara6/glassfish/config/branding/glassfish-version.properties": "product_name=Payara Server\n",
+				"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, "Manifest-Version: 1.0\n"+asMain+tt.bundle+"\n"),
+			})
+			_, id, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+			require.True(t, ok)
+			if tt.bundle == tt.release {
+				assert.Equal(t, tt.release, id.Version)
+			} else {
+				assert.Empty(t, id.Version, "6.N.0 is not a release")
+				assert.Empty(t, id.VersionSource)
+			}
+		})
+	}
+
+	// GlassFish 5 and 6 keep the release in the same three keys, GlassFish 7 in one
+	for _, tt := range []struct{ name, branding, version string }{
+		{"5.1.0", "product_name=GlassFish Server Open Source Edition\nbrief_product_name=GlassFish Server\nabbrev_product_name=glassfish\nmajor_version=5\nminor_version=1\nupdate_version=0\nversion_prefix=\nversion_suffix=\nadmin_client_command_name=asadmin\n", "5.1.0"},
+		{"6.2.5", "product_name=Eclipse GlassFish\nbrief_product_name=GlassFish\nabbrev_product_name=glassfish\nmajor_version=6\nminor_version=2\nupdate_version=5\nversion_prefix=\nversion_suffix=\nadmin_client_command_name=asadmin\n", "6.2.5"},
+		{"7.0.20", "product.name=Eclipse GlassFish\nproduct.name.abbreviation=GF\nproduct.version=7.0.20\nproduct.build.git.commit=4920866efcb92712ed5e831a3d1359c7ecc31383\nadmin.command.name=asadmin\n", "7.0.20"},
+	} {
+		t.Run("glassfish "+tt.name, func(t *testing.T) {
+			fs := installation(t, map[string]any{
+				"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": tt.branding,
+				"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar":                  manifestJar(t, glassfishBootstrapManifest),
+			})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: glassfishArgs})
+			require.True(t, ok)
+			assert.Equal(t, "glassfish", id.Name)
+			assert.Equal(t, tt.version, id.Version)
+		})
+	}
+}
+
+func TestHostedEntryCarriesTheDigestOfTheBytesItWasProvenFrom(t *testing.T) {
+	home := "/opt/apache-tomcat-9.0.125"
+	files := tomcatFiles(t, home)
+	catalina := files[home+"/lib/catalina.jar"].([]byte)
+	fs := &swapFs{Fs: installation(t, files), path: home + "/lib/catalina.jar", swapped: []byte("another file")}
+
+	got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: home, Args: tomcat9Args}, {Pid: 2, Cwd: home, Args: tomcat9Args}})
+	require.Len(t, got, 1)
+	assert.Equal(t, sha(catalina), got[0].Digest, "the bytes the version was read from")
+	assert.Equal(t, 1, fs.opens, "one open for the proof and the digest")
+
+	// the path is not opened again: not by the digest, not by Identify
+	nofs := &irregularFs{Fs: installation(t, nil), t: t}
+	d, err := SHA256(nofs, got[0])
+	require.NoError(t, err)
+	assert.Equal(t, sha(catalina), d)
+	assert.Equal(t, "9.0.125", Identify(nofs, got[0]).Version)
+
+	// a hosted entry without a digest has none to give, and does not fall back to the path
+	_, err = SHA256(nofs, Binary{Path: got[0].Path, Hosted: got[0].Hosted})
+	assert.Error(t, err)
+}
+
+// swapFs serves the content of a path once, and something else after.
+type swapFs struct {
+	afero.Fs
+	path    string
+	swapped []byte
+	opens   int
+}
+
+func (s *swapFs) Open(name string) (afero.File, error) {
+	if name == s.path {
+		s.opens++
+		if s.opens > 1 {
+			f := afero.NewMemMapFs()
+			if err := afero.WriteFile(f, name, s.swapped, 0o644); err != nil {
+				return nil, err
+			}
+			return f.Open(name)
+		}
+	}
+	return s.Fs.Open(name)
+}
+
+func TestHostedEntriesAreNeverHashedByPath(t *testing.T) {
+	conn := &fakeConnection{output: ""}
+	digests, err := unixSHA256s(conn, []Binary{{Path: "/opt/x/catalina.jar", Hosted: &Identity{Name: "tomcat"}, Digest: strings.Repeat("a", 64)}})
+	require.NoError(t, err)
+	assert.Empty(t, digests)
+	assert.Empty(t, conn.commands, "no sha256sum for an entry that carries its digest")
+
+	conn = &fakeConnection{output: strings.Repeat("b", 64) + "  /usr/bin/tool\n"}
+	digests, err = unixSHA256s(conn, []Binary{
+		{Path: "/opt/x/catalina.jar", Hosted: &Identity{Name: "tomcat"}, Digest: strings.Repeat("a", 64)},
+		{Path: "/usr/bin/tool"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"/usr/bin/tool": strings.Repeat("b", 64)}, digests)
+	require.Len(t, conn.commands, 1)
+	assert.NotContains(t, conn.commands[0], "catalina.jar")
+}
+
+func TestAnEntryWithoutADigestIsNotReported(t *testing.T) {
+	home := "/opt/apache-tomcat-9.0.125"
+	fs := installation(t, tomcatFiles(t, home))
+	j := jfs(fs)
+	_, _, ok := matchJavaServer(j, javaProc{Cwd: home, Args: tomcat9Args})
+	require.True(t, ok)
+	delete(j.digests, home+"/lib/catalina.jar")
+	_, _, ok = matchJavaServer(j, javaProc{Cwd: home, Args: tomcat9Args})
+	assert.False(t, ok)
+}
+
+func TestKindOfFileSystems(t *testing.T) {
+	assert.Equal(t, fsLocal, kindOf(afero.NewOsFs()))
+	assert.Equal(t, fsSFTP, kindOf(&sftp.Fs{}))
+	assert.Equal(t, fsCat, kindOf(cat.New(nil)))
+	assert.Equal(t, fsMemory, kindOf(afero.NewMemMapFs()))
+	assert.Equal(t, fsOther, kindOf(afero.NewReadOnlyFs(afero.NewOsFs())))
+	assert.Equal(t, fsOther, kindOf(&countingFs{}))
+}
+
+func TestFileSystemsThatReadInFullAreNotAsked(t *testing.T) {
+	home := "/opt/apache-tomcat-9.0.125"
+	cfs := &countingFs{Fs: installation(t, tomcatFiles(t, home)), opens: map[string]int{}}
+	// the container API and scp read a path whole: nothing is read
+	got := hostedJavaServers(newJavaFS(cfs), []javaProc{{Pid: 1, Cwd: home, Args: tomcat9Args}})
+	assert.Empty(t, got)
+	assert.Empty(t, cfs.opens)
+}
+
+func TestProcIsNotRead(t *testing.T) {
+	// the SFTP file system sends many /proc paths to cat, which reads a file
+	// whole: a home below /proc must not be read
+	home := "/proc/1234/task/1234/cwd"
+	fs := installation(t, tomcatFiles(t, home))
+	j := jfs(fs)
+	_, ok := j.readFile(home + "/bin/bootstrap.jar")
+	assert.False(t, ok)
+	assert.False(t, j.regular(home+"/lib/catalina.jar"))
+	assert.Empty(t, j.readDir(home+"/lib"))
+	assert.Empty(t, j.jarEntries(home+"/lib/catalina.jar", "META-INF/MANIFEST.MF"))
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: home, Args: tomcat9Args})
+	assert.False(t, ok)
+	for _, p := range []string{"/proc", "/proc/self/cwd/x", "/opt/../proc/1/environ", "//proc/1"} {
+		assert.True(t, procPath(p), p)
+	}
+	for _, p := range []string{"/opt/proc/x", "/processes", "/procs"} {
+		assert.False(t, procPath(p), p)
+	}
+}
+
+func TestAScanHasABudget(t *testing.T) {
+	var procs []javaProc
+	files := map[string]any{}
+	for _, n := range []string{"a", "b", "c"} {
+		home := "/opt/" + n + "/apache-tomcat-9.0.125"
+		for p, c := range tomcatFiles(t, home) {
+			files[p] = c
+		}
+		args := slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)
+		procs = append(procs, javaProc{Pid: int64(len(procs) + 1), Cwd: home, Args: args})
+	}
+	fs := installation(t, files)
+	assert.Len(t, hostedJavaServers(jfs(fs), procs), 3)
+
+	t.Run("installations", func(t *testing.T) {
+		old := maxHostedInstallations
+		maxHostedInstallations = 2
+		defer func() { maxHostedInstallations = old }()
+		assert.Len(t, hostedJavaServers(jfs(fs), procs), 2)
+	})
+	t.Run("operations", func(t *testing.T) {
+		old := maxJavaOps
+		maxJavaOps = 2
+		defer func() { maxJavaOps = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		assert.Less(t, len(got), 3)
+		assert.NotEmpty(t, got, "what fits in the budget is reported")
+	})
+	t.Run("bytes", func(t *testing.T) {
+		old := maxJavaBytes
+		maxJavaBytes = int64(len(files["/opt/a/apache-tomcat-9.0.125/lib/catalina.jar"].([]byte))) + 1
+		defer func() { maxJavaBytes = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		assert.Len(t, got, 1)
+	})
+}
+
+func slicesReplace(args []string, old, replacement string) []string {
+	res := make([]string, len(args))
+	for i, a := range args {
+		res[i] = strings.ReplaceAll(a, old, replacement)
+	}
+	return res
+}
+
+func TestOpenedFileMustBeRegularByItsHandle(t *testing.T) {
+	// a file system whose handle reports another mode or size than its path did
+	_, ok := jfs(&handleFs{Fs: installation(t, map[string]any{"/f": "text"}), mode: iofs.ModeNamedPipe}).readFile("/f")
+	assert.False(t, ok, "a FIFO by its handle")
+	_, ok = jfs(&handleFs{Fs: installation(t, map[string]any{"/f": "text"}), size: maxJarEntry + 1}).readFile("/f")
+	assert.False(t, ok, "the size of the handle over the limit")
+	b, ok := jfs(&handleFs{Fs: installation(t, map[string]any{"/f": "text"})}).readFile("/f")
+	assert.True(t, ok)
+	assert.Equal(t, "text", string(b))
+	// a file that is longer than its handle said is cut at the size it said, and
+	// not taken for the whole
+	_, ok = jfs(&handleFs{Fs: installation(t, map[string]any{"/f": "text"}), size: 2}).readFile("/f")
+	assert.False(t, ok, "it changed while it was read")
+}
+
+type handleFs struct {
+	afero.Fs
+	mode iofs.FileMode
+	size int64
+}
+
+type handleFile struct {
+	afero.File
+	mode iofs.FileMode
+	size int64
+}
+
+type handleInfo struct {
+	iofs.FileInfo
+	mode iofs.FileMode
+	size int64
+}
+
+func (i handleInfo) Mode() iofs.FileMode {
+	if i.mode != 0 {
+		return i.mode
+	}
+	return i.FileInfo.Mode()
+}
+
+func (i handleInfo) Size() int64 {
+	if i.size != 0 {
+		return i.size
+	}
+	return i.FileInfo.Size()
+}
+
+func (f *handleFs) Open(name string) (afero.File, error) {
+	file, err := f.Fs.Open(name)
+	return &handleFile{File: file, mode: f.mode, size: f.size}, err
+}
+
+func (f *handleFile) Stat() (iofs.FileInfo, error) {
+	st, err := f.File.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return handleInfo{FileInfo: st, mode: f.mode, size: f.size}, nil
+}
+
+// fourTomcats are four installations with one JVM each: the first two run as an
+// ordinary user (and have the lower pids), the others as root.
+func fourTomcats(t *testing.T) (afero.Fs, []javaProc) {
+	var procs []javaProc
+	files := map[string]any{}
+	for i, n := range []string{"a", "b", "c", "d"} {
+		home := "/opt/" + n + "/apache-tomcat-9.0.125"
+		for p, c := range tomcatFiles(t, home) {
+			files[p] = c
+		}
+		uid := int64(0)
+		if i < 2 {
+			uid = 1000
+		}
+		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: uid, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+	}
+	return installation(t, files), procs
+}
+
+// logged captures what the scan logs.
+func logged(t *testing.T) *bytes.Buffer {
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf)
+	t.Cleanup(func() { log.Logger = old })
+	return &buf
+}
+
+func TestALimitOfTheScanIsLoggedOnceAndLeavesOutOrdinaryUsers(t *testing.T) {
+	fs, procs := fourTomcats(t)
+
+	t.Run("installations", func(t *testing.T) {
+		buf := logged(t)
+		old := maxHostedInstallations
+		maxHostedInstallations = 2
+		defer func() { maxHostedInstallations = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		require.Len(t, got, 2)
+		// root's JVMs (pids 3 and 4) were examined first
+		assert.Equal(t, []int64{3}, got[0].Pids)
+		assert.Equal(t, []int64{4}, got[1].Pids)
+		assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+		assert.Contains(t, buf.String(), `"level":"warn"`)
+		assert.Contains(t, buf.String(), `"skipped":2`)
+		assert.Contains(t, buf.String(), `"limit":"installations"`)
+	})
+	t.Run("operations", func(t *testing.T) {
+		buf := logged(t)
+		old := maxJavaOps
+		maxJavaOps = 3 // an installation costs a few
+		defer func() { maxJavaOps = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		require.NotEmpty(t, got)
+		for _, b := range got {
+			assert.Contains(t, []int64{3, 4}, b.Pids[0], "the ordinary users' JVMs are the ones left out")
+		}
+		assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+		assert.Contains(t, buf.String(), `"limit":"operations"`)
+		assert.Contains(t, buf.String(), `"skipped":`)
+	})
+	t.Run("bytes", func(t *testing.T) {
+		buf := logged(t)
+		j := jfs(fs)
+		j.left = 1
+		assert.Empty(t, hostedJavaServers(j, procs))
+		assert.Contains(t, buf.String(), `"limit":"bytes"`)
+	})
+	t.Run("time", func(t *testing.T) {
+		buf := logged(t)
+		j := jfs(fs)
+		j.deadline = time.Now().Add(-time.Second)
+		assert.Empty(t, hostedJavaServers(j, procs))
+		assert.Contains(t, buf.String(), `"limit":"time"`)
+		assert.Contains(t, buf.String(), `"skipped":4`)
+	})
+	t.Run("nothing is logged when no limit is hit", func(t *testing.T) {
+		buf := logged(t)
+		assert.Len(t, hostedJavaServers(jfs(fs), procs), 4)
+		assert.Empty(t, buf.String())
+	})
+}
+
+func TestTheTimeOfAScanStopsAnOperationBeforeItStarts(t *testing.T) {
+	fs, _ := fourTomcats(t)
+	j := jfs(fs)
+	j.deadline = time.Now().Add(-time.Second)
+	_, ok := j.readFile("/opt/a/apache-tomcat-9.0.125/lib/catalina.jar")
+	assert.False(t, ok)
+	assert.Equal(t, "time", j.limit)
+}
+
+func TestArchivesAreNotKeptAfterTheirProcess(t *testing.T) {
+	fs, procs := fourTomcats(t)
+	j := jfs(fs)
+	require.Len(t, hostedJavaServers(j, procs), 4)
+	require.NotEmpty(t, j.archives)
+	for p, ar := range j.archives {
+		assert.Nil(t, ar.zr, "the bytes of %s are dropped", p)
+	}
+	// what was read from them, and their digests, stay
+	jar := "/opt/a/apache-tomcat-9.0.125/lib/catalina.jar"
+	assert.NotEmpty(t, j.digests[jar])
+	assert.NotEmpty(t, j.jarEntries(jar, "META-INF/MANIFEST.MF")["META-INF/MANIFEST.MF"])
+	// a name that was not asked for before is not read from a dropped archive
+	assert.Empty(t, j.jarEntries(jar, "org/apache/catalina/util/ServerInfo.properties"))
+}
+
+func TestAPathIsChargedOnce(t *testing.T) {
+	fs, _ := fourTomcats(t)
+	j := jfs(fs)
+	jar := "/opt/a/apache-tomcat-9.0.125/lib/catalina.jar"
+	st, err := fs.Stat(jar)
+	require.NoError(t, err)
+	for range 3 {
+		_, ok := j.readOpen(jar, maxJarSize)
+		require.True(t, ok)
+	}
+	assert.Equal(t, maxJavaBytes-st.Size(), j.left, "three reads of a path cost its size once")
+}
+
+func TestParseLaunchEmptyArgumentIsNoOption(t *testing.T) {
+	// the launcher takes an empty argument for the main class: what follows it
+	// is that class's, not the launcher's
+	l := parseLaunch([]string{"", "-jar", "/opt/jetty/start.jar"})
+	assert.Empty(t, l.class)
+	assert.Empty(t, l.jar)
+	assert.Equal(t, []string{"-jar", "/opt/jetty/start.jar"}, l.app)
+	l = parseLaunch([]string{"-Dx=y", "", "org.apache.catalina.startup.Bootstrap", "start"})
+	assert.Empty(t, l.class)
+	assert.Equal(t, []string{"-Dx=y"}, l.opts)
+}
+
+func TestTheClockOfAScanStartsAtItsFirstOperation(t *testing.T) {
+	fs, _ := fourTomcats(t)
+	old := maxJavaTime
+	maxJavaTime = 50 * time.Millisecond
+	defer func() { maxJavaTime = old }()
+
+	j := jfs(fs)
+	// the time before the first operation (the process script, its parsing) is
+	// not counted
+	time.Sleep(120 * time.Millisecond)
+	assert.False(t, j.spent())
+	assert.True(t, j.deadline.IsZero())
+	_, ok := j.readFile("/opt/a/apache-tomcat-9.0.125/lib/catalina.jar")
+	assert.True(t, ok)
+	assert.False(t, j.deadline.IsZero())
+	// and from there it runs
+	time.Sleep(120 * time.Millisecond)
+	assert.True(t, j.spent())
+	assert.Equal(t, "time", j.limit)
 }

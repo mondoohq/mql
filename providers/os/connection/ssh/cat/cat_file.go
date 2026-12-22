@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/kballard/go-shellquote"
@@ -31,6 +33,10 @@ type File struct {
 	content           *bytes.Reader
 	path              string
 	useBase64encoding bool
+	// limit is the most bytes read, 0 for all of the file
+	limit int64
+	// timeout bounds a read with a limit, 0 for none
+	timeout time.Duration
 }
 
 // load reads the file content on first use.
@@ -47,8 +53,37 @@ func (f *File) load() (*bytes.Reader, error) {
 }
 
 func (f *File) readContent() ([]byte, error) {
+	if f.limit <= 0 || f.timeout <= 0 {
+		return f.runRead()
+	}
+	type result struct {
+		data []byte
+		err  error
+	}
+	start := time.Now()
+	ch := make(chan result, 1)
+	go func() {
+		data, err := f.runRead()
+		ch <- result{data, err}
+	}()
+	select {
+	case r := <-ch:
+		log.Debug().Str("path", f.path).Int("bytes", len(r.data)).Dur("duration", time.Since(start)).Msg("limited read")
+		return r.data, r.err
+	case <-time.After(f.timeout):
+		log.Warn().Str("path", f.path).Dur("timeout", f.timeout).Msg("limited read timed out")
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: errors.New("timed out")}
+	}
+}
+
+func (f *File) runRead() ([]byte, error) {
 	// we need shellquote to escape filenames with spaces
 	catCmd := shellquote.Join("cat", argPath(f.path))
+	if f.limit > 0 {
+		// a regular file only, and no more than the limit of it
+		p := shellquote.Join(argPath(f.path))
+		catCmd = "test -f " + p + " && " + shellquote.Join("head", "-c", strconv.FormatInt(f.limit, 10)) + " " + p
+	}
 	if f.useBase64encoding {
 		catCmd = catCmd + " | base64"
 	}
@@ -88,7 +123,7 @@ func (f *File) readContent() ([]byte, error) {
 // catFailed reports whether cat printed an error of its own.
 func catFailed(stderr []byte) bool {
 	for _, line := range strings.Split(string(stderr), "\n") {
-		if strings.HasPrefix(line, "cat: ") {
+		if strings.HasPrefix(line, "cat: ") || strings.HasPrefix(line, "head: ") {
 			return true
 		}
 	}
