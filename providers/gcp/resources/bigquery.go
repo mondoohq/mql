@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -128,7 +129,9 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 			return nil, err
 		}
 
-		metadata, err := dataset.Metadata(ctx)
+		// Version 3 returns the condition of a conditional grant. Below it, the
+		// API drops the condition and appends a "_withcond_" hash to the role.
+		metadata, err := dataset.MetadataWithOptions(ctx, bigquery.WithAccessPolicyVersion(3))
 		if err != nil {
 			// The dataset was deleted after it was listed.
 			if gerr, ok := googleAPIError(err); ok && gerr.Code == http.StatusNotFound {
@@ -194,15 +197,19 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 					"targetTypes": convert.SliceAnyToInterface(a.Dataset.TargetTypes),
 				}
 			}
+			conditionTitle, conditionExpression, conditionDescription := accessEntryCondition(a)
 			mqlA, err := CreateResource(g.MqlRuntime, "gcp.project.bigqueryService.dataset.accessEntry", map[string]*llx.RawData{
-				"id":         llx.StringData(fmt.Sprintf("gcp.project.bigqueryService.dataset/%s/%s/accessEntry/%s/%s/%s", projectId, dataset.DatasetID, a.Role, entityTypeToString(a.EntityType), accessEntryKey(a))),
-				"datasetId":  llx.StringData(dataset.DatasetID),
-				"role":       llx.StringData(string(a.Role)),
-				"entityType": llx.StringData(entityTypeToString(a.EntityType)),
-				"entity":     llx.StringData(a.Entity),
-				"viewRef":    llx.DictData(viewRef),
-				"routineRef": llx.DictData(routineRef),
-				"datasetRef": llx.DictData(datasetRef),
+				"id":                   llx.StringData(fmt.Sprintf("gcp.project.bigqueryService.dataset/%s/%s/accessEntry/%s/%s/%s", projectId, dataset.DatasetID, a.Role, entityTypeToString(a.EntityType), accessEntryKey(a))),
+				"datasetId":            llx.StringData(dataset.DatasetID),
+				"role":                 llx.StringData(string(a.Role)),
+				"entityType":           llx.StringData(entityTypeToString(a.EntityType)),
+				"entity":               llx.StringData(a.Entity),
+				"viewRef":              llx.DictData(viewRef),
+				"routineRef":           llx.DictData(routineRef),
+				"datasetRef":           llx.DictData(datasetRef),
+				"conditionTitle":       llx.StringData(conditionTitle),
+				"conditionExpression":  llx.StringData(conditionExpression),
+				"conditionDescription": llx.StringData(conditionDescription),
 			})
 			if err != nil {
 				return nil, err
@@ -1029,7 +1036,31 @@ func (g *mqlGcpProjectBigqueryServiceRoutine) id() (string, error) {
 // authorized view on a dataset, and CreateResource returned the first one for
 // all of them -- so a dataset sharing three views reported the same view three
 // times.
+//
+// The same principal can hold the same role more than once under different
+// conditions, so a conditional entry also carries a digest of its condition.
 func accessEntryKey(a *bigquery.AccessEntry) string {
+	key := accessEntryPrincipal(a)
+	if a.Condition == nil {
+		return key
+	}
+	title, expression, description := accessEntryCondition(a)
+	digest := sha256.Sum256([]byte(title + "\x00" + expression + "\x00" + description))
+	return fmt.Sprintf("%s/condition/%x", key, digest[:8])
+}
+
+// accessEntryCondition returns the parts of the IAM condition on a dataset
+// access entry, all empty when the grant is unconditional.
+func accessEntryCondition(a *bigquery.AccessEntry) (title, expression, description string) {
+	if a.Condition == nil {
+		return "", "", ""
+	}
+	return a.Condition.Title, a.Condition.Expression, a.Condition.Description
+}
+
+// accessEntryPrincipal returns who or what a dataset access entry grants
+// access to.
+func accessEntryPrincipal(a *bigquery.AccessEntry) string {
 	switch {
 	case a.View != nil:
 		return fmt.Sprintf("%s:%s:%s", a.View.ProjectID, a.View.DatasetID, a.View.TableID)

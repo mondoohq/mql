@@ -155,23 +155,29 @@ func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *noteb
 	if err != nil {
 		return nil, err
 	}
+	upgradeHistory, err := newMqlWorkbenchUpgradeHistory(runtime, i)
+	if err != nil {
+		return nil, err
+	}
 	res, err := CreateResource(runtime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
-		"projectId":                llx.StringData(projectId),
-		"name":                     llx.StringData(i.Name),
-		"location":                 llx.StringData(locationFromResourceName(i.Name)),
-		"state":                    llx.StringData(i.State),
-		"healthState":              llx.StringData(i.HealthState),
-		"proxyUri":                 llx.StringData(i.ProxyUri),
-		"creator":                  llx.StringData(i.Creator),
-		"instanceOwners":           llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
-		"disableProxyAccess":       llx.BoolData(i.DisableProxyAccess),
-		"enableDeletionProtection": llx.BoolData(i.EnableDeletionProtection),
-		"enableThirdPartyIdentity": llx.BoolData(i.EnableThirdPartyIdentity),
-		"labels":                   llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
-		"gceSetup":                 llx.DictData(gceSetup),
-		"disablePublicIp":          llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
-		"createTime":               llx.TimeDataPtr(parseTime(i.CreateTime)),
-		"updateTime":               llx.TimeDataPtr(parseTime(i.UpdateTime)),
+		"projectId":                        llx.StringData(projectId),
+		"name":                             llx.StringData(i.Name),
+		"location":                         llx.StringData(locationFromResourceName(i.Name)),
+		"state":                            llx.StringData(i.State),
+		"healthState":                      llx.StringData(i.HealthState),
+		"proxyUri":                         llx.StringData(i.ProxyUri),
+		"creator":                          llx.StringData(i.Creator),
+		"instanceOwners":                   llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
+		"disableProxyAccess":               llx.BoolData(i.DisableProxyAccess),
+		"enableDeletionProtection":         llx.BoolData(i.EnableDeletionProtection),
+		"enableThirdPartyIdentity":         llx.BoolData(i.EnableThirdPartyIdentity),
+		"managedEndUserCredentialsEnabled": llx.BoolData(i.EnableManagedEuc),
+		"upgradeHistory":                   llx.ArrayData(upgradeHistory, types.Resource("gcp.project.workbenchService.instance.upgradeHistoryEntry")),
+		"labels":                           llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
+		"gceSetup":                         llx.DictData(gceSetup),
+		"disablePublicIp":                  llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
+		"createTime":                       llx.TimeDataPtr(parseTime(i.CreateTime)),
+		"updateTime":                       llx.TimeDataPtr(parseTime(i.UpdateTime)),
 	})
 	if err != nil {
 		return nil, err
@@ -179,6 +185,30 @@ func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *noteb
 	mqlInst := res.(*mqlGcpProjectWorkbenchServiceInstance)
 	mqlInst.cacheServiceAccounts, mqlInst.cacheNetworks, mqlInst.cacheSubnetworks = workbenchGceRefs(i.GceSetup)
 	return mqlInst, nil
+}
+
+// newMqlWorkbenchUpgradeHistory maps the upgrades and rollbacks of a Workbench
+// instance. Entries have no ID of their own, so their position is part of the
+// key.
+func newMqlWorkbenchUpgradeHistory(runtime *plugin.Runtime, i *notebooksv2.Instance) ([]any, error) {
+	res := make([]any, 0, len(i.UpgradeHistory))
+	for idx, e := range i.UpgradeHistory {
+		if e == nil {
+			continue
+		}
+		entry, err := CreateResource(runtime, "gcp.project.workbenchService.instance.upgradeHistoryEntry", map[string]*llx.RawData{
+			"__id":          llx.StringData(fmt.Sprintf("%s/upgradeHistory/%s/%d", i.Name, e.CreateTime, idx)),
+			"action":        llx.StringData(e.Action),
+			"state":         llx.StringData(e.State),
+			"targetVersion": llx.StringData(e.TargetVersion),
+			"createdAt":     llx.TimeDataPtr(parseTime(e.CreateTime)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, entry)
+	}
+	return res, nil
 }
 
 type mqlGcpProjectWorkbenchServiceInstanceInternal struct {

@@ -16,6 +16,30 @@ import (
 	"go.mondoo.com/mql/providers/gcp/connection"
 )
 
+func TestAccessEntryCondition(t *testing.T) {
+	// Synthetic: one principal holding a role unconditionally and under two
+	// different conditions.
+	plain := &bigquery.AccessEntry{Role: bigquery.ReaderRole, EntityType: bigquery.UserEmailEntity, Entity: "a@example.com"}
+	until := &bigquery.AccessEntry{Role: bigquery.ReaderRole, EntityType: bigquery.UserEmailEntity, Entity: "a@example.com", Condition: &bigquery.Expr{
+		Title: "until 2030", Expression: `request.time < timestamp("2030-01-01T00:00:00Z")`, Description: "temporary",
+	}}
+	other := &bigquery.AccessEntry{Role: bigquery.ReaderRole, EntityType: bigquery.UserEmailEntity, Entity: "a@example.com", Condition: &bigquery.Expr{
+		Title: "until 2030", Expression: `request.time < timestamp("2031-01-01T00:00:00Z")`,
+	}}
+
+	title, expression, description := accessEntryCondition(until)
+	assert.Equal(t, "until 2030", title)
+	assert.Equal(t, `request.time < timestamp("2030-01-01T00:00:00Z")`, expression)
+	assert.Equal(t, "temporary", description)
+
+	title, expression, description = accessEntryCondition(plain)
+	assert.Empty(t, title+expression+description)
+
+	assert.Equal(t, "a@example.com", accessEntryKey(plain))
+	assert.NotEqual(t, accessEntryKey(plain), accessEntryKey(until))
+	assert.NotEqual(t, accessEntryKey(until), accessEntryKey(other))
+}
+
 func TestBigquerySchemaToDicts(t *testing.T) {
 	// Measured: empty table created with `bq mk --table ... x:INTEGER,code:STRING`,
 	// 2026-12-21; `bq show` printed {"name":"x","type":"INTEGER"} and the
