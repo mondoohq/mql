@@ -24,34 +24,31 @@ func TestPrivateVulnerabilityReportingEnabledRaw(t *testing.T) {
 		name      string
 		status    int
 		body      string
-		want      bool
+		want      *bool
 		wantError bool
 	}{
-		{name: "enabled", status: http.StatusOK, body: `{"enabled": true}`, want: true},
-		{name: "disabled", status: http.StatusOK, body: `{"enabled": false}`, want: false},
+		{name: "enabled", status: http.StatusOK, body: `{"enabled": true}`, want: new(true)},
+		{name: "disabled", status: http.StatusOK, body: `{"enabled": false}`, want: new(false)},
 		{
 			name:   "private or archived repository",
 			status: http.StatusUnprocessableEntity,
 			body:   `{"message": "Repository must be public and not archived"}`,
-			want:   false,
+			want:   new(false),
 		},
 		{
-			name:   "not found",
+			name:   "not found is unknown",
 			status: http.StatusNotFound,
 			body:   `{"message": "Not Found"}`,
-			want:   false,
 		},
 		{
-			name:   "permission denied",
+			name:   "permission denied is unknown",
 			status: http.StatusForbidden,
 			body:   `{"message": "Resource not accessible by personal access token"}`,
-			want:   false,
 		},
 		{
 			name:      "server error propagates",
 			status:    http.StatusInternalServerError,
 			body:      `{"message": "boom"}`,
-			want:      false,
 			wantError: true,
 		},
 	} {

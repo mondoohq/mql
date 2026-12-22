@@ -5,12 +5,19 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/github/connection"
 )
 
 func TestSaEnabled(t *testing.T) {
@@ -20,19 +27,25 @@ func TestSaEnabled(t *testing.T) {
 		name  string
 		sa    *github.SecurityAndAnalysis
 		field saField
-		want  bool
+		want  *bool
 	}{
 		{
 			name:  "nil SecurityAndAnalysis",
 			sa:    nil,
 			field: saAdvancedSecurity,
-			want:  false,
+			want:  nil,
 		},
 		{
 			name:  "nil sub-field",
 			sa:    &github.SecurityAndAnalysis{},
 			field: saAdvancedSecurity,
-			want:  false,
+			want:  nil,
+		},
+		{
+			name:  "a feature without a status",
+			sa:    &github.SecurityAndAnalysis{SecretScanning: &github.SecretScanning{}},
+			field: saSecretScanning,
+			want:  nil,
 		},
 		{
 			name: "advanced security enabled",
@@ -40,7 +53,7 @@ func TestSaEnabled(t *testing.T) {
 				AdvancedSecurity: &github.AdvancedSecurity{Status: strPtr("enabled")},
 			},
 			field: saAdvancedSecurity,
-			want:  true,
+			want:  new(true),
 		},
 		{
 			name: "secret scanning disabled",
@@ -48,7 +61,7 @@ func TestSaEnabled(t *testing.T) {
 				SecretScanning: &github.SecretScanning{Status: strPtr("disabled")},
 			},
 			field: saSecretScanning,
-			want:  false,
+			want:  new(false),
 		},
 		{
 			name: "secret scanning push protection",
@@ -56,7 +69,7 @@ func TestSaEnabled(t *testing.T) {
 				SecretScanningPushProtection: &github.SecretScanningPushProtection{Status: strPtr("enabled")},
 			},
 			field: saSecretScanningPushProtection,
-			want:  true,
+			want:  new(true),
 		},
 		{
 			name: "dependabot security updates",
@@ -64,7 +77,7 @@ func TestSaEnabled(t *testing.T) {
 				DependabotSecurityUpdates: &github.DependabotSecurityUpdates{Status: strPtr("disabled")},
 			},
 			field: saDependabotSecurityUpdates,
-			want:  false,
+			want:  new(false),
 		},
 		{
 			name: "secret scanning validity checks",
@@ -72,7 +85,7 @@ func TestSaEnabled(t *testing.T) {
 				SecretScanningValidityChecks: &github.SecretScanningValidityChecks{Status: strPtr("enabled")},
 			},
 			field: saSecretScanningValidityChecks,
-			want:  true,
+			want:  new(true),
 		},
 		{
 			name: "querying one field ignores others",
@@ -81,7 +94,7 @@ func TestSaEnabled(t *testing.T) {
 				SecretScanning:   &github.SecretScanning{Status: strPtr("disabled")},
 			},
 			field: saSecretScanning,
-			want:  false,
+			want:  new(false),
 		},
 	}
 
@@ -335,4 +348,218 @@ func TestRepositoryDetailFromGet(t *testing.T) {
 	_, err = repo.allowUpdateBranch()
 	require.NoError(t, err)
 	assert.True(t, repo.AllowUpdateBranch.IsNull(), "a merge setting GitHub withheld reads null")
+}
+
+// githubReply is one canned API answer.
+type githubReply struct {
+	status int
+	body   string
+}
+
+// runtimeWithReplies returns a runtime whose connection talks to a server that
+// answers the given API paths and fails the test on any other.
+func runtimeWithReplies(t *testing.T, replies map[string]githubReply) *plugin.Runtime {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply, ok := replies[r.URL.Path]
+		if !ok {
+			t.Errorf("unexpected request to %s", r.URL.Path)
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(reply.status)
+		if reply.body != "" {
+			fmt.Fprint(w, reply.body)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	conn, err := connection.NewGithubConnection(1, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: map[string]string{
+			connection.OPTION_ENTERPRISE_URL: server.URL,
+			connection.OPTION_TOKEN:          "test",
+		}}},
+	})
+	require.NoError(t, err)
+	runtime := prefetchRuntime()
+	runtime.Connection = conn
+	return runtime
+}
+
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+func setValue[T any](v T) plugin.TValue[T] {
+	return plugin.TValue[T]{Data: v, State: plugin.StateIsSet}
+}
+
+func acmeUser() *mqlGithubUser {
+	return &mqlGithubUser{Login: setValue("acme")}
+}
+
+func isNull[T any](v *plugin.TValue[T]) bool {
+	return v.State&plugin.StateIsNull != 0
+}
+
+func TestVulnerabilityAlertsEnabled(t *testing.T) {
+	const path = "/api/v3/repos/acme/app/vulnerability-alerts"
+	read := func(t *testing.T, status int, body string) *plugin.TValue[bool] {
+		repo := &mqlGithubRepository{
+			MqlRuntime: runtimeWithReplies(t, map[string]githubReply{path: {status, body}}),
+			Name:       setValue("app"),
+			Owner:      setValue(acmeUser()),
+		}
+		return repo.GetVulnerabilityAlertsEnabled()
+	}
+
+	t.Run("enabled", func(t *testing.T) {
+		got := read(t, http.StatusNoContent, "")
+		require.NoError(t, got.Error)
+		assert.False(t, isNull(got))
+		assert.True(t, got.Data)
+	})
+
+	// Measured: api.github.com, a repository the token administers with alerts
+	// off, 2026-12-22.
+	t.Run("disabled", func(t *testing.T) {
+		got := read(t, http.StatusNotFound, `{"message":"Vulnerability alerts are disabled.","status":"404"}`)
+		require.NoError(t, got.Error)
+		assert.False(t, isNull(got), "off is an answer, not an unknown")
+		assert.False(t, got.Data)
+	})
+
+	refusals := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		// Measured: api.github.com, a public repository the token does not
+		// administer, 2026-12-22.
+		{"404 without admin access", http.StatusNotFound, `{"message":"Not Found","status":"404"}`},
+		// Synthetic: the answer to a fine-grained token without the permission.
+		{"403", http.StatusForbidden, `{"message":"Resource not accessible by personal access token"}`},
+	}
+	for _, tc := range refusals {
+		t.Run(tc.name, func(t *testing.T) {
+			got := read(t, tc.status, tc.body)
+			require.NoError(t, got.Error)
+			assert.True(t, isNull(got), "a refused read must not report alerts as off")
+
+			setStructuredErrors(t, true)
+			assert.ErrorIs(t, read(t, tc.status, tc.body).Error, llx.ErrForbidden)
+		})
+	}
+
+	t.Run("server error", func(t *testing.T) {
+		require.Error(t, read(t, http.StatusInternalServerError, `{"message":"boom"}`).Error)
+	})
+}
+
+func TestBranchProtectionReadability(t *testing.T) {
+	const (
+		branchPath     = "/api/v3/repos/acme/app/branches/main"
+		protectionPath = branchPath + "/protection"
+	)
+	branch := func(t *testing.T, protected bool, replies map[string]githubReply) *mqlGithubBranch {
+		return &mqlGithubBranch{
+			MqlRuntime:  runtimeWithReplies(t, replies),
+			Name:        setValue("main"),
+			RepoName:    setValue("app"),
+			Owner:       setValue(acmeUser()),
+			IsProtected: setValue(protected),
+		}
+	}
+	// Measured: api.github.com, protected branches of public repositories read
+	// without admin access, 2026-12-22.
+	notFound := githubReply{http.StatusNotFound, `{"message":"Not Found","status":"404"}`}
+	classic := githubReply{http.StatusOK, `{"name":"main","protected":true,"protection":{"enabled":true}}`}
+	rulesetOnly := githubReply{http.StatusOK, `{"name":"main","protected":true,"protection":{"enabled":false}}`}
+
+	t.Run("rules the token may not read", func(t *testing.T) {
+		b := branch(t, true, map[string]githubReply{protectionPath: notFound, branchPath: classic})
+		rules := b.GetProtectionRules()
+		require.NoError(t, rules.Error)
+		assert.True(t, isNull(rules))
+		enabled := b.GetClassicProtectionEnabled()
+		require.NoError(t, enabled.Error)
+		assert.False(t, isNull(enabled))
+		assert.True(t, enabled.Data, "the branch has rules even though they are not readable")
+
+		setStructuredErrors(t, true)
+		b = branch(t, true, map[string]githubReply{protectionPath: notFound})
+		assert.ErrorIs(t, b.GetProtectionRules().Error, llx.ErrForbidden)
+	})
+
+	// Synthetic: the message GitHub documents for an administrator.
+	t.Run("only rulesets protect the branch", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		b := branch(t, true, map[string]githubReply{
+			protectionPath: {http.StatusNotFound, `{"message":"Branch not protected","status":"404"}`},
+			branchPath:     rulesetOnly,
+		})
+		rules := b.GetProtectionRules()
+		require.NoError(t, rules.Error, "no classic rules is an answer")
+		assert.True(t, isNull(rules))
+		enabled := b.GetClassicProtectionEnabled()
+		require.NoError(t, enabled.Error)
+		assert.False(t, isNull(enabled))
+		assert.False(t, enabled.Data)
+	})
+
+	t.Run("an unprotected branch needs no call", func(t *testing.T) {
+		b := branch(t, false, nil)
+		enabled := b.GetClassicProtectionEnabled()
+		require.NoError(t, enabled.Error)
+		assert.False(t, isNull(enabled))
+		assert.False(t, enabled.Data)
+	})
+
+	t.Run("a branch record without the attribute is unknown", func(t *testing.T) {
+		b := branch(t, true, map[string]githubReply{branchPath: {http.StatusOK, `{"name":"main","protected":true}`}})
+		enabled := b.GetClassicProtectionEnabled()
+		require.NoError(t, enabled.Error)
+		assert.True(t, isNull(enabled))
+	})
+
+	t.Run("a refused branch read is unknown", func(t *testing.T) {
+		b := branch(t, true, map[string]githubReply{branchPath: {http.StatusForbidden, `{"message":"no"}`}})
+		enabled := b.GetClassicProtectionEnabled()
+		require.NoError(t, enabled.Error)
+		assert.True(t, isNull(enabled))
+	})
+}
+
+func TestNewMqlGithubRepository_SecurityAndAnalysis(t *testing.T) {
+	// Measured: api.github.com omits the whole block for a token without admin
+	// access, 2026-12-22.
+	repo, err := newMqlGithubRepository(prefetchRuntime(), testRepo(nil))
+	require.NoError(t, err)
+	for name, field := range map[string]*plugin.TValue[bool]{
+		"advancedSecurityEnabled":             &repo.AdvancedSecurityEnabled,
+		"secretScanningEnabled":               &repo.SecretScanningEnabled,
+		"secretScanningPushProtectionEnabled": &repo.SecretScanningPushProtectionEnabled,
+		"dependabotSecurityUpdatesEnabled":    &repo.DependabotSecurityUpdatesEnabled,
+		"secretScanningValidityChecksEnabled": &repo.SecretScanningValidityChecksEnabled,
+		"codeSecurityEnabled":                 &repo.CodeSecurityEnabled,
+	} {
+		assert.True(t, field.IsSet() && isNull(field), "%s must be null when GitHub omits it", name)
+	}
+
+	record := testRepo(nil)
+	record.SecurityAndAnalysis = &github.SecurityAndAnalysis{
+		SecretScanning: &github.SecretScanning{Status: new("disabled")},
+	}
+	repo, err = newMqlGithubRepository(prefetchRuntime(), record)
+	require.NoError(t, err)
+	assert.False(t, isNull(&repo.SecretScanningEnabled), "a stated off stays off")
+	assert.False(t, repo.SecretScanningEnabled.Data)
+	assert.True(t, isNull(&repo.AdvancedSecurityEnabled))
 }

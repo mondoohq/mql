@@ -1350,24 +1350,45 @@ github.repository @defaults("fullName") @root {
   // Software Bill of Materials (SPDX format) for the repository
   spdxSbom() github.repository.sbom
   // Whether GitHub Advanced Security is enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   advancedSecurityEnabled bool
   // Whether secret scanning is enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   secretScanningEnabled bool
   // Whether secret scanning push protection is enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   secretScanningPushProtectionEnabled bool
   // Whether Dependabot security updates are enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   dependabotSecurityUpdatesEnabled bool
   // Whether secret scanning validity checks are enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   secretScanningValidityChecksEnabled bool
   // Whether GitHub code security is enabled
+  //
+  // Null when GitHub does not report the setting, as for a token without admin
+  // access to the repository.
   codeSecurityEnabled bool
   // Whether Dependabot vulnerability alerts are enabled on the repository
   //
   // Required for `dependabotSecurityUpdatesEnabled` to deliver auto-fix PRs.
+  // Null when the token lacks the admin access needed to read the setting.
   vulnerabilityAlertsEnabled() bool
   // Whether private vulnerability reporting is enabled on the repository
   //
   // When true, security researchers can submit private advisories to maintainers.
+  // False for private and archived repositories, which cannot turn it on. Null
+  // when the token may not read the setting.
   privateVulnerabilityReportingEnabled() bool
   // Whether web-based commit signoff is required
   webCommitSignoffRequired bool
@@ -2355,27 +2376,38 @@ private github.workflow.run @defaults("id event status conclusion createdAt") {
 //
 // A single branch within a GitHub repository, selected by `name`. Central to
 // auditing whether critical branches are guarded: `isProtected` reports whether
-// branch protection applies, and `protectionRules` reaches the associated
+// any protection applies, and `protectionRules` reaches the associated
 // `github.branchprotection` settings that govern required reviews, status checks,
 // and force-push or deletion limits. `isDefault` marks the repository's default
 // branch, while `headCommit` resolves the commit at the branch tip.
 private github.branch @defaults("name") {
   // Repository branch name
   name string
-  // Whether branch protection is enabled
+  // Whether classic branch protection or a ruleset applies to the branch
   isProtected bool
+  // Whether a classic branch protection rule applies to the branch
+  //
+  // False for a branch that only rulesets protect. Any token that can read the
+  // repository gets an answer, while `protectionRules` needs admin access. True
+  // together with a null `protectionRules` means the branch has rules that the
+  // token may not read.
+  classicProtectionEnabled() bool
   // Repository branch HEAD commit
   headCommit() github.commit
   // Repository branch HEAD commit SHA sum
   headCommitSha string
   // Repository branch protection rules
+  //
+  // Classic branch protection only. Null when the branch has none, and when the
+  // token lacks the admin access needed to read them.
+  // `classicProtectionEnabled` tells the two apart.
   protectionRules() github.branchprotection
   // Rules that apply to the branch from every active ruleset (repository and organization)
   //
   // Unlike `protectionRules`, which is classic branch protection only, these
   // are the repository rules GitHub enforces on the branch, merged across the
-  // rulesets that target it. A branch protected only by rulesets reports
-  // `isProtected` false but has its requirements here.
+  // rulesets that target it. A branch protected only by rulesets has no
+  // `protectionRules` but has its requirements here.
   rules() github.branchRules
   // Repository branch repository name
   repoName string

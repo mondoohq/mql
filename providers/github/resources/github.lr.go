@@ -2468,6 +2468,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.branch.isProtected": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetIsProtected()).ToDataRes(types.Bool)
 	},
+	"github.branch.classicProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranch).GetClassicProtectionEnabled()).ToDataRes(types.Bool)
+	},
 	"github.branch.headCommit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetHeadCommit()).ToDataRes(types.Resource("github.commit"))
 	},
@@ -6809,6 +6812,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.branch.isProtected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubBranch).IsProtected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"github.branch.classicProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranch).ClassicProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"github.branch.headCommit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16226,15 +16233,16 @@ type mqlGithubBranch struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGithubBranchInternal it will be used here
-	Name            plugin.TValue[string]
-	IsProtected     plugin.TValue[bool]
-	HeadCommit      plugin.TValue[*mqlGithubCommit]
-	HeadCommitSha   plugin.TValue[string]
-	ProtectionRules plugin.TValue[*mqlGithubBranchprotection]
-	Rules           plugin.TValue[*mqlGithubBranchRules]
-	RepoName        plugin.TValue[string]
-	Owner           plugin.TValue[*mqlGithubUser]
-	IsDefault       plugin.TValue[bool]
+	Name                     plugin.TValue[string]
+	IsProtected              plugin.TValue[bool]
+	ClassicProtectionEnabled plugin.TValue[bool]
+	HeadCommit               plugin.TValue[*mqlGithubCommit]
+	HeadCommitSha            plugin.TValue[string]
+	ProtectionRules          plugin.TValue[*mqlGithubBranchprotection]
+	Rules                    plugin.TValue[*mqlGithubBranchRules]
+	RepoName                 plugin.TValue[string]
+	Owner                    plugin.TValue[*mqlGithubUser]
+	IsDefault                plugin.TValue[bool]
 }
 
 // createGithubBranch creates a new instance of this resource
@@ -16280,6 +16288,12 @@ func (c *mqlGithubBranch) GetName() *plugin.TValue[string] {
 
 func (c *mqlGithubBranch) GetIsProtected() *plugin.TValue[bool] {
 	return &c.IsProtected
+}
+
+func (c *mqlGithubBranch) GetClassicProtectionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClassicProtectionEnabled, func() (bool, error) {
+		return c.classicProtectionEnabled()
+	})
 }
 
 func (c *mqlGithubBranch) GetHeadCommit() *plugin.TValue[*mqlGithubCommit] {
