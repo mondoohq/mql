@@ -199,6 +199,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"grafana.smtpSkipVerify": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafana).GetSmtpSkipVerify()).ToDataRes(types.Bool)
 	},
+	"grafana.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetVersion()).ToDataRes(types.String)
+	},
+	"grafana.anonymousAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetAnonymousAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"grafana.anonymousAccessRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetAnonymousAccessRole()).ToDataRes(types.String)
+	},
+	"grafana.anonymousAccessOrganizationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrafana).GetAnonymousAccessOrganizationName()).ToDataRes(types.String)
+	},
 	"grafana.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrafanaOrganization).GetId()).ToDataRes(types.Int)
 	},
@@ -572,6 +584,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"grafana.smtpSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGrafana).SmtpSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grafana.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.anonymousAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).AnonymousAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grafana.anonymousAccessRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).AnonymousAccessRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grafana.anonymousAccessOrganizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrafana).AnonymousAccessOrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"grafana.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1031,23 +1059,27 @@ type mqlGrafana struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGrafanaInternal
-	Organization        plugin.TValue[*mqlGrafanaOrganization]
-	Users               plugin.TValue[[]any]
-	ServiceAccounts     plugin.TValue[[]any]
-	Datasources         plugin.TValue[[]any]
-	ContactPoints       plugin.TValue[[]any]
-	NotificationPolicy  plugin.TValue[*mqlGrafanaNotificationPolicy]
-	Roles               plugin.TValue[[]any]
-	SsoSettings         plugin.TValue[[]any]
-	SsoProviders        plugin.TValue[[]any]
-	SamlSettings        plugin.TValue[*mqlGrafanaSamlSettings]
-	ServerProtocol      plugin.TValue[string]
-	ServerMinTlsVersion plugin.TValue[string]
-	DatabaseType        plugin.TValue[string]
-	DatabaseSslMode     plugin.TValue[string]
-	SmtpEnabled         plugin.TValue[bool]
-	SmtpStartTlsPolicy  plugin.TValue[string]
-	SmtpSkipVerify      plugin.TValue[bool]
+	Organization                    plugin.TValue[*mqlGrafanaOrganization]
+	Users                           plugin.TValue[[]any]
+	ServiceAccounts                 plugin.TValue[[]any]
+	Datasources                     plugin.TValue[[]any]
+	ContactPoints                   plugin.TValue[[]any]
+	NotificationPolicy              plugin.TValue[*mqlGrafanaNotificationPolicy]
+	Roles                           plugin.TValue[[]any]
+	SsoSettings                     plugin.TValue[[]any]
+	SsoProviders                    plugin.TValue[[]any]
+	SamlSettings                    plugin.TValue[*mqlGrafanaSamlSettings]
+	ServerProtocol                  plugin.TValue[string]
+	ServerMinTlsVersion             plugin.TValue[string]
+	DatabaseType                    plugin.TValue[string]
+	DatabaseSslMode                 plugin.TValue[string]
+	SmtpEnabled                     plugin.TValue[bool]
+	SmtpStartTlsPolicy              plugin.TValue[string]
+	SmtpSkipVerify                  plugin.TValue[bool]
+	Version                         plugin.TValue[string]
+	AnonymousAccessEnabled          plugin.TValue[bool]
+	AnonymousAccessRole             plugin.TValue[string]
+	AnonymousAccessOrganizationName plugin.TValue[string]
 }
 
 // createGrafana creates a new instance of this resource
@@ -1286,6 +1318,30 @@ func (c *mqlGrafana) GetSmtpStartTlsPolicy() *plugin.TValue[string] {
 func (c *mqlGrafana) GetSmtpSkipVerify() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SmtpSkipVerify, func() (bool, error) {
 		return c.smtpSkipVerify()
+	})
+}
+
+func (c *mqlGrafana) GetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Version, func() (string, error) {
+		return c.version()
+	})
+}
+
+func (c *mqlGrafana) GetAnonymousAccessEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AnonymousAccessEnabled, func() (bool, error) {
+		return c.anonymousAccessEnabled()
+	})
+}
+
+func (c *mqlGrafana) GetAnonymousAccessRole() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AnonymousAccessRole, func() (string, error) {
+		return c.anonymousAccessRole()
+	})
+}
+
+func (c *mqlGrafana) GetAnonymousAccessOrganizationName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AnonymousAccessOrganizationName, func() (string, error) {
+		return c.anonymousAccessOrganizationName()
 	})
 }
 

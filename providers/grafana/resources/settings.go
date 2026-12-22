@@ -182,3 +182,15 @@ func (g *mqlGrafana) smtpStartTlsPolicy() (string, error) {
 func (g *mqlGrafana) smtpSkipVerify() (bool, error) {
 	return g.settingBool(&g.SmtpSkipVerify, "smtp", "skip_verify")
 }
+
+func (g *mqlGrafana) anonymousAccessEnabled() (bool, error) {
+	return g.settingBool(&g.AnonymousAccessEnabled, "auth.anonymous", "enabled")
+}
+
+func (g *mqlGrafana) anonymousAccessRole() (string, error) {
+	return g.settingString(&g.AnonymousAccessRole, "auth.anonymous", "org_role")
+}
+
+func (g *mqlGrafana) anonymousAccessOrganizationName() (string, error) {
+	return g.settingString(&g.AnonymousAccessOrganizationName, "auth.anonymous", "org_name")
+}

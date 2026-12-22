@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 grafana 13.0.1
+grafana.anonymousAccessEnabled 14.1.5
+grafana.anonymousAccessOrganizationName 14.1.5
+grafana.anonymousAccessRole 14.1.5
 grafana.contactPoint 13.0.1
 grafana.contactPoint.disableResolveMessage 13.0.1
 grafana.contactPoint.hasHttpAuth 13.0.5
@@ -122,3 +125,4 @@ grafana.user.permissions 13.0.5
 grafana.user.role 13.0.1
 grafana.user.userId 13.0.1
 grafana.users 13.0.1
+grafana.version 14.1.5
