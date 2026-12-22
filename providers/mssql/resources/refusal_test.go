@@ -105,3 +105,23 @@ func TestIsDatabaseUnavailable(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditDetailsError(t *testing.T) {
+	other := errors.New("driver: bad connection")
+	setStructuredErrors(t, false)
+	for _, err := range []error{errProxiesDenied, other} {
+		if got := auditDetailsError(err, "VIEW ANY DEFINITION"); got != nil {
+			t.Errorf("without StructuredErrors: auditDetailsError(%v) = %v, want nil", err, got)
+		}
+	}
+	setStructuredErrors(t, true)
+	if got := auditDetailsError(errProxiesDenied, "VIEW ANY DEFINITION"); !errors.Is(got, llx.ErrForbidden) {
+		t.Errorf("refused details = %v, want forbidden", got)
+	}
+	if got := auditDetailsError(other, "VIEW ANY DEFINITION"); !errors.Is(got, other) || errors.Is(got, llx.ErrForbidden) {
+		t.Errorf("failed details = %v, want the error unchanged", got)
+	}
+	if got := auditDetailsError(errMissingView, "VIEW ANY DEFINITION"); got != nil {
+		t.Errorf("absent view = %v, want nil", got)
+	}
+}

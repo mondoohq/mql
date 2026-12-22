@@ -373,8 +373,10 @@ mssql.database @defaults("name") {
   isTrustworthy bool
   // Whether Transparent Data Encryption (TDE) is enabled
   //
-  // encryptionKey has the key TDE encrypts the database with, its algorithm,
-  // and what protects it.
+  // Reports the last ALTER DATABASE SET ENCRYPTION, so it is true while the
+  // database is still being encrypted. encryptionKey.encryptionState has the
+  // actual state, and encryptionKey the key, its algorithm, and what protects
+  // it.
   isEncrypted bool
   // Whether AUTO_CLOSE is on
   isAutoCloseOn bool
@@ -410,7 +412,9 @@ mssql.database @defaults("name") {
   certificates() []mssql.certificate
   // Database encryption key (TDE)
   //
-  // Null when the database has no database encryption key.
+  // Null when the database has no database encryption key. Reading it needs
+  // VIEW SERVER STATE (VIEW SERVER SECURITY STATE from SQL Server 2022), and
+  // errors without it.
   encryptionKey() mssql.databaseEncryptionKey
   // CLR assemblies registered in the database
   clrAssemblies() []mssql.clrAssembly

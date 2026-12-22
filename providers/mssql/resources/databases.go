@@ -6,6 +6,7 @@ package resources
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -493,6 +494,8 @@ func (c *mqlMssqlDatabase) auditSpecifications() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if err := auditDetailsError(err, "VIEW DEFINITION ON DATABASE::"+db); err != nil {
+		return nil, err
 	}
 
 	q := `SELECT s.database_specification_id, s.name, s.is_state_enabled, ISNULL(a.name, '')
@@ -559,6 +562,16 @@ func backupTypeDesc(code string) string {
 	}
 }
 
+// backupKeyAlgorithm returns the algorithm of msdb.dbo.backupset.key_algorithm,
+// or "" for a backup that is not encrypted, which the server records as NULL or
+// as NO_Encryption.
+func backupKeyAlgorithm(recorded string) string {
+	if strings.EqualFold(recorded, "NO_Encryption") {
+		return ""
+	}
+	return recorded
+}
+
 func (c *mqlMssqlDatabase) backups() ([]any, error) {
 	client, err := mssqlClient(c.MqlRuntime)
 	if err != nil {
@@ -587,6 +600,7 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 			&startDate, &finishDate); err != nil {
 			return nil, err
 		}
+		keyAlgorithm = backupKeyAlgorithm(keyAlgorithm)
 		res, err := CreateResource(c.MqlRuntime, "mssql.backup", map[string]*llx.RawData{
 			"__id":             llx.StringData(instanceID + "/backup/" + uuid),
 			"backupSetUuid":    llx.StringData(uuid),
