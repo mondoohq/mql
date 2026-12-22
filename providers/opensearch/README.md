@@ -22,9 +22,9 @@ Arguments:
 mql shell opensearch localhost --user admin --ask-pass --tls-insecure
 ```
 
-> Prefer a least-privileged account for auditing. A user mapped to a role with the `cluster_monitor` permission and read access to the security API (for example through `security_rest_api_access`) can read everything the resources below need.
+> Prefer a least-privileged account for auditing. A user mapped to a role with the `cluster_monitor` permission and read access to the security API (for example through `security_rest_api_access`) can read everything the resources below need, except `snapshotRepositories`, which needs `cluster:admin/repository/get`.
 >
-> In mql 14, with only monitor-level access the cluster resolves while the security posture comes back null and users, roles, and role mappings come back empty, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing permission instead: `security`, `users`, `roles`, and `roleMappings` (`security_rest_api_access`), and `healthStatus`, `nodeCount`, and `dataNodeCount` (`cluster_monitor`). A 401 is reported as an authentication error.
+> In mql 14, with only monitor-level access the cluster resolves while the security posture comes back null and users, roles, and role mappings come back empty, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing permission instead: `security`, `users`, `roles`, and `roleMappings` (`security_rest_api_access`), and `healthStatus`, `nodeCount`, and `dataNodeCount` (`cluster_monitor`). A 401 is reported as an authentication error. `nodes`, `indexCount`, `indexStoreSizeBytes`, and `unassignedReplicaShardCount` (`cluster_monitor`) and `snapshotRepositories` report the refusal in both versions.
 
 ## Usage
 

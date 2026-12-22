@@ -31,10 +31,12 @@ func toStringSlice(in []string) []any {
 
 // Permissions the scanner needs, named in a refusal. The security REST API
 // admits roles listed in plugins.security.restapi.roles_enabled, by default
-// security_rest_api_access; health needs the cluster_monitor action group.
+// security_rest_api_access; health needs the cluster_monitor action group, and
+// listing snapshot repositories the get action.
 const (
 	permSecurityAPI   = "security_rest_api_access"
 	permClusterHealth = "cluster_monitor"
+	permRepositoryGet = "cluster:admin/repository/get"
 )
 
 // refusal classifies a 401 or 403 from the cluster: a 401 is a credential the
