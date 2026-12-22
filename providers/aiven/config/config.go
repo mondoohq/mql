@@ -13,7 +13,7 @@ var Config = plugin.Provider{
 	Name:    "aiven",
 	Root:    "aiven",
 	ID:      "go.mondoo.com/mql/providers/aiven",
-	Version: "14.0.1",
+	Version: "14.0.2",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
