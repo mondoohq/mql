@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stmcginnis/gofish/schemas"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 )
 
@@ -148,4 +150,17 @@ func TestDriveArgsStringSpeeds(t *testing.T) {
 	args := driveArgs(d)
 	eqArg(t, args, "capableSpeedGbs", float64(12))
 	eqArg(t, args, "negotiatedSpeedGbs", float64(6))
+}
+
+// Synthetic: the drive count is an optional annotation of the drive links; no
+// target showed a subsystem without it.
+func TestDrivesCount(t *testing.T) {
+	count := func(doc string) int64 {
+		var s schemas.Storage
+		require.NoError(t, json.Unmarshal([]byte(doc), &s))
+		return drivesCount(&s)
+	}
+	assert.Equal(t, int64(2), count(`{"Drives": [{"@odata.id": "/d/1"}, {"@odata.id": "/d/2"}]}`))
+	assert.Equal(t, int64(4), count(`{"Drives": [{"@odata.id": "/d/1"}], "Drives@odata.count": 4}`))
+	assert.Equal(t, int64(0), count(`{"Drives": [], "Drives@odata.count": 0}`))
 }
