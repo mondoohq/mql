@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	iofs "io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -720,6 +721,7 @@ func TestParseJavaProcs(t *testing.T) {
 	out := strings.Join([]string{
 		"\x01pid 4519",
 		"\x01cwd /opt/apache-tomcat-9.0.125",
+		"\x01uid 0",
 		"+/usr/bin/java",
 		"+-Dgreeting=hello world",
 		"+-Dtab=a\tb",
@@ -730,6 +732,7 @@ func TestParseJavaProcs(t *testing.T) {
 		"\x01end",
 		"\x01pid 6753",
 		"\x01cwd ",
+		"\x01uid 1001",
 		"+/usr/bin/java",
 		"+-jar",
 		"+/opt/wildfly-42.0.1.Final/jboss-modules.jar",
@@ -748,9 +751,9 @@ func TestParseJavaProcs(t *testing.T) {
 	pids := []int64{4519, 6753, 7000, 8000}
 	procs := parseJavaProcs(strings.NewReader(out), pids)
 	assert.Equal(t, []javaProc{
-		{Pid: 4519, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
-		{Pid: 6753, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
-		{Pid: 8000, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
+		{Pid: 4519, Uid: 0, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
+		{Pid: 6753, Uid: 1001, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
+		{Pid: 8000, Uid: -1, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
 	}, procs)
 }
 
@@ -760,6 +763,7 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	out := strings.Join([]string{
 		"\x01pid 10",
 		"\x01cwd /srv",
+		"\x01uid 1000",
 		"+java",
 		"+\x01end",
 		"+\x01pid 1",
@@ -792,8 +796,8 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	}, "\n")
 	procs := parseJavaProcs(strings.NewReader(out), []int64{10, 20, 30, 40})
 	assert.Equal(t, []javaProc{
-		{Pid: 10, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
-		{Pid: 20, Cwd: "/srv", Args: []string{"java"}},
+		{Pid: 10, Uid: 1000, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
+		{Pid: 20, Uid: -1, Cwd: "/srv", Args: []string{"java"}},
 	}, procs)
 }
 
@@ -1072,4 +1076,37 @@ func jfs(fs afero.Fs) *javaFS {
 	j := newJavaFS(fs)
 	j.kind = fsMemory
 	return j
+}
+
+func TestParseJavaProcsUid(t *testing.T) {
+	out := strings.Join([]string{
+		// a uid after the arguments is a frame inside the record: dropped
+		"\x01pid 1", "\x01cwd /", "\x01uid 0", "+java", "\x01uid 5", "\x01end",
+		// a uid that is no number, and a negative one, is unknown
+		"\x01pid 2", "\x01cwd /", "\x01uid x", "+java", "\x01end",
+		"\x01pid 3", "\x01cwd /", "\x01uid -4", "+java", "\x01end",
+		// the first uid counts, a second one before the arguments is dropped
+		"\x01pid 4", "\x01cwd /", "\x01uid 7", "\x01uid 0", "+java", "\x01end",
+		// no uid line (the process vanished): unknown
+		"\x01pid 5", "\x01cwd /", "+java", "\x01end",
+		"",
+	}, "\n")
+	got := map[int64]int64{}
+	for _, p := range parseJavaProcs(strings.NewReader(out), []int64{1, 2, 3, 4, 5}) {
+		got[p.Pid] = p.Uid
+	}
+	assert.Equal(t, map[int64]int64{2: -1, 3: -1, 5: -1}, got)
+}
+
+func TestJavaProcScriptReadsTheUser(t *testing.T) {
+	// the script itself, run by the shell on this machine
+	pid := int64(os.Getpid())
+	out, err := exec.Command("sh", "-c", javaProcScript([]int64{pid})).Output()
+	require.NoError(t, err)
+	procs := parseJavaProcs(bytes.NewReader(out), []int64{pid})
+	if _, err := os.Stat("/proc/self/status"); err != nil {
+		t.Skip("no /proc")
+	}
+	require.Len(t, procs, 1)
+	assert.Equal(t, int64(os.Getuid()), procs[0].Uid)
 }

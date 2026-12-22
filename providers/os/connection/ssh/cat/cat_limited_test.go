@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,4 +95,55 @@ func TestOpenLimitedRefusesWhatIsNoRegularFile(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 	_, err = fs.OpenLimited("/etc/hosts", -1)
 	assert.Error(t, err)
+}
+
+func TestOpenLimitedRefusesARelativePath(t *testing.T) {
+	// a name that starts with "#" would turn the command into a comment, and
+	// one that starts with "-" into an option
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "#x"), []byte("data"), 0o644))
+	runner := &shellRunner{}
+	fs := New(runner)
+	cwd, _ := os.Getwd()
+	require.NoError(t, os.Chdir(dir))
+	defer os.Chdir(cwd)
+	for _, name := range []string{"#x", "-x", "x/../#x", "./#x", ""} {
+		_, err := fs.OpenLimited(name, 100)
+		assert.ErrorIs(t, err, os.ErrInvalid, name)
+	}
+	assert.Empty(t, runner.commands, "no command was run for a relative path")
+}
+
+// blockedRunner answers a stat as the real one does and blocks the read until
+// it is released.
+type blockedRunner struct {
+	shellRunner
+	release chan struct{}
+}
+
+func (b *blockedRunner) RunCommand(command string) (*shared.Command, error) {
+	if strings.Contains(command, "head -c") {
+		<-b.release
+	}
+	return b.shellRunner.RunCommand(command)
+}
+
+func TestOpenLimitedReadGivesUpAfterItsTimeout(t *testing.T) {
+	if _, err := exec.LookPath("head"); err != nil {
+		t.Skip("no head")
+	}
+	file := filepath.Join(t.TempDir(), "f")
+	require.NoError(t, os.WriteFile(file, []byte("data"), 0o644))
+	runner := &blockedRunner{release: make(chan struct{})}
+	defer close(runner.release)
+	old := LimitedReadTimeout
+	LimitedReadTimeout = 150 * time.Millisecond
+	defer func() { LimitedReadTimeout = old }()
+
+	f, err := New(runner).OpenLimited(file, 100)
+	require.NoError(t, err)
+	start := time.Now()
+	_, err = io.ReadAll(f)
+	assert.Error(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second, "the read did not wait for the command")
 }

@@ -4,12 +4,16 @@
 package runningbinaries
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	iofs "io/fs"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -253,7 +257,7 @@ func TestKindOfFileSystems(t *testing.T) {
 func TestFileSystemsThatReadInFullAreNotAsked(t *testing.T) {
 	home := "/opt/apache-tomcat-9.0.125"
 	cfs := &countingFs{Fs: installation(t, tomcatFiles(t, home)), opens: map[string]int{}}
-	// the container API, scp and WinRM read a path whole: nothing is read
+	// the container API and scp read a path whole: nothing is read
 	got := hostedJavaServers(newJavaFS(cfs), []javaProc{{Pid: 1, Cwd: home, Args: tomcat9Args}})
 	assert.Empty(t, got)
 	assert.Empty(t, cfs.opens)
@@ -383,4 +387,136 @@ func (f *handleFile) Stat() (iofs.FileInfo, error) {
 		return nil, err
 	}
 	return handleInfo{FileInfo: st, mode: f.mode, size: f.size}, nil
+}
+
+// fourTomcats are four installations with one JVM each: the first two run as an
+// ordinary user (and have the lower pids), the others as root.
+func fourTomcats(t *testing.T) (afero.Fs, []javaProc) {
+	var procs []javaProc
+	files := map[string]any{}
+	for i, n := range []string{"a", "b", "c", "d"} {
+		home := "/opt/" + n + "/apache-tomcat-9.0.125"
+		for p, c := range tomcatFiles(t, home) {
+			files[p] = c
+		}
+		uid := int64(0)
+		if i < 2 {
+			uid = 1000
+		}
+		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: uid, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+	}
+	return installation(t, files), procs
+}
+
+// logged captures what the scan logs.
+func logged(t *testing.T) *bytes.Buffer {
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf)
+	t.Cleanup(func() { log.Logger = old })
+	return &buf
+}
+
+func TestALimitOfTheScanIsLoggedOnceAndLeavesOutOrdinaryUsers(t *testing.T) {
+	fs, procs := fourTomcats(t)
+
+	t.Run("installations", func(t *testing.T) {
+		buf := logged(t)
+		old := maxHostedInstallations
+		maxHostedInstallations = 2
+		defer func() { maxHostedInstallations = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		require.Len(t, got, 2)
+		// root's JVMs (pids 3 and 4) were examined first
+		assert.Equal(t, []int64{3}, got[0].Pids)
+		assert.Equal(t, []int64{4}, got[1].Pids)
+		assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+		assert.Contains(t, buf.String(), `"level":"warn"`)
+		assert.Contains(t, buf.String(), `"skipped":2`)
+		assert.Contains(t, buf.String(), `"limit":"installations"`)
+	})
+	t.Run("operations", func(t *testing.T) {
+		buf := logged(t)
+		old := maxJavaOps
+		maxJavaOps = 3 // an installation costs a few
+		defer func() { maxJavaOps = old }()
+		got := hostedJavaServers(jfs(fs), procs)
+		require.NotEmpty(t, got)
+		for _, b := range got {
+			assert.Contains(t, []int64{3, 4}, b.Pids[0], "the ordinary users' JVMs are the ones left out")
+		}
+		assert.Equal(t, 1, strings.Count(buf.String(), "\n"), buf.String())
+		assert.Contains(t, buf.String(), `"limit":"operations"`)
+		assert.Contains(t, buf.String(), `"skipped":`)
+	})
+	t.Run("bytes", func(t *testing.T) {
+		buf := logged(t)
+		j := jfs(fs)
+		j.left = 1
+		assert.Empty(t, hostedJavaServers(j, procs))
+		assert.Contains(t, buf.String(), `"limit":"bytes"`)
+	})
+	t.Run("time", func(t *testing.T) {
+		buf := logged(t)
+		j := jfs(fs)
+		j.deadline = time.Now().Add(-time.Second)
+		assert.Empty(t, hostedJavaServers(j, procs))
+		assert.Contains(t, buf.String(), `"limit":"time"`)
+		assert.Contains(t, buf.String(), `"skipped":4`)
+	})
+	t.Run("nothing is logged when no limit is hit", func(t *testing.T) {
+		buf := logged(t)
+		assert.Len(t, hostedJavaServers(jfs(fs), procs), 4)
+		assert.Empty(t, buf.String())
+	})
+}
+
+func TestTheTimeOfAScanStopsAnOperationBeforeItStarts(t *testing.T) {
+	fs, _ := fourTomcats(t)
+	j := jfs(fs)
+	j.deadline = time.Now().Add(-time.Second)
+	_, ok := j.readFile("/opt/a/apache-tomcat-9.0.125/lib/catalina.jar")
+	assert.False(t, ok)
+	assert.Equal(t, "time", j.limit)
+}
+
+func TestArchivesAreNotKeptAfterTheirProcess(t *testing.T) {
+	fs, procs := fourTomcats(t)
+	j := jfs(fs)
+	require.Len(t, hostedJavaServers(j, procs), 4)
+	require.NotEmpty(t, j.archives)
+	for p, ar := range j.archives {
+		assert.Nil(t, ar.zr, "the bytes of %s are dropped", p)
+	}
+	// what was read from them, and their digests, stay
+	jar := "/opt/a/apache-tomcat-9.0.125/lib/catalina.jar"
+	assert.NotEmpty(t, j.digests[jar])
+	assert.NotEmpty(t, j.jarEntries(jar, "META-INF/MANIFEST.MF")["META-INF/MANIFEST.MF"])
+	// a name that was not asked for before is not read from a dropped archive
+	assert.Empty(t, j.jarEntries(jar, "org/apache/catalina/util/ServerInfo.properties"))
+}
+
+func TestAPathIsChargedOnce(t *testing.T) {
+	fs, _ := fourTomcats(t)
+	j := jfs(fs)
+	jar := "/opt/a/apache-tomcat-9.0.125/lib/catalina.jar"
+	st, err := fs.Stat(jar)
+	require.NoError(t, err)
+	for range 3 {
+		_, ok := j.readOpen(jar, maxJarSize)
+		require.True(t, ok)
+	}
+	assert.Equal(t, maxJavaBytes-st.Size(), j.left, "three reads of a path cost its size once")
+}
+
+func TestParseLaunchEmptyArgumentIsNoOption(t *testing.T) {
+	// the launcher takes an empty argument for the main class: what follows it
+	// is that class's, not the launcher's
+	l := parseLaunch([]string{"", "-jar", "/opt/jetty/start.jar"})
+	assert.Empty(t, l.class)
+	assert.Empty(t, l.jar)
+	assert.Equal(t, []string{"-jar", "/opt/jetty/start.jar"}, l.app)
+	l = parseLaunch([]string{"-Dx=y", "", "org.apache.catalina.startup.Bootstrap", "start"})
+	assert.Empty(t, l.class)
+	assert.Equal(t, []string{"-Dx=y"}, l.opts)
 }

@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
@@ -16,7 +17,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
@@ -41,17 +44,24 @@ import (
 // is reported that was not read from the file the entry names, and no path is
 // read that is not what the process runs:
 //
-//   - A path is opened once, and what is checked is the open handle: on the
-//     local file system with O_NONBLOCK (a FIFO does not block the open, a
-//     device is not read), and the mode and size come from fstat of the handle.
-//     Only a regular file is read, and at most the size the handle reported and
-//     the limits below. SFTP offers a stat and an open and no flags: the path
-//     is stat'ed right before it is opened and the opened handle is stat'ed
-//     again, but a FIFO swapped in between still blocks the server's open (the
-//     window is the round trip). The sudo (cat) file system reads with
-//     "head -c", which cannot read more than the limit whatever the path is
-//     swapped for. Every other file system (the container API, scp, WinRM)
-//     reads a path in full, so no path from a command line is read there.
+//   - A special file is never opened. On the local disk (Linux) a path is first
+//     opened with O_PATH, which resolves it without calling the driver's open,
+//     and only a regular file is then opened for reading, through the
+//     descriptor, and compared by device and inode (see openLocal): opening a
+//     watchdog, a tty or a FIFO is an effect of its own that a check of the
+//     handle after the open cannot undo. Mode and size then come from fstat of
+//     the opened handle, and at most that size and the limits below are read.
+//     SFTP offers a stat and an open and no flags: the path is stat'ed right
+//     before it is opened and the opened handle is stat'ed again, but a FIFO
+//     swapped in between still blocks the server's open (the window is the
+//     round trip), and an open over SFTP cannot be cancelled: the deadline
+//     below does not interrupt it and the scan waits for it. That is the known
+//     residual of SFTP. The sudo (cat) file system reads with "head -c" under
+//     a time limit, so it cannot read more than the limit whatever the path is
+//     swapped for, and cannot wait for ever. The container API and scp read a
+//     path in full, so no path from a command line is read there. (The WinRM
+//     file system is a cat file system, but this detector reads command lines
+//     from /proc and runs on Linux only.)
 //   - /proc is refused: the SFTP file system routes many of its paths to cat,
 //     which reads the whole file, so a home of /proc/<pid>/task/<pid>/cwd would
 //     defeat what is said above.
@@ -59,9 +69,11 @@ import (
 //     parsed from, taken from the same open handle (Binary.Digest). The entry is
 //     not hashed again by path.
 //   - What a scan may do is bounded as a whole: at most maxJavaOps file system
-//     operations, maxJavaBytes read and maxHostedInstallations entries. When
-//     one is spent the remaining JVMs get no hosted entry, and their java
-//     entries stay.
+//     operations, maxJavaBytes read, maxHostedInstallations entries and
+//     maxJavaTime of wall-clock time. When one is spent the remaining JVMs get
+//     no hosted entry, and their java entries stay; one warning says how many
+//     were skipped and which limit was hit. The JVMs of root and the system
+//     users are examined first, then the others, each group in pid order.
 //
 // What a process runs can still be replaced between the read and the report,
 // which at most makes a wrong release appear for files the user controls.
@@ -71,7 +83,9 @@ import (
 //
 // For every pid the script prints a "\001pid <pid>" line, a "\001cwd <dir>"
 // line (empty when the scanning user is refused the link, as it is for the
-// processes of other users), the arguments one per line each prefixed with
+// processes of other users), a "\001uid <uid>" line (the real user from
+// /proc/<pid>/status, read with the shell's own read: no process is spawned for
+// it), the arguments one per line each prefixed with
 // "+", and "\001end". The arguments come from /proc/<pid>/cmdline, which
 // separates them with NUL. Any other byte is possible inside one, so every
 // argument line carries the "+" prefix and the framing lines start with a
@@ -85,7 +99,8 @@ const javaProcScriptPrefix = `for p in `
 const javaProcScriptSuffix = `; do
   d=/proc/$p
   c=$(readlink "$d/cwd" 2>/dev/null)
-  printf '\001pid %s\n\001cwd %s\n' "$p" "$c"
+  u=; while read -r k v _; do [ "$k" = Uid: ] && { u=$v; break; }; done 2>/dev/null <"$d/status"
+  printf '\001pid %s\n\001cwd %s\n\001uid %s\n' "$p" "$c" "$u"
   { tr '\0' '\n' <"$d/cmdline"; echo; } 2>/dev/null | sed 's/^/+/'
   printf '\001end\n'
 done; exit 0`
@@ -108,22 +123,38 @@ var (
 	maxHostedInstallations = 32
 	// maxJavaOps is the most file system operations (stat, listing, open).
 	maxJavaOps = 2048
-	// maxJavaBytes is the most bytes read from archives and files.
+	// maxJavaBytes is the most bytes read from archives and files. A path is
+	// charged once, for what was read of it, which is never more than its size.
 	maxJavaBytes int64 = 128 << 20
+	// maxJavaTime is the wall-clock time of the whole detection. It is checked
+	// before every operation; it cannot interrupt an operation that is already
+	// blocked (an SFTP open), which is why the cat file system has a time limit
+	// of its own for a read.
+	maxJavaTime = 60 * time.Second
 )
 
 const (
 	javaFramePid = "\x01pid "
 	javaFrameCwd = "\x01cwd "
+	javaFrameUid = "\x01uid "
 	javaFrameEnd = "\x01end"
 )
 
 // javaProc is a java process: its working directory, empty when it could not
 // be read, and its arguments, the first being how java was started.
 type javaProc struct {
-	Pid  int64
+	Pid int64
+	// Uid is the real user of the process, -1 when it could not be read
+	Uid  int64
 	Cwd  string
 	Args []string
+}
+
+// systemUser says whether the process runs as root or a system account, which
+// the scan examines first: what a budget leaves out should be the processes of
+// ordinary users.
+func (p javaProc) systemUser() bool {
+	return p.Uid >= 0 && p.Uid < 1000
 }
 
 // javaProcScript builds the script that reads the command lines of pids.
@@ -151,22 +182,28 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 	}
 	var res []javaProc
 	var cur *javaProc
-	gotCwd := false
+	gotCwd, gotUID := false, false
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, javaFramePid):
-			cur, gotCwd = nil, false
+			cur, gotCwd, gotUID = nil, false, false
 			if pid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFramePid), 10, 64); err == nil && want[pid] {
 				delete(want, pid)
-				cur = &javaProc{Pid: pid}
+				cur = &javaProc{Pid: pid, Uid: -1}
 			}
 		case cur == nil:
 		case strings.HasPrefix(line, javaFrameCwd) && !gotCwd && cur.Args == nil:
 			gotCwd = true
 			cur.Cwd = strings.TrimPrefix(line, javaFrameCwd)
+		case strings.HasPrefix(line, javaFrameUid) && gotCwd && !gotUID && cur.Args == nil:
+			// only the order of the examination depends on it
+			gotUID = true
+			if uid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFrameUid), 10, 64); err == nil && uid >= 0 {
+				cur.Uid = uid
+			}
 		case line == javaFrameEnd:
 			// the arguments end in an empty one of the script's own
 			for len(cur.Args) > 0 && cur.Args[len(cur.Args)-1] == "" {
@@ -222,21 +259,46 @@ func javaServerBinaries(conn shared.Connection, bins []Binary) []Binary {
 
 // hostedJavaServers groups the servers the processes run by that archive:
 // the JVMs of one installation are one entry. An entry without the digest of
-// the archive it names is not reported.
+// the archive it names is not reported. The processes of root and the system
+// users are examined first, then the others, each group in pid order, so that
+// when a budget of the scan runs out it leaves out the ordinary users' JVMs.
+// What is left out is counted and logged once.
 func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
+	procs = slices.Clone(procs)
+	slices.SortStableFunc(procs, func(a, b javaProc) int {
+		if a.systemUser() != b.systemUser() {
+			if a.systemUser() {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.Pid, b.Pid)
+	})
 	byEntry := map[string]*Binary{}
 	var order []string
-	for _, p := range procs {
+	skipped := 0
+	for i, p := range procs {
 		if fs.spent() {
+			skipped += len(procs) - i
 			break
 		}
 		entry, id, ok := matchJavaServer(fs, p)
+		// the archives of this installation are not needed any more: their
+		// entries are kept, their bytes are not
+		fs.release()
 		if !ok {
+			if fs.spent() {
+				// the budget ran out in the middle of this process
+				skipped += len(procs) - i
+				break
+			}
 			continue
 		}
 		b, ok := byEntry[entry]
 		if !ok {
 			if len(byEntry) >= maxHostedInstallations {
+				fs.hit("installations")
+				skipped++
 				continue
 			}
 			b = &Binary{Path: entry, Hosted: &id, Digest: fs.digests[entry]}
@@ -246,6 +308,10 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 		if !slices.Contains(b.Pids, p.Pid) {
 			b.Pids = append(b.Pids, p.Pid)
 		}
+	}
+	if skipped > 0 {
+		log.Warn().Int("skipped", skipped).Str("limit", fs.limit).
+			Msg("running binaries: Java server detection stopped at a limit of the scan, the remaining JVMs get no hosted entry")
 	}
 	res := make([]Binary, 0, len(order))
 	for _, entry := range order {
@@ -478,6 +544,14 @@ func matchWildFly(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
 // it came from, which is the entry: a plain file in WildFly 26, which has no
 // archive of its own for the product version, and the manifest of the single
 // jar in the module since 42 (wildfly-feature-pack-product-conf-42.0.1.Final.jar).
+//
+// The plain file is read through whatever the last path component is: a symlink
+// there is followed. That is accepted: the file must itself be a WildFly
+// product manifest with a release line for the entry to exist, and what it
+// shows is that line's version and the file's digest, so a link to a root-only
+// file that is not one yields nothing, and a link to one that is says what that
+// file says. Refusing the link would drop installations whose packagers link
+// the module's manifest.
 func wildflyProductManifest(fs *javaFS, dir string) (map[string]string, string) {
 	plain := path.Join(dir, "dir/META-INF/MANIFEST.MF")
 	if b, ok := fs.readFile(plain); ok {
@@ -717,7 +791,12 @@ func parseLaunch(args []string) launch {
 			return l
 		case slices.Contains(javaValueOptions, a):
 			i++
-		case strings.HasPrefix(a, "-") || a == "":
+		case a == "":
+			// not an option: the launcher takes it for the main class, which
+			// is no class, so nothing is started that is known
+			l.opts, l.app = args[:i], args[i+1:]
+			return l
+		case strings.HasPrefix(a, "-"):
 		default:
 			l.opts, l.app = args[:i], args[i+1:]
 			if jarMode {
@@ -746,8 +825,8 @@ func (id *Identity) setVersion(v string) {
 type fsKind int
 
 const (
-	// fsOther reads a path in full with no bound (the container API, scp,
-	// WinRM) or is unknown: a command-line path is not read.
+	// fsOther reads a path in full with no bound (the container API, scp) or
+	// is unknown: a command-line path is not read.
 	fsOther fsKind = iota
 	// fsLocal is the scanner's own disk
 	fsLocal
@@ -796,8 +875,14 @@ type javaFS struct {
 	// digests are the sha256 of the files that were read whole, by path, taken
 	// from the bytes that were parsed
 	digests map[string]string
-	ops     int
-	left    int64
+	// charged are the paths whose bytes were counted against the budget: a
+	// path costs at most its size, once
+	charged  map[string]bool
+	ops      int
+	left     int64
+	deadline time.Time
+	// limit is the first limit of the scan that was hit, for the warning
+	limit string
 }
 
 type fileResult struct {
@@ -822,13 +907,33 @@ func newJavaFS(fs afero.Fs) *javaFS {
 		archives: map[string]*javaArchive{},
 		dirs:     map[string][]string{},
 		digests:  map[string]string{},
+		charged:  map[string]bool{},
 		left:     maxJavaBytes,
+		deadline: time.Now().Add(maxJavaTime),
 	}
 }
 
-// spent says whether the scan's budget for operations or bytes is used up.
+// spent says whether the scan's budget for operations, bytes or time is used
+// up, and remembers which was hit first.
 func (j *javaFS) spent() bool {
-	return j.ops >= maxJavaOps || j.left <= 0
+	switch {
+	case j.ops >= maxJavaOps:
+		j.hit("operations")
+	case j.left <= 0:
+		j.hit("bytes")
+	case time.Now().After(j.deadline):
+		j.hit("time")
+	default:
+		return false
+	}
+	return true
+}
+
+// hit records the first limit of the scan that was reached.
+func (j *javaFS) hit(limit string) {
+	if j.limit == "" {
+		j.limit = limit
+	}
 }
 
 // op counts one operation on the file system. It is false when the budget is
@@ -963,6 +1068,10 @@ func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
 	}
 	defer f.Close()
 	if size > j.left {
+		// what is left of the budget is less than this path may be: the scan
+		// ends here, and says so
+		j.left = 0
+		j.hit("bytes")
 		return nil, false
 	}
 	// never more than the handle reported (the limit for a file that cannot
@@ -975,7 +1084,10 @@ func (j *javaFS) readOpen(p string, limit int64) ([]byte, bool) {
 		// it changed while it was read
 		return nil, false
 	}
-	j.left -= int64(len(b))
+	if !j.charged[p] {
+		j.charged[p] = true
+		j.left -= min(int64(len(b)), size)
+	}
 	sum := sha256.Sum256(b)
 	j.digests[p] = hex.EncodeToString(sum[:])
 	return b, true
@@ -1001,7 +1113,12 @@ func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
 
 // jarEntries reads the first entry of each name. The archive is read whole once
 // per scan, checked before archive/zip sees it (see boundedZip), and hashed
-// from the same bytes; a name is tried once per archive.
+// from the same bytes; a name is tried once per archive. The entries and the
+// digest are kept; the archive's bytes are dropped by release when the process
+// that needed them is done, so a scan of 32 installations holds one
+// installation's archives at a time and not all of them. An entry that was not
+// asked for before the release is not there afterwards: the matchers ask for
+// the same names of an archive for every process.
 func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 	ar, ok := j.archives[jar]
 	if !ok {
@@ -1016,9 +1133,6 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		}
 	}
 	res := map[string][]byte{}
-	if ar.zr == nil {
-		return res
-	}
 	var missing []string
 	for _, name := range names {
 		if r, ok := ar.entries[name]; ok {
@@ -1029,7 +1143,7 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		}
 		missing = append(missing, name)
 	}
-	if len(missing) > 0 {
+	if len(missing) > 0 && ar.zr != nil {
 		got := readZipEntries(ar.zr, missing)
 		for _, name := range missing {
 			b, ok := got[name]
@@ -1040,6 +1154,14 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		}
 	}
 	return res
+}
+
+// release drops the bytes of every archive that was read, and keeps what was
+// taken from them: the entries and the digests.
+func (j *javaFS) release() {
+	for _, ar := range j.archives {
+		ar.zr = nil
+	}
 }
 
 // readZipEntries reads the first entry of each name. A name is tried once,

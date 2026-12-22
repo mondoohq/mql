@@ -8,22 +8,13 @@ package runningbinaries
 import (
 	"os"
 	"syscall"
-
-	"github.com/spf13/afero"
 )
 
-// openLocal opens a path of the scanner's own disk for reading without waiting
-// for it: with O_NONBLOCK the open of a FIFO returns at once instead of when a
-// writer shows up, and a device is opened without being read. What it is, is
-// decided on the handle by the caller.
-func openLocal(p string) (afero.File, error) {
-	return os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-}
-
-// listLocalDir lists a directory opened the same way, nothing for anything that
-// is not one by the handle's mode.
+// listLocalDir lists a directory. It is opened with O_DIRECTORY, so that the
+// open of anything that is not a directory fails in the kernel before a driver
+// or a FIFO sees it, and without waiting or becoming a controlling terminal.
 func listLocalDir(dir string) []string {
-	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return nil
 	}

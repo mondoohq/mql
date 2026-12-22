@@ -12,7 +12,8 @@ import (
 )
 
 // openLocal opens a path of the scanner's own disk for reading. Windows has no
-// FIFO to wait for in a path; what it is, is decided on the handle.
+// FIFO to wait for in a path, and the detector only runs on Linux; what it is,
+// is decided on the handle.
 func openLocal(p string) (afero.File, error) {
 	return os.OpenFile(p, os.O_RDONLY, 0)
 }
