@@ -493,6 +493,22 @@ func TestHoldsAdminRole(t *testing.T) {
 			want:  true,
 		},
 		{
+			// Measured: Keycloak 26.8.3 keeps the master realm's own roles on
+			// master-realm, and manage-users there can list its users.
+			name:  "the master realm's own roles are on master-realm",
+			realm: "master",
+			roles: []RoleRef{{Name: "manage-users", ClientRole: true, ClientID: "master-realm"}},
+			want:  true,
+		},
+		{
+			// Measured: Keycloak 26.8.3 has no realm-management client in the
+			// master realm. The roles of one created by hand grant nothing, the
+			// admin API answers 403.
+			name:  "a realm-management client in the master realm grants nothing",
+			realm: "master",
+			roles: []RoleRef{{Name: "realm-admin", ClientRole: true, ClientID: "realm-management"}},
+		},
+		{
 			name:  "a role of the same name on an unrelated client does not count",
 			roles: []RoleRef{{Name: "manage-users", ClientRole: true, ClientID: "billing-app"}},
 		},

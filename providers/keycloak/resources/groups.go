@@ -148,8 +148,9 @@ func (g *mqlKeycloakGroup) parentGroup() (*mqlKeycloakGroup, error) {
 	return newKeycloakGroup(g.MqlRuntime, realm, &rec)
 }
 
-// parentPath returns the names above the last one of a group path. Keycloak
-// writes a slash inside a name as "~/".
+// parentPath returns the names above the last one of a group path, none for a
+// top-level group. Keycloak starts every path with a slash and writes a slash
+// inside a name as "~/".
 func parentPath(path string) []string {
 	const escaped = "\x00"
 	parts := strings.Split(strings.Trim(strings.ReplaceAll(path, "~/", escaped), "/"), "/")

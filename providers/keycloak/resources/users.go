@@ -312,8 +312,9 @@ const masterRealm = "master"
 
 // isRealmManagementClient reports whether a client is the one that holds a
 // realm's administration roles. A realm holds them on its own
-// realm-management client, and the master realm holds every realm's on a
-// client named after that realm.
+// realm-management client. The master realm has no such client: it holds every
+// realm's roles, its own included, on a client named after that realm, such as
+// master-realm.
 func isRealmManagementClient(realm, clientID string) bool {
 	if realm == masterRealm {
 		return strings.HasSuffix(clientID, "-realm")
