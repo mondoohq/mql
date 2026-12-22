@@ -378,6 +378,7 @@ var validatedGCPPermissions = []string{
 	"iap.web.getIamPolicy",
 	"iap.web.getSettings",
 	"iap.webServices.getIamPolicy",
+	"iap.webTypes.getIamPolicy",
 	"ids.endpoints.list",
 	"logging.buckets.list",
 	"logging.exclusions.list",

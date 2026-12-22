@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.22.0",
-  "generated_at": "2026-12-21T22:28:58-08:00",
+  "generated_at": "2026-12-21T22:34:50-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -325,6 +325,7 @@
     "iap.web.getIamPolicy",
     "iap.web.getSettings",
     "iap.webServices.getIamPolicy",
+    "iap.webTypes.getIamPolicy",
     "ids.endpoints.list",
     "logging.buckets.list",
     "logging.exclusions.list",
@@ -2510,6 +2511,12 @@
     },
     {
       "permission": "iap.webServices.getIamPolicy",
+      "service": "iap",
+      "action": "GetIamPolicy",
+      "source_file": "iap.go"
+    },
+    {
+      "permission": "iap.webTypes.getIamPolicy",
       "service": "iap",
       "action": "GetIamPolicy",
       "source_file": "iap.go"

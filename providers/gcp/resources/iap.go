@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	iampb "cloud.google.com/go/iam/apiv1/iampb"
 	iap "cloud.google.com/go/iap/apiv1"
@@ -29,6 +30,13 @@ func (g *mqlGcpProject) iap() (*mqlGcpProjectIapService, error) {
 		return nil, err
 	}
 	return res.(*mqlGcpProjectIapService), nil
+}
+
+type mqlGcpProjectIapServiceInternal struct {
+	cloudRunRegionsLock sync.Mutex
+	// policies on the IAP resource above all Cloud Run services of a region, by
+	// region
+	cloudRunRegions map[string]*iapCloudRunRegion
 }
 
 func (g *mqlGcpProjectIapService) id() (string, error) {
@@ -69,9 +77,65 @@ func (g *mqlGcpProjectIapService) iamPolicy() ([]any, error) {
 	return iampbBindingsToMql(g.MqlRuntime, resource, policy.Bindings)
 }
 
+// iapCloudRunRegion is the IAP resource above all Cloud Run services of one
+// region of a project. Its policy is read once and shared by those services.
+type iapCloudRunRegion struct {
+	runtime   *plugin.Runtime
+	projectId string
+	region    string
+
+	lock   sync.Mutex
+	policy plugin.TValue[[]any]
+}
+
+// cloudRunRegion returns the region's IAP resource, the same one on every call.
+func (g *mqlGcpProjectIapService) cloudRunRegion(region string) *iapCloudRunRegion {
+	g.cloudRunRegionsLock.Lock()
+	defer g.cloudRunRegionsLock.Unlock()
+	r, ok := g.cloudRunRegions[region]
+	if !ok {
+		if g.cloudRunRegions == nil {
+			g.cloudRunRegions = map[string]*iapCloudRunRegion{}
+		}
+		r = &iapCloudRunRegion{runtime: g.MqlRuntime, projectId: g.ProjectId.Data, region: region}
+		g.cloudRunRegions[region] = r
+	}
+	return r
+}
+
+// cached returns the region's IAM bindings, calling read the first time only. A
+// failed read is kept as well.
+func (r *iapCloudRunRegion) cached(read func() ([]any, error)) *plugin.TValue[[]any] {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	return plugin.GetOrCompute(&r.policy, read)
+}
+
+func (r *iapCloudRunRegion) readIapPolicy() ([]any, error) {
+	conn := r.runtime.Connection.(*connection.GcpConnection)
+	creds, err := conn.Credentials(iap.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	client, err := iap.NewIdentityAwareProxyAdminClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	resource := fmt.Sprintf("projects/%s/iap_web/cloud_run-%s", r.projectId, r.region)
+	policy, err := client.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: resource, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
+	if err != nil {
+		return nil, err
+	}
+	return iampbBindingsToMql(r.runtime, resource, policy.Bindings)
+}
+
 // readIapPolicy returns the IAM bindings on the service's own IAP resource.
-// Grants on the project-wide one (gcp.project.iapService.iamPolicy) apply to
-// the service as well and are not part of it.
+// Grants on the region's and the project's IAP resources apply to the service
+// as well and are not part of it.
 func (g *mqlGcpProjectCloudRunServiceService) readIapPolicy() ([]any, error) {
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error
@@ -105,12 +169,15 @@ func (g *mqlGcpProjectCloudRunServiceService) readIapPolicy() ([]any, error) {
 }
 
 // publicThroughIap answers publicInvocable for a service behind Identity-Aware
-// Proxy: whether the proxy's IAM policy, on the service or project-wide, lets
-// the public through. A public grant in one settles it. Without one, both must
-// have been read.
+// Proxy: whether the proxy's IAM policy, on the service, its region or the
+// project, lets the public through. A public grant in one settles it. Without
+// one, all must have been read.
 func (g *mqlGcpProjectCloudRunServiceService) publicThroughIap() (bool, error) {
 	if g.ProjectId.Error != nil {
 		return false, g.ProjectId.Error
+	}
+	if g.Region.Error != nil {
+		return false, g.Region.Error
 	}
 	obj, err := CreateResource(g.MqlRuntime, "gcp.project.iapService", map[string]*llx.RawData{
 		"projectId": llx.StringData(g.ProjectId.Data),
@@ -119,6 +186,7 @@ func (g *mqlGcpProjectCloudRunServiceService) publicThroughIap() (bool, error) {
 		return false, err
 	}
 	project := obj.(*mqlGcpProjectIapService)
+	region := project.cloudRunRegion(g.Region.Data)
 
 	var unread error
 	var permission string
@@ -128,6 +196,9 @@ func (g *mqlGcpProjectCloudRunServiceService) publicThroughIap() (bool, error) {
 	}{
 		{"iap.webServices.getIamPolicy", func() *plugin.TValue[[]any] {
 			return plugin.GetOrCompute(&g.iapPolicy, g.readIapPolicy)
+		}},
+		{"iap.webTypes.getIamPolicy", func() *plugin.TValue[[]any] {
+			return region.cached(region.readIapPolicy)
 		}},
 		{"iap.web.getIamPolicy", project.GetIamPolicy},
 	} {

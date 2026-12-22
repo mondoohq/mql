@@ -132170,7 +132170,7 @@ func (c *mqlGcpProjectPrivilegedAccessManagerServiceGrant) GetUpdateTime() *plug
 type mqlGcpProjectIapService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectIapServiceInternal it will be used here
+	mqlGcpProjectIapServiceInternal
 	ProjectId        plugin.TValue[string]
 	Brands           plugin.TValue[[]any]
 	TunnelDestGroups plugin.TValue[[]any]

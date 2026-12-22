@@ -10425,9 +10425,9 @@ private gcp.project.cloudRunService.service @defaults("name") {
   // True when ingress allows all traffic and either the invoker IAM check is
   // disabled (`invokerIamDisabled`) or IAM grants a role to allUsers or
   // allAuthenticatedUsers. With Identity-Aware Proxy in front (`iapEnabled`),
-  // the proxy decides instead: true when its IAM policy on the service or on
-  // the project grants a role to one of them. Null when the answer depends on
-  // an IAM policy that could not be read.
+  // the proxy decides instead: true when its IAM policy on the service, on all
+  // Cloud Run services of the region, or on the project grants a role to one of
+  // them. Null when the answer depends on an IAM policy that could not be read.
   publicInvocable() bool
   // Customer-managed Cloud KMS key used to encrypt the service's container image
   encryptionKeyRef() gcp.project.kmsService.keyring.cryptokey
