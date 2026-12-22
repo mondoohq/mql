@@ -18,6 +18,7 @@ import (
 const (
 	ResourceDatadog                                    string = "datadog"
 	ResourceDatadogWorkflow                            string = "datadog.workflow"
+	ResourceDatadogWorkflowTrigger                     string = "datadog.workflow.trigger"
 	ResourceDatadogActionConnection                    string = "datadog.actionConnection"
 	ResourceDatadogSecurityInboxRule                   string = "datadog.securityInboxRule"
 	ResourceDatadogExecutionPolicy                     string = "datadog.executionPolicy"
@@ -100,6 +101,10 @@ func init() {
 		"datadog.workflow": {
 			// to override args, implement: initDatadogWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatadogWorkflow,
+		},
+		"datadog.workflow.trigger": {
+			// to override args, implement: initDatadogWorkflowTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatadogWorkflowTrigger,
 		},
 		"datadog.actionConnection": {
 			Init:   initDatadogActionConnection,
@@ -652,6 +657,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"datadog.workflow.connections": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogWorkflow).GetConnections()).ToDataRes(types.Array(types.Resource("datadog.actionConnection")))
 	},
+	"datadog.workflow.triggers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflow).GetTriggers()).ToDataRes(types.Array(types.Resource("datadog.workflow.trigger")))
+	},
+	"datadog.workflow.hasScheduleTrigger": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflow).GetHasScheduleTrigger()).ToDataRes(types.Bool)
+	},
+	"datadog.workflow.hasAgentTrigger": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflow).GetHasAgentTrigger()).ToDataRes(types.Bool)
+	},
+	"datadog.workflow.trigger.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflowTrigger).GetType()).ToDataRes(types.String)
+	},
+	"datadog.workflow.trigger.recurrenceRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflowTrigger).GetRecurrenceRule()).ToDataRes(types.String)
+	},
+	"datadog.workflow.trigger.overlapBehavior": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflowTrigger).GetOverlapBehavior()).ToDataRes(types.String)
+	},
+	"datadog.workflow.trigger.startStepNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogWorkflowTrigger).GetStartStepNames()).ToDataRes(types.Array(types.String))
+	},
 	"datadog.actionConnection.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogActionConnection).GetId()).ToDataRes(types.String)
 	},
@@ -1035,6 +1061,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"datadog.user.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogUser).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"datadog.user.twoFactorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogUser).GetTwoFactorEnabled()).ToDataRes(types.Bool)
+	},
+	"datadog.user.lastLoginAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatadogUser).GetLastLoginAt()).ToDataRes(types.Time)
 	},
 	"datadog.user.icon": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatadogUser).GetIcon()).ToDataRes(types.String)
@@ -2894,6 +2926,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatadogWorkflow).Connections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"datadog.workflow.triggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflow).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.hasScheduleTrigger": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflow).HasScheduleTrigger, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.hasAgentTrigger": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflow).HasAgentTrigger, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.trigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflowTrigger).__id, ok = v.Value.(string)
+		return
+	},
+	"datadog.workflow.trigger.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflowTrigger).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.trigger.recurrenceRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflowTrigger).RecurrenceRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.trigger.overlapBehavior": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflowTrigger).OverlapBehavior, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"datadog.workflow.trigger.startStepNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogWorkflowTrigger).StartStepNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"datadog.actionConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogActionConnection).__id, ok = v.Value.(string)
 		return
@@ -3464,6 +3528,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"datadog.user.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatadogUser).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"datadog.user.twoFactorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogUser).TwoFactorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"datadog.user.lastLoginAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatadogUser).LastLoginAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"datadog.user.icon": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6771,6 +6843,9 @@ type mqlDatadogWorkflow struct {
 	CreatedBy           plugin.TValue[*mqlDatadogUser]
 	RunAsUser           plugin.TValue[*mqlDatadogUser]
 	Connections         plugin.TValue[[]any]
+	Triggers            plugin.TValue[[]any]
+	HasScheduleTrigger  plugin.TValue[bool]
+	HasAgentTrigger     plugin.TValue[bool]
 }
 
 // createDatadogWorkflow creates a new instance of this resource
@@ -6908,6 +6983,93 @@ func (c *mqlDatadogWorkflow) GetConnections() *plugin.TValue[[]any] {
 
 		return c.connections()
 	})
+}
+
+func (c *mqlDatadogWorkflow) GetTriggers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Triggers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("datadog.workflow", c.__id, "triggers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.triggers()
+	})
+}
+
+func (c *mqlDatadogWorkflow) GetHasScheduleTrigger() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasScheduleTrigger, func() (bool, error) {
+		return c.hasScheduleTrigger()
+	})
+}
+
+func (c *mqlDatadogWorkflow) GetHasAgentTrigger() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasAgentTrigger, func() (bool, error) {
+		return c.hasAgentTrigger()
+	})
+}
+
+// mqlDatadogWorkflowTrigger for the datadog.workflow.trigger resource
+type mqlDatadogWorkflowTrigger struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatadogWorkflowTriggerInternal it will be used here
+	Type            plugin.TValue[string]
+	RecurrenceRule  plugin.TValue[string]
+	OverlapBehavior plugin.TValue[string]
+	StartStepNames  plugin.TValue[[]any]
+}
+
+// createDatadogWorkflowTrigger creates a new instance of this resource
+func createDatadogWorkflowTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatadogWorkflowTrigger{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("datadog.workflow.trigger", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatadogWorkflowTrigger) MqlName() string {
+	return "datadog.workflow.trigger"
+}
+
+func (c *mqlDatadogWorkflowTrigger) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatadogWorkflowTrigger) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDatadogWorkflowTrigger) GetRecurrenceRule() *plugin.TValue[string] {
+	return &c.RecurrenceRule
+}
+
+func (c *mqlDatadogWorkflowTrigger) GetOverlapBehavior() *plugin.TValue[string] {
+	return &c.OverlapBehavior
+}
+
+func (c *mqlDatadogWorkflowTrigger) GetStartStepNames() *plugin.TValue[[]any] {
+	return &c.StartStepNames
 }
 
 // mqlDatadogActionConnection for the datadog.actionConnection resource
@@ -8230,19 +8392,21 @@ type mqlDatadogUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatadogUserInternal it will be used here
-	Id             plugin.TValue[string]
-	Email          plugin.TValue[string]
-	Name           plugin.TValue[string]
-	Handle         plugin.TValue[string]
-	Status         plugin.TValue[string]
-	Title          plugin.TValue[string]
-	ServiceAccount plugin.TValue[bool]
-	Verified       plugin.TValue[bool]
-	Disabled       plugin.TValue[bool]
-	CreatedAt      plugin.TValue[*time.Time]
-	Icon           plugin.TValue[string]
-	Roles          plugin.TValue[[]any]
-	Teams          plugin.TValue[[]any]
+	Id               plugin.TValue[string]
+	Email            plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Handle           plugin.TValue[string]
+	Status           plugin.TValue[string]
+	Title            plugin.TValue[string]
+	ServiceAccount   plugin.TValue[bool]
+	Verified         plugin.TValue[bool]
+	Disabled         plugin.TValue[bool]
+	CreatedAt        plugin.TValue[*time.Time]
+	TwoFactorEnabled plugin.TValue[bool]
+	LastLoginAt      plugin.TValue[*time.Time]
+	Icon             plugin.TValue[string]
+	Roles            plugin.TValue[[]any]
+	Teams            plugin.TValue[[]any]
 }
 
 // createDatadogUser creates a new instance of this resource
@@ -8320,6 +8484,14 @@ func (c *mqlDatadogUser) GetDisabled() *plugin.TValue[bool] {
 
 func (c *mqlDatadogUser) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlDatadogUser) GetTwoFactorEnabled() *plugin.TValue[bool] {
+	return &c.TwoFactorEnabled
+}
+
+func (c *mqlDatadogUser) GetLastLoginAt() *plugin.TValue[*time.Time] {
+	return &c.LastLoginAt
 }
 
 func (c *mqlDatadogUser) GetIcon() *plugin.TValue[string] {

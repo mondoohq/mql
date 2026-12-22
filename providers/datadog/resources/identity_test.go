@@ -68,6 +68,34 @@ func TestUserIndexLookup(t *testing.T) {
 	}
 }
 
+// Synthetic: the documented shape of a user, with and without the sign-in
+// attributes; no target showed these.
+func TestUserArgsSignIn(t *testing.T) {
+	args := userArgs(decodeAs[datadogV2.User](t, `{"id":"u1","type":"users","attributes":{
+		"mfa_enabled":true,"last_login_time":"2026-01-02T03:04:05Z"}}`))
+	if v := args["twoFactorEnabled"].Value; v != true {
+		t.Errorf("expected twoFactorEnabled true, got %v", v)
+	}
+	login, ok := args["lastLoginAt"].Value.(*time.Time)
+	if !ok || login == nil || !login.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
+		t.Errorf("unexpected lastLoginAt %v", args["lastLoginAt"].Value)
+	}
+
+	args = userArgs(decodeAs[datadogV2.User](t, `{"id":"u2","type":"users","attributes":{
+		"mfa_enabled":false,"last_login_time":null}}`))
+	if v := args["twoFactorEnabled"].Value; v != false {
+		t.Errorf("expected twoFactorEnabled false, got %v", v)
+	}
+	if login, _ := args["lastLoginAt"].Value.(*time.Time); login != nil {
+		t.Errorf("expected a null lastLoginAt for a user that never logged in, got %v", login)
+	}
+
+	args = userArgs(decodeAs[datadogV2.User](t, `{"id":"u3","type":"users","attributes":{}}`))
+	if v := args["twoFactorEnabled"].Value; v != nil {
+		t.Errorf("expected an unreported second factor to be null, got %v", v)
+	}
+}
+
 // A nil index must report a miss rather than panic: resolveUserRef reaches it
 // through a fetch that returns nil when the users API is forbidden.
 func TestUserIndexLookupNil(t *testing.T) {

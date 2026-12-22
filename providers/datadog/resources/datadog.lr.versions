@@ -688,12 +688,14 @@ datadog.user.email 13.0.1
 datadog.user.handle 13.0.1
 datadog.user.icon 13.0.1
 datadog.user.id 13.0.1
+datadog.user.lastLoginAt 14.3.3
 datadog.user.name 13.0.1
 datadog.user.roles 13.0.21
 datadog.user.serviceAccount 13.0.1
 datadog.user.status 13.0.1
 datadog.user.teams 13.0.21
 datadog.user.title 13.0.1
+datadog.user.twoFactorEnabled 14.3.3
 datadog.user.verified 13.0.1
 datadog.users 13.0.1
 datadog.wafCondition 14.3.1
@@ -780,6 +782,8 @@ datadog.workflow.connections 14.2.4
 datadog.workflow.createdAt 14.0.1
 datadog.workflow.createdBy 14.0.1
 datadog.workflow.description 14.0.1
+datadog.workflow.hasAgentTrigger 14.3.3
+datadog.workflow.hasScheduleTrigger 14.3.3
 datadog.workflow.id 14.0.1
 datadog.workflow.name 14.0.1
 datadog.workflow.owner 14.0.1
@@ -788,5 +792,11 @@ datadog.workflow.runAsUser 14.0.1
 datadog.workflow.runAsUserMode 14.0.1
 datadog.workflow.sensitivePrivileges 14.0.1
 datadog.workflow.tags 14.0.1
+datadog.workflow.trigger 14.3.3
+datadog.workflow.trigger.overlapBehavior 14.3.3
+datadog.workflow.trigger.recurrenceRule 14.3.3
+datadog.workflow.trigger.startStepNames 14.3.3
+datadog.workflow.trigger.type 14.3.3
+datadog.workflow.triggers 14.3.3
 datadog.workflow.updatedAt 14.0.1
 datadog.workflows 14.0.1

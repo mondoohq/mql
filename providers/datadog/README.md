@@ -57,6 +57,13 @@ mql> datadog.dashboards { title sharedDashboards.where(shareType == "open") { pu
 mql> datadog.executionPolicies.where(effect == "allow" && integration == "INTEGRATION_REMOTE_ACTION") { name targets { agentTags } scope { scopeType remoteShellRules { access targetPaths } } createdBy { email } }
 ```
 
+**Find workflows that run unattended, and the identity they run as**
+
+```shell
+mql> datadog.workflows.where(published && hasScheduleTrigger) { name owner { email } runAsUserMode runAsUser { email serviceAccount } triggers { type recurrenceRule } }
+mql> datadog.workflows.where(hasAgentTrigger) { name sensitivePrivileges runAsUser { email } }
+```
+
 **Review where logs are forwarded outside Datadog**
 
 ```shell

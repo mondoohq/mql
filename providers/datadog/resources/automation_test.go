@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -224,6 +225,161 @@ func TestWorkflowUserRefs(t *testing.T) {
 	owner, creator, runAs = workflowUserRefs(decodeWorkflow(t, `{"id":"wf-3","type":"workflows","attributes":{"name":"x"}}`))
 	if owner != "" || creator != "" || runAs != "" {
 		t.Fatalf("expected no user references without relationships, got %q/%q/%q", owner, creator, runAs)
+	}
+}
+
+// --- Workflow triggers ---
+
+// decodeSpec decodes a spec through the SDK, the way a listed workflow is.
+func decodeSpec(t *testing.T, payload string) *datadogV2.Spec {
+	t.Helper()
+	var spec datadogV2.Spec
+	if err := json.Unmarshal([]byte(payload), &spec); err != nil {
+		t.Fatalf("could not decode spec: %v", err)
+	}
+	return &spec
+}
+
+// Synthetic: every member of the SDK's trigger union, with the expected kind
+// taken from the SDK's own JSON tag; no target showed this. A member missing
+// from the switch would be reported as unknown after an SDK upgrade.
+func TestWorkflowTriggerKindCoversUnion(t *testing.T) {
+	union := reflect.TypeFor[datadogV2.Trigger]()
+	checked := 0
+	for i := range union.NumField() {
+		field := union.Field(i)
+		if field.Name == "UnparsedObject" {
+			continue
+		}
+		want := ""
+		wrapper := field.Type.Elem()
+		for j := range wrapper.NumField() {
+			key, _, _ := strings.Cut(wrapper.Field(j).Tag.Get("json"), ",")
+			if kind, ok := strings.CutSuffix(key, "Trigger"); ok {
+				want = kind
+			}
+		}
+		if want == "" {
+			t.Fatalf("%s holds no trigger key", field.Name)
+		}
+
+		var trigger datadogV2.Trigger
+		reflect.ValueOf(&trigger).Elem().Field(i).Set(reflect.New(wrapper))
+		if got := readWorkflowTrigger(trigger).kind; got != want {
+			t.Errorf("%s: expected kind %q, got %q", field.Name, want, got)
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("the trigger union has no members, the test checked nothing")
+	}
+}
+
+// Synthetic: a schedule and an agent trigger beside a webhook that carries a
+// secret; no target showed this.
+func TestWorkflowTriggers(t *testing.T) {
+	spec := decodeSpec(t, `{"triggers":[
+		{"scheduleTrigger":{"rruleExpression":"FREQ=DAILY;BYHOUR=3","overlapBehavior":"OVERLAP_ALLOWED"},"startStepNames":["Step_a","Step_b"]},
+		{"agentTrigger":{}},
+		{"githubWebhookTrigger":{"webhookSecret":"hunter2"}}
+	]}`)
+
+	got := workflowTriggers(spec)
+	if len(got) != 3 {
+		t.Fatalf("expected 3 triggers, got %d", len(got))
+	}
+
+	schedule := workflowTriggerArgs("wf-1", 0, got[0])
+	for field, want := range map[string]string{
+		"type":            "schedule",
+		"recurrenceRule":  "FREQ=DAILY;BYHOUR=3",
+		"overlapBehavior": "OVERLAP_ALLOWED",
+	} {
+		if v := schedule[field].Value; v != want {
+			t.Errorf("schedule %s: expected %q, got %v", field, want, v)
+		}
+	}
+	if v := schedule["startStepNames"].Value; !reflect.DeepEqual(v, []any{"Step_a", "Step_b"}) {
+		t.Errorf("unexpected startStepNames %v", v)
+	}
+
+	agent := workflowTriggerArgs("wf-1", 1, got[1])
+	if v := agent["type"].Value; v != "agent" {
+		t.Errorf("expected type agent, got %v", v)
+	}
+	for _, field := range []string{"recurrenceRule", "overlapBehavior", "startStepNames"} {
+		if v := agent[field].Value; v != nil {
+			t.Errorf("expected %s of an agent trigger to be null, got %v", field, v)
+		}
+	}
+
+	webhook := workflowTriggerArgs("wf-1", 2, got[2])
+	if v := webhook["type"].Value; v != "githubWebhook" {
+		t.Errorf("expected type githubWebhook, got %v", v)
+	}
+	assertNoArgContains(t, webhook, "hunter2")
+
+	if !hasWorkflowTrigger(spec, workflowTriggerSchedule) || !hasWorkflowTrigger(spec, workflowTriggerAgent) {
+		t.Error("expected both a schedule and an agent trigger")
+	}
+}
+
+// Synthetic: triggers the SDK cannot decode; no target showed these.
+func TestWorkflowTriggersUndecodable(t *testing.T) {
+	spec := decodeSpec(t, `{"triggers":[
+		{"scheduleTrigger":{"rruleExpression":"FREQ=HOURLY","overlapBehavior":"QUEUE_RUN"},"startStepNames":["Step_a"]},
+		{"carrierPigeonTrigger":{"token":"hunter2"}},
+		{"somethingElse":{"token":"hunter2"}}
+	]}`)
+
+	got := workflowTriggers(spec)
+	if len(got) != 3 {
+		t.Fatalf("expected every trigger to be kept, got %d", len(got))
+	}
+	// A new overlap behavior must not hide that the workflow is scheduled.
+	schedule := workflowTriggerArgs("wf-1", 0, got[0])
+	if schedule["type"].Value != "schedule" || schedule["recurrenceRule"].Value != "FREQ=HOURLY" ||
+		schedule["overlapBehavior"].Value != "QUEUE_RUN" {
+		t.Errorf("schedule with a new overlap behavior read as %+v", got[0])
+	}
+	if !reflect.DeepEqual(schedule["startStepNames"].Value, []any{"Step_a"}) {
+		t.Errorf("unexpected startStepNames %v", schedule["startStepNames"].Value)
+	}
+	if !hasWorkflowTrigger(spec, workflowTriggerSchedule) {
+		t.Error("expected the undecodable schedule to count as a schedule")
+	}
+	if got[1].kind != "carrierPigeon" || got[2].kind != "unknown" {
+		t.Errorf("expected kinds carrierPigeon and unknown, got %q and %q", got[1].kind, got[2].kind)
+	}
+	for i := range got {
+		assertNoArgContains(t, workflowTriggerArgs("wf-1", i, got[i]), "hunter2")
+	}
+	first, second := workflowTriggerArgs("wf-1", 1, got[1]), workflowTriggerArgs("wf-1", 2, got[2])
+	if first["__id"].Value == second["__id"].Value {
+		t.Error("two triggers of one workflow share an ID")
+	}
+}
+
+// Synthetic: a spec whose steps are not a list, which the SDK gives up on
+// entirely; no target showed this.
+func TestWorkflowTriggersUndecodableSpec(t *testing.T) {
+	spec := decodeSpec(t, `{"steps":"oops","triggers":[{"agentTrigger":{}}]}`)
+	if spec.Triggers != nil {
+		t.Fatal("the SDK decoded the fixture, so it does not cover the raw path")
+	}
+	if !hasWorkflowTrigger(spec, workflowTriggerAgent) {
+		t.Error("expected the agent trigger to be read from the raw spec")
+	}
+}
+
+// Synthetic: a workflow with no triggers; no target showed this.
+func TestWorkflowWithoutTriggers(t *testing.T) {
+	spec := decodeSpec(t, `{"handle":"by-hand"}`)
+	if got := workflowTriggers(spec); len(got) != 0 {
+		t.Errorf("expected no triggers, got %v", got)
+	}
+	if hasWorkflowTrigger(spec, workflowTriggerSchedule) {
+		t.Error("a workflow without triggers reported a schedule")
 	}
 }
 

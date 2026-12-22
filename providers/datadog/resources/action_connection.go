@@ -215,6 +215,8 @@ func workflowConnectionIds(spec *datadogV2.Spec) []string {
 // workflowSpec returns the spec the listing carried, reading the full
 // workflow only when the listing left the spec out.
 func (r *mqlDatadogWorkflow) workflowSpec() (*datadogV2.Spec, error) {
+	r.specLock.Lock()
+	defer r.specLock.Unlock()
 	if r.cacheSpec != nil {
 		return r.cacheSpec, nil
 	}
@@ -229,7 +231,8 @@ func (r *mqlDatadogWorkflow) workflowSpec() (*datadogV2.Spec, error) {
 	}
 	if data, ok := resp.GetDataOk(); ok && data != nil {
 		spec := data.Attributes.Spec
-		return &spec, nil
+		r.cacheSpec = &spec
+		return r.cacheSpec, nil
 	}
 	return nil, nil
 }
