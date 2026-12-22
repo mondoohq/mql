@@ -138,11 +138,11 @@ func databaseUsersMatching(runtime *plugin.Runtime, database string, sidBinary [
 		return nil, err
 	}
 	db := quoteName(database)
-	q := `SELECT ` + dbUserColumns + `
-		FROM ` + db + `.sys.database_principals p
+	q := localTimes(runtime, client, `SELECT `+dbUserColumns+`
+		FROM `) + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		AND p.sid = @p1`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", sidBinary))
+	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", sidBinary))
 	if err != nil {
 		return nil, err
 	}
@@ -170,11 +170,11 @@ func (c *mqlMssqlDatabase) users() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT ` + dbUserColumns + `
-		FROM ` + db + `.sys.database_principals p
+	q := localTimes(c.MqlRuntime, client, `SELECT `+dbUserColumns+`
+		FROM `) + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		ORDER BY p.principal_id`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
+	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		return nil, err
 	}
@@ -200,11 +200,11 @@ func (c *mqlMssqlDatabase) roles() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
+	q := localTimes(c.MqlRuntime, client, `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
 		{utc:create_date}, {utc:modify_date}
-		FROM ` + db + `.sys.database_principals
+		FROM `) + db + `.sys.database_principals
 		WHERE type = 'R' ORDER BY principal_id`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
+	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		return nil, err
 	}
@@ -239,11 +239,11 @@ func (c *mqlMssqlDatabase) applicationRoles() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT principal_id, name, ISNULL(default_schema_name, ''), ISNULL(owning_principal_id, 0),
+	q := localTimes(c.MqlRuntime, client, `SELECT principal_id, name, ISNULL(default_schema_name, ''), ISNULL(owning_principal_id, 0),
 		{utc:create_date}, {utc:modify_date}
-		FROM ` + db + `.sys.database_principals
+		FROM `) + db + `.sys.database_principals
 		WHERE type = 'A' ORDER BY principal_id`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
+	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		return nil, err
 	}
@@ -294,9 +294,9 @@ func (c *mqlMssqlDatabase) scopedCredentials() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(credential_identity, ''), {utc:create_date}, {utc:modify_date}
-		FROM ` + db + `.sys.database_scoped_credentials ORDER BY credential_id`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
+	q := localTimes(c.MqlRuntime, client, `SELECT name, ISNULL(credential_identity, ''), {utc:create_date}, {utc:modify_date}
+		FROM `) + db + `.sys.database_scoped_credentials ORDER BY credential_id`
+	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		// The catalog view is absent before SQL Server 2016, which is no
 		// credentials; a refusal is not.
@@ -335,9 +335,9 @@ func (c *mqlMssqlDatabase) symmetricKeys() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), {utc:create_date}
-		FROM ` + db + `.sys.symmetric_keys`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
+	q := localTimes(c.MqlRuntime, client, `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), {utc:create_date}
+		FROM `) + db + `.sys.symmetric_keys`
+	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		return nil, err
 	}

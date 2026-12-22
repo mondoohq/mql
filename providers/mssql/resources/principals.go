@@ -369,13 +369,13 @@ func (c *mqlMssqlDatabaseRole) members() ([]any, error) {
 	db := quoteName(c.cacheDatabase)
 	// Column order and types must match scanDatabaseUser (see dbUserColumns);
 	// in particular sid is selected as raw binary, not a converted hex string.
-	q := `SELECT m.principal_id, m.name, m.type_desc, ISNULL(m.authentication_type_desc, ''),
+	q := localTimes(c.MqlRuntime, client, `SELECT m.principal_id, m.name, m.type_desc, ISNULL(m.authentication_type_desc, ''),
 		ISNULL(m.default_schema_name, ''), m.sid,
 		{utc:m.create_date}, {utc:m.modify_date}, ISNULL(SUSER_SNAME(m.sid), '')
-		FROM ` + db + `.sys.database_role_members rm
+		FROM `) + db + `.sys.database_role_members rm
 		JOIN ` + db + `.sys.database_principals m ON rm.member_principal_id = m.principal_id
 		WHERE rm.role_principal_id = @p1`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.PrincipalId.Data))
+	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.PrincipalId.Data))
 	if err != nil {
 		return nil, err
 	}
@@ -415,11 +415,11 @@ func databaseRolesForMember(runtime *plugin.Runtime, database string, memberPrin
 		return nil, err
 	}
 	db := quoteName(database)
-	q := `SELECT ` + roleColumns + `
-		FROM ` + db + `.sys.database_role_members rm
+	q := localTimes(runtime, client, `SELECT `+roleColumns+`
+		FROM `) + db + `.sys.database_role_members rm
 		JOIN ` + db + `.sys.database_principals r ON rm.role_principal_id = r.principal_id
 		WHERE rm.member_principal_id = @p1`
-	rows, err := client.QueryContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", memberPrincipalID))
+	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", memberPrincipalID))
 	if err != nil {
 		return nil, err
 	}
