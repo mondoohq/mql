@@ -128,6 +128,7 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 	settings := networkInventorySettingsFromRuntime(k.MqlRuntime)
 	out := []any{}
 	gatewayContexts := map[string]networkExposureContext{}
+	seenGateways := map[string]struct{}{}
 
 	services := k.GetServices()
 	if services.Error != nil {
@@ -177,7 +178,9 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			}
 			out = append(out, exposures...)
 			if gw.obj != nil {
-				gatewayContexts[networkSourceRef("Gateway", gw.obj.Namespace, gw.obj.Name)] = gatewayNetworkExposureContext(gw.obj)
+				ref := networkSourceRef("Gateway", gw.obj.Namespace, gw.obj.Name)
+				gatewayContexts[ref] = gatewayNetworkExposureContext(gw.obj)
+				seenGateways[ref+manifestIDSuffix(k.MqlRuntime, gw.obj)] = struct{}{}
 			}
 		}
 	}
@@ -191,17 +194,19 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			continue
 		}
 		ref := networkSourceRef("Gateway", gw.Namespace, gw.Name)
-		if _, ok := gatewayContexts[ref]; ok {
+		key := ref + manifestIDSuffix(k.MqlRuntime, object)
+		if _, ok := seenGateways[key]; ok {
 			continue
 		}
-		gatewayContexts[ref] = gatewayNetworkExposureContext(gw)
-		for _, args := range gatewayNetworkExposureArgs(gw) {
-			exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, exposure)
+		seenGateways[key] = struct{}{}
+		if _, ok := gatewayContexts[ref]; !ok {
+			gatewayContexts[ref] = gatewayNetworkExposureContext(gw)
 		}
+		exposures, err := createNetworkExposures(k.MqlRuntime, object, gatewayNetworkExposureArgs(gw))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, exposures...)
 	}
 
 	routeObjects, err := optionalK8sResources(k.MqlRuntime, optionalGatewayRouteExposureKinds...)
@@ -213,13 +218,11 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 		if u == nil {
 			continue
 		}
-		for _, args := range gatewayRouteNetworkExposureArgs(u, gatewayContexts) {
-			exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, exposure)
+		exposures, err := createNetworkExposures(k.MqlRuntime, object, gatewayRouteNetworkExposureArgs(u, gatewayContexts))
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, exposures...)
 	}
 
 	// Pods that bind directly to the node network (hostNetwork or hostPort)
@@ -258,13 +261,11 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			if u == nil {
 				continue
 			}
-			for _, args := range hbnNetworkExposureArgs(u) {
-				exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, exposure)
+			exposures, err := createNetworkExposures(k.MqlRuntime, object, hbnNetworkExposureArgs(u))
+			if err != nil {
+				return nil, err
 			}
+			out = append(out, exposures...)
 		}
 	}
 
@@ -396,6 +397,7 @@ func (k *mqlK8s) networkPolicyCoverages() ([]any, error) {
 			continue
 		}
 		for _, args := range networkPolicyCoverageArgsFromUnstructured(u) {
+			qualifyManifestID(k.MqlRuntime, object, args)
 			optionalCoverageArgs = append(optionalCoverageArgs, args)
 			coverage, err := CreateResource(k.MqlRuntime, "k8s.networkPolicyCoverage", args)
 			if err != nil {
@@ -527,7 +529,7 @@ func (k *mqlK8sPod) networkPolicyCoverage() (*mqlK8sNetworkPolicyCoverage, error
 	if err != nil {
 		return nil, err
 	}
-	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)]; ok {
+	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)+idSuffix(k.MqlID())]; ok {
 		return c, nil
 	}
 	k.NetworkPolicyCoverage.State = plugin.StateIsSet | plugin.StateIsNull
@@ -549,16 +551,19 @@ func (k *mqlK8sNetworkPolicyCoverage) pod() (*mqlK8sPod, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := idx[namespacedNameKey(namespace, name)]
-	if len(items) == 0 {
+	pods := itemsNamed(idx[namespacedNameKey(namespace, name)], func(*mqlK8sPod) bool { return true })
+	pod, ok := derivedFrom(k.MqlID(), pods)
+	if !ok {
 		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return items[0].(*mqlK8sPod), nil
+	return pod, nil
 }
 
 // networkPolicies resolves nativeNetworkPolicies against the cluster's
-// NetworkPolicy list. A reference with no matching policy is omitted.
+// NetworkPolicy list. A reference with no matching policy is omitted. One that
+// several policies of a manifest folder match returns all of them, except for
+// the coverage of one policy, which returns that policy.
 func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
 	out := []any{}
 	if len(k.NativeNetworkPolicies.Data) == 0 {
@@ -586,9 +591,15 @@ func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if items := idx[namespacedNameKey(namespace, name)]; len(items) > 0 {
-			out = append(out, items[0])
+		items := idx[namespacedNameKey(namespace, name)]
+		own := fmt.Sprintf("networkpolicy:%s:%s", namespace, name) + idSuffix(k.MqlID())
+		if own == k.MqlID() {
+			if policy, ok := derivedFrom(own, itemsNamed(items, func(*mqlK8sNetworkpolicy) bool { return true })); ok {
+				out = append(out, policy)
+			}
+			continue
 		}
+		out = append(out, items...)
 	}
 	return out, nil
 }
@@ -1379,7 +1390,7 @@ func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds .
 			key := kind
 			if u != nil {
 				gvk := u.GroupVersionKind()
-				key = strings.Join([]string{gvk.Group, gvk.Kind, u.GetNamespace(), u.GetName()}, "/")
+				key = strings.Join([]string{gvk.Group, gvk.Kind, u.GetNamespace(), u.GetName()}, "/") + manifestIDSuffix(rt, object)
 			}
 			if _, ok := seen[key]; ok {
 				continue
@@ -2416,7 +2427,9 @@ func primaryInterfaceCoverageArgsFromPods(pods []any, policyCoverage []map[strin
 		if err != nil {
 			continue
 		}
-		out = append(out, primaryInterfaceCoverageArgsForPodWithSelectorContext(pod, policyCoverage, namespaceLabels, serviceAccountLabels))
+		args := primaryInterfaceCoverageArgsForPodWithSelectorContext(pod, policyCoverage, namespaceLabels, serviceAccountLabels)
+		qualifyManifestID(podResource.MqlRuntime, pod, args)
+		out = append(out, args)
 	}
 	return out
 }
@@ -2673,7 +2686,10 @@ func secondaryInterfaceCoverageArgsFromPods(pods []any, policyCoverage []map[str
 		if err != nil {
 			continue
 		}
-		out = append(out, secondaryInterfaceCoverageArgsForPod(pod, policyCoverage)...)
+		for _, args := range secondaryInterfaceCoverageArgsForPod(pod, policyCoverage) {
+			qualifyManifestID(podResource.MqlRuntime, pod, args)
+			out = append(out, args)
+		}
 	}
 	return out
 }

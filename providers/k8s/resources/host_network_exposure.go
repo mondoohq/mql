@@ -267,15 +267,15 @@ func (k *mqlK8s) exposureNodeNames(e *mqlK8sNetworkExposure) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name := byKey[e.Namespace.Data+"/"+e.Name.Data]; name != "" {
+		if name := byKey[e.Namespace.Data+"/"+e.Name.Data+idSuffix(e.MqlID())]; name != "" {
 			return []string{name}, nil
 		}
 	}
 	return nil, nil
 }
 
-// podNodeNamesByKey maps namespace/name of every scheduled pod to the node it
-// runs on.
+// podNodeNamesByKey maps namespace/name of every scheduled pod, with the pod's
+// idSuffix, to the node it runs on.
 func (k *mqlK8s) podNodeNamesByKey() (map[string]string, error) {
 	return cachedIndex(k, "podNodeNamesByKey", func() (map[string]string, error) {
 		pods := k.GetPods()
@@ -293,7 +293,7 @@ func (k *mqlK8s) podNodeNamesByKey() (map[string]string, error) {
 				return nil, nodeName.Error
 			}
 			if nodeName.Data != "" {
-				out[p.Namespace.Data+"/"+p.Name.Data] = nodeName.Data
+				out[p.Namespace.Data+"/"+p.Name.Data+idSuffix(p.MqlID())] = nodeName.Data
 			}
 		}
 		return out, nil

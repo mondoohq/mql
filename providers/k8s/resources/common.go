@@ -209,6 +209,46 @@ func manifestIDSuffix(rt *plugin.Runtime, obj any) string {
 	return ""
 }
 
+// idSuffix returns the manifestIDSuffix that the id of an object, or of a
+// resource derived from one, ends in. No Kubernetes name in front of it holds
+// one of its two separators.
+func idSuffix(id string) string {
+	if i := strings.IndexAny(id, "@#"); i >= 0 {
+		return id[i:]
+	}
+	return ""
+}
+
+// derivedFrom returns the item that the resource with the id derivedID was
+// derived from. items are the objects with the namespace and name of that
+// resource's source: one in a cluster, possibly several in a manifest folder.
+// It returns the first item when none has the suffix of derivedID, and false
+// when there are no items.
+func derivedFrom[T plugin.Resource](derivedID string, items []T) (T, bool) {
+	if len(items) == 0 {
+		var none T
+		return none, false
+	}
+	suffix := idSuffix(derivedID)
+	for _, item := range items {
+		if idSuffix(item.MqlID()) == suffix {
+			return item, true
+		}
+	}
+	return items[0], true
+}
+
+// itemsNamed returns the items of a list for which match reports true.
+func itemsNamed[T plugin.Resource](items []any, match func(T) bool) []T {
+	var out []T
+	for _, item := range items {
+		if r, ok := item.(T); ok && match(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func objId(rt *plugin.Runtime, o runtime.Object, meta metav1.Object) (string, error) {
 	kind := o.GetObjectKind().GroupVersionKind().Kind
 	name := meta.GetName()
