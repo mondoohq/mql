@@ -443,8 +443,22 @@ type sudoVConn struct {
 	out string
 }
 
+// sudoTrustCheckOutput answers the commands runnableBinary runs to check that
+// no other account can replace bin.
+func sudoTrustCheckOutput(command, bin string) (string, bool) {
+	if command == "id -u" {
+		return "0\n", true
+	}
+	ls, out := rootOwnedLs(bin)
+	return out, command == ls
+}
+
 func (c *sudoVConn) RunCommand(command string) (*shared.Command, error) {
 	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	if out, ok := sudoTrustCheckOutput(command, "/usr/bin/sudo"); ok {
+		res.Stdout = bytes.NewBufferString(out)
+		return res, nil
+	}
 	if strings.HasSuffix(command, "/usr/bin/sudo -V") {
 		res.Stdout = bytes.NewBufferString(c.out)
 		return res, nil
@@ -567,6 +581,10 @@ type multiSudoConn struct {
 func (c *multiSudoConn) RunCommand(command string) (*shared.Command, error) {
 	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	for path, out := range c.out {
+		if trust, ok := sudoTrustCheckOutput(command, path); ok {
+			res.Stdout = bytes.NewBufferString(trust)
+			return res, nil
+		}
 		if command == buildSudoVCommand(path) {
 			res.Stdout = bytes.NewBufferString(out)
 			return res, nil

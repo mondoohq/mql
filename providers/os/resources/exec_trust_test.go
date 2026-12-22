@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,6 +80,27 @@ drwxr-xr-x.  2 1000 1000        20 Oct  3 02:05 /tmp/k
 	}))
 	require.NoError(t, err)
 	return conn
+}
+
+// rootOwnedLs returns the `ls -ldn` that runnableBinary runs for bin, and its
+// output on a host where root owns the file and every directory above it.
+// Synthetic: the modes are the usual ones for an installed binary.
+func rootOwnedLs(bin string) (command, stdout string) {
+	paths := []string{"/"}
+	names := strings.Split(strings.TrimPrefix(bin, "/"), "/")
+	for i := range names {
+		paths = append(paths, "/"+strings.Join(names[:i+1], "/"))
+	}
+	command = "LC_ALL=C ls -ldn --"
+	for i, p := range paths {
+		mode := "drwxr-xr-x"
+		if i == len(paths)-1 {
+			mode = "-rwxr-xr-x"
+		}
+		command += " '" + p + "'"
+		stdout += mode + "   1 0        0             4096 Oct  2 16:55 " + p + "\n"
+	}
+	return command, stdout
 }
 
 func TestRunnableBinary(t *testing.T) {
