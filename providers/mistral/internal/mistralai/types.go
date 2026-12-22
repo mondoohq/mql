@@ -672,6 +672,7 @@ func parseDurationSeconds(s string) (int64, bool) {
 		if m[i+1] == "" {
 			continue
 		}
+		// 32 bits, so that n * unit cannot overflow int64
 		n, err := strconv.ParseInt(m[i+1], 10, 32)
 		if err != nil {
 			return 0, false
