@@ -570,6 +570,9 @@ func userNpmSearchPaths(fs afero.Fs, pkgName string) []string {
 	}
 	paths := []string{"/home/linuxbrew/.linuxbrew/lib"}
 	for _, home := range append(homes, "/root") {
+		if home == "/home/linuxbrew" {
+			continue // Homebrew's prefix, added above, not a user's home
+		}
 		for _, prefix := range userNpmPrefixes {
 			paths = append(paths, home+"/"+strings.ReplaceAll(prefix, "{pkg}", pkgName))
 		}
