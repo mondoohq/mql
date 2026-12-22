@@ -44,10 +44,33 @@ func TestIsSecretKey(t *testing.T) {
 }
 
 // Measured: PostgreSQL 14 and 18, 2026-12-21, with the values shortened.
-func TestRedactHbaOptions(t *testing.T) {
+func TestRedactValues(t *testing.T) {
 	assert.Equal(t,
 		[]any{"ldapserver=ldap.example.com", "ldapbasedn=dc=x", "ldapbindpasswd=REDACTED", "ldapscope=2"},
-		redactHbaOptions([]string{"ldapserver=ldap.example.com", "ldapbasedn=dc=x", "ldapbindpasswd=not=real", "ldapscope=2"}))
+		redactValues([]string{"ldapserver=ldap.example.com", "ldapbasedn=dc=x", "ldapbindpasswd=not=real", "ldapscope=2"}))
+	// Measured: pg_roles.rolconfig on PostgreSQL 18, 2026-12-21.
+	assert.Equal(t,
+		[]any{"pgrst.jwt_secret=REDACTED", "pgrst.db_schemas=api"},
+		redactValues([]string{"pgrst.jwt_secret=not-real", "pgrst.db_schemas=api"}))
+}
+
+func TestSanitizeConnURIUnencodedPassword(t *testing.T) {
+	for in, want := range map[string]string{
+		// Measured: accepted by CREATE SUBSCRIPTION on PostgreSQL 18, 2026-12-21.
+		"postgresql://rep:not?real@h.example.com/x": "postgresql://rep:REDACTED@h.example.com/x",
+
+		// Synthetic: passwords libpq would read differently, and strings
+		// without a password that must stay as they are.
+		"postgresql://rep:not/real@h.example.com/x":         "postgresql://rep:REDACTED@h.example.com/x",
+		"postgresql://rep:not/re?al@h.example.com/x":        "postgresql://rep:REDACTED@h.example.com/x",
+		"postgresql://rep:not@real@h.example.com/x?a=b@c":   "postgresql://rep:REDACTED@h.example.com/x?a=b@c",
+		"postgresql://rep:not?real@h/x?sslpassword=notreal": "postgresql://rep:REDACTED@h/x?sslpassword=REDACTED",
+		"postgresql://h.example.com/x?user=a@b":             "postgresql://h.example.com/x?user=a@b",
+		"postgresql://h.example.com:5432/x":                 "postgresql://h.example.com:5432/x",
+		"postgresql://rep@h.example.com:5432/x?":            "postgresql://rep@h.example.com:5432/x?",
+	} {
+		assert.Equal(t, want, sanitizeConnInfo(in))
+	}
 }
 
 // Measured: PostgreSQL 18, 2026-12-21. Two databases can each have a

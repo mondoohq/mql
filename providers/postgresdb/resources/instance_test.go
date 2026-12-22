@@ -59,6 +59,13 @@ func TestSanitizeSetting(t *testing.T) {
 	if got := sanitizeSetting("cluster_name", conninfo); got != conninfo {
 		t.Errorf("cluster_name = %q, want it unchanged", got)
 	}
+	// Synthetic: a parameter defined by an extension; no target had one.
+	if got := sanitizeSetting("myext.api_key", "not-real"); got != "REDACTED" {
+		t.Errorf("myext.api_key = %q, want it redacted", got)
+	}
+	if got := sanitizeSetting("myext.api_key", ""); got != "" {
+		t.Errorf("unset myext.api_key = %q, want it empty", got)
+	}
 	if got := sanitizeSetting("primary_conninfo", ""); got != "" {
 		t.Errorf("unset primary_conninfo = %q, want it empty", got)
 	}

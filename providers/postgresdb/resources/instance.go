@@ -99,10 +99,14 @@ func settingsRefusal(canReadAll bool) error {
 }
 
 // sanitizeSetting removes the password from primary_conninfo, the connection
-// string a standby uses to reach its primary.
+// string a standby uses to reach its primary, and the value of a parameter
+// whose name says it is a secret, which only an extension can define.
 func sanitizeSetting(name, value string) string {
-	if name == "primary_conninfo" {
+	switch {
+	case name == "primary_conninfo":
 		return sanitizeConnInfo(value)
+	case value != "" && isSecretKey(name):
+		return redactedValue
 	}
 	return value
 }
@@ -220,7 +224,7 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 			"address":    llx.StringData(address),
 			"netmask":    llx.StringData(netmask),
 			"authMethod": llx.StringData(authMethod),
-			"options":    llx.ArrayData(redactHbaOptions(options), types.String),
+			"options":    llx.ArrayData(redactValues(options), types.String),
 			"error":      llx.StringData(ruleError),
 		})
 		if err != nil {

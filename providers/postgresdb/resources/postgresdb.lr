@@ -250,6 +250,9 @@ postgresdb.role @defaults("name") {
   // Roles that are direct members of this role
   members() []postgresdb.role
   // Per-role configuration parameter overrides (SET ... for the role)
+  //
+  // The value of a parameter named as a secret, such as pgrst.jwt_secret, is
+  // replaced by REDACTED.
   config []string
 }
 
@@ -444,8 +447,8 @@ postgresdb.setting @defaults("name setting") {
   name string
   // Current value
   //
-  // Secrets in the connection string of primary_conninfo are replaced by
-  // REDACTED.
+  // Secrets in the connection string of primary_conninfo, and the value of a
+  // parameter named as a secret, are replaced by REDACTED.
   setting string
   // Unit the value is measured in, when applicable
   unit string

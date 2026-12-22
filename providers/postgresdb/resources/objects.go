@@ -262,8 +262,9 @@ const redactedValue = "REDACTED"
 // the options of foreign-data wrappers other than postgres_fdw (api_key,
 // secret_access_key, session_token).
 var secretKeySuffixes = []string{
-	"password", "passwd", "passphrase", "secret", "secrets", "token",
-	"client_key", "server_key", "secret_key", "access_key", "private_key", "api_key", "apikey",
+	"password", "passwd", "pwd", "passphrase", "secret", "secrets", "token", "credentials",
+	"client_key", "server_key", "secret_key", "access_key", "private_key", "api_key", "apikey", "sa_key",
+	"connection_string", "conn_string",
 }
 
 // isSecretKey reports whether the value of a connection keyword or option is a
@@ -280,14 +281,15 @@ func isSecretKey(key string) bool {
 	return false
 }
 
-// redactHbaOptions replaces the secret values of pg_hba.conf options
-// (ldapbindpasswd, radiussecrets). The names stay, since a bind password in
-// the file is worth reporting.
-func redactHbaOptions(in []string) []any {
+// redactValues replaces the secret values of "key=value" settings: pg_hba.conf
+// options (ldapbindpasswd, radiussecrets) and role parameters
+// (pgrst.jwt_secret). The names stay, since a secret stored there is worth
+// reporting.
+func redactValues(in []string) []any {
 	out := make([]any, len(in))
 	for i, opt := range in {
 		key, _, _ := strings.Cut(opt, "=")
-		if isSecretKey(key) {
+		if isSecretKey(strings.TrimSpace(key)) {
 			opt = key + "=" + redactedValue
 		}
 		out[i] = opt
@@ -399,32 +401,48 @@ func sanitizeConnKeywords(s string) string {
 	return out.String()
 }
 
+// connURIPassword returns the positions of the ':' and '@' around the password
+// in a connection URI without its scheme, or -1 for at when there is none.
+//
+// libpq ends the userinfo at the first '@' unless a '/' comes first, so a
+// password can contain a raw '?'. Two spellings libpq reads differently are
+// redacted as well, since they come from a password that was not encoded:
+// further '@' in the host, and a '/' between the ':' and the '@'.
+func connURIPassword(rest string) (colon, at int) {
+	at = -1
+	switch end := strings.IndexAny(rest, "@/"); {
+	case end < 0:
+		return -1, -1
+	case rest[end] == '@':
+		host := len(rest)
+		if i := strings.IndexAny(rest[end:], "/?"); i >= 0 {
+			host = end + i
+		}
+		at = strings.LastIndexByte(rest[:host], '@')
+		colon = strings.IndexByte(rest[:at], ':')
+	default:
+		at = strings.LastIndexByte(rest, '@')
+		colon = strings.IndexByte(rest[:end], ':')
+	}
+	if colon < 0 {
+		return -1, -1
+	}
+	return colon, at
+}
+
 // sanitizeConnURI redacts the userinfo password and secret query parameters
 // of a postgresql:// or postgres:// connection URI.
 func sanitizeConnURI(s string) string {
 	schemeEnd := strings.Index(s, "://") + len("://")
 	rest := s[schemeEnd:]
-
-	query := ""
-	if q := strings.IndexByte(rest, '?'); q >= 0 {
-		rest, query = rest[:q], rest[q+1:]
+	if colon, at := connURIPassword(rest); at >= 0 {
+		rest = rest[:colon+1] + redactedValue + rest[at:]
 	}
-
-	// The userinfo ends at an '@' before the first '/'. libpq takes the first
-	// '@'; the last one is used here so an unencoded '@' inside a password
-	// cannot leave part of it behind.
-	authority := rest
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		authority = rest[:slash]
-	}
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		if colon := strings.IndexByte(authority[:at], ':'); colon >= 0 {
-			rest = authority[:colon+1] + redactedValue + rest[at:]
-		}
-	}
+	query, hasQuery := "", false
+	rest, query, hasQuery = strings.Cut(rest, "?")
 
 	out := s[:schemeEnd] + rest
-	if query == "" && !strings.Contains(s, "?") {
+	if !hasQuery {
 		return out
 	}
 	params := strings.Split(query, "&")
