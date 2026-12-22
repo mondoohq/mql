@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/mssql/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -48,18 +50,18 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		(SELECT sp.principal_id FROM sys.server_principals sp WHERE sp.sid = d.owner_sid),
 		{utc:d.create_date}, d.compatibility_level, ISNULL(d.collation_name, ''),
 		d.is_read_only, d.is_trustworthy_on, d.is_encrypted, d.is_auto_close_on,
-		d.containment_desc, d.state_desc, d.is_broker_enabled
+		d.containment_desc, d.state_desc, d.is_broker_enabled, d.recovery_model_desc
 		FROM sys.databases d WHERE d.name = @p1`
 
 	var databaseID, compatLevel int64
-	var dbName, ownerName, collation, containment, stateDesc string
+	var dbName, ownerName, collation, containment, stateDesc, recoveryModel string
 	var ownerSid []byte
 	var ownerPrincipalID sql.NullInt64
 	var createDate sql.NullTime
 	var isReadOnly, isTrustworthy, isEncrypted, isAutoClose, isBroker bool
 	err = client.QueryRowContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", name)).Scan(
 		&databaseID, &dbName, &ownerSid, &ownerName, &ownerPrincipalID, &createDate, &compatLevel, &collation,
-		&isReadOnly, &isTrustworthy, &isEncrypted, &isAutoClose, &containment, &stateDesc, &isBroker)
+		&isReadOnly, &isTrustworthy, &isEncrypted, &isAutoClose, &containment, &stateDesc, &isBroker, &recoveryModel)
 	if err == sql.ErrNoRows {
 		return nil, nil, fmt.Errorf("mssql.database %q not found", name)
 	}
@@ -85,6 +87,7 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		"containment":        llx.StringData(containment),
 		"stateDesc":          llx.StringData(stateDesc),
 		"isBrokerEnabled":    llx.BoolData(isBroker),
+		"recoveryModel":      llx.StringData(recoveryModel),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -618,4 +621,43 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 		list = append(list, res)
 	}
 	return list, rows.Err()
+}
+
+// lastBackup returns one of the last backup times of the database, null when
+// msdb records no such backup.
+func (c *mqlMssqlDatabase) lastBackup(field *plugin.TValue[*time.Time], pick func(connection.BackupTimes) *time.Time) (*time.Time, error) {
+	times, err := mssqlConnection(c.MqlRuntime).BackupTimes(c.Name.Data)
+	if err != nil {
+		return nil, backupTimesError(err)
+	}
+	t := pick(times)
+	if t == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+// backupTimesError classifies a failed read of the backup history. A null
+// would say that no backup is recorded, so neither a refusal nor a server
+// without msdb (Azure SQL Database) may read as one.
+func backupTimesError(err error) error {
+	switch {
+	case isRefusal(err):
+		return llx.Forbidden(err, llx.WithPermissions("SELECT ON msdb.dbo.backupset"))
+	case isAbsentObject(err):
+		return llx.NotApplicable(err)
+	}
+	return err
+}
+
+func (c *mqlMssqlDatabase) lastFullBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastFullBackupAt, func(t connection.BackupTimes) *time.Time { return t.Full })
+}
+
+func (c *mqlMssqlDatabase) lastDifferentialBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastDifferentialBackupAt, func(t connection.BackupTimes) *time.Time { return t.Differential })
+}
+
+func (c *mqlMssqlDatabase) lastLogBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastLogBackupAt, func(t connection.BackupTimes) *time.Time { return t.Log })
 }

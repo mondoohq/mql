@@ -390,6 +390,31 @@ mssql.database @defaults("name") {
   stateDesc string
   // Whether Service Broker is enabled
   isBrokerEnabled bool
+  // Recovery model: FULL, BULK_LOGGED, or SIMPLE
+  //
+  // SIMPLE keeps no log to back up, so the database can only be restored to the
+  // time of a full or differential backup.
+  recoveryModel string
+  // When the last full backup finished
+  //
+  // Copy-only backups count. From the history in msdb, which covers the backups
+  // taken on this instance under the current name of the database, and leaves
+  // out those older than the database. Null when it holds none, which does not
+  // prove there is no backup: the history can be purged, and an availability
+  // group replica records only its own backups. Needs SELECT on
+  // msdb.dbo.backupset, which public holds by default, and errors without it
+  // or on a server without msdb.
+  lastFullBackupAt() time
+  // When the last differential backup finished
+  //
+  // Read like `lastFullBackupAt`, with the same limits.
+  lastDifferentialBackupAt() time
+  // When the last transaction log backup finished
+  //
+  // Read like `lastFullBackupAt`, with the same limits. A database in the FULL
+  // or BULK_LOGGED recovery model without log backups cannot be restored to a
+  // point in time, and its log keeps growing.
+  lastLogBackupAt() time
   // Database users
   users() []mssql.databaseUser
   // Database roles (fixed and user-defined)

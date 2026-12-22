@@ -487,6 +487,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mssql.database.isBrokerEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetIsBrokerEnabled()).ToDataRes(types.Bool)
 	},
+	"mssql.database.recoveryModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetRecoveryModel()).ToDataRes(types.String)
+	},
+	"mssql.database.lastFullBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetLastFullBackupAt()).ToDataRes(types.Time)
+	},
+	"mssql.database.lastDifferentialBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetLastDifferentialBackupAt()).ToDataRes(types.Time)
+	},
+	"mssql.database.lastLogBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMssqlDatabase).GetLastLogBackupAt()).ToDataRes(types.Time)
+	},
 	"mssql.database.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMssqlDatabase).GetUsers()).ToDataRes(types.Array(types.Resource("mssql.databaseUser")))
 	},
@@ -1251,6 +1263,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mssql.database.isBrokerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMssqlDatabase).IsBrokerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mssql.database.recoveryModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).RecoveryModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mssql.database.lastFullBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).LastFullBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.database.lastDifferentialBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).LastDifferentialBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mssql.database.lastLogBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMssqlDatabase).LastLogBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"mssql.database.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2681,33 +2709,37 @@ type mqlMssqlDatabase struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMssqlDatabaseInternal it will be used here
-	Name                plugin.TValue[string]
-	DatabaseId          plugin.TValue[int64]
-	OwnerName           plugin.TValue[string]
-	OwnerSid            plugin.TValue[string]
-	OwnerPrincipalId    plugin.TValue[int64]
-	CreateDate          plugin.TValue[*time.Time]
-	CompatibilityLevel  plugin.TValue[int64]
-	Collation           plugin.TValue[string]
-	IsReadOnly          plugin.TValue[bool]
-	IsTrustworthy       plugin.TValue[bool]
-	IsEncrypted         plugin.TValue[bool]
-	IsAutoCloseOn       plugin.TValue[bool]
-	Containment         plugin.TValue[string]
-	StateDesc           plugin.TValue[string]
-	IsBrokerEnabled     plugin.TValue[bool]
-	Users               plugin.TValue[[]any]
-	Roles               plugin.TValue[[]any]
-	ApplicationRoles    plugin.TValue[[]any]
-	Permissions         plugin.TValue[[]any]
-	ScopedCredentials   plugin.TValue[[]any]
-	SymmetricKeys       plugin.TValue[[]any]
-	AsymmetricKeys      plugin.TValue[[]any]
-	Certificates        plugin.TValue[[]any]
-	EncryptionKey       plugin.TValue[*mqlMssqlDatabaseEncryptionKey]
-	ClrAssemblies       plugin.TValue[[]any]
-	AuditSpecifications plugin.TValue[[]any]
-	Backups             plugin.TValue[[]any]
+	Name                     plugin.TValue[string]
+	DatabaseId               plugin.TValue[int64]
+	OwnerName                plugin.TValue[string]
+	OwnerSid                 plugin.TValue[string]
+	OwnerPrincipalId         plugin.TValue[int64]
+	CreateDate               plugin.TValue[*time.Time]
+	CompatibilityLevel       plugin.TValue[int64]
+	Collation                plugin.TValue[string]
+	IsReadOnly               plugin.TValue[bool]
+	IsTrustworthy            plugin.TValue[bool]
+	IsEncrypted              plugin.TValue[bool]
+	IsAutoCloseOn            plugin.TValue[bool]
+	Containment              plugin.TValue[string]
+	StateDesc                plugin.TValue[string]
+	IsBrokerEnabled          plugin.TValue[bool]
+	RecoveryModel            plugin.TValue[string]
+	LastFullBackupAt         plugin.TValue[*time.Time]
+	LastDifferentialBackupAt plugin.TValue[*time.Time]
+	LastLogBackupAt          plugin.TValue[*time.Time]
+	Users                    plugin.TValue[[]any]
+	Roles                    plugin.TValue[[]any]
+	ApplicationRoles         plugin.TValue[[]any]
+	Permissions              plugin.TValue[[]any]
+	ScopedCredentials        plugin.TValue[[]any]
+	SymmetricKeys            plugin.TValue[[]any]
+	AsymmetricKeys           plugin.TValue[[]any]
+	Certificates             plugin.TValue[[]any]
+	EncryptionKey            plugin.TValue[*mqlMssqlDatabaseEncryptionKey]
+	ClrAssemblies            plugin.TValue[[]any]
+	AuditSpecifications      plugin.TValue[[]any]
+	Backups                  plugin.TValue[[]any]
 }
 
 // createMssqlDatabase creates a new instance of this resource
@@ -2800,6 +2832,28 @@ func (c *mqlMssqlDatabase) GetStateDesc() *plugin.TValue[string] {
 
 func (c *mqlMssqlDatabase) GetIsBrokerEnabled() *plugin.TValue[bool] {
 	return &c.IsBrokerEnabled
+}
+
+func (c *mqlMssqlDatabase) GetRecoveryModel() *plugin.TValue[string] {
+	return &c.RecoveryModel
+}
+
+func (c *mqlMssqlDatabase) GetLastFullBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastFullBackupAt, func() (*time.Time, error) {
+		return c.lastFullBackupAt()
+	})
+}
+
+func (c *mqlMssqlDatabase) GetLastDifferentialBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastDifferentialBackupAt, func() (*time.Time, error) {
+		return c.lastDifferentialBackupAt()
+	})
+}
+
+func (c *mqlMssqlDatabase) GetLastLogBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastLogBackupAt, func() (*time.Time, error) {
+		return c.lastLogBackupAt()
+	})
 }
 
 func (c *mqlMssqlDatabase) GetUsers() *plugin.TValue[[]any] {

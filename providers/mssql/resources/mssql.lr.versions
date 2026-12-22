@@ -77,11 +77,15 @@ mssql.database.isBrokerEnabled 13.0.0
 mssql.database.isEncrypted 13.0.0
 mssql.database.isReadOnly 13.0.0
 mssql.database.isTrustworthy 13.0.0
+mssql.database.lastDifferentialBackupAt 14.1.5
+mssql.database.lastFullBackupAt 14.1.5
+mssql.database.lastLogBackupAt 14.1.5
 mssql.database.name 13.0.0
 mssql.database.ownerName 13.0.0
 mssql.database.ownerPrincipalId 13.0.0
 mssql.database.ownerSid 13.0.0
 mssql.database.permissions 13.0.0
+mssql.database.recoveryModel 14.1.5
 mssql.database.roles 13.0.0
 mssql.database.scopedCredentials 13.0.0
 mssql.database.stateDesc 13.0.0

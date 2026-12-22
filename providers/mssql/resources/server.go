@@ -386,7 +386,7 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 		(SELECT sp.principal_id FROM sys.server_principals sp WHERE sp.sid = d.owner_sid),
 		{utc:d.create_date}, d.compatibility_level, ISNULL(d.collation_name, ''),
 		d.is_read_only, d.is_trustworthy_on, d.is_encrypted, d.is_auto_close_on,
-		d.containment_desc, d.state_desc, d.is_broker_enabled
+		d.containment_desc, d.state_desc, d.is_broker_enabled, d.recovery_model_desc
 		FROM sys.databases d ORDER BY d.database_id`
 	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q))
 	if err != nil {
@@ -398,14 +398,14 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 	list := []any{}
 	for rows.Next() {
 		var databaseID, compatLevel int64
-		var name, ownerName, collation, containment, stateDesc string
+		var name, ownerName, collation, containment, stateDesc, recoveryModel string
 		var ownerSid []byte
 		var ownerPrincipalID sql.NullInt64
 		var createDate sql.NullTime
 		var isReadOnly, isTrustworthy, isEncrypted, isAutoClose, isBroker bool
 		if err := rows.Scan(&databaseID, &name, &ownerSid, &ownerName, &ownerPrincipalID, &createDate,
 			&compatLevel, &collation, &isReadOnly, &isTrustworthy, &isEncrypted,
-			&isAutoClose, &containment, &stateDesc, &isBroker); err != nil {
+			&isAutoClose, &containment, &stateDesc, &isBroker, &recoveryModel); err != nil {
 			return nil, err
 		}
 		res, err := CreateResource(c.MqlRuntime, "mssql.database", map[string]*llx.RawData{
@@ -425,6 +425,7 @@ func (c *mqlMssqlServer) databases() ([]any, error) {
 			"containment":        llx.StringData(containment),
 			"stateDesc":          llx.StringData(stateDesc),
 			"isBrokerEnabled":    llx.BoolData(isBroker),
+			"recoveryModel":      llx.StringData(recoveryModel),
 		})
 		if err != nil {
 			return nil, err
