@@ -205,6 +205,8 @@ func (c *GrafanaConnection) Identifier(orgID int64) string {
 
 // instanceAddress reduces a base URL to the part that names the server, so the
 // scheme, the case of the host and the default port don't make another asset.
+// A base URL without a scheme never becomes a platform ID: the request for the
+// organization fails on it first, and the connection with it.
 func instanceAddress(baseURL string) string {
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Host == "" {

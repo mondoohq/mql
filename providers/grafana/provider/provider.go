@@ -182,9 +182,11 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 func (s *Service) detect(asset *inventory.Asset, conn *connection.GrafanaConnection) error {
 	asset.Id = conn.Conf.Type
 
-	// A credential that may not read the organization still identifies the
-	// server. Any other failure is returned: naming the asset after the server
-	// alone because of a timeout would report it as a second asset.
+	// A 403 comes from a valid credential without orgs:read. It can still read
+	// other things, so the asset is identified by the server alone. Any other
+	// failure is returned: a 401 means the credential is wrong and every later
+	// call would fail, and dropping the organization because of a timeout would
+	// report the asset as a second one.
 	org, err := conn.Organization(context.Background())
 	if errors.Is(err, llx.ErrForbidden) {
 		org = &connection.Organization{}
