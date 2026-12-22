@@ -5,12 +5,13 @@ package resources
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/portainer/client-api-go/v2/pkg/models"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/portainer/connection"
-	"go.mondoo.com/mql/types"
 )
 
 // userTheme reads the account's UI theme. The top-level UserTheme field is
@@ -24,28 +25,74 @@ func userTheme(u *models.PortainereeUser) string {
 }
 
 func newMqlPortainerUser(runtime *plugin.Runtime, u *models.PortainereeUser) (*mqlPortainerUser, error) {
-	// An instance that does not compute authorizations reports none at all,
-	// which is not the same as an account holding none, so an absent map stays
-	// null instead of becoming an empty list.
-	authorizations := llx.NilData
-	if names, ok := grantedAuthorizations(u.PortainerAuthorizations); ok {
-		authorizations = llx.ArrayData(names, types.String)
-	}
-
 	res, err := CreateResource(runtime, "portainer.user", map[string]*llx.RawData{
-		"__id":           llx.StringData("portainer.user/" + strconv.FormatInt(u.ID, 10)),
-		"id":             llx.IntData(u.ID),
-		"username":       llx.StringData(u.Username),
-		"role":           llx.StringData(connection.UserRole(u.Role)),
-		"useCache":       llx.BoolData(u.UseCache),
-		"theme":          llx.StringData(userTheme(u)),
-		"tokenIssueAt":   llx.TimeDataPtr(unixTimePtr(u.TokenIssueAt)),
-		"authorizations": authorizations,
+		"__id":     llx.StringData("portainer.user/" + strconv.FormatInt(u.ID, 10)),
+		"id":       llx.IntData(u.ID),
+		"username": llx.StringData(u.Username),
+		"role":     llx.StringData(connection.UserRole(u.Role)),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlPortainerUser), nil
+}
+
+// details reads the account's full record. ok is false when the token may not
+// read it and refusals are reported as null (v13 behavior).
+func (r *mqlPortainerUser) details() (u *models.PortainereeUser, ok bool, err error) {
+	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
+	u, err = conn.UserDetails(r.Id.Data)
+	if err != nil {
+		if !plugin.StructuredErrors() && connection.IsForbidden(err) {
+			log.Debug().Int64("user", r.Id.Data).Msg("not permitted to read this Portainer account")
+			return nil, false, nil
+		}
+		return nil, false, refusalError(err)
+	}
+	return u, u != nil, nil
+}
+
+func (r *mqlPortainerUser) useCache() (bool, error) {
+	u, ok, err := r.details()
+	if !ok {
+		r.UseCache.State = plugin.StateIsNull | plugin.StateIsSet
+		return false, err
+	}
+	return u.UseCache, nil
+}
+
+func (r *mqlPortainerUser) theme() (string, error) {
+	u, ok, err := r.details()
+	if !ok {
+		r.Theme.State = plugin.StateIsNull | plugin.StateIsSet
+		return "", err
+	}
+	return userTheme(u), nil
+}
+
+func (r *mqlPortainerUser) tokenIssueAt() (*time.Time, error) {
+	u, ok, err := r.details()
+	if !ok || u.TokenIssueAt == 0 {
+		r.TokenIssueAt.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, err
+	}
+	return unixTimePtr(u.TokenIssueAt), nil
+}
+
+// authorizations is null when the instance computes none, which is not the
+// same as an account holding none.
+func (r *mqlPortainerUser) authorizations() ([]any, error) {
+	u, ok, err := r.details()
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		if names, computed := grantedAuthorizations(u.PortainerAuthorizations); computed {
+			return names, nil
+		}
+	}
+	r.Authorizations.State = plugin.StateIsNull | plugin.StateIsSet
+	return nil, nil
 }
 
 func (r *mqlPortainer) users() ([]any, error) {

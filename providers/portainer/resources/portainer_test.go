@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-openapi/runtime"
@@ -24,7 +25,7 @@ import (
 
 // testPortainerRuntime connects to a test server standing in for Portainer.
 // The server answers the two calls a connection makes on connect, and hands
-// every GET of /api<path> to h.
+// every GET of /api<path> and below it to h.
 func testPortainerRuntime(t *testing.T, path string, h http.HandlerFunc) *plugin.Runtime {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,11 +35,13 @@ func testPortainerRuntime(t *testing.T, path string, h http.HandlerFunc) *plugin
 			_, _ = w.Write([]byte(`{"InstanceID":"test-instance","Version":"2.45.6"}`))
 		case "/api/endpoints":
 			_, _ = w.Write([]byte(`[]`))
-		case "/api" + path:
+		default:
+			if p := "/api" + path; r.URL.Path != p && !strings.HasPrefix(r.URL.Path, p+"/") {
+				http.NotFound(w, r)
+				return
+			}
 			assert.Equal(t, http.MethodGet, r.Method)
 			h(w, r)
-		default:
-			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
