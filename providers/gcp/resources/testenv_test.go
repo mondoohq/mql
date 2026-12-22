@@ -79,6 +79,18 @@ func setupTestEnv(t *testing.T, scopeSets ...[]string) *testEnv {
 	}
 }
 
+// setTestAsset makes the runtime scan the asset with this platform id, the way a
+// discovered asset is scanned: an init without arguments resolves to it.
+func setTestAsset(t *testing.T, env *testEnv, platformId string) {
+	t.Helper()
+
+	conn, err := connection.NewGcpConnection(1, &inventory.Asset{PlatformIds: []string{platformId}}, env.Conn.Conf)
+	if err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	env.Runtime.Connection = conn
+}
+
 // redirectTransport sends every request to the test server, leaving the path,
 // query and headers the Google client built untouched.
 type redirectTransport struct {

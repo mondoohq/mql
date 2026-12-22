@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"google.golang.org/api/cloudresourcemanager/v3"
+	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
 )
@@ -352,6 +353,73 @@ func TestBucketEffectiveTags(t *testing.T) {
 		} else {
 			require.NoError(t, err)
 			assert.Equal(t, map[string]any{}, tags)
+		}
+	}
+}
+
+func TestBucketPublic(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	// Synthetic bodies.
+	const (
+		denied     = `{"error":{"code":403,"message":"Access denied"}}`
+		noACL      = `{"name":"orders"}`
+		publicACL  = `{"name":"orders","acl":[{"entity":"allUsers","role":"READER"}]}`
+		publicIAM  = `{"bindings":[{"role":"roles/storage.objectViewer","members":["allUsers"]}]}`
+		privateIAM = `{"bindings":[{"role":"roles/storage.objectViewer","members":["user:jane@example.com"]}]}`
+	)
+	public := func(t *testing.T, iamStatus int, iamBody string, aclStatus int, aclBody string) *plugin.TValue[bool] {
+		env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, storage.CloudPlatformScope})
+		serve := func(path string, status int, body string) {
+			env.Mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			})
+		}
+		serve("/storage/v1/b/orders/iam", iamStatus, iamBody)
+		serve("/storage/v1/b/orders", aclStatus, aclBody)
+		return (&mqlGcpProjectStorageServiceBucket{
+			MqlRuntime:             env.Runtime,
+			Name:                   plugin.TValue[string]{Data: "orders", State: plugin.StateIsSet},
+			PublicAccessPrevention: plugin.TValue[string]{Data: "inherited", State: plugin.StateIsSet},
+		}).GetPublic()
+	}
+
+	for _, structured := range []bool{false, true} {
+		if structured {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		} else {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		}
+
+		got := public(t, 200, publicIAM, 200, noACL)
+		require.NoError(t, got.Error)
+		assert.True(t, got.Data)
+
+		got = public(t, 200, privateIAM, 200, noACL)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.False(t, got.Data)
+
+		// A public ACL settles it without the policy.
+		got = public(t, 403, denied, 200, publicACL)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.True(t, got.Data)
+
+		// Nothing public in the ACL says nothing about the policy.
+		for _, acl := range []struct {
+			status int
+			body   string
+		}{{200, noACL}, {403, denied}} {
+			got = public(t, 403, denied, acl.status, acl.body)
+			assert.True(t, got.IsNull())
+			if structured {
+				assert.ErrorIs(t, got.Error, llx.ErrForbidden)
+			} else {
+				assert.NoError(t, got.Error)
+			}
 		}
 	}
 }

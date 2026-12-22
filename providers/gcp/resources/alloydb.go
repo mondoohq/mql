@@ -11,7 +11,6 @@ import (
 
 	alloydb "cloud.google.com/go/alloydb/apiv1"
 	"cloud.google.com/go/alloydb/apiv1/alloydbpb"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -77,18 +76,14 @@ func (g *mqlGcpProjectAlloydbService) clusters() ([]any, error) {
 		Parent: fmt.Sprintf("projects/%s/locations/-", projectId),
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		cluster, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB clusters")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Clusters, "could not list AlloyDB clusters", "alloydb.clusters.list")
 		}
 
 		networkConfig, err := protoToDict(cluster.NetworkConfig)
@@ -358,11 +353,7 @@ func (g *mqlGcpProjectAlloydbServiceCluster) users() ([]any, error) {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB users")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Users, "could not list AlloyDB users", "alloydb.users.list")
 		}
 		mqlUser, err := CreateResource(g.MqlRuntime, "gcp.project.alloydbService.cluster.user", map[string]*llx.RawData{
 			"projectId":     llx.StringData(projectId),
@@ -500,18 +491,14 @@ func (g *mqlGcpProjectAlloydbServiceCluster) instances() ([]any, error) {
 		Parent: clusterName,
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		inst, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB instances")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Instances, "could not list AlloyDB instances", "alloydb.instances.list")
 		}
 
 		machineConfig, err := protoToDict(inst.MachineConfig)
@@ -665,18 +652,14 @@ func (g *mqlGcpProjectAlloydbServiceCluster) backups() ([]any, error) {
 		Filter: fmt.Sprintf("cluster_name=%q", clusterName),
 	})
 
-	var res []any
+	res := []any{}
 	for {
 		backup, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			if isSkippable(err) {
-				log.Warn().Err(err).Msg("could not list AlloyDB backups")
-				break
-			}
-			return nil, err
+			return refusedRead(err, &g.Backups, "could not list AlloyDB backups", "alloydb.backups.list")
 		}
 
 		mqlBackup, err := newMqlAlloydbBackup(g.MqlRuntime, projectId, backup)

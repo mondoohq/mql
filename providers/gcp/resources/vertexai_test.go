@@ -406,16 +406,18 @@ func TestVertexaiIamPolicyBindingsRefusals(t *testing.T) {
 			plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
 		}
 
-		res, err := vertexaiIamPolicyBindings(nil, "projects/p/locations/l/endpoints/1", nil, denied, "aiplatform.endpoints.getIamPolicy")
+		var field plugin.TValue[[]any]
+		res, err := vertexaiIamPolicyBindings(nil, &field, "projects/p/locations/l/endpoints/1", nil, denied, "aiplatform.endpoints.getIamPolicy")
 		assert.Nil(t, res)
 		if structured {
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, llx.ErrForbidden))
 		} else {
 			assert.NoError(t, err)
+			assert.True(t, field.IsNull())
 		}
 
-		res, err = vertexaiIamPolicyBindings(nil, "projects/p/locations/l/reasoningEngines/1", nil, unimplemented)
+		res, err = vertexaiIamPolicyBindings(nil, &field, "projects/p/locations/l/reasoningEngines/1", nil, unimplemented)
 		assert.Nil(t, res)
 		if structured {
 			require.Error(t, err)
@@ -424,7 +426,7 @@ func TestVertexaiIamPolicyBindingsRefusals(t *testing.T) {
 			assert.NoError(t, err)
 		}
 
-		_, err = vertexaiIamPolicyBindings(nil, "projects/p/locations/l/endpoints/1", nil, unavailable)
+		_, err = vertexaiIamPolicyBindings(nil, &field, "projects/p/locations/l/endpoints/1", nil, unavailable)
 		assert.Equal(t, unavailable, err)
 	}
 }

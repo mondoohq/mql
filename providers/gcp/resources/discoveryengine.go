@@ -713,7 +713,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) iamPolicy() ([]any, error) {
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		return listRefusal(err, "cannot read discovery engine app IAM policy", "discoveryengine.engines.getIamPolicy")
+		return refusedRead(err, &g.IamPolicy, "cannot read discovery engine app IAM policy", "discoveryengine.engines.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, name, policy.GetBindings())
 }
@@ -721,15 +721,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceEngine) iamPolicy() ([]any, error) {
 // public is null when the IAM policy could not be read: a refusal must not
 // read as "not public".
 func (g *mqlGcpProjectDiscoveryEngineServiceEngine) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 // discoveryEngineDefaultWidgetConfigId is the ID the console gives the

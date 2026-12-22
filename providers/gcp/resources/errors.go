@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -196,6 +197,35 @@ func classifyRefusal(err error, permissions ...string) error {
 		return llx.Forbidden(err, llx.WithPermissions(permissions...))
 	}
 	return nil
+}
+
+// refusedRead is the return path of a field whose call failed, for fields where
+// an empty answer would be a wrong one. A refusal is null, or the classified
+// error when structured errors are on. Anything else is returned as is. It
+// never answers a refusal with the zero value, which would read as a list that
+// is empty or a setting that is off.
+func refusedRead[T any](err error, field *plugin.TValue[T], msg string, permissions ...string) (T, error) {
+	var zero T
+	rerr := classifyRefusal(err, permissions...)
+	if rerr == nil {
+		return zero, err
+	}
+	if !plugin.StructuredErrors() {
+		log.Warn().Err(err).Msg(msg)
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return zero, nil
+	}
+	return zero, rerr
+}
+
+// unreadField is the value of a field that a resource sets when it is created
+// but whose call was refused: null, or the classified error when structured
+// errors are on. rerr is the result of classifyRefusal.
+func unreadField(rerr error) *llx.RawData {
+	if !plugin.StructuredErrors() {
+		return llx.NilData
+	}
+	return &llx.RawData{Type: types.Nil, Error: rerr}
 }
 
 // listRefusal is the return path of a list accessor whose call failed. A

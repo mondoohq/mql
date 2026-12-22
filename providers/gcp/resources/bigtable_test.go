@@ -11,6 +11,11 @@ import (
 	"cloud.google.com/go/bigtable/admin/apiv2/adminpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -111,4 +116,23 @@ func TestBigtableEditionToString(t *testing.T) {
 	assert.Equal(t, "ENTERPRISE", bigtableEditionToString(bigtable.Enterprise))
 	assert.Equal(t, "ENTERPRISE_PLUS", bigtableEditionToString(bigtable.EnterprisePlus))
 	assert.Equal(t, "EDITION_UNSPECIFIED", bigtableEditionToString(bigtable.EditionUnspecified))
+}
+
+func TestUnreadBigtableTable(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	rerr := classifyRefusal(status.Error(codes.PermissionDenied, "denied"), "bigtable.tables.get")
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	table, err := newUnreadBigtableTable(setupTestEnv(t).Runtime, testProjectId, "events", "clicks", rerr)
+	require.NoError(t, err)
+	assert.Equal(t, "clicks", table.Name.Data)
+	assert.NoError(t, table.GetDeletionProtection().Error)
+	assert.True(t, table.GetDeletionProtection().IsNull())
+	assert.True(t, table.GetEffectiveAutomatedBackupPolicy().IsNull())
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	table, err = newUnreadBigtableTable(setupTestEnv(t).Runtime, testProjectId, "events", "clicks", rerr)
+	require.NoError(t, err)
+	assert.Equal(t, "clicks", table.Name.Data)
+	assert.ErrorIs(t, table.GetDeletionProtection().Error, llx.ErrForbidden)
 }

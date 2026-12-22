@@ -89,6 +89,24 @@ func workbenchDisablePublicIp(gs *notebooksv2.GceSetup) *bool {
 	return &v
 }
 
+// workbenchGceSetupDict converts an instance's GCE setup. The API client leaves
+// false booleans out of its JSON, so the ones the API answers by omission are
+// sent explicitly: Secure Boot that is off reads false, not absent. Shielded VM
+// settings the API did not return stay absent.
+func workbenchGceSetupDict(gs *notebooksv2.GceSetup) (map[string]any, error) {
+	if gs == nil {
+		return convert.JsonToDict(gs)
+	}
+	setup := *gs
+	setup.ForceSendFields = []string{"DisablePublicIp", "EnableIpForwarding"}
+	if gs.ShieldedInstanceConfig != nil {
+		shielded := *gs.ShieldedInstanceConfig
+		shielded.ForceSendFields = []string{"EnableIntegrityMonitoring", "EnableSecureBoot", "EnableVtpm"}
+		setup.ShieldedInstanceConfig = &shielded
+	}
+	return convert.JsonToDict(&setup)
+}
+
 func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error
@@ -133,7 +151,7 @@ func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 // Shared by the instances lister and the init that resolves a discovered
 // instance asset.
 func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *notebooksv2.Instance) (*mqlGcpProjectWorkbenchServiceInstance, error) {
-	gceSetup, err := convert.JsonToDict(i.GceSetup)
+	gceSetup, err := workbenchGceSetupDict(i.GceSetup)
 	if err != nil {
 		return nil, err
 	}
@@ -355,14 +373,7 @@ func (g *mqlGcpProjectWorkbenchServiceInstance) iamPolicy() ([]any, error) {
 	policy, err := svc.Projects.Locations.Instances.GetIamPolicy(name).
 		OptionsRequestedPolicyVersion(3).Context(ctx).Do()
 	if err != nil {
-		rerr := classifyRefusal(err, "notebooks.instances.getIamPolicy")
-		if rerr == nil {
-			return nil, err
-		}
-		if !plugin.StructuredErrors() {
-			return nil, nil
-		}
-		return nil, rerr
+		return refusedRead(err, &g.IamPolicy, "could not read Workbench instance IAM policy", "notebooks.instances.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, name, workbenchBindingsToIampb(policy.Bindings))
 }

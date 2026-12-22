@@ -165,11 +165,7 @@ func (g *mqlGcpProjectComputeServiceMachineImage) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectComputeServiceMachineImage) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectComputeServiceMachineImage) managedBy() (string, error) {

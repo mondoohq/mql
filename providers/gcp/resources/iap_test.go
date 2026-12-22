@@ -4,10 +4,15 @@
 package resources
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"cloud.google.com/go/iap/apiv1/iappb"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestIAPBrandFields(t *testing.T) {
@@ -45,4 +50,33 @@ func TestIAPTunnelDestGroupFields(t *testing.T) {
 		assert.Empty(t, group.Cidrs)
 		assert.Empty(t, group.Fqdns)
 	})
+}
+
+// The policy above all Cloud Run services of a region is read once, however
+// many services ask for it, and a refusal is kept too.
+func TestIapCloudRunRegionReadsOnce(t *testing.T) {
+	svc := &mqlGcpProjectIapService{ProjectId: plugin.TValue[string]{Data: testProjectId, State: plugin.StateIsSet}}
+	denied := status.Error(codes.PermissionDenied, "denied")
+
+	var reads atomic.Int32
+	var wg sync.WaitGroup
+	for i := range 40 {
+		region := []string{"us-east1", "europe-west4"}[i%2]
+		wg.Go(func() {
+			got := svc.cloudRunRegion(region).cached(func() ([]any, error) {
+				reads.Add(1)
+				if region == "us-east1" {
+					return nil, denied
+				}
+				return []any{}, nil
+			})
+			if region == "us-east1" {
+				assert.Equal(t, denied, got.Error)
+			} else {
+				assert.NoError(t, got.Error)
+			}
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, int32(2), reads.Load())
 }

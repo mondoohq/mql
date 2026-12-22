@@ -4089,7 +4089,7 @@ func (a *mqlGcpProjectVertexaiServiceModel) iamPolicy() ([]any, error) {
 		Resource: name,
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err)
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err)
 }
 
 func (a *mqlGcpProjectVertexaiServiceModel) public() (bool, error) {
@@ -4299,7 +4299,7 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) iamPolicy() ([]any
 		Resource: name,
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err)
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err)
 }
 
 func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, error) {
@@ -4315,11 +4315,12 @@ func (a *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) public() (bool, er
 // call is Forbidden, and a resource type that has no IAM policy
 // (Unimplemented) is NotApplicable; through v14 both read as null, as a
 // refusal did in v13.
-func vertexaiIamPolicyBindings(runtime *plugin.Runtime, name string, policy *iampb.Policy, err error, permissions ...string) ([]any, error) {
+func vertexaiIamPolicyBindings(runtime *plugin.Runtime, field *plugin.TValue[[]any], name string, policy *iampb.Policy, err error, permissions ...string) ([]any, error) {
 	if err != nil {
 		s, isStatus := status.FromError(err)
 		unimplemented := isStatus && s.Code() == codes.Unimplemented
 		if !plugin.StructuredErrors() && isStatus && (s.Code() == codes.PermissionDenied || unimplemented) {
+			field.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
 		if rerr := classifyRefusal(err, permissions...); rerr != nil {
@@ -4366,7 +4367,7 @@ func (a *mqlGcpProjectVertexaiServiceEndpoint) iamPolicy() ([]any, error) {
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.endpoints.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.endpoints.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceEndpoint) public() (bool, error) {
@@ -4397,7 +4398,7 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) iamPolicy() ([]any, error)
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.reasoningEngines.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.reasoningEngines.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceReasoningEngine) public() (bool, error) {
@@ -4428,7 +4429,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) iamPolicy() ([]any, err
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureOnlineStores.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.featureOnlineStores.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) public() (bool, error) {
@@ -4459,7 +4460,7 @@ func (a *mqlGcpProjectVertexaiServiceFeatureGroup) iamPolicy() ([]any, error) {
 	}
 	defer client.Close()
 	policy, err := client.GetIamPolicy(ctx, vertexaiIamPolicyRequest(name))
-	return vertexaiIamPolicyBindings(a.MqlRuntime, name, policy, err, "aiplatform.featureGroups.getIamPolicy")
+	return vertexaiIamPolicyBindings(a.MqlRuntime, &a.IamPolicy, name, policy, err, "aiplatform.featureGroups.getIamPolicy")
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureGroup) public() (bool, error) {

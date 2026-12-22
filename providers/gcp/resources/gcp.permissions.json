@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.21.2",
-  "generated_at": "2026-12-21T13:55:13-08:00",
+  "version": "14.22.0",
+  "generated_at": "2026-12-21T22:34:50-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -125,6 +125,7 @@
     "cloudkms.cryptoKeys.list",
     "cloudkms.ekmConnections.list",
     "cloudkms.importJobs.list",
+    "cloudkms.keyRings.getIamPolicy",
     "cloudkms.keyRings.list",
     "cloudkms.locations.list",
     "cloudkms.protectedResources.search",
@@ -323,6 +324,8 @@
     "iap.tunnelDestGroups.list",
     "iap.web.getIamPolicy",
     "iap.web.getSettings",
+    "iap.webServices.getIamPolicy",
+    "iap.webTypes.getIamPolicy",
     "ids.endpoints.list",
     "logging.buckets.list",
     "logging.exclusions.list",
@@ -387,6 +390,13 @@
     "privilegedaccessmanager.grants.list",
     "pubsub.schemas.get",
     "pubsub.schemas.list",
+    "pubsub.snapshots.list",
+    "pubsub.subscriptions.get",
+    "pubsub.subscriptions.getIamPolicy",
+    "pubsub.subscriptions.list",
+    "pubsub.topics.get",
+    "pubsub.topics.getIamPolicy",
+    "pubsub.topics.list",
     "redis.backups.list",
     "redis.clusters.get",
     "redis.clusters.list",
@@ -1199,6 +1209,12 @@
       "permission": "cloudkms.importJobs.list",
       "service": "cloudkms",
       "action": "ListImportJobs",
+      "source_file": "kms.go"
+    },
+    {
+      "permission": "cloudkms.keyRings.getIamPolicy",
+      "service": "cloudkms",
+      "action": "GetIamPolicy",
       "source_file": "kms.go"
     },
     {
@@ -2494,6 +2510,18 @@
       "source_file": "iap.go"
     },
     {
+      "permission": "iap.webServices.getIamPolicy",
+      "service": "iap",
+      "action": "GetIamPolicy",
+      "source_file": "iap.go"
+    },
+    {
+      "permission": "iap.webTypes.getIamPolicy",
+      "service": "iap",
+      "action": "GetIamPolicy",
+      "source_file": "iap.go"
+    },
+    {
       "permission": "ids.endpoints.list",
       "service": "ids",
       "action": "ListEndpoints",
@@ -2888,6 +2916,48 @@
       "permission": "pubsub.schemas.list",
       "service": "pubsub",
       "action": "ListSchemas",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.snapshots.list",
+      "service": "pubsub",
+      "action": "ListSnapshots",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.get",
+      "service": "pubsub",
+      "action": "GetSubscription",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.getIamPolicy",
+      "service": "pubsub",
+      "action": "GetIamPolicy",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.list",
+      "service": "pubsub",
+      "action": "ListSubscriptions",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.get",
+      "service": "pubsub",
+      "action": "GetTopic",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.getIamPolicy",
+      "service": "pubsub",
+      "action": "GetIamPolicy",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.list",
+      "service": "pubsub",
+      "action": "ListTopics",
       "source_file": "pubsub.go"
     },
     {

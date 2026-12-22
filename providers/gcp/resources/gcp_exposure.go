@@ -22,9 +22,15 @@ import (
 //   - the authorized-networks allowlist admits the internet: 0.0.0.0/0, ::/0,
 //     or ranges that together cover most of it (see internetSourceFamilies).
 //
-// When the public endpoint is disabled the control plane is private and never
-// internet-reachable, regardless of the authorized-networks configuration.
-func gkeControlPlaneInternetReachable(publicEndpointEnabled, authorizedNetworksEnforced bool, authorizedCIDRs []string) bool {
+// It is also reachable, whatever the IP endpoint settings are, when the DNS
+// endpoint answers traffic from outside Google Cloud: authorized networks apply
+// to the IP endpoints only.
+//
+// With neither, the control plane is private and not internet-reachable.
+func gkeControlPlaneInternetReachable(dnsAllowExternalTraffic, publicEndpointEnabled, authorizedNetworksEnforced bool, authorizedCIDRs []string) bool {
+	if dnsAllowExternalTraffic {
+		return true
+	}
 	if !publicEndpointEnabled {
 		return false
 	}
@@ -50,6 +56,19 @@ func (g *mqlGcpProjectGkeServiceCluster) controlPlaneInternetReachable() (bool, 
 		return false, g.MasterAuthorizedNetworksCidrs.Error
 	}
 
+	// Null when the cluster reports no endpoint configuration, or none for DNS:
+	// external DNS traffic is off by default.
+	if g.ControlPlaneEndpoints.Error != nil {
+		return false, g.ControlPlaneEndpoints.Error
+	}
+	dnsAllowExternalTraffic := false
+	if endpoints := g.ControlPlaneEndpoints.Data; endpoints != nil {
+		if endpoints.DnsAllowExternalTraffic.Error != nil {
+			return false, endpoints.DnsAllowExternalTraffic.Error
+		}
+		dnsAllowExternalTraffic = endpoints.DnsAllowExternalTraffic.Data
+	}
+
 	cidrs := make([]string, 0, len(g.MasterAuthorizedNetworksCidrs.Data))
 	for _, raw := range g.MasterAuthorizedNetworksCidrs.Data {
 		if s, ok := raw.(string); ok {
@@ -58,6 +77,7 @@ func (g *mqlGcpProjectGkeServiceCluster) controlPlaneInternetReachable() (bool, 
 	}
 
 	return gkeControlPlaneInternetReachable(
+		dnsAllowExternalTraffic,
 		g.ControlPlanePublicEndpointEnabled.Data,
 		g.MasterAuthorizedNetworksAllowed.Data,
 		cidrs,

@@ -614,13 +614,7 @@ func (g *mqlGcpProjectStorageServiceBucket) iamPolicy() ([]any, error) {
 	// conditional grants (including conditional public-access bindings).
 	policy, err := storeSvc.Buckets.GetIamPolicy(bucketName).OptionsRequestedPolicyVersion(3).Do()
 	if err != nil {
-		// Degrade a permission gap to an empty policy rather than a hard error,
-		// matching sibling IAM-policy accessors, and so public() can still fall
-		// back to its ACL check instead of failing outright.
-		if isSkippable(err) {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read bucket IAM policy", "storage.buckets.getIamPolicy")
 	}
 
 	res := []any{}
@@ -714,30 +708,28 @@ func (g *mqlGcpProjectStorageServiceBucket) public() (bool, error) {
 		return false, nil
 	}
 
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	for _, raw := range bindings.Data {
-		binding, ok := raw.(*mqlGcpResourcemanagerBinding)
-		if !ok || binding == nil {
-			continue
-		}
-		members := binding.GetMembers()
-		if members.Error != nil {
-			return false, members.Error
-		}
-		for _, m := range members.Data {
-			if s, ok := m.(string); ok && isPublicEntity(s) {
-				return true, nil
-			}
-		}
+	public, policyErr := publicFromIamPolicy(&g.Public, g.GetIamPolicy())
+	if policyErr == nil && public {
+		return true, nil
 	}
 
+	// A public ACL settles the answer even when the IAM policy could not be
+	// read. An ACL without a public entry does not: the policy may still grant
+	// access.
 	if err := g.fetchAcls(); err != nil {
+		if policyErr != nil {
+			return false, policyErr
+		}
+		if g.Public.IsNull() && classifyRefusal(err) != nil {
+			return false, nil
+		}
 		return false, err
 	}
-	return aclsHavePublicEntity(g.cacheAcl, g.cacheDefaultObjAcl), nil
+	if aclsHavePublicEntity(g.cacheAcl, g.cacheDefaultObjAcl) {
+		g.Public.State = 0
+		return true, nil
+	}
+	return false, policyErr
 }
 
 // evaluateBucketPublic is the canonical logic behind bucket.public(), used for

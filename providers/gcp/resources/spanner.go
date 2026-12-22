@@ -849,11 +849,7 @@ func (g *mqlGcpProjectSpannerServiceInstance) iamPolicy() ([]any, error) {
 
 	policy, err := client.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: instanceName, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
 	if err != nil {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not read Spanner instance IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Spanner instance IAM policy", "spanner.instances.getIamPolicy")
 	}
 	return spannerIamPolicyBindings(g.MqlRuntime, instanceName, policy)
 }
@@ -879,11 +875,7 @@ func (g *mqlGcpProjectSpannerServiceInstanceDatabase) iamPolicy() ([]any, error)
 
 	policy, err := client.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: dbName, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
 	if err != nil {
-		if isSkippable(err) {
-			log.Warn().Err(err).Msg("could not read Spanner database IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Spanner database IAM policy", "spanner.databases.getIamPolicy")
 	}
 	return spannerIamPolicyBindings(g.MqlRuntime, dbName, policy)
 }

@@ -1410,6 +1410,12 @@ func discoverProject(conn *connection.GcpConnection, gcpProject *mqlGcpProject, 
 			}
 			for i := range datasets.Data {
 				dataset := datasets.Data[i].(*mqlGcpProjectBigqueryServiceDataset)
+				// The location is part of the platform ID, so a dataset whose
+				// metadata was refused cannot be identified as an asset.
+				if dataset.Location.IsNull() {
+					log.Warn().Str("dataset", dataset.Id.Data).Msg("skipping BigQuery dataset that could not be read")
+					continue
+				}
 				assetList = append(assetList, &inventory.Asset{
 					PlatformIds: []string{
 						connection.NewResourcePlatformID("bigquery", gcpProject.Id.Data, dataset.GetLocation().Data, "dataset", dataset.Id.Data),

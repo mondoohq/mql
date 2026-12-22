@@ -78,3 +78,33 @@ func TestWorkbenchGceRefs(t *testing.T) {
 		assert.Equal(t, []string{"projects/p1/regions/us-central1/subnetworks/default", "projects/host/regions/us-central1/subnetworks/ml"}, subnets)
 	})
 }
+
+func TestWorkbenchGceSetupDict(t *testing.T) {
+	// Synthetic: Secure Boot off, vTPM on.
+	in := &notebooksv2.GceSetup{
+		MachineType:            "e2-standard-4",
+		ShieldedInstanceConfig: &notebooksv2.ShieldedInstanceConfig{EnableVtpm: true},
+	}
+	d, err := workbenchGceSetupDict(in)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"machineType":        "e2-standard-4",
+		"disablePublicIp":    false,
+		"enableIpForwarding": false,
+		"shieldedInstanceConfig": map[string]any{
+			"enableSecureBoot":          false,
+			"enableVtpm":                true,
+			"enableIntegrityMonitoring": false,
+		},
+	}, d)
+	assert.Empty(t, in.ShieldedInstanceConfig.ForceSendFields, "the API response is not changed")
+
+	// Synthetic: the API returned no Shielded VM settings, so none are claimed.
+	d, err = workbenchGceSetupDict(&notebooksv2.GceSetup{})
+	require.NoError(t, err)
+	assert.NotContains(t, d, "shieldedInstanceConfig")
+
+	d, err = workbenchGceSetupDict(nil)
+	require.NoError(t, err)
+	assert.Nil(t, d)
+}

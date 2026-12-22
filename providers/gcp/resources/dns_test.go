@@ -95,8 +95,8 @@ func TestInitManagedZone(t *testing.T) {
 }
 
 func TestManagedZoneCloudLoggingEnabledFromList(t *testing.T) {
-	// A zone the list returned no logging config for (a private zone) is
-	// reported as not logging without another API call.
+	// A public zone the list returned no logging config for is reported as not
+	// logging without another API call.
 	t.Run("no listed config", func(t *testing.T) {
 		zone := &mqlGcpProjectDnsServiceManagedzone{}
 		got, err := zone.cloudLoggingEnabled()
@@ -170,4 +170,61 @@ func TestManagedZoneCloudLoggingEnabledFromGet(t *testing.T) {
 		require.Error(t, got.Error)
 		assert.True(t, errors.Is(got.Error, llx.ErrForbidden))
 	})
+}
+
+func TestPrivateZoneQueryLogging(t *testing.T) {
+	const own = "https://www.googleapis.com/compute/v1/projects/acme-platform/global/networks/"
+	const other = "https://www.googleapis.com/compute/v1/projects/acme-shared/global/networks/"
+	logged := map[string]bool{"prod": true, "staging": true}
+
+	assert.Equal(t, new(true), privateZoneQueryLogging("acme-platform", []string{own + "prod", own + "staging"}, logged))
+	assert.Equal(t, new(false), privateZoneQueryLogging("acme-platform", []string{own + "prod", own + "dev"}, logged))
+	assert.Nil(t, privateZoneQueryLogging("acme-platform", []string{own + "prod", other + "prod"}, logged), "another project's policy is not read")
+	assert.Equal(t, new(false), privateZoneQueryLogging("acme-platform", []string{other + "prod", own + "dev"}, logged))
+	assert.Nil(t, privateZoneQueryLogging("acme-platform", nil, logged), "no network can see the zone")
+}
+
+func TestPrivateZoneCloudLoggingEnabled(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	// Synthetic: one private zone and the project's DNS server policies.
+	get := func(t *testing.T, status int, body string) *plugin.TValue[bool] {
+		env := setupTestEnv(t, []string{dns.CloudPlatformReadOnlyScope})
+		env.Mux.HandleFunc("/dns/v1/projects/test-project/policies", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		})
+		newTestDnsService(t, env)
+		zone := &mqlGcpProjectDnsServiceManagedzone{
+			MqlRuntime: env.Runtime,
+			ProjectId:  plugin.TValue[string]{Data: testProjectId, State: plugin.StateIsSet},
+			Visibility: plugin.TValue[string]{Data: "private", State: plugin.StateIsSet},
+		}
+		zone.cacheAuthorizedNetworkUrls = []string{"https://www.googleapis.com/compute/v1/projects/test-project/global/networks/prod"}
+		return zone.GetCloudLoggingEnabled()
+	}
+	policy := func(logging string) string {
+		return `{"policies":[{"id":"1","name":"p","enableLogging":` + logging + `,"networks":[{"networkUrl":"https://www.googleapis.com/compute/v1/projects/test-project/global/networks/prod"}]}]}`
+	}
+	denied := `{"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED"}}`
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	got := get(t, http.StatusOK, policy("true"))
+	require.NoError(t, got.Error)
+	assert.True(t, got.Data)
+
+	for _, body := range []string{policy("false"), `{"policies":[]}`} {
+		got = get(t, http.StatusOK, body)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.False(t, got.Data)
+	}
+
+	got = get(t, http.StatusForbidden, denied)
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	assert.ErrorIs(t, get(t, http.StatusForbidden, denied).Error, llx.ErrForbidden)
 }

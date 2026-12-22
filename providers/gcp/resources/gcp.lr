@@ -3954,6 +3954,7 @@ private gcp.project.storageService.bucket @defaults("id") {
   // Whether the bucket is publicly accessible via any mechanism
   //
   // Reflects IAM policy, bucket ACL, or default object ACL. Returns false when iamConfiguration.publicAccessPrevention is "enforced".
+  // Null when the IAM policy could not be read and no ACL is public.
   public() bool
   // Cloud DLP file-store data profile for this bucket
   //
@@ -4941,6 +4942,9 @@ private gcp.project.bigqueryService @defaults("projectId") {
   // Project ID
   projectId string
   // List of BigQuery datasets
+  //
+  // A dataset that may be listed but not read is included with its ID, and its
+  // other fields are null.
   datasets() []gcp.project.bigqueryService.dataset
   // List of BigQuery connections across the dataset locations of this project
   connections() []gcp.project.bigqueryService.connection
@@ -5829,6 +5833,12 @@ private gcp.project.dnsService.managedzone @defaults("name") {
   // User-defined labels
   labels map[string]string
   // Whether Cloud Logging is enabled for queries in this zone
+  //
+  // A public zone has its own setting. For a private zone the DNS server policy
+  // of each VPC network decides, so this is true when every network that can
+  // see the zone logs its queries. Null when that is not known: the read was
+  // refused, a network belongs to another project, or the zone is not
+  // attached to any network.
   cloudLoggingEnabled() bool
   // Whether DNSSEC is enabled
   dnssecEnabled bool
@@ -6169,8 +6179,8 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   //
   // True when the modern `controlPlaneEndpointsConfig.ipEndpointsConfig`
   // permits public access, or when the legacy `privateClusterConfig` did not
-  // enable a private endpoint. A `false` result means the API server is only
-  // reachable over private networking.
+  // enable a private endpoint. The DNS endpoint is separate: see
+  // `controlPlaneEndpoints.dnsAllowExternalTraffic`.
   controlPlanePublicEndpointEnabled bool
   // CIDR blocks permitted to reach the control plane
   //
@@ -6192,8 +6202,11 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // True when the control plane has a public IP endpoint enabled AND either
   // master authorized networks is not enforced (any source may reach it) or
   // the authorized-networks allowlist admits the internet: 0.0.0.0/0, ::/0, or
-  // ranges that together cover most of it. False means the API server is private or restricted to specific
-  // source ranges. Derived from cached cluster fields; no extra API calls.
+  // ranges that together cover most of it. Also true when the DNS endpoint
+  // allows external traffic (`controlPlaneEndpoints.dnsAllowExternalTraffic`),
+  // whatever the IP endpoint settings are. False means the API server is
+  // private or restricted to specific source ranges. Derived from cached
+  // cluster fields; no extra API calls.
   controlPlaneInternetReachable() bool
   // Logging components enabled on the control plane
   //
@@ -7408,6 +7421,8 @@ private gcp.project.pubsubService.topic @defaults("name") {
   // IAM policy for this topic
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the topic's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Subscriptions attached to this topic
   //
@@ -7513,6 +7528,8 @@ private gcp.project.pubsubService.subscription @defaults("name") {
   // IAM policy for this subscription
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the subscription's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7726,6 +7743,8 @@ private gcp.project.kmsService.keyring @defaults("name") {
   // IAM policy bindings on the key ring; grants here cascade to every key in the ring
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key ring's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7806,6 +7825,8 @@ private gcp.project.kmsService.keyring.cryptokey @defaults("name purpose") {
   // Crypto key IAM policy
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -8678,7 +8699,8 @@ private gcp.project.iamService.serviceAccount @defaults("displayName name") {
   // grant is flagged even when scoped by an IAM condition (inspect iamPolicy
   // for the condition details). And only the account's own policy is read, so a
   // role granted on the enclosing project, folder, or organization does not
-  // register here. For the inheritance-aware answer use `impersonators`.
+  // register here. For the inheritance-aware answer use `impersonators`. Null when the
+  // account's policy could not be read.
   canBeImpersonated() bool
   // Principals that can effectively obtain credentials for this service account
   //
@@ -9315,6 +9337,8 @@ private gcp.project.cloudFunction @defaults("name") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -9356,6 +9380,8 @@ private gcp.project.cloudFunctionV2 @defaults("name state environment") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Build configuration
   buildConfig gcp.project.cloudFunctionV2.buildConfig
@@ -10394,7 +10420,14 @@ private gcp.project.cloudRunService.service @defaults("name") {
   clientVersion string
   // IAM policy bindings for this Cloud Run service
   iamPolicy() []gcp.resourcemanager.binding
-  // Whether the service is reachable from the public internet: ingress allows all traffic AND IAM grants invoke to allUsers or allAuthenticatedUsers
+  // Whether the service can be invoked from the public internet
+  //
+  // True when ingress allows all traffic and either the invoker IAM check is
+  // disabled (`invokerIamDisabled`) or IAM grants a role to allUsers or
+  // allAuthenticatedUsers. With Identity-Aware Proxy in front (`iapEnabled`),
+  // the proxy decides instead: true when its IAM policy on the service, on all
+  // Cloud Run services of the region, or on the project grants a role to one of
+  // them. Null when the answer depends on an IAM policy that could not be read.
   publicInvocable() bool
   // Customer-managed Cloud KMS key used to encrypt the service's container image
   encryptionKeyRef() gcp.project.kmsService.keyring.cryptokey
@@ -11275,6 +11308,8 @@ private gcp.project.secretmanagerService.secret @defaults("name createTime") {
   // IAM policy for this secret
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the secret's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Kind of material the secret holds
   //
@@ -12003,6 +12038,9 @@ private gcp.project.bigtableService.instance @defaults("name") {
   // List of app profiles in this instance
   appProfiles() []gcp.project.bigtableService.appProfile
   // List of tables in this instance
+  //
+  // A table that may be listed but not read is included with its name, and its
+  // settings are null.
   tables() []gcp.project.bigtableService.table
   // List of backups across all clusters in this instance
   backups() []gcp.project.bigtableService.backup
@@ -20016,6 +20054,9 @@ private gcp.project.modelArmorService.template @defaults("name") {
   // Whether the malicious URI filter is enabled
   maliciousUriFilterEnabled bool
   // Whether the child sexual abuse material (CSAM) filter is enabled
+  //
+  // Null when the template does not set it. Google then enables the filter,
+  // except for data residency templates in regions without CSAM detection.
   csamFilterEnabled bool
   // Responsible AI filters configured on the template
   raiFilters() []gcp.project.modelArmorService.template.raiFilter
@@ -24717,7 +24758,11 @@ private gcp.project.datastreamService.connectionProfile @defaults("name profileT
   displayName string
   // Resource labels
   labels map[string]string
-  // Profile type: mysql | postgresql | oracle | sqlserver | mongodb | bigquery | gcs | salesforce
+  // Profile type
+  //
+  // One of mysql, postgresql, oracle, sqlserver, mongodb, bigquery, gcs,
+  // salesforce, salesforceMarketingCloud, spanner, dataverse, serviceNow, or
+  // workday.
   profileType string
   // Profile-specific configuration (variant determined by profileType)
   profile dict
@@ -24853,8 +24898,13 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   replicaCount int
   // Number of shards
   shardCount int
-  // Per-node memory size in GiB
+  // Memory size per node in GB, rounded down
+  //
+  // Reads 1 for a node of 1.4 GB. Use `preciseNodeSizeGb` for the exact size.
+  // Null when the API reports no size.
   nodeSizeGb int
+  // Precise memory size per node in GB; null when the API reports no size
+  preciseNodeSizeGb float
   // Engine version (e.g. valkey-7.5, redis-7.2)
   engineVersion string
   // Engine config parameters (e.g. maxmemory-policy)
