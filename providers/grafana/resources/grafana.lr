@@ -35,7 +35,13 @@ grafana @root {
   // SSO settings for all configured identity providers
   //
   // Only the providers the credential may read appear in the list. Reading identity provider settings needs the settings:read permission on them, which Grafana grants to server admins; an organization admin without server admin rights gets an empty list even when providers are configured.
+  //
+  // The path `grafana.ssoSettings` names the resource for a single provider, so this field can only be selected inside a `grafana { }` block. Use `ssoProviders` for a list that can be filtered.
   ssoSettings() []grafana.ssoSettings
+  // SSO settings of each configured identity provider
+  //
+  // Only the providers the credential may read appear in the list. Reading identity provider settings needs the settings:read permission on them, which Grafana grants to server admins; an organization admin without server admin rights gets an empty list even when providers are configured.
+  ssoProviders() []grafana.ssoSettings
   // SAML SSO settings (convenience accessor for the saml provider)
   samlSettings() grafana.samlSettings
   // Protocol the Grafana server listens with
@@ -347,7 +353,11 @@ grafana.role @defaults("name displayName") {
 // groups, so an over-permissive federation is easy to catch. The
 // `source` field distinguishes configuration set in Grafana's config
 // file (`system`) from settings stored in the database (`database`).
+// Select one provider by name, for example
+// `grafana.ssoSettings(provider: "github")`, or list all of them with
+// `grafana.ssoProviders`.
 grafana.ssoSettings @defaults("provider source") {
+  init(provider string)
   // Provider name (e.g., saml, github, google, generic_oauth, azuread, gitlab, okta)
   provider string
   // Source of the configuration (system or database)

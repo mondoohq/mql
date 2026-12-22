@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -87,6 +88,44 @@ func buildSsoSettingsResource(runtime *plugin.Runtime, s grafanaSsoSettingsJSON)
 		"allowSignUp":          llx.BoolData(allowSignUp),
 		"hasDomainRestriction": llx.BoolData(hasRestriction),
 	})
+}
+
+// ssoProviders is the list of ssoSettings under a name that no resource shares.
+// The path grafana.ssoSettings resolves to the resource, never to the field.
+func (g *mqlGrafana) ssoProviders() ([]any, error) {
+	settings := g.GetSsoSettings()
+	return settings.Data, settings.Error
+}
+
+// initGrafanaSsoSettings looks up one identity provider by name. Without a
+// name there is nothing to select, and falling through would build a resource
+// whose fields were never set, so it is an error that names the list.
+func initGrafanaSsoSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 1 {
+		return args, nil, nil
+	}
+	provider := ""
+	if raw, ok := args["provider"]; ok {
+		provider, _ = raw.Value.(string)
+	}
+	if provider == "" {
+		return nil, nil, errors.New(`grafana.ssoSettings needs a provider, for example grafana.ssoSettings(provider: "github"); use grafana.ssoProviders to list all of them`)
+	}
+
+	grafanaRes, err := NewResource(runtime, "grafana", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	providers := grafanaRes.(*mqlGrafana).GetSsoSettings()
+	if providers.Error != nil {
+		return nil, nil, providers.Error
+	}
+	for _, raw := range providers.Data {
+		if s, ok := raw.(*mqlGrafanaSsoSettings); ok && s.Provider.Data == provider {
+			return nil, s, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("grafana.ssoSettings with provider %q not found", provider)
 }
 
 func (s *mqlGrafanaSsoSettings) id() (string, error) {
