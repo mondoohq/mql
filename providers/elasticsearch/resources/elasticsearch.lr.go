@@ -180,6 +180,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elasticsearch.cluster.dataNodeCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetDataNodeCount()).ToDataRes(types.Int)
 	},
+	"elasticsearch.cluster.licenseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetLicenseType()).ToDataRes(types.String)
+	},
+	"elasticsearch.cluster.licenseStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetLicenseStatus()).ToDataRes(types.String)
+	},
 	"elasticsearch.cluster.security": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetSecurity()).ToDataRes(types.Resource("elasticsearch.security"))
 	},
@@ -486,6 +492,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"elasticsearch.cluster.dataNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchCluster).DataNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.licenseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).LicenseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.licenseStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).LicenseStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"elasticsearch.cluster.security": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -936,7 +950,7 @@ func (c *mqlElasticsearch) MqlID() string {
 type mqlElasticsearchCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlElasticsearchClusterInternal it will be used here
+	mqlElasticsearchClusterInternal
 	Name                 plugin.TValue[string]
 	Uuid                 plugin.TValue[string]
 	Version              plugin.TValue[string]
@@ -946,6 +960,8 @@ type mqlElasticsearchCluster struct {
 	HealthStatus         plugin.TValue[string]
 	NodeCount            plugin.TValue[int64]
 	DataNodeCount        plugin.TValue[int64]
+	LicenseType          plugin.TValue[string]
+	LicenseStatus        plugin.TValue[string]
 	Security             plugin.TValue[*mqlElasticsearchSecurity]
 	Users                plugin.TValue[[]any]
 	Roles                plugin.TValue[[]any]
@@ -1022,6 +1038,18 @@ func (c *mqlElasticsearchCluster) GetNodeCount() *plugin.TValue[int64] {
 
 func (c *mqlElasticsearchCluster) GetDataNodeCount() *plugin.TValue[int64] {
 	return &c.DataNodeCount
+}
+
+func (c *mqlElasticsearchCluster) GetLicenseType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LicenseType, func() (string, error) {
+		return c.licenseType()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetLicenseStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LicenseStatus, func() (string, error) {
+		return c.licenseStatus()
+	})
 }
 
 func (c *mqlElasticsearchCluster) GetSecurity() *plugin.TValue[*mqlElasticsearchSecurity] {

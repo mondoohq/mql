@@ -21,12 +21,26 @@ cassandra @root {
 // posture, roles, nodes, and keyspaces reached from here. Populated from the
 // system and system_auth keyspaces and the system_views.settings virtual
 // table; data the connecting role is not permitted to read is left empty
-// rather than failing.
+// rather than failing. A ScyllaDB cluster, which speaks the same protocol, is
+// read from its own system.config, system.roles, and system.versions tables;
+// product tells the two apart.
 cassandra.cluster @defaults("name version") {
   // Cluster name
   name string
   // Cassandra release version, for example "5.0.8"
+  //
+  // On ScyllaDB this is the Cassandra release it claims to be compatible with,
+  // for example "3.0.8", not the version of ScyllaDB. Use productVersion for
+  // the version of the software that runs.
   version string
+  // Product the cluster runs: "Apache Cassandra" or "ScyllaDB"
+  product() string
+  // Version of the product the cluster runs
+  //
+  // The same as version on Cassandra. On ScyllaDB its own version, for example
+  // "2025.1.17-0.20261111.ba0acfcb6d74", which the role needs SELECT on
+  // system.versions to read; null when that is not permitted.
+  productVersion() string
   // CQL language version, for example "3.4.7"
   cqlVersion string
   // Native protocol version
@@ -46,12 +60,14 @@ cassandra.cluster @defaults("name version") {
 // Apache Cassandra security posture
 //
 // Cluster-wide authentication, authorization, and encryption settings read
-// from the system_views.settings virtual table: which authenticator and
+// from the system_views.settings virtual table, or from system.config on
+// ScyllaDB: which authenticator and
 // authorizer are configured, whether they are enabled (rather than the
 // permissive AllowAll defaults), whether client and internode traffic are
 // encrypted and with which TLS protocol versions, cipher suites, and
 // certificate checks, whether commit logs and hints are encrypted at rest
-// and with which cipher and key, and whether audit logging is on.
+// and with which cipher and key, and whether audit logging is on. Settings
+// that ScyllaDB does not have are null there.
 cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // Configured authenticator class, for example "PasswordAuthenticator"
   authenticator string
@@ -60,16 +76,21 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // Configured role manager class
   roleManager string
   // Configured network authorizer class
+  //
+  // Null on ScyllaDB, which has none.
   networkAuthorizer string
   // Whether authentication is enabled
   //
   // False when the authenticator is AllowAllAuthenticator, meaning any client
-  // that can reach the cluster connects without credentials.
+  // that can reach the cluster connects without credentials. Also false for
+  // ScyllaDB's TransitionalAuthenticator, which lets clients with wrong or no
+  // credentials in as the anonymous user.
   authenticationEnabled bool
   // Whether authorization is enabled
   //
   // False when the authorizer is AllowAllAuthorizer, meaning permissions are
-  // not enforced.
+  // not enforced. Also false for ScyllaDB's TransitionalAuthorizer, which
+  // enforces them only for managing permissions.
   authorizationEnabled bool
   // Whether client-to-node traffic is encrypted with TLS
   clientEncryptionEnabled bool
@@ -77,7 +98,8 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   //
   // The protocol setting of client_encryption_options, for example "TLS" or
   // "TLSv1.2". Empty when not configured, and on Cassandra 4.0, which does not
-  // report it.
+  // report it. Null on ScyllaDB, which sets its TLS versions and ciphers with
+  // a GnuTLS priority string.
   clientEncryptionProtocol string
   // TLS protocol versions accepted on client-to-node connections
   //
@@ -85,18 +107,19 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // resolves it, for example ["TLSv1.3", "TLSv1.2"]. A protocol setting that names a
   // single version is reported here as that version, and Cassandra 4.0 reports
   // the versions in effect. Null when none is configured, in which case the
-  // JVM defaults apply.
+  // JVM defaults apply, and on ScyllaDB.
   clientEncryptionAcceptedProtocols []string
   // TLS cipher suites allowed on client-to-node connections
   //
   // The cipher_suites setting of client_encryption_options, for example
   // ["TLS_AES_256_GCM_SHA384"]. Null when not configured, in which case the JVM
-  // defaults apply.
+  // defaults apply, and on ScyllaDB.
   clientEncryptionCipherSuites []string
   // Whether the client port also accepts unencrypted connections
   //
   // The optional setting of client_encryption_options. True while TLS is
   // enabled means plaintext CQL connections are still accepted next to TLS.
+  // Null on ScyllaDB, which has no such setting.
   clientEncryptionOptional bool
   // Whether client certificates are required on client-to-node connections
   //
@@ -104,14 +127,19 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // "false", or, on releases that support it, "optional".
   clientEncryptionRequireClientAuth string
   // Whether clients verify that the node certificate matches the host name
+  //
+  // Null on ScyllaDB, which has no such setting.
   clientEncryptionRequireEndpointVerification bool
   // Internode encryption mode: "none", "all", "dc", or "rack"
+  //
+  // ScyllaDB also has "transitional", which encrypts outgoing connections and
+  // still accepts unencrypted ones.
   internodeEncryption string
   // TLS protocol of the internode SSL context
   //
   // The protocol setting of server_encryption_options, for example "TLS" or
   // "TLSv1.2". Empty when not configured, and on Cassandra 4.0, which does not
-  // report it.
+  // report it. Null on ScyllaDB.
   internodeEncryptionProtocol string
   // TLS protocol versions accepted on internode connections
   //
@@ -119,18 +147,18 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // resolves it, for example ["TLSv1.3"]. A protocol setting that names a
   // single version is reported here as that version, and Cassandra 4.0 reports
   // the versions in effect. Null when none is configured, in which case the
-  // JVM defaults apply.
+  // JVM defaults apply, and on ScyllaDB.
   internodeEncryptionAcceptedProtocols []string
   // TLS cipher suites allowed on internode connections
   //
   // The cipher_suites setting of server_encryption_options, for example
   // ["TLS_AES_128_GCM_SHA256"]. Null when not configured, in which case the JVM
-  // defaults apply.
+  // defaults apply, and on ScyllaDB.
   internodeEncryptionCipherSuites []string
   // Whether the internode port also accepts unencrypted connections
   //
   // The optional setting of server_encryption_options. True means peers can
-  // still connect without TLS.
+  // still connect without TLS. Null on ScyllaDB, which has no such setting.
   internodeEncryptionOptional bool
   // Whether peer certificates are required on internode connections
   //
@@ -138,14 +166,21 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   // "false", or, on releases that support it, "optional".
   internodeEncryptionRequireClientAuth string
   // Whether nodes verify that a peer certificate matches the peer host name
+  //
+  // Null on ScyllaDB, which has no such setting.
   internodeEncryptionRequireEndpointVerification bool
   // Whether audit logging is enabled
+  //
+  // On ScyllaDB, whether the audit setting names a destination (a table or
+  // syslog); null on a release that does not have the setting.
   auditLoggingEnabled bool
   // Whether transparent data encryption is enabled
   //
   // The enabled setting of transparent_data_encryption_options. When true,
   // commit log segments and hints are encrypted at rest with
-  // transparentDataEncryptionCipher.
+  // transparentDataEncryptionCipher. Null on ScyllaDB, like the other
+  // transparent data encryption fields: its encryption at rest is configured
+  // differently and not reported here.
   transparentDataEncryptionEnabled bool
   // Cipher used for transparent data encryption
   //
@@ -201,11 +236,12 @@ cassandra.role @defaults("name isSuperuser canLogin") {
   hasPassword bool
   // Whether the role's password is still Cassandra's default
   //
-  // True when the role's stored bcrypt hash matches "cassandra", the password a
-  // new cluster gives its default "cassandra" role. The hash read from
-  // system_auth.roles is compared locally, so no login is attempted and no
-  // failed authentication is logged; the hash itself is never exposed. False
-  // for a role without a password.
+  // True when the role's stored hash matches "cassandra", the password a new
+  // cluster gives its default "cassandra" role. The hash read from the roles
+  // table is compared locally, so no login is attempted and no failed
+  // authentication is logged; the hash itself is never exposed. False for a
+  // role without a password. Null for a ScyllaDB role whose password is stored
+  // as a SHA-256-crypt or MD5-crypt hash, which is not compared.
   hasDefaultPassword() bool
   // Roles this role is a member of
   memberOf []string
@@ -235,6 +271,9 @@ cassandra.node @defaults("address releaseVersion datacenter") {
   // Node host id
   hostId string
   // Cassandra release version running on the node
+  //
+  // On ScyllaDB the Cassandra release the node is compatible with, see
+  // cassandra.cluster.version.
   releaseVersion string
   // Data center the node belongs to
   datacenter string

@@ -398,6 +398,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"opensearch.roleMapping.backendRoles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchRoleMapping).GetBackendRoles()).ToDataRes(types.Array(types.String))
 	},
+	"opensearch.roleMapping.andBackendRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpensearchRoleMapping).GetAndBackendRoles()).ToDataRes(types.Array(types.String))
+	},
 	"opensearch.roleMapping.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpensearchRoleMapping).GetHosts()).ToDataRes(types.Array(types.String))
 	},
@@ -794,6 +797,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opensearch.roleMapping.backendRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpensearchRoleMapping).BackendRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opensearch.roleMapping.andBackendRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpensearchRoleMapping).AndBackendRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"opensearch.roleMapping.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1711,13 +1718,14 @@ type mqlOpensearchRoleMapping struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpensearchRoleMappingInternal it will be used here
-	Name         plugin.TValue[string]
-	IsReserved   plugin.TValue[bool]
-	IsHidden     plugin.TValue[bool]
-	Users        plugin.TValue[[]any]
-	BackendRoles plugin.TValue[[]any]
-	Hosts        plugin.TValue[[]any]
-	Description  plugin.TValue[string]
+	Name            plugin.TValue[string]
+	IsReserved      plugin.TValue[bool]
+	IsHidden        plugin.TValue[bool]
+	Users           plugin.TValue[[]any]
+	BackendRoles    plugin.TValue[[]any]
+	AndBackendRoles plugin.TValue[[]any]
+	Hosts           plugin.TValue[[]any]
+	Description     plugin.TValue[string]
 }
 
 // createOpensearchRoleMapping creates a new instance of this resource
@@ -1770,6 +1778,10 @@ func (c *mqlOpensearchRoleMapping) GetUsers() *plugin.TValue[[]any] {
 
 func (c *mqlOpensearchRoleMapping) GetBackendRoles() *plugin.TValue[[]any] {
 	return &c.BackendRoles
+}
+
+func (c *mqlOpensearchRoleMapping) GetAndBackendRoles() *plugin.TValue[[]any] {
+	return &c.AndBackendRoles
 }
 
 func (c *mqlOpensearchRoleMapping) GetHosts() *plugin.TValue[[]any] {

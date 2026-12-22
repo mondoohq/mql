@@ -250,6 +250,20 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
+// asyncReplication reports whether a collection replicates asynchronously, or
+// nil when the server does not say. A collection with a single replica has
+// nothing to replicate, whatever its setting says.
+func asyncReplication(rc *connection.ReplicationConfig) *bool {
+	if rc == nil {
+		return nil
+	}
+	if rc.Factor == 1 {
+		off := false
+		return &off
+	}
+	return rc.AsyncEnabled
+}
+
 // collectionArgs builds the fields of a collection resource from the class the
 // schema reports.
 func collectionArgs(serverID string, class *connection.Class) map[string]*llx.RawData {
@@ -262,12 +276,9 @@ func collectionArgs(serverID string, class *connection.Class) map[string]*llx.Ra
 		autoActivate = mt.AutoTenantActivation
 	}
 	replFactor := int64(0)
-	asyncRepl := false
 	var deletionStrategy *string
 	if rc := class.ReplicationConfig; rc != nil {
 		replFactor = rc.Factor
-		// Async replication is signaled by a present async config block.
-		asyncRepl = rc.AsyncConfig != nil
 		deletionStrategy = nonEmpty(rc.DeletionStrategy)
 	}
 	ttl := objectTTL(class.ObjectTTLConfig)
@@ -287,7 +298,7 @@ func collectionArgs(serverID string, class *connection.Class) map[string]*llx.Ra
 		"autoTenantCreation":          llx.BoolData(autoCreate),
 		"autoTenantActivation":        llx.BoolData(autoActivate),
 		"replicationFactor":           llx.IntData(replFactor),
-		"asyncReplicationEnabled":     llx.BoolData(asyncRepl),
+		"asyncReplicationEnabled":     llx.BoolDataPtr(asyncReplication(class.ReplicationConfig)),
 		"vectorIndexType":             llx.StringData(class.VectorIndexType),
 		"generativeModule":            llx.StringDataPtr(generativeModule),
 		"generativeModel":             llx.StringDataPtr(moduleModel(class.ModuleConfig, generativeModule)),

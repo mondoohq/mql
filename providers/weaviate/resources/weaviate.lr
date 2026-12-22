@@ -137,6 +137,14 @@ weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
   // Number of replicas kept for each shard
   replicationFactor int
   // Whether asynchronous replication is enabled
+  //
+  // As the server reports it for the collection. Always false for a collection
+  // with a single replica. Since Weaviate 1.38 every collection with more than
+  // one replica replicates asynchronously unless the server turns it off with
+  // ASYNC_REPLICATION_DISABLED, and this reflects that option. Earlier
+  // versions report the collection's own setting, which that option can
+  // override without showing here. Null when the server does not report it, as
+  // before 1.26, which has no asynchronous replication.
   asyncReplicationEnabled bool
   // Vector index type, for example "hnsw", "flat", or "dynamic"
   vectorIndexType string

@@ -133,6 +133,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.cluster.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraCluster).GetVersion()).ToDataRes(types.String)
 	},
+	"cassandra.cluster.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraCluster).GetProduct()).ToDataRes(types.String)
+	},
+	"cassandra.cluster.productVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraCluster).GetProductVersion()).ToDataRes(types.String)
+	},
 	"cassandra.cluster.cqlVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraCluster).GetCqlVersion()).ToDataRes(types.String)
 	},
@@ -321,6 +327,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cassandra.cluster.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraCluster).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.cluster.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraCluster).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.cluster.productVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraCluster).ProductVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cassandra.cluster.cqlVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -634,6 +648,8 @@ type mqlCassandraCluster struct {
 	// optional: if you define mqlCassandraClusterInternal it will be used here
 	Name                  plugin.TValue[string]
 	Version               plugin.TValue[string]
+	Product               plugin.TValue[string]
+	ProductVersion        plugin.TValue[string]
 	CqlVersion            plugin.TValue[string]
 	NativeProtocolVersion plugin.TValue[int64]
 	Partitioner           plugin.TValue[string]
@@ -681,6 +697,18 @@ func (c *mqlCassandraCluster) GetName() *plugin.TValue[string] {
 
 func (c *mqlCassandraCluster) GetVersion() *plugin.TValue[string] {
 	return &c.Version
+}
+
+func (c *mqlCassandraCluster) GetProduct() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Product, func() (string, error) {
+		return c.product()
+	})
+}
+
+func (c *mqlCassandraCluster) GetProductVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ProductVersion, func() (string, error) {
+		return c.productVersion()
+	})
 }
 
 func (c *mqlCassandraCluster) GetCqlVersion() *plugin.TValue[string] {

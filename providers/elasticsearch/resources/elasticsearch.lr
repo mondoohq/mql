@@ -21,8 +21,8 @@ elasticsearch @root {
 // The connected cluster: its name, version, health, and node counts, plus the
 // security posture, users, roles, role mappings, API keys, service accounts,
 // and snapshot repositories reached from here. Populated from the cluster
-// info, health, security, and snapshot APIs. Health and the security posture
-// need the monitor cluster privilege; users, roles, role mappings, API keys,
+// info, health, license, security, and snapshot APIs. Health, the license, and
+// the security posture need the monitor cluster privilege; users, roles, role mappings, API keys,
 // and service accounts need read_security; snapshot repositories need
 // monitor_snapshot.
 elasticsearch.cluster @defaults("name version healthStatus") {
@@ -44,6 +44,20 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Type of the cluster's license
+  //
+  // "basic", "standard", "gold", "platinum", "enterprise", or "trial". The
+  // license decides which features work: audit logging, for example, needs an
+  // active gold, platinum, enterprise, or trial license, and records nothing
+  // under any other even when it is enabled. Null when the cluster has no
+  // license or the credential may not read it. Needs the monitor cluster
+  // privilege.
+  licenseType() string
+  // Status of the cluster's license: "active", "expired", or "invalid"
+  //
+  // Null when the cluster has no license or the credential may not read it.
+  // Needs the monitor cluster privilege.
+  licenseStatus() string
   // Security posture of the cluster
   security() elasticsearch.security
   // Users defined in the native realm
@@ -81,13 +95,20 @@ elasticsearch.security @defaults("enabled httpTlsEnabled anonymousAccessEnabled"
   available bool
   // Whether anonymous access is enabled
   //
-  // When true, unauthenticated requests are served as an anonymous user.
+  // When true, unauthenticated requests are served as an anonymous user. Null
+  // when the cluster does not report it, which is the case while the security
+  // features are off (enabled is false): every request is then served without
+  // authentication, whatever this setting says.
   anonymousAccessEnabled bool
   // Whether the HTTP (REST) layer uses TLS
   httpTlsEnabled bool
   // Whether the transport (node-to-node) layer uses TLS
   transportTlsEnabled bool
   // Whether audit logging is enabled
+  //
+  // The setting alone. Audit events are written only under an active gold,
+  // platinum, enterprise, or trial license, see licenseType and licenseStatus
+  // of elasticsearch.cluster. False while the security features are off.
   auditLoggingEnabled bool
 }
 
