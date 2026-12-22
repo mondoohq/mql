@@ -28,6 +28,7 @@ func TestMlComputeNodeAccessFrom(t *testing.T) {
 			"enableNodePublicIp":false,
 			"sshSettings":{"sshPublicAccess":"Enabled"},
 			"subnet":{"id":"/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vn/subnets/ml"},
+			"createdBy":{"userName":"Alex","userId":"33333333-3333-3333-3333-333333333333","userOrgId":"22222222-2222-2222-2222-222222222222"},
 			"personalComputeInstanceSettings":{"assignedUser":{"objectId":"11111111-1111-1111-1111-111111111111","tenantId":"22222222-2222-2222-2222-222222222222"}}
 		}}}`)
 		got := mlComputeNodeAccessFrom(c)
@@ -41,6 +42,10 @@ func TestMlComputeNodeAccessFrom(t *testing.T) {
 		assert.Equal(t, "11111111-1111-1111-1111-111111111111", *got.assignedUserObjectID)
 		require.NotNil(t, got.assignedUserTenantID)
 		assert.Equal(t, "22222222-2222-2222-2222-222222222222", *got.assignedUserTenantID)
+		require.NotNil(t, got.createdByUserName)
+		assert.Equal(t, "Alex", *got.createdByUserName)
+		require.NotNil(t, got.createdByUserID)
+		assert.Equal(t, "33333333-3333-3333-3333-333333333333", *got.createdByUserID)
 	})
 
 	t.Run("compute instance without optional settings", func(t *testing.T) {
@@ -52,6 +57,8 @@ func TestMlComputeNodeAccessFrom(t *testing.T) {
 		assert.Nil(t, got.subnetID)
 		assert.Nil(t, got.assignedUserObjectID)
 		assert.Nil(t, got.assignedUserTenantID)
+		assert.Nil(t, got.createdByUserName)
+		assert.Nil(t, got.createdByUserID)
 	})
 
 	t.Run("aml compute cluster", func(t *testing.T) {
