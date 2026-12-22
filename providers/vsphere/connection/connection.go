@@ -79,7 +79,7 @@ func NewVsphereConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 	}
 
 	ctx := context.Background()
-	client, err := govmomi.NewClient(ctx, vsphereUrl, true)
+	client, err := govmomi.NewClient(ctx, vsphereUrl, conf.Insecure)
 	if err != nil {
 		return nil, err
 	}
