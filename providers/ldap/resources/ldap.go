@@ -176,7 +176,14 @@ func (r *mqlLdapServer) anonymousReadAllowed() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return p.AnonymousRead, nil
+	if p.AnonymousReadErr != nil {
+		return false, p.AnonymousReadErr
+	}
+	if p.AnonymousRead == nil {
+		r.AnonymousReadAllowed.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *p.AnonymousRead, nil
 }
 
 func (r *mqlLdapServer) unauthenticatedBindAllowed() (bool, error) {

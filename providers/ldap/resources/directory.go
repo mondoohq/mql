@@ -530,9 +530,12 @@ type mqlLdapPasswordPolicyInternal struct {
 
 func (r *mqlLdap) passwordPolicies() ([]any, error) {
 	conn := ldapConn(r.MqlRuntime)
-	records, defaultErr, err := readPolicies(conn, r.product())
+	records, defaultErr, refused, err := readPolicies(conn, r.product())
 	if err != nil {
 		return nil, err
+	}
+	if len(records) == 0 && refused != nil {
+		return refusedPolicies(refused, &r.PasswordPolicies)
 	}
 	r.policyDefaultErr = defaultErr
 	res := make([]any, 0, len(records))
@@ -573,12 +576,25 @@ func (r *mqlLdap) passwordPolicies() ([]any, error) {
 	return res, nil
 }
 
+// refusedPolicies is the answer when a refused search left no policy to report.
+// An empty list would claim that the server has none, so the list is null, or
+// the refusal when structured errors are on.
+func refusedPolicies(refused error, field *plugin.TValue[[]any]) ([]any, error) {
+	if plugin.StructuredErrors() {
+		return nil, refused
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // readPolicies reads every password policy the credentials can see. A
-// refused read of the policies fails the list. The default policy is marked
+// refused read of the Active Directory policies fails the list. On other
+// servers refused is why a naming context could not be searched, and the
+// policies of the others are returned. The default policy is marked
 // from the configuration backend, which most bind DNs may not read: a refused
 // read there returns the policies with defaultErr, the reason the default is
 // unknown.
-func readPolicies(conn *connection.LdapConnection, product string) (records []policyRecord, defaultErr error, err error) {
+func readPolicies(conn *connection.LdapConnection, product string) (records []policyRecord, defaultErr, refused, err error) {
 	root := conn.RootDSE()
 
 	if isActiveDirectory(product) {
@@ -590,19 +606,19 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		// account may read it, so a refusal is an error.
 		heads, err := conn.SearchOptional(domain, ldap.ScopeBaseObject, "(objectClass=domainDNS)", adDomainPolicyAttributes)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, e := range heads {
 			records = append(records, decodeADDomainPolicy(e))
 		}
 		psos, err := conn.Search(domain, ldap.ScopeWholeSubtree, "(objectClass=msDS-PasswordSettings)", adPSOAttributes)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, e := range psos {
 			records = append(records, decodeADPSO(e))
 		}
-		return records, nil, nil
+		return records, nil, nil, nil
 	}
 
 	filter, attributes := ppolicyFilter, ppolicyAttributes
@@ -613,33 +629,18 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 	if len(bases) == 0 {
 		bases = []string{conn.BaseDN()}
 	}
-	seen := map[string]struct{}{}
-	for _, base := range bases {
-		if base == "" {
-			continue
-		}
-		entries, err := conn.SearchOptional(base, ldap.ScopeWholeSubtree, filter, attributes)
-		if err != nil {
-			// One naming context refused is a partial result (ADR 046
-			// section 8): keep the policies of the others.
-			if connection.IsRefusal(err) {
-				log.Debug().Err(err).Str("base", base).Msg("password policies of a naming context are not readable")
-				continue
-			}
-			return nil, nil, err
-		}
-		for _, e := range entries {
-			key := normalizeDN(e.DN)
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			switch policyKind(e) {
-			case PolicyKindPPolicy:
-				records = append(records, decodePPolicy(e))
-			case PolicyKind389:
-				records = append(records, decode389Policy(e, attr(e, "cn")))
-			}
+	entries, refused, err := searchNamingContexts(bases, func(base string) ([]*ldap.Entry, error) {
+		return conn.SearchOptional(base, ldap.ScopeWholeSubtree, filter, attributes)
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, e := range entries {
+		switch policyKind(e) {
+		case PolicyKindPPolicy:
+			records = append(records, decodePPolicy(e))
+		case PolicyKind389:
+			records = append(records, decode389Policy(e, attr(e, "cn")))
 		}
 	}
 
@@ -651,7 +652,7 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		case err != nil && connection.IsRefusal(err):
 			defaultErr = err
 		case err != nil:
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		applyOpenLDAPConfig(records, config)
 	}
@@ -663,7 +664,7 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		case err != nil && connection.IsRefusal(err):
 			defaultErr = err
 		case err != nil:
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, e := range global {
 			p := decode389Policy(e, "global")
@@ -674,7 +675,37 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 	if len(records) == 0 {
 		log.Debug().Msg("no readable password policy")
 	}
-	return records, defaultErr, nil
+	return records, defaultErr, refused, nil
+}
+
+// searchNamingContexts runs search on every naming context and returns each
+// entry once. One refused context is a partial result (ADR 046 section 8): the
+// entries of the others are kept, and refused is the reason.
+func searchNamingContexts(bases []string, search func(base string) ([]*ldap.Entry, error)) (entries []*ldap.Entry, refused, err error) {
+	seen := map[string]struct{}{}
+	for _, base := range bases {
+		if base == "" {
+			continue
+		}
+		found, err := search(base)
+		if err != nil {
+			if connection.IsRefusal(err) {
+				log.Warn().Err(err).Str("base", base).Msg("ldap> password policies of a naming context are not readable")
+				refused = err
+				continue
+			}
+			return nil, nil, err
+		}
+		for _, e := range found {
+			key := normalizeDN(e.DN)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			entries = append(entries, e)
+		}
+	}
+	return entries, refused, nil
 }
 
 func (r *mqlLdapPasswordPolicy) id() (string, error) {
