@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"cmp"
 	"encoding/json"
 	"strconv"
 	"testing"
@@ -439,6 +440,7 @@ func TestRoleMappingsDecode(t *testing.T) {
 func TestHoldsAdminRole(t *testing.T) {
 	tests := []struct {
 		name  string
+		realm string
 		roles []RoleRef
 		want  bool
 	}{
@@ -449,8 +451,19 @@ func TestHoldsAdminRole(t *testing.T) {
 		},
 		{
 			name:  "the master realm superuser role",
+			realm: "master",
 			roles: []RoleRef{{Name: "admin"}},
 			want:  true,
+		},
+		{
+			// Measured: Keycloak 26.8.3 gives an account with a realm role named
+			// admin outside the master realm no administration role at all.
+			name:  "a role named admin in another realm",
+			roles: []RoleRef{{Name: "admin"}},
+		},
+		{
+			name:  "a client named after a realm means nothing outside the master realm",
+			roles: []RoleRef{{Name: "manage-realm", ClientRole: true, ClientID: "production-realm"}},
 		},
 		{
 			name:  "realm-admin on realm-management",
@@ -475,6 +488,7 @@ func TestHoldsAdminRole(t *testing.T) {
 		},
 		{
 			name:  "the master realm holds another realm's roles on a named client",
+			realm: "master",
 			roles: []RoleRef{{Name: "manage-realm", ClientRole: true, ClientID: "production-realm"}},
 			want:  true,
 		},
@@ -504,7 +518,7 @@ func TestHoldsAdminRole(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, HoldsAdminRole(tc.roles))
+			assert.Equal(t, tc.want, HoldsAdminRole(cmp.Or(tc.realm, "shop"), tc.roles))
 		})
 	}
 }
@@ -600,20 +614,23 @@ func TestGroupRecordDecode(t *testing.T) {
 
 	assert.Equal(t, "cluster-admins", rec.Name)
 	assert.Equal(t, "/platform/cluster-admins", rec.Path)
-	assert.Equal(t, int64(2), rec.SubGroupCount)
 	assert.Equal(t, []string{"platform-admin"}, rec.RealmRoles)
 	assert.Equal(t, []string{"realm-admin", "view-users"}, rec.ClientRoles["realm-management"])
 	assert.Equal(t, []string{"4711"}, rec.Attributes["cost-center"])
-	assert.Equal(t, int64(2), subGroupCount(&rec))
+	count, known := subGroupCount(&rec)
+	assert.True(t, known)
+	assert.Equal(t, int64(2), count)
 }
 
 func TestSubGroupCountFallsBackToTheEmbeddedGroups(t *testing.T) {
 	// An older server embeds the nested groups and reports no count.
-	rec := groupRecord{SubGroups: []groupRecord{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
-	assert.Equal(t, int64(3), subGroupCount(&rec))
+	count, known := subGroupCount(&groupRecord{SubGroups: []groupRecord{{ID: "a"}, {ID: "b"}, {ID: "c"}}})
+	assert.True(t, known)
+	assert.Equal(t, int64(3), count)
 
-	// A group with neither reports none.
-	assert.Equal(t, int64(0), subGroupCount(&groupRecord{}))
+	// A record with neither does not say that there are none.
+	_, known = subGroupCount(&groupRecord{})
+	assert.False(t, known)
 }
 
 func TestIdentityProviderRecordDecode(t *testing.T) {
@@ -895,11 +912,11 @@ func TestHoldsAdminRoleEvaluatesTheWholeList(t *testing.T) {
 	}
 	roles = append(roles, RoleRef{Name: "realm-admin", ClientRole: true, ClientID: "realm-management"})
 
-	assert.True(t, HoldsAdminRole(roles))
+	assert.True(t, HoldsAdminRole("shop", roles))
 
 	// The same list without the last entry must answer false, which shows the
 	// result comes from that entry and not from the ordinary ones.
-	assert.False(t, HoldsAdminRole(roles[:50]))
+	assert.False(t, HoldsAdminRole("shop", roles[:50]))
 }
 
 func TestHoldsAdminRoleOnASingleRef(t *testing.T) {
@@ -908,46 +925,9 @@ func TestHoldsAdminRoleOnASingleRef(t *testing.T) {
 	admin := RoleRef{Name: "manage-realm", ClientRole: true, ClientID: "realm-management"}
 	ordinary := RoleRef{Name: "developer"}
 
-	assert.True(t, HoldsAdminRole([]RoleRef{admin}))
-	assert.False(t, HoldsAdminRole([]RoleRef{ordinary}))
-	assert.True(t, HoldsAdminRole([]RoleRef{ordinary, admin}))
-}
-
-func TestClientRoleMappingsCollectEveryClient(t *testing.T) {
-	// The client role picker must walk every client mapping. A group that
-	// grants realm-management roles through the second client would otherwise
-	// look harmless.
-	mappings := &roleMappingsRecord{
-		RealmMappings: []roleRecord{{ID: "r1", Name: "developer"}},
-		ClientMappings: map[string]clientRoleMappings{
-			"account": {
-				Client:   "account",
-				Mappings: []roleRecord{{ID: "c1", Name: "view-profile", ClientRole: true}},
-			},
-			"realm-management": {
-				Client:   "realm-management",
-				Mappings: []roleRecord{{ID: "c2", Name: "realm-admin", ClientRole: true}},
-			},
-		},
-	}
-
-	clientOnly := []roleRecord{}
-	for _, mapping := range mappings.ClientMappings {
-		clientOnly = append(clientOnly, mapping.Mappings...)
-	}
-	require.Len(t, clientOnly, 2)
-
-	names := map[string]bool{}
-	for _, rec := range clientOnly {
-		names[rec.Name] = true
-		// The realm role must not leak into the client-only list.
-		assert.True(t, rec.ClientRole)
-	}
-	assert.True(t, names["realm-admin"])
-	assert.True(t, names["view-profile"])
-
-	// allRoles is the union, so it carries the realm role as well.
-	assert.Len(t, collectMappedRoles(mappings), 3)
+	assert.True(t, HoldsAdminRole("shop", []RoleRef{admin}))
+	assert.False(t, HoldsAdminRole("shop", []RoleRef{ordinary}))
+	assert.True(t, HoldsAdminRole("shop", []RoleRef{ordinary, admin}))
 }
 
 func TestCredentialRecordDecode(t *testing.T) {

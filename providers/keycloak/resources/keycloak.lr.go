@@ -4262,7 +4262,9 @@ func (c *mqlKeycloakRole) GetContainerId() *plugin.TValue[string] {
 }
 
 func (c *mqlKeycloakRole) GetAttributes() *plugin.TValue[any] {
-	return &c.Attributes
+	return plugin.GetOrCompute[any](&c.Attributes, func() (any, error) {
+		return c.attributes()
+	})
 }
 
 func (c *mqlKeycloakRole) GetComposites() *plugin.TValue[[]any] {
@@ -4414,7 +4416,9 @@ func (c *mqlKeycloakGroup) GetPath() *plugin.TValue[string] {
 }
 
 func (c *mqlKeycloakGroup) GetSubGroupCount() *plugin.TValue[int64] {
-	return &c.SubGroupCount
+	return plugin.GetOrCompute[int64](&c.SubGroupCount, func() (int64, error) {
+		return c.subGroupCount()
+	})
 }
 
 func (c *mqlKeycloakGroup) GetAttributes() *plugin.TValue[any] {

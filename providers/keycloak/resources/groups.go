@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -19,6 +20,9 @@ import (
 type mqlKeycloakGroupInternal struct {
 	parentRealm    *mqlKeycloakRealm
 	cacheSubGroups []groupRecord
+	// cacheParentID is empty for a top-level group, and also when the server
+	// did not report the parent.
+	cacheParentID string
 
 	// roles, clientRoleMappings and allRoles all read the same response, so it
 	// is fetched once per group rather than once per field.
@@ -31,7 +35,8 @@ type groupRecord struct {
 	ID            string              `json:"id"`
 	Name          string              `json:"name"`
 	Path          string              `json:"path"`
-	SubGroupCount int64               `json:"subGroupCount"`
+	ParentID      string              `json:"parentId"`
+	SubGroupCount *int64              `json:"subGroupCount"`
 	Attributes    map[string][]string `json:"attributes"`
 	RealmRoles    []string            `json:"realmRoles"`
 	ClientRoles   map[string][]string `json:"clientRoles"`
@@ -39,34 +44,120 @@ type groupRecord struct {
 }
 
 func newKeycloakGroup(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *groupRecord) (*mqlKeycloakGroup, error) {
-	res, err := CreateResource(runtime, "keycloak.group", map[string]*llx.RawData{
-		"__id":          llx.StringData(realm.realmName() + "/group/" + rec.ID),
-		"id":            llx.StringData(rec.ID),
-		"name":          llx.StringData(rec.Name),
-		"path":          llx.StringData(rec.Path),
-		"subGroupCount": llx.IntData(subGroupCount(rec)),
-		"attributes":    llx.DictData(multiMapToDict(rec.Attributes)),
-		"realmRoles":    llx.ArrayData(strSliceToAny(rec.RealmRoles), types.String),
-		"clientRoles":   llx.DictData(multiMapToDict(rec.ClientRoles)),
-	})
+	args := map[string]*llx.RawData{
+		"__id":        llx.StringData(realm.realmName() + "/group/" + rec.ID),
+		"id":          llx.StringData(rec.ID),
+		"name":        llx.StringData(rec.Name),
+		"path":        llx.StringData(rec.Path),
+		"attributes":  llx.DictData(multiMapToDict(rec.Attributes)),
+		"realmRoles":  llx.ArrayData(strSliceToAny(rec.RealmRoles), types.String),
+		"clientRoles": llx.DictData(multiMapToDict(rec.ClientRoles)),
+	}
+	if count, known := subGroupCount(rec); known {
+		args["subGroupCount"] = llx.IntData(count)
+	}
+	res, err := CreateResource(runtime, "keycloak.group", args)
 	if err != nil {
 		return nil, err
 	}
 
 	group := res.(*mqlKeycloakGroup)
 	group.parentRealm = realm
-	group.cacheSubGroups = rec.SubGroups
+	// The resource can be one an earlier record created, so a record that
+	// carries less must not erase what is known.
+	if len(rec.SubGroups) > 0 {
+		group.cacheSubGroups = rec.SubGroups
+	}
+	if rec.ParentID != "" {
+		group.cacheParentID = rec.ParentID
+	}
 	return group, nil
 }
 
-// subGroupCount prefers the count the server reports. Keycloak stopped
-// embedding the nested groups in the list response, so a server that still
-// embeds them is counted from what it sent.
-func subGroupCount(rec *groupRecord) int64 {
-	if rec.SubGroupCount > 0 {
-		return rec.SubGroupCount
+// subGroupCount reports the number of nested groups a record carries, and
+// whether it carries one at all. The groups of a user and of a role come
+// without a count, and a server before Keycloak 23 embeds the nested groups
+// instead of counting them.
+func subGroupCount(rec *groupRecord) (int64, bool) {
+	if len(rec.SubGroups) > 0 {
+		return int64(len(rec.SubGroups)), true
 	}
-	return int64(len(rec.SubGroups))
+	if rec.SubGroupCount != nil {
+		return *rec.SubGroupCount, true
+	}
+	return 0, false
+}
+
+// subGroupCount reads the group itself. It only runs for a group whose record
+// did not carry the count.
+func (g *mqlKeycloakGroup) subGroupCount() (int64, error) {
+	if g.parentRealm == nil {
+		return 0, nil
+	}
+	rec, err := g.parentRealm.fetchGroup(g.Id.Data)
+	if err != nil {
+		return 0, err
+	}
+	count, _ := subGroupCount(rec)
+	if len(rec.SubGroups) > 0 {
+		g.cacheSubGroups = rec.SubGroups
+	}
+	return count, nil
+}
+
+func (r *mqlKeycloakRealm) fetchGroup(id string) (*groupRecord, error) {
+	var rec groupRecord
+	path := connection.AdminPath(r.realmName(), "groups", id)
+	if err := keycloakConn(r.MqlRuntime).Get(context.Background(), path, nil, &rec); err != nil {
+		return nil, err
+	}
+	return &rec, nil
+}
+
+// parentGroup returns the group this one is nested under, or nil for a
+// top-level group. Members of a nested group hold the roles of every group
+// above it.
+func (g *mqlKeycloakGroup) parentGroup() (*mqlKeycloakGroup, error) {
+	if g.parentRealm == nil {
+		return nil, nil
+	}
+	realm := g.parentRealm
+
+	if g.cacheParentID != "" {
+		id := realm.realmName() + "/group/" + g.cacheParentID
+		if cached, ok := g.MqlRuntime.Resources.Get("keycloak.group\x00" + id); ok {
+			return cached.(*mqlKeycloakGroup), nil
+		}
+		rec, err := realm.fetchGroup(g.cacheParentID)
+		if err != nil {
+			return nil, err
+		}
+		return newKeycloakGroup(g.MqlRuntime, realm, rec)
+	}
+
+	// Older servers do not report the parent, so it is looked up by its path.
+	segments := parentPath(g.Path.Data)
+	if len(segments) == 0 {
+		return nil, nil
+	}
+	var rec groupRecord
+	path := connection.AdminPath(realm.realmName(), append([]string{"group-by-path"}, segments...)...)
+	if err := keycloakConn(g.MqlRuntime).Get(context.Background(), path, nil, &rec); err != nil {
+		return nil, err
+	}
+	return newKeycloakGroup(g.MqlRuntime, realm, &rec)
+}
+
+// parentPath returns the names above the last one of a group path. Keycloak
+// writes a slash inside a name as "~/".
+func parentPath(path string) []string {
+	const escaped = "\x00"
+	parts := strings.Split(strings.Trim(strings.ReplaceAll(path, "~/", escaped), "/"), "/")
+	parts = parts[:len(parts)-1]
+	for i := range parts {
+		parts[i] = strings.ReplaceAll(parts[i], escaped, "~/")
+	}
+	return parts
 }
 
 func (g *mqlKeycloakGroup) id() (string, error) {
@@ -89,8 +180,13 @@ func (g *mqlKeycloakGroup) subGroups() ([]any, error) {
 		return nil, nil
 	}
 
+	count := g.GetSubGroupCount()
+	if count.Error != nil {
+		return nil, count.Error
+	}
+
 	records := g.cacheSubGroups
-	if len(records) == 0 && g.SubGroupCount.Data > 0 {
+	if len(records) == 0 && count.Data > 0 {
 		ctx := context.Background()
 		conn := keycloakConn(g.MqlRuntime)
 		path := connection.AdminPath(g.parentRealm.realmName(), "groups", g.Id.Data, "children")
