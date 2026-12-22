@@ -965,15 +965,25 @@ func (a *mqlAwsSagemakerModel) buildContainer(c sagemakerTypes.ContainerDefiniti
 	for k, v := range c.Environment {
 		env[k] = v
 	}
+	sourceUri, sourceType, sourceCompression := llx.NilData, llx.NilData, llx.NilData
+	if c.ModelDataSource != nil && c.ModelDataSource.S3DataSource != nil {
+		source := c.ModelDataSource.S3DataSource
+		sourceUri = llx.StringDataPtr(source.S3Uri)
+		sourceType = llx.StringData(string(source.S3DataType))
+		sourceCompression = llx.StringData(string(source.CompressionType))
+	}
 	mqlC, err := CreateResource(a.MqlRuntime, "aws.sagemaker.model.container",
 		map[string]*llx.RawData{
 			"__id": llx.StringData(sagemakerModelContainerID(
 				a.Arn.Data, convert.ToValue(c.ContainerHostname), convert.ToValue(c.Image))),
-			"containerHostname": llx.StringDataPtr(c.ContainerHostname),
-			"image":             llx.StringDataPtr(c.Image),
-			"modelDataUrl":      llx.StringDataPtr(c.ModelDataUrl),
-			"mode":              llx.StringData(string(c.Mode)),
-			"environment":       llx.MapData(env, types.String),
+			"containerHostname":              llx.StringDataPtr(c.ContainerHostname),
+			"image":                          llx.StringDataPtr(c.Image),
+			"modelDataUrl":                   llx.StringDataPtr(c.ModelDataUrl),
+			"modelDataSourceUri":             sourceUri,
+			"modelDataSourceType":            sourceType,
+			"modelDataSourceCompressionType": sourceCompression,
+			"mode":                           llx.StringData(string(c.Mode)),
+			"environment":                    llx.MapData(env, types.String),
 		})
 	if err != nil {
 		return nil, err
@@ -1071,7 +1081,11 @@ func (a *mqlAwsSagemakerModelContainer) multiModelConfig() (map[string]any, erro
 }
 
 func (a *mqlAwsSagemakerModelContainer) modelDataBucket() (*mqlAwsS3Bucket, error) {
-	return s3BucketRefFromUri(a.MqlRuntime, a.ModelDataUrl.Data, &a.ModelDataBucket)
+	uri := a.ModelDataUrl.Data
+	if uri == "" {
+		uri = a.ModelDataSourceUri.Data
+	}
+	return s3BucketRefFromUri(a.MqlRuntime, uri, &a.ModelDataBucket)
 }
 
 // ecrRepository resolves the repository the container's serving image is pulled

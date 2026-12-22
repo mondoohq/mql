@@ -10631,6 +10631,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.model.container.modelDataUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelContainer).GetModelDataUrl()).ToDataRes(types.String)
 	},
+	"aws.sagemaker.model.container.modelDataSourceUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModelContainer).GetModelDataSourceUri()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.model.container.modelDataSourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModelContainer).GetModelDataSourceType()).ToDataRes(types.String)
+	},
+	"aws.sagemaker.model.container.modelDataSourceCompressionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModelContainer).GetModelDataSourceCompressionType()).ToDataRes(types.String)
+	},
 	"aws.sagemaker.model.container.modelDataBucket": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelContainer).GetModelDataBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
 	},
@@ -34016,6 +34025,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.athena.workgroup.customerContentKmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetCustomerContentKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
+	"aws.athena.workgroup.managedQueryResultsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetManagedQueryResultsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.athena.workgroup.managedQueryResultsKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAthenaWorkgroup).GetManagedQueryResultsKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAthenaWorkgroup).GetAdditionalConfiguration()).ToDataRes(types.String)
 	},
@@ -56774,6 +56789,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.model.container.modelDataUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerModelContainer).ModelDataUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.model.container.modelDataSourceUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModelContainer).ModelDataSourceUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.model.container.modelDataSourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModelContainer).ModelDataSourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.model.container.modelDataSourceCompressionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModelContainer).ModelDataSourceCompressionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.model.container.modelDataBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -90686,6 +90713,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.athena.workgroup.customerContentKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAthenaWorkgroup).CustomerContentKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.managedQueryResultsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).ManagedQueryResultsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.athena.workgroup.managedQueryResultsKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAthenaWorkgroup).ManagedQueryResultsKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
 	},
 	"aws.athena.workgroup.additionalConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -131688,15 +131723,18 @@ type mqlAwsSagemakerModelContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsSagemakerModelContainerInternal
-	ContainerHostname plugin.TValue[string]
-	Image             plugin.TValue[string]
-	ModelDataUrl      plugin.TValue[string]
-	ModelDataBucket   plugin.TValue[*mqlAwsS3Bucket]
-	EcrRepository     plugin.TValue[*mqlAwsEcrRepository]
-	Mode              plugin.TValue[string]
-	Environment       plugin.TValue[map[string]any]
-	ImageConfig       plugin.TValue[any]
-	MultiModelConfig  plugin.TValue[any]
+	ContainerHostname              plugin.TValue[string]
+	Image                          plugin.TValue[string]
+	ModelDataUrl                   plugin.TValue[string]
+	ModelDataSourceUri             plugin.TValue[string]
+	ModelDataSourceType            plugin.TValue[string]
+	ModelDataSourceCompressionType plugin.TValue[string]
+	ModelDataBucket                plugin.TValue[*mqlAwsS3Bucket]
+	EcrRepository                  plugin.TValue[*mqlAwsEcrRepository]
+	Mode                           plugin.TValue[string]
+	Environment                    plugin.TValue[map[string]any]
+	ImageConfig                    plugin.TValue[any]
+	MultiModelConfig               plugin.TValue[any]
 }
 
 // createAwsSagemakerModelContainer creates a new instance of this resource
@@ -131746,6 +131784,18 @@ func (c *mqlAwsSagemakerModelContainer) GetImage() *plugin.TValue[string] {
 
 func (c *mqlAwsSagemakerModelContainer) GetModelDataUrl() *plugin.TValue[string] {
 	return &c.ModelDataUrl
+}
+
+func (c *mqlAwsSagemakerModelContainer) GetModelDataSourceUri() *plugin.TValue[string] {
+	return &c.ModelDataSourceUri
+}
+
+func (c *mqlAwsSagemakerModelContainer) GetModelDataSourceType() *plugin.TValue[string] {
+	return &c.ModelDataSourceType
+}
+
+func (c *mqlAwsSagemakerModelContainer) GetModelDataSourceCompressionType() *plugin.TValue[string] {
+	return &c.ModelDataSourceCompressionType
 }
 
 func (c *mqlAwsSagemakerModelContainer) GetModelDataBucket() *plugin.TValue[*mqlAwsS3Bucket] {
@@ -218441,6 +218491,8 @@ type mqlAwsAthenaWorkgroup struct {
 	ResultAclOption                 plugin.TValue[string]
 	ExecutionRole                   plugin.TValue[*mqlAwsIamRole]
 	CustomerContentKmsKey           plugin.TValue[*mqlAwsKmsKey]
+	ManagedQueryResultsEnabled      plugin.TValue[bool]
+	ManagedQueryResultsKmsKey       plugin.TValue[*mqlAwsKmsKey]
 	AdditionalConfiguration         plugin.TValue[string]
 	Region                          plugin.TValue[string]
 	Tags                            plugin.TValue[map[string]any]
@@ -218627,6 +218679,28 @@ func (c *mqlAwsAthenaWorkgroup) GetCustomerContentKmsKey() *plugin.TValue[*mqlAw
 		}
 
 		return c.customerContentKmsKey()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetManagedQueryResultsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ManagedQueryResultsEnabled, func() (bool, error) {
+		return c.managedQueryResultsEnabled()
+	})
+}
+
+func (c *mqlAwsAthenaWorkgroup) GetManagedQueryResultsKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.ManagedQueryResultsKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.athena.workgroup", c.__id, "managedQueryResultsKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.managedQueryResultsKmsKey()
 	})
 }
 

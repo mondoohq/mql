@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	sagemakerTypes "github.com/aws/aws-sdk-go-v2/service/sagemaker/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,4 +389,50 @@ func TestTrainingJobMetricLevelsOf(t *testing.T) {
 		NetworkMetrics: &sagemakerTypes.NetworkMetrics{MetricLevel: sagemakerTypes.NetworkMetricLevelDisabled},
 	})
 	assert.Equal(t, trainingJobMetricLevels{gpu: "ADVANCED", host: "BASIC", nccl: "ENABLED", network: "DISABLED"}, got)
+}
+
+func TestModelContainerDataSource(t *testing.T) {
+	rt := testRuntime()
+	rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+		if _, ok := params.(*s3.HeadBucketInput); ok {
+			return &s3.HeadBucketOutput{}, nil
+		}
+		return nil, fmt.Errorf("unexpected operation %T", params)
+	})
+	model := &mqlAwsSagemakerModel{MqlRuntime: rt}
+	model.Arn.Data = "arn:aws:sagemaker:us-east-1:123456789012:model/ranker"
+
+	// Synthetic: a container that names its artifacts through a data source.
+	c, err := model.buildContainer(sagemakerTypes.ContainerDefinition{
+		ContainerHostname: aws.String("source"),
+		ModelDataSource: &sagemakerTypes.ModelDataSource{S3DataSource: &sagemakerTypes.S3ModelDataSource{
+			S3Uri:           aws.String("s3://acme-models/ranker/"),
+			S3DataType:      sagemakerTypes.S3ModelDataTypeS3Prefix,
+			CompressionType: sagemakerTypes.ModelCompressionTypeNone,
+		}},
+	})
+	require.NoError(t, err)
+	assert.True(t, c.ModelDataUrl.IsNull())
+	assert.Equal(t, "s3://acme-models/ranker/", c.ModelDataSourceUri.Data)
+	assert.Equal(t, "S3Prefix", c.ModelDataSourceType.Data)
+	assert.Equal(t, "None", c.ModelDataSourceCompressionType.Data)
+	bucket := c.GetModelDataBucket()
+	require.NoError(t, bucket.Error)
+	require.NotNil(t, bucket.Data)
+	assert.Equal(t, "acme-models", bucket.Data.Name.Data)
+
+	// Synthetic: a container with a plain artifact path.
+	c, err = model.buildContainer(sagemakerTypes.ContainerDefinition{
+		ContainerHostname: aws.String("url"),
+		ModelDataUrl:      aws.String("s3://acme-models/ranker.tar.gz"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://acme-models/ranker.tar.gz", c.ModelDataUrl.Data)
+	bucket = c.GetModelDataBucket()
+	require.NoError(t, bucket.Error)
+	require.NotNil(t, bucket.Data)
+	assert.Equal(t, "acme-models", bucket.Data.Name.Data)
+	assert.True(t, c.ModelDataSourceUri.IsNull())
+	assert.True(t, c.ModelDataSourceType.IsNull())
+	assert.True(t, c.ModelDataSourceCompressionType.IsNull())
 }

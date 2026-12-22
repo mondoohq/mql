@@ -173,7 +173,10 @@ type mqlAwsAthenaWorkgroupInternal struct {
 	cachedExecutionRole       string
 	cachedCustomerKmsKey      string
 	cachedAdditionalConfig    string
-	lock                      sync.Mutex
+	// cachedManagedResults is null when GetWorkGroup returned no configuration.
+	cachedManagedResults    *bool
+	cachedManagedResultsKey string
+	lock                    sync.Mutex
 }
 
 func (a *mqlAwsAthenaWorkgroup) fetchConfig() error {
@@ -219,6 +222,16 @@ func (a *mqlAwsAthenaWorkgroup) fetchConfig() error {
 		if cc := cfg.CustomerContentEncryptionConfiguration; cc != nil {
 			a.cachedCustomerKmsKey = convert.ToValue(cc.KmsKey)
 		}
+		// Athena leaves managed query results off unless the workgroup turns
+		// them on.
+		managed := false
+		if mr := cfg.ManagedQueryResultsConfiguration; mr != nil {
+			managed = mr.Enabled
+			if mr.EncryptionConfiguration != nil {
+				a.cachedManagedResultsKey = convert.ToValue(mr.EncryptionConfiguration.KmsKey)
+			}
+		}
+		a.cachedManagedResults = &managed
 		var err2 error
 		a.cachedEngineVer, err2 = convert.JsonToDict(cfg.EngineVersion)
 		if err2 != nil {
@@ -399,6 +412,36 @@ func (a *mqlAwsAthenaWorkgroup) customerContentKmsKey() (*mqlAwsKmsKey, error) {
 	mqlKey, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey,
 		map[string]*llx.RawData{
 			"arn":    llx.StringData(a.cachedCustomerKmsKey),
+			"region": llx.StringData(a.Region.Data),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsAthenaWorkgroup) managedQueryResultsEnabled() (bool, error) {
+	if err := a.fetchConfig(); err != nil {
+		return false, err
+	}
+	if a.cachedManagedResults == nil {
+		a.ManagedQueryResultsEnabled.State = plugin.StateIsNull | plugin.StateIsSet
+		return false, nil
+	}
+	return *a.cachedManagedResults, nil
+}
+
+func (a *mqlAwsAthenaWorkgroup) managedQueryResultsKmsKey() (*mqlAwsKmsKey, error) {
+	if err := a.fetchConfig(); err != nil {
+		return nil, err
+	}
+	if a.cachedManagedResultsKey == "" {
+		a.ManagedQueryResultsKmsKey.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	mqlKey, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey,
+		map[string]*llx.RawData{
+			"arn":    llx.StringData(a.cachedManagedResultsKey),
 			"region": llx.StringData(a.Region.Data),
 		})
 	if err != nil {
