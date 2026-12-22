@@ -1663,7 +1663,7 @@ func (c *mqlGrafanaServiceAccountToken) GetServiceAccount() *plugin.TValue[*mqlG
 type mqlGrafanaDatasource struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGrafanaDatasourceInternal it will be used here
+	mqlGrafanaDatasourceInternal
 	Id                   plugin.TValue[int64]
 	Uid                  plugin.TValue[string]
 	OrgId                plugin.TValue[int64]
@@ -1766,7 +1766,9 @@ func (c *mqlGrafanaDatasource) GetBasicAuth() *plugin.TValue[bool] {
 }
 
 func (c *mqlGrafanaDatasource) GetBasicAuthUser() *plugin.TValue[string] {
-	return &c.BasicAuthUser
+	return plugin.GetOrCompute[string](&c.BasicAuthUser, func() (string, error) {
+		return c.basicAuthUser()
+	})
 }
 
 func (c *mqlGrafanaDatasource) GetUser() *plugin.TValue[string] {
@@ -1778,19 +1780,27 @@ func (c *mqlGrafanaDatasource) GetDatabase() *plugin.TValue[string] {
 }
 
 func (c *mqlGrafanaDatasource) GetHasPassword() *plugin.TValue[bool] {
-	return &c.HasPassword
+	return plugin.GetOrCompute[bool](&c.HasPassword, func() (bool, error) {
+		return c.hasPassword()
+	})
 }
 
 func (c *mqlGrafanaDatasource) GetHasBasicAuthPassword() *plugin.TValue[bool] {
-	return &c.HasBasicAuthPassword
+	return plugin.GetOrCompute[bool](&c.HasBasicAuthPassword, func() (bool, error) {
+		return c.hasBasicAuthPassword()
+	})
 }
 
 func (c *mqlGrafanaDatasource) GetWithCredentials() *plugin.TValue[bool] {
-	return &c.WithCredentials
+	return plugin.GetOrCompute[bool](&c.WithCredentials, func() (bool, error) {
+		return c.withCredentials()
+	})
 }
 
 func (c *mqlGrafanaDatasource) GetSecureJsonFields() *plugin.TValue[[]any] {
-	return &c.SecureJsonFields
+	return plugin.GetOrCompute[[]any](&c.SecureJsonFields, func() ([]any, error) {
+		return c.secureJsonFields()
+	})
 }
 
 func (c *mqlGrafanaDatasource) GetJsonData() *plugin.TValue[any] {
