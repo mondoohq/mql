@@ -1054,6 +1054,14 @@ hetzner.firewall @defaults("id name") {
   // this lists the servers they actually match — the real blast radius
   // of a selector-based binding.
   labelSelectorTargets() []hetzner.server
+  // IDs of all servers the firewall applies to
+  //
+  // The servers it is attached to directly together with the ones its label
+  // selectors currently match, each listed once. Use it to count or match the
+  // covered servers without reading each one; servers and labelSelectorTargets
+  // give their details. Empty when the firewall protects no server, for example
+  // when its label selectors match none.
+  appliedServerIds []int
   // User-defined labels for organizing the resource
   labels map[string]string
   // Operations Hetzner recorded against this firewall

@@ -52,6 +52,7 @@ hetzner.datacenter.supportedServerTypes 13.0.1
 hetzner.datacenters 13.0.1
 hetzner.firewall 13.0.1
 hetzner.firewall.actions 13.7.8
+hetzner.firewall.appliedServerIds 14.6.1
 hetzner.firewall.created 13.0.1
 hetzner.firewall.egressRestricted 13.7.6
 hetzner.firewall.id 13.0.1
