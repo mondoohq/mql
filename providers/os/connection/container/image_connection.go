@@ -128,17 +128,12 @@ func newImageTarConnectionWithCloseFn(id uint32, conf *inventory.Config, asset *
 
 	conn, err := tar.NewConnection(id, conf, asset,
 		tar.WithFetchFn(func() (string, error) {
-			removeTmpFiles := func() {
-				_ = extractedFsTar.Close()
-				_ = os.Remove(extractedFsTar.Name())
-				if ociTar != nil {
-					_ = ociTar.Close()
-					_ = os.Remove(ociTar.Name())
-				}
-			}
 			limit, err := imageSizeLimit()
 			if err != nil {
-				removeTmpFiles()
+				// Reuse cleanup(), not just the file removal: the scan's image
+				// slot (closeFn) and cleanupDirs are released now rather than
+				// when the connection closes.
+				cleanup()
 				return "", err
 			}
 			log.Debug().Str("tar", extractedFsTar.Name()).Msg("tar> starting image extract to temporary file")
@@ -192,10 +187,12 @@ func (w *limitedFileWriter) Write(p []byte) (int, error) {
 	w.written += int64(n)
 	return n, err
 }
-func streamToTmpFileLimited(r io.ReadCloser, out *os.File, max int64) error {
-	defer r.Close()
-	defer out.Close()
-	_, err := io.Copy(&limitedFileWriter{file: out, max: max}, r)
+func streamToTmpFileLimited(r io.ReadCloser, out *os.File, max int64) (err error) {
+	// Always close both streams, even when the copy fails, and surface any
+	// close error to the caller as tar.StreamToTmpFile does.
+	defer func() { err = errors.Join(err, r.Close()) }()
+	defer func() { err = errors.Join(err, out.Close()) }()
+	_, err = io.Copy(&limitedFileWriter{file: out, max: max}, r)
 	return err
 }
 
