@@ -1357,6 +1357,9 @@ func hasGCPPermissionOverride(service, clientType, method string) bool {
 var gcpReceiverPermissionOverrides = map[string]string{
 	// KeyManagementClient.GetIamPolicy reads crypto keys and key rings.
 	"mqlGcpProjectKmsServiceKeyring.GetIamPolicy": "cloudkms.keyRings.getIamPolicy",
+	// IdentityAwareProxyAdminClient.GetIamPolicy reads the project's iap_web
+	// resource and the resource of one Cloud Run service below it.
+	"mqlGcpProjectCloudRunServiceService.GetIamPolicy": "iap.webServices.getIamPolicy",
 }
 
 // gcpPermissionOverrides maps (service, method) to the correct IAM permission

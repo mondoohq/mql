@@ -158,6 +158,8 @@ func initGcpProjectCloudRunServiceService(runtime *plugin.Runtime, args map[stri
 
 type mqlGcpProjectCloudRunServiceServiceInternal struct {
 	cacheEncryptionKey string
+	// IAM bindings on the service's Identity-Aware Proxy resource
+	iapPolicy plugin.TValue[[]any]
 }
 
 func (g *mqlGcpProjectCloudRunServiceService) encryptionKeyRef() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
@@ -1129,17 +1131,22 @@ func (g *mqlGcpProjectCloudRunServiceService) publicInvocable() (bool, error) {
 	if g.Ingress.Data != "INGRESS_TRAFFIC_ALL" {
 		return false, nil
 	}
+	if g.IapEnabled.Error != nil {
+		return false, g.IapEnabled.Error
+	}
+	// Identity-Aware Proxy covers every ingress path of the service and is
+	// enforced before the invoker IAM check, which then sees the proxy's service
+	// agent instead of the caller. So the proxy's IAM policy decides who gets in.
+	if g.IapEnabled.Data {
+		return g.publicThroughIap()
+	}
 	if g.InvokerIamDisabled.Error != nil {
 		return false, g.InvokerIamDisabled.Error
 	}
 	// Without the invoker IAM check, callers need no permission and the policy
-	// does not matter. Identity-Aware Proxy still authenticates them when it is
-	// in front of the service.
+	// does not matter.
 	if g.InvokerIamDisabled.Data {
-		if g.IapEnabled.Error != nil {
-			return false, g.IapEnabled.Error
-		}
-		return !g.IapEnabled.Data, nil
+		return true, nil
 	}
 	return publicFromIamPolicy(&g.PublicInvocable, g.GetIamPolicy())
 }
