@@ -362,3 +362,99 @@ func TestGetIssueLockVersion(t *testing.T) {
 	_, err = getIssueLockVersion(denied, 12, 3)
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 }
+
+func TestProjectApprovalsAndPushRulesWithoutTheFeature(t *testing.T) {
+	// Synthetic: GitLab answers 404 on an edition without the feature.
+	for name, read := range map[string]func(*mqlGitlabProject) (bool, error){
+		"approvalSettings": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetApprovalSettings()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+		"approvalRules": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetApprovalRules()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+		"pushRules": func(p *mqlGitlabProject) (bool, error) {
+			v := p.GetPushRules()
+			return v.State&plugin.StateIsNull != 0, v.Error
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertTierMissing(t, func(t *testing.T, status int) (bool, error) { return read(newStatusProject(t, status)) })
+		})
+	}
+}
+
+// newAnswerProject returns a project whose every API call answers 200 and body.
+func newAnswerProject(t *testing.T, body string) *mqlGitlabProject {
+	t.Helper()
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body)
+	}))
+	res, err := CreateResource(runtime, "gitlab.project", map[string]*llx.RawData{"id": llx.IntData(7), "name": llx.StringData("api"), "path": llx.StringData("api")})
+	require.NoError(t, err)
+	return res.(*mqlGitlabProject)
+}
+
+func TestProjectPushRulesNeverConfigured(t *testing.T) {
+	// Synthetic: GitLab documents a 200 with a null body for a project that has
+	// the feature and never configured it.
+	rules := newAnswerProject(t, `null`).GetPushRules()
+	require.NoError(t, rules.Error)
+	require.NotNil(t, rules.Data, "no rules configured is off, not unavailable")
+	assert.False(t, rules.Data.PreventSecrets.Data)
+	assert.Zero(t, rules.Data.PreventSecrets.State&plugin.StateIsNull)
+	assert.NotZero(t, rules.Data.Id.State&plugin.StateIsNull)
+	assert.NotZero(t, rules.Data.CreatedAt.State&plugin.StateIsNull)
+
+	rules = newAnswerProject(t, `{"id": 3, "prevent_secrets": true}`).GetPushRules()
+	require.NoError(t, rules.Error)
+	assert.EqualValues(t, 3, rules.Data.Id.Data)
+	assert.True(t, rules.Data.PreventSecrets.Data)
+}
+
+func TestProtectedBranchCodeOwnerApproval(t *testing.T) {
+	// Synthetic: Community Edition leaves the attribute out of the listing.
+	branches := newAnswerProject(t, `[
+		{"id": 1, "name": "main", "allow_force_push": true},
+		{"id": 2, "name": "release", "code_owner_approval_required": false},
+		{"id": 3, "name": "stable", "code_owner_approval_required": true}
+	]`).GetProtectedBranches()
+	require.NoError(t, branches.Error)
+	require.Len(t, branches.Data, 3)
+
+	unreported := branches.Data[0].(*mqlGitlabProjectProtectedBranch)
+	assert.NotZero(t, unreported.CodeOwnerApproval.State&plugin.StateIsNull)
+	assert.True(t, unreported.AllowForcePush.Data)
+	off := branches.Data[1].(*mqlGitlabProjectProtectedBranch)
+	assert.Zero(t, off.CodeOwnerApproval.State&plugin.StateIsNull)
+	assert.False(t, off.CodeOwnerApproval.Data)
+	assert.True(t, branches.Data[2].(*mqlGitlabProjectProtectedBranch).CodeOwnerApproval.Data)
+}
+
+func TestDecodeProjectSecuritySettings(t *testing.T) {
+	// Synthetic: the attribute under its current name, its name before GitLab
+	// 17.9, and neither.
+	for _, tc := range []struct {
+		name string
+		body string
+		want *bool
+	}{
+		{"on", `{"project_id": 7, "secret_push_protection_enabled": true}`, new(true)},
+		{"off", `{"project_id": 7, "secret_push_protection_enabled": false}`, new(false)},
+		{"old name", `{"project_id": 7, "pre_receive_secret_detection_enabled": true}`, new(true)},
+		{"not reported", `{"project_id": 7}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings, got, err := decodeProjectSecuritySettings(json.RawMessage(tc.body))
+			require.NoError(t, err)
+			require.NotNil(t, settings)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	settings, _, err := decodeProjectSecuritySettings(json.RawMessage(`null`))
+	require.NoError(t, err)
+	assert.Nil(t, settings)
+}

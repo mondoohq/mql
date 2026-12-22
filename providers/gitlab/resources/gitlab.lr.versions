@@ -188,6 +188,7 @@ gitlab.group.pushRules 11.1.138
 gitlab.group.requestAccessEnabled 11.1.129
 gitlab.group.requireShaForMerge 14.1.11
 gitlab.group.requireTwoFactorAuthentication 9.0.0
+gitlab.group.requireTwoFactorAuthenticationFromAncestor 14.7.2
 gitlab.group.runners 14.1.15
 gitlab.group.samlGroupLink 13.0.8
 gitlab.group.samlGroupLink.accessLevel 13.0.8
@@ -1116,6 +1117,7 @@ gitlab.pullMirror.updateStatus 14.1.15
 gitlab.pullMirror.url 14.1.15
 gitlab.settings 13.0.3
 gitlab.settings.adminMode 13.6.2
+gitlab.settings.administrators 14.7.2
 gitlab.settings.allowAllIntegrations 14.1.15
 gitlab.settings.allowGroupOwnersToManageLdap 14.1.15
 gitlab.settings.allowLocalRequestsFromSystemHooks 13.3.9

@@ -233,10 +233,11 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   deactivateDormantUsersPeriod int
   // Whether every project on the instance must keep its inbound CI job token allowlist switched on
   //
-  // The instance-wide backstop behind the per-project ciJobTokenScopeEnabled
-  // setting. False lets an individual project opt out and accept a job token
-  // issued to any other project on the instance. Null on instances that do not
-  // report the setting.
+  // The instance-wide backstop behind the per-project
+  // `gitlab.project.jobTokenScope.inboundEnabled` setting, which reads true
+  // everywhere while this is on. False lets an individual project opt out and
+  // accept a job token issued to any other project on the instance. Null on
+  // instances that do not report the setting.
   enforceCiInboundJobTokenScopeEnabled bool
   // Whether packages may be pulled from the package registry without authentication
   //
@@ -664,6 +665,12 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   systemHooks() []gitlab.settings.systemHook
   // OAuth applications registered on the instance
   applications() []gitlab.settings.application
+  // Users with the instance Administrator role
+  //
+  // Includes blocked and bot accounts, which `state` and `bot` identify. Read
+  // `twoFactorEnabled` on each to find administrators without a second factor.
+  // Null when the token does not belong to an administrator.
+  administrators() []gitlab.user
   // Group that holds the instance-wide compliance and security policies
   //
   // Policies defined in this group apply to every group and project on the
@@ -715,6 +722,9 @@ gitlab.user @defaults("username name state") {
   // Whether this is a bot account
   bot bool
   // Whether two-factor authentication is enabled
+  //
+  // Null when the token does not belong to an administrator, since GitLab then
+  // leaves it out.
   twoFactorEnabled bool
   // Whether the user has the instance Administrator role
   isAdmin() bool
@@ -1079,16 +1089,24 @@ gitlab.group @defaults("name visibility webURL") @root {
   // The group's visibility level: private, internal, or public
   visibility string
   // Whether all users in this group are required to set up two-factor authentication
+  //
+  // The group's own setting. A parent group can require it as well, see
+  // `requireTwoFactorAuthenticationFromAncestor`.
   requireTwoFactorAuthentication bool
+  // Whether a parent group requires members of this group to set up two-factor authentication
+  //
+  // True when any group above this one requires it, even if this group does
+  // not. Null on GitLab versions before 19.6, which do not report it.
+  requireTwoFactorAuthenticationFromAncestor() bool
   // Time (in hours) users are allowed to skip forced 2FA configuration before being locked out
   twoFactorGracePeriod int
   // Whether membership in the group is locked - members can only be added by administrators
   //
-  // False on GitLab Community Edition, which does not report it.
+  // Null on GitLab Community Edition, which does not have the setting.
   membershipLock() bool
   // Whether forking projects outside this group is forbidden
   //
-  // False on GitLab Community Edition, which does not report it.
+  // Null on GitLab Community Edition, which does not have the setting.
   preventForkingOutsideGroup() bool
   // Whether group email notifications are enabled
   emailsEnabled bool
@@ -1104,14 +1122,14 @@ gitlab.group @defaults("name visibility webURL") @root {
   projects() []gitlab.project
   // List of allowed email domains for the group
   //
-  // Empty when unrestricted, or when the license does not include allowed
+  // Empty when unrestricted. Null when the license does not include allowed
   // email domain restrictions.
   allowedEmailDomainsList() string
   // Whether the group has Large File Storage (LFS) enabled
   lfsEnabled bool
   // Allowed IP address ranges (CIDR) for accessing the group
   //
-  // Empty when unrestricted, or when the license does not include group IP
+  // Empty when unrestricted. Null when the license does not include group IP
   // address restrictions.
   ipRestrictionRanges() string
   // Groups this group is shared with and their access levels
@@ -1166,6 +1184,9 @@ gitlab.group @defaults("name visibility webURL") @root {
   // List of labels for the group
   labels() []gitlab.group.label
   // Push rules for the group
+  //
+  // Null when the group has none, and when the license does not include push
+  // rules. GitLab answers the same way in both cases.
   pushRules() gitlab.group.pushRule
   // Access tokens for the group
   accessTokens() []gitlab.group.accessToken
@@ -1431,7 +1452,12 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   securityAndComplianceEnabled bool
   // Visibility of the Security & Compliance feature (disabled, private, enabled)
   securityAndComplianceAccessLevel string
-  // Whether CI job tokens are scoped to an allowlist of projects
+  // Whether job tokens created in this project can only reach an outbound list of projects
+  //
+  // The older outbound limit, which GitLab deprecated. It does not say who may
+  // reach this project: read `jobTokenScope.inboundEnabled` for the inbound
+  // allowlist. Also false when the token has less than the Maintainer role on
+  // the project, since GitLab then leaves the setting out.
   ciJobTokenScopeEnabled bool
   // Components that make up the subject claim of the CI/CD ID token
   //
@@ -1498,10 +1524,14 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // it.
   modelRegistryAccessLevel string
   // Approval rules for the project
+  //
+  // Null when the edition does not include merge request approvals.
   approvalRules() []gitlab.project.approvalRule
   // Merge methods for the project
   mergeMethod() string
   // Approval settings for the project
+  //
+  // Null when the edition does not include merge request approvals.
   approvalSettings() gitlab.project.approvalSetting
   // Protected branches settings for the project
   protectedBranches() []gitlab.project.protectedBranch
@@ -1548,6 +1578,9 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // List of runners available to the project
   runners() []gitlab.project.runner
   // Push rules for the project
+  //
+  // Null when the license does not include push rules. A project that never
+  // configured them has every rule off, with a null `id` and `createdAt`.
   pushRules() gitlab.project.pushRule
   // Access tokens for the project
   accessTokens() []gitlab.project.accessToken
@@ -1874,6 +1907,9 @@ private gitlab.project.protectedEnvironment @defaults("name requiredApprovalCoun
 // job token may reach this project, a lateral-movement risk worth auditing.
 private gitlab.project.jobTokenScope @defaults("inboundEnabled") {
   // Whether inbound job-token access is limited to the allowlist
+  //
+  // The value in effect: also true when the instance enforces the allowlist for
+  // every project (`gitlab.settings.enforceCiInboundJobTokenScopeEnabled`).
   inboundEnabled bool
   // Projects whose CI job tokens are allowed to access this project
   inboundAllowlistProjects() []gitlab.project
@@ -2044,6 +2080,8 @@ private gitlab.project.protectedBranch @defaults("name allowForcePush") {
   // Whether this is the default branch
   defaultBranch bool
   // Whether code owner approval is required
+  //
+  // Null on GitLab Community Edition, which does not have the setting.
   codeOwnerApproval bool
   // Access levels permitted to push directly to the branch
   pushAccessLevels []gitlab.protectedBranch.accessLevel
@@ -3050,6 +3088,8 @@ private gitlab.project.securitySetting @defaults("secretPushProtectionEnabled co
   // Whether container scanning for registry is enabled
   containerScanningForRegistryEnabled bool
   // Whether secret push protection is enabled
+  //
+  // Null when GitLab does not report the setting.
   secretPushProtectionEnabled bool
 }
 
