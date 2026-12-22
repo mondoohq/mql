@@ -4741,8 +4741,27 @@ private aws.sagemaker.model.container @defaults("containerHostname image") {
   // Docker image URI
   image string
   // S3 path to the model artifacts
+  //
+  // Null when the container names its artifacts through modelDataSourceUri.
   modelDataUrl string
+  // S3 location of the model artifacts when set through a model data source
+  //
+  // The location is one object or a key name prefix, see modelDataSourceType.
+  // Null when the container has no model data source.
+  modelDataSourceUri string
+  // What modelDataSourceUri points at
+  //
+  // One of S3Object or S3Prefix. Null when the container has no model data
+  // source.
+  modelDataSourceType string
+  // How the artifacts at modelDataSourceUri are packaged
+  //
+  // One of Gzip, for a compressed TAR archive, or None, for uncompressed files.
+  // Null when the container has no model data source.
+  modelDataSourceCompressionType string
   // S3 bucket holding the model artifacts the container serves
+  //
+  // Read from modelDataUrl, or from modelDataSourceUri when that is not set.
   modelDataBucket() aws.s3.bucket
   // ECR repository the serving image is pulled from
   //
@@ -29196,6 +29215,16 @@ private aws.athena.workgroup @defaults("name state region") {
   executionRole() aws.iam.role
   // KMS key encrypting Spark calculation results and notebook content
   customerContentKmsKey() aws.kms.key
+  // Whether query results are kept in storage that Athena owns
+  //
+  // When true, the workgroup writes no results to a bucket of the account and
+  // resultOutputLocation is empty. Null when AWS returns no configuration for
+  // the workgroup.
+  managedQueryResultsEnabled() bool
+  // KMS key encrypting query results kept in storage that Athena owns
+  //
+  // Null when the workgroup does not name a key for them.
+  managedQueryResultsKmsKey() aws.kms.key
   // Additional settings applied to Spark-enabled workgroups
   additionalConfiguration() string
   // Region where the workgroup exists

@@ -971,6 +971,8 @@ aws.athena.workgroup.executionRole 13.45.1
 aws.athena.workgroup.expectedResultBucketOwner 13.45.1
 aws.athena.workgroup.kmsKey 13.40.2
 aws.athena.workgroup.managedBy 14.27.2
+aws.athena.workgroup.managedQueryResultsEnabled 14.29.1
+aws.athena.workgroup.managedQueryResultsKmsKey 14.29.1
 aws.athena.workgroup.minimumEncryptionEnforced 13.45.1
 aws.athena.workgroup.name 11.16.1
 aws.athena.workgroup.publishCloudWatchMetricsEnabled 11.16.1
@@ -13401,6 +13403,9 @@ aws.sagemaker.model.container.image 13.13.4
 aws.sagemaker.model.container.imageConfig 13.13.4
 aws.sagemaker.model.container.mode 13.13.4
 aws.sagemaker.model.container.modelDataBucket 13.51.1
+aws.sagemaker.model.container.modelDataSourceCompressionType 14.29.1
+aws.sagemaker.model.container.modelDataSourceType 14.29.1
+aws.sagemaker.model.container.modelDataSourceUri 14.29.1
 aws.sagemaker.model.container.modelDataUrl 13.13.4
 aws.sagemaker.model.container.multiModelConfig 13.13.4
 aws.sagemaker.model.containers 13.13.4
