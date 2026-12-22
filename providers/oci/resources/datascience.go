@@ -5,8 +5,12 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"time"
 
+	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/datascience"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -890,7 +894,511 @@ func (o *mqlOciAiDataSciencePipeline) project() (*mqlOciAiDataScienceProject, er
 	return resolveOciDataScienceProject(o.MqlRuntime, o.cacheProjectID, &o.Project)
 }
 
+// ----- schedules -----
+
+func (o *mqlOciAiDataScience) schedules() ([]any, error) {
+	return o.listRegional(o.fetchSchedules)
+}
+
+func (o *mqlOciAiDataScience) fetchSchedules(svc *datascience.DataScienceClient, compartmentID string) ([]any, error) {
+	ctx := context.Background()
+	items, err := ociPaginate(ctx, func(ctx context.Context, page *string) ([]datascience.ScheduleSummary, *string, error) {
+		resp, err := svc.ListSchedules(ctx, datascience.ListSchedulesRequest{
+			CompartmentId: new(compartmentID),
+			Page:          page,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.Items, resp.OpcNextPage, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(items))
+	for i := range items {
+		s := items[i]
+		args := ociScheduleTriggerArgs(s.Trigger)
+		args["id"] = llx.StringDataPtr(s.Id)
+		args["name"] = llx.StringDataPtr(s.DisplayName)
+		args["createdBy"] = llx.StringDataPtr(s.CreatedBy)
+		args["state"] = llx.StringData(string(s.LifecycleState))
+		args["created"] = sdkTimeData(s.TimeCreated)
+		args["timeUpdated"] = sdkTimeData(s.TimeUpdated)
+		args["freeformTags"] = llx.MapData(strMapToAny(s.FreeformTags), types.String)
+		args["definedTags"] = llx.MapData(definedTagsToAny(s.DefinedTags), types.Any)
+		mqlSchedule, err := createOciResourceInCompartment(o.MqlRuntime, "oci.ai.dataScience.schedule", stringValue(s.CompartmentId), args)
+		if err != nil {
+			return nil, err
+		}
+		schedule := mqlSchedule.(*mqlOciAiDataScienceSchedule)
+		schedule.cacheProjectID = stringValue(s.ProjectId)
+		res = append(res, schedule)
+	}
+	return res, nil
+}
+
+// ociScheduleTriggerArgs maps a schedule's trigger to its resource arguments.
+// Members that do not belong to the trigger's kind are null.
+func ociScheduleTriggerArgs(trigger datascience.ScheduleTrigger) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"triggerType":       llx.NilData,
+		"cronExpression":    llx.NilData,
+		"interval":          llx.NilData,
+		"intervalFrequency": llx.NilData,
+		"icalRecurrence":    llx.NilData,
+		"triggerStartsAt":   llx.NilData,
+		"triggerEndsAt":     llx.NilData,
+	}
+	if trigger == nil {
+		return args
+	}
+	args["triggerStartsAt"] = sdkTimeData(trigger.GetTimeStart())
+	args["triggerEndsAt"] = sdkTimeData(trigger.GetTimeEnd())
+	switch t := trigger.(type) {
+	case datascience.ScheduleCronTrigger:
+		args["triggerType"] = llx.StringData(string(datascience.ScheduleTriggerTriggerTypeCron))
+		args["cronExpression"] = llx.StringDataPtr(t.CronExpression)
+	case datascience.ScheduleIntervalTrigger:
+		args["triggerType"] = llx.StringData(string(datascience.ScheduleTriggerTriggerTypeInterval))
+		args["interval"] = llx.IntDataPtr(intPtrToInt64(t.Interval))
+		args["intervalFrequency"] = ociNonEmptyString(string(t.Frequency))
+	case datascience.ScheduleICalTrigger:
+		args["triggerType"] = llx.StringData(string(datascience.ScheduleTriggerTriggerTypeIcal))
+		args["icalRecurrence"] = llx.StringDataPtr(t.Recurrence)
+	default:
+		args["triggerType"] = ociNonEmptyString(ociUnknownVariant(trigger).TriggerType)
+	}
+	return args
+}
+
+// ociNonEmptyString returns null for an enum or discriminator the API left out.
+func ociNonEmptyString(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+// ociScheduleVariant holds the discriminators of the schedule unions. The rest
+// of an unknown variant is not decoded, because it can carry secrets.
+type ociScheduleVariant struct {
+	TriggerType    string `json:"triggerType"`
+	ActionType     string `json:"actionType"`
+	HTTPActionType string `json:"httpActionType"`
+}
+
+// ociUnknownVariant reads the discriminator of a union member the SDK has no
+// type for. The SDK hands those over as an unexported struct, whose exported
+// fields are reachable only through its JSON form.
+func ociUnknownVariant(v any) ociScheduleVariant {
+	var out ociScheduleVariant
+	if raw, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// ociScheduleTarget returns what a schedule's action starts: its kind and the
+// OCID it acts on. Nothing else of the action is read, because the details of a
+// job or pipeline run carry environment variables, command arguments, and
+// parameters.
+func ociScheduleTarget(action datascience.ScheduleAction) (kind string, targetID string) {
+	if action == nil {
+		return "", ""
+	}
+	httpAction, ok := action.(datascience.ScheduleHttpAction)
+	if !ok {
+		return ociUnknownVariant(action).ActionType, ""
+	}
+	switch d := httpAction.ActionDetails.(type) {
+	case nil:
+		return string(datascience.ScheduleActionActionTypeHttp), ""
+	case datascience.CreateJobRunScheduleActionDetails:
+		if d.CreateJobRunDetails != nil {
+			targetID = stringValue(d.CreateJobRunDetails.JobId)
+		}
+		return string(datascience.ScheduleHttpActionDetailsHttpActionTypeCreateJobRun), targetID
+	case datascience.CreatePipelineRunScheduleActionDetails:
+		if d.CreatePipelineRunDetails != nil {
+			targetID = stringValue(d.CreatePipelineRunDetails.PipelineId)
+		}
+		return string(datascience.ScheduleHttpActionDetailsHttpActionTypeCreatePipelineRun), targetID
+	case datascience.InvokeMlApplicationProviderTriggerScheduleActionDetails:
+		return string(datascience.ScheduleHttpActionDetailsHttpActionTypeInvokeMlApplicationProviderTrigger), stringValue(d.MlApplicationInstanceViewId)
+	default:
+		return ociUnknownVariant(d).HTTPActionType, ""
+	}
+}
+
+// ociScheduleDetails is the part of a schedule the list API leaves out. Only
+// these values are kept from the detail response, so the parameters of the
+// action are dropped once the response is mapped.
+type ociScheduleDetails struct {
+	description      string
+	lifecycleDetails string
+	actionType       string
+	targetID         string
+	lastRunAt        *time.Time
+	lastRunDetails   string
+	nextRunAt        *time.Time
+}
+
+func newOciScheduleDetails(s datascience.Schedule) ociScheduleDetails {
+	d := ociScheduleDetails{
+		description:      stringValue(s.Description),
+		lifecycleDetails: stringValue(s.LifecycleDetails),
+		lastRunDetails:   stringValue(s.LastScheduleRunDetails),
+	}
+	d.actionType, d.targetID = ociScheduleTarget(s.Action)
+	if s.TimeLastScheduleRun != nil {
+		d.lastRunAt = &s.TimeLastScheduleRun.Time
+	}
+	if s.TimeNextScheduledRun != nil {
+		d.nextRunAt = &s.TimeNextScheduledRun.Time
+	}
+	return d
+}
+
+type mqlOciAiDataScienceScheduleInternal struct {
+	ociCompartmentRef
+	cacheProjectID string
+	details        ociLazy[ociScheduleDetails]
+}
+
+func initOciAiDataScienceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return findOciDataScienceByID(runtime, args, "oci.ai.dataScience.schedule", (*mqlOciAiDataScience).GetSchedules)
+}
+
+func (o *mqlOciAiDataScienceSchedule) id() (string, error) {
+	return "oci.ai.dataScience.schedule/" + o.Id.Data, nil
+}
+
+func (o *mqlOciAiDataScienceSchedule) compartment() (*mqlOciCompartment, error) {
+	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
+}
+
+func (o *mqlOciAiDataScienceSchedule) project() (*mqlOciAiDataScienceProject, error) {
+	return listedOciDataScience(o.MqlRuntime, o.cacheProjectID, (*mqlOciAiDataScience).GetProjects, &o.Project)
+}
+
+func (o *mqlOciAiDataScienceSchedule) createdByUser() (*mqlOciIdentityUser, error) {
+	return listedOciIdentityUser(o.MqlRuntime, o.CreatedBy.Data, &o.CreatedByUser)
+}
+
+// getDetails reads the schedule record once for every field the list API's
+// summary does not carry.
+func (o *mqlOciAiDataScienceSchedule) getDetails() (ociScheduleDetails, error) {
+	return o.details.get(func() (ociScheduleDetails, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.DataScienceClient(ociRegionFromOCID(o.Id.Data))
+		if err != nil {
+			return ociScheduleDetails{}, err
+		}
+		resp, err := svc.GetSchedule(context.Background(), datascience.GetScheduleRequest{
+			ScheduleId: new(o.Id.Data),
+		})
+		if err != nil {
+			return ociScheduleDetails{}, classifyOciRefusal(err)
+		}
+		return newOciScheduleDetails(resp.Schedule), nil
+	})
+}
+
+// classifyOciRefusal wraps a failed read in the error kind the service's answer
+// supports. A 404 stays as it is: OCI answers it both for a missing resource
+// and for one the caller may not see.
+func classifyOciRefusal(err error) error {
+	svcErr, ok := common.IsServiceError(err)
+	if !ok {
+		return err
+	}
+	switch svcErr.GetHTTPStatusCode() {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		return llx.Forbidden(err)
+	case http.StatusTooManyRequests:
+		return llx.TooManyRequests(err)
+	}
+	return err
+}
+
+// detailString returns one string of the schedule's details, marking the field
+// null when the service reports none.
+func (o *mqlOciAiDataScienceSchedule) detailString(pick func(ociScheduleDetails) string, field *plugin.TValue[string]) (string, error) {
+	d, err := o.getDetails()
+	if err != nil {
+		return "", err
+	}
+	v := pick(d)
+	if v == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return v, nil
+}
+
+func (o *mqlOciAiDataScienceSchedule) description() (string, error) {
+	return o.detailString(func(d ociScheduleDetails) string { return d.description }, &o.Description)
+}
+
+func (o *mqlOciAiDataScienceSchedule) lifecycleDetails() (string, error) {
+	return o.detailString(func(d ociScheduleDetails) string { return d.lifecycleDetails }, &o.LifecycleDetails)
+}
+
+func (o *mqlOciAiDataScienceSchedule) actionType() (string, error) {
+	return o.detailString(func(d ociScheduleDetails) string { return d.actionType }, &o.ActionType)
+}
+
+func (o *mqlOciAiDataScienceSchedule) targetId() (string, error) {
+	return o.detailString(func(d ociScheduleDetails) string { return d.targetID }, &o.TargetId)
+}
+
+func (o *mqlOciAiDataScienceSchedule) lastRunDetails() (string, error) {
+	return o.detailString(func(d ociScheduleDetails) string { return d.lastRunDetails }, &o.LastRunDetails)
+}
+
+func (o *mqlOciAiDataScienceSchedule) lastRunAt() (*time.Time, error) {
+	d, err := o.getDetails()
+	return d.lastRunAt, err
+}
+
+func (o *mqlOciAiDataScienceSchedule) nextRunAt() (*time.Time, error) {
+	d, err := o.getDetails()
+	return d.nextRunAt, err
+}
+
+func (o *mqlOciAiDataScienceSchedule) job() (*mqlOciAiDataScienceJob, error) {
+	d, err := o.getDetails()
+	if err != nil {
+		return nil, err
+	}
+	return listedOciDataScience(o.MqlRuntime, d.targetOfKind(datascience.ScheduleHttpActionDetailsHttpActionTypeCreateJobRun),
+		(*mqlOciAiDataScience).GetJobs, &o.Job)
+}
+
+func (o *mqlOciAiDataScienceSchedule) pipeline() (*mqlOciAiDataSciencePipeline, error) {
+	d, err := o.getDetails()
+	if err != nil {
+		return nil, err
+	}
+	return listedOciDataScience(o.MqlRuntime, d.targetOfKind(datascience.ScheduleHttpActionDetailsHttpActionTypeCreatePipelineRun),
+		(*mqlOciAiDataScience).GetPipelines, &o.Pipeline)
+}
+
+// targetOfKind returns the target OCID when the schedule's action is of the
+// given kind, and "" otherwise.
+func (d ociScheduleDetails) targetOfKind(kind datascience.ScheduleHttpActionDetailsHttpActionTypeEnum) string {
+	if d.actionType != string(kind) {
+		return ""
+	}
+	return d.targetID
+}
+
+// ----- job and pipeline runs -----
+
+// maxDataScienceRuns caps the runs listed per region and compartment. It is
+// also the largest page the API returns. The schema documents the number.
+const maxDataScienceRuns = 100
+
+func (o *mqlOciAiDataScience) jobRuns() ([]any, error) {
+	return o.listRegional(o.fetchJobRuns)
+}
+
+func (o *mqlOciAiDataScience) fetchJobRuns(svc *datascience.DataScienceClient, compartmentID string) ([]any, error) {
+	items, err := ociPaginateUpTo(context.Background(), maxDataScienceRuns, func(ctx context.Context, page *string) ([]datascience.JobRunSummary, *string, error) {
+		resp, err := svc.ListJobRuns(ctx, datascience.ListJobRunsRequest{
+			CompartmentId: new(compartmentID),
+			Limit:         new(maxDataScienceRuns),
+			SortBy:        datascience.ListJobRunsSortByTimecreated,
+			SortOrder:     datascience.ListJobRunsSortOrderDesc,
+			Page:          page,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.Items, resp.OpcNextPage, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(items))
+	for i := range items {
+		r := items[i]
+		mqlRun, err := createOciResourceInCompartment(o.MqlRuntime, "oci.ai.dataScience.jobRun", stringValue(r.CompartmentId), map[string]*llx.RawData{
+			"id":           llx.StringDataPtr(r.Id),
+			"name":         llx.StringDataPtr(r.DisplayName),
+			"createdBy":    llx.StringDataPtr(r.CreatedBy),
+			"state":        llx.StringData(string(r.LifecycleState)),
+			"acceptedAt":   sdkTimeData(r.TimeAccepted),
+			"startedAt":    sdkTimeData(r.TimeStarted),
+			"finishedAt":   sdkTimeData(r.TimeFinished),
+			"freeformTags": llx.MapData(strMapToAny(r.FreeformTags), types.String),
+			"definedTags":  llx.MapData(definedTagsToAny(r.DefinedTags), types.Any),
+		})
+		if err != nil {
+			return nil, err
+		}
+		run := mqlRun.(*mqlOciAiDataScienceJobRun)
+		run.cacheProjectID = stringValue(r.ProjectId)
+		run.cacheJobID = stringValue(r.JobId)
+		res = append(res, run)
+	}
+	return res, nil
+}
+
+type mqlOciAiDataScienceJobRunInternal struct {
+	ociCompartmentRef
+	cacheProjectID string
+	cacheJobID     string
+}
+
+func (o *mqlOciAiDataScienceJobRun) id() (string, error) {
+	return "oci.ai.dataScience.jobRun/" + o.Id.Data, nil
+}
+
+func (o *mqlOciAiDataScienceJobRun) compartment() (*mqlOciCompartment, error) {
+	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
+}
+
+func (o *mqlOciAiDataScienceJobRun) project() (*mqlOciAiDataScienceProject, error) {
+	return listedOciDataScience(o.MqlRuntime, o.cacheProjectID, (*mqlOciAiDataScience).GetProjects, &o.Project)
+}
+
+func (o *mqlOciAiDataScienceJobRun) job() (*mqlOciAiDataScienceJob, error) {
+	return listedOciDataScience(o.MqlRuntime, o.cacheJobID, (*mqlOciAiDataScience).GetJobs, &o.Job)
+}
+
+func (o *mqlOciAiDataScienceJobRun) createdByUser() (*mqlOciIdentityUser, error) {
+	return listedOciIdentityUser(o.MqlRuntime, o.CreatedBy.Data, &o.CreatedByUser)
+}
+
+func (o *mqlOciAiDataScience) pipelineRuns() ([]any, error) {
+	return o.listRegional(o.fetchPipelineRuns)
+}
+
+func (o *mqlOciAiDataScience) fetchPipelineRuns(svc *datascience.DataScienceClient, compartmentID string) ([]any, error) {
+	items, err := ociPaginateUpTo(context.Background(), maxDataScienceRuns, func(ctx context.Context, page *string) ([]datascience.PipelineRunSummary, *string, error) {
+		resp, err := svc.ListPipelineRuns(ctx, datascience.ListPipelineRunsRequest{
+			CompartmentId: new(compartmentID),
+			Limit:         new(maxDataScienceRuns),
+			SortBy:        datascience.ListPipelineRunsSortByTimeaccepted,
+			SortOrder:     datascience.ListPipelineRunsSortOrderDesc,
+			Page:          page,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return resp.Items, resp.OpcNextPage, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]any, 0, len(items))
+	for i := range items {
+		r := items[i]
+		mqlRun, err := createOciResourceInCompartment(o.MqlRuntime, "oci.ai.dataScience.pipelineRun", stringValue(r.CompartmentId), map[string]*llx.RawData{
+			"id":           llx.StringDataPtr(r.Id),
+			"name":         llx.StringDataPtr(r.DisplayName),
+			"createdBy":    llx.StringDataPtr(r.CreatedBy),
+			"state":        llx.StringData(string(r.LifecycleState)),
+			"acceptedAt":   sdkTimeData(r.TimeAccepted),
+			"startedAt":    sdkTimeData(r.TimeStarted),
+			"finishedAt":   sdkTimeData(r.TimeFinished),
+			"freeformTags": llx.MapData(strMapToAny(r.FreeformTags), types.String),
+			"definedTags":  llx.MapData(definedTagsToAny(r.DefinedTags), types.Any),
+		})
+		if err != nil {
+			return nil, err
+		}
+		run := mqlRun.(*mqlOciAiDataSciencePipelineRun)
+		run.cacheProjectID = stringValue(r.ProjectId)
+		run.cachePipelineID = stringValue(r.PipelineId)
+		res = append(res, run)
+	}
+	return res, nil
+}
+
+type mqlOciAiDataSciencePipelineRunInternal struct {
+	ociCompartmentRef
+	cacheProjectID  string
+	cachePipelineID string
+}
+
+func (o *mqlOciAiDataSciencePipelineRun) id() (string, error) {
+	return "oci.ai.dataScience.pipelineRun/" + o.Id.Data, nil
+}
+
+func (o *mqlOciAiDataSciencePipelineRun) compartment() (*mqlOciCompartment, error) {
+	return resolveOciCompartment(o.MqlRuntime, o.cacheCompartmentID, &o.Compartment)
+}
+
+func (o *mqlOciAiDataSciencePipelineRun) project() (*mqlOciAiDataScienceProject, error) {
+	return listedOciDataScience(o.MqlRuntime, o.cacheProjectID, (*mqlOciAiDataScience).GetProjects, &o.Project)
+}
+
+func (o *mqlOciAiDataSciencePipelineRun) pipeline() (*mqlOciAiDataSciencePipeline, error) {
+	return listedOciDataScience(o.MqlRuntime, o.cachePipelineID, (*mqlOciAiDataScience).GetPipelines, &o.Pipeline)
+}
+
+func (o *mqlOciAiDataSciencePipelineRun) createdByUser() (*mqlOciIdentityUser, error) {
+	return listedOciIdentityUser(o.MqlRuntime, o.CreatedBy.Data, &o.CreatedByUser)
+}
+
 // ----- helpers -----
+
+// listedOciDataScience resolves an OCID against an already listed Data Science
+// collection. An OCID absent from it (a job deleted after its last run, for
+// example) leaves the field null. A failure to list is returned.
+func listedOciDataScience[T interface {
+	plugin.Resource
+	GetId() *plugin.TValue[string]
+}](runtime *plugin.Runtime, id string, list func(*mqlOciAiDataScience) *plugin.TValue[[]any], field *plugin.TValue[T]) (T, error) {
+	var zero T
+	if id != "" {
+		obj, err := CreateResource(runtime, "oci.ai.dataScience", nil)
+		if err != nil {
+			return zero, err
+		}
+		items := list(obj.(*mqlOciAiDataScience))
+		if items.Error != nil {
+			return zero, items.Error
+		}
+		for _, raw := range items.Data {
+			if res, ok := raw.(T); ok && res.GetId().Data == id {
+				return res, nil
+			}
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
+
+// listedOciIdentityUser resolves a principal OCID against the tenancy's users.
+// A principal that is not an IAM user, and a user who is no longer in the
+// tenancy, leave the field null. A failure to list the users is returned.
+func listedOciIdentityUser(runtime *plugin.Runtime, ocid string, field *plugin.TValue[*mqlOciIdentityUser]) (*mqlOciIdentityUser, error) {
+	if ociResourceTypeFromOCID(ocid) == "user" {
+		obj, err := CreateResource(runtime, "oci.identity", nil)
+		if err != nil {
+			return nil, err
+		}
+		users := obj.(*mqlOciIdentity).GetUsers()
+		if users.Error != nil {
+			return nil, users.Error
+		}
+		for _, raw := range users.Data {
+			if user, ok := raw.(*mqlOciIdentityUser); ok && user.Id.Data == ocid {
+				return user, nil
+			}
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
 
 // findOciDataScienceByID powers the init functions for Data Science resources:
 // it lists the requested collection and returns the entry whose id matches the

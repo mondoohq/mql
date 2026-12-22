@@ -301,6 +301,9 @@ const (
 	ResourceOciAiDataScienceModelDeployment                                    string = "oci.ai.dataScience.modelDeployment"
 	ResourceOciAiDataScienceJob                                                string = "oci.ai.dataScience.job"
 	ResourceOciAiDataSciencePipeline                                           string = "oci.ai.dataScience.pipeline"
+	ResourceOciAiDataScienceSchedule                                           string = "oci.ai.dataScience.schedule"
+	ResourceOciAiDataScienceJobRun                                             string = "oci.ai.dataScience.jobRun"
+	ResourceOciAiDataSciencePipelineRun                                        string = "oci.ai.dataScience.pipelineRun"
 	ResourceOciAiDataSciencePrivateEndpoint                                    string = "oci.ai.dataScience.privateEndpoint"
 	ResourceOciAiGenerativeAi                                                  string = "oci.ai.generativeAi"
 	ResourceOciAiGenerativeAiDedicatedAiCluster                                string = "oci.ai.generativeAi.dedicatedAiCluster"
@@ -1525,6 +1528,18 @@ func init() {
 		"oci.ai.dataScience.pipeline": {
 			Init:   initOciAiDataSciencePipeline,
 			Create: createOciAiDataSciencePipeline,
+		},
+		"oci.ai.dataScience.schedule": {
+			Init:   initOciAiDataScienceSchedule,
+			Create: createOciAiDataScienceSchedule,
+		},
+		"oci.ai.dataScience.jobRun": {
+			// to override args, implement: initOciAiDataScienceJobRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiDataScienceJobRun,
+		},
+		"oci.ai.dataScience.pipelineRun": {
+			// to override args, implement: initOciAiDataSciencePipelineRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciAiDataSciencePipelineRun,
 		},
 		"oci.ai.dataScience.privateEndpoint": {
 			Init:   initOciAiDataSciencePrivateEndpoint,
@@ -12107,6 +12122,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.ai.dataScience.pipelines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScience).GetPipelines()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.pipeline")))
 	},
+	"oci.ai.dataScience.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScience).GetSchedules()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.schedule")))
+	},
+	"oci.ai.dataScience.jobRuns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScience).GetJobRuns()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.jobRun")))
+	},
+	"oci.ai.dataScience.pipelineRuns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScience).GetPipelineRuns()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.pipelineRun")))
+	},
 	"oci.ai.dataScience.privateEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScience).GetPrivateEndpoints()).ToDataRes(types.Array(types.Resource("oci.ai.dataScience.privateEndpoint")))
 	},
@@ -12466,6 +12490,165 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.dataScience.pipeline.definedTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataSciencePipeline).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.dataScience.schedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.dataScience.schedule.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetProject()).ToDataRes(types.Resource("oci.ai.dataScience.project"))
+	},
+	"oci.ai.dataScience.schedule.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetCreatedByUser()).ToDataRes(types.Resource("oci.identity.user"))
+	},
+	"oci.ai.dataScience.schedule.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.lifecycleDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetLifecycleDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.triggerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetTriggerType()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetCronExpression()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetInterval()).ToDataRes(types.Int)
+	},
+	"oci.ai.dataScience.schedule.intervalFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetIntervalFrequency()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.icalRecurrence": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetIcalRecurrence()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.triggerStartsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetTriggerStartsAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.triggerEndsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetTriggerEndsAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetActionType()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.targetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetTargetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.job": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetJob()).ToDataRes(types.Resource("oci.ai.dataScience.job"))
+	},
+	"oci.ai.dataScience.schedule.pipeline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetPipeline()).ToDataRes(types.Resource("oci.ai.dataScience.pipeline"))
+	},
+	"oci.ai.dataScience.schedule.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.lastRunDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetLastRunDetails()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.schedule.nextRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetNextRunAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.timeUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetTimeUpdated()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.schedule.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.dataScience.schedule.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceSchedule).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.dataScience.jobRun.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.jobRun.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.jobRun.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.dataScience.jobRun.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetProject()).ToDataRes(types.Resource("oci.ai.dataScience.project"))
+	},
+	"oci.ai.dataScience.jobRun.job": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetJob()).ToDataRes(types.Resource("oci.ai.dataScience.job"))
+	},
+	"oci.ai.dataScience.jobRun.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.jobRun.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetCreatedByUser()).ToDataRes(types.Resource("oci.identity.user"))
+	},
+	"oci.ai.dataScience.jobRun.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.jobRun.acceptedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetAcceptedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.jobRun.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.jobRun.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.jobRun.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.dataScience.jobRun.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceJobRun).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
+	},
+	"oci.ai.dataScience.pipelineRun.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetId()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.pipelineRun.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetName()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.pipelineRun.compartment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetCompartment()).ToDataRes(types.Resource("oci.compartment"))
+	},
+	"oci.ai.dataScience.pipelineRun.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetProject()).ToDataRes(types.Resource("oci.ai.dataScience.project"))
+	},
+	"oci.ai.dataScience.pipelineRun.pipeline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetPipeline()).ToDataRes(types.Resource("oci.ai.dataScience.pipeline"))
+	},
+	"oci.ai.dataScience.pipelineRun.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.pipelineRun.createdByUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetCreatedByUser()).ToDataRes(types.Resource("oci.identity.user"))
+	},
+	"oci.ai.dataScience.pipelineRun.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetState()).ToDataRes(types.String)
+	},
+	"oci.ai.dataScience.pipelineRun.acceptedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetAcceptedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.pipelineRun.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.pipelineRun.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"oci.ai.dataScience.pipelineRun.freeformTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetFreeformTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"oci.ai.dataScience.pipelineRun.definedTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataSciencePipelineRun).GetDefinedTags()).ToDataRes(types.Map(types.String, types.Map(types.String, types.String)))
 	},
 	"oci.ai.dataScience.privateEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataSciencePrivateEndpoint).GetId()).ToDataRes(types.String)
@@ -29954,6 +30137,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciAiDataScience).Pipelines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.ai.dataScience.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScience).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRuns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScience).JobRuns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRuns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScience).PipelineRuns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.ai.dataScience.privateEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScience).PrivateEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -30464,6 +30659,230 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.pipeline.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataSciencePipeline).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.dataScience.schedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Project, ok = plugin.RawToTValue[*mqlOciAiDataScienceProject](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).CreatedByUser, ok = plugin.RawToTValue[*mqlOciIdentityUser](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.lifecycleDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).LifecycleDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.triggerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).TriggerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Interval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.intervalFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).IntervalFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.icalRecurrence": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).IcalRecurrence, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.triggerStartsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).TriggerStartsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.triggerEndsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).TriggerEndsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.targetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).TargetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.job": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Job, ok = plugin.RawToTValue[*mqlOciAiDataScienceJob](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.pipeline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Pipeline, ok = plugin.RawToTValue[*mqlOciAiDataSciencePipeline](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.lastRunDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).LastRunDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.nextRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).NextRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.timeUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).TimeUpdated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.schedule.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceSchedule).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.dataScience.jobRun.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).Project, ok = plugin.RawToTValue[*mqlOciAiDataScienceProject](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.job": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).Job, ok = plugin.RawToTValue[*mqlOciAiDataScienceJob](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).CreatedByUser, ok = plugin.RawToTValue[*mqlOciIdentityUser](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.acceptedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).AcceptedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.jobRun.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceJobRun).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.compartment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).Compartment, ok = plugin.RawToTValue[*mqlOciCompartment](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).Project, ok = plugin.RawToTValue[*mqlOciAiDataScienceProject](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.pipeline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).Pipeline, ok = plugin.RawToTValue[*mqlOciAiDataSciencePipeline](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.createdByUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).CreatedByUser, ok = plugin.RawToTValue[*mqlOciIdentityUser](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.acceptedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).AcceptedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.freeformTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).FreeformTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.pipelineRun.definedTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataSciencePipelineRun).DefinedTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.privateEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -72154,6 +72573,9 @@ type mqlOciAiDataScience struct {
 	ModelDeployments plugin.TValue[[]any]
 	Jobs             plugin.TValue[[]any]
 	Pipelines        plugin.TValue[[]any]
+	Schedules        plugin.TValue[[]any]
+	JobRuns          plugin.TValue[[]any]
+	PipelineRuns     plugin.TValue[[]any]
 	PrivateEndpoints plugin.TValue[[]any]
 }
 
@@ -72303,6 +72725,54 @@ func (c *mqlOciAiDataScience) GetPipelines() *plugin.TValue[[]any] {
 		}
 
 		return c.pipelines()
+	})
+}
+
+func (c *mqlOciAiDataScience) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlOciAiDataScience) GetJobRuns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JobRuns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience", c.__id, "jobRuns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jobRuns()
+	})
+}
+
+func (c *mqlOciAiDataScience) GetPipelineRuns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PipelineRuns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience", c.__id, "pipelineRuns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelineRuns()
 	})
 }
 
@@ -73580,6 +74050,573 @@ func (c *mqlOciAiDataSciencePipeline) GetFreeformTags() *plugin.TValue[map[strin
 }
 
 func (c *mqlOciAiDataSciencePipeline) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiDataScienceSchedule for the oci.ai.dataScience.schedule resource
+type mqlOciAiDataScienceSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiDataScienceScheduleInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	Compartment       plugin.TValue[*mqlOciCompartment]
+	Project           plugin.TValue[*mqlOciAiDataScienceProject]
+	CreatedBy         plugin.TValue[string]
+	CreatedByUser     plugin.TValue[*mqlOciIdentityUser]
+	State             plugin.TValue[string]
+	LifecycleDetails  plugin.TValue[string]
+	TriggerType       plugin.TValue[string]
+	CronExpression    plugin.TValue[string]
+	Interval          plugin.TValue[int64]
+	IntervalFrequency plugin.TValue[string]
+	IcalRecurrence    plugin.TValue[string]
+	TriggerStartsAt   plugin.TValue[*time.Time]
+	TriggerEndsAt     plugin.TValue[*time.Time]
+	ActionType        plugin.TValue[string]
+	TargetId          plugin.TValue[string]
+	Job               plugin.TValue[*mqlOciAiDataScienceJob]
+	Pipeline          plugin.TValue[*mqlOciAiDataSciencePipeline]
+	LastRunAt         plugin.TValue[*time.Time]
+	LastRunDetails    plugin.TValue[string]
+	NextRunAt         plugin.TValue[*time.Time]
+	Created           plugin.TValue[*time.Time]
+	TimeUpdated       plugin.TValue[*time.Time]
+	FreeformTags      plugin.TValue[map[string]any]
+	DefinedTags       plugin.TValue[map[string]any]
+}
+
+// createOciAiDataScienceSchedule creates a new instance of this resource
+func createOciAiDataScienceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiDataScienceSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.dataScience.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiDataScienceSchedule) MqlName() string {
+	return "oci.ai.dataScience.schedule"
+}
+
+func (c *mqlOciAiDataScienceSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.schedule", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetProject() *plugin.TValue[*mqlOciAiDataScienceProject] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceProject](&c.Project, func() (*mqlOciAiDataScienceProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.schedule", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetCreatedByUser() *plugin.TValue[*mqlOciIdentityUser] {
+	return plugin.GetOrCompute[*mqlOciIdentityUser](&c.CreatedByUser, func() (*mqlOciIdentityUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.schedule", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetLifecycleDetails() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LifecycleDetails, func() (string, error) {
+		return c.lifecycleDetails()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetTriggerType() *plugin.TValue[string] {
+	return &c.TriggerType
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetInterval() *plugin.TValue[int64] {
+	return &c.Interval
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetIntervalFrequency() *plugin.TValue[string] {
+	return &c.IntervalFrequency
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetIcalRecurrence() *plugin.TValue[string] {
+	return &c.IcalRecurrence
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetTriggerStartsAt() *plugin.TValue[*time.Time] {
+	return &c.TriggerStartsAt
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetTriggerEndsAt() *plugin.TValue[*time.Time] {
+	return &c.TriggerEndsAt
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetActionType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ActionType, func() (string, error) {
+		return c.actionType()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetTargetId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TargetId, func() (string, error) {
+		return c.targetId()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetJob() *plugin.TValue[*mqlOciAiDataScienceJob] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceJob](&c.Job, func() (*mqlOciAiDataScienceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.schedule", c.__id, "job")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceJob), nil
+			}
+		}
+
+		return c.job()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetPipeline() *plugin.TValue[*mqlOciAiDataSciencePipeline] {
+	return plugin.GetOrCompute[*mqlOciAiDataSciencePipeline](&c.Pipeline, func() (*mqlOciAiDataSciencePipeline, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.schedule", c.__id, "pipeline")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataSciencePipeline), nil
+			}
+		}
+
+		return c.pipeline()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastRunAt, func() (*time.Time, error) {
+		return c.lastRunAt()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetLastRunDetails() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LastRunDetails, func() (string, error) {
+		return c.lastRunDetails()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetNextRunAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.NextRunAt, func() (*time.Time, error) {
+		return c.nextRunAt()
+	})
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetTimeUpdated() *plugin.TValue[*time.Time] {
+	return &c.TimeUpdated
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiDataScienceSchedule) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiDataScienceJobRun for the oci.ai.dataScience.jobRun resource
+type mqlOciAiDataScienceJobRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiDataScienceJobRunInternal
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Compartment   plugin.TValue[*mqlOciCompartment]
+	Project       plugin.TValue[*mqlOciAiDataScienceProject]
+	Job           plugin.TValue[*mqlOciAiDataScienceJob]
+	CreatedBy     plugin.TValue[string]
+	CreatedByUser plugin.TValue[*mqlOciIdentityUser]
+	State         plugin.TValue[string]
+	AcceptedAt    plugin.TValue[*time.Time]
+	StartedAt     plugin.TValue[*time.Time]
+	FinishedAt    plugin.TValue[*time.Time]
+	FreeformTags  plugin.TValue[map[string]any]
+	DefinedTags   plugin.TValue[map[string]any]
+}
+
+// createOciAiDataScienceJobRun creates a new instance of this resource
+func createOciAiDataScienceJobRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiDataScienceJobRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.dataScience.jobRun", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiDataScienceJobRun) MqlName() string {
+	return "oci.ai.dataScience.jobRun"
+}
+
+func (c *mqlOciAiDataScienceJobRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.jobRun", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetProject() *plugin.TValue[*mqlOciAiDataScienceProject] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceProject](&c.Project, func() (*mqlOciAiDataScienceProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.jobRun", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetJob() *plugin.TValue[*mqlOciAiDataScienceJob] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceJob](&c.Job, func() (*mqlOciAiDataScienceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.jobRun", c.__id, "job")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceJob), nil
+			}
+		}
+
+		return c.job()
+	})
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetCreatedByUser() *plugin.TValue[*mqlOciIdentityUser] {
+	return plugin.GetOrCompute[*mqlOciIdentityUser](&c.CreatedByUser, func() (*mqlOciIdentityUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.jobRun", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetAcceptedAt() *plugin.TValue[*time.Time] {
+	return &c.AcceptedAt
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiDataScienceJobRun) GetDefinedTags() *plugin.TValue[map[string]any] {
+	return &c.DefinedTags
+}
+
+// mqlOciAiDataSciencePipelineRun for the oci.ai.dataScience.pipelineRun resource
+type mqlOciAiDataSciencePipelineRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciAiDataSciencePipelineRunInternal
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Compartment   plugin.TValue[*mqlOciCompartment]
+	Project       plugin.TValue[*mqlOciAiDataScienceProject]
+	Pipeline      plugin.TValue[*mqlOciAiDataSciencePipeline]
+	CreatedBy     plugin.TValue[string]
+	CreatedByUser plugin.TValue[*mqlOciIdentityUser]
+	State         plugin.TValue[string]
+	AcceptedAt    plugin.TValue[*time.Time]
+	StartedAt     plugin.TValue[*time.Time]
+	FinishedAt    plugin.TValue[*time.Time]
+	FreeformTags  plugin.TValue[map[string]any]
+	DefinedTags   plugin.TValue[map[string]any]
+}
+
+// createOciAiDataSciencePipelineRun creates a new instance of this resource
+func createOciAiDataSciencePipelineRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciAiDataSciencePipelineRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.ai.dataScience.pipelineRun", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) MqlName() string {
+	return "oci.ai.dataScience.pipelineRun"
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetCompartment() *plugin.TValue[*mqlOciCompartment] {
+	return plugin.GetOrCompute[*mqlOciCompartment](&c.Compartment, func() (*mqlOciCompartment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.pipelineRun", c.__id, "compartment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciCompartment), nil
+			}
+		}
+
+		return c.compartment()
+	})
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetProject() *plugin.TValue[*mqlOciAiDataScienceProject] {
+	return plugin.GetOrCompute[*mqlOciAiDataScienceProject](&c.Project, func() (*mqlOciAiDataScienceProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.pipelineRun", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataScienceProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetPipeline() *plugin.TValue[*mqlOciAiDataSciencePipeline] {
+	return plugin.GetOrCompute[*mqlOciAiDataSciencePipeline](&c.Pipeline, func() (*mqlOciAiDataSciencePipeline, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.pipelineRun", c.__id, "pipeline")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciAiDataSciencePipeline), nil
+			}
+		}
+
+		return c.pipeline()
+	})
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetCreatedByUser() *plugin.TValue[*mqlOciIdentityUser] {
+	return plugin.GetOrCompute[*mqlOciIdentityUser](&c.CreatedByUser, func() (*mqlOciIdentityUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.ai.dataScience.pipelineRun", c.__id, "createdByUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityUser), nil
+			}
+		}
+
+		return c.createdByUser()
+	})
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetAcceptedAt() *plugin.TValue[*time.Time] {
+	return &c.AcceptedAt
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetFreeformTags() *plugin.TValue[map[string]any] {
+	return &c.FreeformTags
+}
+
+func (c *mqlOciAiDataSciencePipelineRun) GetDefinedTags() *plugin.TValue[map[string]any] {
 	return &c.DefinedTags
 }
 

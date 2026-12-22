@@ -306,3 +306,29 @@ func TestOciPaginateAllowsARepeatedTokenAfterAnAdvance(t *testing.T) {
 		t.Errorf("got %d items, want 4: %v", len(items), items)
 	}
 }
+
+// TestOciPaginateUpToStopsAtTheLimit covers a collection with more items than
+// the limit: the walk ends inside the page that reaches it.
+func TestOciPaginateUpToStopsAtTheLimit(t *testing.T) {
+	// Synthetic: a service that always has another page.
+	calls := 0
+	page := func(context.Context, *string) ([]int, *string, error) {
+		calls++
+		return []int{calls * 10, calls*10 + 1, calls*10 + 2}, new(fmt.Sprintf("p%d", calls)), nil
+	}
+	items, err := ociPaginateUpTo(context.Background(), 5, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(items) != "[10 11 12 20 21]" || calls != 2 {
+		t.Fatalf("got %v after %d calls, want the first 5 items after 2 calls", items, calls)
+	}
+
+	// Synthetic: fewer items than the limit.
+	items, err = ociPaginateUpTo(context.Background(), 5, func(context.Context, *string) ([]int, *string, error) {
+		return []int{1, 2}, nil, nil
+	})
+	if err != nil || fmt.Sprint(items) != "[1 2]" {
+		t.Fatalf("got %v, %v, want [1 2]", items, err)
+	}
+}

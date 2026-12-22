@@ -94,3 +94,21 @@ func ociScimPaginate[T any](ctx context.Context, page func(ctx context.Context, 
 		startIndex = next
 	}
 }
+
+// ociPaginateUpTo is ociPaginate for a collection that grows without bound: it
+// returns the first limit items and requests no page past them.
+func ociPaginateUpTo[T any](ctx context.Context, limit int, page func(ctx context.Context, page *string) ([]T, *string, error)) ([]T, error) {
+	seen := 0
+	items, err := ociPaginate(ctx, func(ctx context.Context, cursor *string) ([]T, *string, error) {
+		batch, next, err := page(ctx, cursor)
+		seen += len(batch)
+		if seen >= limit {
+			next = nil
+		}
+		return batch, next, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items[:min(len(items), limit)], nil
+}
