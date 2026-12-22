@@ -13,7 +13,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "planetscale",
 	ID:      "go.mondoo.com/mql/providers/planetscale",
-	Version: "14.0.1",
+	Version: "14.0.2",
 	// The scanned asset is a PlanetScale organization (ADR 031).
 	Root: "planetscale.organization",
 	// Every root carries `asset`, which core owns (ADR 042).
