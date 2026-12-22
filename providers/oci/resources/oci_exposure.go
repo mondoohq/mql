@@ -287,15 +287,14 @@ func ociSourceHasPublicAddresses(source string) bool {
 // ociCollectOpenNsgRules inspects the INGRESS rules of the given network
 // security group resources and returns the ones that open a port to the
 // internet, judged together across the groups (ociOpenIngressRules), along with
-// whether the NSG set admits ingress at all. With no NSG
-// attached the resource falls back to its subnet's default security posture,
-// which OCI leaves open, so an empty NSG set counts as admitting ingress (the
-// "no firewall == open" convention shared with the other providers).
+// whether the NSG set admits ingress. With no NSG attached there is no group to
+// judge and the subnet's security lists alone decide, so the verdict is nil
+// rather than a claim about a group that does not exist.
 //
 // The verdict is decided on the security rule resources. The matching dicts are
 // returned alongside them only to keep the deprecated openIngressRules field
 // populated, and are read from the same fetch, so no extra call is made.
-func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allowsIngress bool, err error) {
+func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allowsIngress *bool, err error) {
 	ruleSets := make([][]map[string]any, 0, len(nsgs))
 	allTyped := []any{}
 	nsgCount := 0
@@ -308,13 +307,13 @@ func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allows
 
 		typedRules := nsg.GetIngressRules()
 		if typedRules.Error != nil {
-			return nil, nil, false, typedRules.Error
+			return nil, nil, nil, typedRules.Error
 		}
 		allTyped = append(allTyped, typedRules.Data...)
 
 		rules := nsg.GetIngressSecurityRules()
 		if rules.Error != nil {
-			return nil, nil, false, rules.Error
+			return nil, nil, nil, rules.Error
 		}
 		set := make([]map[string]any, 0, len(rules.Data))
 		for _, r := range rules.Data {
@@ -328,23 +327,40 @@ func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allows
 	// layer.
 	typedOpen, err = ociOpenIngressRules(allTyped)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, err
 	}
-	dictOpen, _ = ociNsgIngressVerdict(ruleSets)
-	// No NSG attached falls back to the subnet's default posture, which OCI
-	// leaves open. NSGs that are attached but match nothing are a deliberate
-	// lock-down and count as closed.
-	return typedOpen, dictOpen, nsgCount == 0 || len(typedOpen) > 0, nil
+	dictOpen = ociNsgOpenRules(ruleSets)
+	if nsgCount == 0 {
+		return typedOpen, dictOpen, nil, nil
+	}
+	// NSGs that are attached but match nothing are a deliberate lock-down and
+	// count as closed.
+	return typedOpen, dictOpen, new(len(typedOpen) > 0), nil
 }
 
-// ociNsgIngressVerdict evaluates the ingress rules of a set of attached network
-// security groups (one inner slice of rule dicts per NSG) and returns the rules
-// that admit traffic from any address, plus whether the set admits ingress at
-// all. No NSG attached (an empty outer slice) falls back to the subnet's default
-// posture, which OCI leaves open, so it counts as admitting ingress. NSGs that
-// are attached but whose rules never match — including NSGs with empty rule
-// lists — are a deliberate lock-down and count as closed.
-func ociNsgIngressVerdict(nsgRuleSets [][]map[string]any) ([]any, bool) {
+// ociMergeNsgVerdicts combines the NSG verdicts of an instance's VNICs. One
+// VNIC whose groups admit the internet settles it. Otherwise a VNIC without a
+// group leaves the answer unknown (nil), because the other VNICs' groups do not
+// protect it.
+func ociMergeNsgVerdicts(verdicts []*bool) *bool {
+	unknown := false
+	for _, v := range verdicts {
+		if v == nil {
+			unknown = true
+		} else if *v {
+			return new(true)
+		}
+	}
+	if unknown {
+		return nil
+	}
+	return new(false)
+}
+
+// ociNsgOpenRules returns the ingress rules of a set of attached network
+// security groups (one inner slice of rule dicts per NSG) that admit traffic
+// from any address.
+func ociNsgOpenRules(nsgRuleSets [][]map[string]any) []any {
 	openRules := []any{}
 	for _, rules := range nsgRuleSets {
 		for _, rule := range rules {
@@ -353,7 +369,7 @@ func ociNsgIngressVerdict(nsgRuleSets [][]map[string]any) ([]any, bool) {
 			}
 		}
 	}
-	return openRules, len(nsgRuleSets) == 0 || len(openRules) > 0
+	return openRules
 }
 
 // ociSecurityListRuleOpensIngress reports whether a VCN security-list ingress
@@ -379,8 +395,7 @@ func ociSecurityListRuleOpensIngress(rule map[string]any) bool {
 // internet, judged together across the lists (ociOpenIngressRules), plus
 // whether the security-list layer admits ingress. With no security
 // list resolvable the subnet falls back to OCI's default open posture, so an
-// empty set counts as admitting ingress (matching the "no firewall == open"
-// network security group convention).
+// empty set counts as admitting ingress.
 func ociCollectOpenSecurityListRules(securityLists []any) (typedOpen []any, dictOpen []any, allowsIngress bool, err error) {
 	if len(securityLists) == 0 {
 		return nil, nil, true, nil
@@ -651,9 +666,7 @@ func ociWhitelistOpensInternet(ranges []any) bool {
 // exposure breaks down whether the compute instance is reachable from the
 // internet: a VNIC with a public IP, on a subnet that does not prohibit internet
 // ingress, whose attached network security groups admit inbound from any address
-// (or that has no NSG attached — OCI's default security list opens SSH to the
-// internet, so an NSG-less VNIC on an unrestricted subnet is treated as open,
-// matching the "no firewall == open" convention used by the other providers).
+// or whose subnet's security lists do.
 func (i *mqlOciComputeInstance) exposure() (*mqlOciNetworkExposure, error) {
 	id := i.GetId()
 	if id.Error != nil {
@@ -666,7 +679,7 @@ func (i *mqlOciComputeInstance) exposure() (*mqlOciNetworkExposure, error) {
 	}
 
 	hasPublicIp := false
-	securityGroupAllowsIngress := false
+	nsgVerdicts := make([]*bool, 0, len(vnics.Data))
 	securityListAllowsIngress := false
 	hasRouteToInternet := false
 	internetReachable := false
@@ -753,11 +766,10 @@ func (i *mqlOciComputeInstance) exposure() (*mqlOciNetworkExposure, error) {
 		internetRules = append(internetRules, nsgInternetRules...)
 		internetRules = append(internetRules, slInternetRules...)
 
-		// securityGroupAllowsIngress reflects the NSG verdict alone (no NSG counts
-		// as open) so a user seeing it false can conclude no NSG admits traffic.
-		if nsgAllows {
-			securityGroupAllowsIngress = true
-		}
+		// securityGroupAllowsIngress reflects the NSG verdict alone, so a user
+		// seeing it false can conclude every VNIC has groups and none admits
+		// traffic from the internet.
+		nsgVerdicts = append(nsgVerdicts, nsgAllows)
 		if subnetResolved && slAllows {
 			securityListAllowsIngress = true
 		}
@@ -782,7 +794,7 @@ func (i *mqlOciComputeInstance) exposure() (*mqlOciNetworkExposure, error) {
 		map[string]*llx.RawData{
 			"internetReachable":          llx.BoolData(internetReachable),
 			"hasPublicIp":                llx.BoolData(hasPublicIp),
-			"securityGroupAllowsIngress": llx.BoolData(securityGroupAllowsIngress),
+			"securityGroupAllowsIngress": llx.BoolDataPtr(ociMergeNsgVerdicts(nsgVerdicts)),
 			"securityListAllowsIngress":  llx.BoolData(securityListAllowsIngress),
 			"hasRouteToInternet":         llx.BoolData(hasRouteToInternet),
 		},
@@ -870,7 +882,7 @@ func (e *mqlOciNetworkExposure) zprPolicies() ([]any, error) {
 // exposure breaks down whether the load balancer is reachable from the internet:
 // it is not private, carries a public IP, has at least one listener accepting
 // traffic, and its attached network security groups admit inbound from any
-// address (or it has no NSG attached, OCI's default open posture). NSGs are
+// address, or its subnet's security lists do. NSGs are
 // inspected so a public load balancer fronted by a restrictive NSG is not
 // reported reachable, matching the instance path.
 func (l *mqlOciLoadBalancerLoadBalancer) exposure() (*mqlOciNetworkExposure, error) {
@@ -974,7 +986,7 @@ func (l *mqlOciLoadBalancerLoadBalancer) exposure() (*mqlOciNetworkExposure, err
 		map[string]*llx.RawData{
 			"internetReachable":          llx.BoolData(internetReachable),
 			"hasPublicIp":                llx.BoolData(hasPublicIp),
-			"securityGroupAllowsIngress": llx.BoolData(securityGroupAllowsIngress),
+			"securityGroupAllowsIngress": llx.BoolDataPtr(securityGroupAllowsIngress),
 			"securityListAllowsIngress":  llx.BoolData(securityListAllowsIngress),
 			"hasRouteToInternet":         llx.BoolData(hasRouteToInternet),
 		},
@@ -1076,7 +1088,7 @@ func (n *mqlOciNetworkLoadBalancerLoadBalancer) exposure() (*mqlOciNetworkExposu
 		map[string]*llx.RawData{
 			"internetReachable":          llx.BoolData(internetReachable),
 			"hasPublicIp":                llx.BoolData(hasPublicIp),
-			"securityGroupAllowsIngress": llx.BoolData(securityGroupAllowsIngress),
+			"securityGroupAllowsIngress": llx.BoolDataPtr(securityGroupAllowsIngress),
 			"securityListAllowsIngress":  llx.BoolData(securityListAllowsIngress),
 			"hasRouteToInternet":         llx.BoolData(hasRouteToInternet),
 		},
@@ -1201,7 +1213,7 @@ func ociSubnetEndpointExposure(
 		map[string]*llx.RawData{
 			"internetReachable":          llx.BoolData(internetReachable),
 			"hasPublicIp":                llx.BoolData(hasPublicIp),
-			"securityGroupAllowsIngress": llx.BoolData(securityGroupAllowsIngress),
+			"securityGroupAllowsIngress": llx.BoolDataPtr(securityGroupAllowsIngress),
 			"securityListAllowsIngress":  llx.BoolData(securityListAllowsIngress),
 			"hasRouteToInternet":         llx.BoolData(hasRouteToInternet),
 		},

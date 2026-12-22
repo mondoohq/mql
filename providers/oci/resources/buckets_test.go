@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/objectstorage"
@@ -62,4 +63,21 @@ func TestOciBucketAccessIsPublic(t *testing.T) {
 	assert.True(t, ociBucketAccessIsPublic(objectstorage.BucketPublicAccessTypeObjectread))
 	assert.True(t, ociBucketAccessIsPublic(objectstorage.BucketPublicAccessTypeObjectreadwithoutlist), "objects are still readable without the listing")
 	assert.False(t, ociBucketAccessIsPublic(""))
+}
+
+func TestBucketSetCreated(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	looked := &mqlOciObjectStorageBucket{}
+	looked.setCreated(&common.SDKTime{Time: at})
+	require.NotNil(t, looked.Created.Data)
+	assert.True(t, at.Equal(*looked.Created.Data))
+
+	// A listed bucket keeps the time it was listed with.
+	looked.setCreated(&common.SDKTime{Time: at.AddDate(1, 0, 0)})
+	assert.True(t, at.Equal(*looked.Created.Data))
+
+	unknown := &mqlOciObjectStorageBucket{}
+	unknown.setCreated(nil)
+	assert.True(t, unknown.Created.IsNull())
 }

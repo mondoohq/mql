@@ -1482,16 +1482,17 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
   // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
-  // True also when no NSG is attached (OCI's default open posture). For compute,
-  // the subnet's internet-ingress policy is applied only to internetReachable,
-  // not here.
+  // Null when no NSG is attached, since the subnet's security lists alone then
+  // decide. An instance is true when the groups of any of its VNICs admit the
+  // internet, and otherwise null when one of its VNICs has no group. For
+  // compute, the subnet's internet-ingress policy is applied only to
+  // internetReachable, not here.
   securityGroupAllowsIngress bool
   // Whether the subnet's security list admits inbound traffic from the internet
   //
   // The ingress rules of all the subnet's security lists are judged together
   // per protocol and destination port, as for `securityGroupAllowsIngress`.
-  // True also when no security list is resolvable, matching the network
-  // security group default. OCI evaluates the union of security list and NSG
+  // True also when no security list is resolvable. OCI evaluates the union of security list and NSG
   // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
   // Whether the subnet routes a default route to an enabled internet gateway
@@ -10018,7 +10019,7 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   corsAllowedOrigins() []string
   // Whether CORS requests may include credentials
   corsAllowCredentials() bool
-  // Maximum number of requests per second allowed (0 if rate limiting is not configured)
+  // Maximum number of requests per second allowed (null if rate limiting is not configured)
   rateLimitPerSecond() int
   // Rate limiting grouping key (e.g., CLIENT_IP); empty when not configured
   rateLimitKey() string

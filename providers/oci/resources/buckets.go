@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/objectstorage"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -231,8 +232,22 @@ func initOciObjectStorageBucket(runtime *plugin.Runtime, args map[string]*llx.Ra
 		return nil, nil, err
 	}
 	bucket.setCompartmentID(stringValue(details.CompartmentId))
+	bucket.setCreated(details.TimeCreated)
 
 	return args, bucket, nil
+}
+
+// setCreated records the bucket's creation time on a bucket that was looked up
+// by name. A listed bucket already carries it.
+func (o *mqlOciObjectStorageBucket) setCreated(created *common.SDKTime) {
+	if o.Created.IsSet() {
+		return
+	}
+	if created == nil {
+		o.Created.State = plugin.StateIsSet | plugin.StateIsNull
+		return
+	}
+	o.Created = plugin.TValue[*time.Time]{Data: &created.Time, State: plugin.StateIsSet}
 }
 
 // getBucketDetails lazily fetches the full bucket, which carries the fields
