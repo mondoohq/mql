@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -579,5 +580,39 @@ func TestNewRegistryImage_SizeLimit(t *testing.T) {
 		assert.NotErrorIs(t, err, container.ErrImageTooLarge)
 		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
 		assert.Empty(t, entries)
+	})
+
+	// The scan's image slot and cleanup directories belong to the connection,
+	// so a failed fetch has to release them at once instead of holding them
+	// until Close.
+	t.Run("an invalid limit releases the connection cleanup during the fetch", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Setenv("MONDOO_TMP_DIR", tmpDir)
+		t.Setenv("MONDOO_IMAGE_SIZE_LIMIT", "10Gi")
+
+		img, err := random.Image(layerSize, layers)
+		require.NoError(t, err)
+		ref, err := name.ParseReference("registry.example.com/test/image:latest", name.WeakValidation)
+		require.NoError(t, err)
+
+		cleanupDir := filepath.Join(t.TempDir(), "runtime-cache")
+		require.NoError(t, os.MkdirAll(cleanupDir, 0o755))
+		released := 0
+		conf := &inventory.Config{Options: map[string]string{}}
+		conn, err := container.NewImageConnectionWithCloseFn(1, conf, &inventory.Asset{}, img, ref, func() { released++ }, cleanupDir)
+		require.NoError(t, err)
+
+		err = conn.Fetch()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "MONDOO_IMAGE_SIZE_LIMIT")
+		assert.Equal(t, 1, released, "the failed fetch releases the scan's image slot")
+		_, statErr := os.Stat(cleanupDir)
+		assert.ErrorIs(t, statErr, os.ErrNotExist, "the failed fetch removes the cleanup directories")
+		entries, err := os.ReadDir(tmpDir)
+		require.NoError(t, err)
+		assert.Empty(t, entries, "the failed fetch removes its temporary tar files")
+
+		conn.Close()
+		assert.Equal(t, 1, released, "closing the connection does not release the slot again")
 	})
 }
