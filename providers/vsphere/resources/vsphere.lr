@@ -691,10 +691,16 @@ private vsphere.host @defaults("moid name") @root {
   // User and service accounts exempt from lockdown mode; these accounts retain direct host access even while lockdown mode is enabled
   lockdownExceptions() []string
   // Whether the host firewall blocks unsolicited incoming traffic by default (the host firewall service itself is always running on ESXi)
+  //
+  // Null when the host does not report its default policy.
   firewallIncomingBlocked bool
   // Whether the host firewall blocks unsolicited outgoing traffic by default
+  //
+  // Null when the host does not report its default policy.
   firewallOutgoingBlocked bool
-  // Whether the host firmware reports UEFI Secure Boot was used during system boot (requires vSphere 8.0.3 or later)
+  // Whether the host firmware reports UEFI Secure Boot was used during system boot
+  //
+  // Null when the host does not report it, which needs vSphere 8.0.3 or later.
   secureBootEnabled bool
   // Whether the host supports integrity measurement with a TPM
   //
@@ -715,24 +721,44 @@ private vsphere.host @defaults("moid name") @root {
   // Host key used to encrypt the host's core dumps; null when the host has no host key
   cryptoKey() vsphere.encryptionKey
   // Maximum failed login attempts before an account is locked (Security.AccountLockFailures); 0 disables lockout
+  //
+  // Null when the host does not have the setting.
   accountLockFailures() int
   // Seconds a locked account stays locked before automatic unlock (Security.AccountUnlockTime)
+  //
+  // Null when the host does not have the setting.
   accountUnlockTime() int
   // Idle timeout in seconds for interactive ESXi Shell and SSH sessions (UserVars.ESXiShellInteractiveTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   esxiShellInteractiveTimeOut() int
   // Availability timeout in seconds for the ESXi Shell and SSH services after they start (UserVars.ESXiShellTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   esxiShellTimeOut() int
   // Idle timeout in seconds for the Direct Console User Interface (UserVars.DcuiTimeOut); 0 disables the timeout
+  //
+  // Null when the host does not have the setting.
   dcuiTimeOut() int
   // Whether the Managed Object Browser (MOB) is enabled (Config.HostAgent.plugins.solo.enableMob)
+  //
+  // Null when the host does not have the setting.
   mobEnabled() bool
   // Remote syslog host(s) the ESXi host forwards logs to (Syslog.global.logHost); empty when remote logging is not configured
+  //
+  // Null when the host does not have the setting.
   syslogLogHost() string
   // Datastore path where the ESXi host stores persistent logs (Syslog.global.logDir); empty when not configured for persistent logging
+  //
+  // Null when the host does not have the setting.
   syslogLogDir() string
   // Transparent Page Sharing salting mode (Mem.ShareForceSalting); 2 is the secure per-VM default that disables inter-VM page sharing
+  //
+  // Null when the host does not have the setting.
   memShareForceSalting() int
   // IP address the dvFilter network API is bound to (Net.DVFilterBindIpAddress); empty when dvFilter is not configured
+  //
+  // Null when the host does not have the setting.
   dvFilterBindIpAddress() string
   // Last time the host booted; zero time if vCenter has never observed a boot
   bootTime time
@@ -1290,7 +1316,7 @@ private vsphere.vm @defaults("moid name") {
   annotation string
   // When the VM was created
   //
-  // vCenter may not report this for VMs created before vSphere 6.7 or for templates; in those cases the field is the zero time (0001-01-01).
+  // Null when vCenter does not report it, as for VMs created before vSphere 6.7 and some templates.
   createDate time
   // Number of snapshots in the VM's snapshot tree (0 if none)
   numSnapshots int

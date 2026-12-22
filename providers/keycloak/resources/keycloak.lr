@@ -645,7 +645,7 @@ private keycloak.role @defaults("name clientRole composite") {
   //
   // Keyed by the attribute name, with a list of values, since Keycloak stores
   // every role attribute as a list even when it holds one value.
-  attributes dict
+  attributes() dict
   // Roles this role grants
   //
   // Empty when the role is not composite. A composite role can nest further
@@ -683,7 +683,7 @@ private keycloak.group @defaults("path name") {
   // Full path of the group, including its parents
   path string
   // Number of groups nested directly under this one
-  subGroupCount int
+  subGroupCount() int
   // Custom attributes attached to the group
   //
   // Keyed by the attribute name, with a list of values, since Keycloak stores
@@ -760,10 +760,10 @@ private keycloak.user @defaults("username enabled emailVerified") {
   isServiceAccount bool
   // Whether the account holds a realm administration role
   //
-  // True when a realm role or a realm-management client role the account
-  // holds grants administration of the realm, directly or through a
-  // composite. A service account holding one gives every holder of the
-  // client's secret full control of the realm.
+  // True when a realm-management client role, or in the master realm the admin
+  // role, grants the account administration of the realm, directly, through a
+  // composite, or through a group it belongs to. A service account holding one
+  // gives every holder of the client's secret full control of the realm.
   hasAdminRole() bool
   // Custom attributes attached to the account
   //

@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"github.com/vmware/govmomi/vapi/tags"
@@ -13,6 +14,15 @@ import (
 	vmwaretypes "github.com/vmware/govmomi/vim25/types"
 	"go.mondoo.com/mql/providers/vsphere/connection"
 )
+
+// nonZeroTime returns nil for the zero time, which is how govmomi decodes a
+// timestamp that vCenter leaves unset.
+func nonZeroTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
 
 // extractTagKeys extracts tag keys from vmware Tag slice
 func extractTagKeys(tags []vmwaretypes.Tag) []string {

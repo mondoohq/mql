@@ -159,6 +159,25 @@ func codebuildCloudWatchLogsEnabled(cfg *cbtypes.LogsConfig) bool {
 	return cfg.CloudWatchLogs.Status == cbtypes.LogsConfigStatusTypeEnabled
 }
 
+// codebuildPullRequestPolicy returns which pull requests need an approving
+// comment before they build and the roles that can give it. Both are null when
+// there is no webhook or it reports no policy.
+func codebuildPullRequestPolicy(webhook *cbtypes.Webhook) (commentApproval, approverRoles *llx.RawData) {
+	if webhook == nil || webhook.PullRequestBuildPolicy == nil {
+		return llx.NilData, llx.NilData
+	}
+	policy := webhook.PullRequestBuildPolicy
+	commentApproval = llx.NilData
+	if policy.RequiresCommentApproval != "" {
+		commentApproval = llx.StringData(string(policy.RequiresCommentApproval))
+	}
+	roles := make([]any, 0, len(policy.ApproverRoles))
+	for _, role := range policy.ApproverRoles {
+		roles = append(roles, string(role))
+	}
+	return commentApproval, llx.ArrayData(roles, types.String)
+}
+
 // newMqlAwsCodebuildProject builds a fully populated aws.codebuild.project
 // MQL resource from a single CodeBuild API project. Used by both the
 // `projects()` iterator and the resource init function so iterated rows have
@@ -391,6 +410,7 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 		return nil, err
 	}
 	args["webhook"] = llx.MapData(webhookDict, types.String)
+	args["webhookPullRequestCommentApproval"], args["webhookPullRequestApproverRoles"] = codebuildPullRequestPolicy(project.Webhook)
 
 	buildBatchDict, err := convert.JsonToDict(project.BuildBatchConfig)
 	if err != nil {

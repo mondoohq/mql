@@ -28,7 +28,7 @@ type roleRecord struct {
 }
 
 func newKeycloakRole(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *roleRecord) (*mqlKeycloakRole, error) {
-	res, err := CreateResource(runtime, "keycloak.role", map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"__id":        llx.StringData(realm.realmName() + "/role/" + rec.ID),
 		"id":          llx.StringData(rec.ID),
 		"name":        llx.StringData(rec.Name),
@@ -36,8 +36,13 @@ func newKeycloakRole(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *role
 		"composite":   llx.BoolData(rec.Composite),
 		"clientRole":  llx.BoolData(rec.ClientRole),
 		"containerId": llx.StringData(rec.ContainerID),
-		"attributes":  llx.DictData(multiMapToDict(rec.Attributes)),
-	})
+	}
+	// Composites, role mappings and a realm's default role come without
+	// attributes, which says nothing about whether the role has any.
+	if rec.Attributes != nil {
+		args["attributes"] = llx.DictData(multiMapToDict(rec.Attributes))
+	}
+	res, err := CreateResource(runtime, "keycloak.role", args)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +54,20 @@ func newKeycloakRole(runtime *plugin.Runtime, realm *mqlKeycloakRealm, rec *role
 
 func (r *mqlKeycloakRole) id() (string, error) {
 	return r.__id, nil
+}
+
+// attributes reads the role itself. It only runs for a role whose record did
+// not carry them.
+func (r *mqlKeycloakRole) attributes() (any, error) {
+	if r.parentRealm == nil || r.Id.Data == "" {
+		return nil, nil
+	}
+	var rec roleRecord
+	path := connection.AdminPath(r.parentRealm.realmName(), "roles-by-id", r.Id.Data)
+	if err := keycloakConn(r.MqlRuntime).Get(context.Background(), path, nil, &rec); err != nil {
+		return nil, err
+	}
+	return multiMapToDict(rec.Attributes), nil
 }
 
 func (r *mqlKeycloakRole) realm() (*mqlKeycloakRealm, error) {

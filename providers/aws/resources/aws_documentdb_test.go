@@ -192,3 +192,34 @@ func TestDocumentdbInstanceIsClusterWriter(t *testing.T) {
 	require.NoError(t, got.Error)
 	assert.True(t, got.IsNull(), "the writer of a cluster that was not listed is unknown")
 }
+
+func TestDocumentdbClusterMasterUserSecret(t *testing.T) {
+	const arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-0a1b2c3d-AbCdEf"
+	build := func(secret *docdb_types.ClusterMasterUserSecret) *mqlAwsDocumentdbCluster {
+		c, err := newMqlAwsDocumentdbCluster(testRuntime(), "us-east-1", "123456789012", docdb_types.DBCluster{
+			DBClusterArn:     aws.String("arn:aws:rds:us-east-1:123456789012:cluster:orders"),
+			MasterUserSecret: secret,
+		})
+		require.NoError(t, err)
+		return c
+	}
+
+	// Synthetic: DocumentDB manages the password in Secrets Manager.
+	c := build(&docdb_types.ClusterMasterUserSecret{
+		SecretArn:    aws.String(arn),
+		KmsKeyId:     aws.String("arn:aws:kms:us-east-1:123456789012:key/1234"),
+		SecretStatus: aws.String("active"),
+	})
+	assert.Equal(t, map[string]any{
+		"secretArn":    arn,
+		"kmsKeyId":     "arn:aws:kms:us-east-1:123456789012:key/1234",
+		"secretStatus": "active",
+	}, c.MasterUserSecret.Data)
+
+	// Synthetic: the password is managed elsewhere.
+	c = build(nil)
+	assert.True(t, c.MasterUserSecret.IsNull())
+	secret := c.GetMasterCredentialsSecret()
+	require.NoError(t, secret.Error)
+	assert.True(t, secret.IsNull())
+}

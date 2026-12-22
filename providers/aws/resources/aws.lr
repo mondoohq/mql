@@ -4809,10 +4809,23 @@ private aws.sagemaker.trainingjob @defaults("arn name status") {
   managedBy() string
   // IAM role for the training job
   iamRole() aws.iam.role
+  // ARN of the IAM role SageMaker assumes to run the job
+  //
+  // Still set when iamRole is null because the role was deleted or cannot be
+  // read.
+  roleArn() string
   // Algorithm specification
   algorithmSpecification() dict
   // Hyperparameters for the training job
   hyperParameters() map[string]string
+  // Names of the environment variables set in the training container
+  //
+  // Values are left out because they may hold plaintext secrets.
+  environmentVariableNames() []string
+  // Whether the training container can be accessed through Systems Manager (SSM) for remote debugging
+  //
+  // Null when the job does not set it.
+  remoteDebugEnabled() bool
   // Whether network isolation is enabled
   enableNetworkIsolation() bool
   // Whether inter-container traffic encryption is enabled
@@ -4958,6 +4971,11 @@ private aws.sagemaker.processingjob @defaults("arn name status") {
   managedBy() string
   // IAM role for the processing job
   iamRole() aws.iam.role
+  // ARN of the IAM role SageMaker assumes to run the job
+  //
+  // Still set when iamRole is null because the role was deleted or cannot be
+  // read.
+  roleArn() string
   // Whether network isolation is enabled
   enableNetworkIsolation() bool
   // Whether inter-container traffic encryption is enabled
@@ -4974,6 +4992,17 @@ private aws.sagemaker.processingjob @defaults("arn name status") {
   environment() map[string]string
   // Input datasets the processing job consumed
   processingInputs() []dict
+  // Results the processing job uploads from its container
+  processingOutputs() []aws.sagemaker.processingjob.output
+  // KMS key that encrypts every output of the processing job
+  //
+  // Null when the job names no key, and when the key was deleted or cannot be
+  // read, see outputKmsKeyId.
+  outputKmsKey() aws.kms.key
+  // Identifier of the KMS key that encrypts every output, as given to the job
+  //
+  // A key ID, key ARN, or alias. Null when the job names no key.
+  outputKmsKeyId() string
   // Container image URI the processing job ran
   imageUri() string
   // Training job that created this processing job, if any
@@ -4984,6 +5013,22 @@ private aws.sagemaker.processingjob @defaults("arn name status") {
   monitoringScheduleArn() string
   // Time when processing started
   processingStartTime() time
+}
+
+// AWS SageMaker processing job output
+private aws.sagemaker.processingjob.output @defaults("name s3Uri") {
+  // Name of the output
+  name string
+  // Directory in the container the output is uploaded from
+  localPath string
+  // S3 URI the output is uploaded to
+  //
+  // Null when the output goes to SageMaker Feature Store.
+  s3Uri string
+  // S3 bucket the output is uploaded to
+  //
+  // Null when the output goes to SageMaker Feature Store.
+  bucket() aws.s3.bucket
 }
 
 // AWS SageMaker pipeline
@@ -5132,6 +5177,11 @@ private aws.sagemaker.domain @defaults("arn name status") {
   vpc() aws.vpc
   // KMS key used to encrypt the EFS volume
   kmsKey() aws.kms.key
+  // Identifier of the customer managed KMS key that encrypts the EFS volume, as AWS reports it
+  //
+  // Null when the domain names no key. Still set when kmsKey is null because
+  // the key was deleted or cannot be read.
+  kmsKeyId() string
   // Home EFS file system ID
   //
   // Deprecated in favor of homeEfsFileSystem.
@@ -5671,6 +5721,10 @@ private aws.sagemaker.endpointConfig.productionVariant @defaults("variantName mo
   modelDataDownloadTimeoutInSeconds int
   // Accelerator type
   acceleratorType string
+  // Whether the variant's containers can be accessed through Systems Manager (SSM)
+  //
+  // SageMaker leaves it off unless the variant turns it on.
+  ssmAccessEnabled bool
   // Serverless configuration
   serverlessConfig() aws.sagemaker.endpointConfig.serverlessConfig
   // Managed instance scaling configuration
@@ -7807,6 +7861,12 @@ private aws.opensearch.domain @defaults("name engineVersion") {
   engineVersion string
   // Connection endpoint for the domain
   endpoint string
+  // Endpoints used to submit index and search requests to a VPC domain
+  //
+  // Keyed by endpoint type (`vpc` for IPv4, `vpcv2` for dual stack), with the
+  // hostname as the value. Empty for a domain with a public endpoint, see
+  // `endpoint`.
+  endpoints map[string]string
   // Whether encryption at rest is enabled
   encryptionAtRestEnabled bool
   // Encryption at rest mode
@@ -9562,6 +9622,19 @@ private aws.codebuild.project @defaults("arn name") {
   // `PullRequestBuildPolicy`, `LastModifiedSecret`, `Status`, and
   // `StatusMessage`.
   webhook dict
+  // Pull requests whose builds wait for an approving comment
+  //
+  // One of DISABLED (every pull request builds at once), ALL_PULL_REQUESTS, or
+  // FORK_PULL_REQUESTS. Pull requests opened by a contributor holding one of
+  // webhookPullRequestApproverRoles build without waiting. Null when the
+  // project has no webhook or the webhook reports no pull request build policy.
+  webhookPullRequestCommentApproval string
+  // Repository roles that can approve pull request builds
+  //
+  // For example GITHUB_WRITE, GITLAB_MAINTAINER, or BITBUCKET_ADMIN. Applies
+  // unless webhookPullRequestCommentApproval is DISABLED. Null when the project
+  // has no webhook or the webhook reports no pull request build policy.
+  webhookPullRequestApproverRoles []string
   // Batch build configuration for the project
   //
   // Keys are `ServiceRole`, `CombineArtifacts`, `Restrictions`,
@@ -17729,6 +17802,11 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   id string
   // List of database instances that belong to the cluster
   members []aws.rds.dbinstance
+  // Log types the cluster exports to CloudWatch Logs
+  //
+  // For example audit, error, general, slowquery, or postgresql. The types
+  // depend on the engine. Empty when the cluster exports none.
+  enabledCloudwatchLogsExports []string
   // List of snapshots for the cluster
   snapshots() []aws.rds.snapshot
   // Tags for the database cluster
@@ -18187,6 +18265,11 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   dbClusterIdentifier @maturity("deprecated") @replaced_by("aws.rds.dbinstance.dbCluster") string
   // DB cluster the instance belongs to, when present in this account
   dbCluster() aws.rds.dbcluster
+  // Whether the instance is the writer of its DB cluster
+  //
+  // False for a reader. Null when the instance belongs to no cluster or its
+  // cluster is not visible to the account.
+  isClusterWriter() bool
   // Identifier of the source DB instance if this instance is a read replica
   readReplicaSourceInstanceId string
   // Identifier of the source DB cluster if this instance is a read replica
@@ -20709,6 +20792,14 @@ private aws.ecr.image @defaults("uri region") {
   //
   // One of: COMPLETE, FAILED, IN_PROGRESS, UNSUPPORTED_IMAGE, ACTIVE, PENDING, SCAN_ELIGIBILITY_EXPIRED, FINDINGS_UNAVAILABLE, LIMIT_EXCEEDED, IMAGE_ARCHIVED, or NOT_SCANNED.
   scanStatus() string
+  // Time the most recent image scan completed
+  //
+  // Null when the image was never scanned.
+  scanCompletedAt() time
+  // Time the vulnerability data behind the scan was last updated
+  //
+  // Null when the image was never scanned.
+  vulnerabilitySourceUpdatedAt() time
   // Findings from the most recent image scan (basic scan findings; private repositories only)
   scanFindings() []aws.ecr.image.scanFinding
   // Severity counts from the most recent image scan
@@ -27128,6 +27219,32 @@ private aws.cognito.userPool @defaults("arn name") {
   deletionProtection() bool
   // MFA configuration: OFF, ON, OPTIONAL
   mfaConfiguration() string
+  // MFA methods set up on the user pool
+  //
+  // Any of SMS_MFA, SOFTWARE_TOKEN_MFA, and EMAIL_OTP. The methods apply while
+  // mfaConfiguration is ON or OPTIONAL. Passkeys are not listed, see
+  // webAuthnFactorConfiguration.
+  mfaMethods() []string
+  // Domain that passkeys of the user pool are registered for
+  //
+  // Null when the user pool has no passkey configuration.
+  webAuthnRelyingPartyId() string
+  // Whether passkeys must verify the user, for example with a PIN or fingerprint
+  //
+  // One of required or preferred. With preferred, authenticators that cannot
+  // verify the user are accepted. Null when the user pool does not set it.
+  webAuthnUserVerification() string
+  // Whether signing in with a passkey satisfies MFA
+  //
+  // One of SINGLE_FACTOR or MULTI_FACTOR_WITH_USER_VERIFICATION. SINGLE_FACTOR
+  // when the passkey configuration does not set it. Null when the user pool has
+  // no passkey configuration.
+  webAuthnFactorConfiguration() string
+  // Whether only administrators can create users
+  //
+  // When false, users can register themselves through self-service sign-up. Null
+  // when the user pool reports no user creation settings.
+  adminCreateUserOnly() bool
   // Password policy
   //
   // Deprecated in favor of passwordRequirements, which carries the same values
@@ -27532,6 +27649,16 @@ private aws.documentdb.cluster @defaults("arn name status") {
   hostedZoneId string
   // Username for the master user
   masterUsername string
+  // Master user secret managed by Secrets Manager
+  //
+  // Contains secretArn, kmsKeyId, and secretStatus (creating, active, rotating,
+  // or impaired). Never contains the password. Null when DocumentDB does not
+  // manage the master password in Secrets Manager.
+  masterUserSecret dict
+  // Secrets Manager secret that holds the master user credentials
+  //
+  // Null when DocumentDB does not manage the master password in Secrets Manager.
+  masterCredentialsSecret() aws.secretsmanager.secret
   // Whether the cluster has instances in multiple availability zones
   multiAZ bool
   // Port on which the database engine is listening
@@ -29293,6 +29420,23 @@ private aws.athena.workgroup @defaults("name state region") {
   //
   // Null when the workgroup does not name a key for them.
   managedQueryResultsKmsKey() aws.kms.key
+  // Whether the workgroup is enabled for IAM Identity Center
+  //
+  // Null when the workgroup reports no Identity Center configuration.
+  identityCenterEnabled() bool
+  // ARN of the IAM Identity Center instance the workgroup is associated with
+  //
+  // Null when the workgroup names none.
+  identityCenterInstanceArn() string
+  // ARN of the IAM Identity Center application the workgroup is associated with
+  //
+  // Null when the workgroup names none.
+  identityCenterApplicationArn() string
+  // Whether Amazon S3 Access Grants are enabled for query results
+  //
+  // Null when the workgroup reports no S3 Access Grants configuration for its
+  // query results.
+  resultS3AccessGrantsEnabled() bool
   // Additional settings applied to Spark-enabled workgroups
   additionalConfiguration() string
   // System tables configuration of the workgroup's region
@@ -34098,6 +34242,32 @@ private aws.batch.jobDefinition.containerProperties @defaults("image") {
   linuxTmpfs() []dict
   // Fargate platform version (e.g., LATEST, 1.4.0)
   fargatePlatformVersion() string
+  // User the container runs as
+  //
+  // A user name or UID, optionally followed by a group, for example 1000:1000.
+  // Null when the job definition sets none, which leaves the choice to the
+  // image.
+  user() string
+  // Whether the job gets a public IP address
+  //
+  // False on Fargate unless the job definition turns it on. Null for jobs that
+  // do not run on Fargate, which have no such setting.
+  publicIpEnabled() bool
+  // Whether ECS Exec can open a shell or run commands in the job's containers
+  //
+  // Null when the job definition does not set it.
+  executeCommandEnabled() bool
+  // CPU architecture the job runs on: X86_64 or ARM64
+  //
+  // X86_64 on Fargate unless the job definition names another. Null for other
+  // jobs that name none.
+  cpuArchitecture() string
+  // Operating system family the job runs on
+  //
+  // For example LINUX, WINDOWS_SERVER_2019_CORE, or WINDOWS_SERVER_2022_FULL.
+  // LINUX on Fargate unless the job definition names another. Null for other
+  // jobs that name none.
+  operatingSystemFamily() string
   // Secrets to expose to the container
   secrets() []aws.batch.jobDefinition.containerProperties.secret
 }
@@ -42238,6 +42408,18 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   importJob() aws.bedrock.modelImportJob
   // Customer-managed KMS key used to encrypt the model
   kmsKey() aws.kms.key
+  // S3 URI the model was imported from
+  //
+  // Null when the model did not come from Amazon S3.
+  modelDataSourceUri() string
+  // S3 bucket the model was imported from
+  //
+  // Null when the model did not come from Amazon S3.
+  modelDataBucket() aws.s3.bucket
+  // Name of the import job that created the model
+  importJobName() string
+  // ARN of the import job that created the model
+  importJobArn() string
   // Resource-based policy JSON controlling cross-account access to the model
   //
   // Always empty: Amazon Bedrock supports resource-based policies only on

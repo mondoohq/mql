@@ -221,12 +221,40 @@ func (u *mqlKeycloakUser) hasAdminRole() (bool, error) {
 		return false, err
 	}
 
-	refs, err := expandRoleRefs(u.MqlRuntime, u.parentRealm, mappings)
+	// Members of a group hold its roles, and those of every group above it.
+	sources := []*roleMappingsRecord{mappings}
+	groups := u.GetGroups()
+	if groups.Error != nil {
+		return false, groups.Error
+	}
+	visited := map[string]struct{}{}
+	for _, it := range groups.Data {
+		group, _ := it.(*mqlKeycloakGroup)
+		for group != nil {
+			if _, seen := visited[group.Id.Data]; seen {
+				break
+			}
+			visited[group.Id.Data] = struct{}{}
+
+			inherited, err := group.roleMappings()
+			if err != nil {
+				return false, err
+			}
+			sources = append(sources, inherited)
+
+			group, err = group.parentGroup()
+			if err != nil {
+				return false, err
+			}
+		}
+	}
+
+	refs, err := expandRoleRefs(u.MqlRuntime, u.parentRealm, sources)
 	if err != nil {
 		return false, err
 	}
 
-	return HoldsAdminRole(refs), nil
+	return HoldsAdminRole(u.parentRealm.realmName(), refs), nil
 }
 
 // RoleRef names a role together with the client that defines it, which is what
@@ -253,13 +281,15 @@ var adminClientRoles = map[string]struct{}{
 	"manage-organizations":      {},
 }
 
-// HoldsAdminRole reports whether any of the roles administers a realm. A realm
-// role named admin is the master realm's superuser role, and the client roles
-// are the realm-management ones that administer a single realm.
-func HoldsAdminRole(roles []RoleRef) bool {
+// HoldsAdminRole reports whether any of an account's roles administers a realm.
+// The realm is the one the account lives in. In the master realm, the realm
+// role named admin is the superuser role; anywhere else it is an ordinary role
+// that happens to have that name. The client roles are the ones that administer
+// a single realm.
+func HoldsAdminRole(realm string, roles []RoleRef) bool {
 	for _, role := range roles {
 		if !role.ClientRole {
-			if role.Name == "admin" {
+			if realm == masterRealm && role.Name == "admin" {
 				return true
 			}
 			continue
@@ -267,7 +297,7 @@ func HoldsAdminRole(roles []RoleRef) bool {
 		// A client role only administers a realm when it belongs to a
 		// realm-management client. An unresolved client is still checked,
 		// since these role names exist nowhere else.
-		if role.ClientID != "" && !isRealmManagementClient(role.ClientID) {
+		if role.ClientID != "" && !isRealmManagementClient(realm, role.ClientID) {
 			continue
 		}
 		if _, ok := adminClientRoles[role.Name]; ok {
@@ -277,12 +307,19 @@ func HoldsAdminRole(roles []RoleRef) bool {
 	return false
 }
 
+// masterRealm is the realm whose accounts administer the whole server.
+const masterRealm = "master"
+
 // isRealmManagementClient reports whether a client is the one that holds a
 // realm's administration roles. A realm holds them on its own
-// realm-management client, and the master realm holds another realm's on a
-// client named after that realm.
-func isRealmManagementClient(clientID string) bool {
-	return clientID == "realm-management" || strings.HasSuffix(clientID, "-realm")
+// realm-management client. The master realm has no such client: it holds every
+// realm's roles, its own included, on a client named after that realm, such as
+// master-realm.
+func isRealmManagementClient(realm, clientID string) bool {
+	if realm == masterRealm {
+		return strings.HasSuffix(clientID, "-realm")
+	}
+	return clientID == "realm-management"
 }
 
 // maxCompositeLookups bounds how many composite expansions one admin check
@@ -293,7 +330,7 @@ const maxCompositeLookups = 250
 // expandRoleRefs turns the direct role mappings into every role they grant,
 // following composites. A composite can nest further composites, so the walk
 // continues until nothing new is found.
-func expandRoleRefs(runtime *plugin.Runtime, realm *mqlKeycloakRealm, mappings *roleMappingsRecord) ([]RoleRef, error) {
+func expandRoleRefs(runtime *plugin.Runtime, realm *mqlKeycloakRealm, sources []*roleMappingsRecord) ([]RoleRef, error) {
 	clientIDs := clientIDsByUUID(realm)
 
 	type pending struct {
@@ -301,17 +338,19 @@ func expandRoleRefs(runtime *plugin.Runtime, realm *mqlKeycloakRealm, mappings *
 		clientID string
 	}
 
-	queue := make([]pending, 0, len(mappings.RealmMappings))
-	for _, rec := range mappings.RealmMappings {
-		queue = append(queue, pending{rec: rec})
-	}
-	for clientID, mapping := range mappings.ClientMappings {
-		name := mapping.Client
-		if name == "" {
-			name = clientID
+	queue := []pending{}
+	for _, mappings := range sources {
+		for _, rec := range mappings.RealmMappings {
+			queue = append(queue, pending{rec: rec})
 		}
-		for _, rec := range mapping.Mappings {
-			queue = append(queue, pending{rec: rec, clientID: name})
+		for clientID, mapping := range mappings.ClientMappings {
+			name := mapping.Client
+			if name == "" {
+				name = clientID
+			}
+			for _, rec := range mapping.Mappings {
+				queue = append(queue, pending{rec: rec, clientID: name})
+			}
 		}
 	}
 
@@ -340,7 +379,7 @@ func expandRoleRefs(runtime *plugin.Runtime, realm *mqlKeycloakRealm, mappings *
 		// One administering role settles the answer, so the rest of the graph
 		// does not need walking. This also keeps a deep role graph away from
 		// the lookup cap whenever the answer is yes.
-		if HoldsAdminRole([]RoleRef{ref}) {
+		if HoldsAdminRole(realm.realmName(), []RoleRef{ref}) {
 			return refs, nil
 		}
 

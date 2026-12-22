@@ -113,27 +113,18 @@ func userEnvironmentAuthorizationIDs(auths models.PortainerEndpointAuthorization
 // environmentAuthorizations reports the authorization set the server itself
 // computed for the account on each environment.
 func (r *mqlPortainerUser) environmentAuthorizations() ([]any, error) {
-	conn := r.MqlRuntime.Connection.(*connection.PortainerConnection)
-	users, err := conn.Users()
+	u, ok, err := r.details()
 	if err != nil {
 		return nil, err
 	}
-	var auths models.PortainerEndpointAuthorizations
-	found := false
-	for _, u := range users {
-		if u.ID == r.Id.Data {
-			auths = u.EndpointAuthorizations
-			found = true
-			break
-		}
-	}
-	if !found || auths == nil {
+	if !ok || u.EndpointAuthorizations == nil {
 		// The instance computes no per-environment authorizations, or the
 		// account is not visible to this token. Either way nothing was read, so
 		// the field is null rather than an empty list.
 		r.EnvironmentAuthorizations.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
+	auths := u.EndpointAuthorizations
 
 	res := []any{}
 	for _, endpointID := range userEnvironmentAuthorizationIDs(auths) {

@@ -11,6 +11,7 @@ import (
 	rds_types "github.com/aws/aws-sdk-go-v2/service/rds/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestRdsKmsKey(t *testing.T) {
@@ -334,4 +335,78 @@ func TestRdsInstancePort(t *testing.T) {
 	assert.Equal(t, aws.Int32(3306), rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(3306)}))
 	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(0)}))
 	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{Endpoint: &rds_types.Endpoint{}}))
+}
+
+func TestRdsClusterLogExports(t *testing.T) {
+	read := func(exports []string) *mqlAwsRdsDbcluster {
+		c, err := newMqlAwsRdsCluster(testRuntime(), "us-east-1", "123456789012", rds_types.DBCluster{
+			DBClusterArn:                 aws.String("arn:aws:rds:us-east-1:123456789012:cluster:orders"),
+			EnabledCloudwatchLogsExports: exports,
+		})
+		require.NoError(t, err)
+		return c
+	}
+	// Synthetic: a cluster that exports two log types, then one that exports none.
+	assert.Equal(t, []any{"audit", "error"}, read([]string{"audit", "error"}).EnabledCloudwatchLogsExports.Data)
+	none := read(nil).EnabledCloudwatchLogsExports
+	assert.False(t, none.IsNull())
+	assert.Empty(t, none.Data)
+}
+
+func TestRdsInstanceIsClusterWriter(t *testing.T) {
+	cluster := func(id, region string, members ...rds_types.DBClusterMember) *mqlAwsRdsDbcluster {
+		c := &mqlAwsRdsDbcluster{Id: setString(id), Region: setString(region)}
+		c.cacheMembers = members
+		return c
+	}
+	member := func(id string, writer *bool) rds_types.DBClusterMember {
+		return rds_types.DBClusterMember{DBInstanceIdentifier: aws.String(id), IsClusterWriter: writer}
+	}
+	// Synthetic: two Regions each with a cluster that shares the identifier and
+	// has the writer and reader the other way round.
+	clusters := []any{
+		cluster("orders", "us-east-1", member("orders-a", aws.Bool(true)), member("orders-b", aws.Bool(false))),
+		cluster("orders", "eu-west-1", member("orders-a", aws.Bool(false)), member("orders-b", aws.Bool(true)), member("orders-c", nil)),
+	}
+	for _, tc := range []struct {
+		name, cluster, instance, region string
+		want, null                      bool
+	}{
+		{name: "writer", cluster: "orders", instance: "orders-a", region: "us-east-1", want: true},
+		{name: "reader", cluster: "orders", instance: "orders-b", region: "us-east-1"},
+		{name: "named like the other Region's writer", cluster: "orders", instance: "orders-a", region: "eu-west-1"},
+		{name: "role not reported", cluster: "orders", instance: "orders-c", region: "eu-west-1", null: true},
+		{name: "cluster not listed", cluster: "missing", instance: "missing-a", region: "us-east-1", null: true},
+		{name: "no cluster", instance: "standalone", region: "us-east-1", null: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := testRuntime()
+			parent, err := rdsGetParent(rt)
+			require.NoError(t, err)
+			parent.Clusters = plugin.TValue[[]any]{Data: clusters, State: plugin.StateIsSet}
+			db := &mqlAwsRdsDbinstance{
+				MqlRuntime: rt, Region: setString(tc.region),
+				DbInstanceIdentifier: setString(tc.instance), DbClusterIdentifier: setString(tc.cluster),
+			}
+			got := db.GetIsClusterWriter()
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.null, got.IsNull())
+			assert.Equal(t, tc.want, got.Data)
+		})
+	}
+}
+
+// Synthetic: the constructor keeps the member roles the field reads.
+func TestRdsClusterKeepsMemberRoles(t *testing.T) {
+	rt := testRuntime()
+	parent, err := rdsGetParent(rt)
+	require.NoError(t, err)
+	parent.Instances = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	c, err := newMqlAwsRdsCluster(rt, "us-east-1", "123456789012", rds_types.DBCluster{
+		DBClusterArn:     aws.String("arn:aws:rds:us-east-1:123456789012:cluster:orders"),
+		DBClusterMembers: []rds_types.DBClusterMember{{DBInstanceIdentifier: aws.String("orders-a"), IsClusterWriter: aws.Bool(true)}},
+	})
+	require.NoError(t, err)
+	require.Len(t, c.cacheMembers, 1)
+	assert.Equal(t, "orders-a", *c.cacheMembers[0].DBInstanceIdentifier)
 }

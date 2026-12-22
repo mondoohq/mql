@@ -22,6 +22,7 @@ import (
 const (
 	VspherePlatform = "vmware-vsphere"
 	EsxiPlatform    = "vmware-esxi"
+	VmPlatform      = "vmware-vm"
 	Family          = "vmware-vsphere"
 )
 

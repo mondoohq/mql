@@ -47,24 +47,20 @@ func (v *mqlVsphereHost) id() (string, error) {
 // firewallIncomingBlocked / firewallOutgoingBlocked reflect the host firewall's
 // default policy; the firewall service itself is always running on ESXi.
 // secureBootEnabled is reported by HostCapability.UefiSecureBoot, which requires
-// vSphere 8.0.3+; on older hosts it's reported as false.
-func hostHardeningArgs(hostInfo *mo.HostSystem) (lockdownMode string, firewallIncomingBlocked, firewallOutgoingBlocked, secureBootEnabled bool) {
+// vSphere 8.0.3+. A nil pointer means the host did not report the value.
+func hostHardeningArgs(hostInfo *mo.HostSystem) (lockdownMode string, firewallIncomingBlocked, firewallOutgoingBlocked, secureBootEnabled *bool) {
 	if hostInfo == nil {
 		return
 	}
 	if hostInfo.Config != nil {
 		lockdownMode = string(hostInfo.Config.LockdownMode)
 		if fw := hostInfo.Config.Firewall; fw != nil {
-			if fw.DefaultPolicy.IncomingBlocked != nil {
-				firewallIncomingBlocked = *fw.DefaultPolicy.IncomingBlocked
-			}
-			if fw.DefaultPolicy.OutgoingBlocked != nil {
-				firewallOutgoingBlocked = *fw.DefaultPolicy.OutgoingBlocked
-			}
+			firewallIncomingBlocked = fw.DefaultPolicy.IncomingBlocked
+			firewallOutgoingBlocked = fw.DefaultPolicy.OutgoingBlocked
 		}
 	}
-	if hostInfo.Capability != nil && hostInfo.Capability.UefiSecureBoot != nil {
-		secureBootEnabled = *hostInfo.Capability.UefiSecureBoot
+	if hostInfo.Capability != nil {
+		secureBootEnabled = hostInfo.Capability.UefiSecureBoot
 	}
 	return
 }
@@ -166,46 +162,24 @@ func hostCryptoKeyIds(hostInfo *mo.HostSystem) (keyId, providerId string) {
 	return k.KeyId, providerId
 }
 
+// initVsphereHost resolves `vsphere.host` on an asset that is an ESXi host. It
+// goes through the same builder as vsphere.datacenter.hosts, so both views of
+// a host carry the same fields and the cached host object behind the accessors.
 func initVsphereHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 0 {
 		return args, nil, nil
 	}
 
 	conn := runtime.Connection.(*connection.VsphereConnection)
-	h, hostInfo, err := esxiHostProperties(conn)
+	h, err := connectedHost(conn)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	props, err := resourceclient.HostProperties(hostInfo)
+	hosts, err := newVsphereHostResources(runtime, []*object.HostSystem{h})
 	if err != nil {
 		return nil, nil, err
 	}
-
-	var name string
-	if hostInfo != nil {
-		name = hostInfo.Name
-	}
-
-	lockdownMode, firewallIncomingBlocked, firewallOutgoingBlocked, secureBootEnabled := hostHardeningArgs(hostInfo)
-	bootTime, inMaintenanceMode, rebootRequired := hostRuntimeArgs(hostInfo)
-
-	args["moid"] = llx.StringData(h.Reference().Encode())
-	args["name"] = llx.StringData(name)
-	args["properties"] = llx.DictData(props)
-	args["inventoryPath"] = llx.StringData(h.InventoryPath)
-	args["lockdownMode"] = llx.StringData(lockdownMode)
-	args["firewallIncomingBlocked"] = llx.BoolData(firewallIncomingBlocked)
-	args["firewallOutgoingBlocked"] = llx.BoolData(firewallOutgoingBlocked)
-	args["secureBootEnabled"] = llx.BoolData(secureBootEnabled)
-	args["bootTime"] = llx.TimeDataPtr(bootTime)
-	args["inMaintenanceMode"] = llx.BoolData(inMaintenanceMode)
-	args["rebootRequired"] = llx.BoolData(rebootRequired)
-	for k, val := range hostTrustFrom(hostInfo).args() {
-		args[k] = val
-	}
-
-	return args, nil, nil
+	return nil, hosts[0].(*mqlVsphereHost), nil
 }
 
 func (v *mqlVsphereHost) esxiClient() (*resourceclient.Esxi, error) {
@@ -701,34 +675,26 @@ func (v *mqlVsphereHost) advancedSettings() (map[string]any, error) {
 	return resourceclient.HostOptions(host)
 }
 
-// advancedSettingString looks up a single ESXi advanced (host option) value by
-// key from the memoized advancedSettings map. The map stores every value as its
-// fmt-formatted string, so callers parse from there. A missing key yields an
-// empty string with ok=false, letting numeric resolvers fall back to a zero
-// default rather than erroring on hosts that don't expose the setting.
-func (v *mqlVsphereHost) advancedSettingString(key string) (value string, ok bool, err error) {
+// hostSetting reads one ESXi advanced (host option) value from the memoized
+// advancedSettings map, which stores every value as its fmt-formatted string.
+// A host that does not have the option sets the field to null: 0 or false would
+// claim a setting, such as a disabled timeout, that nobody measured.
+func hostSetting[T any](v *mqlVsphereHost, field *plugin.TValue[T], key string, parse func(key, s string) (T, error)) (T, error) {
+	var zero T
 	settings := v.GetAdvancedSettings()
 	if settings.Error != nil {
-		return "", false, settings.Error
+		return zero, settings.Error
 	}
 	raw, found := settings.Data[key]
 	if !found {
-		return "", false, nil
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return zero, nil
 	}
 	s, _ := raw.(string)
-	return s, true, nil
+	return parse(key, s)
 }
 
-// advancedSettingInt resolves an integer-valued ESXi advanced setting, returning
-// 0 when the key is absent or empty (the natural default for the lockout/timeout
-// counters these back, where 0 already means "disabled").
-func (v *mqlVsphereHost) advancedSettingInt(key string) (int64, error) {
-	s, ok, err := v.advancedSettingString(key)
-	if err != nil || !ok {
-		return 0, err
-	}
-	return parseHostAdvancedSettingInt(key, s)
-}
+func hostSettingString(_, s string) (string, error) { return s, nil }
 
 // parseHostAdvancedSettingInt converts a stringified ESXi advanced-setting value
 // to an int64. An empty value (an unset option) reads as 0; a non-numeric value
@@ -746,58 +712,51 @@ func parseHostAdvancedSettingInt(key, s string) (int64, error) {
 
 // parseHostBoolSetting interprets ESXi's stringified boolean options. vCenter
 // renders the value as "true"/"false"; some builds surface "1"/"0".
-func parseHostBoolSetting(s string) bool {
-	return s == "true" || s == "1"
+func parseHostBoolSetting(_, s string) (bool, error) {
+	return s == "true" || s == "1", nil
 }
 
 func (v *mqlVsphereHost) accountLockFailures() (int64, error) {
-	return v.advancedSettingInt("Security.AccountLockFailures")
+	return hostSetting(v, &v.AccountLockFailures, "Security.AccountLockFailures", parseHostAdvancedSettingInt)
 }
 
 func (v *mqlVsphereHost) accountUnlockTime() (int64, error) {
-	return v.advancedSettingInt("Security.AccountUnlockTime")
+	return hostSetting(v, &v.AccountUnlockTime, "Security.AccountUnlockTime", parseHostAdvancedSettingInt)
 }
 
 func (v *mqlVsphereHost) esxiShellInteractiveTimeOut() (int64, error) {
-	return v.advancedSettingInt("UserVars.ESXiShellInteractiveTimeOut")
+	return hostSetting(v, &v.EsxiShellInteractiveTimeOut, "UserVars.ESXiShellInteractiveTimeOut", parseHostAdvancedSettingInt)
 }
 
 func (v *mqlVsphereHost) esxiShellTimeOut() (int64, error) {
-	return v.advancedSettingInt("UserVars.ESXiShellTimeOut")
+	return hostSetting(v, &v.EsxiShellTimeOut, "UserVars.ESXiShellTimeOut", parseHostAdvancedSettingInt)
 }
 
 func (v *mqlVsphereHost) dcuiTimeOut() (int64, error) {
-	return v.advancedSettingInt("UserVars.DcuiTimeOut")
+	return hostSetting(v, &v.DcuiTimeOut, "UserVars.DcuiTimeOut", parseHostAdvancedSettingInt)
 }
 
 func (v *mqlVsphereHost) memShareForceSalting() (int64, error) {
-	return v.advancedSettingInt("Mem.ShareForceSalting")
+	return hostSetting(v, &v.MemShareForceSalting, "Mem.ShareForceSalting", parseHostAdvancedSettingInt)
 }
 
 // mobEnabled reports whether the Managed Object Browser is enabled. ESXi returns
 // the option as a boolean, which advancedSettings stringifies to "true"/"false";
 // older builds may surface "1"/"0", so both spellings are accepted.
 func (v *mqlVsphereHost) mobEnabled() (bool, error) {
-	s, ok, err := v.advancedSettingString("Config.HostAgent.plugins.solo.enableMob")
-	if err != nil || !ok {
-		return false, err
-	}
-	return parseHostBoolSetting(s), nil
+	return hostSetting(v, &v.MobEnabled, "Config.HostAgent.plugins.solo.enableMob", parseHostBoolSetting)
 }
 
 func (v *mqlVsphereHost) syslogLogHost() (string, error) {
-	s, _, err := v.advancedSettingString("Syslog.global.logHost")
-	return s, err
+	return hostSetting(v, &v.SyslogLogHost, "Syslog.global.logHost", hostSettingString)
 }
 
 func (v *mqlVsphereHost) syslogLogDir() (string, error) {
-	s, _, err := v.advancedSettingString("Syslog.global.logDir")
-	return s, err
+	return hostSetting(v, &v.SyslogLogDir, "Syslog.global.logDir", hostSettingString)
 }
 
 func (v *mqlVsphereHost) dvFilterBindIpAddress() (string, error) {
-	s, _, err := v.advancedSettingString("Net.DVFilterBindIpAddress")
-	return s, err
+	return hostSetting(v, &v.DvFilterBindIpAddress, "Net.DVFilterBindIpAddress", hostSettingString)
 }
 
 func (v *mqlVsphereHost) services() ([]any, error) {

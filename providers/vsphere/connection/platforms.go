@@ -24,6 +24,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{inventory.AssetKindBaremetal},
 		Runtime: []string{"vsphere-host"},
 	},
+	{
+		Name:    VmPlatform,
+		Title:   "VMware Virtual Machine",
+		Family:  []string{Family},
+		Kind:    []string{inventory.AssetKindCloudVM},
+		Runtime: []string{"vsphere-vm"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)
