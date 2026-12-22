@@ -86,13 +86,13 @@ grafana.organization @defaults("id name") {
 //
 // Single member of a Grafana organization, selected by userId, covering
 // the org-level role (Admin, Editor, or Viewer), the authentication
-// module the account signs in through (for example oauth_google, ldap,
-// saml, or empty for a local password), and last-seen activity. The
+// method the account signs in through (for example GitHub, LDAP, SAML, or
+// empty for a local password), and last-seen activity. The
 // isExternal, isGrafanaAdmin, isDisabled, and mfaEnabled predicates back
 // audits for local versus federated accounts, server-level admin reach,
 // disabled logins, and missing multi-factor authentication. The
 // permissions map exposes the RBAC actions granted to the user, keyed by
-// action string, on Grafana Enterprise and Cloud deployments.
+// action string.
 grafana.user @defaults("login role") {
   // User ID
   userId int
@@ -107,10 +107,12 @@ grafana.user @defaults("login role") {
   // User role in the organization (Admin, Editor, Viewer)
   role string
   // Timestamp when the user was last seen
+  //
+  // For a user who has never signed in, Grafana reports a time ten years before the account was created.
   lastSeenAt time
   // Human-readable last seen age
   lastSeenAtAge string
-  // Auth provider module name (e.g., oauth_google, ldap, saml, "" for password)
+  // Label of the external sign-in method (e.g., GitHub, LDAP, SAML, Auth Proxy), empty for a local password
   authModule() string
   // Auth labels populated by Grafana (e.g., ["OAuth"], ["LDAP"])
   authLabels() []string
@@ -121,6 +123,8 @@ grafana.user @defaults("login role") {
   // Whether the user account is disabled
   isDisabled() bool
   // Whether multi-factor authentication is enabled for this user
+  //
+  // Null when Grafana does not report it. Grafana has no per-user MFA state of its own, so confirm MFA at the identity provider that users sign in through.
   mfaEnabled() bool
   // RBAC permissions granted to this user (action -> scope list)
   permissions() map[string][]string
