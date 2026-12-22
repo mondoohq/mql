@@ -27,6 +27,11 @@ const (
 	ResourceHcpWaypointApplication    string = "hcp.waypoint.application"
 	ResourceHcpIamServicePrincipal    string = "hcp.iam.servicePrincipal"
 	ResourceHcpIamServicePrincipalKey string = "hcp.iam.servicePrincipal.key"
+	ResourceHcpIamUser                string = "hcp.iam.user"
+	ResourceHcpIamGroup               string = "hcp.iam.group"
+	ResourceHcpIamRole                string = "hcp.iam.role"
+	ResourceHcpIamRoleAssignment      string = "hcp.iam.roleAssignment"
+	ResourceHcpIamSsoConfiguration    string = "hcp.iam.ssoConfiguration"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -76,6 +81,26 @@ func init() {
 		"hcp.iam.servicePrincipal.key": {
 			// to override args, implement: initHcpIamServicePrincipalKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHcpIamServicePrincipalKey,
+		},
+		"hcp.iam.user": {
+			// to override args, implement: initHcpIamUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHcpIamUser,
+		},
+		"hcp.iam.group": {
+			// to override args, implement: initHcpIamGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHcpIamGroup,
+		},
+		"hcp.iam.role": {
+			// to override args, implement: initHcpIamRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHcpIamRole,
+		},
+		"hcp.iam.roleAssignment": {
+			// to override args, implement: initHcpIamRoleAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHcpIamRoleAssignment,
+		},
+		"hcp.iam.ssoConfiguration": {
+			// to override args, implement: initHcpIamSsoConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHcpIamSsoConfiguration,
 		},
 	}
 }
@@ -169,11 +194,32 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hcp.organization.ownerId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpOrganization).GetOwnerId()).ToDataRes(types.String)
 	},
+	"hcp.organization.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetOwner()).ToDataRes(types.Resource("hcp.iam.user"))
+	},
+	"hcp.organization.ssoEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetSsoEnabled()).ToDataRes(types.Bool)
+	},
+	"hcp.organization.ssoConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetSsoConfigurations()).ToDataRes(types.Array(types.Resource("hcp.iam.ssoConfiguration")))
+	},
 	"hcp.organization.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpOrganization).GetProjects()).ToDataRes(types.Array(types.Resource("hcp.project")))
 	},
 	"hcp.organization.servicePrincipals": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpOrganization).GetServicePrincipals()).ToDataRes(types.Array(types.Resource("hcp.iam.servicePrincipal")))
+	},
+	"hcp.organization.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetUsers()).ToDataRes(types.Array(types.Resource("hcp.iam.user")))
+	},
+	"hcp.organization.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetGroups()).ToDataRes(types.Array(types.Resource("hcp.iam.group")))
+	},
+	"hcp.organization.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetRoles()).ToDataRes(types.Array(types.Resource("hcp.iam.role")))
+	},
+	"hcp.organization.roleAssignments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpOrganization).GetRoleAssignments()).ToDataRes(types.Array(types.Resource("hcp.iam.roleAssignment")))
 	},
 	"hcp.project.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpProject).GetId()).ToDataRes(types.String)
@@ -207,6 +253,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"hcp.project.servicePrincipals": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpProject).GetServicePrincipals()).ToDataRes(types.Array(types.Resource("hcp.iam.servicePrincipal")))
+	},
+	"hcp.project.roleAssignments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpProject).GetRoleAssignments()).ToDataRes(types.Array(types.Resource("hcp.iam.roleAssignment")))
 	},
 	"hcp.vault.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpVaultCluster).GetId()).ToDataRes(types.String)
@@ -391,6 +440,123 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"hcp.iam.servicePrincipal.key.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHcpIamServicePrincipalKey).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"hcp.iam.user.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetId()).ToDataRes(types.String)
+	},
+	"hcp.iam.user.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetName()).ToDataRes(types.String)
+	},
+	"hcp.iam.user.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetEmail()).ToDataRes(types.String)
+	},
+	"hcp.iam.user.identityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetIdentityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"hcp.iam.user.scimSynchronized": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetScimSynchronized()).ToDataRes(types.Bool)
+	},
+	"hcp.iam.user.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetSubject()).ToDataRes(types.String)
+	},
+	"hcp.iam.user.tfcSynchronizedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetTfcSynchronizedAt()).ToDataRes(types.Time)
+	},
+	"hcp.iam.user.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamUser).GetGroups()).ToDataRes(types.Array(types.Resource("hcp.iam.group")))
+	},
+	"hcp.iam.group.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetId()).ToDataRes(types.String)
+	},
+	"hcp.iam.group.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetName()).ToDataRes(types.String)
+	},
+	"hcp.iam.group.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetResourceName()).ToDataRes(types.String)
+	},
+	"hcp.iam.group.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"hcp.iam.group.scimSynchronized": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetScimSynchronized()).ToDataRes(types.Bool)
+	},
+	"hcp.iam.group.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"hcp.iam.group.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"hcp.iam.group.memberCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetMemberCount()).ToDataRes(types.Int)
+	},
+	"hcp.iam.group.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamGroup).GetMembers()).ToDataRes(types.Array(types.Resource("hcp.iam.user")))
+	},
+	"hcp.iam.role.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRole).GetId()).ToDataRes(types.String)
+	},
+	"hcp.iam.role.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRole).GetTitle()).ToDataRes(types.String)
+	},
+	"hcp.iam.role.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRole).GetDescription()).ToDataRes(types.String)
+	},
+	"hcp.iam.role.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRole).GetPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"hcp.iam.roleAssignment.roleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetRoleId()).ToDataRes(types.String)
+	},
+	"hcp.iam.roleAssignment.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetRole()).ToDataRes(types.Resource("hcp.iam.role"))
+	},
+	"hcp.iam.roleAssignment.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetPrincipalType()).ToDataRes(types.String)
+	},
+	"hcp.iam.roleAssignment.principalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetPrincipalId()).ToDataRes(types.String)
+	},
+	"hcp.iam.roleAssignment.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetUser()).ToDataRes(types.Resource("hcp.iam.user"))
+	},
+	"hcp.iam.roleAssignment.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetGroup()).ToDataRes(types.Resource("hcp.iam.group"))
+	},
+	"hcp.iam.roleAssignment.servicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetServicePrincipal()).ToDataRes(types.Resource("hcp.iam.servicePrincipal"))
+	},
+	"hcp.iam.roleAssignment.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamRoleAssignment).GetProject()).ToDataRes(types.Resource("hcp.project"))
+	},
+	"hcp.iam.ssoConfiguration.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetType()).ToDataRes(types.String)
+	},
+	"hcp.iam.ssoConfiguration.defaultRoleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetDefaultRoleId()).ToDataRes(types.String)
+	},
+	"hcp.iam.ssoConfiguration.defaultRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetDefaultRole()).ToDataRes(types.Resource("hcp.iam.role"))
+	},
+	"hcp.iam.ssoConfiguration.emailDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetEmailDomains()).ToDataRes(types.Array(types.String))
+	},
+	"hcp.iam.ssoConfiguration.entityId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetEntityId()).ToDataRes(types.String)
+	},
+	"hcp.iam.ssoConfiguration.signinUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetSigninUrl()).ToDataRes(types.String)
+	},
+	"hcp.iam.ssoConfiguration.signoutUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetSignoutUrl()).ToDataRes(types.String)
+	},
+	"hcp.iam.ssoConfiguration.certificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"hcp.iam.ssoConfiguration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"hcp.iam.ssoConfiguration.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHcpIamSsoConfiguration).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -439,12 +605,40 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHcpOrganization).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"hcp.organization.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).Owner, ok = plugin.RawToTValue[*mqlHcpIamUser](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.ssoEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).SsoEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.ssoConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).SsoConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"hcp.organization.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHcpOrganization).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"hcp.organization.servicePrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHcpOrganization).ServicePrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.organization.roleAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpOrganization).RoleAssignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"hcp.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -493,6 +687,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"hcp.project.servicePrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHcpProject).ServicePrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.project.roleAssignments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpProject).RoleAssignments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"hcp.vault.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -771,6 +969,182 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHcpIamServicePrincipalKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"hcp.iam.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).__id, ok = v.Value.(string)
+		return
+	},
+	"hcp.iam.user.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.identityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).IdentityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.scimSynchronized": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).ScimSynchronized, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.tfcSynchronizedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).TfcSynchronizedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.user.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamUser).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"hcp.iam.group.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.scimSynchronized": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).ScimSynchronized, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.memberCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).MemberCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.group.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRole).__id, ok = v.Value.(string)
+		return
+	},
+	"hcp.iam.role.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRole).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.role.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRole).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.role.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRole).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.role.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRole).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).__id, ok = v.Value.(string)
+		return
+	},
+	"hcp.iam.roleAssignment.roleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).RoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).Role, ok = plugin.RawToTValue[*mqlHcpIamRole](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).PrincipalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).User, ok = plugin.RawToTValue[*mqlHcpIamUser](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).Group, ok = plugin.RawToTValue[*mqlHcpIamGroup](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.servicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).ServicePrincipal, ok = plugin.RawToTValue[*mqlHcpIamServicePrincipal](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.roleAssignment.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamRoleAssignment).Project, ok = plugin.RawToTValue[*mqlHcpProject](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"hcp.iam.ssoConfiguration.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.defaultRoleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).DefaultRoleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.defaultRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).DefaultRole, ok = plugin.RawToTValue[*mqlHcpIamRole](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.emailDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).EmailDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.entityId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).EntityId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.signinUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).SigninUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.signoutUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).SignoutUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.certificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).CertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"hcp.iam.ssoConfiguration.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHcpIamSsoConfiguration).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -877,14 +1251,21 @@ func (c *mqlHcp) GetProjects() *plugin.TValue[[]any] {
 type mqlHcpOrganization struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlHcpOrganizationInternal it will be used here
+	mqlHcpOrganizationInternal
 	Id                plugin.TValue[string]
 	Name              plugin.TValue[string]
 	State             plugin.TValue[string]
 	CreatedAt         plugin.TValue[*time.Time]
 	OwnerId           plugin.TValue[string]
+	Owner             plugin.TValue[*mqlHcpIamUser]
+	SsoEnabled        plugin.TValue[bool]
+	SsoConfigurations plugin.TValue[[]any]
 	Projects          plugin.TValue[[]any]
 	ServicePrincipals plugin.TValue[[]any]
+	Users             plugin.TValue[[]any]
+	Groups            plugin.TValue[[]any]
+	Roles             plugin.TValue[[]any]
+	RoleAssignments   plugin.TValue[[]any]
 }
 
 // createHcpOrganization creates a new instance of this resource
@@ -939,6 +1320,44 @@ func (c *mqlHcpOrganization) GetOwnerId() *plugin.TValue[string] {
 	return &c.OwnerId
 }
 
+func (c *mqlHcpOrganization) GetOwner() *plugin.TValue[*mqlHcpIamUser] {
+	return plugin.GetOrCompute[*mqlHcpIamUser](&c.Owner, func() (*mqlHcpIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "owner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamUser), nil
+			}
+		}
+
+		return c.owner()
+	})
+}
+
+func (c *mqlHcpOrganization) GetSsoEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SsoEnabled, func() (bool, error) {
+		return c.ssoEnabled()
+	})
+}
+
+func (c *mqlHcpOrganization) GetSsoConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SsoConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "ssoConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ssoConfigurations()
+	})
+}
+
 func (c *mqlHcpOrganization) GetProjects() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -971,6 +1390,70 @@ func (c *mqlHcpOrganization) GetServicePrincipals() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlHcpOrganization) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlHcpOrganization) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+func (c *mqlHcpOrganization) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+func (c *mqlHcpOrganization) GetRoleAssignments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoleAssignments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.organization", c.__id, "roleAssignments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roleAssignments()
+	})
+}
+
 // mqlHcpProject for the hcp.project resource
 type mqlHcpProject struct {
 	MqlRuntime *plugin.Runtime
@@ -987,6 +1470,7 @@ type mqlHcpProject struct {
 	PackerRegistry       plugin.TValue[*mqlHcpPackerRegistry]
 	WaypointApplications plugin.TValue[[]any]
 	ServicePrincipals    plugin.TValue[[]any]
+	RoleAssignments      plugin.TValue[[]any]
 }
 
 // createHcpProject creates a new instance of this resource
@@ -1134,6 +1618,22 @@ func (c *mqlHcpProject) GetServicePrincipals() *plugin.TValue[[]any] {
 		}
 
 		return c.servicePrincipals()
+	})
+}
+
+func (c *mqlHcpProject) GetRoleAssignments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoleAssignments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.project", c.__id, "roleAssignments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roleAssignments()
 	})
 }
 
@@ -1850,4 +2350,494 @@ func (c *mqlHcpIamServicePrincipalKey) GetState() *plugin.TValue[string] {
 
 func (c *mqlHcpIamServicePrincipalKey) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+// mqlHcpIamUser for the hcp.iam.user resource
+type mqlHcpIamUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHcpIamUserInternal
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Email             plugin.TValue[string]
+	IdentityTypes     plugin.TValue[[]any]
+	ScimSynchronized  plugin.TValue[bool]
+	Subject           plugin.TValue[string]
+	TfcSynchronizedAt plugin.TValue[*time.Time]
+	Groups            plugin.TValue[[]any]
+}
+
+// createHcpIamUser creates a new instance of this resource
+func createHcpIamUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHcpIamUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hcp.iam.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHcpIamUser) MqlName() string {
+	return "hcp.iam.user"
+}
+
+func (c *mqlHcpIamUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHcpIamUser) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHcpIamUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHcpIamUser) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlHcpIamUser) GetIdentityTypes() *plugin.TValue[[]any] {
+	return &c.IdentityTypes
+}
+
+func (c *mqlHcpIamUser) GetScimSynchronized() *plugin.TValue[bool] {
+	return &c.ScimSynchronized
+}
+
+func (c *mqlHcpIamUser) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlHcpIamUser) GetTfcSynchronizedAt() *plugin.TValue[*time.Time] {
+	return &c.TfcSynchronizedAt
+}
+
+func (c *mqlHcpIamUser) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.user", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlHcpIamGroup for the hcp.iam.group resource
+type mqlHcpIamGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHcpIamGroupInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	ResourceName     plugin.TValue[string]
+	Description      plugin.TValue[string]
+	ScimSynchronized plugin.TValue[bool]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	MemberCount      plugin.TValue[int64]
+	Members          plugin.TValue[[]any]
+}
+
+// createHcpIamGroup creates a new instance of this resource
+func createHcpIamGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHcpIamGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hcp.iam.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHcpIamGroup) MqlName() string {
+	return "hcp.iam.group"
+}
+
+func (c *mqlHcpIamGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHcpIamGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHcpIamGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlHcpIamGroup) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlHcpIamGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlHcpIamGroup) GetScimSynchronized() *plugin.TValue[bool] {
+	return &c.ScimSynchronized
+}
+
+func (c *mqlHcpIamGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHcpIamGroup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlHcpIamGroup) GetMemberCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MemberCount, func() (int64, error) {
+		return c.memberCount()
+	})
+}
+
+func (c *mqlHcpIamGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.group", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlHcpIamRole for the hcp.iam.role resource
+type mqlHcpIamRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHcpIamRoleInternal it will be used here
+	Id          plugin.TValue[string]
+	Title       plugin.TValue[string]
+	Description plugin.TValue[string]
+	Permissions plugin.TValue[[]any]
+}
+
+// createHcpIamRole creates a new instance of this resource
+func createHcpIamRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHcpIamRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hcp.iam.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHcpIamRole) MqlName() string {
+	return "hcp.iam.role"
+}
+
+func (c *mqlHcpIamRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHcpIamRole) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHcpIamRole) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlHcpIamRole) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlHcpIamRole) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
+}
+
+// mqlHcpIamRoleAssignment for the hcp.iam.roleAssignment resource
+type mqlHcpIamRoleAssignment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHcpIamRoleAssignmentInternal
+	RoleId           plugin.TValue[string]
+	Role             plugin.TValue[*mqlHcpIamRole]
+	PrincipalType    plugin.TValue[string]
+	PrincipalId      plugin.TValue[string]
+	User             plugin.TValue[*mqlHcpIamUser]
+	Group            plugin.TValue[*mqlHcpIamGroup]
+	ServicePrincipal plugin.TValue[*mqlHcpIamServicePrincipal]
+	Project          plugin.TValue[*mqlHcpProject]
+}
+
+// createHcpIamRoleAssignment creates a new instance of this resource
+func createHcpIamRoleAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHcpIamRoleAssignment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hcp.iam.roleAssignment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHcpIamRoleAssignment) MqlName() string {
+	return "hcp.iam.roleAssignment"
+}
+
+func (c *mqlHcpIamRoleAssignment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHcpIamRoleAssignment) GetRoleId() *plugin.TValue[string] {
+	return &c.RoleId
+}
+
+func (c *mqlHcpIamRoleAssignment) GetRole() *plugin.TValue[*mqlHcpIamRole] {
+	return plugin.GetOrCompute[*mqlHcpIamRole](&c.Role, func() (*mqlHcpIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.roleAssignment", c.__id, "role")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamRole), nil
+			}
+		}
+
+		return c.role()
+	})
+}
+
+func (c *mqlHcpIamRoleAssignment) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
+}
+
+func (c *mqlHcpIamRoleAssignment) GetPrincipalId() *plugin.TValue[string] {
+	return &c.PrincipalId
+}
+
+func (c *mqlHcpIamRoleAssignment) GetUser() *plugin.TValue[*mqlHcpIamUser] {
+	return plugin.GetOrCompute[*mqlHcpIamUser](&c.User, func() (*mqlHcpIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.roleAssignment", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlHcpIamRoleAssignment) GetGroup() *plugin.TValue[*mqlHcpIamGroup] {
+	return plugin.GetOrCompute[*mqlHcpIamGroup](&c.Group, func() (*mqlHcpIamGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.roleAssignment", c.__id, "group")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamGroup), nil
+			}
+		}
+
+		return c.group()
+	})
+}
+
+func (c *mqlHcpIamRoleAssignment) GetServicePrincipal() *plugin.TValue[*mqlHcpIamServicePrincipal] {
+	return plugin.GetOrCompute[*mqlHcpIamServicePrincipal](&c.ServicePrincipal, func() (*mqlHcpIamServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.roleAssignment", c.__id, "servicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamServicePrincipal), nil
+			}
+		}
+
+		return c.servicePrincipal()
+	})
+}
+
+func (c *mqlHcpIamRoleAssignment) GetProject() *plugin.TValue[*mqlHcpProject] {
+	return plugin.GetOrCompute[*mqlHcpProject](&c.Project, func() (*mqlHcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.roleAssignment", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+// mqlHcpIamSsoConfiguration for the hcp.iam.ssoConfiguration resource
+type mqlHcpIamSsoConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHcpIamSsoConfigurationInternal
+	Type                plugin.TValue[string]
+	DefaultRoleId       plugin.TValue[string]
+	DefaultRole         plugin.TValue[*mqlHcpIamRole]
+	EmailDomains        plugin.TValue[[]any]
+	EntityId            plugin.TValue[string]
+	SigninUrl           plugin.TValue[string]
+	SignoutUrl          plugin.TValue[string]
+	CertificateNotAfter plugin.TValue[*time.Time]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+}
+
+// createHcpIamSsoConfiguration creates a new instance of this resource
+func createHcpIamSsoConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHcpIamSsoConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("hcp.iam.ssoConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHcpIamSsoConfiguration) MqlName() string {
+	return "hcp.iam.ssoConfiguration"
+}
+
+func (c *mqlHcpIamSsoConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetDefaultRoleId() *plugin.TValue[string] {
+	return &c.DefaultRoleId
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetDefaultRole() *plugin.TValue[*mqlHcpIamRole] {
+	return plugin.GetOrCompute[*mqlHcpIamRole](&c.DefaultRole, func() (*mqlHcpIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("hcp.iam.ssoConfiguration", c.__id, "defaultRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHcpIamRole), nil
+			}
+		}
+
+		return c.defaultRole()
+	})
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetEmailDomains() *plugin.TValue[[]any] {
+	return &c.EmailDomains
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetEntityId() *plugin.TValue[string] {
+	return &c.EntityId
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetSigninUrl() *plugin.TValue[string] {
+	return &c.SigninUrl
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetSignoutUrl() *plugin.TValue[string] {
+	return &c.SignoutUrl
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CertificateNotAfter, func() (*time.Time, error) {
+		return c.certificateNotAfter()
+	})
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHcpIamSsoConfiguration) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

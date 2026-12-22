@@ -39,11 +39,33 @@ hcp.organization @defaults("id name state") {
   // Time the organization was created
   createdAt time
   // Principal id of the organization owner
-  ownerId string
+  //
+  // Deprecated in favor of `owner`.
+  ownerId @maturity("deprecated") @replaced_by("hcp.organization.owner") string
+  // User who owns the organization
+  //
+  // Null when the owner is not among the organization's users.
+  owner() hcp.iam.user
+  // Whether the organization has single sign-on configured through an external identity provider
+  ssoEnabled() bool
+  // Single sign-on configurations of the organization
+  ssoConfigurations() []hcp.iam.ssoConfiguration
   // Projects in the organization
   projects() []hcp.project
   // Service principals scoped to the organization
   servicePrincipals() []hcp.iam.servicePrincipal
+  // Users who are members of the organization
+  users() []hcp.iam.user
+  // User groups in the organization
+  groups() []hcp.iam.group
+  // Roles that can be granted in the organization
+  roles() []hcp.iam.role
+  // Roles granted on the organization itself
+  //
+  // One entry per role and principal. A role granted on the organization also
+  // applies to every project in it. Grants made on a single project are
+  // reported by that project's `roleAssignments`.
+  roleAssignments() []hcp.iam.roleAssignment
 }
 
 // HCP project
@@ -75,6 +97,12 @@ hcp.project @defaults("id name state") {
   waypointApplications() []hcp.waypoint.application
   // Service principals scoped to the project
   servicePrincipals() []hcp.iam.servicePrincipal
+  // Roles granted on the project itself
+  //
+  // One entry per role and principal. Roles inherited from the organization
+  // are not repeated here; they are reported by the organization's
+  // `roleAssignments`.
+  roleAssignments() []hcp.iam.roleAssignment
 }
 
 // HCP Vault Dedicated cluster
@@ -273,4 +301,137 @@ hcp.iam.servicePrincipal.key @defaults("clientId state createdAt") {
   state string
   // Time the key was created
   createdAt time
+}
+
+// HCP IAM user
+//
+// Person who is a member of an HCP organization, with the ways they can sign
+// in, whether the account is managed by an external identity provider through
+// SCIM, and the groups they belong to. Supports audits for users who can sign
+// in without the organization's single sign-on. HCP does not report the
+// multi-factor authentication state of other users, so it is not exposed.
+private hcp.iam.user @defaults("email name") {
+  // Unique user principal id
+  id string
+  // Full name of the user
+  name string
+  // Email address of the user
+  email string
+  // Ways the user can authenticate
+  //
+  // For example EMAIL_PASSWORD, SOCIAL_GITHUB, SAMLP, or HASHICORP_SSO.
+  identityTypes []string
+  // Whether the user is provisioned from an external identity provider through SCIM
+  scimSynchronized bool
+  // User id assigned by the identity provider that authenticates the user
+  subject string
+  // Time the user was synchronized to HCP Terraform, null when never synchronized
+  tfcSynchronizedAt time
+  // Groups the user is a member of
+  groups() []hcp.iam.group
+}
+
+// HCP IAM user group
+//
+// Named set of users that roles can be granted to as a unit. Exposes the
+// members and whether the group is managed by an external identity provider
+// through SCIM, so audits can expand a role granted to a group into the people
+// who hold it and find groups without members.
+private hcp.iam.group @defaults("name memberCount scimSynchronized") {
+  // Unique group principal id
+  id string
+  // Display name of the group
+  name string
+  // Fully-qualified resource name of the group
+  resourceName string
+  // Free-form group description
+  description string
+  // Whether the group is provisioned from an external identity provider through SCIM
+  scimSynchronized bool
+  // Time the group was created
+  createdAt time
+  // Time the group was last updated
+  updatedAt time
+  // Number of members in the group
+  memberCount() int
+  // Users who are members of the group
+  members() []hcp.iam.user
+}
+
+// HCP IAM role
+//
+// Set of permissions that can be granted to a user, group, or service
+// principal on an organization or project. The `id` field identifies the role,
+// for example roles/admin.
+private hcp.iam.role @defaults("id title") {
+  // Unique role id, for example roles/admin
+  id string
+  // Display name of the role
+  title string
+  // Purpose of the role
+  description string
+  // Permissions the role grants, for example consul.clusters.create
+  permissions []string
+}
+
+// HCP IAM role assignment
+//
+// Grant of one role to one principal on an organization or a project. The
+// `principalType` field tells which of `user`, `group`, and `servicePrincipal`
+// holds the role, which answers who holds an owner or admin role, for example
+// `hcp.organization.roleAssignments.where(roleId == "roles/admin")`.
+private hcp.iam.roleAssignment @defaults("roleId principalType principalId") {
+  // Id of the granted role, for example roles/owner or roles/admin
+  roleId string
+  // Granted role, null when the organization does not list the role
+  role() hcp.iam.role
+  // Kind of principal holding the role, one of USER, GROUP, or SERVICE_PRINCIPAL
+  principalType string
+  // Id of the principal holding the role
+  //
+  // Set for every principal, including one that no longer exists in the
+  // organization.
+  principalId string
+  // User holding the role, null when the principal is not a user of the organization
+  user() hcp.iam.user
+  // Group holding the role, null when the principal is not a group of the organization
+  group() hcp.iam.group
+  // Service principal holding the role, null when the principal is not a service principal of the organization
+  servicePrincipal() hcp.iam.servicePrincipal
+  // Project the role is granted on, null for a role granted on the organization
+  project() hcp.project
+}
+
+// HCP single sign-on configuration
+//
+// Connection between an HCP organization and an external identity provider.
+// Covers the protocol, the email domains routed to the provider, the role new
+// users receive, and the expiry of the certificate that verifies SAML
+// assertions. The SAML fields are null for other protocols.
+private hcp.iam.ssoConfiguration @defaults("type emailDomains defaultRoleId") {
+  // Single sign-on protocol, one of SAML or OIDC
+  type string
+  // Id of the role users receive when they join through single sign-on
+  defaultRoleId string
+  // Role users receive when they join through single sign-on
+  //
+  // Null when no default role is set or the organization does not list the
+  // role.
+  defaultRole() hcp.iam.role
+  // Email domains whose users are sent to the identity provider (SAML only)
+  emailDomains []string
+  // Entity id HCP presents to the identity provider (SAML only)
+  entityId string
+  // Sign-in URL of the identity provider (SAML only)
+  signinUrl string
+  // Sign-out URL of the identity provider (SAML only)
+  //
+  // Empty when the sign-in URL is used instead.
+  signoutUrl string
+  // End of validity of the certificate that verifies SAML assertions (SAML only)
+  certificateNotAfter() time
+  // Time the configuration was created
+  createdAt time
+  // Time the configuration was last updated
+  updatedAt time
 }
