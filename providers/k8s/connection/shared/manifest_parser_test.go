@@ -517,9 +517,7 @@ patchesStrategicMerge:
 		dir := writeFiles(t, tree(map[string]string{
 			"apps/kustomization.yaml": "resources: [link/patch.yaml]\n",
 		}))
-		if err := os.Symlink(filepath.Join(dir, "overlays", "prod"), filepath.Join(dir, "apps", "link")); err != nil {
-			t.Skip("cannot create symbolic links: " + err.Error())
-		}
+		require.NoError(t, os.Symlink(filepath.Join(dir, "overlays", "prod"), filepath.Join(dir, "apps", "link")))
 		files, err := LoadManifestFiles(dir)
 		require.NoError(t, err)
 		assert.Len(t, files, 2)
