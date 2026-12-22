@@ -108,7 +108,8 @@ func openEntries(t *testing.T, data []byte, names ...string) (map[string][]byte,
 	if zr == nil {
 		return nil, ra
 	}
-	return readZipEntries(zr, names), ra
+	got, _ := readZipEntries(zr, names)
+	return got, ra
 }
 
 func TestBoundedZipReadsTheEntry(t *testing.T) {
@@ -215,7 +216,7 @@ func TestReadZipEntriesTriesEachNameOnce(t *testing.T) {
 	zr, err := zip.NewReader(ra, int64(len(data)))
 	require.NoError(t, err)
 	before := len(ra.reads)
-	got := readZipEntries(zr, []string{name, "absent"})
+	got, _ := readZipEntries(zr, []string{name, "absent"})
 	assert.NotContains(t, got, name)
 	// the data of one entry is read once; 200 attempts would read it 200 times
 	assert.Less(t, ra.total(), int64(csize)*3, "read %d bytes in %d reads", ra.total(), len(ra.reads)-before)

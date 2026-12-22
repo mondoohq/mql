@@ -46,9 +46,9 @@ func TestCatFileSystemReadsAtMostTheLimit(t *testing.T) {
 	fifo := filepath.Join(dir, "fifo.jar")
 	require.NoError(t, syscall.Mkfifo(fifo, 0o644))
 
-	old := maxJarEntry
-	maxJarEntry = 100
-	defer func() { maxJarEntry = old }()
+	old := maxPlainFile
+	maxPlainFile = 100
+	defer func() { maxPlainFile = old }()
 
 	j := newJavaFS(cat.New(shell{}))
 	require.Equal(t, fsCat, j.kind)
