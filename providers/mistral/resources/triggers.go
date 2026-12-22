@@ -51,6 +51,7 @@ func newMqlWebhook(runtime *plugin.Runtime, w mistralai.Webhook) (*mqlMistralWeb
 		"signatureHashAlgorithm": llx.StringDataPtr(w.SignatureHashAlgorithm),
 		"validityPeriodSeconds":  llx.IntDataPtr(w.ValidityPeriodSecond),
 		"ownerType":              llx.StringData(w.OwnerType),
+		"creatorId":              llx.StringDataPtr(w.CreatorID),
 		"expiresAt":              llx.TimeDataPtr(w.ExpiresAt),
 		"createdAt":              llx.TimeDataPtr(w.CreatedAt),
 		"updatedAt":              llx.TimeDataPtr(w.UpdatedAt),
@@ -93,6 +94,10 @@ func (r *mqlMistral) triggers() ([]any, error) {
 			"actionTargetId": llx.StringDataPtr(targetID),
 			"filters":        llx.StringDataPtr(t.Filters),
 			"ownerType":      llx.StringData(t.OwnerType),
+			"creatorId":      llx.StringDataPtr(t.CreatorID),
+			"description":    llx.StringDataPtr(t.Description),
+			"state":          llx.StringDataPtr(t.State),
+			"deactivatedAt":  llx.TimeDataPtr(t.DeactivatedAt),
 		})
 		if err != nil {
 			return nil, err

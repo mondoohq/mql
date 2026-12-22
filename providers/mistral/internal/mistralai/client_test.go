@@ -838,7 +838,9 @@ func TestListTriggers_DecodesEveryModeledField(t *testing.T) {
 		  {"id":"t1","creator_id":"u","workspace_id":"w","organization_id":"o","customer_id":"c",
 		   "owner_type":"user","event_source":` + webhookJSON + `,"handler":"agents",
 		   "action":{"primitive_id":"ag_0001","type":"start_agent_session"},
-		   "filters":"event.type == 'push'","title":"On push"},
+		   "filters":"event.type == 'push'","title":"On push","description":"Reviews pushes",
+		   "metadata":{"note":"do-not-decode"},
+		   "state":"deactivated_after_repeated_failures","deactivated_at":"2026-03-04T05:06:07Z"},
 		  {"id":"t2","owner_type":"workspace","event_source":` + webhookJSON + `,"handler":"workflows",
 		   "action":{"primitive_id":"wf-9","type":"start_workflow"},"filters":null,"title":"Nightly"}
 		]`))
@@ -861,6 +863,15 @@ func TestListTriggers_DecodesEveryModeledField(t *testing.T) {
 	require.NotNil(t, got.EventSource)
 	assert.Equal(t, "5f0c6d1e-0000-4000-8000-000000000001", got.EventSource.ID)
 	assert.Equal(t, "github", got.EventSource.Provider)
+
+	assert.Equal(t, new("u"), got.CreatorID)
+	assert.Equal(t, new("Reviews pushes"), got.Description)
+	assert.Equal(t, new("deactivated_after_repeated_failures"), got.State)
+	require.NotNil(t, got.DeactivatedAt)
+	assert.Equal(t, time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), got.DeactivatedAt.UTC())
+	assert.Nil(t, triggers[1].CreatorID)
+	assert.Nil(t, triggers[1].State, "an unreported state must not read as active")
+	assert.Nil(t, triggers[1].DeactivatedAt)
 
 	assert.Nil(t, triggers[1].Filters, "no filter is null, not an empty expression")
 	assert.Equal(t, "start_workflow", triggers[1].Action.Type)
@@ -1238,6 +1249,9 @@ func TestListWorkflowDeployments_IncludesInactiveAndDecodes(t *testing.T) {
 		`{"deployments": [{"id": "dep-1", "name": "prod", "is_active": true, "is_hardened": true, "owner": "user-1",
 		   "worker_count": 3, "active_worker_count": 2, "locations": ["k8s", "managed"],
 		   "created_at": "2026-01-02T03:04:05Z", "last_heartbeat": "2026-02-03T04:05:06Z",
+		   "managed": {"service_id": "svc-1", "created_by": "user-1", "updated_by": "user-2", "deployed_by": "user-3",
+		     "deployed_at": "2026-02-01T00:00:00Z", "runtime_credential_id": "cred-1",
+		     "spec": {"registry_secret": "secret:workspace:do-not-decode"}},
 		   "updated_at": "2026-02-03T04:05:06Z"},
 		  {"id": "dep-2", "name": "admin", "is_active": false, "created_at": "2026-01-02T03:04:05Z",
 		   "last_heartbeat": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z", "owner": null}],
@@ -1266,6 +1280,15 @@ func TestListWorkflowDeployments_IncludesInactiveAndDecodes(t *testing.T) {
 	require.NotNil(t, d.LastHeartbeat)
 	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), d.LastHeartbeat.UTC())
 
+	managed := d.ManagedService()
+	assert.Equal(t, new("user-1"), managed.CreatedBy)
+	assert.Equal(t, new("user-2"), managed.UpdatedBy)
+	assert.Equal(t, new("user-3"), managed.DeployedBy)
+	assert.Equal(t, new("cred-1"), managed.RuntimeCredentialID)
+	require.NotNil(t, managed.DeployedAt)
+	assert.Equal(t, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), managed.DeployedAt.UTC())
+	assert.Equal(t, ManagedDeployment{}, got[1].ManagedService(), "a self-hosted deployment has no managed service")
+
 	assert.False(t, got[1].IsHardened, "an absent is_hardened reads as the API default false")
 	assert.Nil(t, got[1].Owner, "an administrator-managed deployment has no owner")
 }
@@ -1276,7 +1299,12 @@ func TestListWorkflowSchedules_FollowsTokenAndDecodes(t *testing.T) {
 		`{"schedules": [{"schedule_id": "sch-1", "workflow_name": "nightly", "deployment_name": "prod",
 		   "paused": true, "cron_expressions": ["0 2 * * *"], "time_zone_name": "Europe/Paris",
 		   "start_at": "2026-01-02T03:04:05Z", "end_at": "2027-01-02T03:04:05Z",
-		   "remaining_executions": 0, "user_id": "user-1", "input": {"secret": "do-not-decode"}}],
+		   "remaining_executions": 0, "user_id": "user-1", "input": {"secret": "do-not-decode"},
+		   "note": "paused for the freeze", "intervals": [{"every": "PT15M", "offset": null}],
+		   "calendars": [{"hour": [{"start": 9, "end": 17, "step": 2}], "comment": "office hours"}],
+		   "skip": [{"day_of_month": [{"start": 25}], "month": [{"start": 12}]}],
+		   "future_executions": [{"scheduled_at": "2026-02-01T02:00:00Z"}],
+		   "recent_executions": [{"scheduled_at": "2026-01-31T02:00:00Z", "started_at": "2026-01-31T02:00:03Z", "execution_id": "ex-1"}]}],
 		  "next_page_token": "p2"}`,
 		`{"schedules": [{"schedule_id": "sch-2", "workflow_name": "adhoc", "paused": false,
 		   "deployment_name": null, "remaining_executions": null}]}`,
@@ -1306,6 +1334,24 @@ func TestListWorkflowSchedules_FollowsTokenAndDecodes(t *testing.T) {
 	assert.Equal(t, int64(0), *s.RemainingExecutions)
 	require.NotNil(t, s.UserID)
 	assert.Equal(t, "user-1", *s.UserID)
+
+	assert.Equal(t, new("paused for the freeze"), s.Note)
+	secs, ok := s.IntervalSeconds()
+	assert.True(t, ok)
+	assert.Equal(t, []int64{900}, secs)
+	require.Len(t, s.Calendars, 1)
+	assert.Equal(t, []ScheduleRange{{Start: 9, End: 17, Step: 2}}, s.Calendars[0].Hour)
+	assert.Equal(t, new("office hours"), s.Calendars[0].Comment)
+	require.Len(t, s.Skip, 1)
+	assert.Equal(t, []ScheduleRange{{Start: 25}}, s.Skip[0].DayOfMonth)
+	require.Len(t, s.FutureExecutions, 1)
+	assert.Equal(t, time.Date(2026, 2, 1, 2, 0, 0, 0, time.UTC), s.FutureExecutions[0].ScheduledAt.UTC())
+	require.Len(t, s.RecentExecutions, 1)
+	assert.Equal(t, "ex-1", s.RecentExecutions[0].ExecutionID)
+	assert.Equal(t, time.Date(2026, 1, 31, 2, 0, 3, 0, time.UTC), s.RecentExecutions[0].StartedAt.UTC())
+	encoded, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "do-not-decode")
 
 	assert.Nil(t, got[1].DeploymentName)
 	assert.Nil(t, got[1].RemainingExecutions, "null means unlimited")
@@ -1391,6 +1437,7 @@ func TestListServiceAccounts_DecodesEveryModeledField(t *testing.T) {
 	c := staticJSONClient(t, `{"items": [
 	  {"id": "sa-1", "name": "ci-deployer", "customer_id": "cus-1", "organization_id": "org-1",
 	   "workspace_id": "ws-1", "description": "deploys from CI",
+	   "kind": "agent", "owner_id": "sa-2", "owner_type": "service_account", "suspended_at": "2026-04-05T06:07:08Z",
 	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "deleted_at": null},
 	  {"id": "sa-2", "name": "no-desc", "customer_id": "cus-1", "organization_id": "org-1",
 	   "workspace_id": "ws-2", "description": null,
@@ -1411,6 +1458,14 @@ func TestListServiceAccounts_DecodesEveryModeledField(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), sa.CreatedAt.UTC())
 	require.NotNil(t, sa.UpdatedAt)
 	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), sa.UpdatedAt.UTC())
+
+	assert.Equal(t, new("agent"), sa.Kind)
+	assert.Equal(t, new("sa-2"), sa.OwnerID)
+	assert.Equal(t, new(PrincipalTypeServiceAccount), sa.OwnerType)
+	require.NotNil(t, sa.SuspendedAt)
+	assert.Equal(t, time.Date(2026, 4, 5, 6, 7, 8, 0, time.UTC), sa.SuspendedAt.UTC())
+	assert.Nil(t, got[1].SuspendedAt, "an account that is not suspended has no suspension time")
+	assert.Nil(t, got[1].OwnerID)
 
 	assert.Nil(t, got[1].Description, "a null description must stay null, not empty")
 }
@@ -1449,4 +1504,34 @@ func TestListAssignableRoles(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, WorkspaceRole{UUID: "role-a", Name: "Reader", Description: "Reads things"}, got[0])
 	assert.True(t, got[1].IsCustomRole)
+}
+
+// Synthetic: the run listing from the published API reference; no live account
+// was checked. A token to older runs is not followed.
+func TestListWorkflowRuns_ReadsOnePageNewestFirst(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"executions": [
+		  {"workflow_name": "nightly", "execution_id": "ex-1", "run_id": "run-1", "root_execution_id": "ex-1",
+		   "deployment_name": "prod", "user_id": "user-1", "status": "COMPLETED",
+		   "start_time": "2026-01-02T03:04:05Z", "end_time": "2026-01-02T03:05:05Z"},
+		  {"workflow_name": "nightly", "execution_id": "ex-2", "root_execution_id": "ex-2", "user_id": null,
+		   "status": null, "start_time": "2026-01-01T03:04:05Z", "end_time": null}],
+		  "next_page_token": "older"}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	runs, err := c.ListWorkflowRuns(context.Background(), "wf-1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/v1/workflows/runs"}, srv.paths)
+	assert.Equal(t, map[string]string{"workflow_identifier": "wf-1", "sort_by": "start_time", "order": "desc", "page_size": "100"}, srv.queries[0])
+	require.Len(t, runs, 2)
+	assert.Equal(t, "ex-1", runs[0].ExecutionID)
+	assert.Equal(t, new("run-1"), runs[0].RunID)
+	assert.Equal(t, new("prod"), runs[0].DeploymentName)
+	assert.Equal(t, new("user-1"), runs[0].UserID)
+	assert.Equal(t, new("COMPLETED"), runs[0].Status)
+	require.NotNil(t, runs[0].EndTime)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 5, 5, 0, time.UTC), runs[0].EndTime.UTC())
+	assert.Nil(t, runs[1].EndTime, "a run in progress has no end")
+	assert.Nil(t, runs[1].UserID)
 }

@@ -373,6 +373,25 @@ func (c *Client) ListWorkflowSchedules(ctx context.Context) ([]WorkflowSchedule,
 	})
 }
 
+// MaxWorkflowRuns is how many runs ListWorkflowRuns returns at most.
+const MaxWorkflowRuns = 100
+
+// ListWorkflowRuns returns the most recently started runs of a workflow,
+// newest first, up to MaxWorkflowRuns. It reads one page and does not follow
+// the token to older runs, since a busy workflow has an unbounded history.
+func (c *Client) ListWorkflowRuns(ctx context.Context, workflowID string) ([]WorkflowRun, error) {
+	q := url.Values{}
+	q.Set("workflow_identifier", workflowID)
+	q.Set("sort_by", "start_time")
+	q.Set("order", "desc")
+	q.Set("page_size", strconv.Itoa(MaxWorkflowRuns))
+	var page workflowRunPage
+	if err := c.request(ctx, http.MethodGet, "/v1/workflows/runs?"+q.Encode(), &page); err != nil {
+		return nil, err
+	}
+	return page.Executions, nil
+}
+
 // listOffset walks every page of an endpoint paginated by offset and limit
 // that returns its items under "items". An empty or short page is the last
 // one. A page that starts with an item the walk already collected also ends

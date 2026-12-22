@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/mistral/internal/mistralai"
 )
 
@@ -32,6 +33,10 @@ func (r *mqlMistral) serviceAccounts() ([]any, error) {
 			"name":        llx.StringData(a.Name),
 			"description": llx.StringDataPtr(a.Description),
 			"workspaceId": llx.StringData(a.WorkspaceID),
+			"kind":        llx.StringDataPtr(a.Kind),
+			"ownerType":   llx.StringDataPtr(a.OwnerType),
+			"ownerId":     llx.StringDataPtr(a.OwnerID),
+			"suspendedAt": llx.TimeDataPtr(a.SuspendedAt),
 			"createdAt":   llx.TimeDataPtr(a.CreatedAt),
 			"updatedAt":   llx.TimeDataPtr(a.UpdatedAt),
 		})
@@ -69,6 +74,26 @@ func (r *mqlMistral) workspaceRoles(workspaceID string) (map[string]mistralai.Wo
 
 func (r *mqlMistralServiceAccount) id() (string, error) {
 	return r.Id.Data, nil
+}
+
+func (r *mqlMistralServiceAccount) ownerServiceAccount() (*mqlMistralServiceAccount, error) {
+	var found []any
+	if r.OwnerType.Data == mistralai.PrincipalTypeServiceAccount && r.OwnerId.Data != "" {
+		root, err := rootResource(r.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		list := root.GetServiceAccounts()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		found = pickByID(list.Data, []string{r.OwnerId.Data}, func(a *mqlMistralServiceAccount) string { return a.Id.Data })
+	}
+	if len(found) == 0 {
+		r.OwnerServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return found[0].(*mqlMistralServiceAccount), nil
 }
 
 func (r *mqlMistralServiceAccount) roles() ([]any, error) {
