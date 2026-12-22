@@ -57,6 +57,13 @@ type Workflow struct {
 	TagIDs          []string
 	Nodes           []Node
 	Settings        WorkflowSettings
+	// OwnerProjectID is the project the workflow belongs to.
+	OwnerProjectID string
+	// ActiveVersionAuthors names who saved the published version. Nil when
+	// the workflow is not published.
+	ActiveVersionAuthors *string
+	// RunsOnSchedule is nil when the published version's nodes are unknown.
+	RunsOnSchedule *bool
 }
 
 // Active reports whether the workflow has a published version that runs on
@@ -95,6 +102,9 @@ type Node struct {
 	OnError       string
 	RetryOnFail   bool
 	CredentialIDs []string
+	// ScheduleRules is nil on nodes that are not schedule nodes, and when an
+	// expression decides the rules.
+	ScheduleRules []ScheduleRule
 	nodeSecurity
 }
 
@@ -106,6 +116,40 @@ type Credential struct {
 	Type      string    `json:"type"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Shared lists the projects that can use the credential, the owner among
+	// them. Here ID is the project's ID.
+	Shared []struct {
+		ID   string `json:"id"`
+		Role string `json:"role"`
+	} `json:"shared"`
+}
+
+// OwnerProjectID is the project the credential belongs to.
+func (c Credential) OwnerProjectID() string {
+	for _, s := range c.Shared {
+		if s.Role == "credential:owner" {
+			return s.ID
+		}
+	}
+	return ""
+}
+
+// Project is a project record from GET /projects.
+type Project struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Type        string     `json:"type"`
+	Description string     `json:"description"`
+	CreatorID   string     `json:"creatorId"`
+	CreatedAt   *time.Time `json:"createdAt"`
+	UpdatedAt   *time.Time `json:"updatedAt"`
+}
+
+// ProjectMember is a member record from GET /projects/{projectId}/users. The
+// ID is the account's.
+type ProjectMember struct {
+	ID   string `json:"id"`
+	Role string `json:"role"`
 }
 
 // User is a user record from GET /users.
@@ -182,6 +226,16 @@ type workflowRecord struct {
 	} `json:"tags"`
 	Nodes    []nodeRecord    `json:"nodes"`
 	Settings *settingsRecord `json:"settings"`
+	Shared   []struct {
+		Role      string `json:"role"`
+		ProjectID string `json:"projectId"`
+	} `json:"shared"`
+	// ActiveVersion is the published version. Its nodes differ from Nodes,
+	// the current version, once the workflow is edited without publishing.
+	ActiveVersion *struct {
+		Nodes   []nodeRecord `json:"nodes"`
+		Authors string       `json:"authors"`
+	} `json:"activeVersion"`
 }
 
 type nodeRecord struct {
@@ -257,6 +311,16 @@ func toWorkflow(r workflowRecord) Workflow {
 	if r.ActiveVersionID != nil {
 		wf.ActiveVersionID = *r.ActiveVersionID
 	}
+	for _, s := range r.Shared {
+		if s.Role == "workflow:owner" {
+			wf.OwnerProjectID = s.ProjectID
+			break
+		}
+	}
+	if wf.Active() && r.ActiveVersion != nil && r.ActiveVersion.Authors != "" {
+		wf.ActiveVersionAuthors = &r.ActiveVersion.Authors
+	}
+	wf.RunsOnSchedule = publishedSchedule(r)
 	for _, t := range r.Tags {
 		if t.ID != "" {
 			wf.TagIDs = append(wf.TagIDs, t.ID)
@@ -273,6 +337,7 @@ func toWorkflow(r workflowRecord) Workflow {
 			OnError:       n.OnError,
 			RetryOnFail:   n.RetryOnFail,
 			CredentialIDs: nodeCredentialIDs(n.Credentials),
+			ScheduleRules: readScheduleRules(n.Type, n.Parameters),
 			nodeSecurity:  readNodeSecurity(n.Type, n.TypeVersion, n.Parameters),
 		})
 	}
@@ -294,6 +359,24 @@ func toWorkflow(r workflowRecord) Workflow {
 		}
 	}
 	return wf
+}
+
+// publishedSchedule reports whether the published version runs on a timetable.
+// The published nodes decide, since edits that are not published do not run.
+// Nil when the instance reports the published version's ID but not its nodes
+// and the current version is a different one.
+func publishedSchedule(r workflowRecord) *bool {
+	var runs bool
+	switch {
+	case r.ActiveVersionID == nil || *r.ActiveVersionID == "":
+	case r.ActiveVersion != nil && r.ActiveVersion.Nodes != nil:
+		runs = runsOnSchedule(r.ActiveVersion.Nodes)
+	case *r.ActiveVersionID == r.VersionID:
+		runs = runsOnSchedule(r.Nodes)
+	default:
+		return nil
+	}
+	return &runs
 }
 
 // nodeCredentialIDs reads the credential IDs a node references. The map is
@@ -324,6 +407,22 @@ func (c *Client) Credentials(ctx context.Context) ([]Credential, error) {
 // Users lists every user of the instance, with the global role.
 func (c *Client) Users(ctx context.Context) ([]User, error) {
 	return listAll[User](ctx, c, "/users", url.Values{"includeRole": {"true"}}, "user:list")
+}
+
+// ProjectUsers lists the users of a project. Unlike the project endpoints it
+// needs no license feature.
+func (c *Client) ProjectUsers(ctx context.Context, projectID string) ([]User, error) {
+	return listAll[User](ctx, c, "/users", url.Values{"includeRole": {"true"}, "projectId": {projectID}}, "user:list")
+}
+
+// Projects lists every project of the instance, personal ones included.
+func (c *Client) Projects(ctx context.Context) ([]Project, error) {
+	return listAll[Project](ctx, c, "/projects", nil, "project:list")
+}
+
+// ProjectMembers lists the members of a project with their project role.
+func (c *Client) ProjectMembers(ctx context.Context, projectID string) ([]ProjectMember, error) {
+	return listAll[ProjectMember](ctx, c, "/projects/"+url.PathEscape(projectID)+"/users", nil, "user:list")
 }
 
 // Tags lists every tag.
@@ -558,6 +657,10 @@ func responseError(resp *http.Response, body []byte, scope string) error {
 			return llx.Forbidden(err, llx.WithPermissions(scope))
 		}
 		return llx.Forbidden(err)
+	case status == http.StatusMethodNotAllowed:
+		// The instance predates the endpoint: the path exists, but this
+		// version of n8n does not serve the method.
+		return llx.NotApplicable(err)
 	case status == http.StatusTooManyRequests:
 		var opts []llx.ErrorOption
 		if d, ok := retryAfter(resp.Header.Get("Retry-After")); ok {

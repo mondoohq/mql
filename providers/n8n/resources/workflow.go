@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"sort"
+	"strconv"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -18,6 +19,7 @@ type mqlN8nWorkflowInternal struct {
 	credentialIDs   []string
 	callerIDs       []string
 	errorWorkflowID string
+	projectID       string
 }
 
 type mqlN8nWorkflowNodeInternal struct {
@@ -68,6 +70,8 @@ func newWorkflow(runtime *plugin.Runtime, w connection.Workflow) (*mqlN8nWorkflo
 		"saveDataErrorExecution":   optString(s.SaveDataErrorExecution),
 		"saveDataSuccessExecution": optString(s.SaveDataSuccessExecution),
 		"redactionPolicy":          optString(s.RedactionPolicy),
+		"activeVersionAuthors":     llx.StringDataPtr(w.ActiveVersionAuthors),
+		"runsOnSchedule":           llx.BoolDataPtr(w.RunsOnSchedule),
 		"availableInMcp":           llx.BoolDataPtr(s.AvailableInMCP),
 	})
 	if err != nil {
@@ -78,6 +82,7 @@ func newWorkflow(runtime *plugin.Runtime, w connection.Workflow) (*mqlN8nWorkflo
 	wf.credentialIDs = workflowCredentialIDs(w.Nodes)
 	wf.callerIDs = s.CallerIDs
 	wf.errorWorkflowID = s.ErrorWorkflowID
+	wf.projectID = w.OwnerProjectID
 	return wf, nil
 }
 
@@ -107,6 +112,10 @@ func initN8nWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 
 func (r *mqlN8nWorkflow) id() (string, error) {
 	return r.Id.Data, nil
+}
+
+func (r *mqlN8nWorkflow) project() (*mqlN8nProject, error) {
+	return ownerProject(r.MqlRuntime, r.projectID, &r.Project)
 }
 
 func (r *mqlN8nWorkflow) tags() ([]any, error) {
@@ -157,6 +166,10 @@ func newWorkflowNode(runtime *plugin.Runtime, workflowID string, n connection.No
 	if key == "" {
 		key = n.Name
 	}
+	rules, err := newScheduleRules(runtime, workflowID+"/"+key, n.ScheduleRules)
+	if err != nil {
+		return nil, err
+	}
 	res, err := CreateResource(runtime, ResourceN8nWorkflowNode, map[string]*llx.RawData{
 		"__id":                   llx.StringData(workflowID + "/" + key),
 		"id":                     llx.StringData(n.ID),
@@ -174,6 +187,7 @@ func newWorkflowNode(runtime *plugin.Runtime, workflowID string, n connection.No
 		"webhookId":              optString(n.WebhookID),
 		"onError":                optString(n.OnError),
 		"retryOnFail":            llx.BoolData(n.RetryOnFail),
+		"scheduleRules":          rules,
 	})
 	if err != nil {
 		return nil, err
@@ -181,6 +195,46 @@ func newWorkflowNode(runtime *plugin.Runtime, workflowID string, n connection.No
 	node := res.(*mqlN8nWorkflowNode)
 	node.credentialIDs = n.CredentialIDs
 	return node, nil
+}
+
+// newScheduleRules builds the rules of one schedule node. A nil list, on a node
+// that has no schedule or whose schedule is unknown, is null.
+func newScheduleRules(runtime *plugin.Runtime, nodeKey string, rules []connection.ScheduleRule) (*llx.RawData, error) {
+	if rules == nil {
+		return llx.NilData, nil
+	}
+	out := make([]any, 0, len(rules))
+	for i, rule := range rules {
+		// Rules have no name, and a node can hold the same rule twice.
+		args := scheduleRuleArgs(rule)
+		args["__id"] = llx.StringData(nodeKey + "/scheduleRule/" + strconv.Itoa(i))
+		res, err := CreateResource(runtime, ResourceN8nWorkflowNodeScheduleRule, args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return llx.ArrayData(out, types.Resource(ResourceN8nWorkflowNodeScheduleRule)), nil
+}
+
+func scheduleRuleArgs(rule connection.ScheduleRule) map[string]*llx.RawData {
+	weekdays := llx.NilData
+	if rule.Weekdays != nil {
+		days := make([]any, len(rule.Weekdays))
+		for i, d := range rule.Weekdays {
+			days[i] = d
+		}
+		weekdays = llx.ArrayData(days, types.Int)
+	}
+	return map[string]*llx.RawData{
+		"unit":           optString(rule.Unit),
+		"interval":       llx.IntDataPtr(rule.Interval),
+		"cronExpression": optString(rule.CronExpression),
+		"hour":           llx.IntDataPtr(rule.Hour),
+		"minute":         llx.IntDataPtr(rule.Minute),
+		"weekdays":       weekdays,
+		"dayOfMonth":     llx.IntDataPtr(rule.DayOfMonth),
+	}
 }
 
 func (r *mqlN8nWorkflowNode) credentials() ([]any, error) {
