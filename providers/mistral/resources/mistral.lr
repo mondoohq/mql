@@ -684,6 +684,8 @@ mistral.webhook @defaults("name provider urlVerified") @maturity("preview") {
   //
   // One of workspace or user.
   ownerType string
+  // Identifier of the account that created the webhook
+  creatorId string
   // Time the webhook expires
   //
   // Null for a webhook that does not expire.
@@ -705,6 +707,24 @@ mistral.trigger @defaults("title handler actionType") @maturity("preview") {
   id string
   // Trigger title
   title string
+  // What the trigger is for
+  //
+  // Null when none was given.
+  description string
+  // Whether the trigger acts on events
+  //
+  // One of active, deactivated_by_user, or
+  // deactivated_after_repeated_failures. Null when the API did not report it.
+  state string
+  // Time the trigger was deactivated
+  //
+  // Null while the trigger is active.
+  deactivatedAt time
+  // Identifier of the account that created the trigger
+  //
+  // The trigger's owner, a workspace or a user, is a separate fact that
+  // ownerType reports.
+  creatorId string
   // Webhook the trigger listens on
   eventSource mistral.webhook
   // Kind of target the trigger starts
@@ -813,6 +833,45 @@ mistral.workflow @defaults("name displayName archived") @maturity("preview") {
   sharedNamespace string
   // Schedules that start this workflow
   schedules() []mistral.workflow.schedule
+  // Most recently started runs of the workflow, newest first
+  //
+  // At most 100 runs; older runs are not listed. Costs one API request for
+  // each workflow.
+  runs() []mistral.workflow.run
+}
+
+// Mistral AI workflow run
+//
+// One run of a workflow: who triggered it, the deployment that ran it, its
+// status, and when it started and ended. Inputs and results are never
+// exposed.
+private mistral.workflow.run @defaults("id status startedAt") @maturity("preview") {
+  // Execution identifier
+  id string
+  // Identifier of this run of the execution
+  //
+  // An execution that continues as a new run keeps its id. Null when the API
+  // did not report it.
+  runId string
+  // Identifier of the user who triggered the run
+  //
+  // Null when the API reports no user.
+  triggeredById string
+  // Deployment that ran the workflow
+  //
+  // Null when the run names no deployment or the deployment is not listed.
+  deployment() mistral.workflow.deployment
+  // Run status
+  //
+  // One of RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED,
+  // CONTINUED_AS_NEW, TIMED_OUT, or RETRYING_AFTER_ERROR.
+  status string
+  // Time the run started
+  startedAt time
+  // Time the run ended
+  //
+  // Null while the run is in progress.
+  endedAt time
 }
 
 // Mistral AI workflow deployment
@@ -847,15 +906,39 @@ mistral.workflow.deployment @defaults("name isActive isHardened") @maturity("pre
   createdAt time
   // Time a worker last registered with the deployment
   lastHeartbeatAt time
+  // Creator of the managed service behind the deployment
+  //
+  // Set on deployments Mistral hosts, as the API reports it. Null on
+  // self-hosted deployments and when the managed service cannot be read.
+  managedCreatedBy string
+  // Who last changed the managed service
+  //
+  // Null on self-hosted deployments and when the managed service cannot be read.
+  managedUpdatedBy string
+  // Who last deployed the managed service
+  //
+  // Null on self-hosted deployments and when the managed service cannot be read.
+  managedDeployedBy string
+  // Time the managed service was last deployed
+  //
+  // Null on self-hosted deployments and when the managed service cannot be read.
+  managedDeployedAt time
+  // Identifier of the credential the managed service runs with
+  //
+  // Managed deployments run as a service account; this names its credential,
+  // not the account. Null on self-hosted deployments, when the service has no
+  // runtime credential, and when the managed service cannot be read.
+  managedRuntimeCredentialId string
   // Schedules that target this deployment
   schedules() []mistral.workflow.schedule
 }
 
 // Mistral AI workflow schedule
 //
-// Timetable that starts a workflow, with its cron expressions, time zone,
-// start and end times, whether it is paused, how many runs remain, who
-// created it, and the workflow and deployment it targets.
+// Timetable that starts a workflow, with its cron expressions, intervals and
+// calendars, time zone, start and end times, its next and last runs, whether
+// it is paused, how many runs remain, who created it, and the workflow and
+// deployment it targets.
 mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("preview") {
   // Schedule identifier
   id string
@@ -870,8 +953,39 @@ mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("prev
   deployment() mistral.workflow.deployment
   // Whether the schedule is paused
   paused bool
+  // Why the schedule was paused or resumed
+  //
+  // Null when nobody left a note.
+  note string
   // Cron expressions that set when the workflow runs
+  //
+  // Empty on a schedule that uses only intervals or calendars.
   cronExpressions []string
+  // Seconds between runs, for each interval that sets when the workflow runs
+  //
+  // Empty on a schedule without intervals. Null when an interval is given in a
+  // form that has no fixed length.
+  intervalSeconds []int
+  // Calendars that set when the workflow runs
+  //
+  // Each entry has the keys second, minute, hour, dayOfMonth, month, year, and
+  // dayOfWeek, each a list of ranges with start, end, and step, and an
+  // optional comment. An end or step of 0 means it was not set. An empty year
+  // list matches every year. Empty on a schedule without calendars.
+  calendars []dict
+  // Calendars whose times the schedule skips
+  //
+  // Same shape as the entries of calendars. Empty on a schedule that skips
+  // nothing.
+  skippedCalendars []dict
+  // Times of the next runs, earliest first
+  //
+  // At most 10. Null when the API did not report them.
+  upcomingRunsAt []time
+  // Runs the schedule last started, newest last
+  //
+  // At most 10. Null when the API did not report them.
+  recentExecutions []mistral.workflow.schedule.execution
   // IANA time zone the cron expressions are read in
   timeZone string
   // Time after which the first run may start
@@ -886,11 +1000,22 @@ mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("prev
   creatorId string
 }
 
+// Mistral AI workflow run started by a schedule
+private mistral.workflow.schedule.execution @defaults("id startedAt") @maturity("preview") {
+  // Execution identifier
+  id string
+  // Time the run was scheduled for
+  scheduledAt time
+  // Time the run started
+  startedAt time
+}
+
 // Mistral AI service account
 //
 // Non-human principal of the organization, with its workspace, description,
-// creation and update times, and the workspace roles it holds. Deleted
-// service accounts are not listed. For example,
+// kind, who sponsored it, whether it is suspended, creation and update times,
+// and the workspace roles it holds. Deleted service accounts are not listed.
+// For example,
 // `mistral.serviceAccounts.where(roles.any(isCustomRole))` finds service
 // accounts that hold a custom role.
 mistral.serviceAccount @defaults("name workspaceId") @maturity("preview") {
@@ -902,6 +1027,28 @@ mistral.serviceAccount @defaults("name workspaceId") @maturity("preview") {
   description string
   // Identifier of the workspace the service account belongs to
   workspaceId string
+  // Kind of service account, service or agent
+  //
+  // Set at creation and never changed.
+  kind string
+  // Kind of principal that sponsored the service account
+  //
+  // One of user, service_account, or api_key. Null when it has no sponsor.
+  ownerType string
+  // Identifier of the principal that sponsored the service account
+  //
+  // Recorded at creation and never updated, so it can name a user who has left
+  // the organization. Null when it has no sponsor.
+  ownerId string
+  // Service account that sponsored this one
+  //
+  // Null when a user or an API key did, when there is no sponsor, and when the
+  // sponsoring service account is no longer listed.
+  ownerServiceAccount() mistral.serviceAccount
+  // Time the service account was suspended
+  //
+  // Null when it is not suspended.
+  suspendedAt time
   // Creation time
   createdAt time
   // Last update time

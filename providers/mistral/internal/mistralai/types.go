@@ -6,6 +6,8 @@ package mistralai
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -458,20 +460,26 @@ type Webhook struct {
 	SignatureHashAlgorithm *string    `json:"signature_hash_algorithm"`
 	ValidityPeriodSecond   *int64     `json:"validity_period_second"`
 	OwnerType              string     `json:"owner_type"`
+	CreatorID              *string    `json:"creator_id"`
 	ExpiresAt              *time.Time `json:"expires_at"`
 	CreatedAt              *time.Time `json:"created_at"`
 	UpdatedAt              *time.Time `json:"updated_at"`
 }
 
 // Trigger starts a workflow, agent, or app when its webhook receives an event.
+// The free-form metadata callers attach is not decoded.
 type Trigger struct {
-	ID          string        `json:"id"`
-	Title       string        `json:"title"`
-	OwnerType   string        `json:"owner_type"`
-	EventSource *Webhook      `json:"event_source"`
-	Handler     string        `json:"handler"`
-	Action      TriggerAction `json:"action"`
-	Filters     *string       `json:"filters"`
+	ID            string        `json:"id"`
+	Title         string        `json:"title"`
+	Description   *string       `json:"description"`
+	OwnerType     string        `json:"owner_type"`
+	CreatorID     *string       `json:"creator_id"`
+	EventSource   *Webhook      `json:"event_source"`
+	Handler       string        `json:"handler"`
+	Action        TriggerAction `json:"action"`
+	Filters       *string       `json:"filters"`
+	State         *string       `json:"state"`
+	DeactivatedAt *time.Time    `json:"deactivated_at"`
 }
 
 type TriggerAction struct {
@@ -571,6 +579,28 @@ type WorkflowDeployment struct {
 	Locations         []string   `json:"locations"`
 	CreatedAt         *time.Time `json:"created_at"`
 	LastHeartbeat     *time.Time `json:"last_heartbeat"`
+	// Managed is nil for a deployment Mistral does not host, and when the
+	// managed service could not be read.
+	Managed *ManagedDeployment `json:"managed"`
+}
+
+// ManagedDeployment is the service behind a deployment Mistral hosts. Its
+// spec, which names the secrets bound to the workers, is not decoded.
+type ManagedDeployment struct {
+	CreatedBy           *string    `json:"created_by"`
+	UpdatedBy           *string    `json:"updated_by"`
+	DeployedBy          *string    `json:"deployed_by"`
+	DeployedAt          *time.Time `json:"deployed_at"`
+	RuntimeCredentialID *string    `json:"runtime_credential_id"`
+}
+
+// ManagedService returns the deployment's managed service, never nil, so a
+// caller can read each field as null when there is none.
+func (d WorkflowDeployment) ManagedService() ManagedDeployment {
+	if d.Managed == nil {
+		return ManagedDeployment{}
+	}
+	return *d.Managed
 }
 
 type workflowDeploymentPage struct {
@@ -591,6 +621,108 @@ type WorkflowSchedule struct {
 	TimeZoneName        *string    `json:"time_zone_name"`
 	RemainingExecutions *int64     `json:"remaining_executions"`
 	UserID              *string    `json:"user_id"`
+	Note                *string    `json:"note"`
+
+	// Intervals and Calendars set run times the way CronExpressions does. A
+	// schedule can use any of the three.
+	Intervals []ScheduleInterval `json:"intervals"`
+	Calendars []ScheduleCalendar `json:"calendars"`
+	Skip      []ScheduleCalendar `json:"skip"`
+
+	// FutureExecutions and RecentExecutions hold at most 10 entries each,
+	// earliest first.
+	FutureExecutions []ScheduleExecution `json:"future_executions"`
+	RecentExecutions []ScheduleExecution `json:"recent_executions"`
+}
+
+// ScheduleInterval runs a workflow at a fixed distance, given as an ISO 8601
+// duration such as PT15M.
+type ScheduleInterval struct {
+	Every string `json:"every"`
+}
+
+// IntervalSeconds returns the distance between runs of each of the schedule's
+// intervals. It reports false when one of them is not a duration it can read.
+func (s WorkflowSchedule) IntervalSeconds() ([]int64, bool) {
+	res := make([]int64, 0, len(s.Intervals))
+	for _, i := range s.Intervals {
+		secs, ok := parseDurationSeconds(i.Every)
+		if !ok {
+			return nil, false
+		}
+		res = append(res, secs)
+	}
+	return res, true
+}
+
+// durationPattern matches an ISO 8601 duration of weeks, days, hours, minutes,
+// and seconds. Years and months have no fixed length and are not accepted.
+var durationPattern = regexp.MustCompile(`^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?)?$`)
+
+// parseDurationSeconds reads an ISO 8601 duration as whole seconds. A fraction
+// of a second is dropped.
+func parseDurationSeconds(s string) (int64, bool) {
+	m := durationPattern.FindStringSubmatch(s)
+	if m == nil {
+		return 0, false
+	}
+	var total int64
+	set := false
+	for i, unit := range []int64{7 * 86400, 86400, 3600, 60, 1} {
+		if m[i+1] == "" {
+			continue
+		}
+		// 32 bits, so that n * unit cannot overflow int64
+		n, err := strconv.ParseInt(m[i+1], 10, 32)
+		if err != nil {
+			return 0, false
+		}
+		set = true
+		total += n * unit
+	}
+	return total, set
+}
+
+// ScheduleCalendar runs a workflow at every time its ranges all match.
+type ScheduleCalendar struct {
+	Second     []ScheduleRange `json:"second"`
+	Minute     []ScheduleRange `json:"minute"`
+	Hour       []ScheduleRange `json:"hour"`
+	DayOfMonth []ScheduleRange `json:"day_of_month"`
+	Month      []ScheduleRange `json:"month"`
+	Year       []ScheduleRange `json:"year"`
+	DayOfWeek  []ScheduleRange `json:"day_of_week"`
+	Comment    *string         `json:"comment"`
+}
+
+type ScheduleRange struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
+	Step  int64 `json:"step"`
+}
+
+// ScheduleExecution is a run a schedule started or will start. Only a run it
+// started has an execution id and a start time.
+type ScheduleExecution struct {
+	ExecutionID string     `json:"execution_id"`
+	ScheduledAt *time.Time `json:"scheduled_at"`
+	StartedAt   *time.Time `json:"started_at"`
+}
+
+// WorkflowRun is one run of a workflow, as the run listing reports it. The
+// listing carries neither the input nor the result.
+type WorkflowRun struct {
+	ExecutionID    string     `json:"execution_id"`
+	RunID          *string    `json:"run_id"`
+	DeploymentName *string    `json:"deployment_name"`
+	UserID         *string    `json:"user_id"`
+	Status         *string    `json:"status"`
+	StartTime      *time.Time `json:"start_time"`
+	EndTime        *time.Time `json:"end_time"`
+}
+
+type workflowRunPage struct {
+	Executions []WorkflowRun `json:"executions"`
 }
 
 type workflowSchedulePage struct {
@@ -612,9 +744,17 @@ type ServiceAccount struct {
 	Description    *string    `json:"description"`
 	OrganizationID string     `json:"organization_id"`
 	WorkspaceID    string     `json:"workspace_id"`
+	Kind           *string    `json:"kind"`
+	OwnerID        *string    `json:"owner_id"`
+	OwnerType      *string    `json:"owner_type"`
+	SuspendedAt    *time.Time `json:"suspended_at"`
 	CreatedAt      *time.Time `json:"created_at"`
 	UpdatedAt      *time.Time `json:"updated_at"`
 }
+
+// PrincipalTypeServiceAccount is the owner type of a service account that
+// another service account sponsored.
+const PrincipalTypeServiceAccount = "service_account"
 
 // ServiceAccountRole is one workspace-role binding of a service account.
 type ServiceAccountRole struct {
