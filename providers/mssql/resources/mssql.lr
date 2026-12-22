@@ -225,7 +225,8 @@ mssql.login @defaults("name type") {
   // Login type
   //
   // One of SQL_LOGIN, WINDOWS_LOGIN, WINDOWS_GROUP, CERTIFICATE_MAPPED_LOGIN,
-  // or ASYMMETRIC_KEY_MAPPED_LOGIN.
+  // or ASYMMETRIC_KEY_MAPPED_LOGIN, and SERVER_ROLE for a role in the members of
+  // another role.
   type string
   // Security identifier of the login
   sid string
@@ -260,6 +261,9 @@ mssql.login @defaults("name type") {
   // 'IsMustChange'). Null for Windows and mapped logins.
   mustChange bool
   // When the login's password was last set
+  //
+  // Null for a login that must change its password at the next login, and for a
+  // login without a password.
   passwordLastSetTime time
   // Server permissions granted or denied directly to this login
   //
@@ -293,6 +297,9 @@ mssql.serverRole @defaults("name") {
   // When the role was last modified
   modifyDate time
   // Logins and roles that are direct members of this role
+  //
+  // A member that is itself a role has the type SERVER_ROLE. The members of that
+  // role hold this role too.
   members() []mssql.login
   // Roles this role is itself a direct member of
   memberOfRoles() []mssql.serverRole
@@ -617,9 +624,9 @@ mssql.audit @defaults("name isEnabled") {
   name string
   // Whether the audit is currently running
   isEnabled bool
-  // Behavior when a record cannot be written: CONTINUE, SHUTDOWN, or FAIL_OPERATION
+  // Behavior when a record cannot be written: CONTINUE, SHUTDOWN SERVER INSTANCE, or FAIL OPERATION
   onFailure string
-  // Destination of audit records: FILE, APPLICATION_LOG, or SECURITY_LOG
+  // Destination of audit records: FILE, APPLICATION LOG, SECURITY LOG, URL, or EXTERNAL MONITOR
   destination string
 }
 

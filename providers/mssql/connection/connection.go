@@ -67,6 +67,10 @@ type MssqlConnection struct {
 	dbAccessMu sync.Mutex
 	dbAccess   map[string]DatabaseAccess
 
+	// SQL that converts a server-local datetime to UTC, chosen once
+	utcOnce sync.Once
+	utcExpr string
+
 	// TLS session of the most recent handshake, recorded by the
 	// VerifyConnection hook the driver's handshake runs
 	tlsMu      sync.Mutex

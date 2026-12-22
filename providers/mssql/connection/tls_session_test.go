@@ -13,6 +13,7 @@ import (
 	"errors"
 	"math/big"
 	"net"
+	"os"
 	"testing"
 	"time"
 )
@@ -181,5 +182,22 @@ func TestKeyExchangeGroupName(t *testing.T) {
 		if got := keyExchangeGroupName(tt.id); got != tt.want {
 			t.Errorf("keyExchangeGroupName(%d) = %q, want %q", uint16(tt.id), got, tt.want)
 		}
+	}
+}
+
+// Measured: the certificate SQL Server 2017 (14.0.3580.5) on Linux generated
+// for itself, 2026-12-21. Its serial number is negative, which crypto/x509
+// accepts only with the godebug setting in go.mod.
+func TestSelfSignedCertificateWithNegativeSerial(t *testing.T) {
+	der, err := os.ReadFile("testdata/sqlserver2017-self-signed.der")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatalf("a server with this certificate cannot be scanned: %v", err)
+	}
+	if cert.SerialNumber.Sign() >= 0 {
+		t.Errorf("serial number = %v, want a negative one", cert.SerialNumber)
 	}
 }

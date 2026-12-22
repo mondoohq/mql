@@ -4,6 +4,11 @@ replace go.mondoo.com/mql => ../..
 
 go 1.27.5
 
+// The certificate SQL Server 2017 generates for itself has a negative serial
+// number, which crypto/x509 rejects by default, so an instance without a
+// configured certificate could not be scanned.
+godebug x509negativeserial=1
+
 require (
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/rs/zerolog v1.35.1
