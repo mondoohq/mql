@@ -7668,7 +7668,6 @@ gcp.project.vertexaiService.schedule.executionUser 14.21.3
 gcp.project.vertexaiService.schedule.lastPausedAt 14.21.3
 gcp.project.vertexaiService.schedule.lastResumedAt 14.21.3
 gcp.project.vertexaiService.schedule.lastRunAt 14.21.3
-gcp.project.vertexaiService.schedule.lastRunResponse 14.21.3
 gcp.project.vertexaiService.schedule.maxConcurrentRunCount 13.20.2
 gcp.project.vertexaiService.schedule.maxRunCount 13.20.2
 gcp.project.vertexaiService.schedule.name 13.20.2

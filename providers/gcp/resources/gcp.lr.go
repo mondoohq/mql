@@ -18911,9 +18911,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.schedule.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastRunAt()).ToDataRes(types.Time)
 	},
-	"gcp.project.vertexaiService.schedule.lastRunResponse": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastRunResponse()).ToDataRes(types.String)
-	},
 	"gcp.project.vertexaiService.schedule.lastPausedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastPausedAt()).ToDataRes(types.Time)
 	},
@@ -48043,10 +48040,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.schedule.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceSchedule).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
-		return
-	},
-	"gcp.project.vertexaiService.schedule.lastRunResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlGcpProjectVertexaiServiceSchedule).LastRunResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.schedule.lastPausedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -112419,7 +112412,6 @@ type mqlGcpProjectVertexaiServiceSchedule struct {
 	Network                 plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
 	NotebookRuntimeTemplate plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate]
 	LastRunAt               plugin.TValue[*time.Time]
-	LastRunResponse         plugin.TValue[string]
 	LastPausedAt            plugin.TValue[*time.Time]
 	LastResumedAt           plugin.TValue[*time.Time]
 	PipelineJobs            plugin.TValue[[]any]
@@ -112577,10 +112569,6 @@ func (c *mqlGcpProjectVertexaiServiceSchedule) GetNotebookRuntimeTemplate() *plu
 
 func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastRunAt() *plugin.TValue[*time.Time] {
 	return &c.LastRunAt
-}
-
-func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastRunResponse() *plugin.TValue[string] {
-	return &c.LastRunResponse
 }
 
 func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastPausedAt() *plugin.TValue[*time.Time] {

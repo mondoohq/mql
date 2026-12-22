@@ -18214,11 +18214,6 @@ private gcp.project.vertexaiService.schedule @defaults("displayName state") {
   notebookRuntimeTemplate() gcp.project.vertexaiService.notebookRuntimeTemplate
   // Time of the most recent scheduled run, null when no run has been scheduled yet
   lastRunAt time
-  // Response to starting the most recent scheduled run
-  //
-  // Reports whether the job could be started, not whether the job itself
-  // succeeded. Null when no run has been scheduled yet.
-  lastRunResponse string
   // Time the schedule was last paused, null when never paused
   lastPausedAt time
   // Time the schedule was last resumed, null when never resumed from a pause

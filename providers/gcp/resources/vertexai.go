@@ -3126,10 +3126,6 @@ func (g *mqlGcpProjectVertexaiServiceSchedule) id() (string, error) {
 // paths populate the identical field set.
 func newMqlVertexaiSchedule(runtime *plugin.Runtime, projectId string, sched *aiplatformpb.Schedule) (plugin.Resource, error) {
 	target := vertexaiScheduleTargetOf(sched)
-	var lastRunResponse *string
-	if last := sched.GetLastScheduledRunResponse(); last != nil {
-		lastRunResponse = &last.RunResponse
-	}
 	res, err := CreateResource(runtime, "gcp.project.vertexaiService.schedule", map[string]*llx.RawData{
 		"name":                  llx.StringData(sched.Name),
 		"displayName":           llx.StringData(sched.DisplayName),
@@ -3148,7 +3144,6 @@ func newMqlVertexaiSchedule(runtime *plugin.Runtime, projectId string, sched *ai
 		"requestType":           llx.StringDataPtr(target.requestType),
 		"executionUser":         llx.StringDataPtr(target.executionUser),
 		"lastRunAt":             llx.TimeDataPtr(timestampAsTimePtr(sched.GetLastScheduledRunResponse().GetScheduledRunTime())),
-		"lastRunResponse":       llx.StringDataPtr(lastRunResponse),
 		"lastPausedAt":          llx.TimeDataPtr(timestampAsTimePtr(sched.LastPauseTime)),
 		"lastResumedAt":         llx.TimeDataPtr(timestampAsTimePtr(sched.LastResumeTime)),
 	})
