@@ -108,6 +108,12 @@ vsphere.alarm.state.overallStatus 13.6.1
 vsphere.alarm.state.time 13.6.1
 vsphere.alarm.systemName 13.6.1
 vsphere.alarms 13.6.1
+vsphere.appliance.backupSchedule 14.3.6
+vsphere.appliance.backupSchedule.days 14.3.6
+vsphere.appliance.backupSchedule.enabled 14.3.6
+vsphere.appliance.backupSchedule.hour 14.3.6
+vsphere.appliance.backupSchedule.id 14.3.6
+vsphere.appliance.backupSchedule.minute 14.3.6
 vsphere.appliance.localAccountsPolicy 14.1.1
 vsphere.appliance.localAccountsPolicy.maxDays 14.1.1
 vsphere.appliance.localAccountsPolicy.minDays 14.1.1
@@ -120,6 +126,7 @@ vsphere.appliance.tls.protocolVersion 14.2.1
 vsphere.appliance.tls.protocolVersion.ciphers 14.2.1
 vsphere.appliance.tls.protocolVersion.version 14.2.1
 vsphere.appliance.tls.protocolVersions 14.2.1
+vsphere.applianceBackupSchedules 14.3.6
 vsphere.applianceLocalAccountsPolicy 14.1.1
 vsphere.applianceNtpServers 14.1.1
 vsphere.applianceSshEnabled 14.1.1

@@ -7,14 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 
 	ssoadmintypes "github.com/vmware/govmomi/ssoadmin/types"
 	"github.com/vmware/govmomi/vapi/appliance/access/ssh"
 	"github.com/vmware/govmomi/vapi/rest"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/vsphere/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -25,6 +28,7 @@ const (
 	appliancePathNtp                 = "/api/appliance/ntp"
 	appliancePathTlsGlobalProfile    = "/api/appliance/tls/profiles/global"
 	appliancePathTlsProfiles         = "/api/appliance/tls/profiles/"
+	appliancePathBackupSchedules     = "/api/appliance/recovery/backup/schedules"
 	appliancePathTlsManualGlobal     = "/api/appliance/tls/manual-parameters/global"
 )
 
@@ -35,6 +39,67 @@ type applianceLocalAccountsPolicyResponse struct {
 	MaxDays  int64 `json:"max_days"`
 	MinDays  int64 `json:"min_days"`
 	WarnDays int64 `json:"warn_days"`
+}
+
+// applianceBackupSchedule is one value of the map that
+// GET /api/appliance/recovery/backup/schedules returns by schedule ID. The API
+// also names the backup location and its user, which are not decoded.
+type applianceBackupSchedule struct {
+	Enable         *bool `json:"enable"`
+	RecurrenceInfo *struct {
+		Days   []string `json:"days"`
+		Hour   *int64   `json:"hour"`
+		Minute *int64   `json:"minute"`
+	} `json:"recurrence_info"`
+}
+
+func (v *mqlVsphere) applianceBackupSchedules() ([]any, error) {
+	conn := v.MqlRuntime.Connection.(*connection.VsphereConnection)
+	ctx := context.Background()
+
+	// The appliance management API exists only on the vCenter Server Appliance.
+	if !conn.Client().IsVC() {
+		v.ApplianceBackupSchedules.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	rc, err := conn.RestClient(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to vAPI: %w", err)
+	}
+	var schedules map[string]applianceBackupSchedule
+	if err := restGet(ctx, rc, appliancePathBackupSchedules, &schedules); err != nil {
+		return nil, fmt.Errorf("failed to get appliance backup schedules: %w", classifyRestError(err))
+	}
+
+	res := make([]any, 0, len(schedules))
+	for _, id := range slices.Sorted(maps.Keys(schedules)) {
+		schedule, err := CreateResource(v.MqlRuntime, "vsphere.appliance.backupSchedule", applianceBackupScheduleArgs(id, schedules[id]))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, schedule)
+	}
+	return res, nil
+}
+
+func applianceBackupScheduleArgs(id string, s applianceBackupSchedule) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":    llx.StringData("vsphere.appliance.backupSchedule/" + id),
+		"id":      llx.StringData(id),
+		"enabled": llx.BoolDataPtr(s.Enable),
+		"days":    llx.NilData,
+		"hour":    llx.NilData,
+		"minute":  llx.NilData,
+	}
+	if r := s.RecurrenceInfo; r != nil {
+		if len(r.Days) > 0 {
+			args["days"] = llx.ArrayData(convert.SliceAnyToInterface(r.Days), types.String)
+		}
+		args["hour"] = llx.IntDataPtr(r.Hour)
+		args["minute"] = llx.IntDataPtr(r.Minute)
+	}
+	return args
 }
 
 func (v *mqlVsphere) ssoPasswordPolicy() (*mqlVsphereSsoPasswordPolicy, error) {

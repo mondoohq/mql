@@ -162,6 +162,11 @@ vsphere @root {
   applianceNtpServers() []string
   // Global TLS configuration of the vCenter Server Appliance services; null on a standalone ESXi host or on vCenter before 8.0 Update 3
   applianceTls() vsphere.appliance.tls
+  // Scheduled file-based backups of the vCenter Server Appliance
+  //
+  // Empty when no backup is scheduled. Null on a standalone ESXi host. Where
+  // the backups are stored and the account that writes them are not read.
+  applianceBackupSchedules() []vsphere.appliance.backupSchedule
   // Remote syslog forwarding targets configured on the vCenter Server Appliance
   loggingForwarding() []vsphere.logging.forwarding
   // Tag categories defined in vCenter (the namespaces that group tags)
@@ -183,6 +188,10 @@ vsphere @root {
   // Most recent events recorded by vCenter (bounded to the latest page)
   events() []vsphere.event
   // vCenter Server certificates (machine SSL, SSO/STS signing, VMCA root, trusted roots)
+  //
+  // Null when the account may not read one of them, so the list never leaves
+  // out a certificate without a sign. Also null on a vCenter without the
+  // certificate management API.
   certificates() []vsphere.certificate
 }
 
@@ -251,6 +260,26 @@ private vsphere.appliance.localAccountsPolicy @defaults("maxDays minDays warnDay
   minDays int
   // Number of days before password expiration that the user is warned
   warnDays int
+}
+
+// vCenter Appliance Backup Schedule
+//
+// One schedule of the appliance's file-based backup. A schedule can exist and
+// be switched off, so check `enabled` as well. `days`, `hour` and `minute` say
+// when it runs.
+private vsphere.appliance.backupSchedule @defaults("id enabled days") {
+  // Identifier of the schedule
+  id string
+  // Whether the schedule is active
+  enabled bool
+  // Days of the week the backup runs on, for example MONDAY
+  //
+  // Null when the schedule does not name any day.
+  days []string
+  // Hour of the day the backup starts, from 0 to 23
+  hour int
+  // Minute of the hour the backup starts, from 0 to 59
+  minute int
 }
 
 // vCenter Appliance TLS Configuration
