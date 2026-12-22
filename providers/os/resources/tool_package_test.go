@@ -560,9 +560,9 @@ func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
 }
 
 // Measured: codex-package.json content copied from a macOS host with the ChatGPT app.
-func TestChatGPTCodexVersion(t *testing.T) {
+func TestCodexPackageVersion(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	assert.Empty(t, chatGPTCodexVersion(afs), "no ChatGPT app")
+	assert.Empty(t, codexPackageVersion(afs, chatGPTCodexPackageFile), "no ChatGPT app")
 
 	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{
   "layoutVersion": 1,
@@ -574,10 +574,10 @@ func TestChatGPTCodexVersion(t *testing.T) {
   "resourcesDir": "codex-resources",
   "pathDir": "codex-path"
 }`), 0o644))
-	assert.Equal(t, "0.167.0-alpha.4.1", chatGPTCodexVersion(afs))
+	assert.Equal(t, "0.167.0-alpha.4.1", codexPackageVersion(afs, chatGPTCodexPackageFile))
 
 	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{"version":"not a version"}`), 0o644))
-	assert.Empty(t, chatGPTCodexVersion(afs))
+	assert.Empty(t, codexPackageVersion(afs, chatGPTCodexPackageFile))
 }
 
 func TestIsOrcaDesktopPackage(t *testing.T) {

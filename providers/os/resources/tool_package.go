@@ -114,7 +114,7 @@ type toolPackageSpec struct {
 	homeBinaries []string
 	// npmPackage is the tool's npm package name ("@google/gemini-cli"). When the
 	// tool is installed with `npm install -g`, its package.json under a global
-	// npm prefix carries the version. It is read before inferVersion runs the
+	// or per-user npm prefix carries the version. It is read before inferVersion runs the
 	// binary, so the version is known even when `--version` fails or the scan's
 	// PATH misses the binary.
 	npmPackage string
@@ -543,17 +543,55 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 	return nil
 }
 
+// userNpmPrefixes are the places under a home directory where npm, pnpm, bun
+// and the Node version managers put global packages, beyond those in
+// unixNpmPaths. "{pkg}" is the package name: Volta keeps one tree per package.
+// They are searched for the AI tools only, so npm.packages does not change.
+var userNpmPrefixes = []string{
+	".npm-global/lib",
+	".npm-packages/lib",
+	".local/lib",
+	".volta/tools/image/packages/{pkg}/lib",
+	".local/share/fnm/node-versions/*/installation/lib",
+	".fnm/node-versions/*/installation/lib",
+	".local/share/mise/installs/node/*/lib",
+	".asdf/installs/nodejs/*/lib",
+	".local/share/pnpm/global/*/node_modules",
+	".bun/install/global/node_modules",
+}
+
+// userNpmSearchPaths expands userNpmPrefixes for root and every home under
+// /home, and adds Homebrew's prefix on Linux. /home is listed once, not once
+// per prefix.
+func userNpmSearchPaths(fs afero.Fs, pkgName string) []string {
+	homes, err := fsutil.Glob(fs, "/home/*")
+	if err != nil {
+		homes = nil
+	}
+	paths := []string{"/home/linuxbrew/.linuxbrew/lib"}
+	for _, home := range append(homes, "/root") {
+		for _, prefix := range userNpmPrefixes {
+			paths = append(paths, home+"/"+strings.ReplaceAll(prefix, "{pkg}", pkgName))
+		}
+	}
+	return paths
+}
+
 // npmGlobalVersion returns the highest version of the npm package pkgName
-// installed under any of the asset's global npm locations (npmSearchPaths),
-// read from its package.json without running anything. Empty when none is
-// found.
+// installed under any of the asset's global npm locations (npmSearchPaths) or,
+// on Unix, per-user ones (userNpmSearchPaths), read from its package.json
+// without running anything. Empty when none is found.
 //
 // ponytail: the highest across every user's npm prefix, not only the one in
 // the home that owns the tool's configPath; scope it per home if users on one
 // machine running different versions turns out to matter.
 func npmGlobalVersion(afs *afero.Afero, windows bool, pkgName string) string {
 	version := ""
-	for _, prefix := range npmSearchPaths(windows) {
+	prefixes := npmSearchPaths(windows)
+	if !windows {
+		prefixes = slices.Concat(prefixes, userNpmSearchPaths(afs.Fs, pkgName))
+	}
+	for _, prefix := range prefixes {
 		modules := prefix + "/node_modules"
 		if isNodeModuleRootPath(prefix) {
 			modules = prefix
@@ -766,23 +804,34 @@ func versionCommand(binary string) string {
 // keep the first token MQL's semver parser recognizes. Best-effort: unknown when
 // the binary is absent or the output carries no recognizable version.
 //
-// The ChatGPT macOS app ships its own Codex, which is not on the PATH. When the
-// probe finds nothing, the version is read from that copy's codex-package.json.
+// A binary in a user's own directory is never run. When the probe finds
+// nothing, the version is read from the codex-package.json of the standalone
+// installer under configPath, or of the Codex bundled in the ChatGPT macOS app,
+// and last from the newest session, which names the version that was used and
+// so can lag behind the installed one.
 func inferCodexVersion(runtime *plugin.Runtime, configPath string) (string, error) {
 	if v := commandSemver(runtime, toolVersionCommand(runtime, "codex")); v != "" {
 		return v, nil
 	}
-	return chatGPTCodexVersion(connectionAfs(runtime)), nil
+	afs := connectionAfs(runtime)
+	standalone := filepath.Join(configPath, "packages", "standalone", "current", "codex-package.json")
+	if v := codexPackageVersion(afs, standalone); v != "" {
+		return v, nil
+	}
+	if v := codexPackageVersion(afs, chatGPTCodexPackageFile); v != "" {
+		return v, nil
+	}
+	return codexSessionVersion(afs, configPath), nil
 }
 
 // chatGPTCodexPackageFile describes the Codex bundled in the ChatGPT macOS app.
 const chatGPTCodexPackageFile = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-package.json"
 
-// chatGPTCodexVersion returns the "version" of the Codex bundled in the ChatGPT
-// macOS app, or "" when the app or the file is absent or the value is not a
-// version. The file is read, never executed.
-func chatGPTCodexVersion(afs *afero.Afero) string {
-	data, err := afs.ReadFile(chatGPTCodexPackageFile)
+// codexPackageVersion returns the "version" of a codex-package.json, or "" when
+// the file is absent or the value is not a version. The file is read, never
+// executed.
+func codexPackageVersion(afs *afero.Afero, path string) string {
+	data, err := afs.ReadFile(path)
 	if err != nil {
 		return ""
 	}
