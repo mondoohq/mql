@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,11 +132,42 @@ func (g *mqlGrafana) serverMinTlsVersion() (string, error) {
 	return g.settingString(&g.ServerMinTlsVersion, "server", "min_tls_version")
 }
 
+// databaseURL returns the [database] url setting. When it is set, Grafana takes
+// the engine from it and ignores type, which the settings API still reports with
+// its default. An sslmode parameter in the URL wins over ssl_mode.
+func (s grafanaSettings) databaseURL() *url.URL {
+	v, _ := s.lookup("database", "url")
+	if v = strings.TrimSpace(v); v == "" {
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme == "" {
+		return nil
+	}
+	return u
+}
+
 func (g *mqlGrafana) databaseType() (string, error) {
+	s, err := g.adminSettings()
+	if err != nil {
+		return "", err
+	}
+	if u := s.databaseURL(); u != nil {
+		return u.Scheme, nil
+	}
 	return g.settingString(&g.DatabaseType, "database", "type")
 }
 
 func (g *mqlGrafana) databaseSslMode() (string, error) {
+	s, err := g.adminSettings()
+	if err != nil {
+		return "", err
+	}
+	if u := s.databaseURL(); u != nil {
+		if mode := u.Query().Get("sslmode"); mode != "" {
+			return mode, nil
+		}
+	}
 	return g.settingString(&g.DatabaseSslMode, "database", "ssl_mode")
 }
 
