@@ -4,8 +4,10 @@
 package shared
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -413,20 +415,38 @@ func TestObjectIDSuffix(t *testing.T) {
 }
 
 func TestLoadManifestFiles_KustomizePatches(t *testing.T) {
-	dir := writeFiles(t, map[string]string{
-		"base/kustomization.yaml": "resources: [web.yaml]\n",
-		"base/web.yaml":           configMapWeb,
-		"overlays/prod/kustomization.yaml": `resources:
-  - ../../base
-  - ./extra.yaml
-patches:
+	const (
+		base    = "base/web.yaml"
+		overlay = "overlays/prod/kustomization.yaml"
+		patch   = "overlays/prod/patch.yaml"
+		listed  = "resources: [../../base]\npatches: [{path: patch.yaml}]\n"
+	)
+	secret := strings.ReplaceAll(configMapWeb, "ConfigMap", "Secret")
+	// A ConfigMap declared in base, and an overlay that patches it.
+	tree := func(files map[string]string) map[string]string {
+		out := map[string]string{
+			"base/kustomization.yaml": "resources: [web.yaml]\n",
+			base:                      configMapWeb,
+			overlay:                   listed,
+			patch:                     configMapWeb,
+		}
+		maps.Copy(out, files)
+		return out
+	}
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"patch", tree(nil), []string{base}},
+		{"every way to list a patch", tree(map[string]string{
+			overlay: `patches:
   - path: patch.yaml
     target: {kind: ConfigMap}
-  - path: ../shared/patch.yaml
   - patch: |-
       - op: remove
         path: /data
-  - path: extra.yaml
 patchesJson6902:
   - path: json6902.yaml
     target: {version: v1, kind: ConfigMap, name: web}
@@ -438,27 +458,75 @@ patchesStrategicMerge:
     metadata:
       name: web
 `,
-		"overlays/prod/extra.yaml":    configMapWeb,
-		"overlays/prod/patch.yaml":    configMapWeb,
-		"overlays/prod/json6902.yaml": configMapWeb,
-		"overlays/prod/merge.yaml":    configMapWeb,
-		"overlays/prod/unlisted.yaml": configMapWeb,
-		"overlays/shared/patch.yaml":  configMapWeb,
-		// No .yaml ending, but kustomize reads it.
-		"other/Kustomization": "patchesStrategicMerge: [patch.yaml]\n",
-		"other/patch.yaml":    configMapWeb,
-	})
-
-	files, err := LoadManifestFiles(dir)
-	require.NoError(t, err)
-	got := []string{}
-	for _, f := range files {
-		got = append(got, f.RelPath)
+			"overlays/prod/json6902.yaml": configMapWeb,
+			"overlays/prod/merge.yaml":    configMapWeb,
+			"overlays/prod/unlisted.yaml": configMapWeb,
+			// No .yaml ending, but kustomize reads it.
+			"other/Kustomization": "patchesStrategicMerge: [patch.yaml]\n",
+			"other/patch.yaml":    configMapWeb,
+		}), []string{base, "overlays/prod/unlisted.yaml"}},
+		{"namespace left out of the patch", tree(map[string]string{
+			base: configMapWeb + "  namespace: shop\n",
+		}), []string{base}},
+		{"resource of the same kustomization", tree(map[string]string{
+			overlay: "resources: [../../base, ./patch.yaml]\npatches: [{path: patch.yaml}]\n",
+		}), []string{base, patch}},
+		{"resource of another kustomization", tree(map[string]string{
+			"apps/kustomization.yaml": "resources: [../overlays/prod/patch.yaml]\n",
+		}), []string{base, patch}},
+		{"in a directory that is a resource", tree(map[string]string{
+			"apps/kustomization.yaml": "resources: [../overlays/prod]\n",
+		}), []string{base, patch}},
+		{"in a directory that is a base", tree(map[string]string{
+			"apps/kustomization.yaml": "bases: [../overlays]\n",
+		}), []string{base, patch}},
+		{"another kustomization cannot be parsed", tree(map[string]string{
+			"apps/kustomization.yaml": "resources: {}\n",
+		}), []string{base, patch}},
+		{"outside the directory of the kustomization", tree(map[string]string{
+			overlay:                      "patches: [{path: ../shared/patch.yaml}]\n",
+			patch:                        "",
+			"overlays/shared/patch.yaml": configMapWeb,
+		}), []string{base, "overlays/shared/patch.yaml"}},
+		{"object that no other file declares", tree(map[string]string{
+			patch: configMapWeb + "---\n" + secret,
+		}), []string{base, patch}},
+		{"object of another namespace", tree(map[string]string{
+			patch: configMapWeb + "  namespace: shop\n",
+		}), []string{base, patch}},
+		{"object that only other patches declare", map[string]string{
+			overlay:                    "patches: [{path: patch.yaml}, {path: other.yaml}]\n",
+			"overlays/prod/other.yaml": configMapWeb,
+			patch:                      configMapWeb,
+		}, []string{"overlays/prod/other.yaml", patch}},
+		{"only an overlay", map[string]string{overlay: listed, patch: configMapWeb}, []string{patch}},
 	}
-	assert.Equal(t, []string{"base/web.yaml", "overlays/prod/extra.yaml", "overlays/prod/unlisted.yaml"}, got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files, err := LoadManifestFiles(writeFiles(t, c.files))
+			require.NoError(t, err)
+			got := []string{}
+			for _, f := range files {
+				got = append(got, f.RelPath)
+			}
+			assert.Equal(t, c.want, got)
+		})
+	}
 
-	// A patch the user names is still read.
-	files, err = LoadManifestFiles(filepath.Join(dir, "other", "patch.yaml"))
-	require.NoError(t, err)
-	assert.Len(t, files, 1)
+	t.Run("resource listed through a symbolic link", func(t *testing.T) {
+		dir := writeFiles(t, tree(map[string]string{
+			"apps/kustomization.yaml": "resources: [link/patch.yaml]\n",
+		}))
+		if err := os.Symlink(filepath.Join(dir, "overlays", "prod"), filepath.Join(dir, "apps", "link")); err != nil {
+			t.Skip("cannot create symbolic links: " + err.Error())
+		}
+		files, err := LoadManifestFiles(dir)
+		require.NoError(t, err)
+		assert.Len(t, files, 2)
+	})
+	t.Run("a patch the user names", func(t *testing.T) {
+		files, err := LoadManifestFiles(filepath.Join(writeFiles(t, tree(nil)), filepath.FromSlash(patch)))
+		require.NoError(t, err)
+		assert.Len(t, files, 1)
+	})
 }

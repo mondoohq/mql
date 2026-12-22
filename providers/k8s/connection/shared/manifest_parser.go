@@ -655,8 +655,7 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 
 	// return all resources from manifest
 	filenames := []string{}
-	// Files that a kustomization in the directory applies as patches.
-	patches := map[string]bool{}
+	kustomizations := []string{}
 
 	fi, err := os.Stat(manifestFile)
 	if err != nil {
@@ -693,19 +692,12 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 			// look like a folder of manifests -- yielding a second asset
 			// beside the kustomize one. It is build instructions, not a
 			// manifest to apply, which is also why the forge classifiers
-			// match it ahead of their YAML arm. The patches it names are
-			// fragments of objects that other files declare.
+			// match it ahead of their YAML arm. See withoutKustomizePatches
+			// for the patches it names.
 			switch d.Name() {
 			case "kustomization.yaml", "kustomization.yml", "Kustomization":
 				log.Debug().Str("file", path).Msg("ignore file, a kustomization is not a manifest")
-				content, err := os.ReadFile(path)
-				if err != nil {
-					log.Debug().Str("file", path).Err(err).Msg("could not read kustomization")
-					return nil
-				}
-				for _, patch := range kustomizePatchFiles(content) {
-					patches[filepath.Join(filepath.Dir(path), patch)] = true
-				}
+				kustomizations = append(kustomizations, path)
 				return nil
 			}
 
@@ -748,10 +740,6 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 
 	files := make([]ManifestFile, 0, len(filenames))
 	for _, filename := range filenames {
-		if patches[filename] {
-			log.Debug().Str("file", filename).Msg("ignore file, a kustomize patch is not a manifest")
-			continue
-		}
 		content, err := os.ReadFile(filename)
 		if err != nil {
 			return nil, err
@@ -762,28 +750,157 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 			Content: content,
 		})
 	}
-	return files, nil
+	return withoutKustomizePatches(files, kustomizations), nil
 }
 
-// kustomizePatchFiles returns the files a kustomization applies as patches,
-// relative to its directory. A file it also lists as a resource is a manifest
-// and is left out. An inline patch names no file.
-func kustomizePatchFiles(content []byte) []string {
-	var k struct {
-		Resources             []string    `yaml:"resources"`
-		Patches               []yaml.Node `yaml:"patches"`
-		PatchesJSON6902       []yaml.Node `yaml:"patchesJson6902"`
-		PatchesStrategicMerge []yaml.Node `yaml:"patchesStrategicMerge"`
+// withoutKustomizePatches leaves out the files that only patch objects other
+// files declare. Reading such a fragment would report a second, incomplete
+// object. A file is left out only when all of this holds, so that listing a
+// manifest as a patch does not hide it:
+//   - a kustomization lists it as a patch, and it lies in the directory of that
+//     kustomization or below, where kustomize allows it
+//   - no kustomization lists it, or a directory above it, as a resource
+//   - every object in it is also declared by a file that is not such a patch
+func withoutKustomizePatches(files []ManifestFile, kustomizations []string) []ManifestFile {
+	patches := map[string]bool{}
+	resourcePaths := map[string]bool{}
+	for _, name := range kustomizations {
+		content, err := os.ReadFile(name)
+		var k kustomization
+		if err == nil {
+			err = yaml.Unmarshal(content, &k)
+		}
+		if err != nil {
+			// It may list any of the patches as a resource.
+			log.Warn().Err(err).Str("file", name).Msg("could not read kustomization, patches in this directory are read as manifests")
+			return files
+		}
+		dir := filepath.Dir(name)
+		root := resolvedPath(dir)
+		for _, resource := range slices.Concat(k.Resources, k.Bases) {
+			resourcePaths[resolvedPath(filepath.Join(dir, resource))] = true
+		}
+		for _, patch := range k.patchFiles() {
+			if path := resolvedPath(filepath.Join(dir, patch)); isBelow(root, path) {
+				patches[path] = true
+			}
+		}
 	}
-	if err := yaml.Unmarshal(content, &k); err != nil {
-		log.Debug().Err(err).Msg("could not parse kustomization")
-		return nil
+	if len(patches) == 0 {
+		return files
 	}
 
-	declared := map[string]bool{}
-	for _, r := range k.Resources {
-		declared[filepath.Clean(r)] = true
+	isPatch := make([]bool, len(files))
+	declared := map[manifestObject]bool{}
+	for i, f := range files {
+		path := resolvedPath(f.Path)
+		if patches[path] && !coveredBy(resourcePaths, path) {
+			isPatch[i] = true
+			continue
+		}
+		// A file that does not parse fails the scan later, with its error.
+		objs, _ := manifestObjects(f.Content)
+		for _, o := range objs {
+			declared[o] = true
+			// A patch may leave out the namespace.
+			o.namespace = ""
+			declared[o] = true
+		}
 	}
+
+	kept := make([]ManifestFile, 0, len(files))
+	skipped := []string{}
+	for i, f := range files {
+		if isPatch[i] && declaresOnly(f.Content, declared) {
+			skipped = append(skipped, f.RelPath)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	if len(skipped) > 0 {
+		log.Warn().Strs("files", skipped).Msg("not scanning files that a kustomization applies as patches, their objects are declared in other files")
+	}
+	return kept
+}
+
+// manifestObject identifies an object declared in a manifest.
+type manifestObject struct{ group, kind, namespace, name string }
+
+// manifestObjects returns the identity of every object in a manifest. It
+// reports false when an object cannot be read or has no name.
+func manifestObjects(content []byte) ([]manifestObject, bool) {
+	objs, err := resources.ResourcesFromManifest(bytes.NewReader(content))
+	complete := err == nil
+	out := make([]manifestObject, 0, len(objs))
+	for _, o := range objs {
+		m, err := meta.Accessor(o)
+		if err != nil || m.GetName() == "" {
+			complete = false
+			continue
+		}
+		gvk := o.GetObjectKind().GroupVersionKind()
+		out = append(out, manifestObject{gvk.Group, gvk.Kind, m.GetNamespace(), m.GetName()})
+	}
+	return out, complete
+}
+
+// declaresOnly reports whether every object of a manifest is in declared.
+func declaresOnly(content []byte, declared map[manifestObject]bool) bool {
+	objs, complete := manifestObjects(content)
+	if !complete {
+		return false
+	}
+	for _, o := range objs {
+		if !declared[o] {
+			return false
+		}
+	}
+	return true
+}
+
+// resolvedPath returns path as an absolute path without symbolic links, as far
+// as it can be resolved.
+func resolvedPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// isBelow reports whether path lies in dir or in a directory below it.
+func isBelow(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// coveredBy reports whether paths holds path or a directory above it.
+func coveredBy(paths map[string]bool, path string) bool {
+	for !paths[path] {
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
+	return true
+}
+
+// kustomization is the part of a kustomization file that names other files.
+type kustomization struct {
+	Resources []string `yaml:"resources"`
+	// Bases is the deprecated form of directories under resources.
+	Bases                 []string    `yaml:"bases"`
+	Patches               []yaml.Node `yaml:"patches"`
+	PatchesJSON6902       []yaml.Node `yaml:"patchesJson6902"`
+	PatchesStrategicMerge []yaml.Node `yaml:"patchesStrategicMerge"`
+}
+
+// patchFiles returns the files the kustomization applies as patches, relative
+// to its directory. An inline patch names no file.
+func (k *kustomization) patchFiles() []string {
 	var files []string
 	for _, patch := range slices.Concat(k.Patches, k.PatchesJSON6902, k.PatchesStrategicMerge) {
 		// patchesStrategicMerge lists paths, the other two mappings with one.
@@ -791,10 +908,9 @@ func kustomizePatchFiles(content []byte) []string {
 		if patch.Kind == yaml.MappingNode {
 			path = mappingScalar(&patch, "path")
 		}
-		if path == "" || strings.Contains(path, "\n") || declared[filepath.Clean(path)] {
-			continue
+		if path != "" && !strings.Contains(path, "\n") {
+			files = append(files, path)
 		}
-		files = append(files, path)
 	}
 	return files
 }
