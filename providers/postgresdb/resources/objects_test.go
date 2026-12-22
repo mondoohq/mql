@@ -1,0 +1,59 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestIsSecretKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		// Measured: keywords accepted by CREATE SUBSCRIPTION and options read
+		// from pg_hba_file_rules on PostgreSQL 18, 2026-12-21.
+		"password":            true,
+		"sslpassword":         true,
+		"oauth_client_secret": true,
+		"scram_client_key":    true,
+		"scram_server_key":    true,
+		"ldapbindpasswd":      true,
+		"user":                false,
+		"host":                false,
+		"oauth_client_id":     false,
+		"oauth_issuer":        false,
+		"passfile":            false,
+		"ldapserver":          false,
+		"map":                 false,
+		"password_required":   false,
+
+		// Synthetic: documented options that no target had set.
+		"radiussecrets":         true,
+		"secret_access_key":     true,
+		"api_key":               true,
+		"API_KEY":               true,
+		"session_token":         true,
+		"api_key_id":            false,
+		"sslkey":                false,
+		"radiusservers":         false,
+		"use_scram_passthrough": false,
+	} {
+		assert.Equal(t, want, isSecretKey(key), key)
+	}
+}
+
+// Measured: PostgreSQL 14 and 18, 2026-12-21, with the values shortened.
+func TestRedactHbaOptions(t *testing.T) {
+	assert.Equal(t,
+		[]any{"ldapserver=ldap.example.com", "ldapbasedn=dc=x", "ldapbindpasswd=REDACTED", "ldapscope=2"},
+		redactHbaOptions([]string{"ldapserver=ldap.example.com", "ldapbasedn=dc=x", "ldapbindpasswd=not=real", "ldapscope=2"}))
+}
+
+// Measured: PostgreSQL 18, 2026-12-21. Two databases can each have a
+// subscription of the same name.
+func TestSubscriptionResourceIDPerDatabase(t *testing.T) {
+	assert.NotEqual(t,
+		subscriptionResourceID("7721955032371609643", 5, "sub1"),
+		subscriptionResourceID("7721955032371609643", 18592, "sub1"))
+}

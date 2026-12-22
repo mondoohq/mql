@@ -48,3 +48,18 @@ func TestHbaRulesQuery(t *testing.T) {
 		}
 	}
 }
+
+// Measured: PostgreSQL 18, 2026-12-21: pg_settings returns the password.
+func TestSanitizeSetting(t *testing.T) {
+	const conninfo = "host=p.example.com user=rep password=not-real"
+	if got, want := sanitizeSetting("primary_conninfo", conninfo), "host=p.example.com user=rep password=REDACTED"; got != want {
+		t.Errorf("primary_conninfo = %q, want %q", got, want)
+	}
+	// Any other value is kept, also when it reads like a connection string.
+	if got := sanitizeSetting("cluster_name", conninfo); got != conninfo {
+		t.Errorf("cluster_name = %q, want it unchanged", got)
+	}
+	if got := sanitizeSetting("primary_conninfo", ""); got != "" {
+		t.Errorf("unset primary_conninfo = %q, want it empty", got)
+	}
+}

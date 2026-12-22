@@ -98,6 +98,15 @@ func settingsRefusal(canReadAll bool) error {
 		llx.WithPermissions("pg_read_all_settings"))
 }
 
+// sanitizeSetting removes the password from primary_conninfo, the connection
+// string a standby uses to reach its primary.
+func sanitizeSetting(name, value string) string {
+	if name == "primary_conninfo" {
+		return sanitizeConnInfo(value)
+	}
+	return value
+}
+
 func (r *mqlPostgresdbInstance) settings() ([]any, error) {
 	pool, err := pgPool(r.MqlRuntime, "")
 	if err != nil {
@@ -127,6 +136,7 @@ func (r *mqlPostgresdbInstance) settings() ([]any, error) {
 			&bootVal, &resetVal, &pendingRestart); err != nil {
 			return nil, err
 		}
+		setting, resetVal = sanitizeSetting(name, setting), sanitizeSetting(name, resetVal)
 		res, err := CreateResource(r.MqlRuntime, "postgresdb.setting", map[string]*llx.RawData{
 			"__id":           llx.StringData(r.SystemIdentifier.Data + "/setting/" + name),
 			"name":           llx.StringData(name),
@@ -210,7 +220,7 @@ func (r *mqlPostgresdbInstance) hbaRules() ([]any, error) {
 			"address":    llx.StringData(address),
 			"netmask":    llx.StringData(netmask),
 			"authMethod": llx.StringData(authMethod),
-			"options":    llx.ArrayData(strSliceToAny(options), types.String),
+			"options":    llx.ArrayData(redactHbaOptions(options), types.String),
 			"error":      llx.StringData(ruleError),
 		})
 		if err != nil {
