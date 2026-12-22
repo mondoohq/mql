@@ -51,6 +51,17 @@ const enterpriseVersionHeader = "X-GitHub-Enterprise-Version"
 // JSON documents; even large tree listings finish in seconds.
 const githubRequestTimeout = 5 * time.Minute
 
+// connectMaxRateLimitWait is the longest rate-limit wait accepted while a
+// connection is verified. Nothing has been scanned yet, so a token that is
+// already limited for longer than this fails right away. Requests made later
+// in the scan wait for the reset, however far away, so that a large
+// organization that uses up its quota half-way still finishes.
+const connectMaxRateLimitWait = time.Minute
+
+// maxRateLimitWaitKey is the request context key for the longest rate-limit
+// wait (a time.Duration) the request accepts.
+type maxRateLimitWaitKey struct{}
+
 type GithubConnection struct {
 	plugin.Connection
 	asset  *inventory.Asset
@@ -255,7 +266,8 @@ func (c *GithubConnection) Context() context.Context {
 
 func (c *GithubConnection) Verify() error {
 	// perform a quick call to verify the token's validity.
-	_, resp, err := c.client.Meta.Zen(c.ctx)
+	ctx := context.WithValue(c.ctx, maxRateLimitWaitKey{}, connectMaxRateLimitWait)
+	_, resp, err := c.client.Meta.Zen(ctx)
 	if err != nil {
 		if resp != nil && resp.StatusCode == 401 {
 			return errors.New(
@@ -349,9 +361,13 @@ func newGithubRetryableClient(httpClient *http.Client) *http.Client {
 				}
 				e.Msg("checking retry")
 			}
-			// Primary and Secondary rate limit
-			if resp.Header.Get("x-ratelimit-remaining") == "0" {
-				return true, nil // Should be retried after the rate limit reset (duration handled by Backoff)
+			if limit, ok := parseRateLimit(resp.Header); ok {
+				// The error reaches the caller only when the request is given
+				// up on, here or after the last retry.
+				if maxWait, ok := ctx.Value(maxRateLimitWaitKey{}).(time.Duration); ok && limit.wait > maxWait {
+					return false, errors.Newf("%s, not waiting longer than %s", limit, maxWait)
+				}
+				return true, errors.New(limit.String()) // Backoff handles the duration
 			}
 		}
 		return retryablehttp.DefaultRetryPolicy(ctx, resp, err)
@@ -366,22 +382,15 @@ func newGithubRetryableClient(httpClient *http.Client) *http.Client {
 				e.Msgf("retrying request, attempt %d", attemptNum)
 			}
 
-			// Secondary limit
-			if resp.Header.Get("retry-after") != "" {
-				sec, err := strconv.ParseInt(resp.Header.Get("retry-after"), 10, 64) // retry-after	- The number of seconds to wait before making a follow-up request
-				if err != nil {                                                      // Must be impossible to hit errors here, but just in case
-					return time.Second * 8
+			if limit, ok := parseRateLimit(resp.Header); ok {
+				// The advertised time can already be over while GitHub still
+				// refuses requests (clock differences), so back off instead of
+				// using up all retries at once.
+				floor := min << attemptNum
+				if limit.wait < floor {
+					return rateLimitWait(floor, attemptNum)
 				}
-				return rateLimitWait(time.Second*time.Duration(sec), attemptNum)
-			}
-			// Primary and Secondary rate limit
-			if resp.Header.Get("x-ratelimit-remaining") == "0" {
-				unix, err := strconv.ParseInt(resp.Header.Get("x-ratelimit-reset"), 10, 64) // x-ratelimit-reset	- The time at which the current rate limit window resets, in UTC epoch seconds
-				if err != nil {                                                             // Must be impossible to hit errors here, but just in case
-					return time.Second * 8
-				}
-				tm := time.Unix(unix, 0)
-				return rateLimitWait(tm.Sub(time.Now().UTC()), attemptNum) // time.Until might not use UTC, depending on the server configuration
+				return rateLimitWait(limit.wait, attemptNum)
 			}
 		}
 
@@ -390,6 +399,51 @@ func newGithubRetryableClient(httpClient *http.Client) *http.Client {
 	}
 
 	return retryClient.StandardClient()
+}
+
+// rateLimit describes the limit a 403 or 429 response reports.
+type rateLimit struct {
+	kind string
+	// wait is how long GitHub asks to hold off.
+	wait time.Duration
+	// reset is when the limit ends, zero if the response did not say.
+	reset time.Time
+}
+
+func (l rateLimit) String() string {
+	msg := "GitHub API " + l.kind + " rate limit exceeded"
+	if l.reset.IsZero() {
+		return msg
+	}
+	return msg + ", resets at " + l.reset.UTC().Format(time.RFC3339)
+}
+
+// parseRateLimit reads the rate-limit headers of a refused request.
+func parseRateLimit(h http.Header) (rateLimit, bool) {
+	// Used when a header does not parse, which must be impossible.
+	const fallbackWait = 8 * time.Second
+
+	// Secondary limit: retry-after is the number of seconds to wait.
+	if v := h.Get("retry-after"); v != "" {
+		sec, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return rateLimit{kind: "secondary", wait: fallbackWait}, true
+		}
+		wait := time.Duration(sec) * time.Second
+		return rateLimit{kind: "secondary", wait: wait, reset: time.Now().Add(wait)}, true
+	}
+	// Primary limit: x-ratelimit-reset is when the window resets, in UTC epoch
+	// seconds.
+	if h.Get("x-ratelimit-remaining") == "0" {
+		unix, err := strconv.ParseInt(h.Get("x-ratelimit-reset"), 10, 64)
+		if err != nil {
+			return rateLimit{kind: "primary", wait: fallbackWait}, true
+		}
+		reset := time.Unix(unix, 0)
+		// One extra second, as go-github does: the reset has second precision.
+		return rateLimit{kind: "primary", wait: time.Until(reset) + time.Second, reset: reset}, true
+	}
+	return rateLimit{}, false
 }
 
 // rateLimitWait logs a rate-limit wait at warn level before it is slept: at
