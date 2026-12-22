@@ -68,3 +68,22 @@ func TestDomainName(t *testing.T) {
 		assert.Equal(t, expected, dn, k)
 	}
 }
+
+// An IP address has no domain. Parse returns it as the host instead of a URL
+// parse error (IPv6: the last group read as a port) or a public suffix error
+// (IPv4). Synthetic: documentation addresses (RFC 5737, RFC 3849); the error
+// shapes were seen on address assets of a domain behind a CDN.
+func TestDomainNameIPAddress(t *testing.T) {
+	tests := map[string]Name{
+		"192.0.2.1":                 {Host: "192.0.2.1"},
+		"https://192.0.2.1:8443":    {Host: "192.0.2.1", Port: 8443},
+		"2001:db8::25fc":            {Host: "2001:db8::25fc"},
+		"[2001:db8::25fc]":          {Host: "2001:db8::25fc"},
+		"https://[2001:db8::1]:443": {Host: "2001:db8::1", Port: 443},
+	}
+	for k, expected := range tests {
+		dn, err := Parse(k)
+		require.NoError(t, err, k)
+		assert.Equal(t, expected, dn, k)
+	}
+}
