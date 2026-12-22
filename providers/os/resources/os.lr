@@ -27599,7 +27599,8 @@ solaris.userAttribute @defaults("name type roles") {
 // Jan, plus the Gemini Nano model Google Chrome downloads for its built-in
 // AI features. Iterate `models` to audit which AI models are present on the
 // system, their sizes, file formats, publishers, and licenses. `accounts`
-// tells which vendor accounts the system's users are signed in to.
+// tells which vendor accounts the system's users are signed in to, and
+// `scheduledTasks` which jobs their AI tools run on their own.
 ai @maturity("preview") {
   // All locally cached AI models across all supported sources
   models() []ai.model
@@ -27621,6 +27622,22 @@ ai @maturity("preview") {
   // root, this lists the files looked for in another user's private home,
   // whether or not they exist. `accounts` is complete only when this is empty.
   unreadableAccountFiles() []string
+  // Jobs scheduled in AI tools, for every user on the system
+  //
+  // Covers the schedulers of Goose (schedule.json), OpenClaw (its state
+  // database, or jobs.json of older releases), Hermes Agent (cron/jobs.json of
+  // every profile) and Cline (cron.db), at their default locations in every
+  // user's home. Jobs a tool runs in its vendor's cloud are not included.
+  // At most 10000 jobs are read from one database. These are internal files of
+  // the tools, so a value a release does not record is null.
+  scheduledTasks() []ai.scheduledTask
+  // Schedule files that could not be read
+  //
+  // Files `scheduledTasks` could not open or parse. When the scan does not run
+  // as root, this lists the files looked for in another user's private home,
+  // whether or not they exist. `scheduledTasks` is complete only when this is
+  // empty.
+  unreadableScheduleFiles() []string
 }
 
 // AI Tool Account
@@ -27671,6 +27688,45 @@ private ai.account @defaults("tool email name user.name") @maturity("preview") {
   // False for the accounts Gemini CLI lists as used earlier.
   active bool
   // File the account was read from
+  configPath string
+}
+
+// AI Tool Scheduled Task
+//
+// Job in the scheduler of an AI tool, which starts the tool without anyone
+// asking it to. What the job is told to do, such as its prompt, script or
+// parameters, is not reported.
+private ai.scheduledTask @defaults("tool id schedule enabled user.name") @maturity("preview") {
+  // Tool that runs the task (goose, openclaw, hermes, cline)
+  tool string
+  // Identifier of the task in the tool
+  id string
+  // Name of the task
+  //
+  // Reported for Cline. OpenClaw and Hermes Agent name a task after the start
+  // of its prompt when the user gives none, so their names are left out, and
+  // Goose has only the identifier.
+  name string
+  // When the task runs
+  //
+  // A cron expression, "every" and an interval such as "every 1h30m0s", or
+  // "at" and a time. Null for a task that waits for an event.
+  schedule string
+  // Whether the scheduler runs the task, false when it is paused
+  enabled bool
+  // Time of the last run, null when it never ran
+  lastRunAt time
+  // Time of the next run the tool has planned, not recorded by Goose
+  nextRunAt time
+  // Directory the task works in, reported for Hermes Agent and Cline
+  workingDirectory string
+  // Local user whose home holds the schedule
+  //
+  // The owner of the schedule. The task runs as the account the tool itself
+  // runs as, which is usually the same one. Null when the home belongs to no
+  // account on the system.
+  user() user
+  // File the task was read from
   configPath string
 }
 

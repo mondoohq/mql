@@ -23,6 +23,11 @@ type mqlAiInternal struct {
 	accountList  []aiAccount
 	accountFails []string
 	accountsErr  error
+
+	schedulesOnce sync.Once
+	scheduleList  []aiScheduledTask
+	scheduleFails []string
+	schedulesErr  error
 }
 
 // aiAccount is one account an AI tool recorded in a user's home.

@@ -789,6 +789,7 @@ const (
 	ResourceSolarisUserAttribute                           string = "solaris.userAttribute"
 	ResourceAi                                             string = "ai"
 	ResourceAiAccount                                      string = "ai.account"
+	ResourceAiScheduledTask                                string = "ai.scheduledTask"
 	ResourceAiModel                                        string = "ai.model"
 	ResourceAiModelEndpoint                                string = "ai.modelEndpoint"
 	ResourceOllamaConfig                                   string = "ollama.config"
@@ -4049,6 +4050,10 @@ func init() {
 		"ai.account": {
 			// to override args, implement: initAiAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAiAccount,
+		},
+		"ai.scheduledTask": {
+			// to override args, implement: initAiScheduledTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiScheduledTask,
 		},
 		"ai.model": {
 			// to override args, implement: initAiModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -23823,6 +23828,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ai.unreadableAccountFiles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAi).GetUnreadableAccountFiles()).ToDataRes(types.Array(types.String))
 	},
+	"ai.scheduledTasks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetScheduledTasks()).ToDataRes(types.Array(types.Resource("ai.scheduledTask")))
+	},
+	"ai.unreadableScheduleFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetUnreadableScheduleFiles()).ToDataRes(types.Array(types.String))
+	},
 	"ai.account.tool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiAccount).GetTool()).ToDataRes(types.String)
 	},
@@ -23858,6 +23869,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ai.account.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiAccount).GetConfigPath()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.tool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetTool()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetId()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetName()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetSchedule()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"ai.scheduledTask.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"ai.scheduledTask.nextRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetNextRunAt()).ToDataRes(types.Time)
+	},
+	"ai.scheduledTask.workingDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetWorkingDirectory()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"ai.scheduledTask.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetConfigPath()).ToDataRes(types.String)
 	},
 	"ai.model.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiModel).GetName()).ToDataRes(types.String)
@@ -56739,6 +56780,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAi).UnreadableAccountFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ai.scheduledTasks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).ScheduledTasks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.unreadableScheduleFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).UnreadableScheduleFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ai.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAiAccount).__id, ok = v.Value.(string)
 		return
@@ -56789,6 +56838,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ai.account.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAiAccount).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.scheduledTask.tool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Tool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.nextRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).NextRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.workingDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).WorkingDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ai.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -143743,9 +143836,11 @@ type mqlAi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAiInternal
-	Models                 plugin.TValue[[]any]
-	Accounts               plugin.TValue[[]any]
-	UnreadableAccountFiles plugin.TValue[[]any]
+	Models                  plugin.TValue[[]any]
+	Accounts                plugin.TValue[[]any]
+	UnreadableAccountFiles  plugin.TValue[[]any]
+	ScheduledTasks          plugin.TValue[[]any]
+	UnreadableScheduleFiles plugin.TValue[[]any]
 }
 
 // createAi creates a new instance of this resource
@@ -143820,6 +143915,28 @@ func (c *mqlAi) GetAccounts() *plugin.TValue[[]any] {
 func (c *mqlAi) GetUnreadableAccountFiles() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.UnreadableAccountFiles, func() ([]any, error) {
 		return c.unreadableAccountFiles()
+	})
+}
+
+func (c *mqlAi) GetScheduledTasks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScheduledTasks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai", c.__id, "scheduledTasks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scheduledTasks()
+	})
+}
+
+func (c *mqlAi) GetUnreadableScheduleFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableScheduleFiles, func() ([]any, error) {
+		return c.unreadableScheduleFiles()
 	})
 }
 
@@ -143931,6 +144048,107 @@ func (c *mqlAiAccount) GetActive() *plugin.TValue[bool] {
 }
 
 func (c *mqlAiAccount) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
+}
+
+// mqlAiScheduledTask for the ai.scheduledTask resource
+type mqlAiScheduledTask struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAiScheduledTaskInternal
+	Tool             plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Schedule         plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	LastRunAt        plugin.TValue[*time.Time]
+	NextRunAt        plugin.TValue[*time.Time]
+	WorkingDirectory plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	ConfigPath       plugin.TValue[string]
+}
+
+// createAiScheduledTask creates a new instance of this resource
+func createAiScheduledTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiScheduledTask{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.scheduledTask", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiScheduledTask) MqlName() string {
+	return "ai.scheduledTask"
+}
+
+func (c *mqlAiScheduledTask) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiScheduledTask) GetTool() *plugin.TValue[string] {
+	return &c.Tool
+}
+
+func (c *mqlAiScheduledTask) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAiScheduledTask) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAiScheduledTask) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlAiScheduledTask) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAiScheduledTask) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlAiScheduledTask) GetNextRunAt() *plugin.TValue[*time.Time] {
+	return &c.NextRunAt
+}
+
+func (c *mqlAiScheduledTask) GetWorkingDirectory() *plugin.TValue[string] {
+	return &c.WorkingDirectory
+}
+
+func (c *mqlAiScheduledTask) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai.scheduledTask", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAiScheduledTask) GetConfigPath() *plugin.TValue[string] {
 	return &c.ConfigPath
 }
 
