@@ -61,6 +61,6 @@ func nativeProcess(pid int64) (*OSProcess, bool) {
 	return &OSProcess{
 		Pid:        pid,
 		Command:    path,
-		Executable: processName(path),
+		Executable: WindowsProcessName(path),
 	}, true
 }
