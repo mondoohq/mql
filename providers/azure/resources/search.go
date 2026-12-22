@@ -351,7 +351,7 @@ func (a *mqlAzureSubscriptionSearchServiceService) diagnosticSettings() ([]any, 
 }
 
 func (a *mqlAzureSubscriptionSearchServiceService) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "search service")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionSearchServiceService) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {

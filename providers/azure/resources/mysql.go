@@ -451,7 +451,7 @@ func (a *mqlAzureSubscriptionMySqlServiceServer) firewallRules() ([]any, error) 
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforMySQL/servers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {
@@ -603,7 +603,7 @@ func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) firewallRules() ([]any,
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforMySQL/flexibleServers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {

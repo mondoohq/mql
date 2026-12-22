@@ -270,15 +270,15 @@ func TestFlattenCors(t *testing.T) {
 }
 
 func TestFlattenRateLimiting(t *testing.T) {
-	t.Run("nil policies yields (0, empty)", func(t *testing.T) {
+	t.Run("nil policies yields (nil, empty)", func(t *testing.T) {
 		rate, key := flattenRateLimiting(nil)
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "", key)
 	})
 
-	t.Run("nil rate-limiting block yields (0, empty)", func(t *testing.T) {
+	t.Run("nil rate-limiting block yields (nil, empty)", func(t *testing.T) {
 		rate, key := flattenRateLimiting(&apigateway.ApiSpecificationRequestPolicies{})
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "", key)
 	})
 
@@ -290,7 +290,8 @@ func TestFlattenRateLimiting(t *testing.T) {
 				RateKey:                 apigateway.RateLimitingPolicyRateKeyEnum("CLIENT_IP"),
 			},
 		})
-		assert.Equal(t, int64(500), rate)
+		require.NotNil(t, rate)
+		assert.Equal(t, 500, *rate)
 		assert.Equal(t, "CLIENT_IP", key)
 	})
 
@@ -300,7 +301,7 @@ func TestFlattenRateLimiting(t *testing.T) {
 				RateKey: apigateway.RateLimitingPolicyRateKeyEnum("TOTAL"),
 			},
 		})
-		assert.Equal(t, int64(0), rate)
+		assert.Nil(t, rate)
 		assert.Equal(t, "TOTAL", key)
 	})
 }
@@ -475,4 +476,27 @@ func TestApigatewayCertificateSubjectNames(t *testing.T) {
 		})
 		assert.EqualError(t, err, "denied")
 	})
+}
+
+func TestDeploymentRateLimitPerSecond(t *testing.T) {
+	deployment := func(rl *apigateway.RateLimitingPolicy) *mqlOciApigatewayDeployment {
+		d := &mqlOciApigatewayDeployment{}
+		// Fill the lazy spec, so the accessor makes no API call.
+		_, err := d.spec.get(func() (*apigateway.ApiSpecification, error) {
+			return &apigateway.ApiSpecification{RequestPolicies: &apigateway.ApiSpecificationRequestPolicies{RateLimiting: rl}}, nil
+		})
+		require.NoError(t, err)
+		return d
+	}
+
+	limited := deployment(&apigateway.RateLimitingPolicy{RateInRequestsPerSecond: new(500)})
+	rate, err := limited.rateLimitPerSecond()
+	require.NoError(t, err)
+	assert.Equal(t, int64(500), rate)
+	assert.False(t, limited.RateLimitPerSecond.IsNull())
+
+	unlimited := deployment(nil)
+	_, err = unlimited.rateLimitPerSecond()
+	require.NoError(t, err)
+	assert.True(t, unlimited.RateLimitPerSecond.IsNull())
 }

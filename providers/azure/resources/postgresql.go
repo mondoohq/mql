@@ -556,7 +556,7 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceServer) firewallRules() ([]any, er
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforPostgreSQL/servers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {
@@ -605,7 +605,7 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) firewallRules() ([
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforPostgreSQL/flexibleServers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {

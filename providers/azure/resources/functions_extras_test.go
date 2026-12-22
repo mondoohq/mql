@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsLikelySecretName(t *testing.T) {
@@ -79,4 +80,14 @@ func TestSortedSettingKeys(t *testing.T) {
 		}
 		assert.Equal(t, []string{"alpha", "mu", "zeta"}, sortedSettingKeys(input))
 	})
+}
+
+func TestSlotSticky(t *testing.T) {
+	assert.Nil(t, slotSticky(nil, "A"), "an unread slot list must not report false")
+
+	pinned := map[string]bool{"A": true}
+	require.NotNil(t, slotSticky(pinned, "A"))
+	assert.True(t, *slotSticky(pinned, "A"))
+	require.NotNil(t, slotSticky(pinned, "B"))
+	assert.False(t, *slotSticky(pinned, "B"))
 }

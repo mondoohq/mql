@@ -123,9 +123,11 @@ type bucketRef struct {
 func (r *mqlDigitalocean) spacesBuckets() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
 	if _, _, ok := conn.SpacesCredentials(); !ok {
-		// Spaces credentials are optional — return an empty list so
-		// the rest of the provider stays usable without them.
-		return []any{}, nil
+		// Spaces credentials are optional, so the rest of the provider stays
+		// usable without them. Null rather than an empty list: nothing was
+		// read, and the account may well have buckets.
+		r.SpacesBuckets.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	regions := []string{conn.SpacesRegion()}

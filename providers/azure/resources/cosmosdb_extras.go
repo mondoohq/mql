@@ -81,8 +81,8 @@ func (a *mqlAzureSubscriptionCosmosDbServiceAccount) sqlDatabases() ([]any, erro
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isCosmosForbiddenError(err) {
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.SqlDatabases, err, "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/read")
 			}
 			return nil, err
 		}
@@ -302,8 +302,8 @@ func (a *mqlAzureSubscriptionCosmosDbServiceAccountSqlDatabase) containers() ([]
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isCosmosForbiddenError(err) {
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Containers, err, "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/read")
 			}
 			return nil, err
 		}
@@ -505,15 +505,4 @@ func isCosmosServerlessThroughputError(err error) bool {
 		return false
 	}
 	return strings.Contains(rerr.Error(), "serverless")
-}
-
-// isCosmosForbiddenError mirrors the convention used elsewhere in this
-// provider — 403 from a sub-list is treated as "no entries visible" rather
-// than fatal so an over-scoped audit role still works on the rest of the
-// schema.
-func isCosmosForbiddenError(err error) bool {
-	if rerr, ok := errors.AsType[*azcore.ResponseError](err); ok {
-		return rerr.StatusCode == http.StatusForbidden
-	}
-	return false
 }

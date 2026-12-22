@@ -228,15 +228,3 @@ func TestCosmosNetworkConsistency(t *testing.T) {
 		assert.Nil(t, dcl)
 	})
 }
-
-func TestIsCosmosForbiddenError(t *testing.T) {
-	t.Run("nil error", func(t *testing.T) {
-		assert.False(t, isCosmosForbiddenError(nil))
-	})
-	t.Run("403 azcore.ResponseError", func(t *testing.T) {
-		assert.True(t, isCosmosForbiddenError(&azcore.ResponseError{StatusCode: http.StatusForbidden}))
-	})
-	t.Run("404 not treated as forbidden", func(t *testing.T) {
-		assert.False(t, isCosmosForbiddenError(&azcore.ResponseError{StatusCode: http.StatusNotFound}))
-	})
-}
