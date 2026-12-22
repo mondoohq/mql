@@ -126,7 +126,8 @@ var (
 	// maxJavaBytes is the most bytes read from archives and files. A path is
 	// charged once, for what was read of it, which is never more than its size.
 	maxJavaBytes int64 = 128 << 20
-	// maxJavaTime is the wall-clock time of the whole detection. It is checked
+	// maxJavaTime is the wall-clock time of the file system work of the whole
+	// detection, counted from its first operation. It is checked
 	// before every operation; it cannot interrupt an operation that is already
 	// blocked (an SFTP open), which is why the cat file system has a time limit
 	// of its own for a read.
@@ -877,9 +878,12 @@ type javaFS struct {
 	digests map[string]string
 	// charged are the paths whose bytes were counted against the budget: a
 	// path costs at most its size, once
-	charged  map[string]bool
-	ops      int
-	left     int64
+	charged map[string]bool
+	ops     int
+	left    int64
+	// deadline is the end of the scan's time. It is zero until the first file
+	// system operation, which starts the clock: the time spent before it (running
+	// the process script, parsing its output) is not the file system's.
 	deadline time.Time
 	// limit is the first limit of the scan that was hit, for the warning
 	limit string
@@ -909,7 +913,6 @@ func newJavaFS(fs afero.Fs) *javaFS {
 		digests:  map[string]string{},
 		charged:  map[string]bool{},
 		left:     maxJavaBytes,
-		deadline: time.Now().Add(maxJavaTime),
 	}
 }
 
@@ -921,7 +924,7 @@ func (j *javaFS) spent() bool {
 		j.hit("operations")
 	case j.left <= 0:
 		j.hit("bytes")
-	case time.Now().After(j.deadline):
+	case !j.deadline.IsZero() && time.Now().After(j.deadline):
 		j.hit("time")
 	default:
 		return false
@@ -943,6 +946,10 @@ func (j *javaFS) op() bool {
 		return false
 	}
 	j.ops++
+	if j.deadline.IsZero() {
+		// the first operation starts the clock
+		j.deadline = time.Now().Add(maxJavaTime)
+	}
 	return true
 }
 
