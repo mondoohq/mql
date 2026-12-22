@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 portainer 13.0.0
+portainer.address 14.1.2
 portainer.apiKey 13.1.9
 portainer.apiKey.dateCreated 13.1.9
 portainer.apiKey.description 13.1.9
@@ -36,6 +37,7 @@ portainer.edgeStack.name 13.0.0
 portainer.edgeStack.numDeployments 13.0.0
 portainer.edgeStack.version 13.0.0
 portainer.edgeStacks 13.0.0
+portainer.edition 14.1.2
 portainer.environment 13.0.0
 portainer.environment.containerEngine 13.0.0
 portainer.environment.edgeId 13.0.0
@@ -96,6 +98,7 @@ portainer.registry.name 13.1.9
 portainer.registry.type 13.1.9
 portainer.registry.url 13.1.9
 portainer.registry.username 13.1.9
+portainer.releaseLine 14.1.2
 portainer.role 13.1.9
 portainer.role.authorizations 13.1.9
 portainer.role.description 13.1.9
