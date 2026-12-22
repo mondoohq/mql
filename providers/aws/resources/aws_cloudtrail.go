@@ -525,12 +525,13 @@ func fieldSelectorConstrains(fs *mqlAwsCloudtrailTrailAdvancedEventSelectorField
 }
 
 // advancedSelectorsCaptureAllManagementEvents reports whether a set of advanced
-// event selectors logs management events for both reads and writes.
+// event selectors logs every management event, reads and writes.
 //
 // An advanced selector says what it captures through its field selectors rather
 // than through a readWriteType enum: it selects management events with
-// `eventCategory Equals ["Management"]`, and it captures both directions unless
-// it also constrains `readOnly`, which narrows it to one of them.
+// `eventCategory Equals ["Management"]`, and it captures all of them unless it
+// constrains another field: `readOnly` narrows it to one direction, and
+// `eventSource` leaves out services.
 func advancedSelectorsCaptureAllManagementEvents(selectors []any) (bool, error) {
 	for _, raw := range selectors {
 		sel, ok := raw.(*mqlAwsCloudtrailTrailAdvancedEventSelector)
@@ -544,7 +545,7 @@ func advancedSelectorsCaptureAllManagementEvents(selectors []any) (bool, error) 
 		}
 
 		selectsManagement := false
-		restrictsReadOnly := false
+		narrowed := false
 
 		for _, rawFs := range fieldSelectors.Data {
 			fs, ok := rawFs.(*mqlAwsCloudtrailTrailAdvancedEventSelectorFieldSelector)
@@ -556,8 +557,7 @@ func advancedSelectorsCaptureAllManagementEvents(selectors []any) (bool, error) 
 				return false, field.Error
 			}
 
-			switch {
-			case strings.EqualFold(field.Data, advancedSelectorFieldEventCategory):
+			if strings.EqualFold(field.Data, advancedSelectorFieldEventCategory) {
 				equals := fs.GetEquals()
 				if equals.Error != nil {
 					return false, equals.Error
@@ -565,28 +565,29 @@ func advancedSelectorsCaptureAllManagementEvents(selectors []any) (bool, error) 
 				if containsFold(equals.Data, eventCategoryManagement) {
 					selectsManagement = true
 				}
-			case strings.EqualFold(field.Data, advancedSelectorFieldReadOnly):
-				constrains, err := fieldSelectorConstrains(fs)
-				if err != nil {
-					return false, err
-				}
-				restrictsReadOnly = restrictsReadOnly || constrains
+				continue
 			}
+			constrains, err := fieldSelectorConstrains(fs)
+			if err != nil {
+				return false, err
+			}
+			narrowed = narrowed || constrains
 		}
 
-		if selectsManagement && !restrictsReadOnly {
+		if selectsManagement && !narrowed {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// capturesAllManagementEvents reports whether the trail logs management events
-// for both reads and writes.
+// capturesAllManagementEvents reports whether the trail logs every management
+// event, reads and writes, without leaving out an event source.
 //
 // A trail configures that through one of two mutually exclusive mechanisms, and
 // GetEventSelectors returns whichever one the trail uses. Classic event
-// selectors say it with includeManagementEvents plus readWriteType "All";
+// selectors say it with includeManagementEvents plus readWriteType "All", and
+// leave sources out with excludeManagementEventSources;
 // advanced event selectors say it with field selectors, and are what
 // CloudFormation and Terraform produce. Reading only the classic ones reported
 // false for every trail configured the modern way, which is a false positive on
@@ -609,7 +610,11 @@ func (a *mqlAwsCloudtrailTrail) capturesAllManagementEvents() (bool, error) {
 		if rw.Error != nil {
 			return false, rw.Error
 		}
-		if mgmt.Data && rw.Data == "All" {
+		excluded := sel.GetExcludeManagementEventSources()
+		if excluded.Error != nil {
+			return false, excluded.Error
+		}
+		if mgmt.Data && rw.Data == "All" && len(excluded.Data) == 0 {
 			return true, nil
 		}
 	}

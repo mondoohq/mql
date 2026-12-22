@@ -733,6 +733,30 @@ func TestVolumeTrimOnAttach(t *testing.T) {
 	assert.Nil(t, volumeTrimOnAttach("").Value)
 }
 
+func TestVolumePerformanceIsNullWhenAwsSendsNone(t *testing.T) {
+	// Synthetic: an st1 volume carries neither value, a gp3 volume both.
+	rt := testRuntime()
+	conn := stubAwsConn(t, func(params any) (any, error) {
+		if _, ok := params.(*ec2.DescribeVolumesInput); ok {
+			return &ec2.DescribeVolumesOutput{Volumes: []ec2types.Volume{
+				{VolumeId: aws.String("vol-1"), VolumeType: ec2types.VolumeTypeSt1},
+				{VolumeId: aws.String("vol-2"), VolumeType: ec2types.VolumeTypeGp3, Iops: aws.Int32(3000), Throughput: aws.Int32(125)},
+			}}, nil
+		}
+		return nil, fmt.Errorf("unexpected operation %T", params)
+	})
+	conn.Filters = connection.DiscoveryFilters{General: connection.GeneralDiscoveryFilters{Regions: []string{"us-east-1"}}}
+	rt.Connection = conn
+	volumes, err := (&mqlAwsEc2{MqlRuntime: rt}).volumes()
+	require.NoError(t, err)
+	require.Len(t, volumes, 2)
+	st1, gp3 := volumes[0].(*mqlAwsEc2Volume), volumes[1].(*mqlAwsEc2Volume)
+	assert.True(t, st1.Iops.IsNull())
+	assert.True(t, st1.Throughput.IsNull())
+	assert.Equal(t, plugin.TValue[int64]{Data: 3000, State: plugin.StateIsSet}, gp3.Iops)
+	assert.Equal(t, plugin.TValue[int64]{Data: 125, State: plugin.StateIsSet}, gp3.Throughput)
+}
+
 func TestVolumeMultiAzConfiguration(t *testing.T) {
 	// Synthetic: a volume that is not a Multi-AZ volume; no target showed this.
 	assert.Nil(t, volumeMultiAzConfigurationType(nil))

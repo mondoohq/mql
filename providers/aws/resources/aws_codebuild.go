@@ -150,6 +150,15 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	return nil, mqlProject, nil
 }
 
+// codebuildCloudWatchLogsEnabled reports whether a project logs its builds to
+// CloudWatch Logs, which it does unless the project turns them off.
+func codebuildCloudWatchLogsEnabled(cfg *cbtypes.LogsConfig) bool {
+	if cfg == nil || cfg.CloudWatchLogs == nil {
+		return true
+	}
+	return cfg.CloudWatchLogs.Status == cbtypes.LogsConfigStatusTypeEnabled
+}
+
 // newMqlAwsCodebuildProject builds a fully populated aws.codebuild.project
 // MQL resource from a single CodeBuild API project. Used by both the
 // `projects()` iterator and the resource init function so iterated rows have
@@ -234,12 +243,12 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	}
 
 	// Logs
-	var logsCWEnabled, logsS3Enabled, logsS3EncryptionDisabled bool
+	logsCWEnabled := codebuildCloudWatchLogsEnabled(project.LogsConfig)
+	var logsS3Enabled, logsS3EncryptionDisabled bool
 	var logsCWGroupName, logsCWStreamName, logsS3Location string
 	var cacheLogGroupArn *string
 	if project.LogsConfig != nil {
 		if cw := project.LogsConfig.CloudWatchLogs; cw != nil {
-			logsCWEnabled = cw.Status == cbtypes.LogsConfigStatusTypeEnabled
 			if cw.GroupName != nil {
 				logsCWGroupName = *cw.GroupName
 				if logsCWEnabled && logsCWGroupName != "" {

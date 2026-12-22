@@ -5616,6 +5616,9 @@ private aws.sagemaker.endpointConfig @defaults("arn name") {
   // Asynchronous inference configuration
   asyncInferenceConfig() dict
   // Whether network isolation is enabled for the inference containers
+  //
+  // Null when the endpoint configuration does not set it. The models it deploys
+  // have a setting of their own.
   enableNetworkIsolation() bool
   // IAM execution role for the inference containers
   iamRole() aws.iam.role
@@ -9039,6 +9042,9 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
   // List of listeners for ALB/NLB load balancers (typed)
   listeners() []aws.elb.listener
   // Whether all listeners use an encrypted protocol (no plaintext HTTP, TCP, or UDP listener)
+  //
+  // An HTTP listener passes when every one of its rules redirects to HTTPS.
+  // Null when the rules of such a listener could not be read.
   enforcesTls() bool
   // Typed attributes for ALB/NLB load balancers
   attribute() aws.elb.loadbalancer.attribute
@@ -9464,6 +9470,9 @@ private aws.codebuild.project @defaults("arn name") {
   // Local cache modes: LOCAL_SOURCE_CACHE, LOCAL_DOCKER_LAYER_CACHE, LOCAL_CUSTOM_CACHE
   cacheModes []string
   // Whether CloudWatch logs are enabled for builds in this project
+  //
+  // CodeBuild enables them by default, so this is true when the project does
+  // not configure them.
   logsCloudWatchEnabled bool
   // CloudWatch log group name for build logs
   logsCloudWatchGroupName string
@@ -11917,12 +11926,16 @@ private aws.ecs.cluster.executeCommandConfiguration @defaults("logging cloudWatc
   // Null when logging is not OVERRIDE or no log group is named.
   cloudWatchLogGroup() aws.cloudwatch.loggroup
   // Whether session output sent to CloudWatch Logs is encrypted
+  //
+  // Null when no log group is named.
   cloudWatchEncryptionEnabled bool
   // S3 bucket receiving ECS Exec session output
   //
   // Null when logging is not OVERRIDE or no bucket is named.
   s3Bucket() aws.s3.bucket
   // Whether session output sent to S3 is encrypted
+  //
+  // Null when no bucket is named.
   s3EncryptionEnabled bool
   // Optional folder in the S3 bucket that session output is written under
   s3KeyPrefix string
@@ -15455,8 +15468,9 @@ private aws.cloudtrail.trail @defaults("name region") {
   eventSelectorEntries() []aws.cloudtrail.trail.eventSelector
   // Whether the trail logs all management events
   //
-  // True when an event selector includes management events and applies to both
-  // read and write events (`readWriteType` of `All`).
+  // True when one event selector, classic or advanced, includes management
+  // events for both reads and writes and leaves out no event source, such as
+  // AWS KMS or the RDS Data API.
   capturesAllManagementEvents() bool
   // Advanced event selectors configured for the trail
   advancedEventSelectors() []aws.cloudtrail.trail.advancedEventSelector
@@ -15708,9 +15722,11 @@ private aws.s3.bucket @defaults("name location public") {
   policyStatements() []aws.iam.policyStatement
   // Whether the bucket policy denies requests made without TLS
   //
-  // True when the bucket policy contains a Deny statement conditioned on
-  // `aws:SecureTransport` being false, which rejects any request that does not
-  // use HTTPS. False when the bucket has no policy.
+  // True when the bucket policy denies every S3 action to every principal, on
+  // the bucket and on all its objects, on the sole condition that
+  // `aws:SecureTransport` is false. False when the bucket has no policy, and
+  // when the Deny leaves something out, such as a principal, an action, or the
+  // bucket itself.
   enforceSslOnly() bool
   // Tags for the bucket
   tags() map[string]string
@@ -15782,8 +15798,10 @@ private aws.s3.bucket @defaults("name location public") {
   // Block Public Access configuration of the bucket
   //
   // Null when the bucket has no Block Public Access configuration at all,
-  // which reads the same way as all four settings being off. The account-wide
-  // configuration on aws.s3control applies on top of this one.
+  // which reads the same way as all four settings being off, and when it could
+  // not be read. The four fields below tell these apart: they are false in the
+  // first case and null in the second. The account-wide configuration on
+  // aws.s3control applies on top of this one.
   blockPublicAccess() aws.s3.publicAccessBlock
   // Whether new public ACLs on the bucket and its objects are blocked
   blockPublicAcls() bool
@@ -18040,6 +18058,8 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   // Date and time the RDS instance was created
   createdAt time
   // Port that the database instance listens on. If the database instance is part of a DB cluster, this can be a different port than the DB cluster port.
+  //
+  // Null while the instance has no endpoint, such as during creation.
   port int
   // Connection endpoint for the database instance
   endpoint string
@@ -20980,13 +21000,14 @@ private aws.apigateway.restapi @defaults("name id") {
   // Whether the API can be invoked from the internet without a resource policy restricting callers
   //
   // True when the API has an EDGE or REGIONAL endpoint, its default
-  // execute-api endpoint is enabled, and its resource policy is either absent
+  // execute-api endpoint is enabled or a custom domain name with a public
+  // endpoint routes to it, and its resource policy is either absent
   // or contains an Allow statement for a wildcard principal that no account,
   // organization, VPC, or VPC endpoint condition narrows. A source IP
-  // condition does not count as narrowing. Authorizers on the methods are not
-  // considered; read `methods` for those. Custom domain names are not
-  // considered either, so an API reachable only through a custom domain reads
-  // false.
+  // condition does not count as narrowing. Authorizers on the methods and
+  // mutual TLS on the domain name are not considered; read `methods` and
+  // `aws.apigateway.domainNames` for those. Null when the default endpoint is
+  // disabled and the custom domain names could not be read.
   isPublic() bool
   // VPC endpoints a PRIVATE REST API is associated with
   //
@@ -24474,13 +24495,15 @@ private aws.ec2.volume @defaults("id region volumeType size encrypted state") {
   region string
   // Whether Amazon EBS Multi-Attach is enabled
   multiAttachEnabled bool
-  // Throughput that the volume supports, in MiB/s.
+  // Throughput that the volume supports, in MiB/s
+  //
+  // Null when AWS reports none for the volume.
   throughput int
   // Size of the volume, in GiBs.
   size int
   // Number of I/O operations per second (IOPS)
   //
-  // For gp3, io1, and io2 volumes, this represents the number of IOPS that are provisioned for the volume. For gp2 volumes, this represents the baseline performance of the volume and the rate at which the volume accumulates I/O credits for bursting.
+  // For gp3, io1, and io2 volumes, this represents the number of IOPS that are provisioned for the volume. For gp2 volumes, this represents the baseline performance of the volume and the rate at which the volume accumulates I/O credits for bursting. Null when AWS reports none for the volume.
   iops int
   // KMS key used for volume encryption
   kmsKey() aws.kms.key
@@ -26779,7 +26802,10 @@ private aws.neptune.cluster @defaults("arn name status") {
   networkType string
   // List of VPC security groups associated with the DB cluster
   securityGroups() []aws.ec2.securitygroup
-  // Security group ingress exposure breakdown (VPC-only service without a public endpoint, so it is not internet-reachable)
+  // Internet-exposure breakdown (public access of the cluster's instances combined with security group ingress)
+  //
+  // The cluster counts as publicly accessible when any of its instances is.
+  // Null publiclyAccessible means an instance could not be read.
   exposure() aws.network.exposure
   // IAM roles associated with the cluster
   iamRoles() []aws.iam.role
@@ -27546,7 +27572,9 @@ private aws.documentdb.instance @defaults("arn name status") {
   clusterIdentifier string
   // Cluster the instance belongs to
   cluster() aws.documentdb.cluster
-  // Whether this instance is the cluster writer (computed by looking up the parent cluster's writer member)
+  // Whether this instance is the cluster writer
+  //
+  // Null when the parent cluster could not be found.
   isClusterWriter() bool
   // Whether minor version patches are applied automatically
   autoMinorVersionUpgrade bool
@@ -39354,7 +39382,9 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   securityGroups() []aws.ec2.securitygroup
   // Inbound authorizer type controlling access to the runtime
   //
-  // One of CUSTOM_JWT, AWS_IAM, NONE, or AUTHENTICATE_ONLY.
+  // One of CUSTOM_JWT or AWS_IAM. AWS_IAM means the runtime has no JWT
+  // authorizer, so callers sign their requests with IAM credentials. Null when
+  // the runtime could not be read.
   authorizerType() string
   // Discovery URL of the OpenID Connect provider whose JWTs the agent runtime accepts
   //

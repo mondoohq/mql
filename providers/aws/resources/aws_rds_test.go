@@ -324,3 +324,14 @@ func TestInstanceProfileArn(t *testing.T) {
 		instanceProfileArn("123456789012", "arn:aws:iam::123456789012:instance-profile/path/AWSRDSCustomProfile"))
 	assert.Equal(t, "", instanceProfileArn("123456789012", ""))
 }
+
+func TestRdsInstancePort(t *testing.T) {
+	// Synthetic: DescribeDBInstances sends DbInstancePort 0 next to the
+	// endpoint, and no endpoint while an instance is being created.
+	assert.Equal(t, aws.Int32(5432), rdsInstancePort(rds_types.DBInstance{
+		DbInstancePort: aws.Int32(0), Endpoint: &rds_types.Endpoint{Port: aws.Int32(5432)},
+	}))
+	assert.Equal(t, aws.Int32(3306), rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(3306)}))
+	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{DbInstancePort: aws.Int32(0)}))
+	assert.Nil(t, rdsInstancePort(rds_types.DBInstance{Endpoint: &rds_types.Endpoint{}}))
+}

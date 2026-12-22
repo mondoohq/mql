@@ -306,3 +306,16 @@ func TestOauth2ProviderConfigOf(t *testing.T) {
 		assert.Nil(t, c.refreshBeforeExpirySeconds)
 	})
 }
+
+func TestAgentRuntimeAuthorizerType(t *testing.T) {
+	// Synthetic: both states of the authorizer, a union member a later API
+	// version could add, and a runtime that was not read.
+	assert.Equal(t, "AWS_IAM", agentRuntimeAuthorizerType(&bedrockagentcorecontrol.GetAgentRuntimeOutput{}))
+	assert.Equal(t, "CUSTOM_JWT", agentRuntimeAuthorizerType(&bedrockagentcorecontrol.GetAgentRuntimeOutput{
+		AuthorizerConfiguration: &bacctypes.AuthorizerConfigurationMemberCustomJWTAuthorizer{},
+	}))
+	assert.Empty(t, agentRuntimeAuthorizerType(&bedrockagentcorecontrol.GetAgentRuntimeOutput{
+		AuthorizerConfiguration: &bacctypes.UnknownUnionMember{Tag: "other"},
+	}))
+	assert.Empty(t, agentRuntimeAuthorizerType(nil))
+}

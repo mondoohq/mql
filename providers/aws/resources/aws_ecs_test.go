@@ -341,3 +341,29 @@ func TestEcsManagedInstancesStorage(t *testing.T) {
 	assert.Equal(t, int32(6000), aws.ToInt32(got.Iops))
 	assert.Equal(t, int32(500), aws.ToInt32(got.ThroughputMiBps))
 }
+
+func TestEcsExecEncryptionNeedsADestination(t *testing.T) {
+	// Synthetic: AWS sends both encryption flags as false whether or not the
+	// destination they belong to is configured.
+	read := func(log *ecstypes.ExecuteCommandLogConfiguration) *mqlAwsEcsClusterExecuteCommandConfiguration {
+		res, err := newMqlEcsExecuteCommandConfiguration(testRuntime(),
+			"arn:aws:ecs:us-east-1:123456789012:cluster/web", "us-east-1", "123456789012",
+			&ecstypes.ClusterConfiguration{ExecuteCommandConfiguration: &ecstypes.ExecuteCommandConfiguration{LogConfiguration: log}})
+		require.NoError(t, err)
+		return res.(*mqlAwsEcsClusterExecuteCommandConfiguration)
+	}
+
+	none := read(nil)
+	assert.True(t, none.CloudWatchEncryptionEnabled.IsNull())
+	assert.True(t, none.S3EncryptionEnabled.IsNull())
+
+	logs := read(&ecstypes.ExecuteCommandLogConfiguration{CloudWatchLogGroupName: aws.String("exec")})
+	assert.False(t, logs.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, logs.CloudWatchEncryptionEnabled.Data)
+	assert.True(t, logs.S3EncryptionEnabled.IsNull())
+
+	bucket := read(&ecstypes.ExecuteCommandLogConfiguration{S3BucketName: aws.String("exec"), S3EncryptionEnabled: true})
+	assert.True(t, bucket.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, bucket.S3EncryptionEnabled.IsNull())
+	assert.True(t, bucket.S3EncryptionEnabled.Data)
+}

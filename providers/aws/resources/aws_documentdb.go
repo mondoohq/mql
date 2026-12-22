@@ -885,7 +885,8 @@ func (a *mqlAwsDocumentdbInstance) isClusterWriter() (bool, error) {
 		if !ok {
 			continue
 		}
-		if c.ClusterIdentifier.Data != *a.cacheClusterIdentifier {
+		// A cluster identifier is unique only within its Region.
+		if c.ClusterIdentifier.Data != *a.cacheClusterIdentifier || c.Region.Data != a.Region.Data {
 			continue
 		}
 		if c.cacheWriterIdentifier == nil {
@@ -893,6 +894,8 @@ func (a *mqlAwsDocumentdbInstance) isClusterWriter() (bool, error) {
 		}
 		return *c.cacheWriterIdentifier == a.Name.Data, nil
 	}
+	// The cluster was not listed, so its writer is not known.
+	a.IsClusterWriter.State = plugin.StateIsSet | plugin.StateIsNull
 	return false, nil
 }
 

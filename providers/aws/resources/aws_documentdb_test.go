@@ -9,6 +9,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	docdb_types "github.com/aws/aws-sdk-go-v2/service/docdb/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestDocdbLogExportsEnabled(t *testing.T) {
@@ -144,4 +146,49 @@ func TestServerlessV2Capacity(t *testing.T) {
 	onlyMax := &docdb_types.ServerlessV2ScalingConfigurationInfo{MaxCapacity: aws.Float64(16)}
 	assert.Nil(t, serverlessV2Capacity(onlyMax, false).Value)
 	assert.Equal(t, 16.0, serverlessV2Capacity(onlyMax, true).Value)
+}
+
+func TestDocumentdbInstanceIsClusterWriter(t *testing.T) {
+	cluster := func(id, region string, writer *string) *mqlAwsDocumentdbCluster {
+		c := &mqlAwsDocumentdbCluster{ClusterIdentifier: setString(id), Region: setString(region)}
+		c.cacheWriterIdentifier = writer
+		return c
+	}
+	// Synthetic: two Regions each with a cluster and a writer of its own that
+	// share the cluster identifier.
+	clusters := []any{
+		cluster("orders", "us-east-1", aws.String("orders-a")),
+		cluster("orders", "eu-west-1", aws.String("orders-b")),
+		cluster("headless", "us-east-1", nil),
+	}
+	read := func(clusterID, name, region string) *plugin.TValue[bool] {
+		rt := testRuntime()
+		parent, err := docdbGetParent(rt)
+		require.NoError(t, err)
+		parent.Clusters = plugin.TValue[[]any]{Data: clusters, State: plugin.StateIsSet}
+		inst := &mqlAwsDocumentdbInstance{MqlRuntime: rt, Name: setString(name), Region: setString(region)}
+		inst.cacheClusterIdentifier = &clusterID
+		return inst.GetIsClusterWriter()
+	}
+
+	for _, tc := range []struct {
+		name, cluster, instance, region string
+		want                            bool
+	}{
+		{"writer in the first Region", "orders", "orders-a", "us-east-1", true},
+		{"writer in the second Region", "orders", "orders-b", "eu-west-1", true},
+		{"named like the other Region's writer", "orders", "orders-a", "eu-west-1", false},
+		{"cluster without a writer", "headless", "headless-a", "us-east-1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := read(tc.cluster, tc.instance, tc.region)
+			require.NoError(t, got.Error)
+			assert.False(t, got.IsNull())
+			assert.Equal(t, tc.want, got.Data)
+		})
+	}
+
+	got := read("missing", "missing-a", "us-east-1")
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull(), "the writer of a cluster that was not listed is unknown")
 }

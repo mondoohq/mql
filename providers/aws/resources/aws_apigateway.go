@@ -851,24 +851,18 @@ func (a *mqlAwsApigatewayRestapi) policyStatements() ([]any, error) {
 	return newPolicyStatementResources(a.MqlRuntime, a.Arn.Data, apigatewayPolicyJSON(policy.Data))
 }
 
-// restApiIsPublic decides whether a REST API can be invoked from the internet
-// without its resource policy restricting the caller: it needs a non-PRIVATE
-// endpoint, the default execute-api endpoint enabled, and either no policy or
-// a policy granting a wildcard principal without a scoping condition.
-func restApiIsPublic(endpointTypes []any, executeApiDisabled bool, hasPolicy bool, policyPublic bool) bool {
-	if executeApiDisabled {
-		return false
-	}
+// restApiAdmitsInternet decides whether a REST API accepts callers from the
+// internet on an endpoint that reaches it: it needs a non-PRIVATE endpoint type
+// and either no resource policy or one granting a wildcard principal without a
+// scoping condition.
+func restApiAdmitsInternet(endpointTypes []any, hasPolicy bool, policyPublic bool) bool {
 	internetFacing := false
 	for _, t := range endpointTypes {
 		if s, ok := t.(string); ok && (s == "EDGE" || s == "REGIONAL") {
 			internetFacing = true
 		}
 	}
-	if !internetFacing {
-		return false
-	}
-	return !hasPolicy || policyPublic
+	return internetFacing && (!hasPolicy || policyPublic)
 }
 
 func (a *mqlAwsApigatewayRestapi) isPublic() (bool, error) {
@@ -881,7 +875,29 @@ func (a *mqlAwsApigatewayRestapi) isPublic() (bool, error) {
 		return false, err
 	}
 	hasPolicy := strings.TrimSpace(a.Policy.Data) != ""
-	return restApiIsPublic(a.EndpointTypes.Data, a.DisableExecuteApiEndpoint.Data, hasPolicy, policyPublic), nil
+	if !restApiAdmitsInternet(a.EndpointTypes.Data, hasPolicy, policyPublic) {
+		return false, nil
+	}
+	if !a.DisableExecuteApiEndpoint.Data {
+		return true, nil
+	}
+
+	// Without the default endpoint, a custom domain name is the only way in.
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsApigateway, map[string]*llx.RawData{})
+	if err != nil {
+		return false, err
+	}
+	served, err := obj.(*mqlAwsApigateway).publicDomainRestApis(a.Region.Data)
+	if _, ok := served[a.Id.Data]; ok {
+		return true, nil
+	}
+	if err != nil {
+		if plugin.StructuredErrors() || !errors.Is(err, llx.ErrForbidden) {
+			return false, err
+		}
+		a.IsPublic.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return false, nil
 }
 
 func (a *mqlAwsApigatewayRestapi) vpcEndpoints() ([]any, error) {

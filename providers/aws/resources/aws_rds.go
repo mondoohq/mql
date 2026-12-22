@@ -501,6 +501,19 @@ func newMqlAwsRdsParameterGroupParameter(runtime *plugin.Runtime, groupArn strin
 	return mqlParameter, nil
 }
 
+// rdsInstancePort returns the port a DB instance accepts connections on. AWS
+// reports it on the endpoint and leaves DbInstancePort at 0, and it reports no
+// endpoint while the instance is being created.
+func rdsInstancePort(dbInstance rds_types.DBInstance) *int32 {
+	if dbInstance.Endpoint != nil && dbInstance.Endpoint.Port != nil {
+		return dbInstance.Endpoint.Port
+	}
+	if dbInstance.DbInstancePort != nil && *dbInstance.DbInstancePort != 0 {
+		return dbInstance.DbInstancePort
+	}
+	return nil
+}
+
 func newMqlAwsRdsInstance(runtime *plugin.Runtime, region string, accountID string, dbInstance rds_types.DBInstance) (*mqlAwsRdsDbinstance, error) {
 	stringSliceInterface := []any{}
 	for _, logExport := range dbInstance.EnabledCloudwatchLogsExports {
@@ -557,7 +570,7 @@ func newMqlAwsRdsInstance(runtime *plugin.Runtime, region string, accountID stri
 			"masterUsername":                     llx.StringDataPtr(dbInstance.MasterUsername),
 			"multiAZ":                            llx.BoolDataPtr(dbInstance.MultiAZ),
 			"name":                               llx.StringDataPtr(dbInstance.DBName),
-			"port":                               llx.IntDataDefault(dbInstance.DbInstancePort, 0),
+			"port":                               llx.IntDataPtr(rdsInstancePort(dbInstance)),
 			"publiclyAccessible":                 llx.BoolDataPtr(dbInstance.PubliclyAccessible),
 			"region":                             llx.StringData(region),
 			"status":                             llx.StringDataPtr(dbInstance.DBInstanceStatus),
