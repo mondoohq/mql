@@ -95,6 +95,9 @@ func TestNegotiate_UpgradesAndHandsOverToTLS(t *testing.T) {
 		// Measured: Samba 4.22.11 AD DC negotiated secp384r1 on 389. Its response
 		// has a responseName after the result, which the reader must skip.
 		{"samba ad dc", starttls.LDAP, starttlstest.SambaAD, []tls.CurveID{tls.CurveP384}, tls.CurveP384},
+		// Measured: Windows Server 2022 AD DC negotiated secp384r1 on 389 with
+		// this prober. Its response writes two lengths in the four-octet form.
+		{"windows ad dc", starttls.LDAP, starttlstest.WindowsAD, []tls.CurveID{tls.CurveP384}, tls.CurveP384},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,6 +127,9 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 		{"postfix without tls", starttls.SMTP, starttlstest.PostfixSMTPWithoutTLS, "STARTTLS"},
 		// Measured: OpenLDAP 2.6.10 without a certificate, resultCode 2.
 		{"openldap without tls", starttls.LDAP, starttlstest.OpenLDAPWithoutTLS, ""},
+		// Measured: Windows Server 2022 AD DC without a server certificate,
+		// resultCode 52, lengths in the four-octet form.
+		{"windows ad dc without a certificate", starttls.LDAP, starttlstest.WindowsADWithoutCertificate, ""},
 		// Hand-built, not captured from a server: refusals with every length in
 		// the four-byte long form. resultCode 52 is unavailable, 2 protocolError.
 		{"ldap unavailable with four-byte lengths", starttls.LDAP, starttlstest.Script{
