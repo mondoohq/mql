@@ -103,6 +103,12 @@ func (e *LineError) Error() string {
 	return fmt.Sprintf("codeowners: line %d: %s", e.Line, e.Reason)
 }
 
+// maxPatternBytes is the longest pattern Parse compiles: 4096, PATH_MAX on
+// Linux. It bounds the time and the recursion depth of a match.
+const maxPatternBytes = 4096
+
+var errPatternTooLong = fmt.Sprintf("the pattern is longer than %d bytes, ignored", maxPatternBytes)
+
 // Parse parses a CODEOWNERS file.
 //
 // The rules are returned in file order and are what the forge applies. The
@@ -111,6 +117,9 @@ func (e *LineError) Error() string {
 // rules, so the returned rules stay usable. A caller that wants no owners from
 // a file with errors checks the error. An empty file gives no rules and no
 // error.
+//
+// A rule with a pattern longer than 4096 bytes is skipped as well, although a
+// forge may apply it.
 func Parse(content string, d Dialect) ([]Rule, error) {
 	switch d {
 	case GitHub:
@@ -261,6 +270,8 @@ func parseGitHub(content string) ([]Rule, error) {
 // ranges do not work in CODEOWNERS.
 func githubUnsupported(pattern string) string {
 	switch {
+	case len(pattern) > maxPatternBytes:
+		return errPatternTooLong
 	case strings.HasPrefix(pattern, `\#`):
 		return "escaping a leading # is not supported"
 	case strings.HasPrefix(pattern, "!"):
@@ -308,6 +319,7 @@ func parseGitLab(content string) ([]Rule, error) {
 
 	type key struct{ section, pattern string }
 	var rules []Rule
+	var replaced []bool          // per rule, whether a later one replaced it
 	index := map[key]int{}       // position in rules of a (section, normalized pattern)
 	names := map[string]string{} // lower-cased section name -> first spelling
 	allOptional := map[string]bool{}
@@ -372,6 +384,10 @@ func parseGitLab(content string) ([]Rule, error) {
 			}
 		}
 
+		if len(pattern) > maxPatternBytes {
+			addErr(n, "%s", errPatternTooLong)
+			continue
+		}
 		k := key{strings.ToLower(current.name), normalizeGitLab(pattern)}
 		r := Rule{
 			Pattern:           pattern,
@@ -386,15 +402,11 @@ func parseGitLab(content string) ([]Rule, error) {
 		// GitLab keys rules by section and normalized pattern: a later rule
 		// replaces an earlier one with the same pattern, exclusion or not.
 		if pos, ok := index[k]; ok {
-			rules = append(rules[:pos], rules[pos+1:]...)
-			for kk, p := range index {
-				if p > pos {
-					index[kk] = p - 1
-				}
-			}
+			replaced[pos] = true
 		}
 		index[k] = len(rules)
 		rules = append(rules, r)
+		replaced = append(replaced, false)
 
 		sk := strings.ToLower(current.name)
 		if opt, ok := allOptional[sk]; ok {
@@ -403,6 +415,14 @@ func parseGitLab(content string) ([]Rule, error) {
 			allOptional[sk] = current.optional
 		}
 	}
+
+	kept := rules[:0]
+	for i := range rules {
+		if !replaced[i] {
+			kept = append(kept, rules[i])
+		}
+	}
+	rules = kept
 
 	// A section is optional only when all its rules are: one required header
 	// of a name makes the combined section required.
