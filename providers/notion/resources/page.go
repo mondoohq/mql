@@ -101,13 +101,27 @@ func mqlNotionPageFromAPI(runtime *plugin.Runtime, p *notionapi.Page) (*mqlNotio
 	}
 
 	mqlPage := res.(*mqlNotionPage)
-	switch p.Parent.Type {
-	case notionapi.ParentTypeDatabaseID:
-		mqlPage.cacheParentDatabaseId = string(p.Parent.DatabaseID)
-	case notionapi.ParentTypePageID:
-		mqlPage.cacheParentPageId = string(p.Parent.PageID)
-	}
+	mqlPage.cacheParentDatabaseId, mqlPage.cacheParentPageId = pageParentIDs(p.Parent)
 	return mqlPage, nil
+}
+
+// parentTypeDataSourceID is the parent type of a database row since API
+// version 2025-09-03. The community SDK has no constant for it.
+const parentTypeDataSourceID notionapi.ParentType = "data_source_id"
+
+// pageParentIDs returns the database a page is a row of and the page it is
+// nested under; at most one is set. Since API version 2025-09-03 a row's
+// parent is its data source, and Notion adds the data source's database_id
+// to that parent for convenience, which is what notion.database is keyed by.
+// Before 2025-09-03 the parent was the database itself.
+func pageParentIDs(parent notionapi.Parent) (databaseID, pageID string) {
+	switch parent.Type {
+	case parentTypeDataSourceID, notionapi.ParentTypeDatabaseID:
+		return string(parent.DatabaseID), ""
+	case notionapi.ParentTypePageID:
+		return "", string(parent.PageID)
+	}
+	return "", ""
 }
 
 // pageTitle extracts the plain text of a page's title-type property. Every
