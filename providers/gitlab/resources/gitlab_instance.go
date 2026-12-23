@@ -43,6 +43,15 @@ import (
 // null instead of reading as off. GitLab added most of these in the last few
 // major releases, so an older self-managed instance omits them outright.
 type instanceSettingsPolicy struct {
+	// settings of the paid tiers, which GitLab Community Edition does not send
+	PasswordNumberRequired    *bool  `json:"password_number_required"`
+	PasswordSymbolRequired    *bool  `json:"password_symbol_required"`
+	PasswordUppercaseRequired *bool  `json:"password_uppercase_required"`
+	PasswordLowercaseRequired *bool  `json:"password_lowercase_required"`
+	EnforcePATExpiration      *bool  `json:"enforce_pat_expiration"`
+	EnforceSSHKeyExpiration   *bool  `json:"enforce_ssh_key_expiration"`
+	GitTwoFactorSessionExpiry *int64 `json:"git_two_factor_session_expiry"`
+
 	// credential lifecycle
 	RequirePersonalAccessTokenExpiry      *bool  `json:"require_personal_access_token_expiry"`
 	MaxPersonalAccessTokenLifetime        *int64 `json:"max_personal_access_token_lifetime"`
@@ -213,6 +222,14 @@ func getInstanceSettings(c *gitlab.Client) (*gitlab.Settings, *instanceSettingsP
 // the instance did not report lands as a null field rather than a fabricated
 // false or 0.
 func setInstanceSettingsPolicyArgs(args map[string]*llx.RawData, p *instanceSettingsPolicy) {
+	args["passwordNumberRequired"] = llx.BoolDataPtr(p.PasswordNumberRequired)
+	args["passwordSymbolRequired"] = llx.BoolDataPtr(p.PasswordSymbolRequired)
+	args["passwordUppercaseRequired"] = llx.BoolDataPtr(p.PasswordUppercaseRequired)
+	args["passwordLowercaseRequired"] = llx.BoolDataPtr(p.PasswordLowercaseRequired)
+	args["enforcePatExpiration"] = llx.BoolDataPtr(p.EnforcePATExpiration)
+	args["enforceSshKeyExpiration"] = llx.BoolDataPtr(p.EnforceSSHKeyExpiration)
+	args["gitTwoFactorSessionExpiry"] = llx.IntDataPtr(p.GitTwoFactorSessionExpiry)
+
 	args["requirePersonalAccessTokenExpiry"] = llx.BoolDataPtr(p.RequirePersonalAccessTokenExpiry)
 	args["maxPersonalAccessTokenLifetime"] = llx.IntDataPtr(p.MaxPersonalAccessTokenLifetime)
 	args["serviceAccessTokensExpirationEnforced"] = llx.BoolDataPtr(p.ServiceAccessTokensExpirationEnforced)
