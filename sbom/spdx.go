@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -408,6 +409,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	// a Yocto document keeps every package.
 	yocto := isYoctoSbom(bom.Generator)
 
+	// A JSON document can hold null packages. They are dropped before the loop,
+	// because the Yocto pass needs the two lists to stay aligned.
+	doc.Packages = slices.DeleteFunc(doc.Packages, func(pkg *spdx.Package) bool { return pkg == nil })
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
 		// Read before the subject is skipped below: the package that names
