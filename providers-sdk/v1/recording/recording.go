@@ -169,20 +169,55 @@ func (r *recording) Save() error {
 	var raw []byte
 	var err error
 	if r.prettyPrintJSON {
-		raw, err = json.MarshalIndent(r, "", "  ")
+		raw, err = json.MarshalIndent(r.stored(), "", "  ")
 	} else {
-		raw, err = json.Marshal(r)
+		raw, err = json.Marshal(r.stored())
 	}
 	if err != nil {
 		return multierr.Wrap(err, "failed to marshal json for recording")
 	}
 
-	if err := os.WriteFile(r.Path, raw, 0o644); err != nil {
+	if err := os.WriteFile(r.Path, raw, 0o600); err != nil {
 		return multierr.Wrap(err, "failed to store recording")
+	}
+	// WriteFile keeps the mode of an existing file.
+	if err := os.Chmod(r.Path, 0o600); err != nil {
+		return multierr.Wrap(err, "failed to set permissions of recording")
 	}
 
 	log.Info().Msg("stored recording in " + r.Path)
 	return nil
+}
+
+// storedAsset is the stored form of an Asset. It has the same JSON fields.
+type storedAsset struct {
+	Asset       *inventory.Asset  `json:"asset"`
+	Connections []connection      `json:"connections"`
+	Resources   []Resource        `json:"resources"`
+	IdsLookup   map[string]string `json:"idsLookup,omitempty"`
+}
+
+type storedRecording struct {
+	Assets []*storedAsset `json:"assets"`
+}
+
+// stored returns what Save writes: the recording without the credentials of its
+// connections. Replaying a recording does not connect to the asset, so it does
+// not need them.
+func (r *recording) stored() *storedRecording {
+	res := &storedRecording{Assets: make([]*storedAsset, len(r.Assets))}
+	for i, a := range r.Assets {
+		if a == nil {
+			continue
+		}
+		res.Assets[i] = &storedAsset{
+			Asset:       a.Asset.CloneWithoutCredentials(),
+			Connections: a.Connections,
+			Resources:   a.Resources,
+			IdsLookup:   a.IdsLookup,
+		}
+	}
+	return res
 }
 
 func mrnKey(mrn string) string {

@@ -230,3 +230,29 @@ func (a *Asset) MergePlatform(pf *Platform) {
 		a.Platform.Merge(pf)
 	}
 }
+
+// CloneWithoutCredentials returns a deep copy of the asset whose connections
+// carry no credentials. This includes the connections of its related assets at
+// any depth. The asset itself is not changed.
+func (a *Asset) CloneWithoutCredentials() *Asset {
+	if a == nil {
+		return nil
+	}
+	clone := a.CloneVT()
+	clone.dropCredentials()
+	return clone
+}
+
+func (a *Asset) dropCredentials() {
+	if a == nil {
+		return
+	}
+	for _, c := range a.Connections {
+		if c != nil {
+			c.Credentials = nil
+		}
+	}
+	for _, related := range a.RelatedAssets {
+		related.dropCredentials()
+	}
+}

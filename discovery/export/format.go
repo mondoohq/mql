@@ -15,7 +15,6 @@ import (
 	"go.mondoo.com/mql/discovery"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 	"sigs.k8s.io/yaml"
 )
 
@@ -144,15 +143,9 @@ func CollectExploredAssets(e *discovery.AssetExplorer) []*inventory.Asset {
 	return out
 }
 
-// RedactCredentials clones the asset and nils out Connections[*].Credentials.
-// The original is untouched, so the explorer's tracked asset stays usable.
+// RedactCredentials clones the asset and nils out Connections[*].Credentials,
+// on the asset and on its related assets at any depth. The original is
+// untouched, so the explorer's tracked asset stays usable.
 func RedactCredentials(a *inventory.Asset) *inventory.Asset {
-	if a == nil {
-		return nil
-	}
-	clone := proto.Clone(a).(*inventory.Asset)
-	for _, c := range clone.Connections {
-		c.Credentials = nil
-	}
-	return clone
+	return a.CloneWithoutCredentials()
 }
