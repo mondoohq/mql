@@ -4,10 +4,14 @@
 package runningbinaries
 
 import (
+	"bufio"
+	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -412,13 +416,30 @@ func TestLinesThatLookLikeFramesAreNoCredential(t *testing.T) {
 		}
 		assert.Equal(t, []int64{10, 12}, pids)
 	})
-	t.Run("output that ends inside a record is not trusted", func(t *testing.T) {
+	t.Run("output that ends inside a record loses that record", func(t *testing.T) {
 		got := parse(strings.Join([]string{
 			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
 			"\x01pid 11", user, "\x01cwd /srv",
 		}, "\n"), 10, 11)
 		require.Contains(t, got, int64(10))
-		assert.False(t, got[10].Cred.Known)
+		assert.True(t, got[10].Cred.Known)
+		assert.NotContains(t, got, int64(11))
+	})
+	t.Run("the arguments of a process over 1 MiB cost its record", func(t *testing.T) {
+		arg := func(n int) string { return "+" + strings.Repeat("x", n-1) } // n bytes of command line with its separator
+		ok, over := arg(maxJavaArgs), arg(maxJavaArgs+1)
+		out := lines(
+			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", ok, "+", "\x01end",
+			"\x01pid 11", user, "\x01cwd /srv", "\x01uid 5", over, "+", "\x01end",
+			"\x01pid 12", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
+		)
+		procs, n := parseJavaProcsCounted(strings.NewReader(out), []int64{10, 11, 12})
+		assert.Equal(t, 1, n)
+		var pids []int64
+		for _, p := range procs {
+			pids = append(pids, p.Pid)
+		}
+		assert.Equal(t, []int64{10, 12}, pids)
 	})
 	t.Run("an executable that comes after the working directory", func(t *testing.T) {
 		got := parse(lines("\x01pid 12", user, "\x01cwd /srv", "\x01exe /usr/bin/java", "\x01uid 0", "+java", "\x01end"), 12)
@@ -496,7 +517,10 @@ func TestTheScriptPrintsTheWholeIdentityAndOneLineLinks(t *testing.T) {
 	assert.Equal(t, filepath.Join(root, "t", "work"), got[1].Cwd)
 	assert.False(t, got[2].Cred.Known, "the ids of the process are not all the same")
 	assert.Empty(t, got[3].Cwd, "a newline inside the name")
-	assert.Empty(t, got[4].Exe, "a newline at the end of the name")
+	if runtime.GOOS == "linux" {
+		// the readlink of other systems does not end a target that ends in a newline
+		assert.Empty(t, got[4].Exe, "a newline at the end of the name")
+	}
 	assert.Equal(t, []string{"java", "-jar", "app.jar"}, got[1].Args)
 }
 
@@ -558,4 +582,159 @@ func TestAnSFTPFileOfRootNeedsTheBitInEveryClass(t *testing.T) {
 		j.as(user)
 		assert.Equal(t, tt.ok, j.mayUse(jar, 4), "%v on %v", tt.mode, tt.kind)
 	}
+}
+
+// The reader takes lines as bufio.ScanLines does, up to its limit.
+func TestTheLineReaderTakesLinesLikeTheScanner(t *testing.T) {
+	read := func(s string) (lines []string, over int) {
+		br := bufio.NewReaderSize(strings.NewReader(s), 64<<10)
+		var buf []byte
+		for {
+			b, o, err := readJavaLine(br, buf)
+			if err != nil {
+				return
+			}
+			if o {
+				over++
+			} else {
+				lines = append(lines, string(b))
+			}
+			buf = b[:0]
+		}
+	}
+	scan := func(s string) (lines []string) {
+		sc := bufio.NewScanner(strings.NewReader(s))
+		sc.Buffer(nil, maxJavaLine)
+		for sc.Scan() {
+			lines = append(lines, sc.Text())
+		}
+		return
+	}
+	for _, s := range []string{"", "a", "a\n", "a\nb", "\n\n", "a\r\nb\r\n", "x\r", "\r\n"} {
+		l, o := read(s)
+		assert.Equal(t, scan(s), l, "%q", s)
+		assert.Zero(t, o)
+	}
+	var sb strings.Builder
+	for i := 0; i < 50; i++ {
+		fmt.Fprintf(&sb, "+%s\n+arg %d\n", strings.Repeat("c", 100000+i), i)
+	}
+	l, _ := read(sb.String())
+	assert.Equal(t, scan(sb.String()), l, "lines over the size of the buffer")
+	// the limit counts the newline
+	l, o := read(strings.Repeat("a", maxJavaLine-1) + "\nb\n")
+	assert.Equal(t, 0, o)
+	assert.Len(t, l, 2)
+	l, o = read(strings.Repeat("a", maxJavaLine) + "\nb\n")
+	assert.Equal(t, 1, o)
+	assert.Equal(t, []string{"b"}, l)
+}
+
+// Three ordinary processes through the real script, against a made-up /proc with
+// the layout of a kernel's status: names with spaces and non-ASCII characters,
+// and a process name that looks like a status line.
+func TestOrdinaryProcessesThroughTheScript(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no shell")
+	}
+	root := t.TempDir()
+	mk := func(pid, status, exe, cwd string, args []string) {
+		d := filepath.Join(root, pid)
+		require.NoError(t, os.MkdirAll(d, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(d, "status"), []byte(status), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(d, "cmdline"), []byte(strings.Join(args, "\x00")+"\x00"), 0o644))
+		ex := filepath.Join(root, "t", exe)
+		require.NoError(t, os.MkdirAll(filepath.Dir(ex), 0o755))
+		require.NoError(t, os.WriteFile(ex, []byte("x"), 0o755))
+		require.NoError(t, os.Symlink(ex, filepath.Join(d, "exe")))
+		cw := filepath.Join(root, "t", cwd)
+		require.NoError(t, os.MkdirAll(cw, 0o755))
+		require.NoError(t, os.Symlink(cw, filepath.Join(d, "cwd")))
+	}
+	st := func(name, uid, gid, groups string) string {
+		return "Name:\t" + name + "\nUmask:\t0022\nState:\tS (sleeping)\nTgid:\t1\nNgid:\t0\nPid:\t1\nPPid:\t1\nTracerPid:\t0\n" +
+			"Uid:\t" + uid + "\t" + uid + "\t" + uid + "\t" + uid + "\n" +
+			"Gid:\t" + gid + "\t" + gid + "\t" + gid + "\t" + gid + "\n" +
+			"FDSize:\t256\nGroups:\t" + groups + "\nNStgid:\t1\nVmPeak:\t 1 kB\n"
+	}
+	tomcat := []string{"/usr/bin/java", "-Dcatalina.home=/opt/tomcat", "org.apache.catalina.startup.Bootstrap", "start"}
+	spaced := []string{"java", "-Dcatalina.home=../tomcat dir ü", "-cp", "lib/a b.jar:lib/ç.jar", "org.apache.catalina.startup.Bootstrap", "start"}
+	mk("101", st("java", "0", "0", ""), "usr/lib/jvm/java-17/bin/java", "", tomcat)
+	mk("202", st("java", "997", "995", "995 44 1001 "), "usr/lib/jvm/java-21/bin/java", "opt/es",
+		[]string{"/usr/share/elasticsearch/jdk/bin/java", "-Xms1g", "org.elasticsearch.bootstrap.Elasticsearch"})
+	mk("303", st("my app|Uid:", "1000", "1000", "4 24 27 "), "opt/jdk ü/bin/java", "home/u/Mein Ordner ✓", spaced)
+	pids := []int64{101, 202, 303}
+	script := strings.Replace(javaProcScript(pids), "d=/proc/$p", "d="+root+"/$p", 1)
+	out, err := exec.Command("sh", "-c", script).Output()
+	require.NoError(t, err)
+	got := map[int64]javaProc{}
+	for _, p := range parseJavaProcs(bytes.NewReader(out), pids) {
+		got[p.Pid] = p
+	}
+	require.Len(t, got, 3)
+	assert.Equal(t, javaCred{Known: true}, got[101].Cred)
+	assert.Equal(t, javaCred{Known: true, Uid: 997, Gid: 995, Groups: []int64{995, 44, 1001}}, got[202].Cred)
+	assert.Equal(t, int64(997), got[202].Uid)
+	assert.Equal(t, javaCred{Known: true, Uid: 1000, Gid: 1000, Groups: []int64{4, 24, 27}}, got[303].Cred)
+	assert.Equal(t, filepath.Join(root, "t", "opt/jdk ü/bin/java"), got[303].Exe)
+	assert.Equal(t, filepath.Join(root, "t", "home/u/Mein Ordner ✓"), got[303].Cwd)
+	assert.Equal(t, filepath.Join(root, "t", "opt/es"), got[202].Cwd)
+	assert.Equal(t, filepath.Join(root, "t"), got[101].Cwd)
+	assert.Equal(t, spaced, got[303].Args)
+	assert.Equal(t, tomcat, got[101].Args)
+}
+
+// What is read of a refused process is charged each time it is read again.
+func TestARefusedProcessIsChargedForWhatItReadsAgain(t *testing.T) {
+	o := accessTree(t)
+	require.NoError(t, afero.WriteFile(o.Fs, accessHome+"/conf/secret.txt", []byte("x"), 0o600))
+	o.mode(t, accessHome+"/conf", 0o755)
+	jar := accessHome + "/lib/catalina.jar"
+	j := newJavaFS(o)
+	j.kind = fsMemory
+	var step int64
+	for i := 1; i <= 4; i++ {
+		before := j.left
+		j.as(javaCred{Known: true, Uid: 1000, Gid: 1000})
+		require.NotEmpty(t, j.jarEntries(jar, "META-INF/MANIFEST.MF"))
+		_, ok := j.readFile(accessHome + "/conf/secret.txt")
+		require.False(t, ok)
+		j.release(false)
+		if i == 1 {
+			step = before - j.left
+			require.Positive(t, step)
+		}
+		assert.Equal(t, step, before-j.left, "read %d", i)
+	}
+}
+
+// The listed executable of a process decides, and one with a set-id bit is not
+// examined.
+func TestAListedExecutableWithASetIDBitIsNotExamined(t *testing.T) {
+	jvm := "/usr/lib/jvm/bin/java"
+	fs := installation(t, tomcatFiles(t, "/opt/apache-tomcat-9.0.125"))
+	require.NoError(t, afero.WriteFile(fs, jvm, []byte("x"), 0o755))
+	out := "\x01pid 4519\n\x01cred 0 0 0 0|0 0 0 0|\n\x01exe " + jvm + "\n\x01cwd /\n+" + strings.Join(tomcat9Args, "\n+") + "\n+\n\x01end\n"
+	list := []Binary{{Path: jvm, Pids: []int64{4519}}}
+	assert.Len(t, javaServerBinaries(&fakeConnection{fs: fs, output: out}, list), 1)
+	for _, m := range []os.FileMode{os.ModeSetuid | 0o755, os.ModeSetgid | 0o755} {
+		require.NoError(t, fs.Chmod(jvm, m))
+		assert.Empty(t, javaServerBinaries(&fakeConnection{fs: fs, output: out}, list), "%v", m)
+	}
+}
+
+// What is complete before the cap on the output is examined.
+func TestWhatIsCompleteBeforeTheCapOnTheOutputIsExamined(t *testing.T) {
+	jvm := "/usr/lib/jvm/bin/java"
+	fs := installation(t, tomcatFiles(t, "/opt/apache-tomcat-9.0.125"))
+	rec := func(pid string) string {
+		return "\x01pid " + pid + "\n\x01cred 0 0 0 0|0 0 0 0|\n\x01exe " + jvm + "\n\x01cwd /\n+" + strings.Join(tomcat9Args, "\n+") + "\n+\n\x01end\n"
+	}
+	out := rec("1") + rec("2")
+	old := maxJavaOutput
+	maxJavaOutput = int64(len(rec("1"))) + 20
+	defer func() { maxJavaOutput = old }()
+	got := javaServerBinaries(&fakeConnection{fs: fs, output: out}, []Binary{{Path: jvm, Pids: []int64{1, 2}}})
+	require.Len(t, got, 1)
+	assert.Equal(t, []int64{1}, got[0].Pids)
 }
