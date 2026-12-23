@@ -4,6 +4,7 @@
 package plugin
 
 import (
+	"bytes"
 	"errors"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -91,6 +93,19 @@ func TestGitClone_EmptyRepositoryIsReturnedAsAnError(t *testing.T) {
 	require.Empty(t, dir)
 	require.Nil(t, closer)
 	require.Empty(t, cloneDirsIn(t, tmp))
+}
+
+// Synthetic: server progress text with control characters, a line that is
+// redrawn, and a character split across two writes; no server showed this.
+func TestProgressWriter(t *testing.T) {
+	var out bytes.Buffer
+	w := &progressWriter{out: &out}
+	for _, chunk := range []string{"Counting: 50%\rCounting: 100%\r\n", "a\x1b[2J\x07 \xe2\x86", "\x92 b\xc2", "\x9b2J\n"} {
+		n, err := w.Write([]byte(chunk))
+		require.NoError(t, err)
+		assert.Equal(t, len(chunk), n)
+	}
+	assert.Equal(t, "Counting: 50%\rCounting: 100%\r\na\\x1b[2J\\x07 \u2192 b\\u009b2J\n", out.String())
 }
 
 func gitAsset(httpURL string, creds ...*vault.Credential) *inventory.Asset {

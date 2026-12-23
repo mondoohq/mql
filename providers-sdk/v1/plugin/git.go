@@ -4,17 +4,21 @@
 package plugin
 
 import (
+	"bytes"
 	"cmp"
+	"io"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 const GitUrlOptionKey = "git-http-url" // used for tracking the link to the git repo for later reference
@@ -99,6 +103,35 @@ func gitServerOption(opts map[string]string) (string, error) {
 	}
 }
 
+// progressWriter writes the progress text of a git server with its control
+// characters escaped. Newlines and tabs stay, and so does a carriage return,
+// which git servers use to redraw the current line.
+type progressWriter struct {
+	out io.Writer
+	// rest is the start of a character that the last Write ended in.
+	rest []byte
+}
+
+func (w *progressWriter) Write(p []byte) (int, error) {
+	data := append(w.rest, p...)
+	end := len(data)
+	for i := max(0, end-utf8.UTFMax+1); i < end; i++ {
+		if utf8.RuneStart(data[i]) && !utf8.FullRune(data[i:]) {
+			end = i
+		}
+	}
+	w.rest = bytes.Clone(data[end:])
+
+	lines := strings.Split(string(data[:end]), "\r")
+	for i := range lines {
+		lines[i] = stringx.EscapeControlBlock(lines[i])
+	}
+	if _, err := io.WriteString(w.out, strings.Join(lines, "\r")); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
 // gitCloneOption adjusts one clone. Without options a clone does exactly what
 // it did before options existed.
 type gitCloneOption func(*gitCloneConfig)
@@ -148,7 +181,7 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 	repo, err := git.PlainClone(cloneDir, false, &git.CloneOptions{
 		URL:               gitUrl,
 		Auth:              gitServerAuthFor(cfg.server),
-		Progress:          os.Stderr,
+		Progress:          &progressWriter{out: os.Stderr},
 		Depth:             1,
 		RecurseSubmodules: git.DefaultSubmoduleRecursionDepth,
 	})
