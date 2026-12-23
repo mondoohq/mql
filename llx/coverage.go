@@ -224,7 +224,7 @@ func (r *RawData) CoverageGapsJSONfield(codeID string, bundle *CodeBundle) []byt
 	if err != nil {
 		return JSONerror(err)
 	}
-	return []byte(key + ":" + string(value))
+	return []byte(key + ":" + string(escapeControlJSON(value)))
 }
 
 // WithCoverageGaps returns r with gaps added to the ones it already carries.
