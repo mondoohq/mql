@@ -6,14 +6,11 @@ package resources
 import (
 	"context"
 	"strconv"
-	"strings"
 
-	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/databricks/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -192,64 +189,27 @@ func (r *mqlDatabricksSecretScope) secrets() ([]any, error) {
 	return out, nil
 }
 
+// workspaceSettings returns the workspace conf resource. Its fields read
+// themselves, so a refused read is reported by the field it blanks and leaves
+// the others alone.
 func (r *mqlDatabricks) workspaceSettings() (*mqlDatabricksWorkspaceConf, error) {
-	ws, err := workspaceClient(r.MqlRuntime)
-	if err != nil {
+	if _, err := workspaceClient(r.MqlRuntime); err != nil {
 		return nil, err
 	}
-	conn := r.MqlRuntime.Connection.(*connection.DatabricksConnection)
-	ctx := context.Background()
-
-	id := conn.WorkspaceID()
-	if id == "" {
-		id = conn.Host()
-	}
-
-	// The workspace-conf GET endpoint accepts a comma-separated key list and
-	// returns every requested key in one response, so all of these settings are
-	// read with a single call rather than one request per key.
-	conf := confStatus(ctx, ws,
-		"enableTokens",
-		"maxTokenLifetimeDays",
-		"enableIpAccessLists",
-		"enableDeprecatedGlobalInitScripts",
-		"enableDeprecatedClusterNamedInitScripts",
-		"storeInteractiveNotebookResultsInCustomerAccount",
-	)
-
-	res, err := CreateResource(r.MqlRuntime, "databricks.workspaceConf", map[string]*llx.RawData{
-		"__id":                               llx.StringData("databricks.workspaceConf/" + id),
-		"tokensEnabled":                      llx.BoolDataPtr(confBoolFrom(conf, "enableTokens")),
-		"maxTokenLifetimeDays":               llx.IntDataPtr(confIntFrom(conf, "maxTokenLifetimeDays")),
-		"ipAccessListsEnabled":               llx.BoolDataPtr(confBoolFrom(conf, "enableIpAccessLists")),
-		"deprecatedGlobalInitScriptsEnabled": llx.BoolDataPtr(confBoolFrom(conf, "enableDeprecatedGlobalInitScripts")),
-		"deprecatedClusterNamedInitScriptsEnabled":         llx.BoolDataPtr(confBoolFrom(conf, "enableDeprecatedClusterNamedInitScripts")),
-		"storeInteractiveNotebookResultsInCustomerAccount": llx.BoolDataPtr(confBoolFrom(conf, "storeInteractiveNotebookResultsInCustomerAccount")),
-	})
+	res, err := CreateResource(r.MqlRuntime, "databricks.workspaceConf", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlDatabricksWorkspaceConf), nil
 }
 
-// confStatus reads the given workspace conf keys in a single request. The
-// workspace-conf GET endpoint accepts a comma-separated key list and returns
-// each requested key that is set, so one call covers every key. An empty map is
-// returned when the settings cannot be read (for example without workspace admin
-// rights), which leaves each derived field null.
-func confStatus(ctx context.Context, ws *databricks.WorkspaceClient, keys ...string) map[string]string {
-	resp, err := ws.WorkspaceConf.GetStatus(ctx, settings.GetStatusRequest{Keys: strings.Join(keys, ",")})
-	if err != nil || resp == nil {
-		return map[string]string{}
-	}
-	return *resp
-}
-
 // confBoolFrom interprets a workspace conf value as a boolean, returning nil
-// when the key is absent from the fetched status.
+// when the key is absent from the fetched status or carries no value. A JSON
+// null decodes to the empty string, and an unset key is not a disabled one:
+// personal access tokens are on until a workspace turns them off.
 func confBoolFrom(conf map[string]string, key string) *bool {
 	v, ok := conf[key]
-	if !ok {
+	if !ok || v == "" {
 		return nil
 	}
 	b := v == "true" || v == "1"

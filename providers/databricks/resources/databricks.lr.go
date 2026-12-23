@@ -79,6 +79,7 @@ const (
 	ResourceDatabricksAppDeploymentScanFinding     string = "databricks.app.deployment.scanFinding"
 	ResourceDatabricksNetworkPolicy                string = "databricks.networkPolicy"
 	ResourceDatabricksWorkspaceAssignment          string = "databricks.workspaceAssignment"
+	ResourceDatabricksWorkspaceAdmin               string = "databricks.workspaceAdmin"
 	ResourceDatabricksAccountConf                  string = "databricks.accountConf"
 	ResourceDatabricksRuleSet                      string = "databricks.ruleSet"
 	ResourceDatabricksRuleSetGrant                 string = "databricks.ruleSet.grant"
@@ -347,6 +348,10 @@ func init() {
 			// to override args, implement: initDatabricksWorkspaceAssignment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksWorkspaceAssignment,
 		},
+		"databricks.workspaceAdmin": {
+			// to override args, implement: initDatabricksWorkspaceAdmin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksWorkspaceAdmin,
+		},
 		"databricks.accountConf": {
 			// to override args, implement: initDatabricksAccountConf(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksAccountConf,
@@ -598,6 +603,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.tokenPermissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetTokenPermissions()).ToDataRes(types.Array(types.Resource("databricks.permission")))
+	},
+	"databricks.workspaceAdmins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricks).GetWorkspaceAdmins()).ToDataRes(types.Array(types.Resource("databricks.workspaceAdmin")))
 	},
 	"databricks.accountSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetAccountSettings()).ToDataRes(types.Resource("databricks.accountConf"))
@@ -2948,6 +2956,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.workspaceAssignment.permissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksWorkspaceAssignment).GetPermissions()).ToDataRes(types.Array(types.String))
 	},
+	"databricks.workspaceAdmin.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspaceAdmin).GetId()).ToDataRes(types.String)
+	},
+	"databricks.workspaceAdmin.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspaceAdmin).GetDisplayName()).ToDataRes(types.String)
+	},
+	"databricks.workspaceAdmin.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspaceAdmin).GetPrincipalType()).ToDataRes(types.String)
+	},
 	"databricks.accountConf.accountId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksAccountConf).GetAccountId()).ToDataRes(types.String)
 	},
@@ -3450,6 +3467,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.tokenPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricks).TokenPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.workspaceAdmins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricks).WorkspaceAdmins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"databricks.accountSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6832,6 +6853,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksWorkspaceAssignment).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"databricks.workspaceAdmin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspaceAdmin).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.workspaceAdmin.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspaceAdmin).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.workspaceAdmin.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspaceAdmin).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.workspaceAdmin.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspaceAdmin).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"databricks.accountConf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksAccountConf).__id, ok = v.Value.(string)
 		return
@@ -7348,6 +7385,7 @@ type mqlDatabricks struct {
 	WorkspaceObjects          plugin.TValue[[]any]
 	NetworkPolicies           plugin.TValue[[]any]
 	TokenPermissions          plugin.TValue[[]any]
+	WorkspaceAdmins           plugin.TValue[[]any]
 	AccountSettings           plugin.TValue[*mqlDatabricksAccountConf]
 	AccountRuleSet            plugin.TValue[*mqlDatabricksRuleSet]
 }
@@ -8138,6 +8176,22 @@ func (c *mqlDatabricks) GetTokenPermissions() *plugin.TValue[[]any] {
 		}
 
 		return c.tokenPermissions()
+	})
+}
+
+func (c *mqlDatabricks) GetWorkspaceAdmins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkspaceAdmins, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks", c.__id, "workspaceAdmins")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workspaceAdmins()
 	})
 }
 
@@ -9098,7 +9152,12 @@ func createDatabricksWorkspaceConf(runtime *plugin.Runtime, args map[string]*llx
 		return res, err
 	}
 
-	// to override __id implement: id() (string, error)
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("databricks.workspaceConf", res.__id)
@@ -9120,27 +9179,39 @@ func (c *mqlDatabricksWorkspaceConf) MqlID() string {
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetTokensEnabled() *plugin.TValue[bool] {
-	return &c.TokensEnabled
+	return plugin.GetOrCompute[bool](&c.TokensEnabled, func() (bool, error) {
+		return c.tokensEnabled()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetMaxTokenLifetimeDays() *plugin.TValue[int64] {
-	return &c.MaxTokenLifetimeDays
+	return plugin.GetOrCompute[int64](&c.MaxTokenLifetimeDays, func() (int64, error) {
+		return c.maxTokenLifetimeDays()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetIpAccessListsEnabled() *plugin.TValue[bool] {
-	return &c.IpAccessListsEnabled
+	return plugin.GetOrCompute[bool](&c.IpAccessListsEnabled, func() (bool, error) {
+		return c.ipAccessListsEnabled()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetDeprecatedGlobalInitScriptsEnabled() *plugin.TValue[bool] {
-	return &c.DeprecatedGlobalInitScriptsEnabled
+	return plugin.GetOrCompute[bool](&c.DeprecatedGlobalInitScriptsEnabled, func() (bool, error) {
+		return c.deprecatedGlobalInitScriptsEnabled()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetDeprecatedClusterNamedInitScriptsEnabled() *plugin.TValue[bool] {
-	return &c.DeprecatedClusterNamedInitScriptsEnabled
+	return plugin.GetOrCompute[bool](&c.DeprecatedClusterNamedInitScriptsEnabled, func() (bool, error) {
+		return c.deprecatedClusterNamedInitScriptsEnabled()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetStoreInteractiveNotebookResultsInCustomerAccount() *plugin.TValue[bool] {
-	return &c.StoreInteractiveNotebookResultsInCustomerAccount
+	return plugin.GetOrCompute[bool](&c.StoreInteractiveNotebookResultsInCustomerAccount, func() (bool, error) {
+		return c.storeInteractiveNotebookResultsInCustomerAccount()
+	})
 }
 
 func (c *mqlDatabricksWorkspaceConf) GetComplianceSecurityProfileEnabled() *plugin.TValue[bool] {
@@ -15770,6 +15841,60 @@ func (c *mqlDatabricksWorkspaceAssignment) GetDisplayName() *plugin.TValue[strin
 
 func (c *mqlDatabricksWorkspaceAssignment) GetPermissions() *plugin.TValue[[]any] {
 	return &c.Permissions
+}
+
+// mqlDatabricksWorkspaceAdmin for the databricks.workspaceAdmin resource
+type mqlDatabricksWorkspaceAdmin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksWorkspaceAdminInternal it will be used here
+	Id            plugin.TValue[string]
+	DisplayName   plugin.TValue[string]
+	PrincipalType plugin.TValue[string]
+}
+
+// createDatabricksWorkspaceAdmin creates a new instance of this resource
+func createDatabricksWorkspaceAdmin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksWorkspaceAdmin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.workspaceAdmin", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksWorkspaceAdmin) MqlName() string {
+	return "databricks.workspaceAdmin"
+}
+
+func (c *mqlDatabricksWorkspaceAdmin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksWorkspaceAdmin) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatabricksWorkspaceAdmin) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlDatabricksWorkspaceAdmin) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
 }
 
 // mqlDatabricksAccountConf for the databricks.accountConf resource

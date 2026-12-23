@@ -436,6 +436,7 @@ vsphere.host.vib.name 13.1.1
 vsphere.host.vib.status 13.1.1
 vsphere.host.vib.vendor 13.1.1
 vsphere.host.vib.version 13.1.1
+vsphere.host.vmCount 14.4.1
 vsphere.host.vmknics 9.0.0
 vsphere.host.vsan 13.3.1
 vsphere.host.vsan.autoClaimStorage 13.3.1

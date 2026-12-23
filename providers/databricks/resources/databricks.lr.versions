@@ -965,6 +965,11 @@ databricks.workspace.status 13.0.0
 databricks.workspace.statusMessage 13.0.0
 databricks.workspace.storageCustomerManagedKey 13.0.1
 databricks.workspace.workspaceId 13.0.0
+databricks.workspaceAdmin 14.6.1
+databricks.workspaceAdmin.displayName 14.6.1
+databricks.workspaceAdmin.id 14.6.1
+databricks.workspaceAdmin.principalType 14.6.1
+databricks.workspaceAdmins 14.6.1
 databricks.workspaceAssignment 13.1.4
 databricks.workspaceAssignment.displayName 13.1.4
 databricks.workspaceAssignment.permissions 13.1.4

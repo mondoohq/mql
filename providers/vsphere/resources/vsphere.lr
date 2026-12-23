@@ -813,6 +813,11 @@ private vsphere.host @defaults("moid name") @root {
   cluster() vsphere.cluster
   // Datastores mounted on the host, resolved against vsphere.datacenters[].datastores
   datastores() []vsphere.datastore
+  // Number of virtual machines registered on the host
+  //
+  // Counts every virtual machine assigned to the host whatever its power state,
+  // including templates.
+  vmCount() int
   // Last-boot timestamp + BIOS / firmware identity
   bootInfo() vsphere.host.bootInfo
   // Hardware identity: UUID, serial, asset/service tag, install date

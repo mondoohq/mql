@@ -129,6 +129,12 @@ databricks @root {
   // tokensEnabled field on workspaceSettings, which says whether tokens are
   // permitted at all: this list says who may create one once they are.
   tokenPermissions() []databricks.permission
+  // Administrators of the workspace
+  //
+  // The direct members of the workspace's built-in admins group, read from the
+  // workspace itself. A member that is a group is listed as a group, and its own
+  // members are not.
+  workspaceAdmins() []databricks.workspaceAdmin
   // Account console access controls and account-wide security defaults
   //
   // Read from the account console, so this requires an account connection. The
@@ -138,7 +144,9 @@ databricks @root {
   // Access rules attached to the account itself
   //
   // The grant rules on the account resource, naming the principals that hold
-  // account-level roles such as roles/account.admin.
+  // delegated roles such as roles/billing.admin or roles/marketplace.admin.
+  // Account admins are not among them: that role is account_admin in the roles
+  // field of a user, group, or service principal.
   accountRuleSet() databricks.ruleSet
 }
 
@@ -170,6 +178,9 @@ databricks.workspace @defaults("name workspaceId cloud") {
   // UNKNOWN.
   pricingTier string
   // Hosting cloud (aws, azure, or gcp)
+  //
+  // Empty when the account API does not report it, which happens for workspaces
+  // on AWS. The awsRegion field then still identifies the cloud.
   cloud string
   // AWS region hosting the workspace
   awsRegion string
@@ -188,8 +199,10 @@ databricks.workspace @defaults("name workspaceId cloud") {
   // Follows publicAccessEnabled on the workspace's private access settings. A
   // workspace on AWS or GCP without private access settings cannot use
   // front-end private connectivity, so it is reached over its public URL and
-  // this is true. Null for an Azure workspace, whose public network access is
-  // set on the Azure resource, and when the referenced settings cannot be read.
+  // this is true. A workspace that reports an AWS region but no cloud counts as
+  // AWS. Null for an Azure workspace, whose public network access is set on the
+  // Azure resource, for a workspace that reports neither a cloud nor an AWS
+  // region, and when the referenced settings cannot be read.
   publicNetworkAccess() bool
   // Whether the workspace accepts connections from the internet
   //
@@ -437,20 +450,21 @@ databricks.ipAccessList @defaults("label listType enabled") {
 // whether IP access lists are enforced, and whether legacy global init scripts
 // are enabled. A field is null when the corresponding conf key is unset, and
 // the fields read from the settings API are null when the setting could not be
-// read, which is distinct from a setting that is off.
+// read, which is distinct from a setting that is off. Reading the workspace
+// conf needs workspace admin rights.
 databricks.workspaceConf @defaults("tokensEnabled ipAccessListsEnabled") {
   // Whether personal access tokens may be created in the workspace
-  tokensEnabled bool
+  tokensEnabled() bool
   // Maximum lifetime in days for newly created personal access tokens
-  maxTokenLifetimeDays int
+  maxTokenLifetimeDays() int
   // Whether IP access lists are enforced for the workspace
-  ipAccessListsEnabled bool
+  ipAccessListsEnabled() bool
   // Whether legacy global init scripts are enabled
-  deprecatedGlobalInitScriptsEnabled bool
+  deprecatedGlobalInitScriptsEnabled() bool
   // Whether legacy cluster-named init scripts are enabled
-  deprecatedClusterNamedInitScriptsEnabled bool
+  deprecatedClusterNamedInitScriptsEnabled() bool
   // Whether interactive notebook results are stored in the customer's account
-  storeInteractiveNotebookResultsInCustomerAccount bool
+  storeInteractiveNotebookResultsInCustomerAccount() bool
   // Whether the compliance security profile is enabled on the workspace
   complianceSecurityProfileEnabled() bool
   // Compliance standards selected for the compliance security profile
@@ -2992,6 +3006,22 @@ databricks.workspaceAssignment @defaults("principal principalType permissions") 
   // administration. UNKNOWN appears when the API reports a level this SDK
   // version does not model.
   permissions []string
+}
+
+// Databricks workspace administrator
+//
+// A direct member of the workspace's built-in admins group, which holds full
+// administrative rights over the workspace. Covers the member's name and
+// whether it is a user, a group, or a service principal.
+private databricks.workspaceAdmin @defaults("displayName principalType") {
+  // SCIM id of the member
+  id string
+  // Display name of the member, null when the workspace does not report one
+  displayName string
+  // Kind of principal, USER, GROUP, or SERVICE_PRINCIPAL
+  //
+  // Null when the workspace does not report what kind of principal the member is.
+  principalType string
 }
 
 // Databricks account console security settings

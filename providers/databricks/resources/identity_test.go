@@ -149,3 +149,75 @@ func TestWorkspaceIdentityRefused(t *testing.T) {
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 	assert.False(t, endpoint.CreatedByServicePrincipal.IsNull())
 }
+
+const testGroupsPath = "/api/2.0/preview/scim/v2/Groups"
+
+// Synthetic: a fake SCIM API; no live workspace was read.
+func TestWorkspaceAdmins(t *testing.T) {
+	const members = `"members":[
+		{"display":"Jane","value":"1","$ref":"Users/1"},
+		{"display":"etl","value":"2","$ref":"https://ws.example.com/api/2.0/scim/v2/ServicePrincipals/2"},
+		{"display":"platform","value":"3","$ref":"Groups/3"},
+		{"value":"4"}]`
+
+	check := func(t *testing.T, admins []any) {
+		t.Helper()
+		require.Len(t, admins, 4)
+		want := []struct{ name, kind string }{
+			{"Jane", principalKindUser},
+			{"etl", principalKindServicePrincipal},
+			{"platform", principalKindGroup},
+		}
+		for i, w := range want {
+			a := admins[i].(*mqlDatabricksWorkspaceAdmin)
+			assert.Equal(t, w.name, a.DisplayName.Data)
+			assert.Equal(t, w.kind, a.PrincipalType.Data)
+		}
+		bare := admins[3].(*mqlDatabricksWorkspaceAdmin)
+		assert.Equal(t, "4", bare.Id.Data)
+		assert.True(t, bare.DisplayName.IsNull())
+		assert.True(t, bare.PrincipalType.IsNull())
+	}
+
+	t.Run("members in the listing", func(t *testing.T) {
+		var calls int
+		mux := http.NewServeMux()
+		mux.HandleFunc(testGroupsPath, scimPage(&calls,
+			`{"startIndex":1,"Resources":[{"id":"5","displayName":"admins-emea","members":[{"value":"9"}]},{"id":"7","displayName":"admins",`+members+`}]}`))
+		admins, err := (&mqlDatabricks{MqlRuntime: workspaceTestRuntime(t, mux)}).workspaceAdmins()
+		require.NoError(t, err)
+		check(t, admins)
+	})
+
+	t.Run("listing leaves the members out", func(t *testing.T) {
+		var calls int
+		mux := http.NewServeMux()
+		mux.HandleFunc(testGroupsPath, scimPage(&calls, `{"startIndex":1,"Resources":[{"id":"7","displayName":"admins"}]}`))
+		mux.HandleFunc(testGroupsPath+"/7", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"7","displayName":"admins",` + members + `}`))
+		})
+		admins, err := (&mqlDatabricks{MqlRuntime: workspaceTestRuntime(t, mux)}).workspaceAdmins()
+		require.NoError(t, err)
+		check(t, admins)
+	})
+
+	t.Run("no admins group is an error, not an empty list", func(t *testing.T) {
+		var calls int
+		mux := http.NewServeMux()
+		mux.HandleFunc(testGroupsPath, scimPage(&calls, `{"startIndex":1,"Resources":[]}`))
+		_, err := (&mqlDatabricks{MqlRuntime: workspaceTestRuntime(t, mux)}).workspaceAdmins()
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_FOUND, llx.KindOf(err))
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		mux := http.NewServeMux()
+		mux.HandleFunc(testGroupsPath, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"no"}`))
+		})
+		_, err := (&mqlDatabricks{MqlRuntime: workspaceTestRuntime(t, mux)}).workspaceAdmins()
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	})
+}
