@@ -60,8 +60,22 @@ import (
 //     below does not interrupt it and the scan waits for it. That is the known
 //     residual of SFTP. The sudo (cat) file system reads with "head -c" under
 //     a time limit, so it cannot read more than the limit whatever the path is
-//     swapped for, and cannot wait for ever. The container API and scp read a
-//     path in full, so no path from a command line is read there. (The WinRM
+//     swapped for, and cannot wait for ever. The container API reads a path
+//     through a tar stream, and the docker file system bounds that too (see
+//     docker.FS.OpenLimited). It asks the archive API only and never runs a
+//     command in the container: the path is stat'ed (the daemon resolves its
+//     links inside the container), a link is read through the absolute target
+//     the daemon names, which is stat'ed once, and a regular file of at most
+//     the limit is copied. The type and size are read again from the tar
+//     header before any content, at most that many bytes are read, the stream
+//     below the tar reader has a limit of its own, and each stat and the copy
+//     run under a deadline that closes the stream. What the archive API does
+//     not find is not retried through a command, which would open what the
+//     archive path closed (a FIFO swapped in would block it, a device would
+//     be opened): a Java installation on a tmpfs, or reached through a link
+//     into /proc, is not reported. /proc, /dev and /sys are refused, however
+//     the path is spelled. scp reads a path in full, so no
+//     path from a command line is read there. (The WinRM
 //     file system is a cat file system, but this detector reads command lines
 //     from /proc and runs on Linux only.)
 //   - /proc is refused: the SFTP file system routes many of its paths to cat,
@@ -1238,14 +1252,15 @@ func (id *Identity) setVersion(v string) {
 type fsKind int
 
 const (
-	// fsOther reads a path in full with no bound (the container API, scp) or
-	// is unknown: a command-line path is not read.
+	// fsOther reads a path in full with no bound (scp) or is unknown: a command-line path is not read.
 	fsOther fsKind = iota
 	// fsLocal is the scanner's own disk
 	fsLocal
 	// fsSFTP reads at an offset through SFTP
 	fsSFTP
-	// fsCat reads through a command; a read is bounded by head -c
+	// fsCat reads whole through OpenLimited, bounded in size and time: a
+	// command bounded by head -c (the sudo file system), or the tar stream of
+	// the container API (the docker file system). Neither reads at an offset.
 	fsCat
 	// fsMemory is an in-memory file system, which the tests use
 	fsMemory
@@ -1262,7 +1277,16 @@ func kindOf(fs afero.Fs) fsKind {
 	case *afero.MemMapFs:
 		return fsMemory
 	}
+	if _, ok := fs.(boundedWholeReader); ok {
+		return fsCat
+	}
 	return fsOther
+}
+
+// boundedWholeReader marks a file system whose OpenLimited bounds a read in
+// size and time and reads the file whole (the docker container file system).
+type boundedWholeReader interface {
+	BoundedWholeRead()
 }
 
 // limitedOpener is a file system that can open a file for at most a number of
@@ -1562,8 +1586,9 @@ func (j *javaFS) readWhole(p string, f afero.File, size, limit int64) ([]byte, b
 		j.charged[p] = true
 		n := int64(len(b))
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			// a read that timed out left its command running on the target, which
-			// goes on reading up to the limit: it is charged in full
+			// a read that timed out got an unknown share of the file before the
+			// deadline, and the bytes it did read are not counted: it is charged in
+			// full
 			n = size
 		}
 		j.charge(n)

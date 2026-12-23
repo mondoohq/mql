@@ -14801,7 +14801,10 @@ processes {
 // archive of up to 32 MiB is read whole. An archive over that (Graylog's
 // `graylog.jar`, 130 to 290 MB) is read only on the local disk or over SFTP, at
 // offsets, only one per scan and only up to 1 GiB; under sudo, in a container
-// or over scp it is not read, and the product is not listed.
+// or over scp it is not read, and the product is not listed. A scan of a
+// running container through the Docker API lists these servers too, for the
+// archives that are read whole, but not for an installation on a tmpfs of the
+// container.
 runningBinaries {
   []binary
 }

@@ -5,11 +5,14 @@ package docker
 
 import (
 	"bytes"
+	"os"
 	"testing"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
 )
 
 // The links in /proc/<pid>/fd name the sockets a process holds; without them
@@ -73,4 +76,47 @@ func TestReadlinkIfPossibleKeepsAnswers(t *testing.T) {
 		assert.Equal(t, "socket:[20845]", target)
 	}
 	assert.Equal(t, 5, runner.commands)
+}
+
+// execCounter is a container shell that would answer any read, and counts the
+// commands it is asked to run.
+type execCounter struct{ commands []string }
+
+func (c *execCounter) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString("71\n"), Stderr: &bytes.Buffer{}}, nil
+}
+
+// OpenLimited reads through the archive API only. A path it does not find stays
+// NotFound (a file on a tmpfs, or a path whose component is a link into
+// /proc: the daemon resolves it inside the container and does not see /proc),
+// even though a shell would answer, and /proc, /dev and /sys are refused
+// however the path is spelled. No command is run in any of these cases.
+func TestOpenLimitedRunsNoCommandInTheContainer(t *testing.T) {
+	a := newLimitedArchive()
+	runner := &execCounter{}
+	fs := &FS{Container: "ctr", dockerClient: a, catFS: cat.New(runner)}
+
+	// Synthetic: the archive stat of a path the daemon does not see.
+	for _, p := range []string{"/x/environ", "/srv/tmpfs/a.jar"} {
+		_, err := fs.OpenLimited(p, 100)
+		assert.ErrorIs(t, err, cerrdefs.ErrNotFound, p)
+	}
+	for _, p := range []string{"/proc/1/environ", "//proc/1/environ", "/a/../proc/x", "/dev/zero", "/sys/class", "/opt/../dev/shm/a.jar"} {
+		_, err := fs.OpenLimited(p, 100)
+		require.Error(t, err, p)
+		assert.NotErrorIs(t, err, cerrdefs.ErrNotFound, p)
+	}
+	_, err := fs.OpenLimited("opt/app/lib/a.jar", 100)
+	assert.ErrorIs(t, err, os.ErrInvalid)
+
+	assert.Empty(t, runner.commands, "no command is run for a read")
+	assert.Equal(t, 2, a.statCalls, "only the two paths the archive API could be asked about were stat'ed")
+}
+
+// The marker the detector asks for.
+func TestAnFSIsABoundedWholeRead(t *testing.T) {
+	var fs any = &FS{}
+	_, ok := fs.(interface{ BoundedWholeRead() })
+	assert.True(t, ok)
 }

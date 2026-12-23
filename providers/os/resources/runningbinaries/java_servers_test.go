@@ -1334,10 +1334,18 @@ func TestAnEntryWithoutADigestIsNotReported(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// boundedMemFs says what the docker file system says: its reads are bounded.
+type boundedMemFs struct{ afero.Fs }
+
+func (boundedMemFs) BoundedWholeRead() {}
+
 func TestKindOfFileSystems(t *testing.T) {
 	assert.Equal(t, fsLocal, kindOf(afero.NewOsFs()))
 	assert.Equal(t, fsSFTP, kindOf(&sftp.Fs{}))
 	assert.Equal(t, fsCat, kindOf(cat.New(nil)))
+	// the container API reads through a bounded OpenLimited, like cat
+	assert.Equal(t, fsCat, kindOf(boundedMemFs{afero.NewMemMapFs()}))
+	assert.Equal(t, fsOther, kindOf(afero.NewReadOnlyFs(afero.NewMemMapFs())), "a file system that does not say it is bounded is not read")
 	assert.Equal(t, fsMemory, kindOf(afero.NewMemMapFs()))
 	assert.Equal(t, fsOther, kindOf(afero.NewReadOnlyFs(afero.NewOsFs())))
 	assert.Equal(t, fsOther, kindOf(&countingFs{}))
