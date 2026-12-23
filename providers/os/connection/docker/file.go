@@ -383,9 +383,10 @@ func openLimitedFile(dockerClient containerFiles, name string, limit int64, ctr 
 // whose header says it is over the limit, is refused without reading it, and
 // the stream is closed on every path. The header is not trusted for the
 // amount read: no more is read than the header says (which is at most the
-// limit), and the stream below the tar reader has a limit of its own. The deadline cancels the request and closes the
-// stream, so that a stream that stops sending ends the read. What was read
-// before an error is kept, so that the caller can count it.
+// limit), and the stream below the tar reader has a limit of its own. The
+// deadline cancels the request and closes the stream, so that a stream that
+// stops sending ends the read. What was read before an error is kept, so
+// that the caller can count it.
 func (f *File) loadLimited() (*bytes.Reader, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cat.LimitedReadTimeout)
 	defer cancel()
@@ -419,7 +420,7 @@ func (f *File) loadLimited() (*bytes.Reader, error) {
 	if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != '\x00' {
 		return fail(errors.New("not a regular file"))
 	}
-	if hdr.Size > f.limit {
+	if hdr.Size < 0 || hdr.Size > f.limit {
 		return fail(errors.New("file is over the limit"))
 	}
 	// exactly the size the header names (at most the limit), read into one
