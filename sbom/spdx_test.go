@@ -491,13 +491,16 @@ func TestSpdxIdentityCommentWithoutTechniqueOrScore(t *testing.T) {
 
 // Synthetic: null list entries; no generator is known to write them.
 func TestSpdxJsonDecoder_NullEntries(t *testing.T) {
-	doc := `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"d","creationInfo":{"creators":["Tool: t"],"created":"2026-01-01T00:00:00Z"},
-		"packages":[null,{"name":"p","SPDXID":"SPDXRef-p","versionInfo":"1","externalRefs":[null]}]RELATIONSHIPS}`
-	bom, err := (&sbom.Spdx{Format: sbom.FormatSpdxJSON}).Parse(strings.NewReader(strings.Replace(doc, "RELATIONSHIPS", "", 1)))
+	parse := func(packages string) (*sbom.Sbom, error) {
+		doc := `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"d","creationInfo":{"creators":["Tool: t"],"created":"2026-01-01T00:00:00Z"},"packages":` + packages + `}`
+		return (&sbom.Spdx{Format: sbom.FormatSpdxJSON}).Parse(strings.NewReader(doc))
+	}
+
+	bom, err := parse(`[{"name":"p","SPDXID":"SPDXRef-p","versionInfo":"1","externalRefs":[null]}]`)
 	require.NoError(t, err)
 	require.Len(t, bom.Packages, 1)
 	assert.Equal(t, "p", bom.Packages[0].Name)
 
-	_, err = (&sbom.Spdx{Format: sbom.FormatSpdxJSON}).Parse(strings.NewReader(strings.Replace(doc, "RELATIONSHIPS", `,"relationships":[null]`, 1)))
+	_, err = parse(`[null]`)
 	assert.Error(t, err)
 }

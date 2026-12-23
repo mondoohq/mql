@@ -383,7 +383,7 @@ func (s *Spdx) Parse(r io.ReadSeeker) (*Sbom, error) {
 }
 
 // decodeSpdxJSON reads one JSON document. The decoder of tools-golang panics on
-// some documents, for example one with a null relationship. That is an error
+// some documents, for example one with a null package. That is an error
 // here.
 func decodeSpdxJSON(r io.Reader) (doc *spdx.Document, err error) {
 	defer func() {
@@ -419,7 +419,7 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	// keeps it only once a distro qualifier has made a platform, and a
 	// document can name its operating system by package alone.
 	arch := ""
-	dropNullEntries(doc)
+	dropNullReferences(doc)
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
@@ -542,10 +542,9 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	return bom
 }
 
-// dropNullEntries removes the null packages and references that a JSON document
-// can hold.
-func dropNullEntries(doc *spdx.Document) {
-	doc.Packages = slices.DeleteFunc(doc.Packages, func(pkg *spdx.Package) bool { return pkg == nil })
+// dropNullReferences removes the null package references that a JSON document can
+// hold.
+func dropNullReferences(doc *spdx.Document) {
 	for _, pkg := range doc.Packages {
 		pkg.PackageExternalReferences = slices.DeleteFunc(pkg.PackageExternalReferences,
 			func(ref *spdx.PackageExternalReference) bool { return ref == nil })
