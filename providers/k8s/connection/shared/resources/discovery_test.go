@@ -184,3 +184,27 @@ func TestGetKindResources_Pagination(t *testing.T) {
 	assert.Equal(t, 2, call, "both pages must be requested")
 	require.Len(t, out, 2, "results from every page must be concatenated")
 }
+
+// A refused list that reads as empty is still told apart from an empty one.
+func TestListRefusal(t *testing.T) {
+	setStructuredErrors(t, false)
+	refuse := true
+	client := newFakeDynamicClient()
+	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if refuse {
+			return true, nil, k8sErrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("forbidden"))
+		}
+		return true, &unstructured.UnstructuredList{}, nil
+	})
+	d := &Discovery{dynClient: client}
+	require.NoError(t, d.ListRefusal(podsApiResource()))
+
+	_, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	require.NoError(t, err)
+	assert.ErrorIs(t, d.ListRefusal(podsApiResource()), llx.ErrForbidden)
+
+	refuse = false
+	_, err = d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	require.NoError(t, err)
+	assert.NoError(t, d.ListRefusal(podsApiResource()), "a later list that succeeds clears the refusal")
+}

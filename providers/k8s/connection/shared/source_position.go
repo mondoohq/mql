@@ -10,6 +10,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// PositionKey identifies one document of a manifest file.
+type PositionKey struct {
+	// ObjectID is the document's identity, see the function of the same name.
+	ObjectID string
+	// Occurrence counts, from 1, the documents of the file with that identity.
+	Occurrence int
+}
+
 // SourcePosition is the location of a single resource within a manifest file.
 type SourcePosition struct {
 	Path      string
@@ -33,14 +41,14 @@ func ObjectID(kind, namespace, name string) string {
 type NamespaceResolver func(apiVersion, kind, namespace string) string
 
 // BuildManifestPositionIndex parses a (possibly multi-document) manifest and
-// returns a map from object identity to its source position. `kind: *List`
+// returns the source position of every object in it. `kind: *List`
 // wrapper documents are expanded to their items, each of which carries its own
 // kind/metadata. Documents without an identifiable kind and name are skipped.
 // resolveNamespace, when not nil, maps the namespace written in a document to
 // the one the object is identified by, so that an object that names no
 // namespace is found under the namespace it was defaulted to.
-func BuildManifestPositionIndex(content []byte, path string, resolveNamespace NamespaceResolver) map[string]SourcePosition {
-	index := map[string]SourcePosition{}
+func BuildManifestPositionIndex(content []byte, path string, resolveNamespace NamespaceResolver) map[PositionKey]SourcePosition {
+	index := map[PositionKey]SourcePosition{}
 	if len(content) == 0 {
 		return index
 	}
@@ -64,7 +72,7 @@ func BuildManifestPositionIndex(content []byte, path string, resolveNamespace Na
 
 // addNodePositions records the position of a single resource mapping, or
 // recurses into the items of a List wrapper.
-func addNodePositions(root *yaml.Node, path string, resolveNamespace NamespaceResolver, index map[string]SourcePosition) {
+func addNodePositions(root *yaml.Node, path string, resolveNamespace NamespaceResolver, index map[PositionKey]SourcePosition) {
 	if root == nil || root.Kind != yaml.MappingNode {
 		return
 	}
@@ -92,7 +100,11 @@ func addNodePositions(root *yaml.Node, path string, resolveNamespace NamespaceRe
 		namespace = resolveNamespace(mappingScalar(root, "apiVersion"), kind, namespace)
 	}
 
-	index[ObjectID(kind, namespace, name)] = SourcePosition{
+	key := PositionKey{ObjectID: ObjectID(kind, namespace, name), Occurrence: 1}
+	for _, taken := index[key]; taken; _, taken = index[key] {
+		key.Occurrence++
+	}
+	index[key] = SourcePosition{
 		Path:      path,
 		StartLine: root.Line,
 		EndLine:   nodeEndLine(root),

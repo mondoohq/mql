@@ -37,7 +37,7 @@ func (k *mqlK8s) pods() ([]any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.pod", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -390,6 +390,15 @@ func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
 	spec, err := k.podSpecTyped()
 	if err != nil {
 		return false, err
+	}
+	pod, err := k.getPod()
+	if err != nil {
+		return false, err
+	}
+	if _, mirror := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirror {
+		// The mirror of a static pod. The kubelet runs static pods without the
+		// API server, which leaves mirror pods as they are and mounts no token.
+		return false, nil
 	}
 	return effectiveAutomountServiceAccountToken(k.MqlRuntime, spec, k.Namespace.Data), nil
 }

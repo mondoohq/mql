@@ -477,10 +477,10 @@ func appendGrants(runtime *plugin.Runtime, res *whoCanResult, seenSubjects map[s
 		rbData          = llx.NilData
 	)
 	if crb != nil {
-		bindingSubjects, bindingKind, bindingName = crb.obj.Subjects, "ClusterRoleBinding", crb.obj.Name
+		bindingSubjects, bindingKind, bindingName = crb.obj.Subjects, "ClusterRoleBinding", crb.obj.Name+manifestIDSuffix(runtime, crb.obj)
 		crbData = llx.ResourceData(crb, crb.MqlName())
 	} else {
-		bindingSubjects, bindingKind, bindingNs, bindingName = rb.obj.Subjects, "RoleBinding", rb.obj.Namespace, rb.obj.Name
+		bindingSubjects, bindingKind, bindingNs, bindingName = rb.obj.Subjects, "RoleBinding", rb.obj.Namespace, rb.obj.Name+manifestIDSuffix(runtime, rb.obj)
 		fallbackNs = rb.obj.Namespace
 		rbData = llx.ResourceData(rb, rb.MqlName())
 	}

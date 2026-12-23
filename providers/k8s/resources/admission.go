@@ -133,7 +133,7 @@ func (k *mqlK8s) validatingWebhookConfigurations() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.admission.validatingwebhookconfiguration", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),

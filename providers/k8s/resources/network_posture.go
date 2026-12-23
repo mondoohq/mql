@@ -128,21 +128,19 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 	settings := networkInventorySettingsFromRuntime(k.MqlRuntime)
 	out := []any{}
 	gatewayContexts := map[string]networkExposureContext{}
+	seenGateways := map[string]struct{}{}
 
 	services := k.GetServices()
 	if services.Error != nil {
 		return nil, services.Error
 	}
-	nodeAddresses, err := k.publicNodeAddresses()
-	if err != nil {
-		nodeAddresses = nil
-	}
+	nodeAddresses, nodesUnknown := k.publicNodeAddresses()
 	for _, item := range services.Data {
 		svc, ok := item.(*mqlK8sService)
 		if !ok {
 			continue
 		}
-		exposures, err := svc.networkExposuresWithNodeAddresses(nodeAddresses)
+		exposures, err := svc.networkExposuresWithNodeAddresses(nodeAddresses, nodesUnknown)
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +178,9 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			}
 			out = append(out, exposures...)
 			if gw.obj != nil {
-				gatewayContexts[networkSourceRef("Gateway", gw.obj.Namespace, gw.obj.Name)] = gatewayNetworkExposureContext(gw.obj)
+				ref := networkSourceRef("Gateway", gw.obj.Namespace, gw.obj.Name)
+				gatewayContexts[ref] = gatewayNetworkExposureContext(gw.obj)
+				seenGateways[ref+manifestIDSuffix(k.MqlRuntime, gw.obj)] = struct{}{}
 			}
 		}
 	}
@@ -194,17 +194,19 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			continue
 		}
 		ref := networkSourceRef("Gateway", gw.Namespace, gw.Name)
-		if _, ok := gatewayContexts[ref]; ok {
+		key := ref + manifestIDSuffix(k.MqlRuntime, object)
+		if _, ok := seenGateways[key]; ok {
 			continue
 		}
-		gatewayContexts[ref] = gatewayNetworkExposureContext(gw)
-		for _, args := range gatewayNetworkExposureArgs(gw) {
-			exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, exposure)
+		seenGateways[key] = struct{}{}
+		if _, ok := gatewayContexts[ref]; !ok {
+			gatewayContexts[ref] = gatewayNetworkExposureContext(gw)
 		}
+		exposures, err := createNetworkExposures(k.MqlRuntime, object, gatewayNetworkExposureArgs(gw))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, exposures...)
 	}
 
 	routeObjects, err := optionalK8sResources(k.MqlRuntime, optionalGatewayRouteExposureKinds...)
@@ -216,18 +218,16 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 		if u == nil {
 			continue
 		}
-		for _, args := range gatewayRouteNetworkExposureArgs(u, gatewayContexts) {
-			exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, exposure)
+		exposures, err := createNetworkExposures(k.MqlRuntime, object, gatewayRouteNetworkExposureArgs(u, gatewayContexts))
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, exposures...)
 	}
 
 	// Pods that bind directly to the node network (hostNetwork or hostPort)
 	// are an ingress vector that bypasses Services, Ingresses, and Gateways.
-	nodePublicAddrs, err := k.nodePublicAddressesByName()
+	nodeAddrs, err := k.nodePublicAddressesByName()
 	if err != nil {
 		return nil, err
 	}
@@ -244,13 +244,11 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, args := range podHostExposureArgs(p, nodePublicAddrs) {
-			exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, exposure)
+		exposures, err := createNetworkExposures(k.MqlRuntime, p, podHostExposureArgs(p, nodeAddrs))
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, exposures...)
 	}
 
 	if hbnKinds := enabledHBNOptionalKinds(settings, optionalHBNNetworkExposureKinds); len(hbnKinds) > 0 {
@@ -263,13 +261,11 @@ func (k *mqlK8s) networkExposures() ([]any, error) {
 			if u == nil {
 				continue
 			}
-			for _, args := range hbnNetworkExposureArgs(u) {
-				exposure, err := CreateResource(k.MqlRuntime, "k8s.networkExposure", args)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, exposure)
+			exposures, err := createNetworkExposures(k.MqlRuntime, object, hbnNetworkExposureArgs(u))
+			if err != nil {
+				return nil, err
 			}
+			out = append(out, exposures...)
 		}
 	}
 
@@ -401,6 +397,7 @@ func (k *mqlK8s) networkPolicyCoverages() ([]any, error) {
 			continue
 		}
 		for _, args := range networkPolicyCoverageArgsFromUnstructured(u) {
+			qualifyManifestID(k.MqlRuntime, object, args)
 			optionalCoverageArgs = append(optionalCoverageArgs, args)
 			coverage, err := CreateResource(k.MqlRuntime, "k8s.networkPolicyCoverage", args)
 			if err != nil {
@@ -452,21 +449,18 @@ func (k *mqlK8sService) networkExposures() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodeAddresses, err := o.(*mqlK8s).publicNodeAddresses()
-	if err != nil {
-		nodeAddresses = nil
-	}
-	return k.networkExposuresWithNodeAddresses(nodeAddresses)
+	nodeAddresses, nodesUnknown := o.(*mqlK8s).publicNodeAddresses()
+	return k.networkExposuresWithNodeAddresses(nodeAddresses, nodesUnknown)
 }
 
-func (k *mqlK8sService) networkExposuresWithNodeAddresses(publicNodeAddresses []string) ([]any, error) {
+func (k *mqlK8sService) networkExposuresWithNodeAddresses(publicNodeAddresses []string, nodesUnknown bool) ([]any, error) {
 	svc, err := k.getService()
 	if err != nil {
 		return nil, err
 	}
 
-	args := serviceNetworkExposureArgs(svc, publicNodeAddresses)
-	return createNetworkExposures(k.MqlRuntime, args)
+	args := serviceNetworkExposureArgs(svc, publicNodeAddresses, nodesUnknown)
+	return createNetworkExposures(k.MqlRuntime, svc, args)
 }
 
 func (k *mqlK8sIngress) networkExposures() ([]any, error) {
@@ -476,12 +470,12 @@ func (k *mqlK8sIngress) networkExposures() ([]any, error) {
 	}
 
 	args := ingressNetworkExposureArgs(ing)
-	return createNetworkExposures(k.MqlRuntime, args)
+	return createNetworkExposures(k.MqlRuntime, k.obj, args)
 }
 
 func (k *mqlK8sGateway) networkExposures() ([]any, error) {
 	args := gatewayNetworkExposureArgs(k.obj)
-	return createNetworkExposures(k.MqlRuntime, args)
+	return createNetworkExposures(k.MqlRuntime, k.obj, args)
 }
 
 func (k *mqlK8sNetworkpolicy) coverage() (*mqlK8sNetworkPolicyCoverage, error) {
@@ -489,6 +483,7 @@ func (k *mqlK8sNetworkpolicy) coverage() (*mqlK8sNetworkPolicyCoverage, error) {
 	if err != nil {
 		return nil, err
 	}
+	qualifyManifestID(k.MqlRuntime, k.obj, args)
 	coverage, err := CreateResource(k.MqlRuntime, "k8s.networkPolicyCoverage", args)
 	if err != nil {
 		return nil, err
@@ -534,7 +529,7 @@ func (k *mqlK8sPod) networkPolicyCoverage() (*mqlK8sNetworkPolicyCoverage, error
 	if err != nil {
 		return nil, err
 	}
-	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)]; ok {
+	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)+idSuffix(k.MqlID())]; ok {
 		return c, nil
 	}
 	k.NetworkPolicyCoverage.State = plugin.StateIsSet | plugin.StateIsNull
@@ -556,16 +551,19 @@ func (k *mqlK8sNetworkPolicyCoverage) pod() (*mqlK8sPod, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := idx[namespacedNameKey(namespace, name)]
-	if len(items) == 0 {
+	pods := itemsNamed(idx[namespacedNameKey(namespace, name)], func(*mqlK8sPod) bool { return true })
+	pod, ok := derivedFrom(k.MqlID(), pods)
+	if !ok {
 		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return items[0].(*mqlK8sPod), nil
+	return pod, nil
 }
 
 // networkPolicies resolves nativeNetworkPolicies against the cluster's
-// NetworkPolicy list. A reference with no matching policy is omitted.
+// NetworkPolicy list. A reference with no matching policy is omitted. One that
+// several policies of a manifest folder match returns all of them, except for
+// the coverage of one policy, which returns that policy.
 func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
 	out := []any{}
 	if len(k.NativeNetworkPolicies.Data) == 0 {
@@ -593,9 +591,15 @@ func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if items := idx[namespacedNameKey(namespace, name)]; len(items) > 0 {
-			out = append(out, items[0])
+		items := idx[namespacedNameKey(namespace, name)]
+		own := fmt.Sprintf("networkpolicy:%s:%s", namespace, name) + idSuffix(k.MqlID())
+		if own == k.MqlID() {
+			if policy, ok := derivedFrom(own, itemsNamed(items, func(*mqlK8sNetworkpolicy) bool { return true })); ok {
+				out = append(out, policy)
+			}
+			continue
 		}
+		out = append(out, items...)
 	}
 	return out, nil
 }
@@ -609,17 +613,19 @@ func (k *mqlK8sEgressNat) id() (string, error)             { return k.__id, nil 
 func (k *mqlK8sNetworkPolicyCoverage) id() (string, error) { return k.__id, nil }
 
 // publicNodeAddresses is every public node address in the cluster, the set the
-// NodePort classification publishes a Service on.
-func (k *mqlK8s) publicNodeAddresses() ([]string, error) {
-	byName, err := k.nodePublicAddressesByName()
+// NodePort classification publishes a Service on. It also reports whether the
+// nodes could not be read, in which case the set may be incomplete.
+func (k *mqlK8s) publicNodeAddresses() ([]string, bool) {
+	nodes, err := k.nodePublicAddressesByName()
 	if err != nil {
-		return nil, err
+		log.Debug().Err(err).Msg("could not read nodes to classify node ports")
+		return nil, true
 	}
 	addresses := []string{}
-	for _, addrs := range byName {
+	for _, addrs := range nodes.byName {
 		addresses = append(addresses, addrs...)
 	}
-	return sortedUniqueStrings(addresses), nil
+	return sortedUniqueStrings(addresses), nodes.unknown
 }
 
 func addressIsPublicNodeAddress(address string) bool {
@@ -631,7 +637,12 @@ func addressIsPublicNodeAddress(address string) bool {
 	}
 }
 
-func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []string) []map[string]*llx.RawData {
+// serviceNetworkExposureArgs classifies how a Service is reached.
+// publicNodeAddresses are the public addresses of the nodes that were read, and
+// nodesUnknown says that there may be nodes that could not be read. A Service
+// whose NodePorts are its only possible path from the Internet is then neither
+// exposed nor not exposed.
+func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []string, nodesUnknown bool) []map[string]*llx.RawData {
 	if svc == nil {
 		return nil
 	}
@@ -642,6 +653,7 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 	protocols := serviceProtocols(svc.Spec.Ports)
 	classifications := classifyAddresses(addresses)
 	internetExposed := contains(classifications, "internet") || contains(classifications, "hostname")
+	exposureUnknown := false
 	exposureReason := "internalOnly"
 	confidence := "high"
 
@@ -693,6 +705,12 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 			internetExposed = true
 			exposureReason = "nodePortPublicNode"
 			confidence = "high"
+		} else if !internetExposed && nodesUnknown && serviceAllocatesNodePorts(svc) {
+			// Without node ports the nodes' addresses do not matter.
+			exposureUnknown = true
+			exposureReason = "nodePortNodesUnknown"
+			classifications = append(classifications, "unknown")
+			confidence = "low"
 		}
 	case corev1.ServiceTypeNodePort:
 		addresses = sortedUniqueStrings(append(addresses, publicNodeAddresses...))
@@ -702,6 +720,11 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 			exposureReason = "nodePortPublicNode"
 		} else if internetExposed {
 			exposureReason = "nodePortPublicExternalIP"
+		} else if nodesUnknown {
+			exposureUnknown = true
+			exposureReason = "nodePortNodesUnknown"
+			classifications = append(classifications, "unknown")
+			confidence = "low"
 		} else {
 			exposureReason = "nodePortNoPublicNodeObserved"
 			confidence = "medium"
@@ -738,6 +761,7 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 		ports:                  ports,
 		protocols:              protocols,
 		internetExposed:        internetExposed,
+		exposureUnknown:        exposureUnknown,
 		exposureReason:         exposureReason,
 		networkClassifications: sortedUniqueStrings(classifications),
 		confidence:             confidence,
@@ -1367,7 +1391,7 @@ func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds .
 			key := kind
 			if u != nil {
 				gvk := u.GroupVersionKind()
-				key = strings.Join([]string{gvk.Group, gvk.Kind, u.GetNamespace(), u.GetName()}, "/")
+				key = strings.Join([]string{gvk.Group, gvk.Kind, u.GetNamespace(), u.GetName()}, "/") + manifestIDSuffix(rt, object)
 			}
 			if _, ok := seen[key]; ok {
 				continue
@@ -2404,7 +2428,9 @@ func primaryInterfaceCoverageArgsFromPods(pods []any, policyCoverage []map[strin
 		if err != nil {
 			continue
 		}
-		out = append(out, primaryInterfaceCoverageArgsForPodWithSelectorContext(pod, policyCoverage, namespaceLabels, serviceAccountLabels))
+		args := primaryInterfaceCoverageArgsForPodWithSelectorContext(pod, policyCoverage, namespaceLabels, serviceAccountLabels)
+		qualifyManifestID(podResource.MqlRuntime, pod, args)
+		out = append(out, args)
 	}
 	return out
 }
@@ -2661,7 +2687,10 @@ func secondaryInterfaceCoverageArgsFromPods(pods []any, policyCoverage []map[str
 		if err != nil {
 			continue
 		}
-		out = append(out, secondaryInterfaceCoverageArgsForPod(pod, policyCoverage)...)
+		for _, args := range secondaryInterfaceCoverageArgsForPod(pod, policyCoverage) {
+			qualifyManifestID(podResource.MqlRuntime, pod, args)
+			out = append(out, args)
+		}
 	}
 	return out
 }
@@ -3338,6 +3367,7 @@ type networkExposureInput struct {
 	ports                  []any
 	protocols              []string
 	internetExposed        bool
+	exposureUnknown        bool // internetExposed could not be determined
 	exposureReason         string
 	networkClassifications []string
 	metadataClassification string
@@ -3350,6 +3380,10 @@ type networkExposureInput struct {
 }
 
 func networkExposureArgs(in networkExposureInput) map[string]*llx.RawData {
+	internetExposed := llx.BoolData(in.internetExposed)
+	if in.exposureUnknown {
+		internetExposed = llx.NilData
+	}
 	return map[string]*llx.RawData{
 		"__id":                   llx.StringData(in.id),
 		"sourceKind":             llx.StringData(in.sourceKind),
@@ -3359,7 +3393,7 @@ func networkExposureArgs(in networkExposureInput) map[string]*llx.RawData {
 		"addresses":              stringArrayData(in.addresses),
 		"ports":                  llx.ArrayData(in.ports, types.Dict),
 		"protocols":              stringArrayData(in.protocols),
-		"internetExposed":        llx.BoolData(in.internetExposed),
+		"internetExposed":        internetExposed,
 		"exposureReason":         llx.StringData(in.exposureReason),
 		"networkClassifications": stringArrayData(in.networkClassifications),
 		"metadataClassification": llx.StringData(in.metadataClassification),
@@ -3478,9 +3512,20 @@ func metadataValue(annotations map[string]string, labels map[string]string, keys
 	return ""
 }
 
-func createNetworkExposures(runtime *plugin.Runtime, args []map[string]*llx.RawData) ([]any, error) {
+// qualifyManifestID keeps a resource derived from obj apart from the one
+// derived from another object of the manifest with the same kind, namespace and
+// name.
+func qualifyManifestID(runtime *plugin.Runtime, obj any, args map[string]*llx.RawData) {
+	if suffix := manifestIDSuffix(runtime, obj); suffix != "" {
+		args["__id"] = llx.StringData(args["__id"].Value.(string) + suffix)
+	}
+}
+
+// createNetworkExposures creates the exposures derived from obj.
+func createNetworkExposures(runtime *plugin.Runtime, obj any, args []map[string]*llx.RawData) ([]any, error) {
 	out := make([]any, 0, len(args))
 	for _, item := range args {
+		qualifyManifestID(runtime, obj, item)
 		exposure, err := CreateResource(runtime, "k8s.networkExposure", item)
 		if err != nil {
 			return nil, err

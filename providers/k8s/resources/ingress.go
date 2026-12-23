@@ -57,7 +57,7 @@ func (k *mqlK8s) ingresses() ([]any, error) {
 			return nil, err
 		}
 
-		objId := objIdFromK8sObj(obj, objT)
+		objId := objIdFromK8sObj(k.MqlRuntime, obj, objT)
 
 		rules, err := buildRules(ingress, objId, k.MqlRuntime)
 		if err != nil {

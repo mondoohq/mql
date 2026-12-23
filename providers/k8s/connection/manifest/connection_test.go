@@ -6,9 +6,14 @@ package manifest_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
@@ -371,4 +376,59 @@ func TestManifest_InvalidManifests(t *testing.T) {
 		assert.NotEmpty(t, asset.PlatformIds[0])
 	}
 	require.NotEmpty(t, inv.Spec.Assets[0].PlatformIds[0])
+}
+
+// A manifest in a local git checkout names its repository, branch and commit,
+// and keeps the identity it has without one.
+func TestGitCheckoutLabels(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "deploy")
+	require.NoError(t, os.Mkdir(dir, 0o750))
+	data, err := os.ReadFile("./testdata/valid/deployment.yaml")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "deployment.yaml"), data, 0o600))
+
+	connect := func(labels map[string]string) (*inventory.Asset, string) {
+		asset := &inventory.Asset{
+			Labels:   labels,
+			Platform: &inventory.Platform{},
+			Connections: []*inventory.Config{{
+				Type:    "k8s",
+				Options: map[string]string{shared.OPTION_MANIFEST: dir},
+			}},
+		}
+		conn, err := manifest.NewConnection(1, asset, manifest.WithManifestFile(dir))
+		require.NoError(t, err)
+		id, err := conn.AssetId()
+		require.NoError(t, err)
+		return asset, id
+	}
+	plain, plainID := connect(nil)
+	require.Empty(t, plain.Labels)
+
+	repo, err := git.PlainInitWithOptions(root, &git.PlainInitOptions{
+		InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")},
+	})
+	require.NoError(t, err)
+	_, err = repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{"https://user:token@git.example.com/acme/shop.git"}})
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	commit, err := wt.Commit("init", &git.CommitOptions{
+		AllowEmptyCommits: true,
+		Author:            &object.Signature{Name: "acme", Email: "acme@example.com"},
+	})
+	require.NoError(t, err)
+
+	checkout, checkoutID := connect(nil)
+	assert.Equal(t, map[string]string{
+		plugin.GitUrlOptionKey:   "https://git.example.com/acme/shop",
+		plugin.GitBranchLabelKey: "main",
+		plugin.GitCommitLabelKey: commit.String(),
+	}, checkout.Labels)
+	assert.Equal(t, plainID, checkoutID)
+	assert.Equal(t, plain.Name, checkout.Name)
+
+	labeled, _ := connect(map[string]string{plugin.GitBranchLabelKey: "release"})
+	assert.Equal(t, "release", labeled.Labels[plugin.GitBranchLabelKey], "a label set by the user is kept")
 }

@@ -10,11 +10,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
+	"gopkg.in/yaml.v3"
 	v1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -23,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	k8sRuntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/runtime/serializer/yaml"
+	k8syaml "k8s.io/apimachinery/pkg/runtime/serializer/yaml"
 )
 
 // DefaultNamespace is the namespace Kubernetes places a namespaced object in
@@ -41,11 +43,17 @@ type ManifestParser struct {
 	// namespaced records, for every kind known to the parser, whether objects
 	// of that kind live in a namespace. It is filled by SetDefaultNamespaces.
 	namespaced map[schema.GroupKind]bool
+	// origins records where each object was declared. It is filled by
+	// NewManifestFilesParser, so an admission review has none.
+	origins map[any]objectOrigin
 }
 
 func NewManifestParser(manifest []byte, namespace, selectedResourceID string) (ManifestParser, error) {
-	objs, err := load(manifest)
+	objs, err := resources.ResourcesFromManifest(bytes.NewReader(manifest))
 	if err != nil {
+		return ManifestParser{}, errors.Wrap(err, "could not query resource objects")
+	}
+	if objs, err = addMissingCRDs(objs); err != nil {
 		return ManifestParser{}, errors.Wrap(err, "could not query resource objects")
 	}
 	log.Debug().Msgf("found %d resource objects", len(objs))
@@ -54,6 +62,113 @@ func NewManifestParser(manifest []byte, namespace, selectedResourceID string) (M
 		namespace:          namespace,
 		selectedResourceID: selectedResourceID,
 	}, nil
+}
+
+// NewManifestFilesParser parses manifest files, places every namespaced object
+// that names no namespace in the one Kubernetes creates it in (see
+// SetDefaultNamespaces), and records which file declares each object.
+func NewManifestFilesParser(files []ManifestFile) (ManifestParser, error) {
+	objs := []runtime.Object{}
+	declaredIn := map[any]ManifestFile{}
+	for _, f := range files {
+		fileObjs, err := resources.ResourcesFromManifest(bytes.NewReader(f.Content))
+		if err != nil {
+			return ManifestParser{}, errors.Wrap(err, "could not query resource objects")
+		}
+		for _, o := range fileObjs {
+			declaredIn[o] = f
+		}
+		objs = append(objs, fileObjs...)
+	}
+	objs, err := addMissingCRDs(objs)
+	if err != nil {
+		return ManifestParser{}, errors.Wrap(err, "could not query resource objects")
+	}
+	log.Debug().Msgf("found %d resource objects", len(objs))
+
+	t := ManifestParser{Objects: objs}
+	if err := t.SetDefaultNamespaces(); err != nil {
+		return ManifestParser{}, err
+	}
+	t.origins = objectOrigins(objs, declaredIn, len(files) > 1)
+	return t, nil
+}
+
+// objectOrigin is where a manifest declares an object.
+type objectOrigin struct {
+	path string
+	// occurrence counts, from 1, the documents of the file with the object's
+	// kind, namespace and name.
+	occurrence int
+	// idSuffix tells the object apart from others with its API group, kind,
+	// namespace and name. Empty for an object that has none.
+	idSuffix string
+}
+
+// objectOrigins returns the origin of every object that was read from a file.
+// Manifests of one folder may declare an object more than once, for example
+// once per environment. Those objects are suffixed with their file, and with a
+// number from the second one in the same file on, so that they stay apart. An
+// object declared once has no suffix.
+func objectOrigins(objs []runtime.Object, declaredIn map[any]ManifestFile, severalFiles bool) map[any]objectOrigin {
+	type identity struct{ group, id string }
+	identityOf := func(o runtime.Object) (identity, bool) {
+		m, err := meta.Accessor(o)
+		if err != nil || m.GetName() == "" {
+			return identity{}, false
+		}
+		gvk := o.GetObjectKind().GroupVersionKind()
+		return identity{gvk.Group, ObjectID(gvk.Kind, m.GetNamespace(), m.GetName())}, true
+	}
+
+	declared := map[identity]int{}
+	for _, o := range objs {
+		if id, ok := identityOf(o); ok {
+			declared[id]++
+		}
+	}
+
+	origins := map[any]objectOrigin{}
+	occurrences := map[string]int{}
+	for _, o := range objs {
+		file, ok := declaredIn[o]
+		if !ok {
+			continue
+		}
+		id, ok := identityOf(o)
+		if !ok {
+			continue
+		}
+		key := file.Path + "\x00" + id.id
+		occurrences[key]++
+		origin := objectOrigin{path: file.Path, occurrence: occurrences[key]}
+		if declared[id] > 1 {
+			if severalFiles {
+				origin.idSuffix = "@" + file.RelPath
+			}
+			if origin.occurrence > 1 {
+				origin.idSuffix += fmt.Sprintf("#%d", origin.occurrence)
+			}
+		}
+		origins[o] = origin
+	}
+	return origins
+}
+
+// ObjectIDSuffix returns what to append to the id of an object that shares its
+// kind, namespace and name with another object of the manifest, and "" for any
+// other object. obj is an object returned by Resources.
+func (t *ManifestParser) ObjectIDSuffix(obj any) string {
+	return t.origins[obj].idSuffix
+}
+
+// ObjectPositionKey returns the file that declares an object returned by
+// Resources, and the key of the object's position in that file. It reports
+// false for an object that no file declares, such as a CustomResourceDefinition
+// added for a kind the manifest does not define.
+func (t *ManifestParser) ObjectPositionKey(obj any, objectID string) (string, PositionKey, bool) {
+	origin, ok := t.origins[obj]
+	return origin.path, PositionKey{ObjectID: objectID, Occurrence: origin.occurrence}, ok
 }
 
 // WithNamespace returns a copy of the parser scoped to namespace. The copy
@@ -245,6 +360,17 @@ func (t *ManifestParser) Namespaces() ([]v1.Namespace, error) {
 	return nss, nil
 }
 
+// NamespaceInferred reports whether Namespaces returns the namespace only
+// because an object is placed in it, not because the manifest declares it.
+func (t *ManifestParser) NamespaceInferred(name string) bool {
+	for _, o := range t.Objects {
+		if ns, ok := o.(*v1.Namespace); ok && ns.Name == name {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *ManifestParser) resourceIndex() (*resources.ApiResourceIndex, error) {
 	// find root nodes
 	resList, err := resources.CachedServerResources()
@@ -394,16 +520,9 @@ func (t *ManifestParser) filterNamespaces(objs []runtime.Object) []runtime.Objec
 	return filtered
 }
 
-func load(manifest []byte) ([]k8sRuntime.Object, error) {
-	res := []k8sRuntime.Object{}
-	if len(manifest) > 0 {
-		objects, err := resources.ResourcesFromManifest(bytes.NewReader(manifest))
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, objects...)
-	}
-
+// addMissingCRDs appends a CustomResourceDefinition for every kind in res that
+// is not a known type.
+func addMissingCRDs(res []k8sRuntime.Object) ([]k8sRuntime.Object, error) {
 	resList, err := resources.CachedServerResources()
 	if err != nil {
 		return nil, err
@@ -474,7 +593,9 @@ func ProjectNameFromPath(file string) string {
 
 // ManifestFile is one manifest file read from disk.
 type ManifestFile struct {
-	Path    string
+	Path string
+	// RelPath is Path relative to the directory that was read.
+	RelPath string
 	Content []byte
 }
 
@@ -534,6 +655,7 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 
 	// return all resources from manifest
 	filenames := []string{}
+	kustomizations := []string{}
 
 	fi, err := os.Stat(manifestFile)
 	if err != nil {
@@ -541,7 +663,7 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 	}
 
 	if fi.IsDir() {
-		yamlDecoder := yaml.NewDecodingSerializer(unstructured.UnstructuredJSONScheme)
+		yamlDecoder := k8syaml.NewDecodingSerializer(unstructured.UnstructuredJSONScheme)
 		walkErr := filepath.WalkDir(manifestFile, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				// The directory asked for must be readable. Below it, one
@@ -565,21 +687,24 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 				return nil
 			}
 
-			// only load yaml files for now
-			ext := filepath.Ext(path)
-			if ext != ".yaml" && ext != ".yml" {
-				log.Debug().Str("file", path).Msg("ignore file, no .yaml or .yml ending")
-				return nil
-			}
 			// A kustomization declares a kind, so it decodes as an
 			// unstructured object and would make every Kustomize directory
 			// look like a folder of manifests -- yielding a second asset
 			// beside the kustomize one. It is build instructions, not a
 			// manifest to apply, which is also why the forge classifiers
-			// match it ahead of their YAML arm.
+			// match it ahead of their YAML arm. See withoutKustomizePatches
+			// for the patches it names.
 			switch d.Name() {
 			case "kustomization.yaml", "kustomization.yml", "Kustomization":
 				log.Debug().Str("file", path).Msg("ignore file, a kustomization is not a manifest")
+				kustomizations = append(kustomizations, path)
+				return nil
+			}
+
+			// only load yaml files for now
+			ext := filepath.Ext(path)
+			if ext != ".yaml" && ext != ".yml" {
+				log.Debug().Str("file", path).Msg("ignore file, no .yaml or .yml ending")
 				return nil
 			}
 			// check whether this is valid k8s yaml
@@ -619,7 +744,173 @@ func LoadManifestFiles(manifestFile string) ([]ManifestFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, ManifestFile{Path: filename, Content: content})
+		files = append(files, ManifestFile{
+			Path:    filename,
+			RelPath: RepositoryPath(manifestFile, filename),
+			Content: content,
+		})
 	}
-	return files, nil
+	return withoutKustomizePatches(files, kustomizations), nil
+}
+
+// withoutKustomizePatches leaves out the files that only patch objects other
+// files declare. Reading such a fragment would report a second, incomplete
+// object. A file is left out only when all of this holds, so that listing a
+// manifest as a patch does not hide it:
+//   - a kustomization lists it as a patch, and it lies in the directory of that
+//     kustomization or below, where kustomize allows it
+//   - no kustomization lists it, or a directory above it, as a resource
+//   - every object in it is also declared by a file that is not such a patch
+func withoutKustomizePatches(files []ManifestFile, kustomizations []string) []ManifestFile {
+	patches := map[string]bool{}
+	resourcePaths := map[string]bool{}
+	for _, name := range kustomizations {
+		content, err := os.ReadFile(name)
+		var k kustomization
+		if err == nil {
+			err = yaml.Unmarshal(content, &k)
+		}
+		if err != nil {
+			// It may list any of the patches as a resource.
+			log.Warn().Err(err).Str("file", name).Msg("could not read kustomization, every patch file of this scan is read as a manifest")
+			return files
+		}
+		dir := filepath.Dir(name)
+		root := resolvedPath(dir)
+		for _, resource := range slices.Concat(k.Resources, k.Bases) {
+			resourcePaths[resolvedPath(filepath.Join(dir, resource))] = true
+		}
+		for _, patch := range k.patchFiles() {
+			if path := resolvedPath(filepath.Join(dir, patch)); isBelow(root, path) {
+				patches[path] = true
+			}
+		}
+	}
+	if len(patches) == 0 {
+		return files
+	}
+
+	isPatch := make([]bool, len(files))
+	declared := map[manifestObject]bool{}
+	for i, f := range files {
+		path := resolvedPath(f.Path)
+		if patches[path] && !coveredBy(resourcePaths, path) {
+			isPatch[i] = true
+			continue
+		}
+		// A file that does not parse fails the scan later, with its error.
+		objs, _ := manifestObjects(f.Content)
+		for _, o := range objs {
+			declared[o] = true
+			// A patch may leave out the namespace.
+			o.namespace = ""
+			declared[o] = true
+		}
+	}
+
+	kept := make([]ManifestFile, 0, len(files))
+	skipped := []string{}
+	for i, f := range files {
+		if isPatch[i] && declaresOnly(f.Content, declared) {
+			skipped = append(skipped, f.RelPath)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	if len(skipped) > 0 {
+		log.Warn().Strs("files", skipped).Msg("not scanning files that a kustomization applies as patches, their objects are declared in other files")
+	}
+	return kept
+}
+
+// manifestObject identifies an object declared in a manifest.
+type manifestObject struct{ group, kind, namespace, name string }
+
+// manifestObjects returns the identity of every object in a manifest. It
+// reports false when an object cannot be read or has no name.
+func manifestObjects(content []byte) ([]manifestObject, bool) {
+	objs, err := resources.ResourcesFromManifest(bytes.NewReader(content))
+	complete := err == nil
+	out := make([]manifestObject, 0, len(objs))
+	for _, o := range objs {
+		m, err := meta.Accessor(o)
+		if err != nil || m.GetName() == "" {
+			complete = false
+			continue
+		}
+		gvk := o.GetObjectKind().GroupVersionKind()
+		out = append(out, manifestObject{gvk.Group, gvk.Kind, m.GetNamespace(), m.GetName()})
+	}
+	return out, complete
+}
+
+// declaresOnly reports whether every object of a manifest is in declared.
+func declaresOnly(content []byte, declared map[manifestObject]bool) bool {
+	objs, complete := manifestObjects(content)
+	if !complete {
+		return false
+	}
+	for _, o := range objs {
+		if !declared[o] {
+			return false
+		}
+	}
+	return true
+}
+
+// resolvedPath returns path as an absolute path without symbolic links, as far
+// as it can be resolved.
+func resolvedPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// isBelow reports whether path lies in dir or in a directory below it.
+func isBelow(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// coveredBy reports whether paths holds path or a directory above it.
+func coveredBy(paths map[string]bool, path string) bool {
+	for !paths[path] {
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
+	return true
+}
+
+// kustomization is the part of a kustomization file that names other files.
+type kustomization struct {
+	Resources []string `yaml:"resources"`
+	// Bases is the deprecated form of directories under resources.
+	Bases                 []string    `yaml:"bases"`
+	Patches               []yaml.Node `yaml:"patches"`
+	PatchesJSON6902       []yaml.Node `yaml:"patchesJson6902"`
+	PatchesStrategicMerge []yaml.Node `yaml:"patchesStrategicMerge"`
+}
+
+// patchFiles returns the files the kustomization applies as patches, relative
+// to its directory. An inline patch names no file.
+func (k *kustomization) patchFiles() []string {
+	var files []string
+	for _, patch := range slices.Concat(k.Patches, k.PatchesJSON6902, k.PatchesStrategicMerge) {
+		// patchesStrategicMerge lists paths, the other two mappings with one.
+		path := patch.Value
+		if patch.Kind == yaml.MappingNode {
+			path = mappingScalar(&patch, "path")
+		}
+		if path != "" && !strings.Contains(path, "\n") {
+			files = append(files, path)
+		}
+	}
+	return files
 }

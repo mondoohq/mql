@@ -1419,6 +1419,7 @@ k8s.namespace.finalizers 14.4.2
 k8s.namespace.generation 14.4.2
 k8s.namespace.horizontalPodAutoscalers 13.0.16
 k8s.namespace.id 9.0.0
+k8s.namespace.inferred 14.10.4
 k8s.namespace.ingresses 13.0.16
 k8s.namespace.jobs 13.0.16
 k8s.namespace.kind 9.0.0

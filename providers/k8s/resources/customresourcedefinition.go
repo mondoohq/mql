@@ -89,7 +89,7 @@ func (k *mqlK8s) customResourceDefinitions() ([]any, error) {
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.customresourcedefinition", map[string]*llx.RawData{
-			"id":                           llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                           llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":                          llx.StringData(string(obj.GetUID())),
 			"resourceVersion":              llx.StringData(obj.GetResourceVersion()),
 			"name":                         llx.StringData(obj.GetName()),

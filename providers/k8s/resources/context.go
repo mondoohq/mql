@@ -17,7 +17,8 @@ import (
 // and admission connections do not implement it, so resources scanned that way
 // carry no source context.
 type manifestSourceProvider interface {
-	ManifestSource() (contents map[string]string, positions map[string]shared.SourcePosition)
+	ManifestContents() map[string]string
+	ObjectPosition(obj any, objectID string) (shared.SourcePosition, bool)
 }
 
 func (r *mqlK8sContext) id() (string, error) {
@@ -35,8 +36,7 @@ func (r *mqlK8sContext) content(path string, rnge llx.Range) (string, error) {
 	if !ok {
 		return "", errors.New("k8s.context content is not available for this connection")
 	}
-	contents, _ := ms.ManifestSource()
-	content, ok := contents[path]
+	content, ok := ms.ManifestContents()[path]
 	if !ok {
 		return "", errors.New("no manifest content for k8s.context path " + path)
 	}
@@ -55,12 +55,8 @@ func setK8sSourceContext(runtime *plugin.Runtime, kt shared.Connection, obj meta
 	if !ok {
 		return nil
 	}
-	contents, positions := ms.ManifestSource()
-	if len(positions) == 0 {
-		return nil
-	}
-	pos, ok := positions[objIdFromFields(objT.GetKind(), obj.GetNamespace(), obj.GetName())]
-	if !ok || pos.Path == "" {
+	pos, ok := ms.ObjectPosition(obj, objIdFromFields(objT.GetKind(), obj.GetNamespace(), obj.GetName()))
+	if !ok {
 		return nil
 	}
 
@@ -68,7 +64,7 @@ func setK8sSourceContext(runtime *plugin.Runtime, kt shared.Connection, obj meta
 	ctxObj, err := CreateResource(runtime, "k8s.context", map[string]*llx.RawData{
 		"path":    llx.StringData(pos.Path),
 		"range":   llx.RangeData(rnge),
-		"content": llx.StringData(rnge.ExtractString(contents[pos.Path], llx.DefaultExtractConfig)),
+		"content": llx.StringData(rnge.ExtractString(ms.ManifestContents()[pos.Path], llx.DefaultExtractConfig)),
 	})
 	if err != nil {
 		return err

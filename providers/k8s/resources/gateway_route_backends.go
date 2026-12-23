@@ -12,9 +12,9 @@ import (
 // exposure: the pods of the Services the route's backendRefs point at. A
 // backendRef into another namespace only counts when a ReferenceGrant there
 // allows it.
-func gatewayRouteExposurePods(cluster *mqlK8s, kind, namespace, name string) ([]any, error) {
+func gatewayRouteExposurePods(cluster *mqlK8s, kind, namespace, name, exposureID string) ([]any, error) {
 	keys := map[serviceKey]struct{}{}
-	if err := gatewayRouteBackendServiceKeys(cluster, kind, namespace, name, keys); err != nil {
+	if err := gatewayRouteBackendServiceKeys(cluster, kind, namespace, name, exposureID, keys); err != nil {
 		return nil, err
 	}
 	return podsForServiceKeys(cluster, keys)
@@ -23,8 +23,8 @@ func gatewayRouteExposurePods(cluster *mqlK8s, kind, namespace, name string) ([]
 // gatewayRouteBackendServiceKeys adds to keys the Services that the route's
 // backend references point at, skipping cross-namespace references no
 // ReferenceGrant allows. A route the cluster doesn't list adds none.
-func gatewayRouteBackendServiceKeys(cluster *mqlK8s, kind, namespace, name string, keys map[serviceKey]struct{}) error {
-	obj, err := findGatewayRouteObject(cluster, kind, namespace, name)
+func gatewayRouteBackendServiceKeys(cluster *mqlK8s, kind, namespace, name, exposureID string, keys map[serviceKey]struct{}) error {
+	obj, err := findGatewayRouteObject(cluster, kind, namespace, name, exposureID)
 	if err != nil || obj == nil {
 		return err
 	}
@@ -39,58 +39,64 @@ func gatewayRouteBackendServiceKeys(cluster *mqlK8s, kind, namespace, name strin
 }
 
 // findGatewayRouteObject returns the route's object as a JSON-shaped map, or
-// nil when the cluster has no such route.
-func findGatewayRouteObject(cluster *mqlK8s, kind, namespace, name string) (map[string]any, error) {
+// nil when the cluster has no such route. exposureID is the id of the exposure
+// derived from the route.
+func findGatewayRouteObject(cluster *mqlK8s, kind, namespace, name, exposureID string) (map[string]any, error) {
 	switch kind {
 	case "HTTPRoute":
 		routes := cluster.GetHttpRoutes()
 		if routes.Error != nil {
 			return nil, routes.Error
 		}
-		for i := range routes.Data {
-			if r, ok := routes.Data[i].(*mqlK8sHttproute); ok && r.obj != nil && r.obj.Namespace == namespace && r.obj.Name == name {
-				return runtime.DefaultUnstructuredConverter.ToUnstructured(r.obj)
-			}
+		named := itemsNamed(routes.Data, func(r *mqlK8sHttproute) bool {
+			return r.obj != nil && r.obj.Namespace == namespace && r.obj.Name == name
+		})
+		if r, ok := derivedFrom(exposureID, named); ok {
+			return runtime.DefaultUnstructuredConverter.ToUnstructured(r.obj)
 		}
 	case "GRPCRoute":
 		routes := cluster.GetGrpcRoutes()
 		if routes.Error != nil {
 			return nil, routes.Error
 		}
-		for i := range routes.Data {
-			if r, ok := routes.Data[i].(*mqlK8sGrpcroute); ok && r.obj != nil && r.obj.Namespace == namespace && r.obj.Name == name {
-				return runtime.DefaultUnstructuredConverter.ToUnstructured(r.obj)
-			}
+		named := itemsNamed(routes.Data, func(r *mqlK8sGrpcroute) bool {
+			return r.obj != nil && r.obj.Namespace == namespace && r.obj.Name == name
+		})
+		if r, ok := derivedFrom(exposureID, named); ok {
+			return runtime.DefaultUnstructuredConverter.ToUnstructured(r.obj)
 		}
 	case "TLSRoute":
 		routes := cluster.GetTlsRoutes()
 		if routes.Error != nil {
 			return nil, routes.Error
 		}
-		for i := range routes.Data {
-			if r, ok := routes.Data[i].(*mqlK8sTlsroute); ok && r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name {
-				return r.obj.Object, nil
-			}
+		named := itemsNamed(routes.Data, func(r *mqlK8sTlsroute) bool {
+			return r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name
+		})
+		if r, ok := derivedFrom(exposureID, named); ok {
+			return r.obj.Object, nil
 		}
 	case "TCPRoute":
 		routes := cluster.GetTcpRoutes()
 		if routes.Error != nil {
 			return nil, routes.Error
 		}
-		for i := range routes.Data {
-			if r, ok := routes.Data[i].(*mqlK8sTcproute); ok && r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name {
-				return r.obj.Object, nil
-			}
+		named := itemsNamed(routes.Data, func(r *mqlK8sTcproute) bool {
+			return r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name
+		})
+		if r, ok := derivedFrom(exposureID, named); ok {
+			return r.obj.Object, nil
 		}
 	case "UDPRoute":
 		routes := cluster.GetUdpRoutes()
 		if routes.Error != nil {
 			return nil, routes.Error
 		}
-		for i := range routes.Data {
-			if r, ok := routes.Data[i].(*mqlK8sUdproute); ok && r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name {
-				return r.obj.Object, nil
-			}
+		named := itemsNamed(routes.Data, func(r *mqlK8sUdproute) bool {
+			return r.obj != nil && r.obj.GetNamespace() == namespace && r.obj.GetName() == name
+		})
+		if r, ok := derivedFrom(exposureID, named); ok {
+			return r.obj.Object, nil
 		}
 	}
 	return nil, nil

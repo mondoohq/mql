@@ -414,6 +414,20 @@ func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult
 	}, nil
 }
 
+// ListRefusal returns the classified error of the most recent cluster-wide list
+// of the kind when the API server refused it, and nil otherwise.
+func (c *Connection) ListRefusal(kind string) error {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil
+	}
+	return c.d.ListRefusal(*resType)
+}
+
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 	return []admissionv1.AdmissionReview{}, nil
 }
