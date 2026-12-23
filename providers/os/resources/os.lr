@@ -14791,7 +14791,7 @@ processes {
 // Without administrative rights only the scanning user's own processes are
 // visible. On Linux, a Java application server or Java-hosted product that a
 // JVM runs (Tomcat, TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty,
-// OpenSearch, Elasticsearch, Graylog, Kafka, Confluent Kafka, Keycloak) is listed as an entry
+// OpenSearch, Elasticsearch, Graylog, Kafka, Confluent Kafka, Confluent Server, Keycloak) is listed as an entry
 // of its own, by the archive of the installation that identifies its release
 // (for Tomcat `lib/catalina.jar`), besides the `java` entry of the JVM. An
 // archive of up to 32 MiB is read whole. An archive over that (Graylog's
@@ -14826,7 +14826,9 @@ private binary @defaults("path name version") {
   // server or Java-hosted product tomcat, tomee, wildfly, jetty, payara,
   // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
   // confluent-kafka (the Confluent Platform's own build of Kafka, numbered
-  // like 7.9.0-ccs) or keycloak; otherwise the file name.
+  // like 7.9.0-ccs), confluent-server (its enterprise broker, numbered like
+  // 7.9.11-ce; the 8.x enterprise broker, whose archive carries no version, is
+  // not recognised) or keycloak; otherwise the file name.
   name() string
   // Version of the software, empty when none was found
   version() string

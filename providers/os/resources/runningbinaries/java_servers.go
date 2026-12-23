@@ -977,6 +977,10 @@ var apacheKafkaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(\.\d+)?(-rc\d+)?$`)
 // Platform: 7.9.0-ccs.
 var confluentKafkaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(\.\d+)?-ccs$`)
 
+// confluentServerVersion is the version of the enterprise broker of the
+// Confluent Platform (confluent-server): 7.9.11-ce.
+var confluentServerVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(\.\d+)?-ce$`)
+
 var kafkaServerJar = regexp.MustCompile(`^kafka_\d+\.\d+-(\d[^/]*)\.jar$`)
 
 // kafkaLibDir says whether a directory is where a Kafka distribution keeps its
@@ -984,6 +988,11 @@ var kafkaServerJar = regexp.MustCompile(`^kafka_\d+\.\d+-(\d[^/]*)\.jar$`)
 // Confluent Platform packages (verified on confluent-kafka 7.9.0: the broker
 // runs with the class path <prefix>/share/java/kafka/* and holds
 // kafka_2.13-7.9.0-ccs.jar there, with the manifest "Version: 7.9.0-ccs").
+// Other directories of a Confluent class path (share/java/kafka-rest-lib/,
+// which holds a -ccs jar on the same class path as the -ce broker) are not
+// looked at. The enterprise broker names six ce-*/build/libs/ directories in
+// front of share/java/kafka/, and each counts toward the eight directories a
+// process may have tried: two more in front and the broker is not found.
 func kafkaLibDir(dir string) bool {
 	return path.Base(dir) == "libs" || strings.HasSuffix(dir, "/share/java/kafka")
 }
@@ -1043,15 +1052,24 @@ func matchKafka(fs *javaFS, p javaProc, l launch) (string, Identity, bool) {
 		// The community build of the Confluent Platform adds -ccs (7.9.0-ccs): it
 		// is not Apache Kafka 7.9.0, which a comparison with the ranges of
 		// Apache's advisories would read as newer than all of them, so it is
-		// reported as its own product, wherever its jar is. Any other version
-		// (another vendor's suffix such as 7.9.0-ce, a snapshot) is not claimed
-		// as Apache Kafka: the jar is not reported. Verified for -ccs on
-		// confluent-kafka 7.9.0; the -ce build of confluent-server is not.
+		// reported as its own product, wherever its jar is. The enterprise
+		// broker (7.9.11-ce) is another product again: confluent-server. Any
+		// other version (another vendor's suffix, a snapshot) is not claimed
+		// as Apache Kafka: the jar is not reported.
+		// Verified for -ccs on confluent-kafka 7.9.0 and the cp-kafka 7.9.11 and
+		// 8.4.1 images. Verified for -ce on the cp-server 7.9.11 image: the broker
+		// runs kafka.Kafka with the class path <prefix>/share/java/kafka/* (among
+		// others) and that directory holds kafka_2.13-7.9.11-ce.jar, with the
+		// manifest "Version: 7.9.11-ce" and kafka/Kafka.class. Not claimed: cp-server
+		// 8.4.1, whose share/java/kafka/ holds no kafka_<scala>-<version>.jar (only
+		// the symlink kafka.jar into another directory) and whose jar has no Version.
 		id := Identity{Name: "kafka", Vendor: vendorApache}
 		switch {
 		case apacheKafkaVersion.MatchString(manifestVersion):
 		case confluentKafkaVersion.MatchString(manifestVersion):
 			id = Identity{Name: "confluent-kafka", Vendor: "Confluent"}
+		case confluentServerVersion.MatchString(manifestVersion):
+			id = Identity{Name: "confluent-server", Vendor: "Confluent"}
 		default:
 			continue
 		}
