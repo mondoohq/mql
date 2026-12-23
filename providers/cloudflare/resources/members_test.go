@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Synthetic: a member holding a role with permissions and a domain-scoped
@@ -60,4 +61,24 @@ func TestAccountMemberPoliciesAndRolePermissions(t *testing.T) {
 
 	invitee := result[1].(*mqlCloudflareAccountMember)
 	assert.Equal(t, []any{}, invitee.Policies.Data)
+}
+
+// Synthetic: the generic refusal of the API.
+func TestMembersRefused(t *testing.T) {
+	path := fmt.Sprintf("/accounts/%s/members", testAccountID)
+
+	env := setupTestEnv(t)
+	env.Mux.HandleFunc(path, refuse(http.StatusForbidden))
+	members := createTestAccount(t, env).GetMembers()
+	require.NoError(t, members.Error)
+	assert.True(t, members.IsNull(), "a refused read does not say the account has no members")
+
+	enableStructuredErrors(t)
+	env = setupTestEnv(t)
+	env.Mux.HandleFunc(path, refuse(http.StatusForbidden))
+	members = createTestAccount(t, env).GetMembers()
+	var e *llx.Error
+	require.ErrorAs(t, members.Error, &e)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, e.Kind)
+	assert.Equal(t, []string{accountSettingsReadPermission}, e.Permissions)
 }

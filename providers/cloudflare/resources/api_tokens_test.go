@@ -65,18 +65,18 @@ func TestAccountAPITokens(t *testing.T) {
 	assert.True(t, stale.TokenSuffix.IsNull())
 }
 
-func TestAccountAPITokens_degradesWhenUnavailable(t *testing.T) {
+func TestAccountAPITokens_nullWhenRefused(t *testing.T) {
 	env := setupTestEnv(t)
 	account := createTestAccount(t, env)
 
 	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/tokens", testAccountID), func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
-		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"not entitled"}]}`)
+		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`)
 	})
 
-	result, err := account.apiTokens()
-	require.NoError(t, err)
-	assert.Empty(t, result)
+	result := account.GetApiTokens()
+	require.NoError(t, result.Error)
+	assert.True(t, result.IsNull(), "a refused read does not say the account has no tokens")
 }
 
 func TestUserAPITokens_distinctCacheKeyFromAccountTokens(t *testing.T) {
