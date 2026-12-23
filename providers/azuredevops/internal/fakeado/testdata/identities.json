@@ -1,5 +1,5 @@
 {
-  "count": 3,
+  "count": 4,
   "value": [
     {
       "id": "6c000000-0000-4000-8000-000000000011",
@@ -24,6 +24,13 @@
       "providerDisplayName": "[scan-test]\\Project Administrators",
       "isActive": true,
       "isContainer": true
+    },
+    {
+      "id": "6c000000-0000-4000-8000-000000000014",
+      "descriptor": "Microsoft.IdentityModel.Claims.ClaimsIdentity;3d000000-0000-4000-8000-000000000001\\jane@example.com",
+      "subjectDescriptor": "aad.fabricated-jane",
+      "providerDisplayName": "jane",
+      "isActive": true
     }
   ]
 }

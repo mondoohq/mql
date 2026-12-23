@@ -118,3 +118,21 @@ func TestSummarizeReadsTheTypeIDInAnyLetterCase(t *testing.T) {
 	upper := connection.PolicyConfiguration{Type: connection.PolicyType{ID: "C6A1889D-B943-4856-B76F-9E46BB6B0DF2"}}
 	assert.True(t, summarize([]connection.PolicyConfiguration{upper}).commentsResolve)
 }
+
+func TestAnyEnforcedPolicyRequiresAPullRequest(t *testing.T) {
+	assert.True(t, rulesOf(t, branchOf(t, fakeado.RepoIacID, "main")).PullRequestRequired.Data)
+	assert.False(t, rulesOf(t, branchOf(t, fakeado.RepoIacID, "release/1.0")).PullRequestRequired.Data, "its only policy is deleted")
+}
+
+// A blocking build policy asks for no approval, yet Azure DevOps rejects a
+// direct push.
+func TestABuildPolicyAloneRequiresAPullRequest(t *testing.T) {
+	runtime, srv := newDiscoveryRuntime(t, nil, nil)
+	srv.RequireBuild()
+	b := branchesOf(t, repositoriesOf(t, newOrganization(t, runtime))[fakeado.RepoDocsID])["main"]
+	require.NotNil(t, b)
+	rules := rulesOf(t, b)
+	assert.True(t, rules.PullRequestRequired.Data)
+	assert.False(t, rules.RequiredPullRequestReviewsEnabled.Data)
+	assert.True(t, rules.RequiredStatusChecksEnabled.Data)
+}

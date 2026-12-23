@@ -53,12 +53,7 @@ func (g *mqlGithubOrganization) runnerGroups() ([]any, error) {
 	for {
 		groups, resp, err := conn.Client().Actions.ListOrganizationRunnerGroups(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if isAccessDeniedOrNotFound(err) {
-				log.Debug().Err(err).Str("org", orgLogin).
-					Msg("runner groups are not accessible (requires organization admin access)")
-				return nil, nil
-			}
-			return nil, err
+			return unreadList(err, &g.RunnerGroups, "runner groups", orgLogin)
 		}
 		allGroups = append(allGroups, groups.RunnerGroups...)
 		if resp.NextPage == 0 {
@@ -108,12 +103,7 @@ func (g *mqlGithubOrganizationRunnerGroup) selectedRepositories() ([]any, error)
 	for {
 		repos, resp, err := conn.Client().Actions.ListRepositoryAccessRunnerGroup(conn.Context(), g.cacheOrgLogin, groupID, listOpts)
 		if err != nil {
-			if isAccessDeniedOrNotFound(err) {
-				log.Debug().Err(err).Str("org", g.cacheOrgLogin).Int64("group", groupID).
-					Msg("runner group repository access is not accessible")
-				return nil, nil
-			}
-			return nil, err
+			return unreadList(err, &g.SelectedRepositories, "repositories of a runner group", g.cacheOrgLogin)
 		}
 		for _, repo := range repos.Repositories {
 			r, err := NewResource(g.MqlRuntime, "github.repository", map[string]*llx.RawData{
@@ -147,12 +137,7 @@ func (g *mqlGithubOrganizationRunnerGroup) runners() ([]any, error) {
 	path := fmt.Sprintf("orgs/%s/actions/runner-groups/%d/runners", g.cacheOrgLogin, g.Id.Data)
 	runners, err := listRunnersRaw(conn.Context(), conn.Client(), path)
 	if err != nil {
-		if isAccessDeniedOrNotFound(err) {
-			log.Debug().Err(err).Str("org", g.cacheOrgLogin).Int64("group", g.Id.Data).
-				Msg("runner group runners are not accessible")
-			return nil, nil
-		}
-		return nil, err
+		return unreadList(err, &g.Runners, "runners of a runner group", g.cacheOrgLogin)
 	}
 
 	return runnersToMql(g.MqlRuntime, "orgs/"+g.cacheOrgLogin, runners)

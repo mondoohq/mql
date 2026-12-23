@@ -144,3 +144,51 @@ func TestProjectGroupTheSearchDoesNotFindIsNil(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, group)
 }
+
+// The encoded names are the examples of Microsoft's description of the tokens.
+func TestBranchSecurityTokens(t *testing.T) {
+	assert.Equal(t, []string{
+		"repoV2/1a/2b/refs/heads",
+		"repoV2/1a/2b/refs/heads/6d0061007300740065007200",
+	}, BranchSecurityTokens("1A", "2B", "refs/heads/master"))
+	assert.Equal(t, []string{
+		"repoV2/1a/2b/refs/heads",
+		"repoV2/1a/2b/refs/heads/7500730065007200",
+		"repoV2/1a/2b/refs/heads/7500730065007200/6d006100740074006300",
+		"repoV2/1a/2b/refs/heads/7500730065007200/6d006100740074006300/66006500610074007500720065003100",
+	}, BranchSecurityTokens("1a", "2b", "refs/heads/user/mattc/feature1"))
+	assert.Empty(t, BranchSecurityTokens("1a", "2b", "refs/tags/v1"))
+}
+
+func TestAccessControlListFindsATokenWithASlashAtItsEnd(t *testing.T) {
+	c, srv, _ := newFakeClient(t, patAuth(t, fakeado.PAT))
+	token := RepositorySecurityToken(fakeado.ProjectScanTestID, fakeado.RepoIacID) + "/refs/heads/6d00"
+	srv.GrantOnToken(token+"/", fakeado.JaneDescriptor, GitPermissionForcePush)
+
+	acl, err := c.AccessControlList(context.Background(), token)
+	require.NoError(t, err)
+	require.NotNil(t, acl)
+	assert.Equal(t, GitPermissionForcePush, acl.Aces[fakeado.JaneDescriptor].Allow)
+}
+
+func TestIdentitiesResolvesInBatchesAndLeavesUnknownOnesOut(t *testing.T) {
+	c, srv, _ := newFakeClient(t, patAuth(t, fakeado.PAT))
+	descriptors := []string{fakeado.JaneDescriptor}
+	for len(descriptors) < identityBatch {
+		descriptors = append(descriptors, "Microsoft.TeamFoundation.Identity;S-1-9-gone")
+	}
+	descriptors = append(descriptors, fakeado.ContributorsDescriptor)
+
+	got, err := c.Identities(context.Background(), descriptors)
+	require.NoError(t, err)
+	assert.Len(t, srv.Requests(), 2)
+	require.Len(t, got, 2)
+	jane := got[strings.ToLower(fakeado.JaneDescriptor)]
+	assert.Equal(t, "jane", jane.DisplayName())
+	assert.False(t, jane.IsContainer)
+	assert.True(t, got[strings.ToLower(fakeado.ContributorsDescriptor)].IsContainer)
+}
+
+func TestIdentityDisplayNamePrefersTheCustomName(t *testing.T) {
+	assert.Equal(t, "Jane", Identity{ProviderDisplayName: "jane", CustomDisplayName: "Jane"}.DisplayName())
+}

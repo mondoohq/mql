@@ -63,6 +63,28 @@ azuredevops.project @defaults("name") {
   repositories() []azuredevops.repository
   // Pipeline environments of the project, such as production. Reports a forbidden error when the credential cannot read them
   environments() []azuredevops.environment
+  // Whether pipelines other than classic releases can only reach their own project
+  //
+  // The project setting "Limit job authorization scope to current project for
+  // non-release pipelines". When off, a pipeline can reach the repositories of
+  // every project in the organization. Azure DevOps always limits the pipelines
+  // of a public project, whatever this says, and does not document whether a
+  // limit set for the whole organization shows here. Null when Azure DevOps
+  // leaves the setting out. Reports a forbidden error when the credential cannot
+  // read it.
+  pipelineJobScopeLimitedToProject() bool
+  // Whether classic release pipelines can only reach their own project
+  //
+  // The project setting "Limit job authorization scope to current project for
+  // release pipelines". The notes on `pipelineJobScopeLimitedToProject` apply
+  // here too.
+  releaseJobScopeLimitedToProject() bool
+  // Whether pipelines can only reach the repositories they name
+  //
+  // The project setting "Protect access to repositories in YAML pipelines".
+  // Null when Azure DevOps leaves the setting out. Reports a forbidden error
+  // when the credential cannot read it.
+  pipelineRepositoryAccessLimited() bool
 }
 
 // Azure DevOps repository
@@ -188,6 +210,12 @@ private azuredevops.branchProtection @defaults("refName requiredApprovingReviewC
   refName string
   // Whether a minimum number of reviewers policy requires at least one approving review
   requiredPullRequestReviewsEnabled bool
+  // Whether changes reach the branch only through a pull request
+  //
+  // True when any enabled, blocking policy applies to the branch, such as a
+  // build that must pass, even when no approval is asked for. Identities that
+  // may bypass the policies are in `privilegedIdentities`.
+  pullRequestRequired bool
   // Approving reviews required, the highest count of the minimum number of reviewers policies that apply
   requiredApprovingReviewCount int
   // Whether a required reviewers policy applies, the Azure DevOps counterpart of code owner review
@@ -198,6 +226,16 @@ private azuredevops.branchProtection @defaults("refName requiredApprovingReviewC
   requiredStatusChecksEnabled bool
   // Enabled, blocking policies that apply to the branch
   policies []azuredevops.policy
+  // Users and groups that may skip the policies of the branch or force push to it
+  //
+  // Read from the permissions of the project, the repository, and the branch
+  // itself, so it can name an identity that `allowForcePushesEnabled` and
+  // `enforceAdminsEnabled` do not see. Build and release service identities are
+  // left out. A group is listed as a group, without its members. Permissions set
+  // for the whole organization are not read. Reports a forbidden error when the
+  // credential cannot read the permissions or the identities, which needs the
+  // Identity (Read) scope. Null when the permissions are unknown.
+  privilegedIdentities() []azuredevops.privilegedIdentity
   // Whether an identity other than a service identity may force push to the repository
   //
   // True when a user or group other than a build or release service identity
@@ -223,6 +261,24 @@ private azuredevops.branchProtection @defaults("refName requiredApprovingReviewC
   // Contributors group, or when the permissions are unknown: the project has no
   // permission list of its own, or the repository has no project ID.
   blockCreations() bool
+}
+
+// Azure DevOps identity that can skip branch policies
+//
+// User or group with a permission that gets around the policies of a branch or
+// rewrites its history. Provides the `name` and `type` of the identity and
+// which of the permissions it holds.
+private azuredevops.privilegedIdentity @defaults("name type") {
+  // Display name, for example [project]\Release managers for a group of a project. Null when Azure DevOps no longer knows the identity
+  name string
+  // Kind of identity: user or group. Null when Azure DevOps no longer knows the identity
+  type string
+  // Whether it holds Bypass policies when pushing, which allows a push without a pull request
+  bypassesPoliciesOnPush bool
+  // Whether it holds Bypass policies when completing pull requests, which allows completing one that fails the policies
+  bypassesPoliciesOnPullRequest bool
+  // Whether it holds Force push, which allows rewriting the history of the branch
+  canForcePush bool
 }
 
 // Azure DevOps branch policy
@@ -256,13 +312,29 @@ private azuredevops.policy @defaults("typeName enabled blocking") {
 //
 // GitHub Advanced Security for Azure DevOps state of one Git repository.
 // Provides whether it is `enabled`, when that last changed, and the `alerts`
-// it raised. `alerts` is null when Advanced Security is off, so a check of the
+// it raised. The two products it is sold as are reported apart, in
+// `secretProtectionEnabled` and `codeSecurityEnabled`. `alerts` is null when Advanced Security is off, so a check of the
 // alerts does not apply rather than passing on an empty list.
 private azuredevops.advancedSecurity @defaults("enabled") {
   // Whether Advanced Security is turned on for the repository
   enabled bool
   // Time Advanced Security was last turned on or off, null when it never was
   enablementLastChangedDate time
+  // Whether Secret Protection, which finds leaked secrets, is on
+  //
+  // Null when Azure DevOps leaves it out. Reports a forbidden error when the
+  // credential cannot read it.
+  secretProtectionEnabled() bool
+  // Whether pushes that contain a secret are blocked
+  //
+  // Null when Azure DevOps leaves it out. Reports a forbidden error when the
+  // credential cannot read it.
+  secretPushProtectionEnabled() bool
+  // Whether Code Security, which scans code and dependencies, is on
+  //
+  // Null when Azure DevOps leaves it out. Reports a forbidden error when the
+  // credential cannot read it.
+  codeSecurityEnabled() bool
   // Alerts of the repository, of every state. Null when Advanced Security is off; reports a forbidden error when the credential cannot read them
   alerts() []azuredevops.alert
 }

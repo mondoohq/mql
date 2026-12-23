@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -120,6 +121,13 @@ func listOrgMembers(conn *connection.GithubConnection, orgLogin string, opts *gi
 	return all, nil
 }
 
+// memberFilterRefused reports whether GitHub declined a filtered member listing.
+// The filters are for organization owners, and GitHub documents 422 beside the
+// usual refusals for this endpoint.
+func memberFilterRefused(err error) bool {
+	return isAccessDeniedOrNotFound(err) || githubResponseStatus(err) == http.StatusUnprocessableEntity
+}
+
 // memberships pairs every organization member with the role they hold and
 // whether their account has two-factor authentication enabled.
 //
@@ -137,11 +145,7 @@ func (g *mqlGithubOrganization) memberships() ([]any, error) {
 
 	allMembers, err := listOrgMembers(conn, orgLogin, &github.ListMembersOptions{})
 	if err != nil {
-		if isAccessDeniedOrNotFound(err) {
-			log.Debug().Err(err).Str("org", orgLogin).Msg("organization members are not accessible")
-			return nil, nil
-		}
-		return nil, err
+		return unreadList(err, &g.Memberships, "organization members", orgLogin)
 	}
 
 	// The owner and two-factor listings are each narrower than the plain member
@@ -151,7 +155,7 @@ func (g *mqlGithubOrganization) memberships() ([]any, error) {
 	rolesKnown := true
 	admins, err := listOrgMembers(conn, orgLogin, &github.ListMembersOptions{Role: "admin"})
 	if err != nil {
-		if !isAccessDeniedOrNotFound(err) {
+		if !memberFilterRefused(err) {
 			return nil, err
 		}
 		log.Debug().Err(err).Str("org", orgLogin).
@@ -166,7 +170,7 @@ func (g *mqlGithubOrganization) memberships() ([]any, error) {
 	twoFactorKnown := true
 	without2FA, err := listOrgMembers(conn, orgLogin, &github.ListMembersOptions{Filter: "2fa_disabled"})
 	if err != nil {
-		if !isAccessDeniedOrNotFound(err) {
+		if !memberFilterRefused(err) {
 			return nil, err
 		}
 		log.Debug().Err(err).Str("org", orgLogin).
@@ -211,18 +215,19 @@ func (g *mqlGithubOrganizationInvitation) id() (string, error) {
 }
 
 func (g *mqlGithubOrganization) pendingInvitations() ([]any, error) {
-	return g.listInvitations(func(conn *connection.GithubConnection, orgLogin string, opts *github.ListOptions) ([]*github.Invitation, *github.Response, error) {
+	return g.listInvitations(&g.PendingInvitations, func(conn *connection.GithubConnection, orgLogin string, opts *github.ListOptions) ([]*github.Invitation, *github.Response, error) {
 		return conn.Client().Organizations.ListPendingOrgInvitations(conn.Context(), orgLogin, opts)
 	})
 }
 
 func (g *mqlGithubOrganization) failedInvitations() ([]any, error) {
-	return g.listInvitations(func(conn *connection.GithubConnection, orgLogin string, opts *github.ListOptions) ([]*github.Invitation, *github.Response, error) {
+	return g.listInvitations(&g.FailedInvitations, func(conn *connection.GithubConnection, orgLogin string, opts *github.ListOptions) ([]*github.Invitation, *github.Response, error) {
 		return conn.Client().Organizations.ListFailedOrgInvitations(conn.Context(), orgLogin, opts)
 	})
 }
 
 func (g *mqlGithubOrganization) listInvitations(
+	field *plugin.TValue[[]any],
 	list func(*connection.GithubConnection, string, *github.ListOptions) ([]*github.Invitation, *github.Response, error),
 ) ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
@@ -236,12 +241,7 @@ func (g *mqlGithubOrganization) listInvitations(
 	for {
 		invitations, resp, err := list(conn, orgLogin, listOpts)
 		if err != nil {
-			if isAccessDeniedOrNotFound(err) {
-				log.Debug().Err(err).Str("org", orgLogin).
-					Msg("organization invitations are not accessible (requires organization owner access)")
-				return nil, nil
-			}
-			return nil, err
+			return unreadList(err, field, "organization invitations", orgLogin)
 		}
 		allInvitations = append(allInvitations, invitations...)
 		if resp.NextPage == 0 {

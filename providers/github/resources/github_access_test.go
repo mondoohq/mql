@@ -118,3 +118,12 @@ func TestTeamPermissionLevels(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: GitHub documents 422 for the member listing, whose filters are for
+// organization owners.
+func TestMemberFilterRefused(t *testing.T) {
+	for _, status := range []int{403, 404, 422} {
+		assert.True(t, memberFilterRefused(ghErrorResponse(status)), "status %d", status)
+	}
+	assert.False(t, memberFilterRefused(ghErrorResponse(500)))
+}

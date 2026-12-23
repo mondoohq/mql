@@ -99,14 +99,7 @@ func (g *mqlGithubOrganization) runners() ([]any, error) {
 	scope := "orgs/" + orgLogin
 	allRunners, err := listRunnersRaw(conn.Context(), conn.Client(), fmt.Sprintf("orgs/%s/actions/runners", orgLogin))
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
-			return nil, nil
-		}
-		if strings.Contains(err.Error(), "403") {
-			log.Debug().Msg("Self-hosted runners are not accessible for this organization")
-			return nil, nil
-		}
-		return nil, err
+		return unreadList(err, &g.Runners, "self-hosted runners", orgLogin)
 	}
 
 	return runnersToMql(g.MqlRuntime, scope, allRunners)
@@ -124,14 +117,7 @@ func (g *mqlGithubRepository) runners() ([]any, error) {
 	scope := "repos/" + ownerLogin + "/" + repoName
 	allRunners, err := listRunnersRaw(conn.Context(), conn.Client(), fmt.Sprintf("repos/%s/%s/actions/runners", ownerLogin, repoName))
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
-			return nil, nil
-		}
-		if strings.Contains(err.Error(), "403") {
-			log.Debug().Msg("Self-hosted runners are not accessible for this repository")
-			return nil, nil
-		}
-		return nil, err
+		return unreadList(err, &g.Runners, "self-hosted runners", ownerLogin+"/"+repoName)
 	}
 
 	return runnersToMql(g.MqlRuntime, scope, allRunners)

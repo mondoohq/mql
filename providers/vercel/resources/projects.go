@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -24,6 +25,20 @@ type mqlVercelProjectInternal struct {
 	cacheConnectConfigs []connectConfigRecord
 	// cacheCronDeploymentID is the deployment the cron definitions came from.
 	cacheCronDeploymentID string
+	// cacheProduction is null when the project has no production deployment.
+	cacheProduction *productionTarget
+	firewallRead    sync.Once
+	cacheFirewall   firewallConfig
+	firewallErr     error
+}
+
+// productionTarget is the targets.production entry of a project.
+type productionTarget struct {
+	ID         string   `json:"id"`
+	URL        string   `json:"url"`
+	Alias      []string `json:"alias"`
+	ReadyState *string  `json:"readyState"`
+	CreatedAt  flexTime `json:"createdAt"`
 }
 
 type deploymentTypeHolder struct {
@@ -144,6 +159,9 @@ type projectRecord struct {
 	Link                                 *projectLink          `json:"link"`
 	Crons                                *cronsRecord          `json:"crons"`
 	OptionsAllowlist                     *optionsAllowlist     `json:"optionsAllowlist"`
+	Targets                              struct {
+		Production *productionTarget `json:"production"`
+	} `json:"targets"`
 	// Keyed by the bypass secret itself, so the keys are credential material
 	// and only the entry values may be surfaced.
 	ProtectionBypass map[string]protectionBypassEntry `json:"protectionBypass"`
@@ -263,11 +281,11 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 		"devCommand":                       llx.StringDataPtr(rec.DevCommand),
 		"installCommand":                   llx.StringDataPtr(rec.InstallCommand),
 		"outputDirectory":                  llx.StringDataPtr(rec.OutputDirectory),
-		"publicSource":                     llx.BoolData(rec.PublicSource != nil && *rec.PublicSource),
+		"publicSource":                     llx.BoolDataPtr(rec.PublicSource),
 		"autoExposeSystemEnvs":             llx.BoolData(rec.AutoExposeSystemEnvs != nil && *rec.AutoExposeSystemEnvs),
-		"gitForkProtection":                llx.BoolData(rec.GitForkProtection != nil && *rec.GitForkProtection),
+		"gitForkProtection":                llx.BoolDataPtr(rec.GitForkProtection),
 		"gitLFS":                           llx.BoolData(rec.GitLFS != nil && *rec.GitLFS),
-		"live":                             llx.BoolData(rec.Live != nil && *rec.Live),
+		"live":                             llx.BoolDataPtr(rec.Live),
 		"createdAt":                        llx.TimeDataPtr(rec.CreatedAt.Time()),
 		"updatedAt":                        llx.TimeDataPtr(rec.UpdatedAt.Time()),
 		"ssoProtectionDeploymentType":      llx.StringDataPtr(holderType(rec.SsoProtection)),
@@ -333,6 +351,7 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 	}
 	project := res.(*mqlVercelProject)
 	project.cacheConnectConfigs = rec.ConnectConfigurations
+	project.cacheProduction = rec.Targets.Production
 	project.cacheCronDeploymentID = crons.DeploymentID
 	project.teamID = teamID
 	return project, nil
@@ -408,6 +427,28 @@ func initVercelProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 
 func (c *mqlVercelProject) id() (string, error) {
 	return c.Id.Data, c.Id.Error
+}
+
+// productionDeployment reports the deployment that serves production. It arrives
+// inline with the project payload.
+func (c *mqlVercelProject) productionDeployment() (*mqlVercelProjectProductionDeployment, error) {
+	rec := c.cacheProduction
+	if rec == nil {
+		c.ProductionDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(c.MqlRuntime, "vercel.project.productionDeployment", map[string]*llx.RawData{
+		"__id":      llx.StringData(c.Id.Data + "/production/" + rec.ID),
+		"id":        llx.StringData(rec.ID),
+		"state":     llx.StringDataPtr(rec.ReadyState),
+		"url":       llx.StringData(rec.URL),
+		"aliases":   llx.ArrayData(strSliceToAny(rec.Alias), types.String),
+		"createdAt": llx.TimeDataPtr(rec.CreatedAt.Time()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVercelProjectProductionDeployment), nil
 }
 
 // connectConfigurations reports the Secure Compute networks the project runs

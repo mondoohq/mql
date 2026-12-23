@@ -42,6 +42,8 @@ const (
 	// AdvSecAPIVersion is the only api-version the Advanced Security routes
 	// answer to.
 	AdvSecAPIVersion = "7.2-preview.1"
+	// advSecProductsVersion is a second version the enablement route answers to.
+	advSecProductsVersion = "7.2-preview.3"
 	// PreviewAPIVersion is the only api-version the environment and check
 	// routes answer to.
 	PreviewAPIVersion = "7.1-preview.1"
@@ -110,6 +112,7 @@ const (
 	ContributorsDescriptor  = "Microsoft.TeamFoundation.Identity;S-1-9-1000000000-1000000001-1000000002-1000000003-1000000004-1-1000000011"
 	ReadersDescriptor       = "Microsoft.TeamFoundation.Identity;S-1-9-1000000000-1000000001-1000000002-1000000003-1000000004-1-1000000012"
 	ProjectAdminsDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1000000000-1000000001-1000000002-1000000003-1000000004-1-1000000013"
+	JaneDescriptor          = `Microsoft.IdentityModel.Claims.ClaimsIdentity;3d000000-0000-4000-8000-000000000001\jane@example.com`
 	BuildServiceDescriptor  = "Microsoft.TeamFoundation.ServiceIdentity;5e000000-0000-4000-8000-000000000001:Build:1a000000-0000-4000-8000-000000000001"
 )
 
@@ -150,13 +153,16 @@ type Server struct {
 	requests    []string
 	throttles   []*throttle
 	deniedItems map[string]bool
-	hiddenRepos map[string]bool
-	denied      []string
-	droppedACLs map[string]bool
-	advsec      map[string]bool
-	advsecOff   []string
-	hiddenItems []string
-	hooksHidden bool
+	addedACLs   []AccessControlList
+	// requireBuild gives the legacy-apps project its policy.
+	requireBuild bool
+	hiddenRepos  map[string]bool
+	denied       []string
+	droppedACLs  map[string]bool
+	advsec       map[string]bool
+	advsecOff    []string
+	hiddenItems  []string
+	hooksHidden  bool
 }
 
 // HideServiceHooks answers the View subscriptions permission check with false,
@@ -244,6 +250,36 @@ func (s *Server) DropAccessControlList(token string) {
 		s.droppedACLs = map[string]bool{}
 	}
 	s.droppedACLs[strings.ToLower(token)] = true
+}
+
+// RequireBuild serves a blocking build policy, and no other, on the main branch
+// of the repository of legacy-apps.
+func (s *Server) RequireBuild() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requireBuild = true
+}
+
+// AccessControlList is one list the access control route serves.
+type AccessControlList struct {
+	InheritPermissions bool                       `json:"inheritPermissions"`
+	Token              string                     `json:"token"`
+	Aces               map[string]json.RawMessage `json:"acesDictionary"`
+}
+
+// GrantOnToken adds a list with one entry to a token the fixture has none for.
+// Like the real service, the route finds a token with or without the slash at
+// its end.
+func (s *Server) GrantOnToken(token, descriptor string, allow int64) {
+	ace, err := json.Marshal(map[string]any{"descriptor": descriptor, "allow": allow, "deny": 0})
+	if err != nil {
+		panic(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addedACLs = append(s.addedACLs, AccessControlList{
+		InheritPermissions: true, Token: token, Aces: map[string]json.RawMessage{descriptor: ace},
+	})
 }
 
 // AnswerAdvancedSecurityOff answers HTTP 400 VS2150009, the answer for a
@@ -402,7 +438,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		serveFixture(w, http.StatusOK, "connection_data.json")
 		return
 	}
-	if r.URL.Query().Get("api-version") != apiVersionFor(svc, segs) {
+	version := r.URL.Query().Get("api-version")
+	products := svc == serviceAdvSec && segs[len(segs)-1] == "enablement" && version == advSecProductsVersion
+	if version != apiVersionFor(svc, segs) && !products {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "VS402337: The requested api-version is missing or not supported"})
 		return
 	}
@@ -454,7 +492,7 @@ func apiVersionFor(svc service, segs []string) string {
 func (s *Server) handleAdvSec(w http.ResponseWriter, r *http.Request, segs []string) {
 	switch {
 	case len(segs) == 6 && segs[1] == "_apis" && segs[2] == "management" && segs[3] == "repositories" && segs[5] == "enablement":
-		s.enablement(w, segs[0], segs[4])
+		s.enablement(w, r, segs[0], segs[4])
 	case len(segs) == 6 && segs[1] == "_apis" && segs[2] == "alert" && segs[3] == "repositories" && segs[5] == "alerts":
 		s.alerts(w, segs[0], segs[4])
 	default:
@@ -487,6 +525,13 @@ func (s *Server) handleMain(w http.ResponseWriter, r *http.Request, segs []strin
 		s.refs(w, r, segs[0], segs[4])
 	case len(segs) == 4 && segs[1] == "_apis" && segs[2] == "policy" && segs[3] == "configurations":
 		s.policies(w, segs[0])
+	case len(segs) == 4 && segs[1] == "_apis" && segs[2] == "build" && segs[3] == "generalsettings":
+		if _, ok := projectRepos[segs[0]]; !ok {
+			serveFixture(w, http.StatusForbidden, "error_forbidden.json")
+			return
+		}
+		// The release setting is left out, as an answer may leave out any of them.
+		writeJSON(w, http.StatusOK, map[string]any{"enforceJobAuthScope": false, "enforceReferencedRepoScopedToken": true})
 	case len(segs) == 3 && segs[0] == "_apis" && segs[1] == "accesscontrollists":
 		s.accessControlLists(w, r, segs[2])
 	case len(segs) == 3 && segs[0] == "_apis" && segs[1] == "hooks" && segs[2] == "subscriptions":
@@ -670,6 +715,11 @@ func (s *Server) policies(w http.ResponseWriter, project string) {
 		return
 	}
 	file, ok := projectPolicies[project]
+	s.mu.Lock()
+	if s.requireBuild {
+		file, ok = "policies_legacy-apps.json", true
+	}
+	s.mu.Unlock()
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{"count": 0, "value": []any{}})
 		return
@@ -680,9 +730,25 @@ func (s *Server) policies(w http.ResponseWriter, project string) {
 // enablement serves the Advanced Security state of a repository. A repository
 // that was never turned on reports the year-one date, without a zone, that
 // Azure DevOps uses for a date that was never set.
-func (s *Server) enablement(w http.ResponseWriter, project, repoID string) {
+//
+// Since 7.2-preview.3 it reports the two products apart and not the single
+// switch, and says whether pushes are blocked only when asked for everything.
+func (s *Server) enablement(w http.ResponseWriter, r *http.Request, project, repoID string) {
 	if _, ok := projectRepos[project]; !ok {
 		serveFixture(w, http.StatusForbidden, "error_forbidden.json")
+		return
+	}
+	if r.URL.Query().Get("api-version") == advSecProductsVersion {
+		// A repository that is on has Secret Protection without Code Security.
+		on := s.advSecOn(repoID)
+		secrets := map[string]any{"secretProtectionEnabled": on}
+		if r.URL.Query().Get("includeAllProperties") == "true" {
+			secrets["blockPushes"] = on
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"secretProtectionFeatures": secrets,
+			"codeSecurityFeatures":     map[string]any{"codeSecurityEnabled": false},
+		})
 		return
 	}
 	if !s.advSecOn(repoID) {
@@ -756,36 +822,55 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request, project string) 
 // recurse=false only the list of the token itself comes back, and a token with
 // no list gives an empty one, as the real service does.
 func (s *Server) accessControlLists(w http.ResponseWriter, r *http.Request, namespace string) {
-	type acl struct {
-		InheritPermissions bool                       `json:"inheritPermissions"`
-		Token              string                     `json:"token"`
-		Aces               map[string]json.RawMessage `json:"acesDictionary"`
-	}
 	var list struct {
-		Value []acl `json:"value"`
+		Value []AccessControlList `json:"value"`
 	}
 	if strings.EqualFold(namespace, gitNamespace) {
 		mustDecode("acls_git.json", &list)
+		s.mu.Lock()
+		list.Value = append(list.Value, s.addedACLs...)
+		s.mu.Unlock()
 	}
-	token := r.URL.Query().Get("token")
+	token := strings.TrimSuffix(r.URL.Query().Get("token"), "/")
 	recurse := r.URL.Query().Get("recurse") == "true"
-	kept := []acl{}
+	kept := []AccessControlList{}
 	for _, a := range list.Value {
 		if s.accessControlListDropped(a.Token) {
 			continue
 		}
-		if strings.EqualFold(a.Token, token) || (recurse && strings.HasPrefix(strings.ToLower(a.Token), strings.ToLower(token)+"/")) {
+		if strings.EqualFold(strings.TrimSuffix(a.Token, "/"), token) || (recurse && strings.HasPrefix(strings.ToLower(a.Token), strings.ToLower(token)+"/")) {
 			kept = append(kept, a)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"count": len(kept), "value": kept})
 }
 
-// identities serves the General search of the identity service: the
+// identities serves the lookup by descriptors, where an identity it does not
+// know is a null entry, and the General search of the identity service: the
 // identities whose providerDisplayName is the filter value, in any letter
 // case.
 func (s *Server) identities(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if descriptors := q.Get("descriptors"); descriptors != "" {
+		var known struct {
+			Value []map[string]any `json:"value"`
+		}
+		mustDecode("identities.json", &known)
+		found := []map[string]any{}
+		for want := range strings.SplitSeq(descriptors, ",") {
+			i := slices.IndexFunc(known.Value, func(id map[string]any) bool {
+				d, _ := id["descriptor"].(string)
+				return strings.EqualFold(d, want)
+			})
+			if i < 0 {
+				found = append(found, nil)
+			} else {
+				found = append(found, known.Value[i])
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"count": len(found), "value": found})
+		return
+	}
 	if q.Get("searchFilter") != "General" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "searchFilter is not supported"})
 		return

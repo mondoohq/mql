@@ -72,53 +72,53 @@ func initGithubOrganization(runtime *plugin.Runtime, args map[string]*llx.RawDat
 	args["totalPrivateRepos"] = llx.IntDataPtr(org.TotalPrivateRepos)
 	args["totalPublicRepos"] = llx.IntDataPtr(org.PublicRepos)
 	args["ownedPrivateRepos"] = llx.IntDataPtr(org.OwnedPrivateRepos)
-	args["privateGists"] = llx.IntDataDefault(org.PrivateGists, 0)
-	args["diskUsage"] = llx.IntDataDefault(org.DiskUsage, 0)
-	args["collaborators"] = llx.IntDataDefault(org.Collaborators, 0)
+	args["privateGists"] = llx.IntDataPtr(org.PrivateGists)
+	args["diskUsage"] = llx.IntDataPtr(org.DiskUsage)
+	args["collaborators"] = llx.IntDataPtr(org.Collaborators)
 	args["billingEmail"] = llx.StringDataPtr(org.BillingEmail)
 
 	plan, _ := convert.JsonToDict(org.Plan)
 	args["plan"] = llx.MapData(plan, types.Any)
 
-	// Use BoolDataPtr so an unset value (GitHub returns null when the caller
-	// lacks org-admin scope) reads as MQL null rather than false — otherwise a
-	// scoped-down token would report 2FA-not-required for an org that enforces it.
+	// GitHub leaves the owner-only settings out of the answer for any other
+	// token. They read null then, because false would state a setting nobody read:
+	// two-factor not required, or members not allowed to change visibility.
 	args["twoFactorRequirementEnabled"] = llx.BoolDataPtr(org.TwoFactorRequirementEnabled)
-	args["isVerified"] = llx.BoolData(convert.ToValue(org.IsVerified))
+	args["isVerified"] = llx.BoolDataPtr(org.IsVerified)
 
-	args["hasOrganizationProjects"] = llx.BoolData(convert.ToValue(org.HasOrganizationProjects))
-	args["hasRepositoryProjects"] = llx.BoolData(convert.ToValue(org.HasRepositoryProjects))
+	args["hasOrganizationProjects"] = llx.BoolDataPtr(org.HasOrganizationProjects)
+	args["hasRepositoryProjects"] = llx.BoolDataPtr(org.HasRepositoryProjects)
 
 	args["defaultRepositoryPermission"] = llx.StringDataPtr(org.DefaultRepoPermission)
-	args["membersCanCreateRepositories"] = llx.BoolData(convert.ToValue(org.MembersCanCreateRepos))
-	args["membersCanCreatePublicRepositories"] = llx.BoolData(convert.ToValue(org.MembersCanCreatePublicRepos))
-	args["membersCanCreatePrivateRepositories"] = llx.BoolData(convert.ToValue(org.MembersCanCreatePrivateRepos))
-	args["membersCanCreateInternalRepositories"] = llx.BoolData(convert.ToValue(org.MembersCanCreateInternalRepos))
-	args["membersCanCreatePages"] = llx.BoolData(convert.ToValue(org.MembersCanCreatePages))
-	args["membersCanCreatePublicPages"] = llx.BoolData(convert.ToValue(org.MembersCanCreatePublicPages))
-	args["membersCanCreatePrivatePages"] = llx.BoolData(convert.ToValue(org.MembersCanCreatePrivatePages))
-	args["membersCanForkPrivateRepos"] = llx.BoolData(convert.ToValue(org.MembersCanForkPrivateRepos))
+	args["membersCanCreateRepositories"] = llx.BoolDataPtr(org.MembersCanCreateRepos)
+	args["membersCanCreatePublicRepositories"] = llx.BoolDataPtr(org.MembersCanCreatePublicRepos)
+	args["membersCanCreatePrivateRepositories"] = llx.BoolDataPtr(org.MembersCanCreatePrivateRepos)
+	args["membersCanCreateInternalRepositories"] = llx.BoolDataPtr(org.MembersCanCreateInternalRepos)
+	args["membersCanCreatePages"] = llx.BoolDataPtr(org.MembersCanCreatePages)
+	args["membersCanCreatePublicPages"] = llx.BoolDataPtr(org.MembersCanCreatePublicPages)
+	args["membersCanCreatePrivatePages"] = llx.BoolDataPtr(org.MembersCanCreatePrivatePages)
+	args["membersCanForkPrivateRepos"] = llx.BoolDataPtr(org.MembersCanForkPrivateRepos)
 
 	// Security settings for new repositories
-	args["dependabotAlertsEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.DependabotAlertsEnabledForNewRepos))
-	args["dependabotSecurityUpdatesEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.DependabotSecurityUpdatesEnabledForNewRepos))
-	args["advancedSecurityEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.AdvancedSecurityEnabledForNewRepos))
-	args["secretScanningEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.SecretScanningEnabledForNewRepos))
-	args["secretScanningPushProtectionEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.SecretScanningPushProtectionEnabledForNewRepos))
-	args["secretScanningValidityChecksEnabled"] = llx.BoolData(convert.ToValue(org.SecretScanningValidityChecksEnabled))
+	args["dependabotAlertsEnabledForNewRepos"] = llx.BoolDataPtr(org.DependabotAlertsEnabledForNewRepos)
+	args["dependabotSecurityUpdatesEnabledForNewRepos"] = llx.BoolDataPtr(org.DependabotSecurityUpdatesEnabledForNewRepos)
+	args["advancedSecurityEnabledForNewRepos"] = llx.BoolDataPtr(org.AdvancedSecurityEnabledForNewRepos)
+	args["secretScanningEnabledForNewRepos"] = llx.BoolDataPtr(org.SecretScanningEnabledForNewRepos)
+	args["secretScanningPushProtectionEnabledForNewRepos"] = llx.BoolDataPtr(org.SecretScanningPushProtectionEnabledForNewRepos)
+	args["secretScanningValidityChecksEnabled"] = llx.BoolDataPtr(org.SecretScanningValidityChecksEnabled)
 
 	// Member permissions
-	args["membersCanDeleteRepositories"] = llx.BoolData(convert.ToValue(org.MembersCanDeleteRepositories))
-	args["membersCanChangeRepoVisibility"] = llx.BoolData(convert.ToValue(org.MembersCanChangeRepoVisibility))
-	args["membersCanDeleteIssues"] = llx.BoolData(convert.ToValue(org.MembersCanDeleteIssues))
-	args["readersCanCreateDiscussions"] = llx.BoolData(convert.ToValue(org.ReadersCanCreateDiscussions))
+	args["membersCanDeleteRepositories"] = llx.BoolDataPtr(org.MembersCanDeleteRepositories)
+	args["membersCanChangeRepoVisibility"] = llx.BoolDataPtr(org.MembersCanChangeRepoVisibility)
+	args["membersCanDeleteIssues"] = llx.BoolDataPtr(org.MembersCanDeleteIssues)
+	args["readersCanCreateDiscussions"] = llx.BoolDataPtr(org.ReadersCanCreateDiscussions)
 
 	// Additional security and governance fields
-	args["webCommitSignoffRequired"] = llx.BoolData(convert.ToValue(org.WebCommitSignoffRequired))
-	args["membersCanInviteOutsideCollaborators"] = llx.BoolData(convert.ToValue(org.MembersCanInviteOutsideCollaborators))
-	args["dependencyGraphEnabledForNewRepos"] = llx.BoolData(convert.ToValue(org.DependencyGraphEnabledForNewRepos))
-	args["membersCanCreateTeams"] = llx.BoolData(convert.ToValue(org.MembersCanCreateTeams))
-	args["membersCanViewDependencyInsights"] = llx.BoolData(convert.ToValue(org.MembersCanViewDependencyInsights))
+	args["webCommitSignoffRequired"] = llx.BoolDataPtr(org.WebCommitSignoffRequired)
+	args["membersCanInviteOutsideCollaborators"] = llx.BoolDataPtr(org.MembersCanInviteOutsideCollaborators)
+	args["dependencyGraphEnabledForNewRepos"] = llx.BoolDataPtr(org.DependencyGraphEnabledForNewRepos)
+	args["membersCanCreateTeams"] = llx.BoolDataPtr(org.MembersCanCreateTeams)
+	args["membersCanViewDependencyInsights"] = llx.BoolDataPtr(org.MembersCanViewDependencyInsights)
 	args["defaultRepositoryBranch"] = llx.StringDataPtr(org.DefaultRepositoryBranch)
 	args["deployKeysEnabledForRepositories"] = llx.BoolDataPtr(org.DeployKeysEnabledForRepositories)
 	args["secretScanningPushProtectionCustomLinkEnabled"] = llx.BoolDataPtr(org.SecretScanningPushProtectionCustomLinkEnabled)
@@ -191,10 +191,10 @@ func (g *mqlGithubOrganization) members() ([]any, error) {
 	for {
 		members, resp, err := conn.Client().Organizations.ListMembers(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
-				return nil, nil
+			if githubForbidden(err) {
+				return nil, llx.Forbidden(err)
 			}
-			return nil, err
+			return unreadList(err, &g.Members, "organization members", orgLogin)
 		}
 		allMembers = append(allMembers, members...)
 		if resp.NextPage == 0 {
@@ -234,10 +234,7 @@ func (g *mqlGithubOrganization) outsideCollaborators() ([]any, error) {
 	for {
 		users, resp, err := conn.Client().Organizations.ListOutsideCollaborators(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "403") {
-				return nil, nil
-			}
-			return nil, err
+			return unreadList(err, &g.OutsideCollaborators, "outside collaborators", orgLogin)
 		}
 		allUsers = append(allUsers, users...)
 		if resp.NextPage == 0 {
@@ -277,10 +274,10 @@ func (g *mqlGithubOrganization) owners() ([]any, error) {
 	for {
 		members, resp, err := conn.Client().Organizations.ListMembers(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
-				return nil, nil
+			if githubForbidden(err) {
+				return nil, llx.Forbidden(err)
 			}
-			return nil, err
+			return unreadList(err, &g.Owners, "organization owners", orgLogin)
 		}
 
 		allMembers = append(allMembers, members...)
@@ -342,10 +339,10 @@ func (g *mqlGithubOrganization) teams() ([]any, error) {
 	for {
 		teams, resp, err := conn.Client().Teams.ListTeams(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
-				return nil, nil
+			if githubForbidden(err) {
+				return nil, llx.Forbidden(err)
 			}
-			return nil, err
+			return unreadList(err, &g.Teams, "organization teams", orgLogin)
 		}
 		allTeams = append(allTeams, teams...)
 		if resp.NextPage == 0 {
@@ -441,10 +438,10 @@ func (g *mqlGithubOrganization) webhooks() ([]any, error) {
 	for {
 		hooks, resp, err := conn.Client().Organizations.ListHooks(conn.Context(), ownerLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
-				return nil, nil
+			if githubForbidden(err) {
+				return nil, llx.Forbidden(err)
 			}
-			return nil, err
+			return unreadList(err, &g.Webhooks, "organization webhooks", ownerLogin)
 		}
 		allHooks = append(allHooks, hooks...)
 		if resp.NextPage == 0 {
@@ -652,10 +649,10 @@ func (g *mqlGithubOrganization) installations() ([]any, error) {
 	for {
 		orgInstallations, resp, err := conn.Client().Organizations.ListInstallations(conn.Context(), orgLogin, listOpts)
 		if err != nil {
-			if strings.Contains(err.Error(), "404") {
-				return nil, nil
+			if githubForbidden(err) {
+				return nil, llx.Forbidden(err)
 			}
-			return nil, err
+			return unreadList(err, &g.Installations, "app installations", orgLogin)
 		}
 		allOrgInstallations = append(allOrgInstallations, orgInstallations.Installations...)
 		if resp.NextPage == 0 {

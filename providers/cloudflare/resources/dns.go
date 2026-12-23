@@ -65,7 +65,7 @@ func (c *mqlCloudflareDns) records() ([]any, error) {
 		// Every plan has DNS records, so a 401 or 403 means the token lacks
 		// DNS Read. Reporting that as an empty list reads as a zone with no
 		// records.
-		return refusedList(err, dnsReadPermission)
+		return unreadList(err, &c.Records, dnsReadPermission)
 	}
 
 	var result []any
