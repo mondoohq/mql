@@ -174,6 +174,19 @@ func classifyReadErr(err error, what, scope string) error {
 	return err
 }
 
+// unreadList decides what a listing GitHub would not hand out reports. The list
+// is null when it may not be read or does not exist for the scope, never empty:
+// GitHub answers 404 as well as 403 to a token without the access an endpoint
+// needs, so no entries were seen, which is not the same as there being none.
+// classifyReadErr says which failures stay errors.
+func unreadList(err error, field *plugin.TValue[[]any], what, scope string) ([]any, error) {
+	if err := classifyReadErr(err, what, scope); err != nil {
+		return nil, err
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // collectCursorPages walks a cursor-paginated GitHub listing, which hands out
 // an opaque `after` cursor in the Link header instead of a page number. A
 // cursor seen before ends the walk, so a server that hands back the same

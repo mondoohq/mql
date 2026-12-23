@@ -135,10 +135,16 @@ github.organization @defaults("login name") @root {
   // Number of owned private repositories for the organization
   ownedPrivateRepos int
   // Number of private gists
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   privateGists int
   // Disk usage for the organization
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   diskUsage int
   // Number of collaborators for the organization
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   collaborators int
   // Organization billing email
   billingEmail string
@@ -156,56 +162,104 @@ github.organization @defaults("login name") @root {
   // The default repository permission
   defaultRepositoryPermission string
   // Whether members can create repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreateRepositories bool
   // Whether members can create public repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreatePublicRepositories bool
   // Whether members can create private repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreatePrivateRepositories bool
   // Whether members can create internal repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreateInternalRepositories bool
   // Whether members can create pages
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreatePages bool
   // Whether members can create public pages
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreatePublicPages bool
   // Whether members can create private pages
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreatePrivatePages bool
   // Whether members can fork private repositories to their own GitHub account
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanForkPrivateRepos bool
   // Whether Dependabot alerts are enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   dependabotAlertsEnabledForNewRepos bool
   // Whether Dependabot security updates are enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   dependabotSecurityUpdatesEnabledForNewRepos bool
   // Whether GitHub Advanced Security is enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   advancedSecurityEnabledForNewRepos bool
   // Whether secret scanning is enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   secretScanningEnabledForNewRepos bool
   // Whether secret scanning push protection is enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   secretScanningPushProtectionEnabledForNewRepos bool
   // Whether secret scanning validity checks are enabled
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   secretScanningValidityChecksEnabled bool
   // Whether members can delete repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanDeleteRepositories bool
   // Whether members can change repository visibility
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanChangeRepoVisibility bool
   // Whether members can delete issues
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanDeleteIssues bool
   // Whether readers can create discussions
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   readersCanCreateDiscussions bool
   // List of users that are part of the owners group
+  //
+  // Null when the token may not read the list.
   owners() []github.user
   // List of users that are part of the members group
+  //
+  // Null when the token may not read the list.
   members() []github.user
   // List of outside collaborators
   //
   // Users who have access to one or more repositories in the organization but are not members of the organization.
+  //
+  // Null when the token may not read the list.
   outsideCollaborators() []github.user
   // List of users that are part of the teams group
+  //
+  // Null when the token may not read the list.
   teams() []github.team
   // List of repositories
   repositories() []github.repository
   // List of GitHub installations
+  //
+  // Null when the token may not read the list.
   installations() []github.installation
   // List of webhooks
+  //
+  // Null when the token may not read the list.
   webhooks() []github.webhook
   // List of packages
   packages() []github.package
@@ -218,18 +272,30 @@ github.organization @defaults("login name") @root {
   // Organization audit log entries (requires GitHub Enterprise Cloud)
   auditLog() []github.auditLogEntry
   // Organization self-hosted runners
+  //
+  // Null when the token may not read the list.
   runners() []github.runner
   // Available fine-grained permissions for organization repositories
   repositoryFineGrainedPermissions() []github.repositoryFineGrainedPermission
   // Whether web-based commit signoff is required
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   webCommitSignoffRequired bool
   // Whether members can invite outside collaborators
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanInviteOutsideCollaborators bool
   // Whether the dependency graph is enabled for new repositories
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   dependencyGraphEnabledForNewRepos bool
   // Whether members can create teams
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanCreateTeams bool
   // Whether members can view dependency insights
+  //
+  // Null when GitHub does not report it, which is the case without organization owner access.
   membersCanViewDependencyInsights bool
   // Default branch name for new repositories
   defaultRepositoryBranch string
@@ -264,8 +330,12 @@ github.organization @defaults("login name") @root {
   // Audit log streaming destination configuration (requires GitHub Enterprise Cloud)
   auditLogStreamConfig() github.organization.auditLogStreamConfig
   // GitHub Actions secrets configured at the organization level (values are not exposed)
+  //
+  // Null when the token may not read the list.
   secrets() []github.actionsSecret
   // GitHub Actions variables configured at the organization level
+  //
+  // Null when the token may not read the list.
   variables() []github.actionsVariable
   // GitHub Copilot Business configuration for the organization (requires Copilot admin)
   copilot() github.organization.copilot
@@ -279,12 +349,20 @@ github.organization @defaults("login name") @root {
   // One entry per organization member, pairing the member with their
   // organization role and whether their account has two-factor authentication
   // enabled. Requires organization owner access to report the two-factor state.
+  //
+  // Null when the token may not read the list.
   memberships() []github.organization.membership
   // Invitations that have been sent but not yet accepted
+  //
+  // Null when the token may not read the list.
   pendingInvitations() []github.organization.invitation
   // Invitations that failed to be delivered or were cancelled
+  //
+  // Null when the token may not read the list.
   failedInvitations() []github.organization.invitation
   // Self-hosted runner groups defined for the organization
+  //
+  // Null when the token may not read the list.
   runnerGroups() []github.organization.runnerGroup
   // Rulesets defined at the organization level
   //
@@ -499,8 +577,12 @@ private github.organization.runnerGroup @defaults("name visibility allowsPublicR
   // Network configuration the group's runners use, null when none is set
   networkConfiguration() github.networkConfiguration
   // Repositories allowed to use the group when visibility is selected
+  //
+  // Null when the token may not read the list.
   selectedRepositories() []github.repository
   // Self-hosted runners belonging to the group
+  //
+  // Null when the token may not read the list.
   runners() []github.runner
 }
 
@@ -1342,6 +1424,8 @@ github.repository @defaults("fullName") @root {
   // off.
   codeScanningEnabled() bool
   // Self-hosted runners for the repository
+  //
+  // Null when the token may not read the list.
   runners() []github.runner
   // Deployment environments for the repository
   environments() []github.environment
@@ -1401,8 +1485,12 @@ github.repository @defaults("fullName") @root {
   // Parsed CODEOWNERS rules (from .github/CODEOWNERS, CODEOWNERS, or docs/CODEOWNERS)
   codeowners() github.repository.codeowners
   // GitHub Actions secrets configured at the repository level (values are not exposed)
+  //
+  // Null when the token may not read the list.
   secrets() []github.actionsSecret
   // GitHub Actions variables configured at the repository level
+  //
+  // Null when the token may not read the list.
   variables() []github.actionsVariable
   // GitHub Pages site configuration (null when the repository does not have Pages enabled)
   pages() github.repository.pages
@@ -3254,8 +3342,12 @@ private github.environment @defaults("name id") {
   // Protection rules for this environment
   protectionRules []github.environmentProtectionRule
   // GitHub Actions secrets configured at the environment level (values are not exposed)
+  //
+  // Null when the token may not read the list.
   secrets() []github.actionsSecret
   // GitHub Actions variables configured at the environment level
+  //
+  // Null when the token may not read the list.
   variables() []github.actionsVariable
   // Branch and tag name patterns allowed to deploy to the environment
   //
