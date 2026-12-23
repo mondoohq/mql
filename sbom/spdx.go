@@ -311,8 +311,11 @@ func NewSPDXPackageID(pkg *Package) spdx.ElementID {
 }
 
 func (s *Spdx) Convert(bom *Sbom) (any, error) {
-	spdxLatestBom := s.convertToSpdx(bom)
+	return s.convertVersion(s.convertToSpdx(bom))
+}
 
+// convertVersion converts a document to the SPDX 2 version of the renderer.
+func (s *Spdx) convertVersion(spdxLatestBom *spdx.Document) (any, error) {
 	var spdxBom any
 	var err error
 	switch s.Version {
@@ -341,7 +344,11 @@ func (s *Spdx) Convert(bom *Sbom) (any, error) {
 }
 
 func (s *Spdx) Render(w io.Writer, bom *Sbom) error {
-	spdxBom, err := s.Convert(bom)
+	doc := s.convertToSpdx(bom)
+	if s.Format == FormatSpdxTagValue {
+		spdxFitTagValue(doc)
+	}
+	spdxBom, err := s.convertVersion(doc)
 	if err != nil {
 		return err
 	}
@@ -981,12 +988,14 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 			exception = false
 			unlistedException = unlistedException || !isSPDXExceptionID(w)
 			out.WriteString(w)
-		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
+		// A reference with a line break in it is no identifier. It gets one
+		// below, like any other name.
+		case (strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-")) && w == spdxOneLine(w):
 			out.WriteString(w)
 		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
 			out.WriteString(w)
 		default:
-			ref := spdxLicenseRef(w)
+			ref := spdxLicenseRef(strings.TrimPrefix(w, licenseRefPrefix))
 			if ref == "" {
 				invalid = true
 				return
