@@ -31,7 +31,8 @@ var reTarget = regexp.MustCompile(`([^/:]+?)(:\d+)?$`)
 
 // splitTarget takes a target such as example.com:443, tcp://10.0.0.1:443 or
 // [2001:db8::1]:443 apart. port is empty when the target names none, and ok is
-// false when the target names no address.
+// false when the target names no address. The scheme is dropped: every TLS
+// connection here is made over TCP, so it carries nothing the caller needs.
 func splitTarget(target string) (address, port string, ok bool) {
 	if _, rest, found := strings.Cut(target, "://"); found {
 		target = rest

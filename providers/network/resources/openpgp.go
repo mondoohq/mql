@@ -244,9 +244,10 @@ func (r *mqlOpenpgpIdentity) id() (string, error) {
 
 // remainingLifetime is the time left at now of something created at created
 // that lasts lifetimeSecs. An absent lifetime and a lifetime of zero both mean
-// that it does not expire, which is null.
+// that it does not expire, which is null. So is an unknown creation time: the
+// lifetime has nothing to count from.
 func remainingLifetime(created time.Time, lifetimeSecs *uint32, now time.Time) *llx.RawData {
-	if lifetimeSecs == nil || *lifetimeSecs == 0 {
+	if created.IsZero() || lifetimeSecs == nil || *lifetimeSecs == 0 {
 		return llx.NilData
 	}
 	return llx.TimeData(llx.DurationToTime(created.Unix() + int64(*lifetimeSecs) - now.Unix()))

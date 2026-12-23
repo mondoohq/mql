@@ -154,4 +154,6 @@ func TestRemainingLifetime(t *testing.T) {
 	zero := uint32(0)
 	assert.Nil(t, remainingLifetime(created, &zero, now).Value)
 	assert.Nil(t, remainingLifetime(created, nil, now).Value)
+	// Synthetic: a key without a creation time; no target showed this.
+	assert.Nil(t, remainingLifetime(time.Time{}, &lifetime, now).Value)
 }
