@@ -309,51 +309,72 @@ func (f *File) Tar() (io.ReadCloser, error) {
 // stream may carry (archive/tar reads those up to 1 MiB each).
 const limitedStreamSlack = 2 << 20
 
-// openLimitedFile opens a regular file for a read of at most limit bytes. The
-// path is resolved through the container's archive API: a symlink is followed
-// (to at most maxSymlinkDepth hops) to the file it leads to, a link into /proc,
-// /dev or /sys is refused (the archive API does not see them, and what a link
-// into them names is not an installation), and only a regular file of at most
-// limit bytes is opened. Nothing is copied out of the container here; the
-// content is read, bounded, on the first read.
-func openLimitedFile(dockerClient containerFiles, name string, limit int64, container string, catFs *cat.Fs) (*File, error) {
-	cur := name
-	for depth := 0; ; depth++ {
-		if depth > maxSymlinkDepth {
-			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("too many levels of symbolic links")}
-		}
-		res, err := dockerClient.ContainerStatPath(context.Background(), container, client.ContainerStatPathOptions{Path: cur})
+// openLimitedFile opens a regular file for a read of at most limit bytes,
+// within cat.LimitedReadTimeout for the stats it makes. The path is stat'ed
+// through the container's archive API, which the daemon resolves inside the
+// container: a symlink in the path is resolved by the daemon, and a final
+// symlink is answered with an absolute, fully resolved LinkTarget. That target
+// is stat'ed once and must be a regular file that is no link itself; a target
+// in /proc, /dev or /sys is refused, and a relative or unresolved one too (the
+// daemon does not answer those). Only a regular file of at most limit bytes is
+// opened. Nothing is copied out of the container here; the content is read,
+// bounded, on the first read, which has a budget of its own.
+//
+// An error of the archive API is returned as it is, a NotFound included: it is
+// not retried through a command in the container.
+func openLimitedFile(dockerClient containerFiles, name string, limit int64, ctr string, catFs *cat.Fs) (*File, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cat.LimitedReadTimeout)
+	defer cancel()
+	stat := func(p string) (container.PathStat, error) {
+		res, err := dockerClient.ContainerStatPath(ctx, ctr, client.ContainerStatPathOptions{Path: p})
 		if err != nil {
+			if ctx.Err() != nil {
+				err = os.ErrDeadlineExceeded
+			}
+			return container.PathStat{}, err
+		}
+		return res.Stat, nil
+	}
+	refuse := func(why string) (*File, error) {
+		return nil, &os.PathError{Op: "open", Path: name, Err: errors.New(why)}
+	}
+	readPath := name
+	st, err := stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if target := st.LinkTarget; target != "" {
+		if !path.IsAbs(target) || path.Clean(target) != target {
+			return refuse("symbolic link target is not resolved")
+		}
+		if !isDockerClientSupported(target) {
+			return refuse("symbolic link into /proc, /dev or /sys")
+		}
+		readPath = target
+		if st, err = stat(target); err != nil {
 			return nil, err
 		}
-		if target := res.Stat.LinkTarget; target != "" {
-			if !path.IsAbs(target) {
-				target = path.Join(path.Dir(cur), target)
-			}
-			cur = path.Clean(target)
-			if !isDockerClientSupported(cur) {
-				return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("symbolic link into /proc, /dev or /sys")}
-			}
-			continue
+		if st.LinkTarget != "" {
+			return refuse("symbolic link to a symbolic link")
 		}
-		if !res.Stat.Mode.IsRegular() {
-			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("not a regular file")}
-		}
-		if res.Stat.Size > limit {
-			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("file is over the limit")}
-		}
-		return &File{
-			path:         name,
-			dockerClient: dockerClient,
-			container:    container,
-			catFs:        catFs,
-			uid:          -1,
-			gid:          -1,
-			stat:         res.Stat,
-			limit:        limit,
-			readPath:     cur,
-		}, nil
 	}
+	if !st.Mode.IsRegular() {
+		return refuse("not a regular file")
+	}
+	if st.Size > limit {
+		return refuse("file is over the limit")
+	}
+	return &File{
+		path:         name,
+		dockerClient: dockerClient,
+		container:    ctr,
+		catFs:        catFs,
+		uid:          -1,
+		gid:          -1,
+		stat:         st,
+		limit:        limit,
+		readPath:     readPath,
+	}, nil
 }
 
 // loadLimited copies the file out of the container and reads it, for at most

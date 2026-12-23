@@ -313,10 +313,21 @@ type limitedArchive struct {
 	headers map[string]*tar.Header
 	bodies  map[string][]byte
 	block   bool
-	streams []*limitedStream
+	// statBlocks makes a stat wait for its context, as a daemon that does not
+	// answer does
+	statBlocks bool
+	// raw, when set, is the stream a copy returns, whatever the path
+	raw       io.Reader
+	streams   []*limitedStream
+	statCalls int
 }
 
-func (a *limitedArchive) ContainerStatPath(_ context.Context, _ string, o client.ContainerStatPathOptions) (client.ContainerStatPathResult, error) {
+func (a *limitedArchive) ContainerStatPath(ctx context.Context, _ string, o client.ContainerStatPathOptions) (client.ContainerStatPathResult, error) {
+	a.statCalls++
+	if a.statBlocks {
+		<-ctx.Done()
+		return client.ContainerStatPathResult{}, ctx.Err()
+	}
 	st, ok := a.stats[o.Path]
 	if !ok {
 		return client.ContainerStatPathResult{}, fmt.Errorf("no %s: %w", o.Path, cerrdefs.ErrNotFound)
@@ -328,6 +339,11 @@ func (a *limitedArchive) CopyFromContainer(_ context.Context, _ string, o client
 	st, ok := a.stats[o.SourcePath]
 	if !ok {
 		return client.CopyFromContainerResult{}, fmt.Errorf("no %s: %w", o.SourcePath, cerrdefs.ErrNotFound)
+	}
+	if a.raw != nil {
+		s := &limitedStream{r: a.raw, closed: make(chan struct{})}
+		a.streams = append(a.streams, s)
+		return client.CopyFromContainerResult{Content: s, Stat: st}, nil
 	}
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
@@ -378,8 +394,10 @@ func newLimitedArchive() *limitedArchive {
 	add("/opt/app/lib/a.jar", "0123456789")
 	add("/opt/app/big.jar", strings.Repeat("x", 1000))
 	a.stats["/opt/app"] = container.PathStat{Name: "app", Mode: os.ModeDir | 0o755}
-	a.stats["/opt/app/current"] = container.PathStat{Name: "current", Mode: os.ModeSymlink | 0o777, LinkTarget: "lib/a.jar"}
-	a.stats["/opt/app/abs"] = container.PathStat{Name: "abs", Mode: os.ModeSymlink | 0o777, LinkTarget: "/opt/app/lib/a.jar"}
+	// Measured: tomcat:10.1.34-jre21 on Docker 29.10.2, 2026-12-23: the daemon
+	// answers a symlink, whether its target is relative or itself a link, with
+	// the absolute, fully resolved target in LinkTarget.
+	a.stats["/opt/app/current"] = container.PathStat{Name: "current", Mode: os.ModeSymlink | 0o777, LinkTarget: "/opt/app/lib/a.jar"}
 	// regular files, so that only the link into them refuses
 	for _, p := range []string{"/proc/1/environ", "/dev/zero"} {
 		a.stats[p], a.headers[p] = regularEntry(p, 4)
@@ -387,7 +405,11 @@ func newLimitedArchive() *limitedArchive {
 	}
 	a.stats["/opt/app/to-proc"] = container.PathStat{Name: "to-proc", Mode: os.ModeSymlink | 0o777, LinkTarget: "/proc/1/environ"}
 	a.stats["/opt/app/to-dev"] = container.PathStat{Name: "to-dev", Mode: os.ModeSymlink | 0o777, LinkTarget: "/dev/zero"}
-	a.stats["/opt/app/loop"] = container.PathStat{Name: "loop", Mode: os.ModeSymlink | 0o777, LinkTarget: "loop"}
+	// Synthetic: a daemon does not answer these. A target that is a link, one
+	// that is relative and one that is not clean are refused, not followed.
+	a.stats["/opt/app/chain"] = container.PathStat{Name: "chain", Mode: os.ModeSymlink | 0o777, LinkTarget: "/opt/app/current"}
+	a.stats["/opt/app/relative"] = container.PathStat{Name: "relative", Mode: os.ModeSymlink | 0o777, LinkTarget: "lib/a.jar"}
+	a.stats["/opt/app/unclean"] = container.PathStat{Name: "unclean", Mode: os.ModeSymlink | 0o777, LinkTarget: "/opt/app/../app/lib/a.jar"}
 	a.stats["/opt/app/dev"] = container.PathStat{Name: "dev", Mode: os.ModeDevice | os.ModeCharDevice | 0o666}
 	a.stats["/opt/app/fifo"] = container.PathStat{Name: "fifo", Mode: os.ModeNamedPipe | 0o644}
 	return a
@@ -498,7 +520,7 @@ func TestOpenLimitedRefusesWhatIsNotARegularFile(t *testing.T) {
 // by the read.
 func TestOpenLimitedRefusesAFileSwappedForASymlink(t *testing.T) {
 	a := newLimitedArchive()
-	f, err := limitedFS(a).OpenLimited("/opt/app/abs", 100)
+	f, err := limitedFS(a).OpenLimited("/opt/app/current", 100)
 	require.NoError(t, err)
 	a.stats["/opt/app/lib/a.jar"] = container.PathStat{Name: "a.jar", Mode: os.ModeSymlink | 0o777, LinkTarget: "/etc/shadow"}
 	_, err = f.(interface{ Bytes() ([]byte, error) }).Bytes()
@@ -506,16 +528,18 @@ func TestOpenLimitedRefusesAFileSwappedForASymlink(t *testing.T) {
 	assert.True(t, a.streams[0].isClosed())
 }
 
-// A symlink is followed inside the container to a regular file, and read from
-// the file it leads to. One into /proc, /dev or /sys, and a loop, is refused.
+// A symlink is read through the target the daemon names, which is stat'ed once
+// and must be a regular file. One into /proc, /dev or /sys, a target that is
+// itself a link, and one the daemon does not answer (relative, not clean), is
+// refused without a copy.
 func TestOpenLimitedFollowsSymlinksToRegularFilesOnly(t *testing.T) {
 	fs := limitedFS(newLimitedArchive())
-	for _, p := range []string{"/opt/app/current", "/opt/app/abs"} {
+	for _, p := range []string{"/opt/app/current"} {
 		got, err := readLimited(t, fs, p, 100)
 		require.NoError(t, err, p)
 		assert.Equal(t, "0123456789", string(got), p)
 	}
-	for _, p := range []string{"/opt/app/to-proc", "/opt/app/to-dev", "/opt/app/loop"} {
+	for _, p := range []string{"/opt/app/to-proc", "/opt/app/to-dev", "/opt/app/chain", "/opt/app/relative", "/opt/app/unclean"} {
 		a := newLimitedArchive()
 		_, err := limitedFS(a).OpenLimited(p, 100)
 		assert.Error(t, err, p)
@@ -540,29 +564,66 @@ func TestOpenLimitedStopsAtTheDeadline(t *testing.T) {
 	assert.True(t, a.streams[0].isClosed(), "the deadline closes the stream")
 }
 
-// What the archive API does not see is read inside the container, bounded by
-// the cat file system; a relative path is refused.
-func TestOpenLimitedForPathsTheArchiveAPICannotSee(t *testing.T) {
-	fs := limitedFS(newLimitedArchive())
-	// the fake container answers a bounded read of the tmpfs file; the archive
-	// API does not know it
-	fs.catFS = cat.New(headContainer{})
-	got, err := readLimited(t, fs, "/run/nginx.pid", 100)
-	require.NoError(t, err)
-	assert.Equal(t, "71\n", string(got))
+// Every stat has a deadline, not only the copy: a daemon that does not answer
+// ends the open at cat.LimitedReadTimeout.
+func TestOpenLimitedStopsAStatAtTheDeadline(t *testing.T) {
+	old := cat.LimitedReadTimeout
+	cat.LimitedReadTimeout = 100 * time.Millisecond
+	defer func() { cat.LimitedReadTimeout = old }()
 
-	_, err = fs.OpenLimited("/proc/1/environ", 100)
-	assert.Error(t, err, "the fake container has no such file")
-	_, err = fs.OpenLimited("opt/app/lib/a.jar", 100)
-	assert.ErrorIs(t, err, os.ErrInvalid)
+	a := newLimitedArchive()
+	a.statBlocks = true
+	start := time.Now()
+	_, err := limitedFS(a).OpenLimited("/opt/app/current", 100)
+	assert.ErrorIs(t, err, os.ErrDeadlineExceeded)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Equal(t, 1, a.statCalls)
 }
 
-// headContainer is fakeContainer, answering a bounded read with head -c.
-type headContainer struct{ fakeContainer }
+// longNameStream is a tar stream of consecutive GNU long-name headers of 1 MiB
+// each, which archive/tar reads one after the other before it returns an entry:
+// without a limit under the tar reader it reads as many MiB as are sent.
+type longNameStream struct {
+	left  int
+	chunk []byte
+	sent  int64
+}
 
-func (c headContainer) RunCommand(command string) (*shared.Command, error) {
-	if strings.Contains(command, "head -c") && strings.Contains(command, "/run/nginx.pid") {
-		return &shared.Command{Command: command, Stdout: bytes.NewBufferString("71\n"), Stderr: &bytes.Buffer{}}, nil
+func (s *longNameStream) Read(p []byte) (int, error) {
+	if len(s.chunk) == 0 {
+		if s.left == 0 {
+			return 0, io.EOF
+		}
+		s.left--
+		const size = 1 << 20
+		hdr := make([]byte, 512)
+		copy(hdr, "././@LongLink")
+		copy(hdr[100:], "0000644\x00")
+		copy(hdr[124:], fmt.Sprintf("%011o\x00", size))
+		hdr[156] = 'L'
+		copy(hdr[257:], "ustar  \x00")
+		copy(hdr[148:], "        ")
+		sum := 0
+		for _, b := range hdr {
+			sum += int(b)
+		}
+		copy(hdr[148:], fmt.Sprintf("%06o\x00 ", sum))
+		s.chunk = append(hdr, make([]byte, size)...)
 	}
-	return c.fakeContainer.RunCommand(command)
+	n := copy(p, s.chunk)
+	s.chunk = s.chunk[n:]
+	s.sent += int64(n)
+	return n, nil
+}
+
+// Synthetic: a stream of long-name headers is read for at most the limit plus
+// limitedStreamSlack, then refused.
+func TestOpenLimitedBoundsTheStreamBelowTheTarReader(t *testing.T) {
+	a := newLimitedArchive()
+	stream := &longNameStream{left: 64}
+	a.raw = stream
+	_, err := readLimited(t, limitedFS(a), "/opt/app/lib/a.jar", 100)
+	require.Error(t, err)
+	assert.LessOrEqual(t, stream.sent, int64(100+limitedStreamSlack+(1<<20)), "read no more than the bound, plus what one read of the pipe holds")
+	assert.True(t, a.streams[0].isClosed())
 }
