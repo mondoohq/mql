@@ -400,4 +400,11 @@ Match User "bob"
 	assert.Equal(t, "alice bob", paramValue("AllowUsers", `"alice" 'bob'`))
 	assert.Equal(t, `"dd staff"`, paramValue("AllowGroups", `"dd staff"`))
 	assert.Equal(t, `"no`, paramValue("PermitRootLogin", `"no`))
+
+	// Synthetic: a quote and a backslash inside an argument with a blank.
+	value := paramValue("AllowGroups", `a "b \"c\" d\\"`)
+	assert.Equal(t, `a "b \"c\" d\\"`, value)
+	args, ok := argvSplit(value)
+	require.True(t, ok)
+	assert.Equal(t, []string{"a", `b "c" d\`}, args)
 }

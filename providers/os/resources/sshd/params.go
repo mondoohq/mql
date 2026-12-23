@@ -77,6 +77,9 @@ var listParams = map[string]bool{
 	"SetEnv":                true,
 }
 
+// argvEscaper escapes an argument for double quotes, the reverse of argvSplit.
+var argvEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
 // paramValue returns the value sshd reads from a keyword's arguments, so
 // `PermitRootLogin "no"` is `no`. Among several arguments, and for keywords
 // that take a list, an argument with a blank in it keeps its quotes.
@@ -99,7 +102,7 @@ func paramValue(key, args string) string {
 	}
 	for i, f := range fields {
 		if f == "" || strings.ContainsAny(f, " \t") {
-			fields[i] = `"` + f + `"`
+			fields[i] = `"` + argvEscaper.Replace(f) + `"`
 		}
 	}
 	return strings.Join(fields, " ")
