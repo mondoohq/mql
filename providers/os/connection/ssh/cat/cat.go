@@ -4,10 +4,12 @@
 package cat
 
 import (
+	"context"
 	"io"
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -21,9 +23,10 @@ import (
 // LimitedReadTimeout is how long a read of OpenLimited waits for its command. A
 // read of a few MB over SSH with sudo takes well under a second (see the debug
 // line "limited read"), so this leaves a wide margin and still bounds a scan
-// that a stuck command would hold. The command runner has no context to cancel:
-// when the time is up the read fails and the command is left to finish on its
-// own.
+// that a stuck command would hold. When the time is up the read fails. A runner
+// that takes a context (shared.ContextCommandRunner) gets the deadline and ends
+// its command; the read also runs under the target's timeout command where there
+// is one, which ends the command even if the connection could not.
 var LimitedReadTimeout = 15 * time.Second
 
 type CommandRunner interface {
@@ -58,6 +61,11 @@ type Fs struct {
 	commandRunner CommandRunner
 	statter       statter
 	base64        *bool
+	// timeoutCmd is whether the target has a timeout command that takes
+	// "timeout <seconds> <command>", once timeoutKnown
+	timeoutMu    sync.Mutex
+	timeoutKnown bool
+	timeoutCmd   bool
 }
 
 func (cat *Fs) Name() string {
@@ -82,6 +90,31 @@ func (cat *Fs) base64available() bool {
 	}
 	log.Debug().Msg("use base64 encoding for data transfer")
 	return cmd.ExitStatus == 0
+}
+
+// useTimeoutCommand reports whether the target has a timeout command, probed
+// with "timeout 1 true". GNU coreutils, busybox 1.30 and later (older busybox
+// takes "-t" and fails the probe) and FreeBSD have one; macOS and AIX do not, and
+// on Windows timeout.exe fails the probe with exit status 1. Without it a bounded
+// read is not wrapped. Only a definite answer is kept: when the probe could not
+// run (a transport error, or no answer within the read's timeout) the read goes
+// unwrapped and the next call probes again.
+func (cat *Fs) useTimeoutCommand() bool {
+	cat.timeoutMu.Lock()
+	defer cat.timeoutMu.Unlock()
+	if cat.timeoutKnown {
+		return cat.timeoutCmd
+	}
+	ctx, cancel := context.WithTimeout(shared.WithRunOnlyCancel(context.Background()), LimitedReadTimeout)
+	defer cancel()
+	cmd, err := shared.RunCommandContext(ctx, cat.commandRunner, "timeout 1 true")
+	if err != nil || cmd == nil {
+		log.Debug().Err(err).Msg("could not probe for the timeout command on the target")
+		return false
+	}
+	cat.timeoutKnown = true
+	cat.timeoutCmd = cmd.ExitStatus == 0
+	return cat.timeoutCmd
 }
 
 func (cat *Fs) Open(name string) (afero.File, error) {
@@ -117,6 +150,7 @@ func (cat *Fs) OpenLimited(name string, limit int64) (afero.File, error) {
 	f := NewFile(cat, name, cat.useBase64encoding())
 	f.limit = limit + 1
 	f.timeout = LimitedReadTimeout
+	f.serverTimeout = cat.useTimeoutCommand()
 	return f, nil
 }
 
