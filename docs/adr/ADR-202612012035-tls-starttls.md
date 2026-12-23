@@ -74,6 +74,12 @@ Three facts from this measurement shape the decision:
    and `ldap` (RFC 4511, StartTLS extended operation). The LDAP request is a
    fixed 31-byte message and the response is read with a minimal BER decoder for
    the message envelope and `resultCode`; no LDAP library is added.
+   The decoder reads a definite length in the short form and in a long form
+   of up to four length octets (`30 84 00 00 00 20`), because BER leaves the
+   form to the encoder; the content of the message stays bounded at 4096
+   bytes, and the indefinite form is refused. The long forms are covered by
+   hand-built responses only: OpenLDAP and Samba answered in the short form,
+   and no Windows domain controller has been measured (added 2026-12-23).
 3. **The protocol is named, never guessed.** `tls.startTls` keeps the meaning
    it has on `main`: empty for TLS from the first byte, otherwise the protocol
    that upgrades the connection. It can now be set at init for every protocol,

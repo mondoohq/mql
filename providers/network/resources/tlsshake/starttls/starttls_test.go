@@ -25,6 +25,46 @@ func dial(t *testing.T, srv *starttlstest.Server) net.Conn {
 	return conn
 }
 
+// tlv encodes one BER element. lengthOctets is the number of octets after the
+// first length octet: 0 for the short form, 1 to 4 for a long form.
+func tlv(tag byte, lengthOctets int, value string) string {
+	out := []byte{tag}
+	if lengthOctets == 0 {
+		if len(value) > 0x7f {
+			panic("value needs a long-form length")
+		}
+		out = append(out, byte(len(value)))
+	} else {
+		out = append(out, 0x80|byte(lengthOctets))
+		for i := lengthOctets - 1; i >= 0; i-- {
+			out = append(out, byte(len(value)>>(8*i)))
+		}
+	}
+	return string(out) + value
+}
+
+// ldapResponse hand-builds a StartTLS ExtendedResponse for message 1 (RFC
+// 4511 section 4.12): the envelope with envelopeOctets length octets, every
+// element inside it with elementOctets. No server sent these bytes; they
+// exercise the length forms BER allows. responseName is left out when empty.
+func ldapResponse(envelopeOctets, elementOctets int, resultCode byte, diagnostic, responseName string) string {
+	result := tlv(0x0a, elementOctets, string([]byte{resultCode})) +
+		tlv(0x04, elementOctets, "") +
+		tlv(0x04, elementOctets, diagnostic)
+	if responseName != "" {
+		result += tlv(0x8a, elementOctets, responseName)
+	}
+	return tlv(0x30, envelopeOctets, tlv(0x02, elementOctets, "\x01")+tlv(0x78, elementOctets, result))
+}
+
+// The helper writes the lengths this file's cases rely on.
+func TestLDAPResponseHelper(t *testing.T) {
+	assert.Equal(t, starttlstest.OpenLDAP[0].Reply, ldapResponse(0, 0, 0, "", ""))
+	assert.Equal(t, starttlstest.OpenLDAPWithoutTLS[0].Reply, ldapResponse(0, 0, 2, "unsupported extended operation", ""))
+	assert.Equal(t, starttlstest.SambaAD[0].Reply, ldapResponse(0, 0, 0, "", "1.3.6.1.4.1.1466.20037"))
+	assert.Equal(t, "\x04\x84\x00\x00\x01\x02"+strings.Repeat("x", 258), tlv(0x04, 4, strings.Repeat("x", 258)))
+}
+
 func serverConf(t *testing.T, curves ...tls.CurveID) *tls.Config {
 	return &tls.Config{
 		Certificates:     []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")},
@@ -84,6 +124,17 @@ func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
 		{"postfix without tls", starttls.SMTP, starttlstest.PostfixSMTPWithoutTLS, "STARTTLS"},
 		// Measured: OpenLDAP 2.6.10 without a certificate, resultCode 2.
 		{"openldap without tls", starttls.LDAP, starttlstest.OpenLDAPWithoutTLS, ""},
+		// Hand-built, not captured from a server: refusals with every length in
+		// the four-byte long form. resultCode 52 is unavailable, 2 protocolError.
+		{"ldap unavailable with four-byte lengths", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 4, 52, "TLS is not available", "")},
+		}, ""},
+		{"ldap protocolError with four-byte lengths", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 4, 2, "", "1.3.6.1.4.1.1466.20037")},
+		}, ""},
+		{"ldap unavailable with a long envelope and short elements", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 0, 52, "", "")},
+		}, ""},
 		// Synthetic: a server that lists STARTTLS and then refuses it; no target showed this.
 		{"smtp 454 on the command", starttls.SMTP, starttlstest.Script{
 			{"", "220 mail ESMTP\r\n"},
@@ -241,6 +292,32 @@ func TestNegotiate_AcceptsOtherValidReplies(t *testing.T) {
 		{"ldap response with a two-byte length", starttls.LDAP, starttlstest.Script{
 			{starttlstest.LDAPStartTLSRequest, "\x30\x82\x00\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"},
 		}},
+		// Hand-built, not captured from a server: the OpenLDAP response with
+		// every length in the four-byte long form (0x84), 38 bytes.
+		{"ldap response with four-byte lengths", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x84\x00\x00\x00\x20" +
+				"\x02\x84\x00\x00\x00\x01\x01" +
+				"\x78\x84\x00\x00\x00\x13" +
+				"\x0a\x84\x00\x00\x00\x01\x00" +
+				"\x04\x84\x00\x00\x00\x00" +
+				"\x04\x84\x00\x00\x00\x00"},
+		}},
+		{"ldap response with four-byte lengths and a response name", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 4, 0, "", "1.3.6.1.4.1.1466.20037")},
+		}},
+		{"ldap response with a long envelope and short elements", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 0, 0, "", "")},
+		}},
+		{"ldap response with a short envelope and long elements", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(0, 3, 0, "", "")},
+		}},
+		{"ldap response with one-byte long-form lengths", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(1, 1, 0, "", "")},
+		}},
+		// 4096 bytes of content is the bound of the reader.
+		{"ldap response at the size bound", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 4, 0, strings.Repeat("x", 4096-32), "")},
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -296,6 +373,39 @@ func TestNegotiate_RejectsMalformedReplies(t *testing.T) {
 		}},
 		{"ldap element longer than the message", starttls.LDAP, starttlstest.Script{
 			{starttlstest.LDAPStartTLSRequest, "\x30\x05\x02\x01\x01\x78\x7f"},
+		}},
+		{"ldap indefinite length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x80\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00\x00\x00"},
+		}},
+		{"ldap five-byte length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x85\x00\x00\x00\x00\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"},
+		}},
+		{"ldap four-byte length one over the bound", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, ldapResponse(4, 4, 0, strings.Repeat("x", 4097-32), "")},
+		}},
+		{"ldap four-byte length of 4 GiB", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x84\xff\xff\xff\xff"},
+		}},
+		{"ldap four-byte length of 2 GiB", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x84\x80\x00\x00\x00"},
+		}},
+		{"ldap element with a four-byte length beyond the message", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x0d\x02\x01\x01\x78\x84\x00\x00\x00\x08\x0a\x01\x00\x04\x00"},
+		}},
+		{"ldap element with a four-byte length of 4 GiB", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x0d\x02\x01\x01\x78\x84\xff\xff\xff\xff\x0a\x01\x00\x04\x00"},
+		}},
+		{"ldap element with a five-byte length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x11\x02\x01\x01\x78\x85\x00\x00\x00\x00\x07\x0a\x01\x00\x04\x00\x04\x00"},
+		}},
+		{"ldap element with an indefinite length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x0e\x02\x01\x01\x78\x80\x0a\x01\x00\x04\x00\x04\x00\x00\x00"},
+		}},
+		{"ldap element whose length octets are cut off", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x06\x02\x01\x01\x78\x84\x00"},
+		}},
+		{"ldap result code with an indefinite length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x08\x02\x01\x01\x78\x03\x0a\x80\x00"},
 		}},
 	}
 	for _, tc := range cases {

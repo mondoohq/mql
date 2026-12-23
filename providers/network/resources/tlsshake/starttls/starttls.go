@@ -25,8 +25,9 @@ const (
 const (
 	maxLineBytes = 4096
 	maxLines     = 64
-	// maxLDAPMessage bounds the LDAP response. The StartTLS response of
-	// OpenLDAP is 14 bytes, with a diagnostic message 44.
+	// maxLDAPMessage bounds the content of the LDAP response, whatever form
+	// its length is written in. The StartTLS response of OpenLDAP is 14
+	// bytes, with a diagnostic message 44.
 	maxLDAPMessage = 4096
 )
 
@@ -452,27 +453,61 @@ var ldapStartTLSRequest = []byte{
 	'1', '4', '6', '6', '.', '2', '0', '0', '3', '7',
 }
 
+// maxBERLengthOctets is the longest long-form length this reader decodes: four
+// octets after the first, as in "30 84 00 00 00 20". X.690 lets an encoder
+// pick any long form, also for a value that fits the short form, and LDAP
+// (RFC 4511 section 5.1) only rules out the indefinite form. Four octets
+// cover every length an LDAP message can have here; the value they encode is
+// still bounded by the caller.
+const maxBERLengthOctets = 4
+
+// berLongLength decodes the octets of a long-form length. It stops at the
+// first octet that takes the value over max, so the result cannot overflow.
+func berLongLength(octets []byte, max int) (length int, ok bool) {
+	for _, o := range octets {
+		length = length<<8 | int(o)
+		if length > max {
+			return 0, false
+		}
+	}
+	return length, true
+}
+
+// berLengthOctets returns how many octets follow the first length octet
+// first: none for the short form, one to maxBERLengthOctets for the long
+// form. The indefinite form (0x80) and longer long forms are errors.
+func berLengthOctets(first byte) (int, error) {
+	if first < 0x80 {
+		return 0, nil
+	}
+	n := int(first & 0x7f)
+	if n == 0 {
+		return 0, fmt.Errorf("%w: indefinite BER length", ErrMalformed)
+	}
+	if n > maxBERLengthOctets {
+		return 0, fmt.Errorf("%w: BER length of %d octets, at most %d are read", ErrMalformed, n, maxBERLengthOctets)
+	}
+	return n, nil
+}
+
 // berLength reads a definite BER length of at most max.
 func berLength(r io.Reader, max int) (int, error) {
-	var b [1]byte
-	if _, err := io.ReadFull(r, b[:]); err != nil {
+	var b [maxBERLengthOctets]byte
+	if _, err := io.ReadFull(r, b[:1]); err != nil {
 		return 0, err
 	}
-	if b[0] < 0x80 {
+	n, err := berLengthOctets(b[0])
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
 		return int(b[0]), nil
 	}
-	n := int(b[0] & 0x7f)
-	if n == 0 || n > 2 {
-		return 0, fmt.Errorf("%w: unsupported BER length", ErrMalformed)
+	if _, err := io.ReadFull(r, b[:n]); err != nil {
+		return 0, err
 	}
-	length := 0
-	for range n {
-		if _, err := io.ReadFull(r, b[:]); err != nil {
-			return 0, err
-		}
-		length = length<<8 | int(b[0])
-	}
-	if length > max {
+	length, ok := berLongLength(b[:n], max)
+	if !ok {
 		return 0, fmt.Errorf("%w: LDAP message longer than %d bytes", ErrMalformed, max)
 	}
 	return length, nil
@@ -484,18 +519,21 @@ func berElement(b []byte) (tag byte, value, rest []byte, err error) {
 		return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
 	}
 	tag = b[0]
-	length := int(b[1])
-	off := 2
-	if b[1] >= 0x80 {
-		n := int(b[1] & 0x7f)
-		if n == 0 || n > 2 || len(b) < 2+n {
-			return 0, nil, nil, fmt.Errorf("%w: unsupported BER length", ErrMalformed)
-		}
-		length = 0
-		for i := range n {
-			length = length<<8 | int(b[2+i])
+	n, err := berLengthOctets(b[1])
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	length, off := int(b[1]), 2
+	if n > 0 {
+		if len(b) < 2+n {
+			return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
 		}
 		off = 2 + n
+		var ok bool
+		// No element can be longer than what is left of the message.
+		if length, ok = berLongLength(b[2:off], len(b)-off); !ok {
+			return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
+		}
 	}
 	if len(b) < off+length {
 		return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
