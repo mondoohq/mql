@@ -383,11 +383,13 @@ private ollama.model.info @defaults("architecture parameterCount sizeLabel") {
   sizeLabel string
   // GGUF-embedded license identifier
   license string
-  // Model author or organization
+  // Model author, or the organization when no author is named
   author string
   // Model description
   description string
   // Total parameter count
+  //
+  // Null when the model file does not state it.
   parameterCount int
   // Training or supported languages
   languages []string
@@ -396,18 +398,32 @@ private ollama.model.info @defaults("architecture parameterCount sizeLabel") {
   // Training datasets
   datasets []string
   // Context window length in tokens
+  //
+  // Null when the model file does not state it.
   contextLength int
   // Token embedding dimension
+  //
+  // Null when the model file does not state it.
   embeddingLength int
   // Number of transformer blocks (layers)
+  //
+  // Null when the model file does not state it.
   blockCount int
   // Feed-forward network hidden dimension
+  //
+  // Null when the model file does not state one number for all layers.
   feedForwardLength int
   // Number of attention heads
+  //
+  // Null when the model file does not state one number for all layers.
   headCount int
   // Number of key-value attention heads (for GQA)
+  //
+  // Null when the model file does not state one number for all layers.
   headCountKv int
   // Vocabulary size
+  //
+  // Null when the model file does not state it.
   vocabSize int
   // Number of experts (for MoE models, 0 otherwise)
   expertCount int
