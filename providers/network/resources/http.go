@@ -348,6 +348,10 @@ func parseHeaderFieldsD(raw []any, f func(key string, value string), delimFields
 		fields := strings.Split(h, delimFields)
 		for j := range fields {
 			field := strings.TrimSpace(fields[j])
+			if field == "" {
+				// a trailing or doubled delimiter separates nothing
+				continue
+			}
 			s := strings.SplitN(field, delimKV, 2)
 			if len(s) == 1 {
 				f(s[0], "")
@@ -579,7 +583,8 @@ func parseSetCookieDirectives(raw any) (name *llx.RawData, value *llx.RawData, p
 	}
 
 	for i, field := range strings.Split(header, ";") {
-		key, val, hasValue := strings.Cut(strings.TrimSpace(field), "=")
+		field = strings.TrimSpace(field)
+		key, val, hasValue := strings.Cut(field, "=")
 
 		// RFC 6265 section 5.2: the first field is the cookie's name and value,
 		// and every field after it is an attribute. Position is what decides
@@ -592,6 +597,11 @@ func parseSetCookieDirectives(raw any) (name *llx.RawData, value *llx.RawData, p
 			if hasValue {
 				name, value = llx.StringData(key), llx.StringData(val)
 			}
+			continue
+		}
+
+		if field == "" {
+			// a trailing semicolon starts no attribute
 			continue
 		}
 
@@ -667,8 +677,12 @@ func parseCspDirectives(raw []any) map[string]any {
 	m := map[string]any{}
 	parseHeaderFieldsD(raw, func(key string, value string) {
 		// CSP3: directive names are ASCII case-insensitive; their values
-		// keep their casing
-		m[strings.ToLower(key)] = value
+		// keep their casing. A browser ignores a directive whose name the
+		// policy already used, so the first one is in effect.
+		key = strings.ToLower(key)
+		if _, ok := m[key]; !ok {
+			m[key] = value
+		}
 	}, ";", " ")
 	return m
 }

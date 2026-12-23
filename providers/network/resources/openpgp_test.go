@@ -8,12 +8,14 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // testdata/openpgp holds /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release from a
@@ -137,4 +139,19 @@ func TestPgpAlgoStringNamesV6Keys(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Synthetic: a key extended by a new self-signature six years after it was
+// created. gpg shows the expiry as key creation plus lifetime.
+func TestRemainingLifetime(t *testing.T) {
+	created := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	lifetime := uint32(time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC).Sub(created).Seconds())
+
+	want := llx.DurationToTime(int64(time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC).Sub(now).Seconds()))
+	assert.Equal(t, &want, remainingLifetime(created, &lifetime, now).Value)
+
+	zero := uint32(0)
+	assert.Nil(t, remainingLifetime(created, &zero, now).Value)
+	assert.Nil(t, remainingLifetime(created, nil, now).Value)
 }

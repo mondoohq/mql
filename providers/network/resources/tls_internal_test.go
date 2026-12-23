@@ -249,3 +249,23 @@ func TestExplainRefusedHandshake(t *testing.T) {
 		assert.Equal(t, dialErr, explainRefusedHandshake(dialErr, true))
 	})
 }
+
+// Synthetic: every form a tls or smtp target can take.
+func TestSplitTarget(t *testing.T) {
+	for target, want := range map[string][2]string{
+		"example.com":             {"example.com", ""},
+		"example.com:8443":        {"example.com", "8443"},
+		"tcp://10.0.0.1:443":      {"10.0.0.1", "443"},
+		"2001:db8::1":             {"2001:db8::1", ""},
+		"[2001:db8::1]":           {"2001:db8::1", ""},
+		"tcp://[2001:db8::1]:465": {"2001:db8::1", "465"},
+	} {
+		address, port, ok := splitTarget(target)
+		assert.True(t, ok, target)
+		assert.Equal(t, want, [2]string{address, port}, target)
+	}
+	for _, target := range []string{"", "[2001:db8::1", "[2001:db8::1]443", "[example]:443"} {
+		_, _, ok := splitTarget(target)
+		assert.False(t, ok, target)
+	}
+}
