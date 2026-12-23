@@ -90,8 +90,10 @@ func consoleDefaultFormatFieldName() zerolog.Formatter {
 	}
 }
 
+// zerolog quotes the control characters of a string, but writes DEL and C1 in
+// a list or object as they are.
 func consoleDefaultFormatFieldValue(i any) string {
-	return fmt.Sprintf("%s", i)
+	return stringx.EscapeControl(fmt.Sprintf("%s", i))
 }
 
 func consoleDefaultFormatErrFieldName() zerolog.Formatter {
@@ -102,7 +104,7 @@ func consoleDefaultFormatErrFieldName() zerolog.Formatter {
 
 func consoleDefaultFormatErrFieldValue() zerolog.Formatter {
 	return func(i any) string {
-		return termenv.String(fmt.Sprintf("%s", i)).Foreground(colors.DefaultColorTheme.Error).String()
+		return termenv.String(stringx.EscapeControl(fmt.Sprintf("%s", i))).Foreground(colors.DefaultColorTheme.Error).String()
 	}
 }
 

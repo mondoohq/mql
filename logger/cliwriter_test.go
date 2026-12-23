@@ -31,3 +31,13 @@ func TestNewConsoleWriter_message(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: control characters in the fields of a log message; no target
+// showed this.
+func TestNewConsoleWriter_fields(t *testing.T) {
+	var buf bytes.Buffer
+	l := NewConsoleWriter(&buf, true)
+	l.Error().Str("title", "a\x1b[2J\u009b").Strs("names", []string{"b\x7f\u009b"}).Msg("ok")
+	assert.Contains(t, buf.String(), `"a\x1b[2J\u009b"`)
+	assert.Contains(t, buf.String(), `["b\x7f\u009b"]`)
+}
