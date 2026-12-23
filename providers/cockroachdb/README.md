@@ -14,7 +14,8 @@ What the connecting user can read decides what the provider can report:
 | databases, tables, privileges | a privilege on each database; without the `admin` role, CockroachDB leaves out what the user may not see, without an error |
 | cluster settings and host-based authentication rules | `VIEWCLUSTERSETTING` |
 | insecure mode, nodes, certificates, stores | `VIEWCLUSTERMETADATA` |
-| role options, password storage, role session defaults, backup schedules | the `admin` role |
+| backup schedules | `VIEWJOB` on CockroachDB 26.4, the `admin` role on 24.3 |
+| role options, password storage, role session defaults | the `admin` role |
 
 A least-privileged auditor without the `admin` role:
 
@@ -32,7 +33,7 @@ Arguments:
 - `[host]` or `--host` - the node to connect to.
 - `--port` - the SQL port (default `26257`).
 - `--user` - the user to authenticate as (default `root`).
-- `--certs-dir` - a CockroachDB certificate directory, as `cockroach cert` writes it. The provider uses `ca.crt` and `client.<user>.crt`/`client.<user>.key` from it and verifies the server certificate (`--sslmode verify-full`).
+- `--certs-dir` - a CockroachDB certificate directory, as `cockroach cert` writes it. The provider uses `ca.crt` and `client.<user>.crt`/`client.<user>.key` from it (only `ca.crt` when a password is given and the user has no certificate there) and verifies the server certificate (`--sslmode verify-full`).
 - `--ask-pass` - prompt for a password (or `--password`).
 - `--sslmode`, `--sslrootcert`, `--sslcert`, `--sslkey` - TLS settings, as for any PostgreSQL client. The default mode is `prefer`, or `verify-full` with `--certs-dir`.
 - `--database` - the database to connect to (default `defaultdb`).

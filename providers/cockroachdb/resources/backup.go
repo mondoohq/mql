@@ -18,10 +18,14 @@ type mqlCockroachdbBackupScheduleInternal struct {
 // encryptedBackupOption matches the BACKUP options that encrypt a backup.
 var encryptedBackupOption = regexp.MustCompile(`(?i)\b(encryption_passphrase|kms)\s*=`)
 
+// quotedText matches string literals and quoted identifiers.
+var quotedText = regexp.MustCompile(`'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"`)
+
 // isEncryptedBackup reports whether a BACKUP statement writes encrypted
-// backups.
+// backups. Quoted text is left out, because a destination URI can have a kms
+// parameter of its own.
 func isEncryptedBackup(statement string) bool {
-	return encryptedBackupOption.MatchString(statement)
+	return encryptedBackupOption.MatchString(quotedText.ReplaceAllString(statement, "''"))
 }
 
 func (r *mqlCockroachdbCluster) backupSchedules() ([]any, error) {

@@ -5,6 +5,8 @@ package connection
 
 import (
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,6 +67,36 @@ func TestCertsDir(t *testing.T) {
 		if got := q.Query().Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+func TestCertsDirPasswordUserWithoutCertificate(t *testing.T) {
+	dir := t.TempDir()
+	conf := &inventory.Config{
+		Type: "cockroachdb", Host: "h", Options: map[string]string{OptionCertsDir: dir},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("auditor", "secret")},
+	}
+	connect := func() url.Values {
+		conn, err := NewCockroachdbConnection(1, &inventory.Asset{Connections: []*inventory.Config{conf}}, conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(conn.connString())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Query()
+	}
+	q := connect()
+	if q.Has("sslcert") || q.Has("sslkey") || q.Get("sslmode") != "verify-full" || q.Get("sslrootcert") != filepath.Join(dir, "ca.crt") {
+		t.Errorf("connection options = %v, want the CA and verify-full without a client certificate", q)
+	}
+	cert := filepath.Join(dir, "client.auditor.crt")
+	if err := os.WriteFile(cert, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := connect().Get("sslcert"); got != cert {
+		t.Errorf("sslcert = %q, want %q", got, cert)
 	}
 }
 
