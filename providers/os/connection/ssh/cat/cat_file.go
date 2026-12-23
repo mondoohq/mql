@@ -5,8 +5,10 @@ package cat
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +19,7 @@ import (
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 func NewFile(catfs *Fs, path string, useBase64encoding bool) *File {
@@ -38,6 +41,8 @@ type File struct {
 	limit int64
 	// timeout bounds a read with a limit, 0 for none
 	timeout time.Duration
+	// serverTimeout runs the bounded read under the target's timeout command
+	serverTimeout bool
 }
 
 // Bytes returns the content of the file, read on first use, without a copy. The
@@ -65,41 +70,61 @@ func (f *File) load() (*bytes.Reader, error) {
 
 func (f *File) readContent() ([]byte, error) {
 	if f.limit <= 0 || f.timeout <= 0 {
-		return f.runRead()
+		return f.runRead(context.Background())
 	}
 	type result struct {
 		data []byte
 		err  error
 	}
 	start := time.Now()
+	// The deadline reaches a runner that takes a context, which ends the
+	// command on the target. A runner without one cannot be stopped: the wait
+	// below still returns on time and the command is left to finish.
+	ctx, cancel := context.WithTimeout(context.Background(), f.timeout)
+	defer cancel()
 	ch := make(chan result, 1)
 	go func() {
-		data, err := f.runRead()
+		data, err := f.runRead(ctx)
 		ch <- result{data, err}
 	}()
 	select {
 	case r := <-ch:
+		if r.err != nil && ctx.Err() != nil {
+			// a runner that takes the deadline answers before the wait ends
+			return nil, f.timedOut()
+		}
 		log.Debug().Str("path", f.path).Int("bytes", len(r.data)).Dur("duration", time.Since(start)).Msg("limited read")
 		return r.data, r.err
-	case <-time.After(f.timeout):
-		log.Warn().Str("path", f.path).Dur("timeout", f.timeout).Msg("limited read timed out")
-		return nil, &os.PathError{Op: "read", Path: f.path, Err: os.ErrDeadlineExceeded}
+	case <-ctx.Done():
+		return nil, f.timedOut()
 	}
 }
 
-func (f *File) runRead() ([]byte, error) {
+func (f *File) timedOut() error {
+	log.Warn().Str("path", f.path).Dur("timeout", f.timeout).Msg("limited read timed out")
+	return &os.PathError{Op: "read", Path: f.path, Err: os.ErrDeadlineExceeded}
+}
+
+func (f *File) runRead(ctx context.Context) ([]byte, error) {
 	// we need shellquote to escape filenames with spaces
 	catCmd := shellquote.Join("cat", argPath(f.path))
 	if f.limit > 0 {
 		// a regular file only, and no more than the limit of it
 		p := shellquote.Join(argPath(f.path))
-		catCmd = "test -f " + p + " && " + shellquote.Join("head", "-c", strconv.FormatInt(f.limit, 10)) + " " + p
+		head := []string{"head", "-c", strconv.FormatInt(f.limit, 10)}
+		if f.serverTimeout {
+			// ends the read on the target when it hangs, whatever became of
+			// the connection that started it
+			secs := strconv.FormatInt(int64(math.Ceil(f.timeout.Seconds())), 10)
+			head = append([]string{"timeout", secs}, head...)
+		}
+		catCmd = "test -f " + p + " && " + shellquote.Join(head...) + " " + p
 	}
 	if f.useBase64encoding {
 		catCmd = catCmd + " | base64"
 	}
 
-	cmd, err := f.catfs.commandRunner.RunCommand(catCmd)
+	cmd, err := shared.RunCommandContext(ctx, f.catfs.commandRunner, catCmd)
 	if err != nil {
 		return nil, err
 	}

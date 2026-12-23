@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -21,9 +22,10 @@ import (
 // LimitedReadTimeout is how long a read of OpenLimited waits for its command. A
 // read of a few MB over SSH with sudo takes well under a second (see the debug
 // line "limited read"), so this leaves a wide margin and still bounds a scan
-// that a stuck command would hold. The command runner has no context to cancel:
-// when the time is up the read fails and the command is left to finish on its
-// own.
+// that a stuck command would hold. When the time is up the read fails. A runner
+// that takes a context (shared.ContextCommandRunner) gets the deadline and ends
+// its command; the read also runs under the target's timeout command where there
+// is one, which ends the command even if the connection could not.
 var LimitedReadTimeout = 15 * time.Second
 
 type CommandRunner interface {
@@ -58,6 +60,10 @@ type Fs struct {
 	commandRunner CommandRunner
 	statter       statter
 	base64        *bool
+	// timeoutCmd is whether the target has a timeout command that takes
+	// "timeout <seconds> <command>", probed once
+	timeoutCmd     bool
+	timeoutCmdOnce sync.Once
 }
 
 func (cat *Fs) Name() string {
@@ -82,6 +88,17 @@ func (cat *Fs) base64available() bool {
 	}
 	log.Debug().Msg("use base64 encoding for data transfer")
 	return cmd.ExitStatus == 0
+}
+
+// useTimeoutCommand reports whether the target has a timeout command (GNU
+// coreutils, busybox, FreeBSD; not macOS or AIX), probed once. Without it a
+// bounded read is not wrapped.
+func (cat *Fs) useTimeoutCommand() bool {
+	cat.timeoutCmdOnce.Do(func() {
+		cmd, err := cat.commandRunner.RunCommand("timeout 1 true")
+		cat.timeoutCmd = err == nil && cmd.ExitStatus == 0
+	})
+	return cat.timeoutCmd
 }
 
 func (cat *Fs) Open(name string) (afero.File, error) {
@@ -117,6 +134,7 @@ func (cat *Fs) OpenLimited(name string, limit int64) (afero.File, error) {
 	f := NewFile(cat, name, cat.useBase64encoding())
 	f.limit = limit + 1
 	f.timeout = LimitedReadTimeout
+	f.serverTimeout = cat.useTimeoutCommand()
 	return f, nil
 }
 

@@ -302,7 +302,7 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		c.closeSession(session)
+		c.interruptSession(session)
 		if err := output.Error(); err != nil {
 			return nil, err
 		}
@@ -363,6 +363,21 @@ func (c *Connection) newSessionContext(ctx context.Context) (*ssh.Session, error
 		_ = client.Close()
 		return nil, ctx.Err()
 	}
+}
+
+// interruptSession asks the server to end the command of a session, then closes
+// the session. Closing alone does not end it: without a terminal nothing sends
+// the command a hangup, so it keeps running on the target with no reader. The
+// request is best effort, a server may ignore it, and with sudo it reaches sudo
+// first, which passes on the terminating signals it can catch.
+func (c *Connection) interruptSession(session *ssh.Session) {
+	done := make(chan struct{})
+	go func() { _ = session.Signal(ssh.SIGTERM); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(100 * time.Millisecond):
+	}
+	c.closeSession(session)
 }
 
 // A stalled peer can also stop reading channel-close messages. Escalate to
