@@ -353,8 +353,9 @@ jobs:
       - name: Approve and merge a PR
         run: |
           gh pr review ${{ steps.pr.outputs.number }} --approve
-          gh pr merge ${{ steps.pr.outputs.number }} --squash
+          gh pr merge ${{ steps.pr.outputs.number }} --squash --match-head-commit "$HEAD_SHA"
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
 
   event_file:
