@@ -57,6 +57,7 @@ type policyData struct {
 	OrgUnit     string
 	Group       string
 	Query       string
+	SortOrder   *float64
 	Value       map[string]any
 }
 
@@ -73,6 +74,7 @@ func policyToData(entry *cloudidentity.Policy) policyData {
 		d.OrgUnit = entry.PolicyQuery.OrgUnit
 		d.Group = entry.PolicyQuery.Group
 		d.Query = entry.PolicyQuery.Query
+		d.SortOrder = &entry.PolicyQuery.SortOrder
 	}
 	if entry.Setting != nil {
 		d.SettingType = entry.Setting.Type
@@ -95,6 +97,7 @@ func newMqlGoogleWorkspacePolicy(runtime *plugin.Runtime, entry *cloudidentity.P
 		"orgUnit":     llx.StringData(d.OrgUnit),
 		"group":       llx.StringData(d.Group),
 		"query":       llx.StringData(d.Query),
+		"sortOrder":   llx.FloatDataPtr(d.SortOrder),
 	}
 	if d.Value != nil {
 		args["value"] = llx.DictData(d.Value)

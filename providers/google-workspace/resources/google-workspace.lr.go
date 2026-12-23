@@ -1111,6 +1111,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"googleworkspace.policy.query": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspacePolicy).GetQuery()).ToDataRes(types.String)
 	},
+	"googleworkspace.policy.sortOrder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspacePolicy).GetSortOrder()).ToDataRes(types.Float)
+	},
 	"googleworkspace.policy.value": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspacePolicy).GetValue()).ToDataRes(types.Dict)
 	},
@@ -2600,6 +2603,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"googleworkspace.policy.query": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspacePolicy).Query, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.policy.sortOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspacePolicy).SortOrder, ok = plugin.RawToTValue[float64](v.Value, v.Error)
 		return
 	},
 	"googleworkspace.policy.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5886,6 +5893,7 @@ type mqlGoogleworkspacePolicy struct {
 	OrgUnit     plugin.TValue[string]
 	Group       plugin.TValue[string]
 	Query       plugin.TValue[string]
+	SortOrder   plugin.TValue[float64]
 	Value       plugin.TValue[any]
 }
 
@@ -5948,6 +5956,10 @@ func (c *mqlGoogleworkspacePolicy) GetGroup() *plugin.TValue[string] {
 
 func (c *mqlGoogleworkspacePolicy) GetQuery() *plugin.TValue[string] {
 	return &c.Query
+}
+
+func (c *mqlGoogleworkspacePolicy) GetSortOrder() *plugin.TValue[float64] {
+	return &c.SortOrder
 }
 
 func (c *mqlGoogleworkspacePolicy) GetValue() *plugin.TValue[any] {

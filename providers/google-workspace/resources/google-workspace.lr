@@ -1040,6 +1040,14 @@ private googleworkspace.policy @defaults("settingType type orgUnit") {
   // Empty for customer-wide policies. The `orgUnit` and `group` fields report
   // the resolved scope separately from this CEL expression.
   query string
+  // Precedence of the policy among policies with the same setting type
+  //
+  // When several policies of one setting type apply to a user, the value comes
+  // from the policy with the highest sort order, so a system default that an
+  // admin policy replaces has the lower number. A few settings combine the
+  // values of all policies that apply instead. Null when the API reports no
+  // scope for the policy.
+  sortOrder float
   // The configured value of the setting
   //
   // The shape varies per `settingType`; kept as a dict because each setting
