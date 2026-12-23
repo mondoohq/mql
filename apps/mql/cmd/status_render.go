@@ -5,17 +5,19 @@ package cmd
 
 import (
 	"fmt"
-	"go.mondoo.com/mql/cli/config"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/muesli/termenv"
+	"go.mondoo.com/mql/cli/config"
 	"go.mondoo.com/mql/cli/theme"
 	"go.mondoo.com/mql/cli/theme/colors"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream/health"
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 // RenderOptions controls how RenderCli formats the status screen. Color is
@@ -94,6 +96,7 @@ func (st styler) accent(s string) string { return st.fg(st.palette.Secondary, s)
 // I/O and reads no globals: everything it needs is on the Status value, which
 // makes it directly unit-testable.
 func (s Status) RenderCli(opts RenderOptions) string {
+	s = s.printable()
 	st := newStyler(opts.Color, opts.Binary, opts.Width)
 	var b strings.Builder
 
@@ -111,6 +114,39 @@ func (s Status) RenderCli(opts RenderOptions) string {
 		lines[i] = strings.TrimRight(ln, " ")
 	}
 	return strings.Join(lines, "\n")
+}
+
+// printable returns a copy of s in which the control characters of every text
+// that comes from the network are escaped. s itself keeps the original values
+// for the JSON and YAML output.
+func (s Status) printable() Status {
+	escapeAll := func(list []string) []string {
+		res := make([]string, len(list))
+		for i := range list {
+			res[i] = stringx.EscapeControl(list[i])
+		}
+		return res
+	}
+
+	s.Client.LatestVersion = stringx.EscapeControl(s.Client.LatestVersion)
+	s.Client.ProxyNote = stringx.EscapeControl(s.Client.ProxyNote)
+	s.Client.Providers = slices.Clone(s.Client.Providers)
+	for i := range s.Client.Providers {
+		s.Client.Providers[i].Latest = stringx.EscapeControl(s.Client.Providers[i].Latest)
+	}
+
+	s.Upstream.API.Status = stringx.EscapeControl(s.Upstream.API.Status)
+	s.Upstream.API.Timestamp = stringx.EscapeControl(s.Upstream.API.Timestamp)
+	s.Upstream.API.Version = stringx.EscapeControl(s.Upstream.API.Version)
+	s.Upstream.Features = escapeAll(s.Upstream.Features)
+	s.Upstream.Warnings = escapeAll(s.Upstream.Warnings)
+
+	if s.Ingest != nil {
+		ingest := *s.Ingest
+		ingest.Reason = stringx.EscapeControl(ingest.Reason)
+		s.Ingest = &ingest
+	}
+	return s
 }
 
 const ruleWidth = 46

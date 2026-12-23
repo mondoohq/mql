@@ -726,3 +726,32 @@ func TestRenderCli_PlatformSection_WarningsAndFeatures(t *testing.T) {
 	assert.Contains(t, out, "possible clock skew detected: 45s")
 	assert.Contains(t, out, "⚠")
 }
+
+// Synthetic: control characters in every text that comes from the network; no
+// server showed this.
+func TestRenderCli_ControlCharacters(t *testing.T) {
+	const c, escaped = "\x1b[2J\n", `\x1b[2J\n`
+
+	s := healthyRegisteredStatus()
+	s.Client.LatestVersion = "latest" + c
+	s.Client.ProxyNote = "note" + c
+	s.Client.Providers[0].Latest = "provider" + c
+	s.Upstream.API.Version = "api" + c
+	s.Upstream.API.Timestamp = "time" + c
+	s.Upstream.API.Status = "status" + c
+	s.Upstream.Features = []string{"feature" + c}
+	s.Upstream.Warnings = []string{"warning" + c}
+	s.Ingest.Reachable = false
+	s.Ingest.Reason = "reason" + c
+
+	out := s.RenderCli(RenderOptions{})
+	assert.NotContains(t, out, "\x1b")
+	for _, name := range []string{"latest", "note", "provider", "api", "time", "status", "feature", "warning", "reason"} {
+		assert.Contains(t, out, name+escaped)
+	}
+
+	// The caller's values stay as they are, for the JSON and YAML output.
+	assert.Equal(t, "provider"+c, s.Client.Providers[0].Latest)
+	assert.Equal(t, "warning"+c, s.Upstream.Warnings[0])
+	assert.Equal(t, "reason"+c, s.Ingest.Reason)
+}
