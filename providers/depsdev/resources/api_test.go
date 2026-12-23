@@ -5,7 +5,10 @@ package resources
 
 import (
 	"errors"
+	"net/http"
 	"testing"
+
+	"go.mondoo.com/mql/llx"
 )
 
 func TestGithubOwnerRepo(t *testing.T) {
@@ -42,5 +45,28 @@ func TestGithubOwnerRepo(t *testing.T) {
 				t.Fatalf("githubOwnerRepo(%q) = %q, want %q", tt.projectID, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStatusError(t *testing.T) {
+	cause := errors.New("refused")
+	exhausted := http.Header{"X-Ratelimit-Remaining": []string{"0"}}
+	for _, tt := range []struct {
+		status int
+		header http.Header
+		want   llx.ErrorKind
+	}{
+		// Measured: api.deps.dev for an unknown package, 2026-12-23.
+		{status: 404, want: llx.ErrorKind_ERROR_KIND_NOT_FOUND},
+		// Synthetic: the documented rate limit and outage answers.
+		{status: 429, want: llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{status: 403, header: exhausted, want: llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
+		{status: 503, want: llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{status: 403, want: llx.KindOf(cause)},
+	} {
+		err := statusError(&http.Response{StatusCode: tt.status, Header: tt.header}, cause)
+		if got := llx.KindOf(err); got != tt.want {
+			t.Errorf("status %d: kind %v, want %v", tt.status, got, tt.want)
+		}
 	}
 }
