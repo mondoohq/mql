@@ -49,8 +49,10 @@ type mqlLdapInternal struct {
 	// policyRefused says why a naming context could not be searched for
 	// policies.
 	policyRefused error
-	policyLock    sync.Mutex
-	policies      *policyIndex
+	// policyDefaults is the default policy DN per OpenLDAP database suffix.
+	policyDefaults map[string]string
+	policyLock     sync.Mutex
+	policies       *policyIndex
 }
 
 func (r *mqlLdap) id() (string, error) {
