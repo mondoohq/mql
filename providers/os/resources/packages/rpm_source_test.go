@@ -536,6 +536,47 @@ func TestRpmSourceSlesBackports(t *testing.T) {
 	})
 }
 
+// The wiring Sources() uses: the platform decides whether the Backports keys
+// join the keys of the key package. Driven with the real fixtures: the
+// Backports-signed icinga2-bin is the operating system's on sles, the OBS
+// project's fish is not, and a platform without Backports keys in its key
+// package gets none.
+func TestRpmPlatformOSKeys(t *testing.T) {
+	icinga := readHeader(t, "sles156/icinga2-bin.hdr")
+	kp := readHeader(t, "sles156/suse-build-key.hdr")
+	files := newLocalSourceFiles(keyFS(t, kp, "sles156"))
+	headers := []rpmHeader{kp}
+	gpgPubkey := Package{Name: "gpg-pubkey", Version: "25db7ae0-645bae34", Arch: "(none)", Format: RpmPkgFormat}
+
+	t.Run("sles", func(t *testing.T) {
+		keys, known := rpmPlatformOSKeys(files, headers, "sles")
+		require.True(t, known)
+		assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "bp"}, suseSource(t, "sles156/icinga2-bin.hdr", keys))
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "fishobs"}, suseSource(t, "sles156/fish.hdr", keys))
+		// the Backports key zypper imported is the operating system's too
+		assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, rpmSource(&gpgPubkey, nil, keys, true, nil, nil, nil))
+	})
+
+	t.Run("a platform without Backports keys", func(t *testing.T) {
+		// the key package is the same, so only the platform differs
+		keys, known := rpmOSKeys(files, headers, rpmOSKeyPackages["sles"])
+		require.True(t, known)
+		assert.False(t, keys.signedBy(icinga.issuers))
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "bp"}, suseSource(t, "sles156/icinga2-bin.hdr", keys))
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, rpmSource(&gpgPubkey, nil, keys, true, nil, nil, nil))
+
+		other, known := rpmPlatformOSKeys(files, headers, "suse-microos")
+		require.True(t, known)
+		assert.False(t, other.signedBy(icinga.issuers))
+	})
+
+	t.Run("no key package stays unknown", func(t *testing.T) {
+		keys, known := rpmPlatformOSKeys(files, nil, "sles")
+		assert.False(t, known)
+		assert.Empty(t, keys)
+	})
+}
+
 // SUSE Linux Micro and openSUSE Leap Micro had no key package entry, so every
 // package was unknown. Headers and key files: the toolbox images
 // registry.suse.com/suse/sl-micro/6.0/toolbox and

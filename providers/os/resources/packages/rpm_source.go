@@ -76,9 +76,9 @@ var rpmOSKeyPackages = map[string][]string{
 // name), so on SLES the same binary was a vendor's. Read from the key files of
 // openSUSE-build-key in opensuse/leap:15.6 and opensuse/leap:16.0.
 var rpmBackportsKeys = []string{
-	"F044C2C507A1262B538AAADD8A49EB0325DB7AE0", // openSUSE:Backports OBS Project
-	"637B32FF3D83F07A7AE1C40A9C214D4065176565", // openSUSE:Backports OBS Project, 2024
-	"BF3F9A67D3A2FF98A73F5E07488C583D287A0027", // openSUSE Backports for SUSE Linux 16
+	"F044C2C507A1262B538AAADD8A49EB0325DB7AE0", // openSUSE:Backports OBS Project, created 2023-05-10, expires 2027-05-09
+	"637B32FF3D83F07A7AE1C40A9C214D4065176565", // openSUSE:Backports OBS Project, created 2015-05-29, expired 2024-02-04
+	"BF3F9A67D3A2FF98A73F5E07488C583D287A0027", // openSUSE Backports for SUSE Linux 16, created 2025-05-14, expires 2036-04-26
 }
 
 // rpmExtraOSKeys are keys a distribution's key package does not install but
@@ -128,10 +128,7 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	osKeys, keysKnown := rpmOSKeys(files, headers, keyPackages)
-	if keysKnown {
-		addRpmExtraOSKeys(osKeys, platform)
-	}
+	osKeys, keysKnown := rpmPlatformOSKeys(files, headers, platform)
 	var history map[string]string
 	var historyErr error
 	if files.remote {
@@ -525,6 +522,17 @@ func rpmOSKeys(files *sourceFiles, headers []rpmHeader, keyPackages []string) (o
 	return keys, len(keys) > 0
 }
 
+// rpmPlatformOSKeys is the keys of the platform's key packages, and for a
+// platform with extra keys those too. The extra keys are added only when a key
+// package is installed, so a host with none stays unknown.
+func rpmPlatformOSKeys(files *sourceFiles, headers []rpmHeader, platform string) (openPGPKeys, bool) {
+	keys, known := rpmOSKeys(files, headers, rpmOSKeyPackages[platform])
+	if known {
+		addRpmExtraOSKeys(keys, platform)
+	}
+	return keys, known
+}
+
 // rpmRemoteQuery prints each package's identity and signatures, one per line,
 // tab-separated. %{EPOCH} rather than %{EPOCHNUM}, which rpm 4.11 (Amazon
 // Linux 2, RHEL 7) does not know; it prints "(none)" for no epoch.
@@ -636,8 +644,9 @@ func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
 }
 
 // rpmHistoryRemoteCmd reads the install history on the scanned system and
-// prints one tab-separated line per install (name, epoch, version, release,
-// arch, repository), oldest first. dnf's history database grows with every
+// prints one line per install, oldest first: for dnf and yum a tab-separated
+// line (name, epoch, version, release, arch, repository), for zypper the log's
+// own "|"-separated install line. dnf's history database grows with every
 // transaction and keeps a write-ahead log beside it: tens of megabytes on a
 // long-lived server, too much to copy over SSH on every scan. The Python that
 // dnf itself runs on queries it in place. zypper's log is filtered to its

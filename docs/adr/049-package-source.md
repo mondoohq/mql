@@ -321,10 +321,13 @@ Backports key on 15.6, 15.7 or 16.0 (a key file named
 `gpg-pubkey-25db7ae0-645bae34.asc` in the SLE 16 package holds the SUSE
 reserve key `d588dc46`, not the Backports key of that short ID), and the key
 only reaches `rpm` when `zypper` imports it for the repository. So the set is
-static: three fingerprints, read from the key files of `openSUSE-build-key`
-in `opensuse/leap:15.6` (`8a49eb0325db7ae0`, `9c214d4065176565`) and
-`opensuse/leap:16.0` (`8a49eb0325db7ae0`, `488c583d287a0027`). A test pins the
-list to those key files. The keys are added only when `suse-build-key` is
+static: three keys, read from the key files of `openSUSE-build-key`
+in `opensuse/leap:15.6` (key ids `8a49eb0325db7ae0`, `9c214d4065176565`) and
+`opensuse/leap:16.0` (key ids `8a49eb0325db7ae0`, `488c583d287a0027`). The
+2015 key (`9c214d4065176565`) expired on 2024-02-04 and is listed for the
+packages it signed. A test pins the list to those key files. The same ids also
+make a `gpg-pubkey-25db7ae0-…` entry that `zypper` imported for the repository
+`os` on SLES, like the packages it signed. The keys are added only when `suse-build-key` is
 installed, so a host with no key package stays unknown.
 
 Not changed: OBS project repositories. `fish` from `shells:fish:release:4`,
