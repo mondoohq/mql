@@ -67,6 +67,11 @@ import (
 //   - /proc is refused: the SFTP file system routes many of its paths to cat,
 //     which reads the whole file, so a home of /proc/<pid>/task/<pid>/cwd would
 //     defeat what is said above.
+//   - A path is only used when the user the process runs as could use it: the
+//     directories on the way searchable and the file readable by the mode bits
+//     of that user's class, from the stat of every component, on every kind of
+//     file system (see java_access.go). A user or owner that is not known fails
+//     closed; the superuser is not restricted.
 //   - The digest of a reported archive is that of the bytes the proof was
 //     parsed from, taken from the same open handle (Binary.Digest). The entry is
 //     not hashed again by path.
@@ -104,8 +109,9 @@ const javaProcScriptPrefix = `for p in `
 const javaProcScriptSuffix = `; do
   d=/proc/$p
   c=$(readlink "$d/cwd" 2>/dev/null)
-  u=; while read -r k v _; do [ "$k" = Uid: ] && { u=$v; break; }; done 2>/dev/null <"$d/status"
-  printf '\001pid %s\n\001cwd %s\n\001uid %s\n' "$p" "$c" "$u"
+  u=; g=; x=; while read -r k v; do case $k in Uid:) u=$v;; Gid:) g=$v;; Groups:) x=$v; break;; esac; done 2>/dev/null <"$d/status"
+  set -- $u; ru=$1; fu=$4; set -- $g; fg=$4
+  printf '\001pid %s\n\001cwd %s\n\001uid %s\n\001cred %s %s %s\n' "$p" "$c" "$ru" "$fu" "$fg" "$x"
   { tr '\0' '\n' <"$d/cmdline"; echo; } 2>/dev/null | sed 's/^/+/'
   printf '\001end\n'
 done; exit 0`
@@ -192,7 +198,10 @@ const (
 	javaFramePid = "\x01pid "
 	javaFrameCwd = "\x01cwd "
 	javaFrameUid = "\x01uid "
-	javaFrameEnd = "\x01end"
+	// javaFrameCred carries the file system user and group and the
+	// supplementary groups of the process (see javaCred)
+	javaFrameCred = "\x01cred "
+	javaFrameEnd  = "\x01end"
 )
 
 // javaProc is a java process: its working directory, empty when it could not
@@ -200,7 +209,9 @@ const (
 type javaProc struct {
 	Pid int64
 	// Uid is the real user of the process, -1 when it could not be read
-	Uid  int64
+	Uid int64
+	// Cred is who the file access of the process is judged by
+	Cred javaCred
 	Cwd  string
 	Args []string
 }
@@ -237,28 +248,31 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 	}
 	var res []javaProc
 	var cur *javaProc
-	gotCwd, gotUID := false, false
+	gotCwd, gotUID, gotCred := false, false, false
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, javaFramePid):
-			cur, gotCwd, gotUID = nil, false, false
+			cur, gotCwd, gotUID, gotCred = nil, false, false, false
 			if pid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFramePid), 10, 64); err == nil && want[pid] {
 				delete(want, pid)
-				cur = &javaProc{Pid: pid, Uid: -1}
+				cur = &javaProc{Pid: pid, Uid: -1, Cred: javaCred{Unknown: true}}
 			}
 		case cur == nil:
 		case strings.HasPrefix(line, javaFrameCwd) && !gotCwd && cur.Args == nil:
 			gotCwd = true
 			cur.Cwd = strings.TrimPrefix(line, javaFrameCwd)
 		case strings.HasPrefix(line, javaFrameUid) && gotCwd && !gotUID && cur.Args == nil:
-			// only the order of the examination depends on it
+			// the order of the examination; the access check uses the cred frame
 			gotUID = true
 			if uid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFrameUid), 10, 64); err == nil && uid >= 0 {
 				cur.Uid = uid
 			}
+		case strings.HasPrefix(line, javaFrameCred) && gotUID && !gotCred && cur.Args == nil:
+			gotCred = true
+			cur.Cred = parseJavaCred(strings.TrimPrefix(line, javaFrameCred))
 		case line == javaFrameEnd:
 			// the arguments end in an empty one of the script's own
 			for len(cur.Args) > 0 && cur.Args[len(cur.Args)-1] == "" {
@@ -399,6 +413,7 @@ func matchJavaServer(fs *javaFS, p javaProc) (entry string, id Identity, ok bool
 	if len(p.Args) < 2 {
 		return "", Identity{}, false
 	}
+	fs.as(p.Cred)
 	l := parseLaunch(p.Args[1:])
 	// an @argfile may hold the main class or the archive: not read
 	if l.argfile {
@@ -1309,6 +1324,9 @@ type javaFS struct {
 	// archive and the read of the whole file, where the owner of the file could
 	// rewrite it
 	afterEntries func()
+	// acc is who the process under examination is, and what the check of its
+	// access to a path has found (see java_access.go)
+	acc javaAccess
 }
 
 type fileResult struct {
@@ -1398,7 +1416,7 @@ func (j *javaFS) stat(p string) (iofs.FileMode, int64, bool) {
 		return 0, 0, false
 	}
 	if m, ok := j.modes[p]; ok {
-		return m, j.sizes[p], m != iofs.ModeIrregular
+		return m, j.sizes[p], m != iofs.ModeIrregular && j.mayUse(p, 0)
 	}
 	if j.kind == fsOther || procPath(p) || !j.op() {
 		return 0, 0, false
@@ -1408,7 +1426,12 @@ func (j *javaFS) stat(p string) (iofs.FileMode, int64, bool) {
 		j.modes[p] = iofs.ModeIrregular
 		return 0, 0, false
 	}
+	// the metadata of a path is looked at before the check, which needs the path
+	// to exist; it is used only when the check allows it
 	j.modes[p], j.sizes[p] = st.Mode(), st.Size()
+	if !j.mayUse(p, 0) {
+		return 0, 0, false
+	}
 	return st.Mode(), st.Size(), true
 }
 
@@ -1421,6 +1444,9 @@ func (j *javaFS) regular(p string) bool {
 // readDir lists the names in a directory, nothing for anything else.
 func (j *javaFS) readDir(dir string) []string {
 	if len(dir) > maxJavaPath {
+		return nil
+	}
+	if !j.mayUse(dir, 4) {
 		return nil
 	}
 	if names, ok := j.dirs[dir]; ok {
@@ -1456,7 +1482,7 @@ func (j *javaFS) listDir(dir string) []string {
 // the handle; on SFTP with the stat of the handle after a stat of the path.
 // The cat file system reads at most limit+1 bytes by itself.
 func (j *javaFS) openFile(p string, limit int64) (afero.File, int64, bool) {
-	if len(p) > maxJavaPath || j.kind == fsOther || procPath(p) || !j.op() {
+	if len(p) > maxJavaPath || j.kind == fsOther || procPath(p) || !j.mayUse(p, 4) || !j.op() {
 		return nil, 0, false
 	}
 	var f afero.File
@@ -1481,7 +1507,7 @@ func (j *javaFS) openFile(p string, limit int64) (afero.File, int64, bool) {
 		return nil, 0, false
 	}
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
+	if err != nil || !st.Mode().IsRegular() || st.Size() > limit || (j.kind == fsLocal && !j.handleReadable(st)) {
 		f.Close()
 		return nil, 0, false
 	}
@@ -1568,6 +1594,9 @@ func (j *javaFS) readFile(p string) ([]byte, bool) {
 	if len(p) > maxJavaPath {
 		return nil, false
 	}
+	if !j.mayUse(p, 4) {
+		return nil, false
+	}
 	if r, ok := j.files[p]; ok {
 		return r.data, r.ok
 	}
@@ -1604,6 +1633,9 @@ func (j *javaFS) jarEntry(jar, name string) ([]byte, bool) {
 // be.
 func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 	if len(jar) > maxJavaPath {
+		return map[string][]byte{}
+	}
+	if !j.mayUse(jar, 4) {
 		return map[string][]byte{}
 	}
 	ar, ok := j.archives[jar]

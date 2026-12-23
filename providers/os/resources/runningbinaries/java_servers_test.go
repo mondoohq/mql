@@ -763,9 +763,9 @@ func TestParseJavaProcs(t *testing.T) {
 	pids := []int64{4519, 6753, 7000, 8000}
 	procs := parseJavaProcs(strings.NewReader(out), pids)
 	assert.Equal(t, []javaProc{
-		{Pid: 4519, Uid: 0, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
-		{Pid: 6753, Uid: 1001, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
-		{Pid: 8000, Uid: -1, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
+		{Pid: 4519, Uid: 0, Cred: javaCred{Unknown: true}, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
+		{Pid: 6753, Uid: 1001, Cred: javaCred{Unknown: true}, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
+		{Pid: 8000, Uid: -1, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
 	}, procs)
 }
 
@@ -808,8 +808,8 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	}, "\n")
 	procs := parseJavaProcs(strings.NewReader(out), []int64{10, 20, 30, 40})
 	assert.Equal(t, []javaProc{
-		{Pid: 10, Uid: 1000, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
-		{Pid: 20, Uid: -1, Cwd: "/srv", Args: []string{"java"}},
+		{Pid: 10, Uid: 1000, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
+		{Pid: 20, Uid: -1, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java"}},
 	}, procs)
 }
 

@@ -1,0 +1,282 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package runningbinaries
+
+import (
+	iofs "io/fs"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+
+	rawsftp "github.com/pkg/sftp"
+	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+)
+
+// A path on a command line is chosen by the user the process runs as, and the
+// scan may be a more privileged user. So a path is only used when that user
+// could use it: every directory on the way must be searchable (execute) and the
+// file readable for the user, the group and the supplementary groups of the
+// process, by the mode bits of the file system. The scan reads what the owner of
+// the process could read, and nothing it could not.
+//
+// The rule is evaluated from the metadata of the file system the scan reads
+// through (stat of every component, a symbolic link followed one component at a
+// time), on every kind of file system, and fails closed: a path whose owner
+// cannot be read, whose components cannot be examined, or that runs through more
+// than maxJavaLinks links is not used. A process of the superuser (the file
+// system user 0) is not restricted. What mode bits cannot say is not covered:
+// access control lists, capabilities of a process (CAP_DAC_READ_SEARCH), SELinux
+// and AppArmor can both grant and deny, so an installation that is readable to
+// its user only through one of them is not reported. On the scanner's own disk
+// the mode of the final file is also read from the handle that is opened
+// (openFile); elsewhere the check is made on the path before the open.
+
+// maxJavaLinks is the most symbolic links followed while a path is checked, as
+// the kernel's limit of 40.
+const maxJavaLinks = 40
+
+// javaCred is the identity a process's file access is judged by: the file
+// system user and group of /proc/<pid>/status and its supplementary groups, as
+// the scanner sees them. Unknown is set when they could not be read, which the
+// parser assumes until it has read them: the zero value is the superuser, which
+// is what the tests that are not about access use.
+type javaCred struct {
+	Unknown bool
+	Uid     int64
+	Gid     int64
+	Groups  []int64
+}
+
+// key identifies a credential in the caches of a scan.
+func (c javaCred) key() string {
+	var sb strings.Builder
+	sb.WriteString(strconv.FormatInt(c.Uid, 10))
+	sb.WriteByte(':')
+	sb.WriteString(strconv.FormatInt(c.Gid, 10))
+	for _, g := range c.Groups {
+		sb.WriteByte(',')
+		sb.WriteString(strconv.FormatInt(g, 10))
+	}
+	return sb.String()
+}
+
+// parseJavaCred reads "<fsuid> <fsgid> <groups...>".
+func parseJavaCred(s string) javaCred {
+	f := strings.Fields(s)
+	unknown := javaCred{Unknown: true}
+	if len(f) < 2 {
+		return unknown
+	}
+	var c javaCred
+	var err error
+	if c.Uid, err = strconv.ParseInt(f[0], 10, 64); err != nil || c.Uid < 0 {
+		return unknown
+	}
+	if c.Gid, err = strconv.ParseInt(f[1], 10, 64); err != nil || c.Gid < 0 {
+		return unknown
+	}
+	for _, s := range f[2:] {
+		g, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || g < 0 {
+			return unknown
+		}
+		c.Groups = append(c.Groups, g)
+	}
+	return c
+}
+
+// permits says whether the user may do what bit asks (4 read, 1 search) to a
+// file of this owner and mode, the way the kernel picks the class: the owner's
+// bits when the user is the owner, else the group's when the user is in the
+// group, else the others'.
+func (c javaCred) permits(uid, gid int64, mode iofs.FileMode, bit uint32) bool {
+	perm := uint32(mode.Perm())
+	switch {
+	case uid == c.Uid:
+		perm >>= 6
+	case gid == c.Gid || slices.Contains(c.Groups, gid):
+		perm >>= 3
+	}
+	return perm&bit != 0
+}
+
+// javaOwner is the owner of a file, when the file system said.
+func javaOwner(fi iofs.FileInfo, kind fsKind) (uid, gid int64, ok bool) {
+	switch s := fi.Sys().(type) {
+	case *shared.FileInfo:
+		return s.Uid, s.Gid, s.Uid >= 0 && s.Gid >= 0
+	case *rawsftp.FileStat:
+		return int64(s.UID), int64(s.GID), true
+	}
+	if kind == fsLocal {
+		// the in-memory file system of the tests reports an owner of its own
+		// that means nothing
+		return sysOwner(fi)
+	}
+	return 0, 0, false
+}
+
+// javaLstat is what the check keeps of one component.
+type javaLstat struct {
+	ok       bool
+	mode     iofs.FileMode
+	uid, gid int64
+	owned    bool
+	link     string
+}
+
+type accessKey struct {
+	cred, path string
+	bit        uint32
+}
+
+// javaAccess holds the cache of the access check of a scan.
+type javaAccess struct {
+	cred    javaCred
+	key     string
+	lstats  map[string]javaLstat
+	allowed map[accessKey]bool
+}
+
+// as sets the process whose access the following operations are judged by.
+func (j *javaFS) as(c javaCred) {
+	j.acc.cred, j.acc.key = c, ""
+	if !c.Unknown {
+		j.acc.key = c.key()
+	}
+}
+
+func (j *javaFS) lstat(p string) javaLstat {
+	if r, ok := j.acc.lstats[p]; ok {
+		return r
+	}
+	var r javaLstat
+	if j.op() {
+		if fi, _, err := lstatIfPossible(j.fs, p); err == nil {
+			r = javaLstat{ok: true, mode: fi.Mode()}
+			r.uid, r.gid, r.owned = javaOwner(fi, j.kind)
+			if fi.Mode()&iofs.ModeSymlink != 0 {
+				r.ok = false
+				if lr, ok := j.fs.(afero.LinkReader); ok && j.op() {
+					if l, err := lr.ReadlinkIfPossible(p); err == nil && l != "" {
+						r.link, r.ok = l, true
+					}
+				}
+			}
+		}
+	}
+	if j.acc.lstats == nil {
+		j.acc.lstats = map[string]javaLstat{}
+	}
+	j.acc.lstats[p] = r
+	return r
+}
+
+func lstatIfPossible(fs afero.Fs, p string) (iofs.FileInfo, bool, error) {
+	if l, ok := fs.(afero.Lstater); ok {
+		return l.LstatIfPossible(p)
+	}
+	fi, err := fs.Stat(p)
+	return fi, false, err
+}
+
+// mayUse says whether the process under examination could search every
+// directory of p and, for bit 4, read what p is. It is false when that cannot
+// be told.
+func (j *javaFS) mayUse(p string, bit uint32) bool {
+	c := j.acc.cred
+	if !c.Unknown && c.Uid == 0 {
+		return true
+	}
+	k := accessKey{j.acc.key, p, bit}
+	if r, ok := j.acc.allowed[k]; ok {
+		return r
+	}
+	r := j.walk(p, bit)
+	if j.acc.allowed == nil {
+		j.acc.allowed = map[accessKey]bool{}
+	}
+	j.acc.allowed[k] = r
+	return r
+}
+
+// walk follows p one component at a time from the root. cur is always a path
+// without links, so ".." is the parent of what was really reached.
+func (j *javaFS) walk(p string, bit uint32) bool {
+	if !path.IsAbs(p) {
+		return false
+	}
+	c := j.acc.cred
+	check := func(l javaLstat, bit uint32) bool {
+		if !l.owned {
+			// the in-memory file system of the tests has no owners; any other
+			// file system that does not say who owns a file is not trusted
+			return j.kind == fsMemory
+		}
+		if !c.Unknown && c.permits(l.uid, l.gid, l.mode, bit) {
+			return true
+		}
+		log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path that the user of the process could not use")
+		return false
+	}
+	cur, rest, links := "/", strings.Split(p, "/"), 0
+	for len(rest) > 0 {
+		name := rest[0]
+		rest = rest[1:]
+		switch name {
+		case "", ".":
+			continue
+		case "..":
+			cur = path.Dir(cur)
+			continue
+		}
+		dir := j.lstat(cur)
+		if !dir.ok || !dir.mode.IsDir() {
+			return false
+		}
+		if !check(dir, 1) {
+			return false
+		}
+		next := path.Join(cur, name)
+		l := j.lstat(next)
+		if !l.ok {
+			return false
+		}
+		if l.mode&iofs.ModeSymlink != 0 {
+			if links++; links > maxJavaLinks {
+				return false
+			}
+			target := strings.Split(l.link, "/")
+			if path.IsAbs(l.link) {
+				cur = "/"
+			}
+			rest = append(target, rest...)
+			continue
+		}
+		cur = next
+	}
+	if bit == 0 {
+		return true
+	}
+	last := j.lstat(cur)
+	if !last.ok {
+		return false
+	}
+	return check(last, bit)
+}
+
+// handleReadable says whether the process's user could read a file that is
+// open, from the owner and mode of the handle itself: the final check on the
+// scanner's own disk, which cannot be swapped between the check and the read.
+func (j *javaFS) handleReadable(fi iofs.FileInfo) bool {
+	c := j.acc.cred
+	if !c.Unknown && c.Uid == 0 {
+		return true
+	}
+	uid, gid, ok := javaOwner(fi, j.kind)
+	return !c.Unknown && ok && c.permits(uid, gid, fi.Mode(), 4)
+}

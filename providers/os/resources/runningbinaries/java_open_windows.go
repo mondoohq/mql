@@ -32,3 +32,7 @@ func listLocalDir(dir string) []string {
 	names, _ := f.Readdirnames(-1)
 	return names
 }
+
+// sysOwner: the local disk of Windows has no owners of this kind, so the access
+// check of a path finds none and fails closed.
+func sysOwner(fi os.FileInfo) (uid, gid int64, ok bool) { return 0, 0, false }

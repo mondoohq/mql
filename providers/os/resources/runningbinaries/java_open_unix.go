@@ -25,3 +25,11 @@ func listLocalDir(dir string) []string {
 	names, _ := f.Readdirnames(-1)
 	return names
 }
+
+// sysOwner is the owner of a file of the local disk.
+func sysOwner(fi os.FileInfo) (uid, gid int64, ok bool) {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return int64(st.Uid), int64(st.Gid), true
+	}
+	return 0, 0, false
+}
