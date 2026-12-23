@@ -38,6 +38,8 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   // Whether two-factor authentication is required for administrators
   requireAdminTwoFactorAuthentication bool
   // Session expiry for Git operations when 2FA is enabled (in minutes)
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   gitTwoFactorSessionExpiry int
   // Whether password authentication is enabled for the web interface
   passwordAuthenticationEnabledForWeb bool
@@ -52,16 +54,28 @@ gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   // Minimum length required for new passwords
   minimumPasswordLength int
   // Whether new passwords must contain a number
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   passwordNumberRequired bool
   // Whether new passwords must contain a symbol
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   passwordSymbolRequired bool
   // Whether new passwords must contain an uppercase letter
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   passwordUppercaseRequired bool
   // Whether new passwords must contain a lowercase letter
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   passwordLowercaseRequired bool
   // Whether personal access tokens are required to have an expiration date
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   enforcePatExpiration bool
   // Whether SSH keys are required to have an expiration date
+  //
+  // Null when the instance does not report it, as on GitLab Community Edition.
   enforceSshKeyExpiration bool
   // Whether new sign-ups require administrator approval before activation
   requireAdminApprovalAfterUserSignup bool
