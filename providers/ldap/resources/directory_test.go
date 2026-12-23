@@ -87,6 +87,57 @@ func TestBuildIndexEdgeCases(t *testing.T) {
 	assert.Len(t, idx.groupsOfUser[alice.normDN], 1)
 }
 
+// Measured: OpenLDAP 2.6.13, 2026-12-22: a group that names one entry with both
+// member and uniqueMember, and a posixGroup that names a user by the second of
+// two uid values.
+func TestBuildIndexRepeatedMembers(t *testing.T) {
+	alice := testUser("uid=alice,dc=x", "alice", "")
+	alice.uids = []string{"asmith", "bob"}
+	bob := testUser("uid=bob,dc=x", "bob", "")
+	ops := testGroup("cn=ops,dc=x", nil, []string{"asmith", "bob"})
+	both := testGroup("cn=both,dc=x", []string{"cn=ops,dc=x", "uid=gone,dc=x", "cn=ops,dc=x", "uid=gone,dc=x"}, nil)
+
+	idx := buildIndex([]*mqlLdapUser{alice, bob}, []*mqlLdapGroup{ops, both})
+	assert.Equal(t, []*mqlLdapGroup{ops}, idx.members[both.normDN].groups)
+	assert.Equal(t, []string{"uid=gone,dc=x"}, idx.members[both.normDN].unresolved)
+	// Synthetic: another user's first uid wins over alice's third.
+	assert.Equal(t, []*mqlLdapUser{alice, bob}, idx.members[ops.normDN].users)
+	assert.Empty(t, idx.members[ops.normDN].unresolved)
+}
+
+// Measured: OpenLDAP 2.6.13 with a ppolicy overlay on one of two databases,
+// 2026-12-22. Synthetic: the frontend overlay.
+func TestPolicyIndexPerDatabase(t *testing.T) {
+	overlay := func(db, def string) *ldap.Entry {
+		return ldap.NewEntry("olcOverlay={0}ppolicy,"+db, map[string][]string{
+			"objectClass": {"olcOverlayConfig", "olcPPolicyConfig"}, "olcPPolicyDefault": {def},
+		})
+	}
+	const db1, frontend = "olcDatabase={2}mdb,cn=config", "olcDatabase={-1}frontend,cn=config"
+	config := []*ldap.Entry{
+		ldap.NewEntry(frontend, map[string][]string{"objectClass": {"olcDatabaseConfig", "olcFrontendConfig"}}),
+		ldap.NewEntry(db1, map[string][]string{"objectClass": {"olcDatabaseConfig"}, "olcSuffix": {"dc=example,dc=org"}}),
+		ldap.NewEntry("olcDatabase={3}mdb,cn=config", map[string][]string{"objectClass": {"olcDatabaseConfig"}, "olcSuffix": {"dc=second,dc=net"}}),
+		overlay(db1, "cn=default,dc=example,dc=org"),
+	}
+	def := testPolicy("cn=default,dc=example,dc=org", true)
+	site := testPolicy("cn=site,dc=example,dc=org", true)
+	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, site}, nil, nil)
+
+	pi.defaults = applyOpenLDAPConfig(nil, config)
+	p, err := pi.effective("", "uid=alice,ou=people,dc=example,dc=org")
+	require.NoError(t, err)
+	assert.Same(t, def, p)
+	p, err = pi.effective("", "uid=zed,dc=second,dc=net")
+	require.NoError(t, err)
+	assert.Nil(t, p, "the second database has no ppolicy overlay")
+
+	pi.defaults = applyOpenLDAPConfig(nil, append(config, overlay(frontend, "cn=site,dc=example,dc=org")))
+	p, err = pi.effective("", "uid=zed,dc=second,dc=net")
+	require.NoError(t, err)
+	assert.Same(t, site, p)
+}
+
 // Synthetic: POSIX groups matched by gidNumber and Active Directory groups by
 // SID, in another letter case than the user's; no target showed these.
 func TestPrimaryGroup(t *testing.T) {
@@ -126,28 +177,28 @@ func TestPolicyIndex(t *testing.T) {
 	service := testPolicy("cn=service-accounts,ou=policies,dc=example,dc=org", false)
 	pi := newPolicyIndex([]*mqlLdapPasswordPolicy{def, service}, nil, nil)
 
-	p, err := pi.effective("")
+	p, err := pi.effective("", "")
 	require.NoError(t, err)
 	assert.Same(t, def, p)
-	p, err = pi.effective(normalizeDN("CN=service-accounts,OU=policies,DC=example,DC=org"))
+	p, err = pi.effective(normalizeDN("CN=service-accounts,OU=policies,DC=example,DC=org"), "")
 	require.NoError(t, err)
 	assert.Same(t, service, p)
 
-	_, err = pi.effective(normalizeDN("cn=unreadable,dc=x"))
+	_, err = pi.effective(normalizeDN("cn=unreadable,dc=x"), "")
 	assert.ErrorIs(t, err, llx.ErrNotFound, "a named policy the credentials cannot read is an error, not null")
 
 	// No default policy exists: null.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil, nil).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, nil, nil).effective("", "")
 	require.NoError(t, err)
 	assert.Nil(t, p)
 
 	// The configuration backend refused: the reason, not null.
 	refused := llx.Forbidden(errors.New("insufficient access"))
-	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused, nil).effective("")
+	_, err = newPolicyIndex([]*mqlLdapPasswordPolicy{service}, refused, nil).effective("", "")
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 
 	// A default found elsewhere wins over a refused configuration backend.
-	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused, nil).effective("")
+	p, err = newPolicyIndex([]*mqlLdapPasswordPolicy{def}, refused, nil).effective("", "")
 	require.NoError(t, err)
 	assert.Same(t, def, p)
 }
@@ -306,5 +357,32 @@ func TestUserPasswordPolicyRefused(t *testing.T) {
 			_, err = read(mql.StructuredErrors)
 			assert.ErrorIs(t, err, llx.ErrForbidden, "the policy is unknown, not none")
 		})
+	}
+}
+
+// Measured: OpenLDAP 2.6.13 answers a bind DN without access to cn=config with
+// noSuchObject, so any ppolicy entry can be the default, 2026-12-22.
+func TestPolicyListConfigHidden(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	for _, feature := range []mql.Feature{mql.ResourceContext, mql.StructuredErrors} {
+		plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
+		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+		root, err := directory(runtime)
+		require.NoError(t, err)
+		list, err := root.policyList([]policyRecord{{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy}}, errConfigHidden, nil)
+		require.NoError(t, err)
+		assert.True(t, list[0].(*mqlLdapPasswordPolicy).IsDefault.IsNull(), "unknown, not false")
+		root.PasswordPolicies.Data = list
+		root.PasswordPolicies.State |= plugin.StateIsSet
+
+		user := testUser("uid=alice,dc=a", "alice", "")
+		user.MqlRuntime = runtime
+		_, err = user.passwordPolicy()
+		if feature == mql.StructuredErrors {
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+		} else {
+			require.NoError(t, err)
+			assert.True(t, user.PasswordPolicy.IsNull())
+		}
 	}
 }
