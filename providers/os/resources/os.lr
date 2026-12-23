@@ -25968,6 +25968,125 @@ network {
 
   // ARP (IPv4) / NDP (IPv6) neighbor cache entries
   neighbors() []networkNeighbor
+
+  // Static host name mappings
+  //
+  // The entries of `/etc/hosts`, which the resolver consults before DNS on
+  // most systems. For example
+  // `network.hosts.none(name == "update.example.com" && ip != "203.0.113.10")`
+  // finds a redirected update server, and `network.hosts.where(ip == "0.0.0.0")`
+  // lists blocked names. Null on Windows.
+  hosts() networkHosts
+  // Registered network services
+  //
+  // The entries of `/etc/services`, which map service names to ports, for
+  // example `network.services.where(name == "ssh")`. Empty when the file is
+  // absent, as in minimal container images. Null on Windows.
+  services() networkServices
+  // Registered IP protocols
+  //
+  // The entries of `/etc/protocols`, which map protocol names to numbers.
+  // Empty when the file is absent. Null on Windows.
+  protocols() networkProtocols
+  // DNS resolver configuration
+  //
+  // The nameservers, search domains, options and sortlist of
+  // `/etc/resolv.conf`. Null when the file is absent, and on Windows.
+  resolver() networkResolver
+}
+
+// Static host name mappings of the hosts file
+private networkHosts {
+  []networkHost
+  // Hosts file the entries come from
+  file() file
+}
+
+// Static host name mapping
+//
+// One line of the hosts file. Lines the resolver ignores, such as one whose
+// first field is not an address, are left out.
+private networkHost @defaults("ip name") {
+  // Address the names resolve to
+  //
+  // An IPv6 address with a zone, such as `fe80::1%eth0`, keeps the address
+  // and drops the zone.
+  ip ip
+  // Canonical host name
+  name string
+  // Other names for the host
+  aliases []string
+}
+
+// Registered network services of the services file
+private networkServices {
+  []networkService
+  // Services file the entries come from
+  file() file
+}
+
+// Registered network service
+//
+// One line of the services file. A line without a port from 0 to 65535 and a
+// protocol is left out, as the resolver leaves it out.
+private networkService @defaults("name port protocol") {
+  // Service name
+  name string
+  // Port number
+  port int
+  // Transport protocol, such as `tcp`, `udp` or `sctp`
+  protocol string
+  // Other names for the service
+  aliases []string
+}
+
+// Registered IP protocols of the protocols file
+private networkProtocols {
+  []networkProtocol
+  // Protocols file the entries come from
+  file() file
+}
+
+// Registered IP protocol
+//
+// One line of the protocols file.
+private networkProtocol @defaults("name number") {
+  // Protocol name
+  name string
+  // Protocol number
+  //
+  // The IP protocol number, such as 6 for TCP. Linux also lists socket
+  // protocols above 255, such as 262 for MPTCP.
+  number int
+  // Other names for the protocol
+  aliases []string
+}
+
+// DNS resolver configuration of resolv.conf
+//
+// What the C library's resolver reads from `/etc/resolv.conf`. On a host
+// that runs systemd-resolved the nameserver is usually its local stub,
+// `127.0.0.53`; its upstream servers are in `systemd.resolved`.
+private networkResolver @defaults("nameservers") {
+  // Nameservers, in the order they are listed
+  //
+  // The resolver queries at most the first three. An IPv6 address may carry
+  // a zone, such as `fe80::1%eth0`.
+  nameservers []string
+  // Domains appended to a name that is not fully qualified
+  //
+  // From the last `search` or `domain` line, which replace each other.
+  searchDomains []string
+  // Resolver options
+  //
+  // Every `options` keyword, later lines overriding earlier ones. A flag
+  // such as `rotate` or `edns0` has an empty value; `ndots:5` maps `ndots`
+  // to `5`.
+  options map[string]string
+  // Address and netmask pairs that order the addresses a lookup returns
+  sortlist []string
+  // resolv.conf file the configuration comes from
+  file() file
 }
 
 // Network neighbor (ARP / NDP cache entry)
