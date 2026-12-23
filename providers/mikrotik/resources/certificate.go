@@ -79,6 +79,23 @@ func certificateSelfSigned(issuer, commonName string) *bool {
 	return &self
 }
 
+// rowSelfSigned reports whether the certificate of a `/certificate` row is
+// self-signed. RouterOS names no issuer for a certificate the device made
+// itself. One signed by a CA in the device store names it in `ca`, and one
+// that is an authority and names none signed itself. A template that is not
+// signed yet has no fingerprint, and is neither.
+func rowSelfSigned(row map[string]string) *bool {
+	if row["issuer"] == "" && row["fingerprint"] != "" {
+		if row["ca"] != "" {
+			return new(false)
+		}
+		if parseBool(row["authority"]) {
+			return new(true)
+		}
+	}
+	return certificateSelfSigned(row["issuer"], row["common-name"])
+}
+
 // ecCurveBits maps the curve names RouterOS accepts as a certificate
 // `key-size` or an SSH `host-key-type` to the curve size in bits.
 var ecCurveBits = map[string]int64{
@@ -130,7 +147,7 @@ func certificateArgs(row map[string]string, now time.Time) map[string]*llx.RawDa
 		"invalidAfter":    llx.TimeDataPtr(parseRouterOSTime(row["invalid-after"])),
 		"expiresAfter":    llx.StringData(row["expires-after"]),
 		"expired":         llx.BoolDataPtr(certificateExpired(row["invalid-after"], now)),
-		"selfSigned":      llx.BoolDataPtr(certificateSelfSigned(row["issuer"], row["common-name"])),
+		"selfSigned":      llx.BoolDataPtr(rowSelfSigned(row)),
 		// the private key itself is never read; only whether the device has one
 		"hasPrivateKey": boolField(row, "private-key"),
 		"trusted":       boolField(row, "trusted"),

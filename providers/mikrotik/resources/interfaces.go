@@ -33,7 +33,7 @@ func interfaceArgs(row map[string]string) map[string]*llx.RawData {
 		"rxError":          intField(row, "rx-error"),
 		"txError":          intField(row, "tx-error"),
 		"running":          boolField(row, "running"),
-		"slave":            boolField(row, "slave"),
+		"slave":            flagField(row, "slave"),
 		"dynamic":          boolField(row, "dynamic"),
 		"disabled":         boolField(row, "disabled"),
 		"comment":          llx.StringData(row["comment"]),
