@@ -1654,8 +1654,9 @@ mikrotik.certificate @defaults("name commonName invalidAfter expired") {
   expired bool
   // Whether the certificate was issued by its own subject
   //
-  // Compares the common name carried in issuer against commonName. Null when
-  // either value is missing.
+  // Compares the common name carried in issuer against commonName. For a
+  // certificate made on the device, which names no issuer, the CA that signed
+  // it decides. Null when neither is known.
   selfSigned bool
   // Whether the device holds the matching private key
   //

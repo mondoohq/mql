@@ -116,6 +116,9 @@ func TestSstpServerArgs(t *testing.T) {
 	// field that duplicates it
 	assert.NotContains(t, args, "certificate")
 	assert.Equal(t, false, args["pfs"].Value)
+
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23, `set pfs=required`.
+	assert.Equal(t, true, sstpServerArgs(map[string]string{"pfs": "required"})["pfs"].Value)
 }
 
 func TestSstpServerArgsAbsentMenu(t *testing.T) {

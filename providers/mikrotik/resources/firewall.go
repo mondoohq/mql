@@ -29,11 +29,11 @@ func firewallRuleArgs(prefix string, row map[string]string) map[string]*llx.RawD
 		"dstPort":        llx.StringData(row["dst-port"]),
 		"inInterface":    llx.StringData(row["in-interface"]),
 		"outInterface":   llx.StringData(row["out-interface"]),
-		"log":            boolField(row, "log"),
+		"log":            flagField(row, "log"),
 		"logPrefix":      llx.StringData(row["log-prefix"]),
 		"bytes":          intField(row, "bytes"),
 		"packets":        intField(row, "packets"),
-		"disabled":       firewallRuleDisabled(row),
+		"disabled":       flagField(row, "disabled"),
 		"dynamic":        boolField(row, "dynamic"),
 		"invalid":        boolField(row, "invalid"),
 		"comment":        llx.StringData(row["comment"]),
@@ -78,21 +78,6 @@ func firewallMatchers(row map[string]string) *llx.RawData {
 		out[k] = v
 	}
 	return llx.MapData(out, types.String)
-}
-
-// firewallRuleDisabled reports whether a firewall rule is disabled. RouterOS
-// omits `disabled` from the print reply of a rule that has never been
-// disabled, and reports "true" or "false" once it has been toggled; this holds
-// for filter, NAT, mangle, and raw rules on IPv4 and IPv6 (observed on 7.23.2
-// and 7.25.1). An absent attribute on a real reply row, one carrying the
-// ".id" handle, therefore means the rule is enabled. A row without ".id" was
-// not read from a device, so it keeps reporting null rather than a
-// fabricated false.
-func firewallRuleDisabled(row map[string]string) *llx.RawData {
-	if _, ok := row["disabled"]; !ok && row[".id"] != "" {
-		return llx.BoolData(false)
-	}
-	return boolField(row, "disabled")
 }
 
 // --- ip.firewall.mangle ---
@@ -236,7 +221,7 @@ func connectionTrackingArgs(row map[string]string) map[string]*llx.RawData {
 }
 
 func (r *mqlMikrotik) connectionTracking() (*mqlMikrotikIpFirewallConnectionTracking, error) {
-	row, err := mikrotikConn(r.MqlRuntime).PrintOne("/ip/firewall/connection-tracking")
+	row, err := mikrotikConn(r.MqlRuntime).PrintOne("/ip/firewall/connection/tracking")
 	if err != nil {
 		return nil, err
 	}
@@ -255,12 +240,12 @@ func initMikrotikIpFirewallConnectionTracking(runtime *plugin.Runtime, args map[
 	if len(args) > 0 {
 		return args, nil, nil
 	}
-	row, err := mikrotikConn(runtime).PrintOne("/ip/firewall/connection-tracking")
+	row, err := mikrotikConn(runtime).PrintOne("/ip/firewall/connection/tracking")
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(row) == 0 {
-		return nil, nil, errNoMenu("/ip/firewall/connection-tracking")
+		return nil, nil, errNoMenu("/ip/firewall/connection/tracking")
 	}
 	return connectionTrackingArgs(row), nil, nil
 }

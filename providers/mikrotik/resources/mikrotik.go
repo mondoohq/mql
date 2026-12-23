@@ -60,6 +60,20 @@ func boolField(row map[string]string, key string) *llx.RawData {
 	return llx.BoolData(parseBool(v))
 }
 
+// flagField returns a RouterOS flag that a print reply leaves out while it is
+// off, such as `active` on a route, `slave` on an interface, or `disabled` and
+// `log` on a firewall rule that never had them set. An absent flag on a real
+// reply row, one carrying the ".id" handle, therefore means false (observed on
+// 7.25.3, and for `disabled` on 7.23.2 and 7.25.1 too). A row without ".id"
+// was not read from a device, so it keeps reporting null rather than a
+// fabricated false.
+func flagField(row map[string]string, key string) *llx.RawData {
+	if _, ok := row[key]; !ok && row[".id"] != "" {
+		return llx.BoolData(false)
+	}
+	return boolField(row, key)
+}
+
 // stringField returns the RouterOS attribute at key, or null when the device
 // did not report it. Use it where an absent attribute carries meaning of its
 // own and must not read as an empty string.
@@ -119,14 +133,26 @@ func intListField(row map[string]string, key string) *llx.RawData {
 	return llx.ArrayData(out, types.Int)
 }
 
+// maskedSecret is what RouterOS prints for a secret attribute, set or not,
+// when the user's group lacks the sensitive policy.
+const maskedSecret = "*****"
+
 // presenceField reports whether the device holds a value for a secret
 // attribute (an IPsec pre-shared key, a RADIUS shared secret, a private key)
 // without reading the secret itself into the result. It is null when the menu
-// does not carry the attribute at all.
+// does not carry the attribute at all, and a refusal when the device masks it.
 func presenceField(row map[string]string, key string) *llx.RawData {
 	v, ok := row[key]
 	if !ok {
 		return llx.NilData
+	}
+	if v == maskedSecret {
+		if !plugin.StructuredErrors() {
+			return llx.NilData
+		}
+		return &llx.RawData{Type: types.Bool, Error: llx.Forbidden(
+			fmt.Errorf("RouterOS masks %q for a user without the sensitive policy", key),
+			llx.WithPermissions("sensitive"))}
 	}
 	return llx.BoolData(strings.TrimSpace(v) != "")
 }
