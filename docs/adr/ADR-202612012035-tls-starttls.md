@@ -135,7 +135,8 @@ Out of scope, each with its own decision later:
 - Several ports of one host in one `tls` scan. Today the default `tls` of an asset
   is one host and one port.
 - Other upgrade protocols: FTP `AUTH TLS`, XMPP, PostgreSQL `SSLRequest`, MySQL.
-  They fit the same function and are added when a check needs them.
+  They fit the same function and are added when a check needs them. FTP,
+  XMPP and PostgreSQL were added by ADR-202612231552.
 - A CLI flag for the protocol. The init argument covers the known cases; a
   flag is a public interface and is added only on a concrete need.
 
@@ -305,7 +306,8 @@ that:
 - Mail and directory endpoints in the test bed of the TLS and post-quantum
   readiness policies, and audit texts that name `openssl s_client -starttls`.
 - Several ports per host in one scan.
-- FTP, XMPP and database upgrade protocols.
+- FTP, XMPP and database upgrade protocols (FTP, XMPP and PostgreSQL:
+  ADR-202612231552).
 
 ## Alternatives considered
 

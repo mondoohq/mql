@@ -208,8 +208,9 @@ url @defaults("string") @global {
 //
 // TLS posture of a network endpoint. Initialize with
 // `tls("host:port")` (an optional `domainName` enables SNI
-// testing). For a mail or directory port that opens in cleartext, name the
-// protocol that upgrades it: `tls("mail.example.com:143", startTls: "imap")`.
+// testing). For a port that opens in cleartext, such as a mail, directory,
+// FTP, XMPP, or PostgreSQL port, name the protocol that upgrades it:
+// `tls("mail.example.com:143", startTls: "imap")`.
 // Surfaces every TLS / SSL version the endpoint accepts,
 // the cipher suites and extensions advertised, the version, cipher,
 // and key-exchange group a modern client actually negotiates, and the
@@ -225,12 +226,19 @@ tls @defaults("socket domainName") @global {
   domainName string
   // Application protocol that upgrades the connection to TLS, e.g. smtp
   //
-  // One of `smtp`, `imap`, `pop3`, or `ldap`. Every handshake on the
-  // connection is preceded by that protocol's exchange, such as SMTP's EHLO
-  // and STARTTLS or LDAP's StartTLS extended operation. Empty for an endpoint
-  // that speaks TLS from the first byte. Set at init, or by `smtp.tls`. A
-  // protocol the port does not speak leaves the TLS fields null, after a
-  // wait of up to 30 seconds when the server does not answer.
+  // One of `smtp`, `imap`, `pop3`, `ldap`, `ftp`, `xmpp`, `xmpp-server`, or
+  // `postgres`. Every handshake on the connection is preceded by that
+  // protocol's exchange, such as SMTP's EHLO and STARTTLS, LDAP's StartTLS
+  // extended operation, FTP's `AUTH TLS`, or PostgreSQL's SSLRequest. Empty
+  // for an endpoint that speaks TLS from the first byte. Set at init, or by
+  // `smtp.tls`. A protocol the port does not speak leaves the TLS fields
+  // null, after a wait of up to 30 seconds when the server does not answer.
+  //
+  // `xmpp` opens a client-to-server stream (port 5222) and `xmpp-server` a
+  // server-to-server stream (port 5269). Both address the server by
+  // `domainName`, which has to be a domain the server hosts, not merely the
+  // name of the machine: `tls("example.com:5222", startTls: "xmpp")`. `ftp`
+  // covers the control connection.
   startTls string
   // Raw TLS/SSL handshake findings for this connection
   //
