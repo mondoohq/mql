@@ -101,5 +101,8 @@ func (r *mqlNmap) version() (*mqlNmapVersionInformation, error) {
 		"compiledWithout": llx.ArrayData(convert.SliceAnyToInterface(info.CompiledWithout), types.String),
 		"nsockEngines":    llx.ArrayData(convert.SliceAnyToInterface(info.AvailableNsockEngines), types.String),
 	})
-	return resource.(*mqlNmapVersionInformation), err
+	if err != nil {
+		return nil, err
+	}
+	return resource.(*mqlNmapVersionInformation), nil
 }

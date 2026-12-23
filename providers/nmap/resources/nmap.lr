@@ -54,7 +54,8 @@ nmap.host @defaults("name") {
  // Network distance to the host
  //
  // Hop count between the scanner and the host, as a dict with a single
- // `value` key holding the number of network hops.
+ // `value` key holding the number of network hops. Null when nmap did not
+ // measure it.
  distance() dict
  // Operating-system detection result
  //
@@ -63,7 +64,8 @@ nmap.host @defaults("name") {
  // `port_id`), `os_matches` (candidate matches, each with `name`,
  // `accuracy`, `line`, and `os_classes` carrying `vendor`, `os_family`,
  // `os_generation`, `type`, `accuracy`, and `cpes`), and
- // `os_fingerprints` (raw fingerprint strings).
+ // `os_fingerprints` (raw fingerprint strings). Null when nmap did not
+ // fingerprint the host.
  os() dict
  // Scan end timestamp
  endTime() time
@@ -73,7 +75,7 @@ nmap.host @defaults("name") {
  //
  // Network path discovered by traceroute. Keys: `proto` and `port`
  // used for the trace, and `hops`, a list where each hop carries
- // `ttl`, `rtt`, `ip_addr`, and `host`.
+ // `ttl`, `rtt`, `ip_addr`, and `host`. Null when nmap did not trace the path.
  trace() dict
  // IP and MAC addresses
  //
