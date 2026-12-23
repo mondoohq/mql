@@ -373,14 +373,29 @@ func (s *Spdx) Parse(r io.ReadSeeker) (*Sbom, error) {
 			return s.convertToSbom(doc), nil
 		}
 	case FormatSpdxJSON:
-		var doc spdx.Document
-		err := json.NewDecoder(r).Decode(&doc)
+		doc, err := decodeSpdxJSON(r)
 		if err == nil && doc.SPDXVersion != "" {
-			return s.convertToSbom(&doc), nil
+			return s.convertToSbom(doc), nil
 		}
 	}
 
 	return nil, errors.New("unable to parse SPDX document")
+}
+
+// decodeSpdxJSON reads one JSON document. The decoder of tools-golang panics on
+// some documents, for example one with a null relationship. That is an error
+// here.
+func decodeSpdxJSON(r io.Reader) (doc *spdx.Document, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			doc, err = nil, fmt.Errorf("invalid SPDX document: %v", p)
+		}
+	}()
+	doc = &spdx.Document{}
+	if err := json.NewDecoder(r).Decode(doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
 }
 
 func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
@@ -404,14 +419,12 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	// keeps it only once a distro qualifier has made a platform, and a
 	// document can name its operating system by package alone.
 	arch := ""
+	dropNullEntries(doc)
 	described := spdxDescribedIDs(doc)
 	// The Yocto pass below aligns bom.Packages with doc.Packages by index, so
 	// a Yocto document keeps every package.
 	yocto := isYoctoSbom(bom.Generator)
 
-	// A JSON document can hold null packages. They are dropped before the loop,
-	// because the Yocto pass needs the two lists to stay aligned.
-	doc.Packages = slices.DeleteFunc(doc.Packages, func(pkg *spdx.Package) bool { return pkg == nil })
 	for i := range doc.Packages {
 		pkg := doc.Packages[i]
 		// Read before the subject is skipped below: the package that names
@@ -527,6 +540,16 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 	bom.HistoricalPackages = historicalPackagesFromComment(doc.DocumentComment)
 
 	return bom
+}
+
+// dropNullEntries removes the null packages and references that a JSON document
+// can hold.
+func dropNullEntries(doc *spdx.Document) {
+	doc.Packages = slices.DeleteFunc(doc.Packages, func(pkg *spdx.Package) bool { return pkg == nil })
+	for _, pkg := range doc.Packages {
+		pkg.PackageExternalReferences = slices.DeleteFunc(pkg.PackageExternalReferences,
+			func(ref *spdx.PackageExternalReference) bool { return ref == nil })
+	}
 }
 
 // spdxDescribedIDs is the set of elements the document DESCRIBES. A JSON
