@@ -12,6 +12,10 @@ operating system repository, whoever signed it (see "dpkg cases").
 Amended 2026-12-16: a deb package whose version no index lists is a vendor's
 when the version proves it, rather than null (see "dpkg cases").
 
+Amended 2026-12-23: the SUSE Micro platforms have key packages, and a host
+without `awk` no longer reads as a history without repositories. Package Hub
+packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -109,6 +113,8 @@ keys sign that image's packages.
 | `amazonlinux` | `system-release` |
 | `opensuse`, `opensuse-leap`, `opensuse-tumbleweed` | `openSUSE-build-key` |
 | `sles` | `suse-build-key` |
+| `suse-microos` (SUSE Linux Micro 6.x, SUSE Linux Enterprise Micro 5.x) | `suse-build-key` |
+| `opensuse-leap-micro` | `openSUSE-build-key` |
 | `photon` | `photon-repos` |
 | `azurelinux` | `azurelinux-repos-shared` |
 | macOS | Apple's OS signing identity, `macOS Software Signing`, or the sealed system volume |
@@ -294,6 +300,58 @@ The leaf is a better rule than `obtained_from: apple`. The current comment on
 OS". On the host checked, it also covered the Python bundled with the Command
 Line Tools, which the user installs separately. This ADR corrects that
 comment.
+
+#### SUSE cases
+
+*Added 2026-12-23.* Checked with cnspec 14.24.0 and the containers named
+below, all aarch64.
+
+**Package Hub on SLES.** Package Hub is the openSUSE:Backports project: its
+packages carry release tags such as `bp156`, `bp157` and `bp160`. `icinga2-bin` from
+`openSUSE:Backports:SLE-15-SP6`, `SLE-15-SP7` and `SLE-16.0`, installed in
+`registry.suse.com/bci/bci-base` 15.6, 15.7 and 16.0, is signed by
+`8a49eb0325db7ae0` (15.x) and `488c583d287a0027` (16.0). On Leap
+`openSUSE-build-key` installs those keys, so the packages are `os`. On SLES
+`suse-build-key` does not, so the same binary is `vendor-repository`, with
+the repository alias from the zypper history as its name (`bp` here).
+
+Decided: this stays so on SLES. SUSE does not maintain Package Hub packages and
+publishes no SLES advisories for them. Marking them as operating-system
+packages would tell consumers that the distribution's advisories cover them,
+and they do not. The signature is the rule here as everywhere: a package not
+signed by a key of `suse-build-key` is not the operating system's. Leap is
+the contrast: it ships and patches the Backports packages, and its
+`openSUSE-build-key` installs their keys, so there they are `os`. No key
+list beyond the key package's is kept for SLES. A test pins both outcomes with
+the real headers above.
+
+Also `vendor-repository`: OBS project repositories. `fish` from
+`shells:fish:release:4`, installed on the same 15.6 container, is signed by that
+project's own key (`2ce2ac08d880c8e4`). (Not measured for other OBS projects:
+only this one was installed.)
+
+**Micro platforms.** SUSE Linux Micro, SUSE Linux Enterprise Micro and
+openSUSE Leap Micro had no entry, so every package was `unknown`. Read off
+`registry.suse.com/suse/sl-micro/6.0/toolbox` and `6.1/toolbox`
+(`suse-build-key`; the minimal `base-os-container` has no key package, so its
+packages stay `unknown`) and `registry.opensuse.org/opensuse/leap-micro/6.0/toolbox`
+and `6.1/toolbox` (`openSUSE-build-key`). Not verified on an image: SUSE Linux
+Enterprise Micro 5.x, whose `suse-build-key` is seen only in the 5.5 toolbox
+container (`ID=sles`), and openSUSE MicroOS, for which no image exists. MicroOS
+has no entry and stays `unknown`. The image builder's repository alias
+`obs_repository` (the name of every install in the `base-os-container` log) is
+still reported as the repository name; the `base-os-container` has no key
+package, and the name is the only thing it changes.
+
+**A host without `awk`.** Over SSH the history command piped the zypper log
+through `awk`. The SUSE base containers (`bci-base` 15.6, 15.7 and 16.0) ship
+without it. The command then printed nothing and still exited 0, which read as
+a history with no repository for any package, so every package that is not the
+operating system's became `direct` instead of reading the history files. The
+command now prints zypper's install lines with `grep`, the same parser reads
+them, and a `grep` that fails for any reason except "no match" exits 3, which
+makes the caller read the files like for every other history the command cannot
+answer. A log with no install lines is still a history without installs.
 
 ### `source.channel`
 

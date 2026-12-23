@@ -56,6 +56,12 @@ var rpmOSKeyPackages = map[string][]string{
 	"opensuse-leap":       {"openSUSE-build-key"},
 	"opensuse-tumbleweed": {"openSUSE-build-key"},
 	"sles":                {"suse-build-key"},
+	// SUSE Linux Micro and SUSE Linux Enterprise Micro are reported as
+	// suse-microos; Leap Micro, the community build, keeps its own name and
+	// its own key package. Read off the toolbox images of SL Micro 6.0 and
+	// 6.1 and of openSUSE Leap Micro 6.0 and 6.1.
+	"suse-microos":        {"suse-build-key"},
+	"opensuse-leap-micro": {"openSUSE-build-key"},
 	"photon":              {"photon-repos"},
 	"azurelinux":          {"azurelinux-repos-shared"},
 }
@@ -597,12 +603,18 @@ func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
 }
 
 // rpmHistoryRemoteCmd reads the install history on the scanned system and
-// prints one tab-separated line per install (name, epoch, version, release,
-// arch, repository), oldest first. dnf's history database grows with every
+// prints one line per install, oldest first: for dnf and yum a tab-separated
+// line (name, epoch, version, release, arch, repository), for zypper the log's
+// own "|"-separated install line. dnf's history database grows with every
 // transaction and keeps a write-ahead log beside it: tens of megabytes on a
 // long-lived server, too much to copy over SSH on every scan. The Python that
 // dnf itself runs on queries it in place. zypper's log is filtered to its
-// install lines, and yum's per-package database is read in one pass.
+// install lines with grep and printed as zypper wrote them, for Go to split:
+// awk is not on every host (the SUSE base container images ship without it),
+// and a pipe into a missing awk leaves nothing on stdout with exit status 0,
+// which reads as a history without a single repository. grep failing with
+// more than "no match" exits 3, like every other history the command cannot
+// read. yum's per-package database is read in one pass.
 const rpmHistoryRemoteCmd = `for db in /usr/lib/sysimage/libdnf5/transaction_history.sqlite /var/lib/dnf/history.sqlite; do
 [ -r "$db" ] || continue
 for py in /usr/libexec/platform-python python3; do
@@ -627,8 +639,9 @@ done
 exit 3
 done
 if [ -r /var/log/zypp/history ]; then
-grep "|install|" /var/log/zypp/history | awk -F"|" "{print \$3 \"\t\t\" \$4 \"\t\t\" \$5 \"\t\" \$7}"
-exit 0
+grep "|install|" /var/log/zypp/history
+[ $? -le 1 ] && exit 0
+exit 3
 fi
 if [ -d /var/lib/yum/yumdb ]; then
 for d in /var/lib/yum/yumdb/*/*; do [ -r "$d/from_repo" ] && printf "#%s\t%s\n" "${d##*/}" "$(cat "$d/from_repo")"; done
@@ -646,9 +659,9 @@ func readRpmInstallHistoryRemote(conn shared.Connection) map[string]string {
 	return parseRpmHistoryRemote(readCommandOutput(cmd.Stdout))
 }
 
-// parseRpmHistoryRemote reads rpmHistoryRemoteCmd's output. dnf and zypper
-// lines are name, epoch, version, release, arch, repository; zypper's edition
-// is printed whole as the version with no release. A yumdb line is the
+// parseRpmHistoryRemote reads rpmHistoryRemoteCmd's output. dnf lines are name,
+// epoch, version, release, arch, repository, tab-separated. A zypper line is
+// the log's own, "|"-separated (see readZyppHistory). A yumdb line is the
 // package's directory name behind a "#", then its repository.
 func parseRpmHistoryRemote(out string) map[string]string {
 	hist := map[string]string{}
@@ -661,6 +674,10 @@ func parseRpmHistoryRemote(out string) map[string]string {
 			if key, ok := yumDBEntryKey(name); ok {
 				hist[key] = strings.TrimSpace(repo)
 			}
+			continue
+		}
+		if key, repo, ok := parseZyppHistoryLine(line); ok {
+			hist[key] = repo
 			continue
 		}
 		f := strings.Split(line, "\t")
@@ -715,16 +732,24 @@ func readZyppHistory(fs afero.Fs) (map[string]string, error) {
 func parseZyppHistory(data []byte) map[string]string {
 	out := map[string]string{}
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(line, "#") {
-			continue
+		if key, repo, ok := parseZyppHistoryLine(line); ok {
+			out[key] = repo
 		}
-		f := strings.Split(line, "|")
-		if len(f) < 7 || f[1] != "install" {
-			continue
-		}
-		out[rpmKey(f[2], f[3], f[4])] = f[6]
 	}
 	return out
+}
+
+// parseZyppHistoryLine reads one install line of zypper's log into the
+// package's key and its repository alias.
+func parseZyppHistoryLine(line string) (key, repo string, ok bool) {
+	if strings.HasPrefix(line, "#") {
+		return "", "", false
+	}
+	f := strings.Split(line, "|")
+	if len(f) < 7 || f[1] != "install" {
+		return "", "", false
+	}
+	return rpmKey(f[2], f[3], f[4]), f[6], true
 }
 
 // yumDBDir is where yum (Amazon Linux 2, RHEL 7) keeps per-package metadata:
