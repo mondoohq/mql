@@ -447,50 +447,46 @@ func suseSource(t *testing.T, file string, keys openPGPKeys) Source {
 	return rpmSource(&p, &h, keys, true, history, nil, repoURLs)
 }
 
-// Package Hub for SLES is openSUSE:Backports. The same binary is the operating
-// system's on Leap, whose openSUSE-build-key installs the Backports keys, and
-// was a vendor's on SLES, whose suse-build-key does not.
+// Package Hub for SLES is openSUSE:Backports. SUSE does not maintain it and
+// publishes no SLES advisories for it, so on SLES its packages stay what their
+// signature says: not signed by a key of suse-build-key, a vendor repository's.
+// On Leap, whose openSUSE-build-key installs the Backports keys and which
+// ships and patches them, the same binary is the operating system's.
 //
 // Headers: icinga2-bin from openSUSE:Backports:SLE-15-SP6, SLE-15-SP7 and
 // SLE-16.0 installed in registry.suse.com/bci/bci-base:15.6, 15.7 and 16.0,
 // and fish from the OBS project shells:fish:release:4 in 15.6. Keys: the
 // key files of suse-build-key there, and of openSUSE-build-key in
 // opensuse/leap:15.6 and opensuse/leap:16.0.
-func TestRpmSourceSlesBackports(t *testing.T) {
+func TestRpmSourceBackports(t *testing.T) {
 	backports := []string{"sles156/icinga2-bin.hdr", "sles157/icinga2-bin.hdr", "sles160/icinga2-bin.hdr"}
 	issuers := map[string]string{
 		"sles156/icinga2-bin.hdr": "8A49EB0325DB7AE0",
 		"sles157/icinga2-bin.hdr": "8A49EB0325DB7AE0",
 		"sles160/icinga2-bin.hdr": "488C583D287A0027",
 	}
-	osBackports := Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "bp"}
 
-	t.Run("the Backports packages are the operating system's on SLES", func(t *testing.T) {
+	t.Run("on SLES the Backports packages are a vendor repository's", func(t *testing.T) {
 		for distro, keyPkg := range map[string]string{"sles156": "sles156/suse-build-key.hdr", "sles160": "sles160/suse-build-key.hdr"} {
 			keys := suseKeys(t, distro, keyPkg, "sles")
-			// what suse-build-key alone installs: the defect
-			for _, f := range backports {
-				assert.False(t, keys.signedBy(readHeader(t, f).issuers), "%s: %s is not signed by a suse-build-key key", distro, f)
-			}
-			addRpmExtraOSKeys(keys, "sles")
 			for _, f := range backports {
 				h := readHeader(t, f)
 				assert.Equal(t, []string{issuers[f], issuers[f]}, h.issuers)
-				assert.Equal(t, osBackports, suseSource(t, f, keys), "%s on %s", f, distro)
-			}
-			// SUSE's own packages stay the operating system's
-			if distro == "sles156" {
-				assert.True(t, keys.signedBy(readHeader(t, "sles156/libz1.hdr").issuers))
+				assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "bp"}, suseSource(t, f, keys), "%s on %s", f, distro)
 			}
 		}
 	})
 
-	t.Run("a package of an OBS project stays a vendor's", func(t *testing.T) {
+	t.Run("a package of an OBS project is a vendor repository's too", func(t *testing.T) {
 		keys := suseKeys(t, "sles156", "sles156/suse-build-key.hdr", "sles")
-		addRpmExtraOSKeys(keys, "sles")
 		h := readHeader(t, "sles156/fish.hdr")
 		assert.Equal(t, []string{"2CE2AC08D880C8E4", "2CE2AC08D880C8E4"}, h.issuers, "shells:fish signs with its own project key")
 		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "fishobs"}, suseSource(t, "sles156/fish.hdr", keys))
+	})
+
+	t.Run("a SUSE-signed package stays the operating system's", func(t *testing.T) {
+		keys := suseKeys(t, "sles156", "sles156/suse-build-key.hdr", "sles")
+		assert.True(t, keys.signedBy(readHeader(t, "sles156/libz1.hdr").issuers))
 	})
 
 	t.Run("on Leap the same packages are the operating system's", func(t *testing.T) {
@@ -502,78 +498,9 @@ func TestRpmSourceSlesBackports(t *testing.T) {
 		}
 		for _, f := range backports {
 			assert.True(t, keys.signedBy(readHeader(t, f).issuers), f)
+			assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "bp"}, suseSource(t, f, keys), f)
 		}
 		assert.False(t, keys.signedBy(readHeader(t, "sles156/fish.hdr").issuers))
-
-		// the static list on SLES is those keys and nothing else
-		sles := openPGPKeys{}
-		addRpmExtraOSKeys(sles, "sles")
-		assert.Equal(t, len(keys), len(sles), "every key, by ID and by fingerprint")
-		for id := range keys {
-			assert.Contains(t, sles, id)
-		}
-	})
-
-	t.Run("SLE 16 suse-build-key owns no Backports key", func(t *testing.T) {
-		// gpg-pubkey-25db7ae0-645bae34.asc of suse-build-key 12.0-160000.4.1
-		// holds the SUSE reserve key D588DC46, not the Backports key whose
-		// short ID is 25db7ae0
-		data, err := os.ReadFile(path.Join(rpmFixtures, "keys", "sles160-gpg-pubkey-25db7ae0-645bae34.asc"))
-		require.NoError(t, err)
-		keys := openPGPKeys{}
-		keys.addKeyring(data)
-		assert.Contains(t, keys, "A1BFC02BD588DC46")
-		assert.False(t, keys.hasKeyID("25db7ae0"))
-		assert.False(t, keys.signedBy(readHeader(t, "sles157/icinga2-bin.hdr").issuers))
-	})
-
-	t.Run("only SLES gets the extra keys", func(t *testing.T) {
-		for _, platform := range []string{"opensuse-leap", "suse-microos", "opensuse-leap-micro", "redhat", ""} {
-			keys := openPGPKeys{}
-			addRpmExtraOSKeys(keys, platform)
-			assert.Empty(t, keys, platform)
-		}
-	})
-}
-
-// The wiring Sources() uses: the platform decides whether the Backports keys
-// join the keys of the key package. Driven with the real fixtures: the
-// Backports-signed icinga2-bin is the operating system's on sles, the OBS
-// project's fish is not, and a platform without Backports keys in its key
-// package gets none.
-func TestRpmPlatformOSKeys(t *testing.T) {
-	icinga := readHeader(t, "sles156/icinga2-bin.hdr")
-	kp := readHeader(t, "sles156/suse-build-key.hdr")
-	files := newLocalSourceFiles(keyFS(t, kp, "sles156"))
-	headers := []rpmHeader{kp}
-	gpgPubkey := Package{Name: "gpg-pubkey", Version: "25db7ae0-645bae34", Arch: "(none)", Format: RpmPkgFormat}
-
-	t.Run("sles", func(t *testing.T) {
-		keys, known := rpmPlatformOSKeys(files, headers, "sles")
-		require.True(t, known)
-		assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "bp"}, suseSource(t, "sles156/icinga2-bin.hdr", keys))
-		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "fishobs"}, suseSource(t, "sles156/fish.hdr", keys))
-		// the Backports key zypper imported is the operating system's too
-		assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, rpmSource(&gpgPubkey, nil, keys, true, nil, nil, nil))
-	})
-
-	t.Run("a platform without Backports keys", func(t *testing.T) {
-		// the key package is the same, so only the platform differs
-		keys, known := rpmOSKeys(files, headers, rpmOSKeyPackages["sles"])
-		require.True(t, known)
-		assert.False(t, keys.signedBy(icinga.issuers))
-		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "bp"}, suseSource(t, "sles156/icinga2-bin.hdr", keys))
-		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, rpmSource(&gpgPubkey, nil, keys, true, nil, nil, nil))
-
-		other, known := rpmPlatformOSKeys(files, headers, "suse-microos")
-		require.True(t, known)
-		assert.False(t, other.signedBy(icinga.issuers))
-	})
-
-	t.Run("no key package stays unknown", func(t *testing.T) {
-		keys, known := rpmPlatformOSKeys(files, nil, "sles")
-		assert.False(t, known)
-		assert.Empty(t, keys)
 	})
 }
 

@@ -66,36 +66,6 @@ var rpmOSKeyPackages = map[string][]string{
 	"azurelinux":          {"azurelinux-repos-shared"},
 }
 
-// rpmBackportsKeys are the fingerprints of the keys openSUSE:Backports signs
-// with. Package Hub, the community repository SUSE Linux Enterprise Server
-// offers, is the openSUSE:Backports project (release tags bp156, bp157, bp160),
-// and its packages are signed with these keys. openSUSE-build-key installs them,
-// so on Leap the packages are the operating system's. suse-build-key does not
-// (SLE 16's suse-build-key owns a file named gpg-pubkey-25db7ae0-645bae34.asc,
-// but it holds the SUSE reserve key D588DC46, not the Backports key of that
-// name), so on SLES the same binary was a vendor's. Read from the key files of
-// openSUSE-build-key in opensuse/leap:15.6 and opensuse/leap:16.0.
-var rpmBackportsKeys = []string{
-	"F044C2C507A1262B538AAADD8A49EB0325DB7AE0", // openSUSE:Backports OBS Project, created 2023-05-10, expires 2027-05-09
-	"637B32FF3D83F07A7AE1C40A9C214D4065176565", // openSUSE:Backports OBS Project, created 2015-05-29, expired 2024-02-04
-	"BF3F9A67D3A2FF98A73F5E07488C583D287A0027", // openSUSE Backports for SUSE Linux 16, created 2025-05-14, expires 2036-04-26
-}
-
-// rpmExtraOSKeys are keys a distribution's key package does not install but
-// whose packages the distribution itself offers to its customers.
-var rpmExtraOSKeys = map[string][]string{
-	"sles": rpmBackportsKeys,
-}
-
-// addRpmExtraOSKeys adds the platform's extra keys to keys, by fingerprint and
-// by key ID (the last 16 digits).
-func addRpmExtraOSKeys(keys openPGPKeys, platform string) {
-	for _, fp := range rpmExtraOSKeys[platform] {
-		keys[fp] = nil
-		keys[fp[len(fp)-16:]] = nil
-	}
-}
-
 // rpmHistoryLocal is the repository id dnf records for a package installed
 // from a file on the command line.
 const rpmHistoryLocal = "@commandline"
@@ -128,7 +98,7 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	osKeys, keysKnown := rpmPlatformOSKeys(files, headers, platform)
+	osKeys, keysKnown := rpmOSKeys(files, headers, keyPackages)
 	var history map[string]string
 	var historyErr error
 	if files.remote {
@@ -520,17 +490,6 @@ func rpmOSKeys(files *sourceFiles, headers []rpmHeader, keyPackages []string) (o
 		keys.addFile(files, f)
 	}
 	return keys, len(keys) > 0
-}
-
-// rpmPlatformOSKeys is the keys of the platform's key packages, and for a
-// platform with extra keys those too. The extra keys are added only when a key
-// package is installed, so a host with none stays unknown.
-func rpmPlatformOSKeys(files *sourceFiles, headers []rpmHeader, platform string) (openPGPKeys, bool) {
-	keys, known := rpmOSKeys(files, headers, rpmOSKeyPackages[platform])
-	if known {
-		addRpmExtraOSKeys(keys, platform)
-	}
-	return keys, known
 }
 
 // rpmRemoteQuery prints each package's identity and signatures, one per line,

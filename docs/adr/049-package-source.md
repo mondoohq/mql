@@ -12,10 +12,9 @@ operating system repository, whoever signed it (see "dpkg cases").
 Amended 2026-12-16: a deb package whose version no index lists is a vendor's
 when the version proves it, rather than null (see "dpkg cases").
 
-Amended 2026-12-23: on SLES, a package signed by an openSUSE:Backports key
-is an operating system package; the SUSE Micro platforms have key packages;
-and a host without `awk` no longer reads as a history without repositories
-(see "SUSE cases").
+Amended 2026-12-23: the SUSE Micro platforms have key packages, and a host
+without `awk` no longer reads as a history without repositories. Package Hub
+packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
 
 Deciders: @tas50, @chris-rock
 
@@ -113,7 +112,7 @@ keys sign that image's packages.
 | `fedora` | `fedora-gpg-keys` |
 | `amazonlinux` | `system-release` |
 | `opensuse`, `opensuse-leap`, `opensuse-tumbleweed` | `openSUSE-build-key` |
-| `sles` | `suse-build-key`, plus the openSUSE:Backports keys (see "SUSE cases") |
+| `sles` | `suse-build-key` |
 | `suse-microos` (SUSE Linux Micro 6.x, SUSE Linux Enterprise Micro 5.x) | `suse-build-key` |
 | `opensuse-leap-micro` | `openSUSE-build-key` |
 | `photon` | `photon-repos` |
@@ -313,30 +312,23 @@ packages carry release tags such as `bp156`, `bp157` and `bp160`. `icinga2-bin` 
 `registry.suse.com/bci/bci-base` 15.6, 15.7 and 16.0, is signed by
 `8a49eb0325db7ae0` (15.x) and `488c583d287a0027` (16.0). On Leap
 `openSUSE-build-key` installs those keys, so the packages are `os`. On SLES
-`suse-build-key` does not, so the same binary was `vendor-repository`.
+`suse-build-key` does not, so the same binary is `vendor-repository`, with
+the repository alias from the zypper history as its name (`bp` here).
 
-Decided: on `sles`, the keys of openSUSE:Backports are added to the keys of
-`suse-build-key`. No package on SLES owns them: `suse-build-key` installs no
-Backports key on 15.6, 15.7 or 16.0 (a key file named
-`gpg-pubkey-25db7ae0-645bae34.asc` in the SLE 16 package holds the SUSE
-reserve key `d588dc46`, not the Backports key of that short ID), and the key
-only reaches `rpm` when `zypper` imports it for the repository. So the set is
-static: three keys, read from the key files of `openSUSE-build-key`
-in `opensuse/leap:15.6` (key ids `8a49eb0325db7ae0`, `9c214d4065176565`) and
-`opensuse/leap:16.0` (key ids `8a49eb0325db7ae0`, `488c583d287a0027`). The
-2015 key (`9c214d4065176565`) expired on 2024-02-04 and is listed for the
-packages it signed. A test pins the list to those key files. The same ids also
-make a `gpg-pubkey-25db7ae0-…` entry that `zypper` imported for the repository
-`os` on SLES, like the packages it signed. The keys are added only when `suse-build-key` is
-installed, so a host with no key package stays unknown.
+Decided: this stays so on SLES. SUSE does not maintain Package Hub packages and
+publishes no SLES advisories for them. Marking them as operating-system
+packages would tell consumers that the distribution's advisories cover them,
+and they do not. The signature is the rule here as everywhere: a package not
+signed by a key of `suse-build-key` is not the operating system's. Leap is
+the contrast: it ships and patches the Backports packages, and its
+`openSUSE-build-key` installs their keys, so there they are `os`. No key
+list beyond the key package's is kept for SLES. A test pins both outcomes with
+the real headers above.
 
-Not changed: OBS project repositories. `fish` from `shells:fish:release:4`,
-installed on the same 15.6 container, is signed by that project's own key
-(`2ce2ac08d880c8e4`) and stays `vendor-repository`. (Not measured on Leap, and not
-for other OBS projects: only this one was installed.)
-
-Not applied to the Micro platforms: no Micro image checked shows a Backports
-package.
+Also `vendor-repository`: OBS project repositories. `fish` from
+`shells:fish:release:4`, installed on the same 15.6 container, is signed by that
+project's own key (`2ce2ac08d880c8e4`). (Not measured for other OBS projects:
+only this one was installed.)
 
 **Micro platforms.** SUSE Linux Micro, SUSE Linux Enterprise Micro and
 openSUSE Leap Micro had no entry, so every package was `unknown`. Read off
