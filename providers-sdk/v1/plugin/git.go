@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -61,11 +62,15 @@ func NewGitClone(asset *inventory.Asset) (string, func(), error) {
 	// gitlab: git clone https://oauth2:ACCESS_TOKEN@somegitlab.com/vendor/package.git
 	// if sshUrl := cc.Options["ssh-url"]; sshUrl != "" { ... not doing ssh url right now
 	if httpUrl := cc.Options["http-url"]; httpUrl != "" {
-		cc.Options[GitUrlOptionKey] = httpUrl // stick this on the asset connection options so we can reference it later
+		// The URL can carry a credential, so neither the error nor the option below
+		// repeats it as it is.
 		u, err := url.Parse(httpUrl)
 		if err != nil {
-			return "", nil, errors.New("failed to parse url for git repo: " + httpUrl)
+			return "", nil, errors.New("failed to parse url for git repo " + asset.Name)
 		}
+		reference := *u
+		reference.User = nil
+		cc.Options[GitUrlOptionKey] = reference.String() // stick this on the asset connection options so we can reference it later
 
 		if user != "" && token != "" {
 			u.User = url.UserPassword(user, token)
@@ -163,9 +168,45 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 		return "", nil, errors.Wrap(redactSecrets(err, secrets, userinfoNames), "failed to get head of git repo "+infoUrl)
 	}
 
+	if err := removeOutsideLinks(cloneDir); err != nil {
+		closer()
+		return "", nil, errors.Wrap(err, "failed to prepare git repo "+infoUrl)
+	}
+
 	log.Info().Str("url", infoUrl).Str("path", cloneDir).Str("head", ref.Hash().String()).Msg("finished git clone")
 
 	return cloneDir, closer, nil
+}
+
+// removeOutsideLinks removes the symbolic links below dir that lead out of it.
+// What they point to is not part of the repository. Links that point to nothing
+// stay.
+func removeOutsideLinks(dir string) error {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			// For example a link loop: nothing can be read through it.
+			return os.Remove(path)
+		}
+		if rel, err := filepath.Rel(root, target); err == nil && filepath.IsLocal(rel) {
+			return nil
+		}
+		log.Debug().Str("path", path).Msg("ignoring a link that leaves the git repository")
+		return os.Remove(path)
+	})
 }
 
 // redactedError reports its cause's text with secrets replaced, and keeps the

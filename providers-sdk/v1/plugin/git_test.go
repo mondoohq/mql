@@ -363,3 +363,39 @@ func TestNewGitClone_WithoutTheServerOptionTheCloneIsUnchanged(t *testing.T) {
 	require.Len(t, adverts, 2)
 	require.Equal(t, adverts[0], adverts[1])
 }
+
+func TestRemoveOutsideLinks(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "outside")
+	require.NoError(t, os.WriteFile(outside, []byte("x"), 0o600))
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.tf"), []byte("x"), 0o600))
+	for name, target := range map[string]string{
+		"inside": "main.tf", "dangling": "missing", "absolute": outside, "parent": "..", "loop": "loop",
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skip("symbolic links are not available")
+		}
+	}
+
+	require.NoError(t, removeOutsideLinks(dir))
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	require.Equal(t, []string{"dangling", "inside", "main.tf"}, names)
+}
+
+func TestNewGitClone_ReferenceURLHasNoCredential(t *testing.T) {
+	resetGitTransport(t)
+	isolateTempDir(t)
+	srv := newFakeGitServer(t, fakeStandard, fixtureToken)
+	conf := &inventory.Config{Options: map[string]string{"http-url": srv.repoURL("localhost", "ci:"+fixtureToken)}}
+
+	_, closer, err := NewGitClone(&inventory.Asset{Name: "repo", Connections: []*inventory.Config{conf}})
+	require.NoError(t, err)
+	defer closer()
+	require.Equal(t, srv.repoURL("localhost", ""), conf.Options[GitUrlOptionKey])
+}
