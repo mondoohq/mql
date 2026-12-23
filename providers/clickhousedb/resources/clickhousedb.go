@@ -19,6 +19,14 @@ func clickhousedbConnection(runtime *plugin.Runtime) *connection.ClickhousedbCon
 	return runtime.Connection.(*connection.ClickhousedbConnection)
 }
 
+// entityID builds the cache id of a user, role, quota, or settings profile. The
+// name alone is not unique: ClickHouse refuses to create a second entity with a
+// name in use, but one added to an XML users file later coexists with the
+// SQL-managed one, and the system table lists both.
+func entityID(serverID, kind, storage, name string) string {
+	return serverID + "/" + kind + "/" + storage + "/" + name
+}
+
 // refusedList is what a list accessor returns for a failed catalog query. v13
 // read a refusal as an empty list, which let a check over the list pass on a
 // server the scanner could not read; with StructuredErrors it is an error

@@ -151,7 +151,7 @@ func (r *mqlClickhousedbInstance) roles() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.role", map[string]*llx.RawData{
-			"__id":    llx.StringData(serverID + "/role/" + name),
+			"__id":    llx.StringData(entityID(serverID, "role", storage, name)),
 			"name":    llx.StringData(name),
 			"storage": llx.StringData(storage),
 		})
@@ -189,7 +189,7 @@ func (r *mqlClickhousedbInstance) settingsProfiles() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.settingsProfile", map[string]*llx.RawData{
-			"__id":         llx.StringData(serverID + "/settingsProfile/" + name),
+			"__id":         llx.StringData(entityID(serverID, "settingsProfile", storage, name)),
 			"name":         llx.StringData(name),
 			"storage":      llx.StringData(storage),
 			"numElements":  llx.IntData(int64(numElements)),
@@ -228,7 +228,7 @@ func (r *mqlClickhousedbInstance) quotas() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.quota", map[string]*llx.RawData{
-			"__id":         llx.StringData(serverID + "/quota/" + name),
+			"__id":         llx.StringData(entityID(serverID, "quota", storage, name)),
 			"name":         llx.StringData(name),
 			"storage":      llx.StringData(storage),
 			"keys":         llx.ArrayData(toAnySlice(keys), types.String),
@@ -325,27 +325,118 @@ func (r *mqlClickhousedbInstance) serverSettings() ([]any, error) {
 // trusted literal column name ("user_name" or "role_name") and never user input.
 func grantsFor(ctx context.Context, db *sql.DB, column, name string) ([]any, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT access_type, database, table, column, is_partial_revoke, grant_option
-		 FROM system.grants WHERE `+column+` = ? ORDER BY access_type`, name)
+		`SELECT * FROM system.grants WHERE `+column+` = ? ORDER BY access_type`, name)
 	if err != nil {
 		return refusedList(err, "SELECT ON system.grants")
 	}
 	defer rows.Close()
 
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+
 	out := []string{}
 	for rows.Next() {
-		var accessType string
-		var database, table, col sql.NullString
-		var partialRevoke, grantOption bool
-		if err := rows.Scan(&accessType, &database, &table, &col, &partialRevoke, &grantOption); err != nil {
+		values := make([]any, len(columns))
+		ptrs := make([]any, len(columns))
+		for i := range values {
+			ptrs[i] = &values[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
 		}
-		out = append(out, renderGrant(accessType, grantScope(database, table, col), partialRevoke, grantOption))
+		g, err := grantFromRow(columns, values)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, renderGrant(g.accessType, g.scope(), g.partialRevoke, g.grantOption))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return toAnySlice(out), nil
+}
+
+// grantRow is one row of system.grants.
+type grantRow struct {
+	accessType string
+	// object is what a privilege on a named object applies to: a user, a named
+	// collection, a table engine, or a source such as S3.
+	object string
+	// database, table, and column are empty where the grant covers all of them.
+	database, table, column string
+	partialRevoke           bool
+	grantOption             bool
+	// wildcard marks a prefix grant ("app*.*"), whose last name is the prefix.
+	wildcard bool
+}
+
+// grantFromRow decodes a system.grants row read with SELECT *. The columns are
+// matched by name because access_object and is_wildcard were added over time,
+// and a fixed column list would fail on a server without them.
+func grantFromRow(columns []string, values []any) (grantRow, error) {
+	var g grantRow
+	if len(columns) != len(values) {
+		return g, fmt.Errorf("system.grants: %d columns but %d values", len(columns), len(values))
+	}
+	text := map[string]*string{
+		"access_type":   &g.accessType,
+		"access_object": &g.object,
+		"database":      &g.database,
+		"table":         &g.table,
+		"column":        &g.column,
+	}
+	flags := map[string]*bool{
+		"is_partial_revoke": &g.partialRevoke,
+		"grant_option":      &g.grantOption,
+		"is_wildcard":       &g.wildcard,
+	}
+	for i, name := range columns {
+		if dst, ok := text[name]; ok {
+			s, err := nullableString(name, values[i])
+			if err != nil {
+				return g, fmt.Errorf("system.grants: %w", err)
+			}
+			if s != nil {
+				*dst = *s
+			}
+		} else if dst, ok := flags[name]; ok {
+			n, err := intValue(name, values[i])
+			if err != nil {
+				return g, fmt.Errorf("system.grants: %w", err)
+			}
+			*dst = n != 0
+		}
+	}
+	return g, nil
+}
+
+// scope formats what the grant applies to, using "*" for the parts it does not
+// narrow down.
+func (g grantRow) scope() string {
+	if g.object != "" {
+		return g.object
+	}
+	db, tbl := g.database, g.table
+	if g.wildcard {
+		if tbl != "" {
+			tbl += "*"
+		} else {
+			db += "*"
+		}
+	}
+	if db == "" {
+		db = "*"
+	}
+	if tbl == "" {
+		tbl = "*"
+	}
+	scope := db + "." + tbl
+	if g.column != "" {
+		scope += "(" + g.column + ")"
+	}
+	return scope
 }
 
 // renderGrant renders a system.grants row the way SHOW GRANTS states it. A
@@ -363,22 +454,4 @@ func renderGrant(accessType, scope string, partialRevoke, grantOption bool) stri
 	default:
 		return accessType + " ON " + scope
 	}
-}
-
-// grantScope formats the database/table/column of a grant, using "*" for the
-// wildcard (NULL) parts.
-func grantScope(database, table, column sql.NullString) string {
-	db := "*"
-	if database.Valid && database.String != "" {
-		db = database.String
-	}
-	tbl := "*"
-	if table.Valid && table.String != "" {
-		tbl = table.String
-	}
-	scope := db + "." + tbl
-	if column.Valid && column.String != "" {
-		scope += "(" + column.String + ")"
-	}
-	return scope
 }
