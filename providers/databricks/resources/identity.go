@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -461,4 +462,89 @@ func servicePrincipalField(runtime *plugin.Runtime, name string, field *plugin.T
 		field.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return sp, nil
+}
+
+// adminsGroupName is the built-in workspace group whose members administer the
+// workspace.
+const adminsGroupName = "admins"
+
+// workspaceAdmins lists the direct members of the workspace's admins group.
+func (r *mqlDatabricks) workspaceAdmins() ([]any, error) {
+	ws, err := workspaceClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+
+	groups, err := ws.GroupsV2.ListAll(ctx, iam.ListGroupsRequest{
+		Filter: `displayName eq "` + adminsGroupName + `"`,
+	})
+	if err != nil {
+		return nil, classifyDatabricksError(err)
+	}
+	admins := adminsGroup(groups)
+	if admins == nil {
+		return nil, llx.NotFound(errors.New("the workspace does not list its admins group"))
+	}
+
+	// The group always has a member, because a workspace keeps its last admin.
+	// None in the listing means the listing left them out.
+	members := admins.Members
+	if len(members) == 0 {
+		detail, err := ws.GroupsV2.Get(ctx, iam.GetGroupRequest{Id: admins.Id})
+		if err != nil {
+			return nil, classifyDatabricksError(err)
+		}
+		members = detail.Members
+	}
+	if len(members) == 0 {
+		return nil, errors.New("the workspace does not report the members of its admins group")
+	}
+
+	list := []any{}
+	for i := range members {
+		if members[i].Value == "" {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "databricks.workspaceAdmin", map[string]*llx.RawData{
+			"__id":          llx.StringData("databricks.workspaceAdmin/" + members[i].Value),
+			"id":            llx.StringData(members[i].Value),
+			"displayName":   nonEmptyString(members[i].Display),
+			"principalType": nonEmptyString(principalKindOfMember(members[i])),
+		})
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, res)
+	}
+	return list, nil
+}
+
+// adminsGroup picks the admins group out of a listing.
+func adminsGroup(groups []iam.Group) *iam.Group {
+	for i := range groups {
+		if groups[i].DisplayName == adminsGroupName {
+			return &groups[i]
+		}
+	}
+	return nil
+}
+
+// principalKindOfMember tells what kind of identity a SCIM group member is from
+// its reference, which ends in the collection and the id, such as Users/123.
+// Empty when the reference names no known collection.
+func principalKindOfMember(m iam.ComplexValue) string {
+	parts := strings.Split(m.Ref, "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	switch parts[len(parts)-2] {
+	case "Users":
+		return principalKindUser
+	case "Groups":
+		return principalKindGroup
+	case "ServicePrincipals":
+		return principalKindServicePrincipal
+	}
+	return ""
 }

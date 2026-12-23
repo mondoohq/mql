@@ -5,20 +5,154 @@ package resources
 
 import (
 	"context"
+	"net/http"
+	"strings"
 	"sync"
 
+	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/databricks/connection"
 )
 
-// mqlDatabricksWorkspaceConfInternal caches the workspace settings that are
-// read through the settings API rather than the workspace conf. Each one is a
+// Workspace conf keys behind the databricks.workspaceConf fields.
+const (
+	confKeyTokens                            = "enableTokensConfig"
+	confKeyMaxTokenLifetimeDays              = "maxTokenLifetimeDays"
+	confKeyIpAccessLists                     = "enableIpAccessLists"
+	confKeyDeprecatedGlobalInitScripts       = "enableDeprecatedGlobalInitScripts"
+	confKeyDeprecatedClusterNamedInitScripts = "enableDeprecatedClusterNamedInitScripts"
+	confKeyStoreNotebookResultsInAccount     = "storeInteractiveNotebookResultsInCustomerAccount"
+)
+
+var workspaceConfKeys = []string{
+	confKeyTokens,
+	confKeyMaxTokenLifetimeDays,
+	confKeyIpAccessLists,
+	confKeyDeprecatedGlobalInitScripts,
+	confKeyDeprecatedClusterNamedInitScripts,
+	confKeyStoreNotebookResultsInAccount,
+}
+
+// mqlDatabricksWorkspaceConfInternal caches the workspace conf and the
+// workspace settings that are read through the settings API. Each setting is a
 // distinct call, so they are fetched once together and shared across the
 // fields that expose them.
 type mqlDatabricksWorkspaceConfInternal struct {
+	confOnce sync.Once
+	conf     map[string]string
+	confErrs map[string]error
+
 	hardeningOnce sync.Once
 	hardening     workspaceHardening
 	hardeningErr  error
+}
+
+// id keys the settings by the workspace the asset is connected to, so
+// databricks.workspaceConf and databricks.workspaceSettings are one resource.
+func (r *mqlDatabricksWorkspaceConf) id() (string, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DatabricksConnection)
+	id := conn.WorkspaceID()
+	if id == "" {
+		id = conn.Host()
+	}
+	return "databricks.workspaceConf/" + id, nil
+}
+
+// readWorkspaceConf reads workspace conf keys, reporting the error of each key
+// that could not be read.
+//
+// The endpoint takes a comma-separated key list, so one request covers every
+// key. It rejects the whole request with a 400 when the workspace does not know
+// one of them, and then each key is read on its own so that only the unknown
+// one goes without an answer.
+func readWorkspaceConf(ctx context.Context, ws *databricks.WorkspaceClient, keys []string) (map[string]string, map[string]error) {
+	resp, err := ws.WorkspaceConf.GetStatus(ctx, settings.GetStatusRequest{Keys: strings.Join(keys, ",")})
+	if err == nil {
+		return *resp, nil
+	}
+
+	conf := map[string]string{}
+	errs := map[string]error{}
+	code, _ := databricksStatusCode(err)
+	if code != http.StatusBadRequest || len(keys) == 1 {
+		for _, key := range keys {
+			errs[key] = err
+		}
+		return conf, errs
+	}
+	for _, key := range keys {
+		one, oneErrs := readWorkspaceConf(ctx, ws, []string{key})
+		for k, v := range one {
+			conf[k] = v
+		}
+		for k, e := range oneErrs {
+			errs[k] = e
+		}
+	}
+	return conf, errs
+}
+
+// confFor returns the workspace conf for reading key, or the error that kept
+// key from being read. Without structured errors a refusal and a key the
+// workspace does not know leave the conf empty, so the field is null.
+func (r *mqlDatabricksWorkspaceConf) confFor(key string) (map[string]string, error) {
+	ws, err := workspaceClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	r.confOnce.Do(func() {
+		r.conf, r.confErrs = readWorkspaceConf(context.Background(), ws, workspaceConfKeys)
+	})
+	if err := r.confErrs[key]; err != nil {
+		if !plugin.StructuredErrors() && (isDatabricksUnreadable(err) || isDatabricksFeatureUnavailable(err)) {
+			return nil, nil
+		}
+		return nil, classifyDatabricksError(err)
+	}
+	return r.conf, nil
+}
+
+func (r *mqlDatabricksWorkspaceConf) confBool(key string, state *plugin.State) (bool, error) {
+	conf, err := r.confFor(key)
+	if err != nil {
+		return false, err
+	}
+	return nullableBool(confBoolFrom(conf, key), state)
+}
+
+func (r *mqlDatabricksWorkspaceConf) tokensEnabled() (bool, error) {
+	return r.confBool(confKeyTokens, &r.TokensEnabled.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) maxTokenLifetimeDays() (int64, error) {
+	conf, err := r.confFor(confKeyMaxTokenLifetimeDays)
+	if err != nil {
+		return 0, err
+	}
+	days := confIntFrom(conf, confKeyMaxTokenLifetimeDays)
+	if days == nil {
+		r.MaxTokenLifetimeDays.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return *days, nil
+}
+
+func (r *mqlDatabricksWorkspaceConf) ipAccessListsEnabled() (bool, error) {
+	return r.confBool(confKeyIpAccessLists, &r.IpAccessListsEnabled.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) deprecatedGlobalInitScriptsEnabled() (bool, error) {
+	return r.confBool(confKeyDeprecatedGlobalInitScripts, &r.DeprecatedGlobalInitScriptsEnabled.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) deprecatedClusterNamedInitScriptsEnabled() (bool, error) {
+	return r.confBool(confKeyDeprecatedClusterNamedInitScripts, &r.DeprecatedClusterNamedInitScriptsEnabled.State)
+}
+
+func (r *mqlDatabricksWorkspaceConf) storeInteractiveNotebookResultsInCustomerAccount() (bool, error) {
+	return r.confBool(confKeyStoreNotebookResultsInAccount, &r.StoreInteractiveNotebookResultsInCustomerAccount.State)
 }
 
 // workspaceHardening holds the workspace settings read through the settings
