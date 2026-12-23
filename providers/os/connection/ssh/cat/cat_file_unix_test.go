@@ -107,8 +107,8 @@ func TestOpenLimitedWrapsTheReadInTheTargetsTimeout(t *testing.T) {
 		base64      bool
 		want        string
 	}{
-		"timeout, plain":     {0, false, "&& exec timeout 7 head -c 101 "},
-		"timeout, base64":    {0, true, "&& timeout 7 head -c 101 "},
+		"timeout, plain":     {0, false, "&& exec timeout 8 head -c 101 "},
+		"timeout, base64":    {0, true, "&& timeout 8 head -c 101 "},
 		"no timeout, plain":  {127, false, "&& exec head -c 101 "},
 		"no timeout, base64": {127, true, "&& head -c 101 "},
 	} {
@@ -120,7 +120,7 @@ func TestOpenLimitedWrapsTheReadInTheTargetsTimeout(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "data", string(got))
 			read := runner.readCommand()
-			assert.Contains(t, read, tc.want, "the wrap lasts as long as the deadline here")
+			assert.Contains(t, read, tc.want, "the wrap lasts one second longer than the deadline here")
 			assert.Equal(t, tc.base64, strings.HasSuffix(read, "| base64"))
 			assert.Equal(t, tc.probeStatus == 0, strings.Contains(read, "timeout"))
 		})

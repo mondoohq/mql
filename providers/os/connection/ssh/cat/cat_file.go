@@ -89,7 +89,7 @@ func (f *File) readContent() ([]byte, error) {
 	}()
 	select {
 	case r := <-ch:
-		if r.err != nil && ctx.Err() != nil {
+		if errors.Is(r.err, context.DeadlineExceeded) || errors.Is(r.err, context.Canceled) {
 			// a runner that takes the deadline answers before the wait ends
 			return nil, f.timedOut()
 		}
@@ -115,10 +115,12 @@ func (f *File) runRead(ctx context.Context) ([]byte, error) {
 		if f.serverTimeout {
 			// A backstop that ends the read on the target when it hangs,
 			// whatever became of the connection that started it. It must
-			// last at least as long as the deadline on this side, so that
-			// this side answers first and the exit status 124 of timeout is
-			// not what a read normally ends with.
-			secs := strconv.FormatInt(int64(math.Ceil(f.timeout.Seconds())), 10)
+			// last longer than the deadline on this side, so that this side
+			// answers first: in the base64 pipeline the exit status is
+			// base64's, and a read that timeout cut short would look
+			// complete. One second more than the rounded deadline keeps the
+			// order also where the two are nearly equal.
+			secs := strconv.FormatInt(int64(math.Ceil(f.timeout.Seconds()))+1, 10)
 			head = append([]string{"timeout", secs}, head...)
 		}
 		// Without a pipe the command replaces the shell (exec), so that a
