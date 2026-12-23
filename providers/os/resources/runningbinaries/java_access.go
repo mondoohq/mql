@@ -4,6 +4,7 @@
 package runningbinaries
 
 import (
+	"errors"
 	iofs "io/fs"
 	"path"
 	"slices"
@@ -25,15 +26,26 @@ import (
 //
 // The rule is evaluated from the metadata of the file system the scan reads
 // through (stat of every component, a symbolic link followed one component at a
-// time), on every kind of file system, and fails closed: a path whose owner
+// time), on every kind of file system (on a file system that runs commands, as
+// the sudo and container ones do, that is a stat and a readlink command per
+// component that was not looked at yet), and fails closed: a path whose owner
 // cannot be read, whose components cannot be examined, or that runs through more
 // than maxJavaLinks links is not used. A process of the superuser (the file
 // system user 0) is not restricted. What mode bits cannot say is not covered:
 // access control lists, capabilities of a process (CAP_DAC_READ_SEARCH), SELinux
-// and AppArmor can both grant and deny, so an installation that is readable to
-// its user only through one of them is not reported. On the scanner's own disk
-// the mode of the final file is also read from the handle that is opened
-// (openFile); elsewhere the check is made on the path before the open.
+// and AppArmor can grant what the bits deny, so an installation that is readable
+// to its user only through one of them is not reported, and can deny what the
+// bits allow, which the scan then still reads. The user and group 65534 of a
+// process are taken as they are: they are the overflow id of unmapped users, and
+// also the id of a real "nobody" service. An SFTP server that does not send
+// owners reports 0:0, which this takes for root-owned; the package does not say
+// whether the server sent them.
+//
+// On the scanner's own disk the owner and mode of the final file are read from
+// the handle that is opened (openFile). The directories above it are checked by
+// path before the open, as on every other kind, so a directory the process's
+// user controls could be swapped in between: the residual of the check, next to
+// the one of SFTP.
 
 // maxJavaLinks is the most symbolic links followed while a path is checked, as
 // the kernel's limit of 40.
@@ -41,14 +53,13 @@ const maxJavaLinks = 40
 
 // javaCred is the identity a process's file access is judged by: the file
 // system user and group of /proc/<pid>/status and its supplementary groups, as
-// the scanner sees them. Unknown is set when they could not be read, which the
-// parser assumes until it has read them: the zero value is the superuser, which
-// is what the tests that are not about access use.
+// the scanner sees them. Known is set only when they were read: the zero value
+// is an unknown user, which is refused everything, never the superuser.
 type javaCred struct {
-	Unknown bool
-	Uid     int64
-	Gid     int64
-	Groups  []int64
+	Known  bool
+	Uid    int64
+	Gid    int64
+	Groups []int64
 }
 
 // key identifies a credential in the caches of a scan.
@@ -67,11 +78,11 @@ func (c javaCred) key() string {
 // parseJavaCred reads "<fsuid> <fsgid> <groups...>".
 func parseJavaCred(s string) javaCred {
 	f := strings.Fields(s)
-	unknown := javaCred{Unknown: true}
+	unknown := javaCred{}
 	if len(f) < 2 {
 		return unknown
 	}
-	var c javaCred
+	c := javaCred{Known: true}
 	var err error
 	if c.Uid, err = strconv.ParseInt(f[0], 10, 64); err != nil || c.Uid < 0 {
 		return unknown
@@ -136,16 +147,21 @@ type accessKey struct {
 
 // javaAccess holds the cache of the access check of a scan.
 type javaAccess struct {
-	cred    javaCred
-	key     string
-	lstats  map[string]javaLstat
-	allowed map[accessKey]bool
+	cred javaCred
+	key  string
+	// denied is set when the check refused a path to the process under
+	// examination (as opposed to a path that is not there), and unknownUser when
+	// the reason was that the user is not known
+	denied, unknownUser bool
+	lstats              map[string]javaLstat
+	allowed             map[accessKey]bool
 }
 
 // as sets the process whose access the following operations are judged by.
 func (j *javaFS) as(c javaCred) {
 	j.acc.cred, j.acc.key = c, ""
-	if !c.Unknown {
+	j.acc.denied, j.acc.unknownUser = false, false
+	if c.Known {
 		j.acc.key = c.key()
 	}
 }
@@ -155,13 +171,15 @@ func (j *javaFS) lstat(p string) javaLstat {
 		return r
 	}
 	var r javaLstat
-	if j.op() {
-		if fi, _, err := lstatIfPossible(j.fs, p); err == nil {
+	// the in-memory file system of the tests costs nothing, and counting it would
+	// change what the tests of the limits count
+	if j.kind == fsMemory || j.op() {
+		if fi, err := j.lstatOf(p); err == nil {
 			r = javaLstat{ok: true, mode: fi.Mode()}
 			r.uid, r.gid, r.owned = javaOwner(fi, j.kind)
 			if fi.Mode()&iofs.ModeSymlink != 0 {
 				r.ok = false
-				if lr, ok := j.fs.(afero.LinkReader); ok && j.op() {
+				if lr, ok := j.fs.(afero.LinkReader); ok && (j.kind == fsMemory || j.op()) {
 					if l, err := lr.ReadlinkIfPossible(p); err == nil && l != "" {
 						r.link, r.ok = l, true
 					}
@@ -176,12 +194,23 @@ func (j *javaFS) lstat(p string) javaLstat {
 	return r
 }
 
-func lstatIfPossible(fs afero.Fs, p string) (iofs.FileInfo, bool, error) {
-	if l, ok := fs.(afero.Lstater); ok {
-		return l.LstatIfPossible(p)
+// lstatOf looks at a path without following a link at its end. A file system
+// that cannot say whether it did is not trusted: a link it followed would be
+// taken for what it leads to.
+func (j *javaFS) lstatOf(p string) (iofs.FileInfo, error) {
+	l, ok := j.fs.(afero.Lstater)
+	if !ok {
+		if j.kind == fsMemory {
+			// the wrappers of the tests
+			return j.fs.Stat(p)
+		}
+		return nil, errors.New("no lstat")
 	}
-	fi, err := fs.Stat(p)
-	return fi, false, err
+	fi, lstated, err := l.LstatIfPossible(p)
+	if err == nil && !lstated && j.kind != fsMemory {
+		return nil, errors.New("lstat not possible")
+	}
+	return fi, err
 }
 
 // mayUse says whether the process under examination could search every
@@ -189,7 +218,7 @@ func lstatIfPossible(fs afero.Fs, p string) (iofs.FileInfo, bool, error) {
 // be told.
 func (j *javaFS) mayUse(p string, bit uint32) bool {
 	c := j.acc.cred
-	if !c.Unknown && c.Uid == 0 {
+	if c.Known && c.Uid == 0 {
 		return true
 	}
 	k := accessKey{j.acc.key, p, bit}
@@ -215,11 +244,23 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		if !l.owned {
 			// the in-memory file system of the tests has no owners; any other
 			// file system that does not say who owns a file is not trusted
-			return j.kind == fsMemory
+			if j.kind == fsMemory {
+				return true
+			}
+			j.acc.denied = true
+			j.unknownOwners++
+			log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path whose owner is not known")
+			return false
 		}
-		if !c.Unknown && c.permits(l.uid, l.gid, l.mode, bit) {
+		if !c.Known {
+			j.acc.denied, j.acc.unknownUser = true, true
+			log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path of a process whose user is not known")
+			return false
+		}
+		if c.permits(l.uid, l.gid, l.mode, bit) {
 			return true
 		}
+		j.acc.denied = true
 		log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path that the user of the process could not use")
 		return false
 	}
@@ -230,9 +271,6 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		switch name {
 		case "", ".":
 			continue
-		case "..":
-			cur = path.Dir(cur)
-			continue
 		}
 		dir := j.lstat(cur)
 		if !dir.ok || !dir.mode.IsDir() {
@@ -240,6 +278,10 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		}
 		if !check(dir, 1) {
 			return false
+		}
+		if name == ".." {
+			cur = path.Dir(cur)
+			continue
 		}
 		next := path.Join(cur, name)
 		l := j.lstat(next)
@@ -274,9 +316,13 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 // scanner's own disk, which cannot be swapped between the check and the read.
 func (j *javaFS) handleReadable(fi iofs.FileInfo) bool {
 	c := j.acc.cred
-	if !c.Unknown && c.Uid == 0 {
+	if c.Known && c.Uid == 0 {
 		return true
 	}
 	uid, gid, ok := javaOwner(fi, j.kind)
-	return !c.Unknown && ok && c.permits(uid, gid, fi.Mode(), 4)
+	if c.Known && ok && c.permits(uid, gid, fi.Mode(), 4) {
+		return true
+	}
+	j.acc.denied = true
+	return false
 }

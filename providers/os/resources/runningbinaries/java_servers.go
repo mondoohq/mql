@@ -71,7 +71,8 @@ import (
 //     directories on the way searchable and the file readable by the mode bits
 //     of that user's class, from the stat of every component, on every kind of
 //     file system (see java_access.go). A user or owner that is not known fails
-//     closed; the superuser is not restricted.
+//     closed; the superuser is not restricted. On a file system that runs
+//     commands this is a stat and a readlink per directory on the way.
 //   - The digest of a reported archive is that of the bytes the proof was
 //     parsed from, taken from the same open handle (Binary.Digest). The entry is
 //     not hashed again by path.
@@ -91,7 +92,8 @@ import (
 // javaProcScriptPrefix and javaProcScriptSuffix surround the pids of the java
 // processes in the script that prints their working directory and arguments.
 //
-// For every pid the script prints a "\001pid <pid>" line, a "\001cwd <dir>"
+// For every pid the script prints a "\001pid <pid>" line, a "\001cred" line
+// (see javaCred; it comes first, before anything the process controls), a "\001cwd <dir>"
 // line (empty when the scanning user is refused the link, as it is for the
 // processes of other users), a "\001uid <uid>" line (the real user from
 // /proc/<pid>/status, read with the shell's own read: no process is spawned for
@@ -101,17 +103,21 @@ import (
 // argument line carries the "+" prefix and the framing lines start with a
 // control character; a line inside a record that is neither is invalid and
 // ends the record. An argument that contains a newline is split into two by
-// this encoding and may be mishandled. A process whose command line cannot be
+// this encoding and may be mishandled, and a working directory with a newline
+// in its name is printed empty; the parser does not rely on either (see
+// parseJavaProcs). A process whose command line cannot be
 // read prints no arguments and is dropped by the parser.
 //
 // A non-root user can read another user's cmdline, but not its exe or cwd.
 const javaProcScriptPrefix = `for p in `
 const javaProcScriptSuffix = `; do
   d=/proc/$p
-  c=$(readlink "$d/cwd" 2>/dev/null)
+  nl='
+'
+  c=$(readlink "$d/cwd" 2>/dev/null); case $c in *"$nl"*) c= ;; esac
   u=; g=; x=; while read -r k v; do case $k in Uid:) u=$v;; Gid:) g=$v;; Groups:) x=$v; break;; esac; done 2>/dev/null <"$d/status"
   set -- $u; ru=$1; fu=$4; set -- $g; fg=$4
-  printf '\001pid %s\n\001cwd %s\n\001uid %s\n\001cred %s %s %s\n' "$p" "$c" "$ru" "$fu" "$fg" "$x"
+  printf '\001pid %s\n\001cred %s %s %s\n\001cwd %s\n\001uid %s\n' "$p" "$fu" "$fg" "$x" "$c" "$ru"
   { tr '\0' '\n' <"$d/cmdline"; echo; } 2>/dev/null | sed 's/^/+/'
   printf '\001end\n'
 done; exit 0`
@@ -238,41 +244,67 @@ func javaProcScript(pids []int64) string {
 }
 
 // parseJavaProcs reads the output of javaProcScript. Only records of the
-// requested pids are kept, each pid once. A record is dropped when it has no
-// end line or holds a line that is neither framing nor an argument, such as a
-// forged frame.
+// requested pids are kept, each pid once.
+//
+// The output holds text that a user controls (the working directory and the
+// arguments of a process can carry newlines and any other byte), so lines of it
+// can look like frames, and the credential frame decides what a process may
+// read. Nothing is filtered: the layout does not let a forged frame count.
+// The script prints a record's credential first, before anything the process
+// controls, and the parser takes it only there. A record that holds anything
+// out of its place (a second credential, a frame out of order, a pid frame
+// while it is open, a line that is neither frame nor argument) is dropped, and
+// so is a pid that has a second record: the real record of a pid is always
+// printed, so a forged one is followed by it and drops the pid. A record that
+// was forged for another pid ends up dropped by that pid's own record, and a
+// record that has no credential frame, or an unreadable one, has an unknown
+// user. The output that could not be read to its end is not trusted at all:
+// every user in it is unknown.
 func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 	want := map[int64]bool{}
 	for _, pid := range pids {
 		want[pid] = true
 	}
+	seen := map[int64]bool{}
+	dropped := map[int64]bool{}
 	var res []javaProc
 	var cur *javaProc
 	gotCwd, gotUID, gotCred := false, false, false
+	drop := func() {
+		if cur != nil {
+			dropped[cur.Pid] = true
+		}
+		cur = nil
+	}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case strings.HasPrefix(line, javaFramePid):
-			cur, gotCwd, gotUID, gotCred = nil, false, false, false
+			drop()
+			gotCwd, gotUID, gotCred = false, false, false
 			if pid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFramePid), 10, 64); err == nil && want[pid] {
-				delete(want, pid)
-				cur = &javaProc{Pid: pid, Uid: -1, Cred: javaCred{Unknown: true}}
+				if seen[pid] {
+					dropped[pid] = true
+				} else {
+					seen[pid] = true
+					cur = &javaProc{Pid: pid, Uid: -1}
+				}
 			}
 		case cur == nil:
+		case strings.HasPrefix(line, javaFrameCred) && !gotCred && !gotCwd && cur.Args == nil:
+			gotCred = true
+			cur.Cred = parseJavaCred(strings.TrimPrefix(line, javaFrameCred))
 		case strings.HasPrefix(line, javaFrameCwd) && !gotCwd && cur.Args == nil:
 			gotCwd = true
 			cur.Cwd = strings.TrimPrefix(line, javaFrameCwd)
 		case strings.HasPrefix(line, javaFrameUid) && gotCwd && !gotUID && cur.Args == nil:
-			// the order of the examination; the access check uses the cred frame
+			// the order of the examination only
 			gotUID = true
 			if uid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFrameUid), 10, 64); err == nil && uid >= 0 {
 				cur.Uid = uid
 			}
-		case strings.HasPrefix(line, javaFrameCred) && gotUID && !gotCred && cur.Args == nil:
-			gotCred = true
-			cur.Cred = parseJavaCred(strings.TrimPrefix(line, javaFrameCred))
 		case line == javaFrameEnd:
 			// the arguments end in an empty one of the script's own
 			for len(cur.Args) > 0 && cur.Args[len(cur.Args)-1] == "" {
@@ -283,12 +315,15 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 		case strings.HasPrefix(line, "+"):
 			cur.Args = append(cur.Args, line[1:])
 		default:
-			cur = nil
+			drop()
 		}
 	}
-	if scanner.Err() != nil {
-		// what was complete before the failure is still true
-		return res
+	failed := scanner.Err() != nil
+	res = slices.DeleteFunc(res, func(p javaProc) bool { return dropped[p.Pid] })
+	if failed {
+		for i := range res {
+			res[i].Cred = javaCred{}
+		}
 	}
 	return res
 }
@@ -352,6 +387,9 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			break
 		}
 		entry, id, ok := matchJavaServer(fs, p)
+		if fs.acc.unknownUser {
+			fs.unknownUsers++
+		}
 		// the archives of this installation are not needed any more: their
 		// entries are kept, their bytes are not
 		_, known := byEntry[entry]
@@ -380,12 +418,18 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			b.Pids = append(b.Pids, p.Pid)
 		}
 	}
-	if skipped > 0 {
+	switch {
+	case skipped > 0:
 		log.Warn().Int("skipped", skipped).Int("archives", fs.largeDropped).Str("limit", fs.limit).
+			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
 			Msg("running binaries: Java server detection stopped at a limit of the scan, the remaining JVMs get no hosted entry")
-	} else if fs.largeDropped > 0 {
+	case fs.largeDropped > 0:
 		log.Warn().Int("archives", fs.largeDropped).Str("limit", "large-archives").
+			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
 			Msg("running binaries: an archive over the size of an ordinary one was not read: a scan reads one such archive, and gives up after two that fail")
+	case fs.unknownUsers > 0 || fs.unknownOwners > 0:
+		log.Warn().Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
+			Msg("running binaries: Java server detection skipped what it could not tell the user of a process may read: processes whose user is not known, paths whose owner is not known")
 	}
 	res := make([]Binary, 0, len(order))
 	for _, entry := range order {
@@ -1327,6 +1371,10 @@ type javaFS struct {
 	// acc is who the process under examination is, and what the check of its
 	// access to a path has found (see java_access.go)
 	acc javaAccess
+	// unknownUsers counts the processes that were refused a path because their
+	// user was not known, unknownOwners the paths refused because the file
+	// system did not say who owns them
+	unknownUsers, unknownOwners int
 }
 
 type fileResult struct {
@@ -1685,14 +1733,26 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 // installation that is reported and the next process of it asks for the same:
 // for any other process the archives and files stay on record as unreadable for
 // the rest of the scan, so that a scan of a thousand JVMs that are no server
-// holds nothing of them. That loses no installation today, because every
+// holds nothing of them. A process whose user was refused a path (denied) leaves
+// nothing on record instead: what one user could not read, another may, so the
+// entries are dropped and the next process asks again. Apart from that every
 // matcher decides from the files alone: what a process of another installation
-// or a failed one found unreadable is unreadable for the next one too, and a
-// matcher that needed state from an earlier process would have to be handled
-// here. The warning of a scan that stopped names the first limit that was hit
+// or a failed one found unreadable is unreadable for the next one too. The warning of a scan that stopped names the first limit that was hit
 // (a thousand Tomcats say installations, though the byte budget may be what
 // ends the reading afterwards).
 func (j *javaFS) release(keep bool) {
+	if !keep && j.acc.denied {
+		for _, p := range j.touchedArchives {
+			delete(j.archives, p)
+			delete(j.digests, p)
+		}
+		for _, p := range j.touchedFiles {
+			delete(j.files, p)
+			delete(j.digests, p)
+		}
+		j.touchedArchives, j.touchedFiles = nil, nil
+		return
+	}
 	for _, p := range j.touchedArchives {
 		ar := j.archives[p]
 		ar.zr = nil

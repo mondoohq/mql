@@ -90,7 +90,7 @@ func TestASpecialFileIsNeverOpened(t *testing.T) {
 		}
 		args := slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", h)
 		got := within(t, func() []Binary {
-			return hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{{Pid: 1, Cwd: h, Args: args}})
+			return hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{{Cred: rootCred, Pid: 1, Cwd: h, Args: args}})
 		})
 		assert.Empty(t, got)
 	}
@@ -126,14 +126,16 @@ func TestLocalFileSystemReadsARegularFileThroughOneHandle(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(home, "lib", "catalina.jar"), filepath.Join(home, "lib", "linked.jar")))
 
 	args := slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)
-	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{{Pid: 1, Cwd: home, Args: args}})
+	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{{Cred: rootCred, Pid: 1, Cwd: home, Args: args}})
 	require.Len(t, got, 1)
 	assert.Equal(t, filepath.Join(home, "lib", "catalina.jar"), got[0].Path)
 	assert.Equal(t, sha(jar), got[0].Digest)
 	assert.Equal(t, "9.0.125", got[0].Hosted.Version)
 
 	assert.Equal(t, []string{"catalina.jar", "linked.jar"}, func() []string {
-		n := newJavaFS(afero.NewOsFs()).readDir(filepath.Join(home, "lib"))
+		j := newJavaFS(afero.NewOsFs())
+		j.as(rootCred)
+		n := j.readDir(filepath.Join(home, "lib"))
 		if len(n) == 2 && n[0] > n[1] {
 			n[0], n[1] = n[1], n[0]
 		}

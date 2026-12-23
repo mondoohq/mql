@@ -60,6 +60,8 @@ func TestCatFileSystemReadsAtMostTheLimit(t *testing.T) {
 	defer func() { maxPlainFile = old }()
 
 	j := newJavaFS(cat.New(shell{}))
+
+	j.as(rootCred)
 	require.Equal(t, fsCat, j.kind)
 	got := within(t, func() fileResult { b, ok := j.readFile(small); return fileResult{b, ok} })
 	assert.True(t, got.ok)
@@ -109,7 +111,7 @@ func graylogOn(t *testing.T, dir string, jars ...[]byte) (afero.Fs, []javaProc) 
 		home := filepath.Join(dir, "graylog-"+strconv.Itoa(i))
 		require.NoError(t, os.MkdirAll(home, 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(home, "graylog.jar"), jar, 0o644))
-		procs = append(procs, javaProc{Pid: int64(i + 1), Cwd: home, Args: slicesReplace(graylogArgs, "/opt/graylog-7.2.3", home)})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: int64(i + 1), Cwd: home, Args: slicesReplace(graylogArgs, "/opt/graylog-7.2.3", home)})
 	}
 	return afero.NewOsFs(), procs
 }
@@ -132,7 +134,7 @@ func TestALargeArchiveNeedsAHandleThatReadsAtAnOffset(t *testing.T) {
 
 	// the in-memory handle does not, whatever the file system is called
 	mem := installation(t, map[string]any{"/opt/graylog-7.2.3/graylog.jar": jar})
-	assert.Empty(t, hostedJavaServers(jfs(mem), []javaProc{{Pid: 1, Cwd: "/", Args: graylogArgs}}))
+	assert.Empty(t, hostedJavaServers(jfs(mem), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: graylogArgs}}))
 	assert.True(t, offsetHandle(&sftp.File{}))
 	f, err := os.Open(filepath.Join(t.TempDir()))
 	require.NoError(t, err)
@@ -189,7 +191,7 @@ func TestASymlinkToAFileThatIsNoArchiveIsNoJar(t *testing.T) {
 	require.NoError(t, os.MkdirAll(lib, 0o755))
 	require.NoError(t, os.Symlink(secret, filepath.Join(lib, "opensearch-2.19.9.jar")))
 	args := slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", filepath.Join(dir, "opensearch-2.19.9"))
-	_, _, ok := matchJavaServer(newJavaFS(afero.NewOsFs()), javaProc{Cwd: "/", Args: args})
+	_, _, ok := matchJavaServer(newJavaFS(afero.NewOsFs()), javaProc{Cred: rootCred, Cwd: "/", Args: args})
 	assert.False(t, ok)
 }
 
@@ -211,7 +213,7 @@ func onDisk(t *testing.T, dir string, files map[string][]byte) {
 }
 
 func graylogProc(pid, uid int64, home string) javaProc {
-	return javaProc{Pid: pid, Uid: uid, Cwd: home, Args: slicesReplace(graylogArgs, "/opt/graylog-7.2.3", home)}
+	return javaProc{Cred: rootCred, Pid: pid, Uid: uid, Cwd: home, Args: slicesReplace(graylogArgs, "/opt/graylog-7.2.3", home)}
 }
 
 func TestAnOpenSearchOf18MBAndAGraylogAreBothReported(t *testing.T) {
@@ -230,7 +232,7 @@ func TestAnOpenSearchOf18MBAndAGraylogAreBothReported(t *testing.T) {
 	})
 	osHome := filepath.Join(dir, "opensearch-3.10.1")
 	procs := []javaProc{
-		{Pid: 1, Cwd: osHome, Args: slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", osHome)},
+		{Cred: rootCred, Pid: 1, Cwd: osHome, Args: slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", osHome)},
 		graylogProc(2, 0, filepath.Join(dir, "graylog")),
 	}
 	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), procs)
@@ -264,6 +266,7 @@ func TestAJunkLargeArchiveDoesNotHideTheRealOne(t *testing.T) {
 		// a file that is no archive, a valid archive that is not Graylog's and
 		// another one: none of them gets as far as the sequential read
 		j := newJavaFS(afero.NewOsFs())
+		j.as(rootCred)
 		got := hostedJavaServers(j, []javaProc{proc(1, "junk2"), proc(2, "junk1"), proc(3, "junk3"), proc(4, "real")})
 		require.Len(t, got, 1)
 		assert.Equal(t, sha(real), got[0].Digest)
@@ -282,6 +285,7 @@ func TestAJunkLargeArchiveDoesNotHideTheRealOne(t *testing.T) {
 // the read of the entries of a large archive and the read of the whole file.
 func rewritingScan(rewrite func()) *javaFS {
 	j := newJavaFS(afero.NewOsFs())
+	j.as(rootCred)
 	j.afterEntries = rewrite
 	return j
 }
@@ -355,8 +359,9 @@ func TestAnArchiveOverTheOrdinaryLimitReadsNoMoreThanItsNamesThroughAHandleThatI
 	jar := graylogJarOf("7.2.3", t, 2<<20)
 	fs := installation(t, map[string]any{"/opt/graylog-7.2.3/graylog.jar": jar})
 	j := newJavaFS(fs)
+	j.as(rootCred)
 	j.kind = fsSFTP
-	assert.Empty(t, hostedJavaServers(j, []javaProc{{Pid: 1, Cwd: "/", Args: graylogArgs}}))
+	assert.Empty(t, hostedJavaServers(j, []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: graylogArgs}}))
 }
 
 func TestALargeArchiveIsReadForTheNamesOfItsFirstCallOnly(t *testing.T) {
@@ -365,6 +370,7 @@ func TestALargeArchiveIsReadForTheNamesOfItsFirstCallOnly(t *testing.T) {
 	jar := graylogJarOf("7.2.3", t, 2<<20)
 	onDisk(t, dir, map[string][]byte{"graylog.jar": jar})
 	j := newJavaFS(afero.NewOsFs())
+	j.as(rootCred)
 	p := filepath.Join(dir, "graylog.jar")
 	got := j.jarEntries(p, "META-INF/MANIFEST.MF", "version.properties")
 	require.Len(t, got, 2)
@@ -393,10 +399,11 @@ func TestUnderSudoAnOrdinaryArchiveIsReadThroughOneBoundedCommandAndALargeOneIsN
 	osHome := filepath.Join(dir, "opensearch-3.10.1")
 	runner := &recordingShell{}
 	j := newJavaFS(cat.New(runner))
+	j.as(rootCred)
 	require.Equal(t, fsCat, j.kind)
 
 	got := hostedJavaServers(j, []javaProc{
-		{Pid: 1, Cwd: osHome, Args: slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", osHome)},
+		{Cred: rootCred, Pid: 1, Cwd: osHome, Args: slicesReplace(opensearchArgs, "/opt/opensearch-2.19.9", osHome)},
 		graylogProc(2, 0, filepath.Join(dir, "graylog")),
 	})
 	require.Len(t, got, 1, "the large archive is not recognised under sudo")
@@ -504,6 +511,7 @@ func TestASecondRealLargeArchiveIsSaidOnceAsALimit(t *testing.T) {
 		"b/graylog.jar": graylogJarOf("7.2.2", t, 2<<20),
 	})
 	j := newJavaFS(afero.NewOsFs())
+	j.as(rootCred)
 	got := hostedJavaServers(j, []javaProc{
 		graylogProc(1, 0, filepath.Join(dir, "a")),
 		graylogProc(2, 0, filepath.Join(dir, "b")),
@@ -521,6 +529,7 @@ func TestTheDirectoryOfALargeArchiveIsChargedToTheBudget(t *testing.T) {
 	jar := graylogJarOf("7.2.3", t, 2<<20)
 	onDisk(t, dir, map[string][]byte{"graylog/graylog.jar": jar})
 	j := newJavaFS(afero.NewOsFs())
+	j.as(rootCred)
 	got := hostedJavaServers(j, []javaProc{graylogProc(1, 0, filepath.Join(dir, "graylog"))})
 	require.Len(t, got, 1)
 	_, regions := boundedZipRecorded(bytes.NewReader(jar), int64(len(jar)), largeZip)
@@ -533,6 +542,7 @@ func TestTheDirectoryOfALargeArchiveIsChargedToTheBudget(t *testing.T) {
 		largeZip = zipLimits{dir: 1 << 10, entries: 256 << 10, slack: 4 << 20}
 		defer func() { largeZip = old }()
 		j := newJavaFS(afero.NewOsFs())
+		j.as(rootCred)
 		assert.Empty(t, hostedJavaServers(j, []javaProc{graylogProc(1, 0, filepath.Join(dir, "graylog"))}))
 		assert.Positive(t, maxJavaBytes-j.left, "the end of the file was read before the directory was refused")
 	})
@@ -619,7 +629,7 @@ func TestTheWarningOfAScanNamesTheLimitThatSkippedJVMsAndCountsTheLargeArchives(
 		onDisk(t, "/", map[string][]byte{p: b})
 	}
 	procs := []javaProc{graylogProc(1, 0, filepath.Join(dir, "a")), graylogProc(2, 0, filepath.Join(dir, "b"))}
-	procs = append(procs, javaProc{Pid: 3, Uid: 0, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+	procs = append(procs, javaProc{Cred: rootCred, Pid: 3, Uid: 0, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
 	got := hostedJavaServers(newJavaFS(afero.NewOsFs()), procs)
 	require.Len(t, got, 1)
 	assert.Contains(t, buf.String(), `"limit":"installations"`, "the limit that skipped the JVM, not large-archives")
@@ -663,6 +673,7 @@ func TestNoScanLeavesALargeArchiveOpen(t *testing.T) {
 			onDisk(t, dir, map[string][]byte{"real2/graylog.jar": graylogJarOf("7.2.2", t, 2<<20)})
 			before := openDescriptors(t)
 			j := newJavaFS(afero.NewOsFs())
+			j.as(rootCred)
 			if tc.hook != nil {
 				tc.hook(j)
 			}

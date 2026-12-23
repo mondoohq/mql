@@ -419,7 +419,7 @@ func TestMatchJavaServer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Pid: 1, Cwd: tt.cwd, Args: tt.args})
 			if tt.want == "" {
 				assert.False(t, ok, "got %s at %s", id.Name, entry)
 				return
@@ -438,7 +438,7 @@ func TestTomeeNeedsTheAgent(t *testing.T) {
 
 	files := tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0")
 	fs := installation(t, files)
-	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: noAgent})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: noAgent})
 	require.True(t, ok)
 	assert.Equal(t, "tomcat", id.Name)
 
@@ -446,13 +446,13 @@ func TestTomeeNeedsTheAgent(t *testing.T) {
 	files["/opt/apache-tomee-plus-10.3.0/lib/openejb-core-10.3.0.jar"] = manifestJar(t, openejbCoreManifest)
 	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = manifestJar(t, tomeeCatalinaManifest)
 	fs = installation(t, files)
-	_, id, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: noAgent})
+	_, id, ok = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: noAgent})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Equal(t, "10.3.0", id.Version)
 
 	// the agent argument alone is enough
-	_, id, ok = matchJavaServer(jfs(installation(t, tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0"))), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, ok = matchJavaServer(jfs(installation(t, tomcatFiles(t, "/opt/apache-tomee-plus-10.3.0"))), javaProc{Cred: rootCred, Cwd: "/", Args: tomeeArgs})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Empty(t, id.Version, "no openejb-core jar, no version")
@@ -461,7 +461,7 @@ func TestTomeeNeedsTheAgent(t *testing.T) {
 	// numbering is not known to be TomEE's
 	files["/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar"] = manifestJar(t, tomeeCatalinaManifest)
 	delete(files, "/opt/apache-tomee-plus-10.3.0/lib/tomee-catalina-10.3.0.jar")
-	_, id, ok = matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, ok = matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: "/", Args: tomeeArgs})
 	require.True(t, ok)
 	assert.Equal(t, "tomee", id.Name)
 	assert.Empty(t, id.Version)
@@ -498,7 +498,7 @@ func TestServerWithoutVersionFileKeepsItsEntry(t *testing.T) {
 				// the product is WildFly, the version key is missing
 				"/opt/wildfly-26.1.3.Final/modules/system/layers/base/org/jboss/as/product/main/dir/META-INF/MANIFEST.MF": "JBoss-Product-Release-Name: WildFly Full\n",
 			})
-			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: c.cwd, Args: c.args})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: c.cwd, Args: c.args})
 			require.True(t, ok)
 			assert.Equal(t, c.name, id.Name)
 			assert.Empty(t, id.Version)
@@ -517,7 +517,7 @@ func TestTomcatVersionFallbackServerInfo(t *testing.T) {
 			"org/apache/catalina/util/ServerInfo.properties": tomcatServerInfo,
 		}),
 	})
-	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args})
 	require.True(t, ok)
 	assert.Equal(t, "9.0.125", id.Version)
 	assert.Equal(t, SourceInstallMetadata, id.VersionSource)
@@ -533,7 +533,7 @@ func TestTomeeVersion(t *testing.T) {
 		home + "/bin/bootstrap.jar":                   manifestJar(t, tomcatBootstrapManifest),
 		home + "/lib/tomee-catalina-10.3.0.jar":       manifestJar(t, tomeeCatalinaManifest),
 	})
-	_, id, _ := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, _ := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: tomeeArgs})
 	assert.Equal(t, "10.3.0", id.Version)
 
 	// a file name without a version: the manifest of the jar, with its
@@ -544,7 +544,7 @@ func TestTomeeVersion(t *testing.T) {
 		home + "/bin/bootstrap.jar":             manifestJar(t, tomcatBootstrapManifest),
 		home + "/lib/tomee-catalina-10.3.0.jar": manifestJar(t, tomeeCatalinaManifest),
 	})
-	_, id, _ = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: tomeeArgs})
+	_, id, _ = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: tomeeArgs})
 	assert.Equal(t, "10.3.0", id.Version)
 	assert.Equal(t, SourceInstallMetadata, id.VersionSource)
 }
@@ -553,7 +553,7 @@ func TestWildFlyVersion(t *testing.T) {
 	product := "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/product/main"
 	version := "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/version/main/wildfly-version-34.0.1.Final.jar"
 	server := "/opt/wildfly-42.0.1.Final/modules/system/layers/base/org/jboss/as/server/main/wildfly-server-34.0.1.Final.jar"
-	proc := javaProc{Cwd: "/opt/wildfly-42.0.1.Final", Args: wildfly42ServerOne}
+	proc := javaProc{Cred: rootCred, Cwd: "/opt/wildfly-42.0.1.Final", Args: wildfly42ServerOne}
 	launcher := "/opt/wildfly-42.0.1.Final/jboss-modules.jar"
 
 	t.Run("the product jar wins over the core jars", func(t *testing.T) {
@@ -611,7 +611,7 @@ func TestWildFlyVersion(t *testing.T) {
 }
 
 func TestJettyVersion(t *testing.T) {
-	proc := javaProc{Cwd: "/srv/jetty-base1", Args: jettyArgs}
+	proc := javaProc{Cred: rootCred, Cwd: "/srv/jetty-base1", Args: jettyArgs}
 	lib := "/opt/jetty-home-12.1.16/lib/jetty-server-12.1.16.jar"
 
 	// the manifest of start.jar, else the first token of VERSION.txt
@@ -644,13 +644,13 @@ func TestPayaraAndGlassFishNeedTheBranding(t *testing.T) {
 	fs := installation(t, map[string]any{
 		"/opt/payara6/glassfish/modules/glassfish.jar": manifestJar(t, payaraManifest),
 	})
-	_, _, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, _, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: payaraArgs})
 	assert.False(t, ok)
 
 	fs = installation(t, map[string]any{
 		"/opt/payara6/glassfish/config/branding/glassfish-version.properties": "product_name=Something Else\n",
 	})
-	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: payaraArgs})
 	assert.False(t, ok)
 
 	// no archive manifest: the three version keys
@@ -658,19 +658,19 @@ func TestPayaraAndGlassFishNeedTheBranding(t *testing.T) {
 		"/opt/payara6/glassfish/config/branding/glassfish-version.properties": payaraBranding,
 		"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, payaraBootstrapManifest),
 	})
-	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: payaraArgs})
 	require.True(t, ok)
 	assert.Equal(t, "payara", id.Name)
 	assert.Equal(t, "6.2025.11", id.Version)
 
 	// an installRoot not called glassfish is something else
 	args := append([]string{"java"}, "-Dcom.sun.aas.installRoot=/opt/x/other", "Main")
-	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: args})
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: args})
 	assert.False(t, ok)
 }
 
 func TestOpenLibertyNeedsItsProductFile(t *testing.T) {
-	proc := javaProc{Cwd: "/opt/wlp/usr/servers/defaultServer", Args: libertyArgs}
+	proc := javaProc{Cred: rootCred, Cwd: "/opt/wlp/usr/servers/defaultServer", Args: libertyArgs}
 	_, _, ok := matchJavaServer(jfs(installation(t, nil)), proc)
 	assert.False(t, ok, "no properties file: the commercial edition is not reported")
 
@@ -763,9 +763,9 @@ func TestParseJavaProcs(t *testing.T) {
 	pids := []int64{4519, 6753, 7000, 8000}
 	procs := parseJavaProcs(strings.NewReader(out), pids)
 	assert.Equal(t, []javaProc{
-		{Pid: 4519, Uid: 0, Cred: javaCred{Unknown: true}, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
-		{Pid: 6753, Uid: 1001, Cred: javaCred{Unknown: true}, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
-		{Pid: 8000, Uid: -1, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
+		{Pid: 4519, Uid: 0, Cwd: "/opt/apache-tomcat-9.0.125", Args: []string{"/usr/bin/java", "-Dgreeting=hello world", "-Dtab=a\tb", "", "org.apache.catalina.startup.Bootstrap", "start"}},
+		{Pid: 6753, Uid: 1001, Cwd: "", Args: []string{"/usr/bin/java", "-jar", "/opt/wildfly-42.0.1.Final/jboss-modules.jar"}},
+		{Pid: 8000, Uid: -1, Cwd: "/srv", Args: []string{"java", "-jar", "app.jar"}},
 	}, procs)
 }
 
@@ -795,7 +795,8 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 		"+java",
 		"garbage without a prefix",
 		"\x01end",
-		// a pid that was not asked for, and one seen twice
+		// a pid that was not asked for, and one seen twice (both of its records
+		// are dropped: the real one is not told from the other)
 		"\x01pid 99",
 		"\x01cwd /",
 		"+java",
@@ -808,8 +809,7 @@ func TestParseJavaProcsForgedFrames(t *testing.T) {
 	}, "\n")
 	procs := parseJavaProcs(strings.NewReader(out), []int64{10, 20, 30, 40})
 	assert.Equal(t, []javaProc{
-		{Pid: 10, Uid: 1000, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java", "\x01end", "\x01pid 1", "-jar", "app.jar"}},
-		{Pid: 20, Uid: -1, Cred: javaCred{Unknown: true}, Cwd: "/srv", Args: []string{"java"}},
+		{Pid: 20, Uid: -1, Cwd: "/srv", Args: []string{"java"}},
 	}, procs)
 }
 
@@ -909,7 +909,7 @@ func TestJavaServerBinaries(t *testing.T) {
 }
 
 func TestRegularFilesOnly(t *testing.T) {
-	proc := javaProc{Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args}
+	proc := javaProc{Cred: rootCred, Cwd: "/opt/apache-tomcat-9.0.125", Args: tomcat9Args}
 	home := "/opt/apache-tomcat-9.0.125"
 
 	t.Run("entry archive missing", func(t *testing.T) {
@@ -928,7 +928,7 @@ func TestRegularFilesOnly(t *testing.T) {
 	})
 
 	t.Run("tomee without a tomee-catalina jar falls back to bootstrap.jar", func(t *testing.T) {
-		tomee := javaProc{Cwd: "/", Args: tomeeArgs}
+		tomee := javaProc{Cred: rootCred, Cwd: "/", Args: tomeeArgs}
 		th := "/opt/apache-tomee-plus-10.3.0"
 		fs := installation(t, map[string]any{th + "/lib/openejb-javaagent.jar": "x", th + "/bin/bootstrap.jar": manifestJar(t, tomcatBootstrapManifest)})
 		entry, id, ok := matchJavaServer(jfs(fs), tomee)
@@ -1005,7 +1005,7 @@ func TestOneLookupPerInstallation(t *testing.T) {
 	cfs := &countingFs{Fs: installation(t, tomcatFiles(t, home)), opens: map[string]int{}}
 	var procs []javaProc
 	for pid := int64(1); pid <= 40; pid++ {
-		procs = append(procs, javaProc{Pid: pid, Cwd: home, Args: tomcat9Args})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: pid, Cwd: home, Args: tomcat9Args})
 	}
 	got := hostedJavaServers(jfs(cfs), procs)
 	require.Len(t, got, 1)
@@ -1022,7 +1022,7 @@ func TestJettyVersionFileWithJettyPrefix(t *testing.T) {
 		"/opt/jetty-home-12.1.16/VERSION.txt":                  "jetty-9.4.53.v20231009 - 09 October 2023\n",
 		"/opt/jetty-home-12.1.16/lib/jetty-server-12.1.16.jar": "x",
 	})
-	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: jettyArgs})
+	_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: jettyArgs})
 	require.True(t, ok)
 	assert.Equal(t, "9.4.53.v20231009", id.Version)
 }
@@ -1058,7 +1058,7 @@ func TestGlassFishOlderLayout(t *testing.T) {
 		"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": glassfishBranding,
 		"/opt/glassfish7/glassfish/modules/glassfish.jar":                        manifestJar(t, glassfishBootstrapManifest),
 	})
-	entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: glassfishArgs})
+	entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: glassfishArgs})
 	require.True(t, ok)
 	assert.Equal(t, "/opt/glassfish7/glassfish/modules/glassfish.jar", entry)
 	assert.Equal(t, "7.1.1", id.Version)
@@ -1086,6 +1086,7 @@ func TestTomcatBasesOfOneHomeAreOneEntry(t *testing.T) {
 // system that is read at a bound.
 func jfs(fs afero.Fs) *javaFS {
 	j := newJavaFS(fs)
+	j.as(rootCred)
 	j.kind = fsMemory
 	return j
 }
@@ -1163,7 +1164,7 @@ func TestJavaServersNeedTheLauncherTheyAreNamedBy(t *testing.T) {
 	}
 	fs := installation(t, jetty)
 	run := func(args ...string) (string, bool) {
-		entry, _, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: append([]string{"java"}, args...)})
+		entry, _, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: append([]string{"java"}, args...)})
 		return entry, ok
 	}
 	// the real command lines
@@ -1185,13 +1186,13 @@ func TestJavaServersNeedTheLauncherTheyAreNamedBy(t *testing.T) {
 	assert.False(t, ok)
 	// Tomcat's main class as an argument of another class
 	tc := tomcatFiles(t, "/opt/apache-tomcat-9.0.125")
-	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: append([]string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "com.example.Launcher"}, "org.apache.catalina.startup.Bootstrap", "start")})
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cred: rootCred, Cwd: "/", Args: append([]string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "com.example.Launcher"}, "org.apache.catalina.startup.Bootstrap", "start")})
 	assert.False(t, ok)
 	// a -D after the main class is the application's
-	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: []string{"java", "org.apache.catalina.startup.Bootstrap", "start", "-Dcatalina.home=/opt/apache-tomcat-9.0.125"}})
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cred: rootCred, Cwd: "/", Args: []string{"java", "org.apache.catalina.startup.Bootstrap", "start", "-Dcatalina.home=/opt/apache-tomcat-9.0.125"}})
 	assert.False(t, ok)
 	// the module form of the main class
-	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cwd: "/", Args: []string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "--module=m/org.apache.catalina.startup.Bootstrap"}})
+	_, _, ok = matchJavaServer(jfs(installation(t, tc)), javaProc{Cred: rootCred, Cwd: "/", Args: []string{"java", "-Dcatalina.home=/opt/apache-tomcat-9.0.125", "--module=m/org.apache.catalina.startup.Bootstrap"}})
 	assert.False(t, ok, "module/class is not the class")
 }
 
@@ -1220,7 +1221,7 @@ func TestPayaraAndGlassFishVersions(t *testing.T) {
 				"/opt/payara6/glassfish/config/branding/glassfish-version.properties": branding(tt.keys[0], tt.keys[1], tt.keys[2]),
 				"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, "Manifest-Version: 1.0\n"+asMain+tt.bundle+"\n"),
 			})
-			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: payaraArgs})
 			require.True(t, ok)
 			assert.Equal(t, tt.release, id.Version)
 
@@ -1230,7 +1231,7 @@ func TestPayaraAndGlassFishVersions(t *testing.T) {
 				"/opt/payara6/glassfish/config/branding/glassfish-version.properties": "product_name=Payara Server\n",
 				"/opt/payara6/glassfish/modules/glassfish.jar":                        manifestJar(t, "Manifest-Version: 1.0\n"+asMain+tt.bundle+"\n"),
 			})
-			_, id, ok = matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: payaraArgs})
+			_, id, ok = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: payaraArgs})
 			require.True(t, ok)
 			if tt.bundle == tt.release {
 				assert.Equal(t, tt.release, id.Version)
@@ -1252,7 +1253,7 @@ func TestPayaraAndGlassFishVersions(t *testing.T) {
 				"/opt/glassfish7/glassfish/config/branding/glassfish-version.properties": tt.branding,
 				"/opt/glassfish7/glassfish/lib/bootstrap/glassfish.jar":                  manifestJar(t, glassfishBootstrapManifest),
 			})
-			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cwd: "/", Args: glassfishArgs})
+			_, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: "/", Args: glassfishArgs})
 			require.True(t, ok)
 			assert.Equal(t, "glassfish", id.Name)
 			assert.Equal(t, tt.version, id.Version)
@@ -1266,7 +1267,7 @@ func TestHostedEntryCarriesTheDigestOfTheBytesItWasProvenFrom(t *testing.T) {
 	catalina := files[home+"/lib/catalina.jar"].([]byte)
 	fs := &swapFs{Fs: installation(t, files), path: home + "/lib/catalina.jar", swapped: []byte("another file")}
 
-	got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: home, Args: tomcat9Args}, {Pid: 2, Cwd: home, Args: tomcat9Args}})
+	got := hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: home, Args: tomcat9Args}, {Pid: 2, Cwd: home, Args: tomcat9Args}})
 	require.Len(t, got, 1)
 	assert.Equal(t, sha(catalina), got[0].Digest, "the bytes the version was read from")
 	assert.Equal(t, 1, fs.opens, "one open for the proof and the digest")
@@ -1327,10 +1328,10 @@ func TestAnEntryWithoutADigestIsNotReported(t *testing.T) {
 	home := "/opt/apache-tomcat-9.0.125"
 	fs := installation(t, tomcatFiles(t, home))
 	j := jfs(fs)
-	_, _, ok := matchJavaServer(j, javaProc{Cwd: home, Args: tomcat9Args})
+	_, _, ok := matchJavaServer(j, javaProc{Cred: rootCred, Cwd: home, Args: tomcat9Args})
 	require.True(t, ok)
 	delete(j.digests, home+"/lib/catalina.jar")
-	_, _, ok = matchJavaServer(j, javaProc{Cwd: home, Args: tomcat9Args})
+	_, _, ok = matchJavaServer(j, javaProc{Cred: rootCred, Cwd: home, Args: tomcat9Args})
 	assert.False(t, ok)
 }
 
@@ -1347,7 +1348,7 @@ func TestFileSystemsThatReadInFullAreNotAsked(t *testing.T) {
 	home := "/opt/apache-tomcat-9.0.125"
 	cfs := &countingFs{Fs: installation(t, tomcatFiles(t, home)), opens: map[string]int{}}
 	// the container API and scp read a path whole: nothing is read
-	got := hostedJavaServers(newJavaFS(cfs), []javaProc{{Pid: 1, Cwd: home, Args: tomcat9Args}})
+	got := hostedJavaServers(newJavaFS(cfs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: home, Args: tomcat9Args}})
 	assert.Empty(t, got)
 	assert.Empty(t, cfs.opens)
 }
@@ -1363,7 +1364,7 @@ func TestProcIsNotRead(t *testing.T) {
 	assert.False(t, j.regular(home+"/lib/catalina.jar"))
 	assert.Empty(t, j.readDir(home+"/lib"))
 	assert.Empty(t, j.jarEntries(home+"/lib/catalina.jar", "META-INF/MANIFEST.MF"))
-	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cwd: home, Args: tomcat9Args})
+	_, _, ok = matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Cwd: home, Args: tomcat9Args})
 	assert.False(t, ok)
 	for _, p := range []string{"/proc", "/proc/self/cwd/x", "/opt/../proc/1/environ", "//proc/1"} {
 		assert.True(t, procPath(p), p)
@@ -1382,7 +1383,7 @@ func TestAScanHasABudget(t *testing.T) {
 			files[p] = c
 		}
 		args := slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)
-		procs = append(procs, javaProc{Pid: int64(len(procs) + 1), Cwd: home, Args: args})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: int64(len(procs) + 1), Cwd: home, Args: args})
 	}
 	fs := installation(t, files)
 	assert.Len(t, hostedJavaServers(jfs(fs), procs), 3)
@@ -1492,7 +1493,7 @@ func fourTomcats(t *testing.T) (afero.Fs, []javaProc) {
 		if i < 2 {
 			uid = 1000
 		}
-		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: uid, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: int64(i + 1), Uid: uid, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
 	}
 	return installation(t, files), procs
 }
@@ -1647,7 +1648,7 @@ func inflatingTomcats(t *testing.T, n int) (afero.Fs, []javaProc) {
 		home := fmt.Sprintf("/home/user%d/apache-tomcat-9.0.1", i)
 		files[home+"/lib/catalina.jar"] = jar
 		files[home+"/bin/bootstrap.jar"] = manifestJar(t, tomcatBootstrapManifest)
-		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: 1000, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: int64(i + 1), Uid: 1000, Cwd: home, Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", home)})
 	}
 	return installation(t, files), procs
 }
@@ -2127,7 +2128,7 @@ func TestMatchJavaHostedProducts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Pid: 1, Cwd: tt.cwd, Args: tt.args})
 			require.True(t, ok)
 			assert.Equal(t, tt.entry, entry)
 			assert.Equal(t, Identity{Name: tt.want, Version: tt.version, VersionSource: SourceInstallMetadata, Vendor: tt.vendor}, id)
@@ -2171,7 +2172,7 @@ func TestJavaHostedProductsNeedTheirOwnFiles(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Pid: 1, Cwd: tt.cwd, Args: tt.args})
+			entry, id, ok := matchJavaServer(jfs(fs), javaProc{Cred: rootCred, Pid: 1, Cwd: tt.cwd, Args: tt.args})
 			assert.False(t, ok, "got %s at %s", id.Name, entry)
 		})
 	}
@@ -2179,7 +2180,7 @@ func TestJavaHostedProductsNeedTheirOwnFiles(t *testing.T) {
 
 func TestJavaHostedProductFilesDecide(t *testing.T) {
 	run := func(files map[string]any, args []string, cwd string) (string, Identity, bool) {
-		return matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: cwd, Args: args})
+		return matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: cwd, Args: args})
 	}
 
 	t.Run("a search engine jar without the product's manifest key", func(t *testing.T) {
@@ -2344,7 +2345,7 @@ func TestAnEntryNeedsAnArchiveThatProvesIt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entry, id, ok := matchJavaServer(jfs(installation(t, tt.files)), javaProc{Cwd: tt.cwd, Args: tt.args})
+			entry, id, ok := matchJavaServer(jfs(installation(t, tt.files)), javaProc{Cred: rootCred, Cwd: tt.cwd, Args: tt.args})
 			assert.False(t, ok, "got %s at %s", id.Name, entry)
 		})
 	}
@@ -2353,7 +2354,7 @@ func TestAnEntryNeedsAnArchiveThatProvesIt(t *testing.T) {
 func TestElasticsearchInModuleFormWithoutItsHomeProperty(t *testing.T) {
 	jar := searchEngineJar(t, "Elasticsearch", "8.17.10")
 	files := map[string]any{"/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar": jar}
-	entry, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/opt/elasticsearch-8.17.10", Args: elasticsearch817Args})
+	entry, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: "/opt/elasticsearch-8.17.10", Args: elasticsearch817Args})
 	require.True(t, ok)
 	assert.Equal(t, "/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar", entry)
 	assert.Equal(t, "elasticsearch", id.Name)
@@ -2361,28 +2362,28 @@ func TestElasticsearchInModuleFormWithoutItsHomeProperty(t *testing.T) {
 
 	t.Run("a relative module path is resolved against the working directory", func(t *testing.T) {
 		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "lib")
-		_, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/opt/elasticsearch-8.17.10", Args: args})
+		_, id, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: "/opt/elasticsearch-8.17.10", Args: args})
 		require.True(t, ok)
 		assert.Equal(t, "8.17.10", id.Version)
 	})
 	t.Run("the module path is no lib directory of a home", func(t *testing.T) {
 		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "/opt/elasticsearch-8.17.10/plugins")
-		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: args})
+		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: "/", Args: args})
 		assert.False(t, ok)
 	})
 	t.Run("several module path elements", func(t *testing.T) {
 		args := slicesReplace(elasticsearch817Args, "/opt/elasticsearch-8.17.10/lib", "/opt/elasticsearch-8.17.10/lib:/opt/x/lib")
-		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cwd: "/", Args: args})
+		_, _, ok := matchJavaServer(jfs(installation(t, files)), javaProc{Cred: rootCred, Cwd: "/", Args: args})
 		assert.False(t, ok)
 	})
 	t.Run("the jar is not the server jar of Elasticsearch", func(t *testing.T) {
 		other := map[string]any{"/opt/elasticsearch-8.17.10/lib/elasticsearch-8.17.10.jar": searchEngineJar(t, "OpenSearch", "8.17.10")}
-		_, _, ok := matchJavaServer(jfs(installation(t, other)), javaProc{Cwd: "/", Args: elasticsearch817Args})
+		_, _, ok := matchJavaServer(jfs(installation(t, other)), javaProc{Cred: rootCred, Cwd: "/", Args: elasticsearch817Args})
 		assert.False(t, ok)
 	})
 	t.Run("the class path form needs its home property", func(t *testing.T) {
 		args := slicesReplace(elasticsearch7Args, "-Des.path.home=/opt/elasticsearch-7.17.29", "-Dx=1")
-		_, _, ok := matchJavaServer(jfs(installation(t, map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": searchEngineJar(t, "Elasticsearch", "7.17.29")})), javaProc{Cwd: "/opt/elasticsearch-7.17.29", Args: args})
+		_, _, ok := matchJavaServer(jfs(installation(t, map[string]any{"/opt/elasticsearch-7.17.29/lib/elasticsearch-7.17.29.jar": searchEngineJar(t, "Elasticsearch", "7.17.29")})), javaProc{Cred: rootCred, Cwd: "/opt/elasticsearch-7.17.29", Args: args})
 		assert.False(t, ok)
 	})
 }
@@ -2415,6 +2416,7 @@ func TestKafkaJVMsOfOneInstallationAreOneEntry(t *testing.T) {
 func TestOneOpenForSeveralEntries(t *testing.T) {
 	cfs := &countingFs{Fs: installation(t, map[string]any{"/opt/graylog-7.2.3/graylog.jar": graylogJar(t, "7.2.3")}), opens: map[string]int{}}
 	j := jfs(cfs)
+	j.as(rootCred)
 	got := j.jarEntries("/opt/graylog-7.2.3/graylog.jar", "META-INF/MANIFEST.MF", "version.properties")
 	assert.Len(t, got, 2)
 	// a second lookup, of one of them and of one that is not there, is cached
@@ -2428,7 +2430,7 @@ func TestVersionedJarOpensFewCandidates(t *testing.T) {
 	for i := range 50 {
 		require.NoError(t, afero.WriteFile(cfs.Fs, "/opt/opensearch-2.19.9/lib/opensearch-2."+strconv.Itoa(i)+".jar", manifestJar(t, "Manifest-Version: 1.0\n"), 0o644))
 	}
-	_, _, ok := matchJavaServer(jfs(cfs), javaProc{Cwd: "/", Args: opensearchArgs})
+	_, _, ok := matchJavaServer(jfs(cfs), javaProc{Cred: rootCred, Cwd: "/", Args: opensearchArgs})
 	assert.False(t, ok)
 	total := 0
 	for name, n := range cfs.opens {
@@ -2454,7 +2456,7 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 		"/opt/confluent-7.9.0/usr/bin/x":       "",
 		"/opt/other/share/java/kafka/notkafka": "",
 	})
-	got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
+	got := hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
 	require.Len(t, got, 1)
 	assert.Equal(t, "confluent-kafka", got[0].Hosted.Name, "Confluent's build, not Apache Kafka 7.9.0")
 	assert.Equal(t, "Confluent", got[0].Hosted.Vendor)
@@ -2468,7 +2470,7 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 			"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
 		})
 		fs := installation(t, map[string]any{dir + "kafka_2.13-3.9.2.jar": apache})
-		got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
+		got := hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}})
 		require.Len(t, got, 1)
 		assert.Equal(t, "kafka", got[0].Hosted.Name)
 		assert.Equal(t, "3.9.2", got[0].Hosted.Version)
@@ -2476,7 +2478,7 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 	t.Run("the Confluent suffix decides, not the directory: libs/ too", func(t *testing.T) {
 		args := slicesReplace(slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-7.9.0-ccs.jar"), "/opt/kafka_2.13-4.4.0", "/opt/k")
 		fs := installation(t, map[string]any{"/opt/k/libs/kafka_2.13-7.9.0-ccs.jar": jar})
-		got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/k", Args: args}})
+		got := hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/opt/k", Args: args}})
 		require.Len(t, got, 1)
 		assert.Equal(t, "confluent-kafka", got[0].Hosted.Name)
 		assert.Equal(t, "7.9.0-ccs", got[0].Hosted.Version)
@@ -2488,9 +2490,9 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 				"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
 			})
 			fs := installation(t, map[string]any{dir + "kafka_2.13-" + v + ".jar": ce})
-			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}}), v)
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: kafkaConfluentArgs}}), v)
 			fs = installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-" + v + ".jar": ce})
-			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-"+v+".jar")}}), v)
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: slicesReplace(kafkaKraftArgs, "kafka_2.13-4.4.0.jar", "kafka_2.13-"+v+".jar")}}), v)
 		}
 	})
 	t.Run("the versions of Apache releases are kafka", func(t *testing.T) {
@@ -2502,7 +2504,7 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 	})
 	t.Run("a directory of another name is no Kafka home", func(t *testing.T) {
 		moved := slicesReplace(kafkaConfluentArgs, "/share/java/kafka/", "/share/java/other/")
-		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: moved}}))
+		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/", Args: moved}}))
 	})
 }
 
@@ -2514,7 +2516,7 @@ func TestKafkaNeedsTheVersionOfItsManifest(t *testing.T) {
 		"kafka/Kafka.class":    "\xca\xfe\xba\xbe",
 	})
 	fs := installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": jar})
-	assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
+	assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
 }
 
 func TestOnlyTheMagicOfTheKafkaClassIsKept(t *testing.T) {
@@ -2527,7 +2529,7 @@ func TestOnlyTheMagicOfTheKafkaClassIsKept(t *testing.T) {
 	got := j.jarEntries("/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar", "META-INF/MANIFEST.MF", kafkaMainClassEntry)
 	assert.Equal(t, "\xca\xfe\xba\xbe", string(got[kafkaMainClassEntry]))
 	assert.Contains(t, string(got["META-INF/MANIFEST.MF"]), "Version: 4.4.0")
-	_, _, ok := matchJavaServer(j, javaProc{Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs})
+	_, _, ok := matchJavaServer(j, javaProc{Cred: rootCred, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs})
 	assert.True(t, ok)
 }
 
@@ -2546,7 +2548,7 @@ func TestKafkaNeedsItsMainClassInTheJar(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fs := installation(t, map[string]any{"/opt/kafka_2.13-4.4.0/libs/kafka_2.13-4.4.0.jar": jar})
-			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
+			assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Cred: rootCred, Pid: 1, Cwd: "/opt/kafka_2.13-4.4.0", Args: kafkaKraftArgs}}))
 		})
 	}
 }
@@ -2591,6 +2593,7 @@ func TestAFileThatChangedWhileItWasReadIsCharged(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(mem, "/a", []byte("0123456789"), 0o644))
 	j := newJavaFS(liarFs{mem})
+	j.as(rootCred)
 	j.kind = fsMemory
 	_, ok := j.readFile("/a")
 	assert.False(t, ok)
@@ -2608,6 +2611,7 @@ func TestWhatWasReadOfAFileOverTheLimitIsCharged(t *testing.T) {
 	maxPlainFile = 100
 	defer func() { maxPlainFile = old }()
 	j := newJavaFS(liarFs{mem})
+	j.as(rootCred)
 	j.kind = fsCat
 	for i := range 12 {
 		p := "/swapped" + strconv.Itoa(i)
@@ -2641,7 +2645,7 @@ func TestKafkaClassPathsThatAreNoBrokerRetainNothing(t *testing.T) {
 				args[k+1] = strings.Join(cp, ":")
 			}
 		}
-		procs = append(procs, javaProc{Pid: int64(i + 1), Uid: 1000, Cwd: "/", Args: args})
+		procs = append(procs, javaProc{Cred: rootCred, Pid: int64(i + 1), Uid: 1000, Cwd: "/", Args: args})
 	}
 	fs := installation(t, files)
 	j := jfs(fs)
@@ -2723,7 +2727,7 @@ func TestAProcessThatNamesEightArchivesHoldsOneOfThemAtATime(t *testing.T) {
 			}
 		}
 	}()
-	got := hostedJavaServers(j, []javaProc{{Pid: 1, Uid: 1000, Cwd: "/", Args: args}})
+	got := hostedJavaServers(j, []javaProc{{Cred: rootCred, Pid: 1, Uid: 1000, Cwd: "/", Args: args}})
 	close(stop)
 	<-done
 	assert.Empty(t, got)
@@ -2762,6 +2766,7 @@ func TestASudoReadThatTimedOutIsChargedInFull(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(mem, "/slow", []byte("x"), 0o644))
 	j := newJavaFS(slowFs{mem})
+	j.as(rootCred)
 	j.kind = fsCat
 	_, ok := j.readFile("/slow")
 	assert.False(t, ok)

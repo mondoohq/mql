@@ -36,8 +36,8 @@ func TestOnTheLocalDiskAProcessIsFollowedToWhatItsUserCouldRead(t *testing.T) {
 
 	uid, gid := int64(os.Getuid()), int64(os.Getgid())
 	// a user other than the owner, in the owner's group, and one in neither
-	inGroup := javaCred{Uid: uid + 1, Gid: gid}
-	stranger := javaCred{Uid: uid + 1, Gid: gid + 1}
+	inGroup := javaCred{Known: true, Uid: uid + 1, Gid: gid}
+	stranger := javaCred{Known: true, Uid: uid + 1, Gid: gid + 1}
 	scan := func(c javaCred, named string) []Binary {
 		return hostedJavaServers(newJavaFS(afero.NewOsFs()), []javaProc{{Pid: 1, Cred: c, Cwd: "/", Args: slicesReplace(tomcat9Args, "/opt/apache-tomcat-9.0.125", named)}})
 	}
@@ -45,7 +45,7 @@ func TestOnTheLocalDiskAProcessIsFollowedToWhatItsUserCouldRead(t *testing.T) {
 		t.Skip("the temporary directory cannot be searched by another user of the same group")
 	}
 	assert.Len(t, scan(stranger, home), 1)
-	assert.Len(t, scan(javaCred{Uid: uid, Gid: gid}, home), 1)
+	assert.Len(t, scan(javaCred{Known: true, Uid: uid, Gid: gid}, home), 1)
 
 	// 0705: the owner and the world may search it, the group may not
 	require.NoError(t, os.Chmod(home, 0o705))
