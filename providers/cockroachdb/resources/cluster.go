@@ -222,13 +222,22 @@ func (r *mqlCockroachdbCluster) hbaRules() ([]any, error) {
 	}
 	defer rows.Close()
 	var conf string
+	found := false
 	for rows.Next() {
 		if err := rows.Scan(&conf); err != nil {
 			return nil, err
 		}
+		found = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, refused(err, "VIEWCLUSTERSETTING")
+	}
+	// A user with only MODIFYSQLCLUSTERSETTING sees the sql.defaults settings
+	// and no row for any other.
+	if !found {
+		return nil, llx.Forbidden(
+			errors.New("server.host_based_authentication.configuration is not visible to this user"),
+			llx.WithPermissions("VIEWCLUSTERSETTING"))
 	}
 	if conf == redactedValue {
 		return nil, llx.Forbidden(

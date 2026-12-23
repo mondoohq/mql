@@ -67,12 +67,17 @@ type mqlCockroachdbTableInternal struct {
 }
 
 func (r *mqlCockroachdbTable) id() (string, error) {
-	return "cockroachdb.table/" + r.Database.Data + "/" + r.Schema.Data + "/" + r.Name.Data, nil
+	// Quoted, because every part may itself contain a separator.
+	return "cockroachdb.table/" + pgx.Identifier{r.Database.Data, r.Schema.Data, r.Name.Data}.Sanitize(), nil
 }
 
 func (r *mqlCockroachdbDatabase) tables() ([]any, error) {
-	rows, err := query(r.MqlRuntime, `SELECT schema_name, table_name, owner FROM [SHOW TABLES FROM `+
-		pgx.Identifier{r.Name.Data}.Sanitize()+`] WHERE type = 'table' ORDER BY schema_name, table_name`)
+	// Not SHOW TABLES FROM <database>: when the connected database has a schema
+	// of that name, such as public, it lists that schema instead.
+	rows, err := query(r.MqlRuntime, `SELECT schemaname, tablename, tableowner FROM `+
+		pgx.Identifier{r.Name.Data}.Sanitize()+`.pg_catalog.pg_tables
+		WHERE schemaname NOT IN ('pg_catalog', 'information_schema', 'crdb_internal', 'pg_extension')
+		ORDER BY schemaname, tablename`)
 	if err != nil {
 		return nil, err
 	}
@@ -108,12 +113,16 @@ func (r *mqlCockroachdbTable) grants() ([]any, error) {
 		`SELECT grantee, privilege_type, is_grantable FROM [SHOW GRANTS ON TABLE `+table+`] ORDER BY grantee, privilege_type`)
 }
 
+// grantsPrivilege is what SHOW GRANTS needs besides a privilege on the
+// database.
+const grantsPrivilege = "USAGE on the schema"
+
 // grantList reads grantee, privilege, grantable rows into grant resources
 // under the given parent.
 func grantList(runtime *plugin.Runtime, parentID string, sql string) ([]any, error) {
 	rows, err := query(runtime, sql)
 	if err != nil {
-		return nil, err
+		return nil, refused(err, grantsPrivilege)
 	}
 	defer rows.Close()
 
@@ -135,7 +144,7 @@ func grantList(runtime *plugin.Runtime, parentID string, sql string) ([]any, err
 		}
 		list = append(list, res)
 	}
-	return list, rows.Err()
+	return list, refused(rows.Err(), grantsPrivilege)
 }
 
 func (r *mqlCockroachdbGrant) role() (*mqlCockroachdbRole, error) {
