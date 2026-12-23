@@ -2253,8 +2253,9 @@ func (p *mqlGitlabProject) labels() ([]any, error) {
 
 	for {
 		labels, resp, err := conn.Client().Labels.ListLabels(projectID, &gitlab.ListLabelsOptions{
-			Page:    page,
-			PerPage: perPage,
+			WithCounts: new(true),
+			Page:       page,
+			PerPage:    perPage,
 		})
 		if err != nil {
 			return nil, err
@@ -2771,7 +2772,7 @@ func (t *mqlGitlabProjectAccessToken) user() (*mqlGitlabUser, error) {
 
 // id function for gitlab.project.deployKey
 func (k *mqlGitlabProjectDeployKey) id() (string, error) {
-	return "gitlab.project.deployKey/" + strconv.FormatInt(k.Id.Data, 10), nil
+	return projectScopedID("gitlab.project.deployKey", k.projectID, strconv.FormatInt(k.Id.Data, 10)), nil
 }
 
 // mqlGitlabProjectDeployKeyInternal stores parent project context for typed refs.
@@ -2833,6 +2834,9 @@ func (p *mqlGitlabProject) deployKeys() ([]any, error) {
 	var mqlKeys []any
 	for _, key := range allKeys {
 		keyInfo := map[string]*llx.RawData{
+			// One key can be enabled in several projects, with write access in
+			// only some of them.
+			"__id":              llx.StringData(projectScopedID("gitlab.project.deployKey", p.Id.Data, strconv.FormatInt(key.ID, 10))),
 			"id":                llx.IntData(key.ID),
 			"title":             llx.StringData(key.Title),
 			"key":               llx.StringData(key.Key),

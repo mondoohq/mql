@@ -741,20 +741,33 @@ gitlab.user @defaults("username name state") {
   // leaves it out.
   twoFactorEnabled bool
   // Whether the user has the instance Administrator role
+  //
+  // Null when GitLab does not report it to the token.
   isAdmin() bool
   // Whether the user has the Auditor role (read-only access across the instance)
+  //
+  // Null when GitLab does not report it to the token.
   isAuditor() bool
   // Whether the user is marked as external
   //
   // Externals get read-only access by default and cannot create groups, projects, or namespaces.
+  // Null when GitLab does not report it to the token.
   external() bool
   // Whether the user's profile is private
+  //
+  // Null when GitLab does not report it to the token.
   privateProfile() bool
   // Whether the user is currently consuming a paid license seat
+  //
+  // Null when GitLab does not report it to the token.
   usingLicenseSeat() bool
   // Whether the user can create top-level groups
+  //
+  // Null when GitLab does not report it to the token.
   canCreateGroup() bool
   // Whether the user can create personal projects
+  //
+  // Null when GitLab does not report it to the token.
   canCreateProject() bool
   // Time of the user's most recent prior sign-in
   lastSignInAt() time
@@ -769,6 +782,7 @@ gitlab.user @defaults("username name state") {
   // Administrator note attached to the user account
   //
   // Often used to record the reason an account is restricted, banned, or kept under review.
+  // Null when GitLab does not report it to the token.
   note() string
   // User who created this account (null when unknown)
   createdBy() gitlab.user
@@ -777,12 +791,18 @@ gitlab.user @defaults("username name state") {
   // IP address of the current session's sign-in (admin-only; empty otherwise)
   currentSignInIp() string
   // Whether the user can create organizations
+  //
+  // Null when GitLab does not report it to the token.
   canCreateOrganization() bool
   // Publicly visible email address
   publicEmail() string
   // Maximum number of projects the user may create
+  //
+  // Null when GitLab does not report it to the token.
   projectsLimit() int
   // Monthly shared-runner CI minutes quota (0 means unlimited)
+  //
+  // Null when GitLab does not report it to the token.
   sharedRunnersMinutesLimit() int
   // External SSO identities linked to this user (SAML, LDAP, OAuth providers, etc.)
   externalIdentities() []gitlab.user.externalIdentity

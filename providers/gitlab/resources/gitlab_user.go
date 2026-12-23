@@ -22,8 +22,8 @@ import (
 
 // gitlabUserScopeWarn logs once per session when fetching /users/:id is
 // denied, so operators running with a non-admin token are alerted that the
-// admin-scoped accessors (isAdmin, isAuditor, lastSignInAt, ...) are silently
-// returning zero values rather than reflecting actual user state.
+// admin-scoped accessors (isAdmin, isAuditor, lastSignInAt, ...) are null
+// rather than reflecting actual user state.
 var gitlabUserScopeWarn sync.Once
 
 // mqlGitlabUserInternal caches a fetched *gitlab.User so that multiple computed
@@ -38,7 +38,7 @@ type mqlGitlabUserInternal struct {
 	// the nineteen accessors that funnel through fetchUser can run
 	// concurrently on the same resource.
 	fetched         atomic.Bool
-	user            *gitlab.User
+	user            *userRecord
 	fetchErr        error
 	cacheIdentities []*gitlab.UserIdentity
 	lock            sync.Mutex
@@ -88,11 +88,40 @@ func initGitlabUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 }
 
 // userPosture is the pointer-typed view of the user attributes GitLab reports
-// only to an administrator. The SDK types them as a plain bool, so for any
-// other token they would read as "no second factor" and "not an administrator".
+// only to an administrator or to the user themselves, or only on a paid tier.
+// The SDK types them as plain values, so for any other token they would read as
+// "not an administrator" or "no second factor".
 type userPosture struct {
-	TwoFactorEnabled *bool `json:"two_factor_enabled"`
-	IsAdmin          *bool `json:"is_admin"`
+	TwoFactorEnabled          *bool   `json:"two_factor_enabled"`
+	IsAdmin                   *bool   `json:"is_admin"`
+	IsAuditor                 *bool   `json:"is_auditor"`
+	External                  *bool   `json:"external"`
+	PrivateProfile            *bool   `json:"private_profile"`
+	UsingLicenseSeat          *bool   `json:"using_license_seat"`
+	CanCreateGroup            *bool   `json:"can_create_group"`
+	CanCreateProject          *bool   `json:"can_create_project"`
+	CanCreateOrganization     *bool   `json:"can_create_organization"`
+	Note                      *string `json:"note"`
+	ProjectsLimit             *int64  `json:"projects_limit"`
+	SharedRunnersMinutesLimit *int64  `json:"shared_runners_minutes_limit"`
+}
+
+// userRecord is a user as /users/:id returns it, with the attributes that may
+// be left out in posture.
+type userRecord struct {
+	*gitlab.User
+	posture userPosture
+}
+
+func decodeUserRecord(raw json.RawMessage) (*userRecord, error) {
+	record := &userRecord{User: &gitlab.User{}}
+	if err := json.Unmarshal(raw, record.User); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &record.posture); err != nil {
+		return nil, err
+	}
+	return record, nil
 }
 
 // errAdministratorsNotReadable reports a token that may list users but not see
@@ -165,13 +194,9 @@ func (s *mqlGitlabSettings) administrators() ([]any, error) {
 
 // newMqlGitlabUser builds a gitlab.user from a user record as /users and
 // /users/:id return it.
-func newMqlGitlabUser(runtime *plugin.Runtime, raw json.RawMessage) (*mqlGitlabUser, *gitlab.User, error) {
-	user := &gitlab.User{}
-	if err := json.Unmarshal(raw, user); err != nil {
-		return nil, nil, err
-	}
-	posture := userPosture{}
-	if err := json.Unmarshal(raw, &posture); err != nil {
+func newMqlGitlabUser(runtime *plugin.Runtime, raw json.RawMessage) (*mqlGitlabUser, *userRecord, error) {
+	user, err := decodeUserRecord(raw)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -189,7 +214,7 @@ func newMqlGitlabUser(runtime *plugin.Runtime, raw json.RawMessage) (*mqlGitlabU
 		"location":         llx.StringData(user.Location),
 		"locked":           llx.BoolData(user.Locked),
 		"bot":              llx.BoolData(user.Bot),
-		"twoFactorEnabled": llx.BoolDataPtr(posture.TwoFactorEnabled),
+		"twoFactorEnabled": llx.BoolDataPtr(user.posture.TwoFactorEnabled),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -199,13 +224,13 @@ func newMqlGitlabUser(runtime *plugin.Runtime, raw json.RawMessage) (*mqlGitlabU
 
 // fetchUser loads the full user record by ID (with double-checked locking).
 // Used as a fallback when no creator seeded the user data. Returns (nil, nil)
-// on 404, so the accessors return zero values. A 403 is a refusal and comes
+// on 404, so the accessors report no data. A 403 is a refusal and comes
 // back as llx.Forbidden when structured errors are on; without them it reads
 // like a 404, and the first such case in a session emits a warning so the
 // operator knows admin-scoped accessors (isAdmin, isAuditor, lastSignInAt,
-// ...) are returning zero values rather than reflecting actual state. The
+// ...) are null rather than reflecting actual state. The
 // refusal is cached like a record so every accessor shares one call.
-func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
+func (u *mqlGitlabUser) fetchUser() (*userRecord, error) {
 	if u.fetched.Load() {
 		return u.user, u.fetchErr
 	}
@@ -215,7 +240,8 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 		return u.user, u.fetchErr
 	}
 	conn := u.MqlRuntime.Connection.(*connection.GitLabConnection)
-	user, resp, err := conn.Client().Users.GetUser(u.Id.Data, &gitlab.GetUserOptions{})
+	var raw json.RawMessage
+	resp, err := getRawJSON(conn.Client(), "users/"+strconv.FormatInt(u.Id.Data, 10), nil, &raw)
 	if err != nil {
 		refused := isGitlabStatus(err, 403)
 		if err = gatedError(err); err != nil {
@@ -228,11 +254,15 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 		if resp != nil {
 			gitlabUserScopeWarn.Do(func() {
 				log.Warn().Int("status", resp.StatusCode).
-					Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) will return zero values")
+					Msg("gitlab token cannot read /users/:id; admin-scoped user fields (isAdmin, isAuditor, lastSignInAt, ...) are null")
 			})
 		}
 		u.fetched.Store(true)
 		return nil, nil
+	}
+	user, err := decodeUserRecord(raw)
+	if err != nil {
+		return nil, err
 	}
 	u.user = user
 	u.fetched.Store(true)
@@ -240,63 +270,51 @@ func (u *mqlGitlabUser) fetchUser() (*gitlab.User, error) {
 }
 
 // The accessors below all defer to fetchUser, which is gated by the user's
-// access scope. When fetchUser() returns (nil, nil) the accessor returns the
-// type's zero value.
+// access scope.
+
+// userAttribute reads an attribute GitLab may leave out. It is null when there
+// is no record or the record does not contain it.
+func userAttribute[T any](u *mqlGitlabUser, field *plugin.TValue[T], get func(*userPosture) *T) (T, error) {
+	var zero T
+	user, err := u.fetchUser()
+	if err != nil {
+		return zero, err
+	}
+	if user != nil {
+		if v := get(&user.posture); v != nil {
+			return *v, nil
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
 
 func (u *mqlGitlabUser) isAdmin() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.IsAdmin, nil
+	return userAttribute(u, &u.IsAdmin, func(p *userPosture) *bool { return p.IsAdmin })
 }
 
 func (u *mqlGitlabUser) isAuditor() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.IsAuditor, nil
+	return userAttribute(u, &u.IsAuditor, func(p *userPosture) *bool { return p.IsAuditor })
 }
 
 func (u *mqlGitlabUser) external() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.External, nil
+	return userAttribute(u, &u.External, func(p *userPosture) *bool { return p.External })
 }
 
 func (u *mqlGitlabUser) privateProfile() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.PrivateProfile, nil
+	return userAttribute(u, &u.PrivateProfile, func(p *userPosture) *bool { return p.PrivateProfile })
 }
 
 func (u *mqlGitlabUser) usingLicenseSeat() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.UsingLicenseSeat, nil
+	return userAttribute(u, &u.UsingLicenseSeat, func(p *userPosture) *bool { return p.UsingLicenseSeat })
 }
 
 func (u *mqlGitlabUser) canCreateGroup() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.CanCreateGroup, nil
+	return userAttribute(u, &u.CanCreateGroup, func(p *userPosture) *bool { return p.CanCreateGroup })
 }
 
 func (u *mqlGitlabUser) canCreateProject() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.CanCreateProject, nil
+	return userAttribute(u, &u.CanCreateProject, func(p *userPosture) *bool { return p.CanCreateProject })
 }
 
 func (u *mqlGitlabUser) lastSignInAt() (*time.Time, error) {
@@ -333,11 +351,7 @@ func (u *mqlGitlabUser) confirmedAt() (*time.Time, error) {
 }
 
 func (u *mqlGitlabUser) note() (string, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return "", err
-	}
-	return user.Note, nil
+	return userAttribute(u, &u.Note, func(p *userPosture) *string { return p.Note })
 }
 
 // createdBy returns the account that created this user (admin-only), or null.
@@ -376,11 +390,7 @@ func (u *mqlGitlabUser) currentSignInIp() (string, error) {
 }
 
 func (u *mqlGitlabUser) canCreateOrganization() (bool, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return false, err
-	}
-	return user.CanCreateOrganization, nil
+	return userAttribute(u, &u.CanCreateOrganization, func(p *userPosture) *bool { return p.CanCreateOrganization })
 }
 
 func (u *mqlGitlabUser) publicEmail() (string, error) {
@@ -392,19 +402,11 @@ func (u *mqlGitlabUser) publicEmail() (string, error) {
 }
 
 func (u *mqlGitlabUser) projectsLimit() (int64, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return 0, err
-	}
-	return user.ProjectsLimit, nil
+	return userAttribute(u, &u.ProjectsLimit, func(p *userPosture) *int64 { return p.ProjectsLimit })
 }
 
 func (u *mqlGitlabUser) sharedRunnersMinutesLimit() (int64, error) {
-	user, err := u.fetchUser()
-	if err != nil || user == nil {
-		return 0, err
-	}
-	return user.SharedRunnersMinutesLimit, nil
+	return userAttribute(u, &u.SharedRunnersMinutesLimit, func(p *userPosture) *int64 { return p.SharedRunnersMinutesLimit })
 }
 
 // commitEmail is null rather than empty when the token cannot read it: GitLab

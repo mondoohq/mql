@@ -237,6 +237,43 @@ func TestUserTwoFactorIsNullWhenNotReported(t *testing.T) {
 	assert.True(t, read(t, `{"id": 10, "username": "dev", "two_factor_enabled": true}`).Data)
 }
 
+func TestUserAttributesAreNullWhenNotReported(t *testing.T) {
+	read := func(t *testing.T, body string) *mqlGitlabUser {
+		runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, body)
+		}))
+		res, err := NewResource(runtime, "gitlab.user", map[string]*llx.RawData{"id": llx.IntData(1)})
+		require.NoError(t, err)
+		return res.(*mqlGitlabUser)
+	}
+
+	// Measured: GitLab CE 19.7.0, 2026-12-23. What /users/1 (root, an
+	// administrator) returns to a token that is not an administrator's.
+	u := read(t, `{"id": 1, "username": "root", "state": "active", "locked": false, "bot": false}`)
+	assert.True(t, u.GetIsAdmin().IsNull(), "isAdmin")
+	assert.True(t, u.GetIsAuditor().IsNull(), "isAuditor")
+	assert.True(t, u.GetExternal().IsNull(), "external")
+	assert.True(t, u.GetPrivateProfile().IsNull(), "privateProfile")
+	assert.True(t, u.GetUsingLicenseSeat().IsNull(), "usingLicenseSeat")
+	assert.True(t, u.GetCanCreateGroup().IsNull(), "canCreateGroup")
+	assert.True(t, u.GetCanCreateProject().IsNull(), "canCreateProject")
+	assert.True(t, u.GetCanCreateOrganization().IsNull(), "canCreateOrganization")
+	assert.True(t, u.GetNote().IsNull(), "note")
+	assert.True(t, u.GetProjectsLimit().IsNull(), "projectsLimit")
+	assert.True(t, u.GetSharedRunnersMinutesLimit().IsNull(), "sharedRunnersMinutesLimit")
+
+	// Synthetic: values that differ from each other; no target showed them.
+	u = read(t, `{"id": 1, "username": "root", "is_admin": true, "is_auditor": false, "external": true,
+		"note": "", "projects_limit": 7, "shared_runners_minutes_limit": 0}`)
+	assert.True(t, u.GetIsAdmin().Data)
+	assert.True(t, u.GetExternal().Data)
+	assert.EqualValues(t, 7, u.GetProjectsLimit().Data)
+	assert.False(t, u.GetIsAuditor().IsNull(), "false is an answer")
+	assert.False(t, u.GetNote().IsNull(), "an empty note is an answer")
+	assert.False(t, u.GetSharedRunnersMinutesLimit().IsNull(), "0 is an answer")
+}
+
 func TestSettingsAdministrators(t *testing.T) {
 	newSettings := func(t *testing.T, handler http.HandlerFunc) *mqlGitlabSettings {
 		t.Helper()

@@ -739,8 +739,9 @@ func (g *mqlGitlabGroup) labels() ([]any, error) {
 
 	for {
 		labels, resp, err := conn.Client().GroupLabels.ListGroupLabels(groupID, &gitlab.ListGroupLabelsOptions{
-			Page:    page,
-			PerPage: perPage,
+			WithCounts: new(true),
+			Page:       page,
+			PerPage:    perPage,
 		})
 		if err != nil {
 			return nil, err
