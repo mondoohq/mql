@@ -135,15 +135,18 @@ func RetryableHTTPStatus(code int) bool {
 	return code == http.StatusTooManyRequests || code >= 500
 }
 
-// RetryAfter parses a Retry-After header (delay-seconds form) into a duration,
-// returning 0 when absent or unparseable so the caller falls back to backoff.
+// maxRetryAfterSeconds is the longest delay a Retry-After header can ask for.
+const maxRetryAfterSeconds = 5 * 60
+
+// RetryAfter parses a Retry-After header (delay-seconds form) into a duration of
+// at most five minutes, returning 0 when absent or unparseable so the caller falls back to backoff.
 func RetryAfter(h http.Header) time.Duration {
 	v := h.Get("Retry-After")
 	if v == "" {
 		return 0
 	}
 	if secs, err := strconv.Atoi(v); err == nil && secs >= 0 {
-		return time.Duration(secs) * time.Second
+		return time.Duration(min(secs, maxRetryAfterSeconds)) * time.Second
 	}
 	return 0
 }
