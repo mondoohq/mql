@@ -989,7 +989,10 @@ var kafkaServerJar = regexp.MustCompile(`^kafka_\d+\.\d+-(\d[^/]*)\.jar$`)
 // runs with the class path <prefix>/share/java/kafka/* and holds
 // kafka_2.13-7.9.0-ccs.jar there, with the manifest "Version: 7.9.0-ccs").
 // Other directories of a Confluent class path (share/java/kafka-rest-lib/,
-// which holds a -ccs jar next to the -ce broker) are not looked at.
+// which holds a -ccs jar on the same class path as the -ce broker) are not
+// looked at. The enterprise broker names six ce-*/build/libs/ directories in
+// front of share/java/kafka/, and each counts toward the eight directories a
+// process may have tried: two more in front and the broker is not found.
 func kafkaLibDir(dir string) bool {
 	return path.Base(dir) == "libs" || strings.HasSuffix(dir, "/share/java/kafka")
 }

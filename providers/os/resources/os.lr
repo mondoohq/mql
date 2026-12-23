@@ -14827,7 +14827,8 @@ private binary @defaults("path name version") {
   // glassfish, open-liberty, opensearch, elasticsearch, graylog, kafka,
   // confluent-kafka (the Confluent Platform's own build of Kafka, numbered
   // like 7.9.0-ccs), confluent-server (its enterprise broker, numbered like
-  // 7.9.11-ce) or keycloak; otherwise the file name.
+  // 7.9.11-ce; the 8.x enterprise broker, whose archive carries no version, is
+  // not recognised) or keycloak; otherwise the file name.
   name() string
   // Version of the software, empty when none was found
   version() string

@@ -2508,8 +2508,8 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 
 // confluentServerArgs is the broker of the image confluentinc/cp-server:7.9.11
 // (docker.io, started in KRaft mode, read from /proc/1/cmdline), the class path
-// is as the image writes it, only the long list of ce-*/build directories in
-// front of the share/java ones is kept in full.
+// is as the image writes it. Of the JVM options only the ones the matcher
+// reads are kept.
 var confluentServerArgs = []string{
 	"java", "-Xmx1G", "-Xms1G", "-server", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20",
 	"-Djava.awt.headless=true",
