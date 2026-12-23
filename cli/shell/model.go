@@ -956,13 +956,17 @@ func (m *shellModel) showAssetInfo() tea.Cmd {
 			checksum := code.CodeV2.Checksums[entry]
 			if result, ok := results[checksum]; ok && result.Data != nil {
 				label := code.Labels.Labels[checksum]
-				value := result.Data.Value
-				lines = append(lines, fmt.Sprintf("  %s: %v", m.theme.HelpKey.Render(label), value))
+				lines = append(lines, m.assetInfoLine(label, result.Data.Value))
 			}
 		}
 
 		return printOutputMsg{output: strings.Join(lines, "\n")}
 	}
+}
+
+// assetInfoLine is one line of the asset information.
+func (m *shellModel) assetInfoLine(label string, value any) string {
+	return "  " + m.theme.HelpKey.Render(label) + ": " + stringx.EscapeControl(fmt.Sprint(value))
 }
 
 // renderSearchView renders the history search interface
