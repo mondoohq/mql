@@ -28,8 +28,8 @@ elasticsearch.cluster.distribution 13.0.0
 elasticsearch.cluster.healthStatus 13.0.0
 elasticsearch.cluster.indexCount 14.2.3
 elasticsearch.cluster.indexStoreSizeBytes 14.2.3
-elasticsearch.cluster.licenseStatus 14.2.2
-elasticsearch.cluster.licenseType 14.2.2
+elasticsearch.cluster.licenseStatus 14.2.3
+elasticsearch.cluster.licenseType 14.2.3
 elasticsearch.cluster.luceneVersion 13.0.0
 elasticsearch.cluster.name 13.0.0
 elasticsearch.cluster.negotiatedTlsVersion 14.2.3
