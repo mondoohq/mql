@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -66,9 +67,7 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		conf.Options = map[string]string{}
 	}
 
-	// Without a path, Open reads TALOSCONFIG, then ~/.talos/config, as
-	// client.WithDefaultConfig does.
-	cfg, err := clientconfig.Open(conf.Options[OptionTalosconfig])
+	cfg, err := openTalosconfig(conf.Options[OptionTalosconfig])
 	if err != nil {
 		return nil, fmt.Errorf("talos: failed to read the talosconfig: %w", err)
 	}
@@ -116,6 +115,31 @@ func NewTalosConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	}
 
 	return conn, nil
+}
+
+// openTalosconfig reads the talosconfig at path. Without a path it reads the
+// first of the client's default files that exists: TALOSCONFIG, then
+// ~/.talos/config, then the service account's. It returns an empty talosconfig
+// when none does. clientconfig.Open writes an empty file where it finds none,
+// and connecting must not write to the machine it runs on, so Open is only
+// called for a file that exists.
+func openTalosconfig(path string) (*clientconfig.Config, error) {
+	if path != "" {
+		if _, err := os.Stat(path); err != nil {
+			return nil, err
+		}
+		return clientconfig.Open(path)
+	}
+	paths, err := clientconfig.GetDefaultPaths()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range paths {
+		if _, err := os.Stat(p.Path); err == nil {
+			return clientconfig.Open(p.Path)
+		}
+	}
+	return &clientconfig.Config{}, nil
 }
 
 // checkContext reports a context the talosconfig does not have. The Talos
