@@ -183,7 +183,26 @@ type parser struct {
 	// apart from a group: `x(y)` is a call, but an `x` and a `(y)` on separate
 	// lines are two expressions. See parseOperandCalls.
 	prevLine int
+	// depth counts the expressions and signed operands that enclose the current
+	// token. See enter.
+	depth int
 }
+
+// maxDepth is how deep expressions can be nested. The parser and the compiler
+// recurse once or more per level.
+const maxDepth = 1000
+
+// enter starts a nested expression. Every call without an error needs a call of
+// leave.
+func (p *parser) enter() error {
+	if p.depth >= maxDepth {
+		return p.errorMsg("expressions are nested deeper than " + strconv.Itoa(maxDepth) + " levels")
+	}
+	p.depth++
+	return nil
+}
+
+func (p *parser) leave() { p.depth-- }
 
 // expected generates an error string based on the expected type/field
 // and the actual value
@@ -864,6 +883,11 @@ func (p *parser) parseGroup() (*Operand, error) {
 // addition and `(2+3)` a group worth grouping, at the price of having to put the
 // sign back on the literals that want it.
 func (p *parser) parseUnary() (*Operand, bool, error) {
+	if err := p.enter(); err != nil {
+		return nil, false, err
+	}
+	defer p.leave()
+
 	minus := p.token.Value == "-"
 	_ = p.nextToken()
 
@@ -1023,6 +1047,11 @@ func (p *parser) parseExpression() (*Expression, error) {
 	}
 
 	res := Expression{}
+	if err := p.enter(); err != nil {
+		return &res, err
+	}
+	defer p.leave()
+
 	var err error
 	var standalone bool
 

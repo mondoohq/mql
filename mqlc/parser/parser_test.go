@@ -4,6 +4,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -557,5 +558,15 @@ func TestParser_LexStringEscapes(t *testing.T) {
 			assert.Equal(t, String, res[0].Type)
 			assert.Equal(t, code, res[0].Value)
 		})
+	}
+}
+
+func TestNestingLimit(t *testing.T) {
+	for _, pair := range [][2]string{{"(", ")"}, {"[", "]"}, {"- ", ""}, {"a(", ")"}, {"a{", "}"}} {
+		nested := func(n int) string { return strings.Repeat(pair[0], n) + "1" + strings.Repeat(pair[1], n) }
+		_, err := Parse(nested(200))
+		assert.NoError(t, err, pair[0])
+		_, err = Parse(nested(100_000))
+		assert.ErrorContains(t, err, "nested deeper", pair[0])
 	}
 }
