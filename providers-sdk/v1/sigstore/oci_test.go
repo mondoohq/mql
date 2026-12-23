@@ -319,3 +319,19 @@ func TestVerifyOCI_RegistryForbidden(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
+
+// Synthetic: layers that are each within the bound of one layer; no target
+// showed this.
+func TestVerifyOCI_TotalLayerBytesAreBounded(t *testing.T) {
+	c := newOCICase(t)
+	layer := [2]any{[]byte(strings.Repeat("a", 600)), map[string]string{}}
+	c.pushCosign(t, c.digest, "att", "application/vnd.dsse.envelope.v1+json", layer, layer)
+	bound := func(n int64) Option {
+		return func(c *config) error { c.maxTotal = n; return nil }
+	}
+	rs, err := VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust), bound(1200))
+	require.NoError(t, err)
+	assert.Len(t, rs, 2)
+	_, err = VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust), bound(1199))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err), err)
+}

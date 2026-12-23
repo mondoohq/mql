@@ -481,3 +481,23 @@ func replaceB64(t *testing.T, b, old, new []byte) []byte {
 }
 
 func nilLogger() *log.Logger { return log.New(io.Discard, "", 0) }
+
+// Synthetic: payload sizes around the bound; no target showed this.
+func TestCache_SizeIsBounded(t *testing.T) {
+	c := NewCache()
+	payload := make([]byte, maxCacheBytes/4)
+	for i := range 10 {
+		c.put(string(rune('a'+i)), Result{Payload: payload})
+		c.put(string(rune('a'+i)), Result{Payload: payload})
+	}
+	total := 0
+	for _, r := range c.m {
+		total += len(r.Payload)
+	}
+	assert.LessOrEqual(t, total, maxCacheBytes)
+	_, ok := c.get("j")
+	assert.True(t, ok, "the last entry stays")
+	c.put("large", Result{Payload: make([]byte, maxCacheBytes)})
+	_, ok = c.get("large")
+	assert.False(t, ok)
+}
