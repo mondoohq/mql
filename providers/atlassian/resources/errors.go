@@ -23,6 +23,8 @@ func classifyAtlassianError(err error, resp *models.ResponseScheme) error {
 		return llx.Unauthenticated(err)
 	case resp.Code == http.StatusForbidden:
 		return llx.Forbidden(err)
+	case resp.Code == http.StatusGone:
+		return llx.Gone(err)
 	case resp.Code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case resp.Code >= http.StatusInternalServerError:
