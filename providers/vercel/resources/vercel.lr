@@ -158,7 +158,8 @@ private vercel.team @defaults("slug name") @root {
   // Whether a reusable team invite code exists
   //
   // The code itself grants team membership to anyone holding it, so only its
-  // presence is reported.
+  // presence is reported. Vercel shows the code to team owners only, so this is
+  // null when there is no code to see and the token's user is not an owner.
   inviteCodeConfigured bool
   // Who may request access to protected deployments
   //
@@ -437,7 +438,8 @@ private vercel.team.sharedEnvironmentVariable @defaults("key type") {
 // serving each deployment;
 // `gitForkProtection`, `requireVerifiedCommits`, and `productionBranch` for
 // source controls; `oidcTokenConfig` for the workload identity backends trust;
-// `directoryListing` and `publicSource` for what a deployment exposes;
+// `directoryListing` for what a deployment exposes; `productionDeployment` for
+// what is in production;
 // `expirationDays` and its siblings for how long deployments are retained;
 // `connectConfigurations` and `staticIpsEnabled` for egress placement;
 // `environmentVariables` for environment variables; `deployments` for
@@ -465,14 +467,23 @@ private vercel.project @defaults("name framework") @root {
   // Custom output directory, or null to use the framework default
   outputDirectory string
   // Whether the source code is publicly viewable through the deployment inspector
-  publicSource bool
+  //
+  // Deprecated, please use team membership to review who can read the source
+  // code. Vercel no longer reports this setting: only members of the team can
+  // see the source code and build logs. Null when Vercel does not report it.
+  publicSource @maturity("deprecated") bool
   // Whether system environment variables are automatically exposed to builds
   autoExposeSystemEnvs bool
   // Whether pull requests from forks require authorization before deploying
+  //
+  // Null when Vercel does not report the setting.
   gitForkProtection bool
   // Whether Git LFS is enabled for the project
   gitLFS bool
   // Whether the project has at least one deployment serving production traffic
+  //
+  // Null when Vercel does not report it, which happens on projects that are in
+  // production too. See `productionDeployment`.
   live bool
   // Time the project was created
   createdAt time
@@ -690,6 +701,10 @@ private vercel.project @defaults("name framework") @root {
   environmentVariables() []vercel.project.environmentVariable
   // Deployments created for the project
   deployments() []vercel.deployment
+  // Deployment that serves production
+  //
+  // Null when the project has no production deployment.
+  productionDeployment() vercel.project.productionDeployment
   // Aliases pointing at the project's deployments
   //
   // Each alias is a hostname serving traffic and the deployment behind it, so
@@ -699,7 +714,14 @@ private vercel.project @defaults("name framework") @root {
   // Domains bound to the project
   domains() []vercel.project.domain
   // Firewall configuration for the project
+  //
+  // Null when the project has no active configuration, and when the token may
+  // not read it. `firewallConfigured` tells the two apart.
   firewall() vercel.firewall
+  // Whether Vercel has an active firewall configuration for the project
+  //
+  // Null when the token may not read the firewall.
+  firewallConfigured() bool
   // Checks that gate the project's deployments
   //
   // Each check reports a result against a deployment, and `blocks` gives the
@@ -711,6 +733,25 @@ private vercel.project @defaults("name framework") @root {
   stores() []vercel.store
   // Members with direct access to the project
   members() []vercel.project.member
+}
+
+// Vercel Project Production Deployment
+//
+// Deployment that serves a project's production traffic, with its `state`, when
+// it was created (`createdAt`), and the hostnames that point to it (`aliases`).
+private vercel.project.productionDeployment @defaults("state createdAt") {
+  // Deployment identifier, as in the `id` of a deployment
+  id string
+  // State of the deployment
+  //
+  // One of BLOCKED, BUILDING, CANCELED, ERROR, INITIALIZING, QUEUED, or READY.
+  state string
+  // Hostname Vercel generated for the deployment
+  url string
+  // Hostnames that point to the deployment
+  aliases []string
+  // Time the deployment was created
+  createdAt time
 }
 
 // Vercel Project Secure Compute Attachment

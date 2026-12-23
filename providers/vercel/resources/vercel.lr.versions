@@ -257,6 +257,7 @@ vercel.project.expirationDaysCanceled 13.1.5
 vercel.project.expirationDaysErrored 13.1.5
 vercel.project.expirationDaysProduction 13.1.5
 vercel.project.firewall 13.0.0
+vercel.project.firewallConfigured 14.3.1
 vercel.project.framework 13.0.0
 vercel.project.functionDefaultMemoryType 13.1.5
 vercel.project.functionDefaultRegions 13.1.5
@@ -287,6 +288,12 @@ vercel.project.passportDeploymentType 13.1.5
 vercel.project.passwordProtectionDeploymentType 13.0.0
 vercel.project.paused 13.1.5
 vercel.project.productionBranch 13.0.0
+vercel.project.productionDeployment 14.3.1
+vercel.project.productionDeployment.aliases 14.3.1
+vercel.project.productionDeployment.createdAt 14.3.1
+vercel.project.productionDeployment.id 14.3.1
+vercel.project.productionDeployment.state 14.3.1
+vercel.project.productionDeployment.url 14.3.1
 vercel.project.protectionBypassCount 13.1.5
 vercel.project.protectionBypassScopes 13.1.5
 vercel.project.publicSource 13.0.0
