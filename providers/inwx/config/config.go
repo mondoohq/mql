@@ -56,11 +56,12 @@ Notes:
 					Option:  plugin.FlagOption_Password,
 				},
 				{
-					Long:    connection.OptionSharedSecret,
-					Type:    plugin.FlagType_String,
-					Default: "",
-					Desc:    "Shared secret of the account's two-factor authenticator, for accounts with two-factor authentication (env: INWX_SHARED_SECRET)",
-					Option:  plugin.FlagOption_Password,
+					Long:        connection.OptionSharedSecret,
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "Shared secret of the account's two-factor authenticator, for accounts with two-factor authentication (env: INWX_SHARED_SECRET)",
+					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
 				},
 				{
 					Long:    connection.OptionOTE,
