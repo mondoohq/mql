@@ -360,3 +360,44 @@ func TestParseBlocksWithGlob_IncludeErrors(t *testing.T) {
 		assert.Equal(t, "64", blocks.Flatten()["MaxSessions"])
 	})
 }
+
+func TestParseBlocksQuotedValues(t *testing.T) {
+	// Measured: OpenSSH 10.2p1 on Ubuntu 26.04.1 arm64, 2026-12-23. `sshd -T`
+	// prints `permitrootlogin no`, `ciphers aes256-ctr,aes128-ctr`,
+	// `macs hmac-sha2-512`, `banner /etc/issue net`, `x11forwarding no`,
+	// `maxauthtries 3`, the groups `a` and `dd staff`, and the subsystem line
+	// with its quotes.
+	content := `PermitRootLogin "no"
+Ciphers "aes256-ctr,aes128-ctr"
+MACs="hmac-sha2-512"
+Banner "/etc/issue net"
+X11Forwarding "no"
+AllowGroups a "dd staff"
+MaxAuthTries = 3
+Subsystem sftp /usr/lib/x -f "AUTH LOG"
+Match User "bob"
+ PermitRootLogin "yes"
+`
+	blocks, err := ParseBlocks("/etc/ssh/sshd_config", content)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"PermitRootLogin": "no",
+		"Ciphers":         "aes256-ctr,aes128-ctr",
+		"MACs":            "hmac-sha2-512",
+		"Banner":          "/etc/issue net",
+		"X11Forwarding":   "no",
+		"AllowGroups":     `a "dd staff"`,
+		"MaxAuthTries":    "3",
+		"Subsystem":       `sftp /usr/lib/x -f "AUTH LOG"`,
+		"Match":           `User "bob"`,
+	}, blocks.Flatten())
+	require.Len(t, blocks, 2)
+	assert.Equal(t, "yes", blocks[1].Params["PermitRootLogin"])
+
+	// Synthetic: a quoted time, quoted list members, a single group with a
+	// blank, and an unterminated quote; no target showed these.
+	assert.Equal(t, "120", paramValue("LoginGraceTime", `"2m"`))
+	assert.Equal(t, "alice bob", paramValue("AllowUsers", `"alice" 'bob'`))
+	assert.Equal(t, `"dd staff"`, paramValue("AllowGroups", `"dd staff"`))
+	assert.Equal(t, `"no`, paramValue("PermitRootLogin", `"no`))
+}

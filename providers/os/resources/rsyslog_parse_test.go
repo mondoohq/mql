@@ -1255,3 +1255,96 @@ func TestParseRsyslogFile_SLES15SP6Stock(t *testing.T) {
 	assert.Equal(t, "discard", actions[1].moduleType)
 	assert.Equal(t, acpid, actions[1].condition)
 }
+
+// Measured: rsyslogd 8.2512.0 on Ubuntu 26.04.1 arm64, 2026-12-23, started with
+// this configuration (plus a module, input and template). Messages of the
+// programs a to f, with the text "marker" and with the facilities local3 and
+// local4, reached exactly the files whose condition below selects them: c1.log
+// got only c, other.log everything but a, b and c, and all.log everything but
+// a and e.
+func TestParseRsyslogFile_StatementsSharingALine(t *testing.T) {
+	const content = `ruleset(name="r1"){ action(type="omfile" file="/tmp/rs/r1.log" template="tt") stop }
+ruleset(name="in") {
+if $programname == 'a' then { /tmp/rs/a.log
+  stop }
+if $programname == 'b' or
+   $programname == 'c'
+then /tmp/rs/bc.log
+if $programname == 'b' then { action(type="omfile" file="/tmp/rs/b1.log") action(type="omfile" file="/tmp/rs/b2.log") }
+else if $programname == 'c' then /tmp/rs/c1.log
+else /tmp/rs/other.log
+if $programname == 'd' then if $syslogseverity <= 3 then /tmp/rs/d-err.log
+if $programname == 'e' then
+{
+  call r1
+}
+:msg, contains, "marker" {
+  action(type="omfile" file="/tmp/rs/marker.log")
+  /tmp/rs/marker2.log
+}
+local3.* { action(type="omfile" file="/tmp/rs/l3a.log") action(type="omfile" file="/tmp/rs/l3b.log") }
+local4.* {
+  action(type="omfile" file="/tmp/rs/l4.log")
+}
+set $.x = "}"; /tmp/rs/all.log
+}
+`
+	got := parseRsyslogFile("/etc/rsyslog.conf", content)
+
+	type action struct{ ruleset, target, condition string }
+	var actions []action
+	for _, a := range entriesOfKind(got, rsyslogKindAction) {
+		actions = append(actions, action{a.ruleset, a.target, a.condition})
+	}
+	assert.Equal(t, []action{
+		{"r1", "/tmp/rs/r1.log", ""},
+		{"r1", "stop", ""},
+		{"in", "/tmp/rs/a.log", "$programname == 'a'"},
+		{"in", "stop", "$programname == 'a'"},
+		{"in", "/tmp/rs/bc.log", "$programname == 'b' or $programname == 'c'"},
+		{"in", "/tmp/rs/b1.log", "$programname == 'b'"},
+		{"in", "/tmp/rs/b2.log", "$programname == 'b'"},
+		{"in", "/tmp/rs/c1.log", "(not ($programname == 'b')) and ($programname == 'c')"},
+		{"in", "/tmp/rs/other.log", "(not ($programname == 'b')) and (not ($programname == 'c'))"},
+		{"in", "/tmp/rs/d-err.log", "($programname == 'd') and ($syslogseverity <= 3)"},
+		{"in", "/tmp/rs/marker.log", `:msg, contains, "marker"`},
+		{"in", "/tmp/rs/marker2.log", `:msg, contains, "marker"`},
+		{"in", "/tmp/rs/l3a.log", "local3.*"},
+		{"in", "/tmp/rs/l3b.log", "local3.*"},
+		{"in", "/tmp/rs/l4.log", "local4.*"},
+		{"in", "/tmp/rs/all.log", ""},
+	}, actions)
+
+	rulesets := entriesOfKind(got, rsyslogKindRuleset)
+	require.Len(t, rulesets, 2)
+	assert.Equal(t, "r1", rulesets[0].ruleset)
+	assert.Empty(t, rulesets[0].parameters)
+	assert.Len(t, entriesOfKind(got, rsyslogKindRule), 2)
+}
+
+func TestSplitRsyslogStatements(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+		open bool
+	}{
+		// Measured: the lines of the configuration above.
+		{`ruleset(name="r1"){ action(type="omfile" file="/x") stop }`, []string{`ruleset(name="r1")`, "{", `action(type="omfile" file="/x")`, "stop", "}"}, false},
+		{`set $.x = "}"; /tmp/rs/all.log`, []string{`set $.x = "}";`, "/tmp/rs/all.log"}, false},
+		{"stop }", []string{"stop", "}"}, false},
+		// Synthetic: token rules of grammar/lexer.l; no target showed these.
+		{"} else { call r-1 }", []string{"}", "else", "{", "call r-1", "}"}, false},
+		{"/var/log/x }", []string{"/var/log/x }"}, false},
+		{"$FileOwner root }", []string{"$FileOwner root }"}, false},
+		{"*.* action(type=\"omfile\" file=\"/a)b\") }", []string{"*.* action(type=\"omfile\" file=\"/a)b\")", "}"}, false},
+		{"mail.* { stop } & stop", []string{"mail.* { stop }", "& stop"}, false},
+		{"foreach ($.i in $!list) do { stop }", []string{"foreach ($.i in $!list) do", "{", "stop", "}"}, false},
+		{"} else if $a == 1 or", []string{"}", "else", "if $a == 1 or"}, true},
+		{"", nil, false},
+	}
+	for _, tt := range tests {
+		got, open := splitRsyslogStatements(tt.in)
+		assert.Equal(t, tt.want, got, tt.in)
+		assert.Equal(t, tt.open, open, tt.in)
+	}
+}

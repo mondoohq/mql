@@ -411,3 +411,14 @@ func TestFilesFindFileTestsID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "/ -xdev noUser noGroup xattr", res.MqlID())
 }
+
+func TestSplitFindOutput(t *testing.T) {
+	// Measured: GNU find 4.10.0 on Ubuntu 26.04.1, 2026-12-23, in a directory
+	// with a file named "new\nline".
+	assert.Equal(t, []string{"/opt/dd/a b", "/opt/dd/new\nline", "/opt/dd/z"},
+		splitFindOutput("/opt/dd/a b\n/opt/dd/new\nline\n/opt/dd/z\n", "/opt/dd"))
+	// Synthetic: a name that ends in a blank, consecutive line breaks, and no
+	// result; no target showed these.
+	assert.Equal(t, []string{"/d/x\n\ny", "/d/last "}, splitFindOutput("/d/x\n\ny\n/d/last \n", "/d"))
+	assert.Empty(t, splitFindOutput("\n", "/d"))
+}

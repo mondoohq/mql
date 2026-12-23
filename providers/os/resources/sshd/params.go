@@ -6,6 +6,7 @@ package sshd
 import (
 	"errors"
 	"io/fs"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -47,6 +48,61 @@ func setParam(m map[string]any, key string, value string) {
 	} else if isMultiParam[key] {
 		m[key] = v.(string) + "," + value
 	}
+}
+
+// rawParams are the keywords whose argument sshd takes as written, quotes
+// included.
+var rawParams = map[string]bool{
+	"ForceCommand":    true,
+	"Subsystem":       true,
+	"VersionAddendum": true,
+}
+
+// listParams are the keywords that take several arguments separated by blanks,
+// so a quoted argument with a blank in it (`AllowGroups "domain admins"`) has
+// to keep its quotes to stay one argument.
+var listParams = map[string]bool{
+	"AcceptEnv":             true,
+	"AllowGroups":           true,
+	"AllowUsers":            true,
+	"AuthenticationMethods": true,
+	"AuthorizedKeysFile":    true,
+	"DenyGroups":            true,
+	"DenyUsers":             true,
+	"IPQoS":                 true,
+	"LogVerbose":            true,
+	"PermitListen":          true,
+	"PermitOpen":            true,
+	"RekeyLimit":            true,
+	"SetEnv":                true,
+}
+
+// paramValue returns the value sshd reads from a keyword's arguments, so
+// `PermitRootLogin "no"` is `no`. Among several arguments, and for keywords
+// that take a list, an argument with a blank in it keeps its quotes.
+func paramValue(key, args string) string {
+	if !strings.ContainsAny(args, `"'`) || rawParams[key] {
+		return args
+	}
+	fields, ok := argvSplit(args)
+	if !ok || len(fields) == 0 {
+		return args
+	}
+	if len(fields) == 1 && !listParams[key] {
+		value := fields[0]
+		if _, ok := keysWithTimeValue[strings.ToLower(key)]; ok {
+			if secs, ok := convtime(value); ok {
+				value = strconv.Itoa(secs)
+			}
+		}
+		return value
+	}
+	for i, f := range fields {
+		if f == "" || strings.ContainsAny(f, " \t") {
+			fields[i] = `"` + f + `"`
+		}
+	}
+	return strings.Join(fields, " ")
 }
 
 type MatchBlocks []*MatchBlock
@@ -215,7 +271,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)
@@ -449,7 +505,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 			continue
 		}
 
-		setParam(curBlock.Params, key, l.args)
+		setParam(curBlock.Params, key, paramValue(key, l.args))
 	}
 
 	keys := sortx.Keys(matchConditions)
