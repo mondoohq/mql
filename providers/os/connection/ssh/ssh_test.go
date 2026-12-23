@@ -335,6 +335,13 @@ func TestDialSSHContextCancellation(t *testing.T) {
 // commandSSHClient speaks real SSH while the handler controls process lifetime.
 func commandSSHClient(t *testing.T, handler func(ssh.Channel, string, <-chan struct{})) *ssh.Client {
 	t.Helper()
+	return commandSSHClientSignals(t, nil, handler)
+}
+
+// commandSSHClientSignals also sends the name of every signal request a session
+// receives to signals (when not nil), before the session's channel closes.
+func commandSSHClientSignals(t *testing.T, signals chan<- string, handler func(ssh.Channel, string, <-chan struct{})) *ssh.Client {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	signer := startupSigner(t)
@@ -366,6 +373,12 @@ func commandSSHClient(t *testing.T, handler func(ssh.Channel, string, <-chan str
 				closed := make(chan struct{})
 				defer close(closed)
 				for req := range requests {
+					if req.Type == "signal" && signals != nil {
+						var payload struct{ Signal string }
+						_ = ssh.Unmarshal(req.Payload, &payload)
+						signals <- payload.Signal
+						continue
+					}
 					if req.Type != "exec" {
 						_ = req.Reply(false, nil)
 						continue
@@ -424,6 +437,58 @@ func TestSSHCommandCancellation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ready", string(got))
 }
+func TestSSHCommandCancellationAsksTheServerToEndTheCommand(t *testing.T) {
+	signals := make(chan string, 4)
+	seen := make(chan []string, 1)
+	client := commandSSHClientSignals(t, signals, func(channel ssh.Channel, _ string, closed <-chan struct{}) {
+		defer channel.Close()
+		select {
+		case <-closed:
+			// the session's requests are handled in order: a signal sent
+			// before the close is queued by now
+			var got []string
+			for len(signals) > 0 {
+				got = append(got, <-signals)
+			}
+			seen <- got
+		case <-time.After(5 * time.Second):
+		}
+	})
+	conn := &Connection{SSHClient: client}
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
+	defer cancel()
+	_, err := conn.RunCommandContext(ctx, "hang")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	select {
+	case got := <-seen:
+		assert.Equal(t, []string{"TERM"}, got, "the signal arrives before the channel closes")
+	case <-time.After(2 * time.Second):
+		t.Fatal("the session was never closed")
+	}
+}
+
+// A deadline marked for the run only must not give up on a session that is slow
+// to open: that would close the client every other command shares.
+func TestSSHRunOnlyDeadlineKeepsTheClientWhenTheSessionIsSlow(t *testing.T) {
+	client := commandSSHClient(t, func(channel ssh.Channel, _ string, closed <-chan struct{}) {
+		defer channel.Close()
+		_, _ = io.WriteString(channel, "ready")
+		_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
+	})
+	conn := &Connection{SSHClient: client}
+	ctx, cancel := context.WithTimeout(shared.WithRunOnlyCancel(context.Background()), time.Nanosecond)
+	defer cancel()
+	time.Sleep(time.Millisecond) // the deadline has passed before the session opens
+	session, err := conn.newSessionContext(ctx)
+	require.NoError(t, err, "opened under the command budget")
+	conn.closeSession(session)
+
+	res, err := conn.RunCommand("ready")
+	require.NoError(t, err, "the client is still usable")
+	got, _ := io.ReadAll(res.Stdout)
+	assert.Equal(t, "ready", string(got))
+}
+
 func TestSSHCommandOutputLimit(t *testing.T) {
 	t.Setenv("MONDOO_COMMAND_OUTPUT_LIMIT", "32")
 	client := commandSSHClient(t, func(channel ssh.Channel, _ string, _ <-chan struct{}) {

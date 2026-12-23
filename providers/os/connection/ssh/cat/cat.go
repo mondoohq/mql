@@ -4,6 +4,7 @@
 package cat
 
 import (
+	"context"
 	"io"
 	"os"
 	"path"
@@ -61,9 +62,10 @@ type Fs struct {
 	statter       statter
 	base64        *bool
 	// timeoutCmd is whether the target has a timeout command that takes
-	// "timeout <seconds> <command>", probed once
-	timeoutCmd     bool
-	timeoutCmdOnce sync.Once
+	// "timeout <seconds> <command>", once timeoutKnown
+	timeoutMu    sync.Mutex
+	timeoutKnown bool
+	timeoutCmd   bool
 }
 
 func (cat *Fs) Name() string {
@@ -90,14 +92,28 @@ func (cat *Fs) base64available() bool {
 	return cmd.ExitStatus == 0
 }
 
-// useTimeoutCommand reports whether the target has a timeout command (GNU
-// coreutils, busybox, FreeBSD; not macOS or AIX), probed once. Without it a
-// bounded read is not wrapped.
+// useTimeoutCommand reports whether the target has a timeout command, probed
+// with "timeout 1 true". GNU coreutils, busybox 1.30 and later (older busybox
+// takes "-t" and fails the probe) and FreeBSD have one; macOS and AIX do not, and
+// on Windows timeout.exe fails the probe with exit status 1. Without it a bounded
+// read is not wrapped. Only a definite answer is kept: when the probe could not
+// run (a transport error, or no answer within the read's timeout) the read goes
+// unwrapped and the next call probes again.
 func (cat *Fs) useTimeoutCommand() bool {
-	cat.timeoutCmdOnce.Do(func() {
-		cmd, err := cat.commandRunner.RunCommand("timeout 1 true")
-		cat.timeoutCmd = err == nil && cmd.ExitStatus == 0
-	})
+	cat.timeoutMu.Lock()
+	defer cat.timeoutMu.Unlock()
+	if cat.timeoutKnown {
+		return cat.timeoutCmd
+	}
+	ctx, cancel := context.WithTimeout(shared.WithRunOnlyCancel(context.Background()), LimitedReadTimeout)
+	defer cancel()
+	cmd, err := shared.RunCommandContext(ctx, cat.commandRunner, "timeout 1 true")
+	if err != nil || cmd == nil {
+		log.Debug().Err(err).Msg("could not probe for the timeout command on the target")
+		return false
+	}
+	cat.timeoutKnown = true
+	cat.timeoutCmd = cmd.ExitStatus == 0
 	return cat.timeoutCmd
 }
 

@@ -80,7 +80,7 @@ func (f *File) readContent() ([]byte, error) {
 	// The deadline reaches a runner that takes a context, which ends the
 	// command on the target. A runner without one cannot be stopped: the wait
 	// below still returns on time and the command is left to finish.
-	ctx, cancel := context.WithTimeout(context.Background(), f.timeout)
+	ctx, cancel := context.WithTimeout(shared.WithRunOnlyCancel(context.Background()), f.timeout)
 	defer cancel()
 	ch := make(chan result, 1)
 	go func() {
@@ -113,12 +113,23 @@ func (f *File) runRead(ctx context.Context) ([]byte, error) {
 		p := shellquote.Join(argPath(f.path))
 		head := []string{"head", "-c", strconv.FormatInt(f.limit, 10)}
 		if f.serverTimeout {
-			// ends the read on the target when it hangs, whatever became of
-			// the connection that started it
+			// A backstop that ends the read on the target when it hangs,
+			// whatever became of the connection that started it. It must
+			// last at least as long as the deadline on this side, so that
+			// this side answers first and the exit status 124 of timeout is
+			// not what a read normally ends with.
 			secs := strconv.FormatInt(int64(math.Ceil(f.timeout.Seconds())), 10)
 			head = append([]string{"timeout", secs}, head...)
 		}
-		catCmd = "test -f " + p + " && " + shellquote.Join(head...) + " " + p
+		// Without a pipe the command replaces the shell (exec), so that a
+		// signal the connection sends reaches it: sudo passes it to the shell
+		// it started. With base64 the command is in a pipeline and stays a
+		// child of the shell.
+		exec := ""
+		if !f.useBase64encoding {
+			exec = "exec "
+		}
+		catCmd = "test -f " + p + " && " + exec + shellquote.Join(head...) + " " + p
 	}
 	if f.useBase64encoding {
 		catCmd = catCmd + " | base64"
@@ -142,6 +153,10 @@ func (f *File) runRead(ctx context.Context) ([]byte, error) {
 	// an I/O error from /proc) read as an empty file. In the base64 pipeline
 	// the exit status is base64's, so cat's own complaint on stderr is what
 	// tells.
+	if f.serverTimeout && !f.useBase64encoding && cmd.ExitStatus == 124 {
+		// timeout ended the read; in a pipeline the status is base64's
+		return nil, f.timedOut()
+	}
 	var stderr []byte
 	if cmd.Stderr != nil {
 		stderr, _ = io.ReadAll(cmd.Stderr)
