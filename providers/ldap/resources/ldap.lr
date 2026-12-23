@@ -45,7 +45,8 @@ ldap @root {
   //
   // ppolicy entries (object class pwdPolicy), 389 Directory Server global and
   // local policies, the Active Directory domain policy and fine-grained
-  // password settings objects, searched across every naming context.
+  // password settings objects, searched across every naming context. Null when
+  // the server refuses the search and no policy could be read.
   passwordPolicies() []ldap.passwordPolicy
 }
 
@@ -129,8 +130,10 @@ ldap.server @defaults("host port product vendorVersion transport") {
   // Whether an anonymous client can read entries below the base DN
   //
   // True when a subtree search of the base DN on an anonymous connection
-  // returns at least one entry. The root DSE, which every server publishes, does
-  // not count.
+  // returns at least one entry. When the server refuses the anonymous bind, the
+  // search is sent without a bind, which some servers still answer. The root
+  // DSE, which every server publishes, does not count. Null when no base DN is
+  // known.
   anonymousReadAllowed() bool
   // Whether the server accepts an unauthenticated simple bind
   //
@@ -332,7 +335,9 @@ ldap.user @defaults("uid name disabled") {
   // Password policy in effect for the user
   //
   // The policy named by pwdPolicySubentry, or msDS-ResultantPSO on Active
-  // Directory, otherwise the server's default policy when it is readable.
+  // Directory, otherwise the server's default policy when it is readable. Null
+  // when the server has no default policy, and also when it refused the search
+  // for policies and no default was found.
   passwordPolicy() ldap.passwordPolicy
 }
 

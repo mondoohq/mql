@@ -177,3 +177,21 @@ func TestDatabaseSettingsFromURL(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: the auth.anonymous section with the keys of Grafana's defaults.ini.
+func TestAnonymousAccess(t *testing.T) {
+	srv := statusServer(t, http.StatusOK, `{"auth.anonymous":{"enabled":"true","org_name":"Acme","org_role":"Viewer"}}`)
+	g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+	assert.True(t, g.GetAnonymousAccessEnabled().Data)
+	assert.Equal(t, "Viewer", g.GetAnonymousAccessRole().Data)
+	assert.Equal(t, "Acme", g.GetAnonymousAccessOrganizationName().Data)
+
+	// Measured body: an organization admin gets the smtp section only.
+	srv = statusServer(t, http.StatusOK, adminSettingsOrgAdmin)
+	g = &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+	enabled := g.GetAnonymousAccessEnabled()
+	require.NoError(t, enabled.Error)
+	assert.True(t, enabled.IsNull(), "an unreadable section is null, not off")
+	assert.True(t, g.GetAnonymousAccessRole().IsNull())
+	assert.True(t, g.GetAnonymousAccessOrganizationName().IsNull())
+}

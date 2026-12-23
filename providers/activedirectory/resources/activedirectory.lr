@@ -67,6 +67,8 @@ activedirectory @defaults("domain functionalLevel") @root {
   // DNS zones
   dnsZones() []activedirectory.dnsZone
   // Whether LAPS schema extension is present
+  //
+  // Null when the account may not read the schema.
   lapsEnabled() bool
   // Schema version
   schemaVersion() int
@@ -75,6 +77,8 @@ activedirectory @defaults("domain functionalLevel") @root {
   // Number of machine accounts any user can create (ms-DS-MachineAccountQuota; should be 0)
   machineAccountQuota() int
   // Whether the AD Recycle Bin optional feature is enabled
+  //
+  // Null when the account may not read the Partitions container of the forest.
   recycleBinEnabled() bool
   // Whether the DC requires LDAP signing (detected via unsigned simple bind probe with invalid credentials)
   ldapSigningRequired() bool

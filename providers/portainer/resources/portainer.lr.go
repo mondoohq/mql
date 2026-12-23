@@ -194,6 +194,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"portainer.instanceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainer).GetInstanceId()).ToDataRes(types.String)
 	},
+	"portainer.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetAddress()).ToDataRes(types.String)
+	},
+	"portainer.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetEdition()).ToDataRes(types.String)
+	},
+	"portainer.releaseLine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetReleaseLine()).ToDataRes(types.String)
+	},
 	"portainer.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainer).GetSettings()).ToDataRes(types.Resource("portainer.settings"))
 	},
@@ -771,6 +780,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"portainer.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPortainer).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.releaseLine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).ReleaseLine, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"portainer.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1616,6 +1637,9 @@ type mqlPortainer struct {
 	// optional: if you define mqlPortainerInternal it will be used here
 	Version           plugin.TValue[string]
 	InstanceId        plugin.TValue[string]
+	Address           plugin.TValue[string]
+	Edition           plugin.TValue[string]
+	ReleaseLine       plugin.TValue[string]
 	Settings          plugin.TValue[*mqlPortainerSettings]
 	Users             plugin.TValue[[]any]
 	Teams             plugin.TValue[[]any]
@@ -1679,6 +1703,24 @@ func (c *mqlPortainer) GetVersion() *plugin.TValue[string] {
 func (c *mqlPortainer) GetInstanceId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.InstanceId, func() (string, error) {
 		return c.instanceId()
+	})
+}
+
+func (c *mqlPortainer) GetAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Address, func() (string, error) {
+		return c.address()
+	})
+}
+
+func (c *mqlPortainer) GetEdition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Edition, func() (string, error) {
+		return c.edition()
+	})
+}
+
+func (c *mqlPortainer) GetReleaseLine() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ReleaseLine, func() (string, error) {
+		return c.releaseLine()
 	})
 }
 

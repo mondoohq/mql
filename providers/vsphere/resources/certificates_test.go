@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"crypto/dsa" //nolint:staticcheck // DSA keys are only measured, never used
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -13,12 +14,24 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vmware/govmomi/vapi/rest"
+	"github.com/vmware/govmomi/vim25"
+	"github.com/vmware/govmomi/vim25/soap"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // selfSignedCert issues a certificate for pub, signed by priv, and parses it
@@ -87,4 +100,76 @@ func TestCertPublicKey(t *testing.T) {
 		assert.Nil(t, certPublicKeyAlgorithm(cert))
 		assert.Nil(t, certPublicKeyBits(cert))
 	})
+}
+
+// Synthetic: a certificate API that answers, refuses, lacks or fails single
+// endpoints; no vCenter showed these.
+func TestReadCertificates(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	cert := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: selfSignedCert(t, key.Public(), key).Raw}))
+	bodies := map[string]any{
+		certPathTLS:                    map[string]any{"cert": cert},
+		certPathSigning:                map[string]any{"active_cert_chain": map[string]any{"cert_chain": []string{cert}}},
+		certPathTrustRoots:             []string{"root-1"},
+		certPathTrustRoots + "/root-1": map[string]any{"cert_chain": map[string]any{"cert_chain": []string{cert}}},
+	}
+	// read serves bodies, with the given status in place of single endpoints.
+	read := func(statuses map[string]int) ([]vcenterCertificate, error) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status, ok := statuses[r.URL.Path]; ok {
+				w.WriteHeader(status)
+				return
+			}
+			assert.NoError(t, json.NewEncoder(w).Encode(bodies[r.URL.Path]))
+		}))
+		defer srv.Close()
+		u, err := url.Parse(srv.URL)
+		require.NoError(t, err)
+		rc := rest.NewClient(&vim25.Client{Client: soap.NewClient(u, true)})
+		return readCertificates(func(path string, out any) error { return restGet(context.Background(), rc, path, out) })
+	}
+
+	certs, err := read(nil)
+	require.NoError(t, err)
+	var types []string
+	for _, c := range certs {
+		types = append(types, c.certType)
+	}
+	assert.Equal(t, []string{"MACHINE_SSL_CERT", "SIGNING_CERT", "VMCA_ROOT"}, types)
+
+	// One failing endpoint is enough: the list would be short without a sign.
+	for path := range bodies {
+		certs, err = read(map[string]int{path: http.StatusForbidden})
+		assert.Nil(t, certs, path)
+		assert.ErrorIs(t, err, llx.ErrForbidden, path)
+		_, err = read(map[string]int{path: http.StatusInternalServerError})
+		assert.Error(t, err, path)
+	}
+
+	certs, err = read(map[string]int{certPathSigning: http.StatusNotFound})
+	require.NoError(t, err)
+	assert.Len(t, certs, 2, "a vCenter without the signing endpoint")
+
+	_, err = read(map[string]int{
+		certPathTLS: http.StatusNotFound, certPathSigning: http.StatusNotFound, certPathTrustRoots: http.StatusNotFound,
+	})
+	assert.ErrorIs(t, err, llx.ErrNotApplicable)
+}
+
+func TestRefusedCertificates(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	refusal := llx.Forbidden(errors.New("no"))
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	var field plugin.TValue[[]any]
+	_, err := refusedCertificates(refusal, &field)
+	require.NoError(t, err)
+	assert.True(t, field.IsNull(), "null, not an empty list")
+	_, err = refusedCertificates(errors.New("connection reset"), &plugin.TValue[[]any]{})
+	assert.Error(t, err)
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	_, err = refusedCertificates(refusal, &plugin.TValue[[]any]{})
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }

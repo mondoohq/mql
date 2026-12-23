@@ -548,8 +548,11 @@ func HasValue(values []string, want string) bool {
 
 // ProbeResult is what the credential-free probe connections found.
 type ProbeResult struct {
-	AnonymousBind       bool
-	AnonymousRead       bool
+	AnonymousBind bool
+	// AnonymousRead is nil when it was not tested, which is when no base DN is
+	// known, or when the test failed; AnonymousReadErr then says why.
+	AnonymousRead       *bool
+	AnonymousReadErr    error
 	UnauthenticatedBind bool
 }
 
@@ -557,31 +560,47 @@ type ProbeResult struct {
 // no entry, so a server that accepts the bind does so without checking it.
 const unauthenticatedProbeDN = "cn=mql-unauthenticated-bind-probe"
 
+// probeClient is the part of *ldap.Conn that the probe needs.
+type probeClient interface {
+	searcher
+	UnauthenticatedBind(username string) error
+	Close() error
+}
+
 // Probe opens fresh connections that send no credentials: an anonymous bind,
-// a search of the base DN on that connection, and an unauthenticated bind.
+// a search of the base DN, and an unauthenticated bind.
 func (c *LdapConnection) Probe() (*ProbeResult, error) {
+	return probe(func() (probeClient, error) { return c.settings.Dial() }, c.baseDN)
+}
+
+func probe(dial func() (probeClient, error), baseDN string) (*ProbeResult, error) {
 	res := &ProbeResult{}
 
-	conn, err := c.settings.Dial()
+	conn, err := dial()
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
+	reader := conn
 	if err := conn.UnauthenticatedBind(""); err == nil {
 		res.AnonymousBind = true
-		if c.baseDN != "" {
-			req := ldap.NewSearchRequest(c.baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 1, 30, false,
-				"(objectClass=*)", []string{"1.1"}, nil)
-			sr, err := conn.Search(req)
-			if sr != nil && len(sr.Entries) > 0 && (err == nil || ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded)) {
-				res.AnonymousRead = true
-			}
-		}
 	} else if !isBindRefusal(err) {
 		return nil, ClassifyError(fmt.Errorf("anonymous bind probe: %w", err))
+	} else {
+		// A connection that never sent a bind is anonymous too (RFC 4513
+		// section 4), and a server that refuses the anonymous bind may still
+		// answer it.
+		reader, err = dial()
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+	}
+	if baseDN != "" {
+		res.AnonymousRead, res.AnonymousReadErr = anonymousRead(reader, baseDN)
 	}
 
-	conn2, err := c.settings.Dial()
+	conn2, err := dial()
 	if err != nil {
 		return nil, err
 	}
@@ -592,6 +611,22 @@ func (c *LdapConnection) Probe() (*ProbeResult, error) {
 		return nil, ClassifyError(fmt.Errorf("unauthenticated bind probe: %w", err))
 	}
 	return res, nil
+}
+
+// anonymousRead reports whether a connection without credentials can read an
+// entry of the base DN. It returns an error when the server neither returned
+// an entry nor refused the search.
+func anonymousRead(conn searcher, baseDN string) (*bool, error) {
+	req := ldap.NewSearchRequest(baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 1, 30, false,
+		"(objectClass=*)", []string{"1.1"}, nil)
+	sr, err := conn.Search(req)
+	allowed := sr != nil && len(sr.Entries) > 0 &&
+		(err == nil || ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded))
+	if allowed || err == nil || IsRefusal(err) || IsAbsent(err) || ldap.IsErrorAnyOf(err,
+		ldap.LDAPResultInappropriateAuthentication, ldap.LDAPResultInvalidCredentials) {
+		return &allowed, nil
+	}
+	return nil, ClassifyError(fmt.Errorf("anonymous read probe: %w", err))
 }
 
 // isBindRefusal reports whether a bind failed because the server refused it,

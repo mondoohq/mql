@@ -144,16 +144,18 @@ type deviceIDResp struct {
 }
 
 type DeviceID struct {
-	DeviceID                int64                   `json:"deviceID"`
-	DeviceRevision          int64                   `json:"deviceRevision"`
-	ProvidesDeviceSDRs      bool                    `json:"providesDeviceSDRs"`
-	DeviceAvailable         bool                    `json:"deviceAvailable"`
-	FirmwareRevision        string                  `json:"firmwareRevision"`
-	IpmiVersion             string                  `json:"ipmiVersion"`
-	ManufacturerID          int64                   `json:"manufacturerID"`
-	ManufacturerName        string                  `json:"manufacturerName"`
-	ProductID               int64                   `json:"productID"`
-	ProductName             string                  `json:"productName"`
+	DeviceID           int64  `json:"deviceID"`
+	DeviceRevision     int64  `json:"deviceRevision"`
+	ProvidesDeviceSDRs bool   `json:"providesDeviceSDRs"`
+	DeviceAvailable    bool   `json:"deviceAvailable"`
+	FirmwareRevision   string `json:"firmwareRevision"`
+	IpmiVersion        string `json:"ipmiVersion"`
+	ManufacturerID     int64  `json:"manufacturerID"`
+	ManufacturerName   string `json:"manufacturerName"`
+	ProductID          int64  `json:"productID"`
+	// ProductName is always nil. Product IDs are assigned by each manufacturer
+	// and Get Device ID carries no name for them.
+	ProductName             *string                 `json:"productName"`
 	AdditionalDeviceSupport AdditionalDeviceSupport `json:"additionalDeviceSupport"`
 }
 
@@ -191,7 +193,6 @@ func (c *IpmiClient) DeviceID() (*DeviceID, error) {
 	}
 
 	manufactor := decodeManufacturerID(res.ManufacturerID1, res.ManufacturerID2)
-	product := OemProductID(res.ProductID)
 
 	return &DeviceID{
 		DeviceID:           int64(res.DeviceID),
@@ -202,8 +203,7 @@ func (c *IpmiClient) DeviceID() (*DeviceID, error) {
 		IpmiVersion:        decodeIPMIVersion(res.IPMIVersion),
 		ManufacturerID:     int64(manufactor),
 		ManufacturerName:   manufactor.String(),
-		ProductID:          int64(product),
-		ProductName:        product.String(),
+		ProductID:          int64(res.ProductID),
 		AdditionalDeviceSupport: AdditionalDeviceSupport{
 			SensorDevice:        res.AdditionalDeviceSupport&SensorDevice != 0,
 			SDRRepositoryDevice: res.AdditionalDeviceSupport&SDRRepositoryDevice != 0,

@@ -72,6 +72,22 @@ grafana @root {
   //
   // The [smtp] skip_verify setting. Null when the credential cannot read the smtp section.
   smtpSkipVerify() bool
+  // Version of the Grafana server
+  //
+  // For example 13.4.0. Null when the server is set to hide its version.
+  version() string
+  // Whether Grafana lets people in without signing in
+  //
+  // The [auth.anonymous] enabled setting. Visitors get the role in anonymousAccessRole in the organization named by anonymousAccessOrganizationName, which may not be the scanned one. Null when the credential cannot read the auth.anonymous section, which Grafana grants to server admins.
+  anonymousAccessEnabled() bool
+  // Role of a visitor who has not signed in
+  //
+  // The [auth.anonymous] org_role setting, for example Viewer. It applies only when anonymousAccessEnabled is true. Null when the credential cannot read the auth.anonymous section.
+  anonymousAccessRole() string
+  // Name of the organization a visitor who has not signed in sees
+  //
+  // The [auth.anonymous] org_name setting. It applies only when anonymousAccessEnabled is true. Null when the credential cannot read the auth.anonymous section.
+  anonymousAccessOrganizationName() string
 }
 
 // Grafana organization

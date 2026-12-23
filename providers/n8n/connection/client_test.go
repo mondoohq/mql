@@ -442,3 +442,28 @@ func TestSplitList(t *testing.T) {
 	assert.Nil(t, splitList(""))
 	assert.Equal(t, []string{"a"}, splitList(" , a,,"))
 }
+
+// Synthetic: records with and without the published version; no instance was
+// asked.
+func TestPublishedNodes(t *testing.T) {
+	draft := []nodeRecord{{ID: "a", Type: NodeTypeWebhook, Parameters: map[string]any{"path": "new"}}}
+	published := []nodeRecord{{ID: "a", Type: NodeTypeWebhook, Parameters: map[string]any{"path": "old"}}}
+	v1 := "v1"
+
+	r := workflowRecord{ActiveVersionID: &v1, VersionID: "v2", Nodes: draft}
+	assert.Nil(t, toWorkflow(r).PublishedNodes, "unknown, not empty")
+
+	require.NoError(t, json.Unmarshal([]byte(`{"nodes":[]}`), &r.ActiveVersion))
+	r.ActiveVersion.Nodes = published
+	wf := toWorkflow(r)
+	require.Len(t, wf.PublishedNodes, 1)
+	assert.Equal(t, "old", wf.PublishedNodes[0].Path)
+	assert.Equal(t, "new", wf.Nodes[0].Path)
+
+	wf = toWorkflow(workflowRecord{ActiveVersionID: &v1, VersionID: "v1", Nodes: draft})
+	assert.Equal(t, wf.Nodes, wf.PublishedNodes, "the current version is the published one")
+
+	wf = toWorkflow(workflowRecord{VersionID: "v1", Nodes: draft})
+	assert.NotNil(t, wf.PublishedNodes)
+	assert.Empty(t, wf.PublishedNodes, "not published")
+}

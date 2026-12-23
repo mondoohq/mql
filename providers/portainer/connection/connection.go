@@ -27,6 +27,7 @@ import (
 	"github.com/portainer/client-api-go/v2/pkg/client/roles"
 	"github.com/portainer/client-api-go/v2/pkg/client/settings"
 	"github.com/portainer/client-api-go/v2/pkg/client/stacks"
+	"github.com/portainer/client-api-go/v2/pkg/client/system"
 	"github.com/portainer/client-api-go/v2/pkg/client/users"
 	"github.com/portainer/client-api-go/v2/pkg/client/webhooks"
 	"github.com/portainer/client-api-go/v2/pkg/models"
@@ -53,6 +54,7 @@ type PortainerConnection struct {
 	instanceID string
 	version    string
 	hostname   string
+	address    string
 
 	// Instance-wide lists are shared by many resources (e.g. user.teams and
 	// team.members both walk memberships/users/teams). Cache them on the
@@ -70,6 +72,9 @@ type PortainerConnection struct {
 	webhooks       cachedList[*models.PortainerWebhook]
 	edgeJobs       cachedList[*models.PortainerEdgeJob]
 	roles          cachedList[*models.PortainereeRole]
+
+	versionLock sync.Mutex
+	versionInfo *VersionInfo
 
 	// endpointSecurityOpt holds, per environment id, the
 	// allowSecurityOptForRegularUsers override that the generated endpoint
@@ -144,6 +149,7 @@ func NewPortainerConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	if err != nil {
 		return nil, err
 	}
+	conn.address = scheme + "://" + host + strings.TrimSuffix(basePath, "/api")
 	// the bare hostname (no scheme, no port) is used to label the asset
 	conn.hostname = host
 	if h, _, splitErr := net.SplitHostPort(host); splitErr == nil {
@@ -609,4 +615,38 @@ func (c *PortainerConnection) APIKeys(userID int64) ([]*models.PortainerAPIKey, 
 		return nil, err
 	}
 	return res.Payload, nil
+}
+
+// Address returns the address the connection was made to, without user info.
+func (c *PortainerConnection) Address() string {
+	return c.address
+}
+
+// VersionInfo is the part of GET /system/version that the status call, which
+// a connection makes first, does not carry.
+type VersionInfo struct {
+	// Edition is CE or EE.
+	Edition string `json:"ServerEdition"`
+	// Support is STS or LTS.
+	Support string `json:"VersionSupport"`
+}
+
+// VersionInfo returns the version details of the server. Only a successful
+// answer is kept, so a transient failure is retried on the next call.
+func (c *PortainerConnection) VersionInfo() (*VersionInfo, error) {
+	c.versionLock.Lock()
+	defer c.versionLock.Unlock()
+	if c.versionInfo != nil {
+		return c.versionInfo, nil
+	}
+	body, err := c.getJSON("SystemVersion", "/system/version", system.NewSystemVersionParams())
+	if err != nil {
+		return nil, err
+	}
+	info := &VersionInfo{}
+	if err := json.Unmarshal(body, info); err != nil {
+		return nil, fmt.Errorf("failed to decode the Portainer version: %w", err)
+	}
+	c.versionInfo = info
+	return info, nil
 }

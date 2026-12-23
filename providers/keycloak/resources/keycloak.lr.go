@@ -203,6 +203,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"keycloak.serverUrlScheme": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloak).GetServerUrlScheme()).ToDataRes(types.String)
 	},
+	"keycloak.serverVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloak).GetServerVersion()).ToDataRes(types.String)
+	},
 	"keycloak.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloak).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
@@ -1206,6 +1209,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"keycloak.serverUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloak).ServerUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.serverVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloak).ServerVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"keycloak.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2606,6 +2613,7 @@ type mqlKeycloak struct {
 	ClientScopes       plugin.TValue[[]any]
 	ServerUrl          plugin.TValue[string]
 	ServerUrlScheme    plugin.TValue[string]
+	ServerVersion      plugin.TValue[string]
 	ServerCertificates plugin.TValue[[]any]
 }
 
@@ -2703,6 +2711,12 @@ func (c *mqlKeycloak) GetServerUrl() *plugin.TValue[string] {
 func (c *mqlKeycloak) GetServerUrlScheme() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServerUrlScheme, func() (string, error) {
 		return c.serverUrlScheme()
+	})
+}
+
+func (c *mqlKeycloak) GetServerVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServerVersion, func() (string, error) {
+		return c.serverVersion()
 	})
 }
 

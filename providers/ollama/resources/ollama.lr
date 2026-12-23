@@ -17,8 +17,8 @@ option root = "ollama"
 // authentication.
 //
 // The server version, transport encryption with the negotiated TLS
-// parameters and the certificate chain the endpoint serves, whether the address is
-// reachable beyond the local machine, whether unauthenticated callers may
+// parameters and the certificate chain the endpoint serves, whether the scan
+// used a loopback address, whether unauthenticated callers may
 // read and whether they may write, and whether inference may be offloaded to
 // Ollama Cloud are all queryable, so an instance can be audited for exposure
 // and for the advisories that apply to the version it runs.
@@ -69,12 +69,15 @@ ollama @defaults("host version") @root {
   // a self-signed, expired, or mismatched certificate shows up there. Null
   // when the host uses plain HTTP.
   certificateTrusted() bool
-  // Whether the instance is served from a loopback address
+  // Whether the scan reached the instance over a loopback address
   //
-  // True when the configured host is a loopback address, so the API is only
-  // reachable from the machine running the server. False means the API accepts
-  // connections from other hosts, and authenticationRequired and tls decide
-  // who can reach it and on what terms.
+  // Describes the configured host, not the addresses the server listens on,
+  // which the API does not report. A server that listens on every address also
+  // reports true when it is scanned from its own machine, so true does not
+  // prove that other hosts cannot connect. False means the configured host is
+  // not a loopback address, or is a bind-all address such as 0.0.0.0. When
+  // true, dnsRebindingProtected says more: Ollama makes that check only while
+  // it listens on a loopback address.
   isLocal() bool
   // Whether the API rejects unauthenticated read requests
   //
@@ -113,9 +116,10 @@ ollama @defaults("host version") @root {
   // a web page from reaching a loopback instance by pointing a domain it
   // controls at 127.0.0.1 and driving the API from the user's own browser.
   // False means the instance serves whatever host name is claimed, so that path
-  // is open. Null when isLocal is false, because the check applies only to an
-  // instance bound to loopback and says nothing about one reachable over the
-  // network.
+  // is open. Ollama skips the check when it listens on another address than
+  // loopback, for example inside a container, so false can also mean that other
+  // hosts can connect. Null when isLocal is false, because the check says
+  // nothing about an instance reached over the network.
   dnsRebindingProtected() bool
   // Whether the instance may offload inference to Ollama Cloud
   //

@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/nomad/api"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/nomad/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -40,6 +41,10 @@ func initNomadAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 	args["aclTokenTtlSeconds"] = llx.IntData(seconds(info.ACLTokenTTL))
 	args["aclTokenMinExpirationTtlSeconds"] = llx.IntData(seconds(info.ACLTokenMinExpirationTTL))
 	args["aclTokenMaxExpirationTtlSeconds"] = llx.IntData(seconds(info.ACLTokenMaxExpirationTTL))
+	args["httpAddresses"] = llx.NilData
+	if info.HTTPAddresses != nil {
+		args["httpAddresses"] = llx.ArrayData(convert.SliceAnyToInterface(info.HTTPAddresses), types.String)
+	}
 	args["tlsHttpEnabled"] = llx.BoolData(info.TLSHTTP)
 	args["tlsRpcEnabled"] = llx.BoolData(info.TLSRPC)
 	args["tlsVerifyServerHostname"] = llx.BoolData(info.TLSVerifyServerHostname)

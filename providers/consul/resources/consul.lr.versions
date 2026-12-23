@@ -128,6 +128,8 @@ consul.configEntry.serviceDefaults.transparentProxy 14.0.0
 consul.datacenter 14.0.0
 consul.enterprise 14.0.0
 consul.gossipEncrypted 14.0.0
+consul.httpAddresses 14.0.3
+consul.httpsAddresses 14.0.3
 consul.mesh 14.0.0
 consul.mesh.defaultDeny 14.0.0
 consul.mesh.defaultIntentionPolicy 14.0.0
@@ -192,6 +194,7 @@ consul.peering.remotePartition 14.0.0
 consul.peering.state 14.0.0
 consul.peerings 14.0.0
 consul.primaryDatacenter 14.0.0
+consul.remoteScriptChecksEnabled 14.0.3
 consul.revision 14.0.0
 consul.server 14.0.0
 consul.service 14.0.0
@@ -221,5 +224,6 @@ consul.tlsListener.verifyIncoming 14.0.0
 consul.tlsListener.verifyOutgoing 14.0.0
 consul.tlsListener.verifyServerHostname 14.0.0
 consul.tlsListeners 14.0.0
+consul.uiEnabled 14.0.3
 consul.version 14.0.0
 consul.wanGossipEncrypted 14.0.0

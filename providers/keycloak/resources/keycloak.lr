@@ -30,6 +30,11 @@ keycloak @root {
   // Either https or http. A server reached over http sends admin credentials
   // and tokens in clear text.
   serverUrlScheme() string
+  // Version of the Keycloak server
+  //
+  // For example 26.4.0. Keycloak tells it only to an account that can manage
+  // its own realm; null for any other account.
+  serverVersion() string
   // Certificate chain the server presented on the connection
   //
   // Leaf certificate first. Empty when the server is reached over http.

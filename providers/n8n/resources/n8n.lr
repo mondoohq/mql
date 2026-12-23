@@ -91,6 +91,13 @@ n8n.workflow @defaults("name active") {
   tags() []n8n.tag
   // Nodes that make up the workflow
   nodes []n8n.workflow.node
+  // Nodes of the published version, the one that runs
+  //
+  // They differ from `nodes`, which hold the current version, once the
+  // workflow is edited without publishing. Empty when the workflow has no
+  // published version. Null when the instance does not report the nodes of
+  // the published version.
+  publishedNodes []n8n.workflow.node
   // Credentials the workflow's nodes use
   credentials() []n8n.credential
   // Caller policy

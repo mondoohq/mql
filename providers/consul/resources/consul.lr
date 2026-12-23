@@ -65,6 +65,29 @@ consul @defaults("datacenter version server gossipEncrypted") @root {
   //
   // Reflects `auto_encrypt.allow_tls`, set on server agents.
   autoEncryptAllowTls() bool
+  // Addresses the HTTP API listens on without TLS
+  //
+  // Host and port, for example "127.0.0.1:8500", or "unix://" and a path for a
+  // socket. The default is the loopback address. Empty when the HTTP listener
+  // is off. Null when the agent does not report its listeners.
+  httpAddresses() []string
+  // Addresses the HTTP API listens on with TLS
+  //
+  // In the same form as httpAddresses. Empty when the HTTPS listener is off,
+  // which is the default. Null when the agent does not report its listeners.
+  httpsAddresses() []string
+  // Whether the agent serves the web UI
+  //
+  // Null when the agent does not report the setting.
+  uiEnabled() bool
+  // Whether health checks registered over the HTTP API may run scripts
+  //
+  // Reflects `enable_script_checks`. When true, whoever may register a service
+  // over the HTTP API can run commands on the machine of the agent. Script
+  // checks from the agent's own configuration files are a separate setting
+  // that this field does not cover. Null when the agent does not report the
+  // setting.
+  remoteScriptChecksEnabled() bool
   // TLS settings per listener
   //
   // Consul configures TLS separately for the internal RPC layer, the HTTPS

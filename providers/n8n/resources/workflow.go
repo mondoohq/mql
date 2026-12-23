@@ -43,13 +43,19 @@ func (r *mqlN8n) workflows() ([]any, error) {
 }
 
 func newWorkflow(runtime *plugin.Runtime, w connection.Workflow) (*mqlN8nWorkflow, error) {
-	nodes := make([]any, 0, len(w.Nodes))
-	for _, n := range w.Nodes {
-		node, err := newWorkflowNode(runtime, w.ID, n)
+	nodes, err := newWorkflowNodes(runtime, w.ID, w.Nodes)
+	if err != nil {
+		return nil, err
+	}
+	publishedNodes := llx.NilData
+	if w.PublishedNodes != nil {
+		// A node keeps its ID when it is edited, so the published copy needs a
+		// key of its own.
+		published, err := newWorkflowNodes(runtime, w.ID+"/published", w.PublishedNodes)
 		if err != nil {
 			return nil, err
 		}
-		nodes = append(nodes, node)
+		publishedNodes = llx.ArrayData(published, types.Resource(ResourceN8nWorkflowNode))
 	}
 
 	s := w.Settings
@@ -63,6 +69,7 @@ func newWorkflow(runtime *plugin.Runtime, w connection.Workflow) (*mqlN8nWorkflo
 		"createdAt":                llx.TimeData(w.CreatedAt),
 		"updatedAt":                llx.TimeData(w.UpdatedAt),
 		"nodes":                    llx.ArrayData(nodes, types.Resource(ResourceN8nWorkflowNode)),
+		"publishedNodes":           publishedNodes,
 		"callerPolicy":             optString(s.CallerPolicy),
 		"executionOrder":           optString(s.ExecutionOrder),
 		"executionTimeout":         llx.IntDataPtr(s.ExecutionTimeout),
@@ -159,19 +166,31 @@ func (r *mqlN8nWorkflow) errorWorkflow() (*mqlN8nWorkflow, error) {
 	return wf, nil
 }
 
-func newWorkflowNode(runtime *plugin.Runtime, workflowID string, n connection.Node) (*mqlN8nWorkflowNode, error) {
+func newWorkflowNodes(runtime *plugin.Runtime, versionKey string, nodes []connection.Node) ([]any, error) {
+	out := make([]any, 0, len(nodes))
+	for _, n := range nodes {
+		node, err := newWorkflowNode(runtime, versionKey, n)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, node)
+	}
+	return out, nil
+}
+
+func newWorkflowNode(runtime *plugin.Runtime, versionKey string, n connection.Node) (*mqlN8nWorkflowNode, error) {
 	// Node IDs are unique within a workflow and names are too; older
 	// workflows can carry nodes without an ID, so the name stands in.
 	key := n.ID
 	if key == "" {
 		key = n.Name
 	}
-	rules, err := newScheduleRules(runtime, workflowID+"/"+key, n.ScheduleRules)
+	rules, err := newScheduleRules(runtime, versionKey+"/"+key, n.ScheduleRules)
 	if err != nil {
 		return nil, err
 	}
 	res, err := CreateResource(runtime, ResourceN8nWorkflowNode, map[string]*llx.RawData{
-		"__id":                   llx.StringData(workflowID + "/" + key),
+		"__id":                   llx.StringData(versionKey + "/" + key),
 		"id":                     llx.StringData(n.ID),
 		"name":                   llx.StringData(n.Name),
 		"type":                   llx.StringData(n.Type),

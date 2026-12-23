@@ -26,6 +26,7 @@ const (
 	ResourceVsphereSsoLockoutPolicy             string = "vsphere.sso.lockoutPolicy"
 	ResourceVsphereSsoPasswordPolicy            string = "vsphere.sso.passwordPolicy"
 	ResourceVsphereApplianceLocalAccountsPolicy string = "vsphere.appliance.localAccountsPolicy"
+	ResourceVsphereApplianceBackupSchedule      string = "vsphere.appliance.backupSchedule"
 	ResourceVsphereApplianceTls                 string = "vsphere.appliance.tls"
 	ResourceVsphereApplianceTlsProtocolVersion  string = "vsphere.appliance.tls.protocolVersion"
 	ResourceVsphereLoggingForwarding            string = "vsphere.logging.forwarding"
@@ -150,6 +151,10 @@ func init() {
 		"vsphere.appliance.localAccountsPolicy": {
 			// to override args, implement: initVsphereApplianceLocalAccountsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereApplianceLocalAccountsPolicy,
+		},
+		"vsphere.appliance.backupSchedule": {
+			// to override args, implement: initVsphereApplianceBackupSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereApplianceBackupSchedule,
 		},
 		"vsphere.appliance.tls": {
 			// to override args, implement: initVsphereApplianceTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -661,6 +666,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.applianceTls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetApplianceTls()).ToDataRes(types.Resource("vsphere.appliance.tls"))
 	},
+	"vsphere.applianceBackupSchedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphere).GetApplianceBackupSchedules()).ToDataRes(types.Array(types.Resource("vsphere.appliance.backupSchedule")))
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphere).GetLoggingForwarding()).ToDataRes(types.Array(types.Resource("vsphere.logging.forwarding")))
 	},
@@ -747,6 +755,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereApplianceLocalAccountsPolicy).GetWarnDays()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.backupSchedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceBackupSchedule).GetId()).ToDataRes(types.String)
+	},
+	"vsphere.appliance.backupSchedule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceBackupSchedule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.appliance.backupSchedule.days": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceBackupSchedule).GetDays()).ToDataRes(types.Array(types.String))
+	},
+	"vsphere.appliance.backupSchedule.hour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceBackupSchedule).GetHour()).ToDataRes(types.Int)
+	},
+	"vsphere.appliance.backupSchedule.minute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereApplianceBackupSchedule).GetMinute()).ToDataRes(types.Int)
 	},
 	"vsphere.appliance.tls.profile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereApplianceTls).GetProfile()).ToDataRes(types.String)
@@ -3067,6 +3090,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphere).ApplianceTls, ok = plugin.RawToTValue[*mqlVsphereApplianceTls](v.Value, v.Error)
 		return
 	},
+	"vsphere.applianceBackupSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphere).ApplianceBackupSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"vsphere.loggingForwarding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphere).LoggingForwarding, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3193,6 +3220,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.appliance.localAccountsPolicy.warnDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereApplianceLocalAccountsPolicy).WarnDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.backupSchedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.appliance.backupSchedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.backupSchedule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.backupSchedule.days": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).Days, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.backupSchedule.hour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).Hour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.appliance.backupSchedule.minute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereApplianceBackupSchedule).Minute, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"vsphere.appliance.tls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6812,6 +6863,7 @@ type mqlVsphere struct {
 	ApplianceTimeSync            plugin.TValue[string]
 	ApplianceNtpServers          plugin.TValue[[]any]
 	ApplianceTls                 plugin.TValue[*mqlVsphereApplianceTls]
+	ApplianceBackupSchedules     plugin.TValue[[]any]
 	LoggingForwarding            plugin.TValue[[]any]
 	Categories                   plugin.TValue[[]any]
 	Tags                         plugin.TValue[[]any]
@@ -7065,6 +7117,22 @@ func (c *mqlVsphere) GetApplianceTls() *plugin.TValue[*mqlVsphereApplianceTls] {
 		}
 
 		return c.applianceTls()
+	})
+}
+
+func (c *mqlVsphere) GetApplianceBackupSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApplianceBackupSchedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere", c.__id, "applianceBackupSchedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.applianceBackupSchedules()
 	})
 }
 
@@ -7449,6 +7517,70 @@ func (c *mqlVsphereApplianceLocalAccountsPolicy) GetMinDays() *plugin.TValue[int
 
 func (c *mqlVsphereApplianceLocalAccountsPolicy) GetWarnDays() *plugin.TValue[int64] {
 	return &c.WarnDays
+}
+
+// mqlVsphereApplianceBackupSchedule for the vsphere.appliance.backupSchedule resource
+type mqlVsphereApplianceBackupSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVsphereApplianceBackupScheduleInternal it will be used here
+	Id      plugin.TValue[string]
+	Enabled plugin.TValue[bool]
+	Days    plugin.TValue[[]any]
+	Hour    plugin.TValue[int64]
+	Minute  plugin.TValue[int64]
+}
+
+// createVsphereApplianceBackupSchedule creates a new instance of this resource
+func createVsphereApplianceBackupSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereApplianceBackupSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.appliance.backupSchedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) MqlName() string {
+	return "vsphere.appliance.backupSchedule"
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) GetDays() *plugin.TValue[[]any] {
+	return &c.Days
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) GetHour() *plugin.TValue[int64] {
+	return &c.Hour
+}
+
+func (c *mqlVsphereApplianceBackupSchedule) GetMinute() *plugin.TValue[int64] {
+	return &c.Minute
 }
 
 // mqlVsphereApplianceTls for the vsphere.appliance.tls resource

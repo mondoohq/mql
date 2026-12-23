@@ -123,6 +123,7 @@ n8n.workflow.node.typeVersion 14.0.0
 n8n.workflow.node.webhookId 14.0.0
 n8n.workflow.nodes 14.0.0
 n8n.workflow.project 14.0.11
+n8n.workflow.publishedNodes 14.1.2
 n8n.workflow.redactionPolicy 14.0.0
 n8n.workflow.runsOnSchedule 14.0.11
 n8n.workflow.saveDataErrorExecution 14.0.0

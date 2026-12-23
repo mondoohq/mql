@@ -244,6 +244,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"n8n.workflow.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetNodes()).ToDataRes(types.Array(types.Resource("n8n.workflow.node")))
 	},
+	"n8n.workflow.publishedNodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflow).GetPublishedNodes()).ToDataRes(types.Array(types.Resource("n8n.workflow.node")))
+	},
 	"n8n.workflow.credentials": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetCredentials()).ToDataRes(types.Array(types.Resource("n8n.credential")))
 	},
@@ -647,6 +650,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"n8n.workflow.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8nWorkflow).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.publishedNodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflow).PublishedNodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"n8n.workflow.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1367,6 +1374,7 @@ type mqlN8nWorkflow struct {
 	UpdatedAt                plugin.TValue[*time.Time]
 	Tags                     plugin.TValue[[]any]
 	Nodes                    plugin.TValue[[]any]
+	PublishedNodes           plugin.TValue[[]any]
 	Credentials              plugin.TValue[[]any]
 	CallerPolicy             plugin.TValue[string]
 	Callers                  plugin.TValue[[]any]
@@ -1470,6 +1478,10 @@ func (c *mqlN8nWorkflow) GetTags() *plugin.TValue[[]any] {
 
 func (c *mqlN8nWorkflow) GetNodes() *plugin.TValue[[]any] {
 	return &c.Nodes
+}
+
+func (c *mqlN8nWorkflow) GetPublishedNodes() *plugin.TValue[[]any] {
+	return &c.PublishedNodes
 }
 
 func (c *mqlN8nWorkflow) GetCredentials() *plugin.TValue[[]any] {

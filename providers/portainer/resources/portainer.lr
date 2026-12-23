@@ -20,6 +20,20 @@ portainer @root {
   version() @maturity("deprecated") @replaced_by("asset.version") string
   // Unique Portainer instance identifier
   instanceId() string
+  // Address of the instance the connection was made to
+  //
+  // Scheme, host, port and path prefix, for example
+  // https://portainer.example.com:9443.
+  address() string
+  // Edition of the server, CE or EE
+  //
+  // Null when the server does not report it.
+  edition() string
+  // Support line of the installed release, STS or LTS
+  //
+  // STS is a short-term support release and LTS a long-term support one. Null
+  // when the server does not report it.
+  releaseLine() string
   // Instance-wide authentication and container-security settings
   settings() portainer.settings
   // User accounts defined on the instance

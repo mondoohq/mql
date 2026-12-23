@@ -46,8 +46,11 @@ type mqlLdapInternal struct {
 	// policyDefaultErr says why passwordPolicies could not tell the default
 	// policy.
 	policyDefaultErr error
-	policyLock       sync.Mutex
-	policies         *policyIndex
+	// policyRefused says why a naming context could not be searched for
+	// policies.
+	policyRefused error
+	policyLock    sync.Mutex
+	policies      *policyIndex
 }
 
 func (r *mqlLdap) id() (string, error) {
@@ -176,7 +179,14 @@ func (r *mqlLdapServer) anonymousReadAllowed() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return p.AnonymousRead, nil
+	if p.AnonymousReadErr != nil {
+		return false, p.AnonymousReadErr
+	}
+	if p.AnonymousRead == nil {
+		r.AnonymousReadAllowed.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *p.AnonymousRead, nil
 }
 
 func (r *mqlLdapServer) unauthenticatedBindAllowed() (bool, error) {

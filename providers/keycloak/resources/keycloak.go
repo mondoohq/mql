@@ -57,6 +57,28 @@ func (k *mqlKeycloak) serverUrlScheme() (string, error) {
 	return "http", nil
 }
 
+// serverVersion reads the version from the server info. Keycloak answers an
+// account that cannot manage its realm without the system section.
+func (k *mqlKeycloak) serverVersion() (string, error) {
+	var info struct {
+		SystemInfo struct {
+			Version string `json:"version"`
+		} `json:"systemInfo"`
+	}
+	if err := keycloakConn(k.MqlRuntime).Get(context.Background(), "/admin/serverinfo", nil, &info); err != nil {
+		if !connection.IsForbidden(err) {
+			return "", err
+		}
+		if plugin.StructuredErrors() {
+			return "", llx.Forbidden(err)
+		}
+	}
+	if info.SystemInfo.Version == "" {
+		k.ServerVersion.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return info.SystemInfo.Version, nil
+}
+
 // serverCertificates reports the chain the server presented on the
 // connection's TLS handshake.
 func (k *mqlKeycloak) serverCertificates() ([]any, error) {

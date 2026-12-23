@@ -56,7 +56,10 @@ type Workflow struct {
 	UpdatedAt       time.Time
 	TagIDs          []string
 	Nodes           []Node
-	Settings        WorkflowSettings
+	// PublishedNodes are the nodes of the published version. Empty when the
+	// workflow is not published, nil when they are unknown.
+	PublishedNodes []Node
+	Settings       WorkflowSettings
 	// OwnerProjectID is the project the workflow belongs to.
 	OwnerProjectID string
 	// ActiveVersionAuthors names who saved the published version. Nil when
@@ -326,20 +329,9 @@ func toWorkflow(r workflowRecord) Workflow {
 			wf.TagIDs = append(wf.TagIDs, t.ID)
 		}
 	}
-	for _, n := range r.Nodes {
-		wf.Nodes = append(wf.Nodes, Node{
-			ID:            n.ID,
-			Name:          n.Name,
-			Type:          n.Type,
-			TypeVersion:   n.TypeVersion,
-			Disabled:      n.Disabled,
-			WebhookID:     n.WebhookID,
-			OnError:       n.OnError,
-			RetryOnFail:   n.RetryOnFail,
-			CredentialIDs: nodeCredentialIDs(n.Credentials),
-			ScheduleRules: readScheduleRules(n.Type, n.Parameters),
-			nodeSecurity:  readNodeSecurity(n.Type, n.TypeVersion, n.Parameters),
-		})
+	wf.Nodes = toNodes(r.Nodes)
+	if published, known := publishedNodes(r); known {
+		wf.PublishedNodes = toNodes(published)
 	}
 	if s := r.Settings; s != nil {
 		wf.Settings = WorkflowSettings{
@@ -361,21 +353,50 @@ func toWorkflow(r workflowRecord) Workflow {
 	return wf
 }
 
-// publishedSchedule reports whether the published version runs on a timetable.
-// The published nodes decide, since edits that are not published do not run.
-// Nil when the instance reports the published version's ID but not its nodes
-// and the current version is a different one.
-func publishedSchedule(r workflowRecord) *bool {
-	var runs bool
+// toNodes converts the nodes of one version. The result is never nil.
+func toNodes(records []nodeRecord) []Node {
+	nodes := make([]Node, 0, len(records))
+	for _, n := range records {
+		nodes = append(nodes, Node{
+			ID:            n.ID,
+			Name:          n.Name,
+			Type:          n.Type,
+			TypeVersion:   n.TypeVersion,
+			Disabled:      n.Disabled,
+			WebhookID:     n.WebhookID,
+			OnError:       n.OnError,
+			RetryOnFail:   n.RetryOnFail,
+			CredentialIDs: nodeCredentialIDs(n.Credentials),
+			ScheduleRules: readScheduleRules(n.Type, n.Parameters),
+			nodeSecurity:  readNodeSecurity(n.Type, n.TypeVersion, n.Parameters),
+		})
+	}
+	return nodes
+}
+
+// publishedNodes returns the nodes of the published version, none when the
+// workflow has no published version. known is false when the instance reports
+// only the current version and that is not the published one.
+func publishedNodes(r workflowRecord) (nodes []nodeRecord, known bool) {
 	switch {
 	case r.ActiveVersionID == nil || *r.ActiveVersionID == "":
+		return nil, true
 	case r.ActiveVersion != nil && r.ActiveVersion.Nodes != nil:
-		runs = runsOnSchedule(r.ActiveVersion.Nodes)
+		return r.ActiveVersion.Nodes, true
 	case *r.ActiveVersionID == r.VersionID:
-		runs = runsOnSchedule(r.Nodes)
-	default:
+		return r.Nodes, true
+	}
+	return nil, false
+}
+
+// publishedSchedule reports whether the published version runs on a timetable.
+// It is nil when the nodes of that version are unknown.
+func publishedSchedule(r workflowRecord) *bool {
+	nodes, known := publishedNodes(r)
+	if !known {
 		return nil
 	}
+	runs := runsOnSchedule(nodes)
 	return &runs
 }
 

@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/n8n/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestWorkflowCredentialIDs(t *testing.T) {
@@ -34,4 +37,30 @@ func TestScheduleRuleArgs(t *testing.T) {
 		assert.Nil(t, args[unset].Value, unset)
 	}
 	assert.Nil(t, scheduleRuleArgs(connection.ScheduleRule{Unit: "days"})["weekdays"].Value)
+}
+
+// Synthetic: a published webhook whose path was edited without publishing. The
+// node keeps its ID, so both copies must stay apart in the resource cache.
+func TestPublishedNodes(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	node := func(typ string, disabled bool) []connection.Node {
+		return []connection.Node{{ID: "a", Type: typ, Disabled: disabled}}
+	}
+	wf, err := newWorkflow(runtime, connection.Workflow{
+		ID:             "w1",
+		Nodes:          node(connection.NodeTypeWebhook, true),
+		PublishedNodes: node(connection.NodeTypeWebhook, false),
+	})
+	require.NoError(t, err)
+	assert.True(t, wf.Nodes.Data[0].(*mqlN8nWorkflowNode).Disabled.Data)
+	assert.False(t, wf.PublishedNodes.Data[0].(*mqlN8nWorkflowNode).Disabled.Data)
+
+	wf, err = newWorkflow(runtime, connection.Workflow{ID: "w2", Nodes: node(connection.NodeTypeWebhook, false)})
+	require.NoError(t, err)
+	assert.True(t, wf.PublishedNodes.IsNull(), "unknown, not empty")
+
+	wf, err = newWorkflow(runtime, connection.Workflow{ID: "w3", PublishedNodes: []connection.Node{}})
+	require.NoError(t, err)
+	assert.False(t, wf.PublishedNodes.IsNull(), "not published")
+	assert.Empty(t, wf.PublishedNodes.Data)
 }

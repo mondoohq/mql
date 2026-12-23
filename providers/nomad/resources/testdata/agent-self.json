@@ -6,6 +6,8 @@
     "DataDir": "/opt/nomad/data",
     "LogLevel": "INFO",
     "BindAddr": "0.0.0.0",
+    "Addresses": {"HTTP": "127.0.0.1 10.0.0.11", "RPC": "0.0.0.0", "Serf": "0.0.0.0"},
+    "Ports": {"HTTP": 4646, "RPC": 4647, "Serf": 4648},
     "EnableDebug": false,
     "DevMode": false,
     "ACL": {

@@ -369,3 +369,92 @@ func TestMonitoredInfo(t *testing.T) {
 	assert.Equal(t, "", c.MonitoredInfo())
 	assert.Equal(t, 0, m.searches)
 }
+
+// fakeProbeConn is one connection of the probe. It counts binds, so a search
+// can answer differently on a connection that never sent one.
+type fakeProbeConn struct {
+	server *fakeProbeServer
+	binds  int
+}
+
+type fakeProbeServer struct {
+	bindErr error // answer to every bind
+	// search answers on a connection with that many binds
+	search func(binds int) (*ldap.SearchResult, error)
+}
+
+func (s *fakeProbeServer) dial() (probeClient, error) { return &fakeProbeConn{server: s}, nil }
+
+func (c *fakeProbeConn) UnauthenticatedBind(string) error {
+	c.binds++
+	return c.server.bindErr
+}
+
+func (c *fakeProbeConn) Search(*ldap.SearchRequest) (*ldap.SearchResult, error) {
+	return c.server.search(c.binds)
+}
+
+func (c *fakeProbeConn) Close() error { return nil }
+
+// Synthetic: how servers answer an anonymous search; no target showed them.
+func TestProbeAnonymousRead(t *testing.T) {
+	refusedBind := ldap.NewError(ldap.LDAPResultInappropriateAuthentication, errors.New("anonymous bind disallowed"))
+	found := &ldap.SearchResult{Entries: entries("dc=x")}
+	reply := func(res *ldap.SearchResult, err error) func(int) (*ldap.SearchResult, error) {
+		return func(int) (*ldap.SearchResult, error) { return res, err }
+	}
+
+	t.Run("readable without a bind although the bind is refused", func(t *testing.T) {
+		s := &fakeProbeServer{bindErr: refusedBind, search: func(binds int) (*ldap.SearchResult, error) {
+			if binds != 0 {
+				return nil, errors.New("searched on a connection that sent a bind")
+			}
+			return found, nil
+		}}
+		res, err := probe(s.dial, "dc=x")
+		require.NoError(t, err)
+		assert.False(t, res.AnonymousBind)
+		require.NoError(t, res.AnonymousReadErr)
+		require.NotNil(t, res.AnonymousRead)
+		assert.True(t, *res.AnonymousRead)
+	})
+
+	t.Run("more entries than asked for", func(t *testing.T) {
+		s := &fakeProbeServer{search: reply(found, ldap.NewError(ldap.LDAPResultSizeLimitExceeded, errors.New("size limit")))}
+		res, err := probe(s.dial, "dc=x")
+		require.NoError(t, err)
+		assert.True(t, res.AnonymousBind)
+		require.NotNil(t, res.AnonymousRead)
+		assert.True(t, *res.AnonymousRead)
+	})
+
+	for name, search := range map[string]func(int) (*ldap.SearchResult, error){
+		"refused":    reply(nil, ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("no"))),
+		"hidden":     reply(nil, ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no"))),
+		"no entries": reply(&ldap.SearchResult{}, nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := probe((&fakeProbeServer{bindErr: refusedBind, search: search}).dial, "dc=x")
+			require.NoError(t, err)
+			require.NoError(t, res.AnonymousReadErr)
+			require.NotNil(t, res.AnonymousRead)
+			assert.False(t, *res.AnonymousRead)
+		})
+	}
+
+	t.Run("a failed search is an error, not refused", func(t *testing.T) {
+		s := &fakeProbeServer{search: reply(nil, ldap.NewError(ldap.ErrorNetwork, errors.New("connection closed")))}
+		res, err := probe(s.dial, "dc=x")
+		require.NoError(t, err)
+		assert.True(t, res.AnonymousBind, "the bind was answered")
+		assert.Nil(t, res.AnonymousRead)
+		assert.ErrorIs(t, res.AnonymousReadErr, llx.ErrTargetUnavailable)
+	})
+
+	t.Run("not tested without a base DN", func(t *testing.T) {
+		res, err := probe((&fakeProbeServer{}).dial, "")
+		require.NoError(t, err)
+		assert.Nil(t, res.AnonymousRead)
+		assert.NoError(t, res.AnonymousReadErr)
+	})
+}
