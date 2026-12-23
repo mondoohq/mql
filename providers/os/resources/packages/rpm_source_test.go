@@ -4,11 +4,14 @@
 package packages
 
 import (
+	"bytes"
 	"errors"
 	iofs "io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // The fixtures under testdata/source/rpm are taken from real systems:
@@ -23,7 +27,10 @@ import (
 //   - */*.hdr are single package headers as the rpm database stores them,
 //     cut out of: an almalinux:9 container with EPEL and Docker's repository
 //     added (sqlite), almalinux:8 and amazonlinux:2 as pulled (Berkeley DB),
-//     registry.suse.com/bci/bci-base:15.6 (NDB) and photon:5.0 (sqlite).
+//     registry.suse.com/bci/bci-base:15.6, 15.7 and 16.0 with icinga2-bin from
+//     openSUSE:Backports and fish from an OBS project added (NDB), the
+//     toolbox images of SUSE Linux Micro 6.0 and openSUSE Leap Micro 6.0
+//     (NDB) and photon:5.0 (sqlite).
 //   - keys/ are the key files each distribution's key package installs,
 //     prefixed with the distribution.
 //   - history/ holds dnf4's history from the almalinux:9 container and
@@ -407,4 +414,227 @@ func TestParseRpmHistoryRemote(t *testing.T) {
 	assert.Equal(t, "repo-oss", got[rpmKey("file", "5.32-7.14.1", "aarch64")])
 	assert.Equal(t, "amzn2extra-epel", got[rpmKey("epel-release", "7-11", "noarch")])
 	assert.Len(t, got, 5)
+}
+
+// zyppInstallLines are the install lines zypper logged for the SUSE fixtures,
+// copied from /var/log/zypp/history of the containers the headers come from.
+// The repository alias is the one the container's zypper ar gave it: bp for
+// the openSUSE:Backports repository of the release, fishobs for the OBS project
+// shells:fish:release:4.
+const zyppInstallLines = `2026-12-23 16:26:49|install|icinga2-bin|2.13.6-bp156.3.56|aarch64|root@2a31bb4b0e51|bp|e1bff0bb9067fa57d6340aa0f6d588a3e89edafa79e4ad32658ee5ea73dd21c2|
+2026-12-23 16:26:56|install|icinga2-bin|2.13.10-bp157.2.57|aarch64|root@08b8bc0c1250|bp|5fd2973b015cc2255b83f781f78ab1e71d7ae48b59d52ff98d5c56ba4df846f3|
+2026-12-23 16:27:05|install|icinga2-bin|2.14.2-bp160.1.9|aarch64|root@08e8d1d7f07a|bp|68b0ec23c6665d84abcea80ccd0b7a1856ababb5cad245211ca2e29e0c5734464e1c117c33b71e0180801e864ce5c3f9842237247212689db804f424cfe3e89a|
+2026-12-23 16:30:35|install|fish|4.10.0-lp156.1.1|aarch64|root@a95945f1c142|fishobs|ca79285eb75dbcb505155536496ab4eacd0f9da463ea7360f75fd4d4165d746c|
+`
+
+// suseKeys reads the keys a SUSE key package installed, the way a scan does.
+func suseKeys(t *testing.T, distro, keyPkgFile, platform string) openPGPKeys {
+	t.Helper()
+	kp := readHeader(t, keyPkgFile)
+	fs := keyFS(t, kp, distro)
+	keys, known := rpmOSKeys(newLocalSourceFiles(fs), []rpmHeader{kp}, rpmOSKeyPackages[platform])
+	require.True(t, known)
+	return keys
+}
+
+func suseSource(t *testing.T, file string, keys openPGPKeys) Source {
+	t.Helper()
+	h := readHeader(t, file)
+	parts := strings.Split(h.key(), "\x00")
+	history := parseZyppHistory([]byte(zyppInstallLines))
+	repoURLs := map[string]string{}
+	p := Package{Name: h.name, Version: parts[1], Arch: h.arch, Format: RpmPkgFormat}
+	return rpmSource(&p, &h, keys, true, history, nil, repoURLs)
+}
+
+// Package Hub for SLES is openSUSE:Backports. The same binary is the operating
+// system's on Leap, whose openSUSE-build-key installs the Backports keys, and
+// was a vendor's on SLES, whose suse-build-key does not.
+//
+// Headers: icinga2-bin from openSUSE:Backports:SLE-15-SP6, SLE-15-SP7 and
+// SLE-16.0 installed in registry.suse.com/bci/bci-base:15.6, 15.7 and 16.0,
+// and fish from the OBS project shells:fish:release:4 in 15.6. Keys: the
+// key files of suse-build-key there, and of openSUSE-build-key in
+// opensuse/leap:15.6 and opensuse/leap:16.0.
+func TestRpmSourceSlesBackports(t *testing.T) {
+	backports := []string{"sles156/icinga2-bin.hdr", "sles157/icinga2-bin.hdr", "sles160/icinga2-bin.hdr"}
+	issuers := map[string]string{
+		"sles156/icinga2-bin.hdr": "8A49EB0325DB7AE0",
+		"sles157/icinga2-bin.hdr": "8A49EB0325DB7AE0",
+		"sles160/icinga2-bin.hdr": "488C583D287A0027",
+	}
+	osBackports := Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "bp"}
+
+	t.Run("the Backports packages are the operating system's on SLES", func(t *testing.T) {
+		for distro, keyPkg := range map[string]string{"sles156": "sles156/suse-build-key.hdr", "sles160": "sles160/suse-build-key.hdr"} {
+			keys := suseKeys(t, distro, keyPkg, "sles")
+			// what suse-build-key alone installs: the defect
+			for _, f := range backports {
+				assert.False(t, keys.signedBy(readHeader(t, f).issuers), "%s: %s is not signed by a suse-build-key key", distro, f)
+			}
+			addRpmExtraOSKeys(keys, "sles")
+			for _, f := range backports {
+				h := readHeader(t, f)
+				assert.Equal(t, []string{issuers[f], issuers[f]}, h.issuers)
+				assert.Equal(t, osBackports, suseSource(t, f, keys), "%s on %s", f, distro)
+			}
+			// SUSE's own packages stay the operating system's
+			if distro == "sles156" {
+				assert.True(t, keys.signedBy(readHeader(t, "sles156/libz1.hdr").issuers))
+			}
+		}
+	})
+
+	t.Run("a package of an OBS project stays a vendor's", func(t *testing.T) {
+		keys := suseKeys(t, "sles156", "sles156/suse-build-key.hdr", "sles")
+		addRpmExtraOSKeys(keys, "sles")
+		h := readHeader(t, "sles156/fish.hdr")
+		assert.Equal(t, []string{"2CE2AC08D880C8E4", "2CE2AC08D880C8E4"}, h.issuers, "shells:fish signs with its own project key")
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "fishobs"}, suseSource(t, "sles156/fish.hdr", keys))
+	})
+
+	t.Run("on Leap the same packages are the operating system's", func(t *testing.T) {
+		keys := openPGPKeys{}
+		for _, f := range []string{"leap156-gpg-pubkey-25db7ae0-645bae34.asc", "leap156-gpg-pubkey-65176565-61a0ee8f.asc", "leap160-gpg-pubkey-287a0027-682477e3.asc"} {
+			data, err := os.ReadFile(path.Join(rpmFixtures, "keys", f))
+			require.NoError(t, err)
+			keys.addKeyring(data)
+		}
+		for _, f := range backports {
+			assert.True(t, keys.signedBy(readHeader(t, f).issuers), f)
+		}
+		assert.False(t, keys.signedBy(readHeader(t, "sles156/fish.hdr").issuers))
+
+		// the static list on SLES is those keys and nothing else
+		sles := openPGPKeys{}
+		addRpmExtraOSKeys(sles, "sles")
+		assert.Equal(t, len(keys), len(sles), "every key, by ID and by fingerprint")
+		for id := range keys {
+			assert.Contains(t, sles, id)
+		}
+	})
+
+	t.Run("SLE 16 suse-build-key owns no Backports key", func(t *testing.T) {
+		// gpg-pubkey-25db7ae0-645bae34.asc of suse-build-key 12.0-160000.4.1
+		// holds the SUSE reserve key D588DC46, not the Backports key whose
+		// short ID is 25db7ae0
+		data, err := os.ReadFile(path.Join(rpmFixtures, "keys", "sles160-gpg-pubkey-25db7ae0-645bae34.asc"))
+		require.NoError(t, err)
+		keys := openPGPKeys{}
+		keys.addKeyring(data)
+		assert.Contains(t, keys, "A1BFC02BD588DC46")
+		assert.False(t, keys.hasKeyID("25db7ae0"))
+		assert.False(t, keys.signedBy(readHeader(t, "sles157/icinga2-bin.hdr").issuers))
+	})
+
+	t.Run("only SLES gets the extra keys", func(t *testing.T) {
+		for _, platform := range []string{"opensuse-leap", "suse-microos", "opensuse-leap-micro", "redhat", ""} {
+			keys := openPGPKeys{}
+			addRpmExtraOSKeys(keys, platform)
+			assert.Empty(t, keys, platform)
+		}
+	})
+}
+
+// SUSE Linux Micro and openSUSE Leap Micro had no key package entry, so every
+// package was unknown. Headers and key files: the toolbox images
+// registry.suse.com/suse/sl-micro/6.0/toolbox and
+// registry.opensuse.org/opensuse/leap-micro/6.0/toolbox.
+func TestRpmSourceMicro(t *testing.T) {
+	tests := []struct {
+		platform, distro, keyPkg, pkg string
+	}{
+		{"suse-microos", "micro60", "micro60/suse-build-key.hdr", "micro60/fillup.hdr"},
+		{"opensuse-leap-micro", "leapmicro60", "leapmicro60/openSUSE-build-key.hdr", "leapmicro60/fillup.hdr"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.platform, func(t *testing.T) {
+			require.NotEmpty(t, rpmOSKeyPackages[tc.platform])
+			keys := suseKeys(t, tc.distro, tc.keyPkg, tc.platform)
+			assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, suseSource(t, tc.pkg, keys))
+			// a package of a repository nobody installed a key for is not
+			assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "fishobs"}, suseSource(t, "sles156/fish.hdr", keys))
+		})
+	}
+
+	// the key package of one family does not make the other's keys trusted
+	assert.NotContains(t, rpmOSKeyPackages["suse-microos"], "openSUSE-build-key")
+	assert.NotContains(t, rpmOSKeyPackages["opensuse-leap-micro"], "suse-build-key")
+}
+
+func TestParseRpmHistoryRemoteZypper(t *testing.T) {
+	// what rpmHistoryRemoteCmd prints on a host with zypper: the log's lines
+	got := parseRpmHistoryRemote(zyppInstallLines + "2026-12-23 16:26:48|command|root@2a31bb4b0e51|'zypper' '-n' 'in' 'icinga2-bin'|\n")
+	assert.Equal(t, "bp", got[rpmKey("icinga2-bin", "2.13.6-bp156.3.56", "aarch64")])
+	assert.Equal(t, "fishobs", got[rpmKey("fish", "4.10.0-lp156.1.1", "aarch64")])
+	assert.Len(t, got, 4)
+}
+
+// shellConn runs rpmHistoryRemoteCmd in a shell whose PATH holds only the
+// named directory. The paths of a real host are the command's; they are
+// pointed at a temp dir.
+type shellConn struct {
+	fsConnection
+	path, dir string
+}
+
+func (c *shellConn) RunCommand(command string) (*shared.Command, error) {
+	for _, p := range []string{"/usr/lib/sysimage/libdnf5/transaction_history.sqlite", "/var/lib/dnf/history.sqlite", "/var/lib/yum/yumdb"} {
+		command = strings.ReplaceAll(command, p, filepath.Join(c.dir, "none", p))
+	}
+	command = strings.ReplaceAll(command, zyppHistoryLog, filepath.Join(c.dir, "history"))
+	cmd := exec.Command("/bin/sh", "-c", command)
+	cmd.Env = []string{"PATH=" + c.path}
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	status := 0
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			return nil, err
+		}
+		status = exit.ExitCode()
+	}
+	return &shared.Command{Command: command, Stdout: &stdout, Stderr: &bytes.Buffer{}, ExitStatus: status}, nil
+}
+
+// bci-base ships without awk, and the history command used to pipe zypper's
+// log into it: over SSH the output was empty with exit status 0, which read as
+// a history of a host that installed nothing from a repository, so every
+// package that is not the operating system's became "direct". The command
+// runs here in a shell without awk against a zypper log of the SUSE fixtures.
+func TestRpmHistoryRemoteWithoutAwk(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "history")
+	require.NoError(t, os.WriteFile(log, []byte(zyppInstallLines), 0o644))
+
+	// a PATH with grep and nothing else, so no awk, whatever the test host has
+	grep, err := exec.LookPath("grep")
+	require.NoError(t, err)
+	bin := filepath.Join(dir, "bin")
+	require.NoError(t, os.Mkdir(bin, 0o755))
+	require.NoError(t, os.Symlink(grep, filepath.Join(bin, "grep")))
+	empty := filepath.Join(dir, "empty")
+	require.NoError(t, os.Mkdir(empty, 0o755))
+
+	t.Run("grep alone reads the history", func(t *testing.T) {
+		got := readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir})
+		require.NotNil(t, got)
+		assert.Equal(t, "bp", got[rpmKey("icinga2-bin", "2.13.6-bp156.3.56", "aarch64")])
+		assert.Equal(t, "fishobs", got[rpmKey("fish", "4.10.0-lp156.1.1", "aarch64")])
+	})
+
+	t.Run("a host that cannot run the filter falls back to the files", func(t *testing.T) {
+		assert.Nil(t, readRpmInstallHistoryRemote(&shellConn{path: empty, dir: dir}), "nil means the caller reads the history files")
+	})
+
+	t.Run("a log with no install lines is a history without installs", func(t *testing.T) {
+		require.NoError(t, os.WriteFile(log, []byte("2026-12-23 16:26:48|command|root@host|'zypper' 'ref'|\n"), 0o644))
+		got := readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir})
+		assert.NotNil(t, got)
+		assert.Empty(t, got)
+	})
 }
