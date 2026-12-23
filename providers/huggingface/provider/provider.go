@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/huggingface/connection"
 	"go.mondoo.com/mql/providers/huggingface/resources"
 )
@@ -41,8 +42,11 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
-	if token, ok := flags["token"]; ok {
-		conf.Options[connection.TokenOption] = string(token.Value)
+	// The token travels as a credential, never as an option: options are part
+	// of the asset's connection config, and a hosted scan hands the token over
+	// from the vault as a password credential.
+	if token, ok := flags["token"]; ok && len(token.Value) != 0 {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", string(token.Value)))
 	}
 
 	if ns, ok := flags["namespace"]; ok {

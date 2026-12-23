@@ -8,6 +8,7 @@ import (
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	huggingface "go.mondoo.com/mql/providers/huggingface/internal/huggingface-hub-go"
 )
 
@@ -31,10 +32,7 @@ type HuggingfaceConnection struct {
 }
 
 func NewHuggingfaceConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*HuggingfaceConnection, error) {
-	token := conf.Options[TokenOption]
-	if token == "" {
-		token = os.Getenv("HF_TOKEN")
-	}
+	token := connectionToken(conf)
 
 	var opts []huggingface.ClientOption
 	if token != "" {
@@ -51,6 +49,21 @@ func NewHuggingfaceConnection(id uint32, asset *inventory.Asset, conf *inventory
 	}
 
 	return conn, nil
+}
+
+// connectionToken returns the access token: a password credential first (the
+// CLI flag and a hosted scan both send one), then the token option that older
+// inventories carry, then HF_TOKEN. An empty token scans public data only.
+func connectionToken(conf *inventory.Config) string {
+	for _, cred := range conf.Credentials {
+		if cred != nil && cred.Type == vault.CredentialType_password && len(cred.Secret) != 0 {
+			return string(cred.Secret)
+		}
+	}
+	if t := conf.Options[TokenOption]; t != "" {
+		return t
+	}
+	return os.Getenv("HF_TOKEN")
 }
 
 func (c *HuggingfaceConnection) Name() string {
