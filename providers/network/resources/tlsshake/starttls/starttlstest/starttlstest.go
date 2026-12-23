@@ -134,6 +134,26 @@ var (
 	SambaAD = Script{
 		{LDAPStartTLSRequest, "\x30\x24\x02\x01\x01\x78\x1f\x0a\x01\x00\x04\x00\x04\x00\x8a\x161.3.6.1.4.1.1466.20037"},
 	}
+
+	// Measured: Windows Server 2022 Datacenter Active Directory domain
+	// controller with a server certificate, port 389, 2026-12-23, read with a
+	// plain socket. The same ExtendedResponse as Samba's, but the envelope
+	// and the ExtendedResponse write their lengths in the four-octet long
+	// form (0x84) while the elements inside use the short form (46 bytes).
+	WindowsAD = Script{
+		{LDAPStartTLSRequest, "\x30\x84\x00\x00\x00\x28\x02\x01\x01\x78\x84\x00\x00\x00\x1f" +
+			"\x0a\x01\x00\x04\x00\x04\x00\x8a\x161.3.6.1.4.1.1466.20037"},
+	}
+
+	// Measured: the same domain controller before it had a server
+	// certificate. resultCode 52 (unavailable) with a diagnostic message
+	// that ends in a NUL byte, and the responseName (131 bytes).
+	WindowsADWithoutCertificate = Script{
+		{LDAPStartTLSRequest, "\x30\x84\x00\x00\x00\x7d\x02\x01\x01\x78\x84\x00\x00\x00\x74" +
+			"\x0a\x01\x34\x04\x00\x04\x55" +
+			"00000000: LdapErr: DSID-0C091718, comment: Error initializing SSL/TLS, data 0, v4f7c\x00" +
+			"\x8a\x161.3.6.1.4.1.1466.20037"},
+	}
 )
 
 // LDAPStartTLSRequest is the 31-byte StartTLS extended request with message

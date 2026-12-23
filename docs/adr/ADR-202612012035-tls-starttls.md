@@ -74,6 +74,16 @@ Three facts from this measurement shape the decision:
    and `ldap` (RFC 4511, StartTLS extended operation). The LDAP request is a
    fixed 31-byte message and the response is read with a minimal BER decoder for
    the message envelope and `resultCode`; no LDAP library is added.
+   The decoder reads a definite length in the short form and in a long form
+   of up to four length octets (`30 84 00 00 00 20`), because BER leaves the
+   form to the encoder; the content of the message stays bounded at 4096
+   bytes, and the indefinite form is refused. OpenLDAP and Samba answer in
+   the short form. A Windows Server 2022 domain controller, measured on
+   2026-12-23, writes the lengths of the envelope and of the ExtendedResponse
+   in the four-octet form (`30 84 00 00 00 28 02 01 01 78 84 00 00 00 1f ...`),
+   with a certificate (resultCode 0) and without one (resultCode 52,
+   unavailable); the two-octet reader refused both as malformed. The other
+   long forms are covered by hand-built responses (added 2026-12-23).
 3. **The protocol is named, never guessed.** `tls.startTls` keeps the meaning
    it has on `main`: empty for TLS from the first byte, otherwise the protocol
    that upgrades the connection. It can now be set at init for every protocol,
