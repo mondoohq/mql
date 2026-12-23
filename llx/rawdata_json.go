@@ -76,7 +76,7 @@ func escapeControlJSON(b []byte) []byte {
 	if bytes.IndexByte(b, 0x7f) < 0 && bytes.IndexByte(b, 0xc2) < 0 {
 		return b
 	}
-	res := make([]byte, 0, len(b)+16)
+	res := make([]byte, 0, len(b))
 	for i := 0; i < len(b); i++ {
 		switch {
 		case b[i] == 0x7f:

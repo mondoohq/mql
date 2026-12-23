@@ -113,7 +113,7 @@ type progressWriter struct {
 }
 
 func (w *progressWriter) Write(p []byte) (int, error) {
-	data := append(w.rest, p...)
+	data := slices.Concat(w.rest, p)
 	end := len(data)
 	for i := max(0, end-utf8.UTFMax+1); i < end; i++ {
 		if utf8.RuneStart(data[i]) && !utf8.FullRune(data[i:]) {
