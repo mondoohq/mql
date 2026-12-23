@@ -17,6 +17,7 @@ func TestClassifyAtlassianError(t *testing.T) {
 	for code, want := range map[int]error{
 		401: llx.ErrUnauthenticated,
 		403: llx.ErrForbidden,
+		410: llx.ErrGone,
 		429: llx.ErrTooManyRequests,
 		500: llx.ErrTargetUnavailable,
 		503: llx.ErrTargetUnavailable,
