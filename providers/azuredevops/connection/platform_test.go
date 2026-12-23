@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory/repoid"
 )
 
 // The repository id is minted by the server and by this provider from the
@@ -19,6 +20,30 @@ func TestRepoIdentifierGolden(t *testing.T) {
 	assert.Equal(t,
 		"//platformid.api.mondoo.app/runtime/azuredevops/organization/mondoo-ado-scan-test/project/scan%20test/repository/ado-scan-test-iac",
 		got)
+}
+
+// repoid.RepositoryPlatformID builds the repository id from a git remote, for
+// scanners that have no connection. It must give the id NewRepoIdentifier
+// gives the same repository.
+func TestRepoIdentifierMatchesSDK(t *testing.T) {
+	// Measured: the names of TestRepoIdentifierGolden, in the remote forms
+	// Azure DevOps hands out for a repository (ListedRepo's HTTPURL and
+	// SSHURL have this layout).
+	want := NewRepoIdentifier("mondoo-ado-scan-test", "scan test", "ado-scan-test-iac")
+	for _, remote := range []string{
+		"https://dev.azure.com/mondoo-ado-scan-test/scan%20test/_git/ado-scan-test-iac",
+		"https://mondoo-ado-scan-test@dev.azure.com/mondoo-ado-scan-test/scan%20test/_git/ado-scan-test-iac",
+		"git@ssh.dev.azure.com:v3/mondoo-ado-scan-test/scan%20test/ado-scan-test-iac",
+		// Synthetic: another letter case of the same names.
+		"https://dev.azure.com/Mondoo-ADO-Scan-Test/Scan%20Test/_git/ADO-Scan-Test-IaC",
+	} {
+		r, err := repoid.ParseGitRemote(remote)
+		require.NoError(t, err, remote)
+		got, kind, err := repoid.RepositoryPlatformID(r, repoid.Options{})
+		require.NoError(t, err, remote)
+		assert.Equal(t, want, got, remote)
+		assert.Equal(t, repoid.ForgeAzureDevOps, kind, remote)
+	}
 }
 
 func TestOrgIdentifierGolden(t *testing.T) {

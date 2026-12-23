@@ -4,11 +4,13 @@
 package connection
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory/repoid"
 )
 
 func TestNewGithubOrgPlatform(t *testing.T) {
@@ -165,21 +167,25 @@ func TestHostIdentifiers(t *testing.T) {
 
 // Other tools that build GitHub platform ids pin the same vectors. Change a
 // vector only together with them.
+var repoGoldenVectors = []struct {
+	name          string
+	enterpriseURL string
+	repo          string
+}{
+	{"1 no enterprise url", "", goldenPrefix + "owner/acme/repository/app"},
+	{"1 github.com", "https://github.com", goldenPrefix + "owner/acme/repository/app"},
+	{"2 custom domain", "https://github.acme.com", goldenPrefix + "host/github.acme.com/owner/acme/repository/app"},
+	{"3 upper case", "https://GitHub.Acme.com/", goldenPrefix + "host/github.acme.com/owner/acme/repository/app"},
+	{"4 ghe.com", "https://acme.ghe.com", goldenPrefix + "host/acme.ghe.com/owner/acme/repository/app"},
+	{"5 api label on ghe.com", "https://api.acme.ghe.com", goldenPrefix + "host/acme.ghe.com/owner/acme/repository/app"},
+	{"6 api label on another host", "https://api.github.acme.com", goldenPrefix + "host/api.github.acme.com/owner/acme/repository/app"},
+}
+
+const goldenPrefix = "//platformid.api.mondoo.app/runtime/github/"
+
 func TestRepoIdentifierGoldenVectors(t *testing.T) {
-	const p = "//platformid.api.mondoo.app/runtime/github/"
-	tests := []struct {
-		name          string
-		enterpriseURL string
-		repo          string
-	}{
-		{"1 no enterprise url", "", p + "owner/acme/repository/app"},
-		{"1 github.com", "https://github.com", p + "owner/acme/repository/app"},
-		{"2 custom domain", "https://github.acme.com", p + "host/github.acme.com/owner/acme/repository/app"},
-		{"3 upper case", "https://GitHub.Acme.com/", p + "host/github.acme.com/owner/acme/repository/app"},
-		{"4 ghe.com", "https://acme.ghe.com", p + "host/acme.ghe.com/owner/acme/repository/app"},
-		{"5 api label on ghe.com", "https://api.acme.ghe.com", p + "host/acme.ghe.com/owner/acme/repository/app"},
-		{"6 api label on another host", "https://api.github.acme.com", p + "host/api.github.acme.com/owner/acme/repository/app"},
-	}
+	const p = goldenPrefix
+	tests := repoGoldenVectors
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.repo, newTestConnection(t, tt.enterpriseURL).RepoIdentifier("acme", "app"))
@@ -193,6 +199,70 @@ func TestRepoIdentifierGoldenVectors(t *testing.T) {
 
 	// Not a shared vector: the port is not part of the host.
 	assert.Equal(t, p+"host/github.acme.com/owner/acme/repository/app", newTestConnection(t, "https://github.acme.com:8443").RepoIdentifier("acme", "app"))
+}
+
+// repoid.RepositoryPlatformID builds the repository id from a git remote, for
+// scanners that have no connection. It must give the id this provider gives
+// the same repository, for the golden vectors and for every enterprise URL
+// TestHostIdentifiers holds.
+func TestRepoIdentifierMatchesSDK(t *testing.T) {
+	enterpriseURLs := []string{
+		"https://github.com",
+		"https://acme.ghe.com",
+		"https://api.acme.ghe.com/api/v3/",
+		"https://ACME.GHE.com/",
+		"https://api.github.com",
+		"https://github.example.com",
+		"https://github.example.com:8443",
+		"https://api.example.com",
+	}
+	for _, v := range repoGoldenVectors {
+		if v.enterpriseURL != "" {
+			enterpriseURLs = append(enterpriseURLs, v.enterpriseURL)
+		}
+	}
+	for _, enterpriseURL := range enterpriseURLs {
+		u, err := url.Parse(enterpriseURL)
+		require.NoError(t, err)
+		// The provider is told that the host is GitHub by being connected to
+		// it. A scanner that only has the remote is told by the host mapping.
+		opts := repoid.Options{ForgeHosts: map[string]repoid.ForgeKind{u.Hostname(): repoid.ForgeGitHub}}
+		want := newTestConnection(t, enterpriseURL).RepoIdentifier("acme", "app")
+
+		for _, remote := range []string{
+			"https://" + u.Host + "/acme/app.git",
+			"https://x-access-token:" + "tok@" + u.Host + "/acme/app",
+			"ssh://git@" + u.Hostname() + ":22/acme/app.git",
+			"git@" + u.Hostname() + ":acme/app.git",
+		} {
+			r, err := repoid.ParseGitRemote(remote)
+			require.NoError(t, err, remote)
+			got, kind, err := repoid.RepositoryPlatformID(r, opts)
+			require.NoError(t, err, remote)
+			assert.Equal(t, want, got, remote)
+			assert.Equal(t, repoid.ForgeGitHub, kind, remote)
+		}
+	}
+
+	// The vector without an enterprise URL is github.com.
+	r, err := repoid.ParseGitRemote("git@github.com:acme/app.git")
+	require.NoError(t, err)
+	got, _, err := repoid.RepositoryPlatformID(r, repoid.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, repoGoldenVectors[0].repo, got)
+	assert.Equal(t, newTestConnection(t, "").RepoIdentifier("acme", "app"), got)
+
+	// The one difference: for a host name that is not a DNS name the
+	// connection writes the github.com id. From a remote that would give a
+	// repository on such a host the id of the github.com repository of the
+	// same name, so the SDK function returns an error instead.
+	for _, host := range []string{"git_hub.example.com"} {
+		assert.Equal(t, repoGoldenVectors[0].repo, newTestConnection(t, "https://"+host).RepoIdentifier("acme", "app"))
+		r, err := repoid.ParseGitRemote("https://" + host + "/acme/app.git")
+		require.NoError(t, err)
+		_, _, err = repoid.RepositoryPlatformID(r, repoid.Options{ForgeHosts: map[string]repoid.ForgeKind{host: repoid.ForgeGitHub}})
+		assert.ErrorIs(t, err, repoid.ErrMalformedRemote)
+	}
 }
 
 func newTestConnection(t *testing.T, enterpriseURL string) *GithubConnection {
