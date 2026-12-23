@@ -11,7 +11,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -211,22 +210,21 @@ func TestSplitPartialConnectionWithoutCommands(t *testing.T) {
 	err := llx.NotApplicable(runningbinaries.ErrCannotRunCommands)
 
 	t.Run("without structured errors the list stays empty", func(t *testing.T) {
-		plugin.ReadFeatures(nil)
+		withStructuredErrors(t, false)
 		gaps, failure := splitPartial(err)
 		assert.NoError(t, gaps)
 		assert.NoError(t, failure)
 	})
 
 	t.Run("with structured errors the listing is not applicable", func(t *testing.T) {
-		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
-		t.Cleanup(func() { plugin.ReadFeatures(nil) })
+		withStructuredErrors(t, true)
 		gaps, failure := splitPartial(err)
 		assert.NoError(t, gaps)
 		assert.ErrorIs(t, failure, llx.ErrNotApplicable)
 	})
 
 	t.Run("other not-applicable errors are not swallowed", func(t *testing.T) {
-		plugin.ReadFeatures(nil)
+		withStructuredErrors(t, false)
 		_, failure := splitPartial(llx.NotApplicable(errors.New("unsupported platform")))
 		assert.ErrorIs(t, failure, llx.ErrNotApplicable)
 	})
