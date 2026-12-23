@@ -43,6 +43,10 @@ type oktaApplicationRaw struct {
 	Visibility  json.RawMessage `json:"visibility,omitempty"`
 
 	UniversalLogout *oktaUniversalLogoutRaw `json:"universalLogout,omitempty"`
+
+	// unreadable holds the properties whose value could not be decoded, keyed by
+	// their name in the response.
+	unreadable map[string]error
 }
 
 // oktaUniversalLogoutRaw is the application's Universal Logout block. It is
@@ -134,26 +138,104 @@ func oktaDecodeResponse(resp *okta.APIResponse, sdkErr error, out any) error {
 	return nil
 }
 
+// decodeOktaApplication decodes one application of a response. A property whose
+// value is not of the documented type is recorded in unreadable and the rest of
+// the application is kept, so its own field reports the failure and nothing
+// else does. The error is for an element that is not an application with an id:
+// without one it cannot be told apart from any other.
+func decodeOktaApplication(raw json.RawMessage) (*oktaApplicationRaw, error) {
+	app := &oktaApplicationRaw{}
+	if err := json.Unmarshal(raw, app); err != nil {
+		var props map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &props); err != nil {
+			return nil, err
+		}
+
+		app = &oktaApplicationRaw{unreadable: map[string]error{}}
+		for name, value := range props {
+			doc, err := json.Marshal(map[string]json.RawMessage{name: value})
+			if err != nil {
+				return nil, err
+			}
+			// Decoded into a copy, because a failed decode can leave a partial
+			// value behind.
+			next := *app
+			if err := json.Unmarshal(doc, &next); err != nil {
+				app.unreadable[name] = err
+				continue
+			}
+			*app = next
+		}
+	}
+
+	if app.Id == "" {
+		if err := app.unreadable["id"]; err != nil {
+			return nil, err
+		}
+		return nil, errors.New("application has no id")
+	}
+	return app, nil
+}
+
 // oktaApplicationPages reads every page of an application listing, given the
-// outcome of the SDK call for its first page.
-func oktaApplicationPages(resp *okta.APIResponse, sdkErr error) ([]*oktaApplicationRaw, error) {
-	var apps []*oktaApplicationRaw
+// outcome of the SDK call for its first page. The elements stay undecoded, so
+// that each one is decoded on its own. scope is the OAuth scope the listing
+// needs.
+func oktaApplicationPages(resp *okta.APIResponse, sdkErr error, scope string) ([]json.RawMessage, error) {
+	var apps []json.RawMessage
 	if err := oktaDecodeResponse(resp, sdkErr, &apps); err != nil {
-		return nil, err
+		return nil, oktaClassifiedError(resp, err, scope)
 	}
 
 	for resp != nil && resp.HasNextPage() {
 		// Not the SDK's union type, on purpose: Next decodes into what it is
 		// given, so the later pages skip the union as the first one does.
-		var page []*oktaApplicationRaw
+		var page []json.RawMessage
 		var err error
 		resp, err = resp.Next(&page)
 		if err != nil {
-			return nil, err
+			return nil, oktaClassifiedError(resp, err, scope)
 		}
 		apps = append(apps, page...)
 	}
 	return apps, nil
+}
+
+// oktaApplicationList builds the resources of an application listing, given the
+// outcome of the SDK call for its first page. An element that cannot be read as
+// an application is missing from the list, so the list is returned as partial
+// (ADR 046 section 8), with a coverage gap that says how many are missing.
+func oktaApplicationList(runtime *plugin.Runtime, resp *okta.APIResponse, sdkErr error, scope string) ([]any, error) {
+	entries, err := oktaApplicationPages(resp, sdkErr, scope)
+	if err != nil {
+		return nil, err
+	}
+
+	list := []any{}
+	missing := 0
+	var firstErr error
+	for i, raw := range entries {
+		app, err := decodeOktaApplication(raw)
+		if err != nil {
+			// The element has no usable id, so its position identifies it.
+			log.Warn().Err(err).Int("position", i+1).Msg("okta> cannot read application, it is missing from the list")
+			missing++
+			if firstErr == nil {
+				firstErr = fmt.Errorf("application at position %d: %w", i+1, err)
+			}
+			continue
+		}
+		r, err := newMqlOktaApplication(runtime, app)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	if missing > 0 {
+		return list, llx.Partial(llx.MalformedData(
+			fmt.Errorf("cannot read %d of %d applications: %w", missing, len(entries), firstErr)))
+	}
+	return list, nil
 }
 
 func (o *mqlOkta) applications() ([]any, error) {
@@ -162,24 +244,11 @@ func (o *mqlOkta) applications() ([]any, error) {
 
 	ctx := context.Background()
 	_, resp, sdkErr := client.ApplicationAPI.ListApplications(ctx).Limit(queryLimit).Execute()
-	apps, err := oktaApplicationPages(resp, sdkErr)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(apps) == 0 {
+	list, err := oktaApplicationList(o.MqlRuntime, resp, sdkErr, "okta.apps.read")
+	if err == nil && len(list) == 0 {
 		return nil, nil
 	}
-
-	list := []any{}
-	for _, app := range apps {
-		r, err := newMqlOktaApplication(o.MqlRuntime, app)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, r)
-	}
-	return list, nil
+	return list, err
 }
 
 func initOktaApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -202,44 +271,63 @@ func initOktaApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	client := conn.Client()
 	ctx := context.Background()
 	_, resp, sdkErr := client.ApplicationAPI.GetApplication(ctx, id).Execute()
-	var app *oktaApplicationRaw
-	if err := oktaDecodeResponse(resp, sdkErr, &app); err != nil {
+	var raw json.RawMessage
+	if err := oktaDecodeResponse(resp, sdkErr, &raw); err != nil {
 		if isOktaNotFound(resp) {
 			return nil, nil, fmt.Errorf("%w: okta.application %q", errOktaResourceNotFound, id)
 		}
-		return nil, nil, err
+		return nil, nil, oktaClassifiedError(resp, err, "okta.apps.read")
 	}
-	if app == nil {
-		return args, nil, nil
-	}
-	appArgs, err := oktaApplicationArgs(app)
+	app, err := decodeOktaApplication(raw)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, llx.MalformedData(fmt.Errorf("cannot read okta.application %q: %w", id, err))
 	}
-	maps.Copy(args, appArgs)
+	maps.Copy(args, oktaApplicationArgs(app))
 	return args, nil, nil
 }
 
-func oktaApplicationArgs(entry *oktaApplicationRaw) (map[string]*llx.RawData, error) {
-	credentials, err := convert.JsonToDict(entry.Credentials)
-	if err != nil {
-		return nil, err
-	}
+// oktaApplicationDerivedFields maps a property of the response to the fields
+// computed from it, besides the field of the same name.
+var oktaApplicationDerivedFields = map[string][]string{
+	"settings": {
+		"samlSignatureAlgorithm",
+		"samlDigestAlgorithm",
+		"samlAssertionEncryptionEnabled",
+		"samlAssertionEncryptionAlgorithm",
+		"samlKeyTransportAlgorithm",
+		"oidcIdTokenEncryptedResponseAlgorithm",
+		"oidcRequestObjectSigningAlgorithm",
+	},
+	"credentials": {"oauthTokenEndpointAuthMethod"},
+	"universalLogout": {
+		"universalLogoutStatus",
+		"universalLogoutSupportType",
+		"universalLogoutProtocol",
+		"universalLogoutIdentityStack",
+	},
+}
 
-	licensing, err := convert.JsonToDict(entry.Licensing)
-	if err != nil {
-		return nil, err
+// oktaApplicationArgs maps an application to the fields of okta.application. A
+// property that could not be read is an error on the fields that come from it,
+// not an empty value, which would state that the application has none.
+func oktaApplicationArgs(entry *oktaApplicationRaw) map[string]*llx.RawData {
+	unreadable := map[string]error{}
+	maps.Copy(unreadable, entry.unreadable)
+	// block reads an object of the response, and returns no raw value for one it
+	// cannot read, so that nothing is computed from it.
+	block := func(name string, raw json.RawMessage) (*llx.RawData, json.RawMessage) {
+		dict, err := convert.JsonToDict(raw)
+		if err != nil {
+			unreadable[name] = err
+			return llx.DictData(nil), nil
+		}
+		return llx.DictData(dict), raw
 	}
-
-	profile, err := convert.JsonToDict(entry.Profile)
-	if err != nil {
-		return nil, err
-	}
-
-	settings, err := convert.JsonToDict(entry.Settings)
-	if err != nil {
-		return nil, err
-	}
+	settings, settingsRaw := block("settings", entry.Settings)
+	credentials, credentialsRaw := block("credentials", entry.Credentials)
+	licensing, _ := block("licensing", entry.Licensing)
+	profile, _ := block("profile", entry.Profile)
+	visibility, _ := block("visibility", entry.Visibility)
 
 	// An application without the block reports empty rather than null, which
 	// matches how every other absent string on this resource reads.
@@ -248,28 +336,23 @@ func oktaApplicationArgs(entry *oktaApplicationRaw) (map[string]*llx.RawData, er
 		ul = &oktaUniversalLogoutRaw{}
 	}
 
-	visibility, err := convert.JsonToDict(entry.Visibility)
-	if err != nil {
-		return nil, err
-	}
-
-	crypto := decodeOktaAppCryptoSettings(entry.Id, entry.Settings, entry.Credentials)
+	crypto := decodeOktaAppCryptoSettings(entry.Id, settingsRaw, credentialsRaw)
 	signOn := crypto.Settings.SignOn
 
-	return map[string]*llx.RawData{
+	args := map[string]*llx.RawData{
 		"id":                                    llx.StringData(entry.Id),
 		"name":                                  llx.StringData(entry.Name),
 		"label":                                 llx.StringData(entry.Label),
 		"created":                               llx.TimeDataPtr(entry.Created),
 		"lastUpdated":                           llx.TimeDataPtr(entry.LastUpdated),
-		"credentials":                           llx.DictData(credentials),
+		"credentials":                           credentials,
 		"features":                              llx.ArrayData(convert.SliceAnyToInterface(entry.Features), types.String),
-		"licensing":                             llx.DictData(licensing),
-		"profile":                               llx.DictData(profile),
-		"settings":                              llx.DictData(settings),
+		"licensing":                             licensing,
+		"profile":                               profile,
+		"settings":                              settings,
 		"signOnMode":                            llx.StringData(entry.SignOnMode),
 		"status":                                llx.StringData(entry.Status),
-		"visibility":                            llx.DictData(visibility),
+		"visibility":                            visibility,
 		"universalLogoutStatus":                 llx.StringData(ul.Status),
 		"universalLogoutSupportType":            llx.StringData(ul.SupportType),
 		"universalLogoutProtocol":               llx.StringData(ul.Protocol),
@@ -282,15 +365,22 @@ func oktaApplicationArgs(entry *oktaApplicationRaw) (map[string]*llx.RawData, er
 		"oidcIdTokenEncryptedResponseAlgorithm": llx.StringData(crypto.Settings.OauthClient.IdTokenEncryptedResponseAlg),
 		"oidcRequestObjectSigningAlgorithm":     llx.StringData(crypto.Settings.OauthClient.RequestObjectSigningAlg),
 		"oauthTokenEndpointAuthMethod":          llx.StringData(crypto.Credentials.OauthClient.TokenEndpointAuthMethod),
-	}, nil
+	}
+
+	for name, err := range unreadable {
+		log.Warn().Err(err).Str("application", entry.Id).Str("property", name).Msg("okta> cannot read property of application")
+		err = llx.MalformedData(fmt.Errorf("cannot read %s of application %s: %w", name, entry.Id, err))
+		for _, field := range append([]string{name}, oktaApplicationDerivedFields[name]...) {
+			if arg, ok := args[field]; ok {
+				args[field] = &llx.RawData{Type: arg.Type, Error: err}
+			}
+		}
+	}
+	return args
 }
 
 func newMqlOktaApplication(runtime *plugin.Runtime, entry *oktaApplicationRaw) (any, error) {
-	args, err := oktaApplicationArgs(entry)
-	if err != nil {
-		return nil, err
-	}
-	return CreateResource(runtime, "okta.application", args)
+	return CreateResource(runtime, "okta.application", oktaApplicationArgs(entry))
 }
 
 func (o *mqlOktaApplication) id() (string, error) {

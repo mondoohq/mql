@@ -268,23 +268,11 @@ func (o *mqlOktaGroup) applications() ([]any, error) {
 		ListAssignedApplicationsForGroup(ctx, o.Id.Data).
 		Limit(queryLimit).
 		Execute()
-	apps, err := oktaApplicationPages(resp, sdkErr)
-	if err != nil {
-		if isOktaFeatureUnavailable(resp, err) {
-			return oktaUnreadableList(&o.Applications)
-		}
-		return nil, err
+	list, err := oktaApplicationList(o.MqlRuntime, resp, sdkErr, "okta.groups.read")
+	if isOktaFeatureUnavailable(resp, err) {
+		return oktaUnreadableList(&o.Applications)
 	}
-
-	list := []any{}
-	for _, app := range apps {
-		r, err := newMqlOktaApplication(o.MqlRuntime, app)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, r)
-	}
-	return list, nil
+	return list, err
 }
 
 func (o *mqlOkta) groupRules() ([]any, error) {

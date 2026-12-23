@@ -6,18 +6,13 @@ package resources
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
-	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/vault"
-	"go.mondoo.com/mql/providers/okta/connection"
-	"go.mondoo.com/mql/utils/syncx"
 )
 
 // samlSignOn is a SAML signOn block holding every property the SDK model
@@ -57,7 +52,7 @@ var testApps = map[string]string{
 func newAppsTestRuntime(t *testing.T) *plugin.Runtime {
 	t.Helper()
 
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return oktaTestRuntime(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Authorization") != "SSWS test-token" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -87,22 +82,7 @@ func newAppsTestRuntime(t *testing.T) *plugin.Runtime {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"errorCode":"E0000007","errorSummary":"Not found"}`))
 		}
-	}))
-	t.Cleanup(srv.Close)
-
-	conn, err := connection.NewOktaConnection(1, &inventory.Asset{}, &inventory.Config{
-		Type:        "okta",
-		Options:     map[string]string{"organization": strings.TrimPrefix(srv.URL, "https://")},
-		Credentials: []*vault.Credential{{Type: vault.CredentialType_password, Secret: []byte("test-token")}},
 	})
-	require.NoError(t, err)
-	// The SDK keeps only the hostname of the org URL, so the port of the test
-	// server has to be set as the host override.
-	config := conn.Client().GetConfig()
-	config.Host = strings.TrimPrefix(srv.URL, "https://")
-	config.HTTPClient = srv.Client()
-
-	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
 }
 
 func assertAllTestApps(t *testing.T, list []any) {
