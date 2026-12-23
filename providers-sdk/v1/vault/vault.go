@@ -49,6 +49,12 @@ func (x *Secret) Credential() (*Credential, error) {
 		return nil, errors.Wrap(err, "unknown secret format")
 	}
 
+	// The environment is read when an inventory is loaded. A stored secret holds
+	// the value itself.
+	if cred.Type == CredentialType_env {
+		return nil, errors.New("a stored secret cannot refer to an environment variable")
+	}
+
 	cred.SecretId = x.Key
 	cred.PreProcess()
 
