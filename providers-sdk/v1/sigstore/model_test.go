@@ -330,3 +330,63 @@ func (d denyFs) Open(name string) (afero.File, error) {
 	}
 	return d.Fs.Open(name)
 }
+
+// linkedModel writes the signed files into a real directory.
+func linkedModel(t *testing.T) (*testSigstore, string, []byte) {
+	s := newTestSigstore(t)
+	dir := t.TempDir()
+	for name, content := range modelFiles {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+	}
+	sg := s.keyless(identity{SAN: "publisher@models.example.com", Issuer: "https://accounts.example.com"})
+	return s, dir, s.dsseBundle(sg, modelStatement(t, modelResources(modelFiles)), bundleOpts{})
+}
+
+// Synthetic: ".." behind a symlink to a directory; no target showed this. The
+// file that is hashed must be the one opening the name reads.
+func TestVerifyModel_ParentOfALinkedDirectory(t *testing.T) {
+	s, dir, b := linkedModel(t)
+	weights := filepath.Join(dir, "model.safetensors")
+	require.NoError(t, os.Rename(weights, filepath.Join(dir, "LICENSE")))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "d", "e"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "d", "LICENSE"), []byte("other weights"), 0o644))
+	require.NoError(t, os.Symlink(filepath.Join("d", "e"), filepath.Join(dir, "link")))
+	require.NoError(t, os.Symlink("link/../LICENSE", weights))
+	opened, err := os.ReadFile(weights)
+	require.NoError(t, err)
+	require.Equal(t, "other weights", string(opened))
+
+	r, err := VerifyModel(context.Background(), afero.NewOsFs(), dir, b, WithTrustRoot(s.trust))
+	require.NoError(t, err)
+	assert.Equal(t, ModelInvalid, r.Status)
+	assert.Equal(t, []string{"model.safetensors"}, r.MismatchedFiles)
+}
+
+// Synthetic: the forms a symlink target can take; no target showed this.
+func TestResolvePath(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	root := filepath.Join(base, "root")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "d", "e"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "d", "w"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "outside"), nil, 0o644))
+	for name, target := range map[string]string{
+		"dir": "d/e", "parent": "dir/../w", "absolute": filepath.Join(root, "d", "w"), "back": "../root/d/w",
+		"leaves": "../outside", "leavesMissing": "../nothing", "broken": "nothing", "loop": "loop", "throughFile": "d/w/../w",
+	} {
+		require.NoError(t, os.Symlink(target, filepath.Join(root, name)))
+	}
+	w := filepath.Join(root, "d", "w")
+	for name, want := range map[string]string{"d/w": w, "parent": w, "absolute": w, "back": w, "dir": filepath.Join(root, "d", "e")} {
+		got, err := resolvePath(afero.NewOsFs(), root, name, root)
+		require.NoError(t, err, name)
+		assert.Equal(t, want, got, name)
+	}
+	for name, want := range map[string]error{
+		"leaves": errUnsafeLink, "leavesMissing": errUnsafeLink, "loop": errUnsafeLink,
+		"broken": os.ErrNotExist, "throughFile": os.ErrNotExist,
+	} {
+		_, err := resolvePath(afero.NewOsFs(), root, name, root)
+		assert.ErrorIs(t, err, want, name)
+	}
+}

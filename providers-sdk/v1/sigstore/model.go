@@ -214,7 +214,16 @@ func VerifyModel(ctx context.Context, fsys afero.Fs, dir string, bundleJSON []by
 		return out, nil
 	}
 
-	// The files.
+	// The files. Paths are compared after resolving symlinks, so the two
+	// directories are resolved first.
+	dir, err = resolveDir(fsys, dir)
+	if err != nil {
+		return ModelResult{}, err
+	}
+	c.modelRoot, err = resolveDir(fsys, c.modelRoot)
+	if err != nil {
+		return ModelResult{}, err
+	}
 	covered := map[string]bool{}
 	var unsafePaths []string
 	for _, res := range resources {
@@ -362,21 +371,37 @@ var (
 	errUnsafeLink   = errors.New("a symlink resolves outside the model root")
 )
 
-// resolveModelPath resolves name under dir component by component, following
-// symlinks only while they stay inside the model root.
-func (c *config) resolveModelPath(fsys afero.Fs, dir, name string) (string, error) {
-	root := filepath.Clean(c.modelRoot)
-	cur := filepath.Clean(dir)
-	parts := strings.Split(name, "/")
+// resolvePath resolves path under the resolved directory base the way the
+// file system does: one component at a time, following each symlink before
+// the next component is looked at, so ".." is the parent of the directory a
+// symlink leads to. Given within, a resolved directory, a path that ends or
+// stops outside it is errUnsafeLink.
+func resolvePath(fsys afero.Fs, base, name, within string) (string, error) {
+	cur := base
+	parts := strings.Split(filepath.ToSlash(name), "/")
 	hops := 0
 	for len(parts) > 0 {
-		next := filepath.Join(cur, parts[0])
+		part := parts[0]
 		parts = parts[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			cur = filepath.Join(cur, "..")
+			continue
+		}
+		next := filepath.Join(cur, part)
 		fi, err := lstat(fsys, next)
 		if err != nil {
+			if within != "" && !insideDir(within, next) {
+				return "", errUnsafeLink
+			}
 			return "", err
 		}
 		if fi.Mode()&os.ModeSymlink == 0 {
+			if len(parts) > 0 && !fi.IsDir() {
+				return "", &fs.PathError{Op: "open", Path: next, Err: fs.ErrNotExist}
+			}
 			cur = next
 			continue
 		}
@@ -391,24 +416,37 @@ func (c *config) resolveModelPath(fsys afero.Fs, dir, name string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(next), target)
+		if filepath.IsAbs(target) {
+			vol := filepath.VolumeName(target)
+			cur, target = vol+string(filepath.Separator), target[len(vol):]
 		}
-		target = filepath.Clean(target)
-		if target != root && !strings.HasPrefix(target, root+string(filepath.Separator)) {
-			return "", errUnsafeLink
-		}
-		// Resolve the target's own components again from the root.
-		rel, err := filepath.Rel(root, target)
-		if err != nil {
-			return "", errUnsafeLink
-		}
-		cur = root
-		if rel != "." {
-			parts = append(strings.Split(filepath.ToSlash(rel), "/"), parts...)
-		}
+		parts = append(strings.Split(filepath.ToSlash(target), "/"), parts...)
+	}
+	if within != "" && !insideDir(within, cur) {
+		return "", errUnsafeLink
 	}
 	return cur, nil
+}
+
+// resolveDir resolves the symlinks in a directory the caller names.
+func resolveDir(fsys afero.Fs, dir string) (string, error) {
+	base, name := ".", filepath.Clean(dir)
+	if filepath.IsAbs(name) {
+		vol := filepath.VolumeName(name)
+		base, name = vol+string(filepath.Separator), name[len(vol):]
+	}
+	p, err := resolvePath(fsys, base, name, "")
+	if errors.Is(err, fs.ErrPermission) {
+		return "", llx.Forbidden(fmt.Errorf("reading the model directory %s: %w", dir, err))
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the model directory %s: %w", dir, err)
+	}
+	return p, nil
+}
+
+func insideDir(dir, p string) bool {
+	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
 func lstat(fsys afero.Fs, p string) (os.FileInfo, error) {
@@ -421,7 +459,7 @@ func lstat(fsys afero.Fs, p string) (os.FileInfo, error) {
 
 // hashModelFile streams one signed file into h, at most bound bytes.
 func (c *config) hashModelFile(fsys afero.Fs, dir, name string, h hash.Hash, bound int64) (int64, error) {
-	p, err := c.resolveModelPath(fsys, dir, name)
+	p, err := resolvePath(fsys, dir, name, c.modelRoot)
 	if err != nil {
 		return 0, err
 	}
