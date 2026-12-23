@@ -4,9 +4,12 @@
 package resources
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/azuredevops/connection"
 )
@@ -23,10 +26,17 @@ type mqlAzuredevopsBranchProtectionInternal struct {
 // leaves the grants unknown: folding nothing would read as no identity holding
 // any permission.
 func permissionsKnown(project, repo *connection.AccessControlList) bool {
-	if project != nil {
+	return chainKnown([]*connection.AccessControlList{project, repo})
+}
+
+// chainKnown is permissionsKnown for a chain of any length, outermost first.
+func chainKnown(chain []*connection.AccessControlList) bool {
+	if chain[0] != nil {
 		return true
 	}
-	return repo != nil && !repo.InheritPermissions
+	return slices.ContainsFunc(chain[1:], func(acl *connection.AccessControlList) bool {
+		return acl != nil && !acl.InheritPermissions
+	})
 }
 
 // gitPermissions is the permission bits each identity is allowed on the
@@ -112,4 +122,93 @@ func (b *mqlAzuredevopsBranchProtection) blockCreations() (bool, error) {
 		return false, nil
 	}
 	return perms[strings.ToLower(group.Descriptor)]&connection.GitPermissionCreateBranch == 0, nil
+}
+
+// policySkippingPermissions is the bits that let an identity get around the
+// policies of a branch or rewrite its history.
+const policySkippingPermissions = connection.GitPermissionForcePush |
+	connection.GitPermissionPolicyExempt |
+	connection.GitPermissionPullRequestBypassPolicy
+
+// privilegedIdentities names who may skip the policies of the branch or force
+// push to it. Unlike the switches above it also reads the lists of the branch
+// itself and of the folders it is in.
+func (b *mqlAzuredevopsBranchProtection) privilegedIdentities() ([]any, error) {
+	unknown := func() ([]any, error) {
+		log.Warn().Msg("azure devops: the permissions of " + b.repo.FullName.Data + " are not known, reporting them as unknown")
+		b.PrivilegedIdentities.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	projectID, repoID := b.repo.ProjectId.Data, b.repo.Id.Data
+	if projectID == "" {
+		return unknown()
+	}
+	client := connectionOf(b.MqlRuntime).Client()
+	tokens := append([]string{connection.ProjectSecurityToken(projectID), connection.RepositorySecurityToken(projectID, repoID)},
+		connection.BranchSecurityTokens(projectID, repoID, b.RefName.Data)...)
+	chain := make([]*connection.AccessControlList, len(tokens))
+	// asSent keeps the letter case of the descriptors for the identity lookup.
+	asSent := map[string]string{}
+	for i, token := range tokens {
+		acl, err := client.AccessControlList(apiContext(), token)
+		if err != nil {
+			return nil, classifyForbidden(err)
+		}
+		chain[i] = acl
+		if acl == nil {
+			continue
+		}
+		for key, ace := range acl.Aces {
+			d := cmp.Or(ace.Descriptor, key)
+			asSent[strings.ToLower(d)] = d
+		}
+	}
+	if !chainKnown(chain) {
+		return unknown()
+	}
+
+	allowed := connection.EffectiveAllow(chain)
+	var descriptors []string
+	for descriptor, allow := range allowed {
+		if allow&policySkippingPermissions != 0 && !connection.IsServiceIdentity(descriptor) {
+			descriptors = append(descriptors, descriptor)
+		}
+	}
+	slices.Sort(descriptors)
+	lookup := make([]string, len(descriptors))
+	for i, descriptor := range descriptors {
+		lookup[i] = asSent[descriptor]
+	}
+	identities, err := client.Identities(apiContext(), lookup)
+	if err != nil {
+		if connection.IsForbidden(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("vso.identity"))
+		}
+		return nil, err
+	}
+
+	out := make([]any, 0, len(descriptors))
+	for _, descriptor := range descriptors {
+		allow := allowed[descriptor]
+		name, kind := llx.NilData, llx.NilData
+		if identity, ok := identities[descriptor]; ok {
+			name, kind = llx.StringData(identity.DisplayName()), llx.StringData("user")
+			if identity.IsContainer {
+				kind = llx.StringData("group")
+			}
+		}
+		res, err := CreateResource(b.MqlRuntime, "azuredevops.privilegedIdentity", map[string]*llx.RawData{
+			"__id":                          llx.StringData(b.__id + "/" + descriptor),
+			"name":                          name,
+			"type":                          kind,
+			"bypassesPoliciesOnPush":        llx.BoolData(allow&connection.GitPermissionPolicyExempt != 0),
+			"bypassesPoliciesOnPullRequest": llx.BoolData(allow&connection.GitPermissionPullRequestBypassPolicy != 0),
+			"canForcePush":                  llx.BoolData(allow&connection.GitPermissionForcePush != 0),
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }

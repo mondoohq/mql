@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"net/url"
 	"time"
 )
 
@@ -15,6 +16,20 @@ type AdvSecEnablement struct {
 	// LastChangedRaw is kept as text, because Azure DevOps sends some dates
 	// without a zone, which time.Time cannot decode. LastChanged parses it.
 	LastChangedRaw string `json:"advSecEnablementLastChangedDate"`
+}
+
+// SecurityProducts is the answer of the same endpoint since AdvSecProductsAPIVersion,
+// which reports Secret Protection and Code Security apart. A value the answer
+// leaves out is nil.
+type SecurityProducts struct {
+	SecretProtection struct {
+		Enabled *bool `json:"secretProtectionEnabled"`
+		// BlockPushes is sent only when the request asks for all properties.
+		BlockPushes *bool `json:"blockPushes"`
+	} `json:"secretProtectionFeatures"`
+	CodeSecurity struct {
+		Enabled *bool `json:"codeSecurityEnabled"`
+	} `json:"codeSecurityFeatures"`
 }
 
 // LastChanged is when Advanced Security was last turned on or off, or nil when
@@ -70,6 +85,23 @@ func (c *Client) AdvSecEnablement(ctx context.Context, project, repoID string) (
 			host:       hostAdvSec,
 			segments:   []string{project, "_apis", "management", "repositories", repoID, "enablement"},
 			apiVersion: AdvSecAPIVersion,
+		}, out); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
+}
+
+// SecurityProducts reads which of the two Advanced Security products are on for
+// one repository. Each repository is read once per client.
+func (c *Client) SecurityProducts(ctx context.Context, project, repoID string) (*SecurityProducts, error) {
+	return c.securityProducts.get(project+"/"+repoID, func() (*SecurityProducts, error) {
+		out := &SecurityProducts{}
+		if _, err := c.getJSON(ctx, request{
+			host:       hostAdvSec,
+			segments:   []string{project, "_apis", "management", "repositories", repoID, "enablement"},
+			query:      url.Values{"includeAllProperties": {"true"}},
+			apiVersion: AdvSecProductsAPIVersion,
 		}, out); err != nil {
 			return nil, err
 		}

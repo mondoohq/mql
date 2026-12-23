@@ -74,3 +74,26 @@ func (a *mqlAzuredevopsAdvancedSecurity) alerts() ([]any, error) {
 	}
 	return out, nil
 }
+
+func (a *mqlAzuredevopsAdvancedSecurity) product(field *plugin.TValue[bool], pick func(*connection.SecurityProducts) *bool) (bool, error) {
+	products, err := connectionOf(a.MqlRuntime).Client().SecurityProducts(apiContext(), a.repo.ProjectName.Data, a.repo.Id.Data)
+	if err != nil {
+		return false, classifyForbidden(err)
+	}
+	return optionalBool(pick(products), field)
+}
+
+func (a *mqlAzuredevopsAdvancedSecurity) secretProtectionEnabled() (bool, error) {
+	return a.product(&a.SecretProtectionEnabled,
+		func(p *connection.SecurityProducts) *bool { return p.SecretProtection.Enabled })
+}
+
+func (a *mqlAzuredevopsAdvancedSecurity) secretPushProtectionEnabled() (bool, error) {
+	return a.product(&a.SecretPushProtectionEnabled,
+		func(p *connection.SecurityProducts) *bool { return p.SecretProtection.BlockPushes })
+}
+
+func (a *mqlAzuredevopsAdvancedSecurity) codeSecurityEnabled() (bool, error) {
+	return a.product(&a.CodeSecurityEnabled,
+		func(p *connection.SecurityProducts) *bool { return p.CodeSecurity.Enabled })
+}

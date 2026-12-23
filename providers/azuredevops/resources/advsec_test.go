@@ -134,3 +134,32 @@ func TestAnAlertRouteThatAnswersNotEnabledGivesNullAlerts(t *testing.T) {
 	assert.True(t, alerts.IsNull())
 	assert.Equal(t, 1, alertRequests(srv), "the alert route was asked once")
 }
+
+func TestSecurityProductsAreReportedApart(t *testing.T) {
+	runtime, srv := newDiscoveryRuntime(t, nil, nil)
+	srv.EnableAdvancedSecurity(fakeado.RepoAppID)
+	repos := repositoriesOf(t, newOrganization(t, runtime))
+
+	on := repos[fakeado.RepoAppID].GetAdvancedSecurity().Data
+	assert.True(t, on.GetSecretProtectionEnabled().Data)
+	assert.True(t, on.GetSecretPushProtectionEnabled().Data)
+	code := on.GetCodeSecurityEnabled()
+	require.NoError(t, code.Error)
+	assert.False(t, code.IsNull())
+	assert.False(t, code.Data)
+
+	off := repos[fakeado.RepoIacID].GetAdvancedSecurity().Data.GetSecretProtectionEnabled()
+	require.NoError(t, off.Error)
+	assert.False(t, off.IsNull(), "off is an answer")
+	assert.False(t, off.Data)
+}
+
+func TestSecurityProductsTheCredentialCannotReadAreForbidden(t *testing.T) {
+	runtime, srv := newDiscoveryRuntime(t, nil, nil)
+	as := repositoriesOf(t, newOrganization(t, runtime))[fakeado.RepoAppID].GetAdvancedSecurity()
+	require.NoError(t, as.Error)
+	srv.Deny("/enablement")
+	assert.ErrorIs(t, as.Data.GetSecretProtectionEnabled().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, as.Data.GetSecretPushProtectionEnabled().Error, llx.ErrForbidden)
+	assert.ErrorIs(t, as.Data.GetCodeSecurityEnabled().Error, llx.ErrForbidden)
+}
