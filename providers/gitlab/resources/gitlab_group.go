@@ -201,16 +201,16 @@ func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	// (e.g. auditEvent.entityGroup()). 403/404 yields a bare resource so the
 	// typed back-ref doesn't fail the whole resource graph on insufficient perms.
 	if idArg, ok := args["id"]; ok && idArg != nil && idArg.Error == nil {
-		gid := int(idArg.Value.(int64))
-		grp, resp, err := conn.Client().Groups.GetGroup(gid, nil)
+		gid := idArg.Value.(int64)
+		grp, policy, err := getGroupDetailWithPolicy(conn.Client(), gid)
 		if err != nil {
-			if resp != nil && (resp.StatusCode == 403 || resp.StatusCode == 404) {
+			if isGitlabStatus(err, 403, 404) {
 				return args, nil, nil
 			}
 			return nil, nil, err
 		}
 		populateGroupArgs(args, grp)
-		populateGroupDetailArgs(args, grp)
+		populateGroupDetailArgs(args, grp, policy)
 		return args, nil, nil
 	}
 
@@ -219,8 +219,17 @@ func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		return nil, nil, err
 	}
 
+	raw, err := conn.GroupJSON()
+	if err != nil {
+		return nil, nil, err
+	}
+	policy := &groupPolicy{}
+	if err := json.Unmarshal(raw, policy); err != nil {
+		return nil, nil, err
+	}
+
 	populateGroupArgs(args, grp)
-	populateGroupDetailArgs(args, grp)
+	populateGroupDetailArgs(args, grp, policy)
 	return args, nil, nil
 }
 
@@ -228,14 +237,16 @@ func initGitlabGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 // single-group endpoint (GET /groups/:id, Entities::GroupDetail). The list
 // and subgroup endpoints (Entities::Group) omit them, so a *gitlab.Group
 // decoded from a listing would read false or empty for a group that has them
-// set; those groups resolve the fields through groupDetail instead.
-func populateGroupDetailArgs(args map[string]*llx.RawData, grp *gitlab.Group) {
+// set; those groups resolve the fields through groupDetail instead. The
+// settings an edition may lack come from policy and are null when it does.
+func populateGroupDetailArgs(args map[string]*llx.RawData, grp *gitlab.Group, policy *groupPolicy) {
 	args["requireShaForMerge"] = llx.BoolData(grp.RequireSHAForMerge)
 	args["lockRequireShaForMerge"] = llx.BoolData(grp.LockRequireSHAForMerge)
-	args["membershipLock"] = llx.BoolData(grp.MembershipLock)
-	args["preventForkingOutsideGroup"] = llx.BoolData(grp.PreventForkingOutsideGroup)
-	args["ipRestrictionRanges"] = llx.StringData(grp.IPRestrictionRanges)
-	args["allowedEmailDomainsList"] = llx.StringData(grp.AllowedEmailDomainsList)
+	args["requireTwoFactorAuthenticationFromAncestor"] = llx.BoolDataPtr(policy.RequireTwoFactorAuthFromAncestor)
+	args["membershipLock"] = llx.BoolDataPtr(policy.MembershipLock.orZero())
+	args["preventForkingOutsideGroup"] = llx.BoolDataPtr(policy.PreventForkingOutsideGroup.orZero())
+	args["ipRestrictionRanges"] = llx.StringDataPtr(policy.IPRestrictionRanges.orZero())
+	args["allowedEmailDomainsList"] = llx.StringDataPtr(policy.AllowedEmailDomainsList.orZero())
 	args["sharedWithGroups"] = llx.ArrayData(groupSharedGroupsToDicts(grp.SharedWithGroups), types.Dict)
 }
 
@@ -246,10 +257,22 @@ type mqlGitlabGroupInternal struct {
 }
 
 // groupPolicy is the pointer-typed view of the group settings GitLab returns
-// only for some groups: top-level groups for the sharing restriction, and
-// Premium or Ultimate tiers for the rest. The SDK types them as a plain bool,
-// string, or int, so an omitted attribute would otherwise read as off.
+// only for some groups: top-level groups for the sharing restriction, 19.6 and
+// later for the ancestor's two-factor requirement, and paid editions for the
+// rest. The SDK types them as a plain bool, string, or int, so an omitted
+// attribute would otherwise read as off.
+//
+// Community Edition leaves out membership_lock and
+// prevent_forking_outside_group, and any installation leaves out
+// ip_restriction_ranges and allowed_email_domains_list unless its license has
+// them. Where the setting exists but was never set, GitLab sends null.
 type groupPolicy struct {
+	RequireTwoFactorAuthFromAncestor *bool            `json:"require_two_factor_authentication_from_ancestor"`
+	MembershipLock                   reported[bool]   `json:"membership_lock"`
+	PreventForkingOutsideGroup       reported[bool]   `json:"prevent_forking_outside_group"`
+	IPRestrictionRanges              reported[string] `json:"ip_restriction_ranges"`
+	AllowedEmailDomainsList          reported[string] `json:"allowed_email_domains_list"`
+
 	PreventSharingGroupsOutsideHierarchy *bool   `json:"prevent_sharing_groups_outside_hierarchy"`
 	EnabledGitAccessProtocol             *string `json:"enabled_git_access_protocol"`
 	DuoAvailability                      *string `json:"duo_availability"`
@@ -376,36 +399,44 @@ func (g *mqlGitlabGroup) lockRequireShaForMerge() (bool, error) {
 	return grp.LockRequireSHAForMerge, nil
 }
 
-func (g *mqlGitlabGroup) membershipLock() (bool, error) {
-	grp, err := g.groupDetail()
+func (g *mqlGitlabGroup) requireTwoFactorAuthenticationFromAncestor() (bool, error) {
+	_, policy, err := g.groupDetailWithPolicy()
 	if err != nil {
 		return false, err
 	}
-	return grp.MembershipLock, nil
+	return valueOrNull(&g.RequireTwoFactorAuthenticationFromAncestor, policy.RequireTwoFactorAuthFromAncestor), nil
+}
+
+func (g *mqlGitlabGroup) membershipLock() (bool, error) {
+	_, policy, err := g.groupDetailWithPolicy()
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(&g.MembershipLock, policy.MembershipLock.orZero()), nil
 }
 
 func (g *mqlGitlabGroup) preventForkingOutsideGroup() (bool, error) {
-	grp, err := g.groupDetail()
+	_, policy, err := g.groupDetailWithPolicy()
 	if err != nil {
 		return false, err
 	}
-	return grp.PreventForkingOutsideGroup, nil
+	return valueOrNull(&g.PreventForkingOutsideGroup, policy.PreventForkingOutsideGroup.orZero()), nil
 }
 
 func (g *mqlGitlabGroup) ipRestrictionRanges() (string, error) {
-	grp, err := g.groupDetail()
+	_, policy, err := g.groupDetailWithPolicy()
 	if err != nil {
 		return "", err
 	}
-	return grp.IPRestrictionRanges, nil
+	return valueOrNull(&g.IpRestrictionRanges, policy.IPRestrictionRanges.orZero()), nil
 }
 
 func (g *mqlGitlabGroup) allowedEmailDomainsList() (string, error) {
-	grp, err := g.groupDetail()
+	_, policy, err := g.groupDetailWithPolicy()
 	if err != nil {
 		return "", err
 	}
-	return grp.AllowedEmailDomainsList, nil
+	return valueOrNull(&g.AllowedEmailDomainsList, policy.AllowedEmailDomainsList.orZero()), nil
 }
 
 func (g *mqlGitlabGroup) sharedWithGroups() ([]any, error) {
@@ -759,18 +790,19 @@ func (r *mqlGitlabGroupPushRule) id() (string, error) {
 	return "gitlab.group.pushRule/" + strconv.FormatInt(r.Id.Data, 10), nil
 }
 
-// pushRules fetches push rules for the group
+// pushRules fetches push rules for the group, or null. GitLab answers 404 both
+// for a group without push rules and on a license without the feature, so the
+// two cannot be told apart here.
 func (g *mqlGitlabGroup) pushRules() (*mqlGitlabGroupPushRule, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	groupID := int(g.Id.Data)
-	rules, resp, err := conn.Client().Groups.GetGroupPushRules(groupID)
+	rules, _, err := conn.Client().Groups.GetGroupPushRules(groupID)
 	if err != nil {
-		if resp != nil && resp.StatusCode == 404 {
-			g.PushRules.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil // no push rules configured
+		if err = tierMissingError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
+		rules = nil
 	}
 	if rules == nil {
 		g.PushRules.State = plugin.StateIsSet | plugin.StateIsNull

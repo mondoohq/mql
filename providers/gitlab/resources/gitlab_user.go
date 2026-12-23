@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -61,7 +63,8 @@ func initGitlabUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 	}
 
 	conn := runtime.Connection.(*connection.GitLabConnection)
-	user, resp, err := conn.Client().Users.GetUser(idArg.Value.(int64), &gitlab.GetUserOptions{})
+	var raw json.RawMessage
+	resp, err := getRawJSON(conn.Client(), "users/"+strconv.FormatInt(idArg.Value.(int64), 10), nil, &raw)
 	if err != nil {
 		// Non-admin tokens get 403/404 from /users/:id. Let the resource exist
 		// with whatever id was passed in so typed back-refs (sshKey.user, etc.)
@@ -72,32 +75,126 @@ func initGitlabUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		return nil, nil, err
 	}
 
-	args["id"] = llx.IntData(user.ID)
-	args["username"] = llx.StringData(user.Username)
-	args["name"] = llx.StringData(user.Name)
-	args["state"] = llx.StringData(user.State)
-	args["email"] = llx.StringData(user.Email)
-	args["webURL"] = llx.StringData(user.WebURL)
-	args["avatarURL"] = llx.StringData(user.AvatarURL)
-	args["createdAt"] = llx.TimeDataPtr(user.CreatedAt)
-	args["jobTitle"] = llx.StringData(user.JobTitle)
-	args["organization"] = llx.StringData(user.Organization)
-	args["location"] = llx.StringData(user.Location)
-	args["locked"] = llx.BoolData(user.Locked)
-	args["bot"] = llx.BoolData(user.Bot)
-	args["twoFactorEnabled"] = llx.BoolData(user.TwoFactorEnabled)
-
-	// Seed the Internal cache from the GetUser response we already have so
-	// the lazy accessors (isAdmin, isAuditor, lastSignInAt, ...) reuse it
-	// instead of issuing another GetUser per access.
-	res, err := CreateResource(runtime, "gitlab.user", args)
+	mqlUser, user, err := newMqlGitlabUser(runtime, raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	mqlUser := res.(*mqlGitlabUser)
+	// Seed the Internal cache from the response we already have so the lazy
+	// accessors (isAdmin, isAuditor, lastSignInAt, ...) reuse it instead of
+	// issuing another GetUser per access.
 	mqlUser.user = user
 	mqlUser.fetched.Store(true)
 	return args, mqlUser, nil
+}
+
+// userPosture is the pointer-typed view of the user attributes GitLab reports
+// only to an administrator. The SDK types them as a plain bool, so for any
+// other token they would read as "no second factor" and "not an administrator".
+type userPosture struct {
+	TwoFactorEnabled *bool `json:"two_factor_enabled"`
+	IsAdmin          *bool `json:"is_admin"`
+}
+
+// errAdministratorsNotReadable reports a token that may list users but not see
+// who is an administrator.
+var errAdministratorsNotReadable = errors.New("listing administrators requires an administrator token")
+
+// listAdministrators returns the user records of every administrator.
+//
+// GitLab does not apply the admins filter for a token that is not an
+// administrator's: it answers with every user and leaves is_admin out. Such an
+// answer is a refusal, and it ends the walk on the first page.
+func listAdministrators(client *gitlab.Client) ([]json.RawMessage, error) {
+	return collectPages(func(page int64) ([]json.RawMessage, *gitlab.Response, error) {
+		var raw []json.RawMessage
+		resp, err := getRawJSON(client, "users", &gitlab.ListUsersOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: 100},
+			Admins:      new(true),
+		}, &raw)
+		if err != nil {
+			return nil, nil, err
+		}
+		admins := make([]json.RawMessage, 0, len(raw))
+		for _, item := range raw {
+			posture := userPosture{}
+			if err := json.Unmarshal(item, &posture); err != nil {
+				return nil, nil, err
+			}
+			if posture.IsAdmin == nil {
+				return nil, nil, errAdministratorsNotReadable
+			}
+			if *posture.IsAdmin {
+				admins = append(admins, item)
+			}
+		}
+		return admins, resp, nil
+	})
+}
+
+// administrators lists the instance administrators, or null when the token may
+// not see who they are.
+func (s *mqlGitlabSettings) administrators() ([]any, error) {
+	conn := s.MqlRuntime.Connection.(*connection.GitLabConnection)
+
+	raw, err := listAdministrators(conn.Client())
+	if err != nil {
+		if errors.Is(err, errAdministratorsNotReadable) {
+			if plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err)
+			}
+		} else if err = tierGatedError(err); err != nil {
+			return nil, err
+		}
+		s.Administrators.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	res := make([]any, 0, len(raw))
+	for _, item := range raw {
+		user, _, err := newMqlGitlabUser(s.MqlRuntime, item)
+		if err != nil {
+			return nil, err
+		}
+		// The record is not complete enough to seed the user cache: the listing
+		// leaves out the sign-in IP addresses.
+		user.IsAdmin = plugin.TValue[bool]{Data: true, State: plugin.StateIsSet}
+		res = append(res, user)
+	}
+	return res, nil
+}
+
+// newMqlGitlabUser builds a gitlab.user from a user record as /users and
+// /users/:id return it.
+func newMqlGitlabUser(runtime *plugin.Runtime, raw json.RawMessage) (*mqlGitlabUser, *gitlab.User, error) {
+	user := &gitlab.User{}
+	if err := json.Unmarshal(raw, user); err != nil {
+		return nil, nil, err
+	}
+	posture := userPosture{}
+	if err := json.Unmarshal(raw, &posture); err != nil {
+		return nil, nil, err
+	}
+
+	res, err := CreateResource(runtime, "gitlab.user", map[string]*llx.RawData{
+		"id":               llx.IntData(user.ID),
+		"username":         llx.StringData(user.Username),
+		"name":             llx.StringData(user.Name),
+		"state":            llx.StringData(user.State),
+		"email":            llx.StringData(user.Email),
+		"webURL":           llx.StringData(user.WebURL),
+		"avatarURL":        llx.StringData(user.AvatarURL),
+		"createdAt":        llx.TimeDataPtr(user.CreatedAt),
+		"jobTitle":         llx.StringData(user.JobTitle),
+		"organization":     llx.StringData(user.Organization),
+		"location":         llx.StringData(user.Location),
+		"locked":           llx.BoolData(user.Locked),
+		"bot":              llx.BoolData(user.Bot),
+		"twoFactorEnabled": llx.BoolDataPtr(posture.TwoFactorEnabled),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return res.(*mqlGitlabUser), user, nil
 }
 
 // fetchUser loads the full user record by ID (with double-checked locking).

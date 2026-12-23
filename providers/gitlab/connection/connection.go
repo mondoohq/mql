@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	nethttp "net/http"
@@ -25,6 +26,7 @@ type GitLabConnection struct {
 	Conf        *inventory.Config
 	asset       *inventory.Asset
 	group       *gitlab.Group
+	groupRaw    json.RawMessage
 	project     *gitlab.Project
 	projectID   string // only used for initial setup, use project.ID afterwards!
 	groupName   string
@@ -167,20 +169,38 @@ func (c *GitLabConnection) Group() (*gitlab.Group, error) {
 	log.Debug().Str("id", gid).Msgf("finding group")
 
 	// A full path ("acme/platform/api") is a valid group id for this endpoint:
-	// the SDK URL-escapes it for us, so nested groups resolve in one call. The
+	// it is URL-escaped below, so nested groups resolve in one call. The
 	// previous subgroup traversal matched on the group's *display* name rather
 	// than its path (so a group renamed away from its slug was unreachable)
 	// and kept only the first two path segments, silently resolving "a/b" when
 	// the caller asked for "a/b/c".
-	var err error
-	c.group, _, err = c.Client().Groups.GetGroup(gid, nil)
+	req, err := c.Client().NewRequest(nethttp.MethodGet, "groups/"+gitlab.PathEscape(gid), nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("cannot find gitlab group %q: %w", gid, err)
 	}
-	if c.group == nil {
+	var raw json.RawMessage
+	if _, err := c.Client().Do(req, &raw); err != nil {
+		return nil, fmt.Errorf("cannot find gitlab group %q: %w", gid, err)
+	}
+	var group *gitlab.Group
+	if err := json.Unmarshal(raw, &group); err != nil {
+		return nil, fmt.Errorf("cannot read gitlab group %q: %w", gid, err)
+	}
+	if group == nil {
 		return nil, fmt.Errorf("gitlab group %q not found", gid)
 	}
+	c.group, c.groupRaw = group, raw
 	return c.group, nil
+}
+
+// GroupJSON returns the response Group decoded. The SDK types many settings as
+// a plain bool or string, so only the response tells a setting GitLab did not
+// report from one that is off.
+func (c *GitLabConnection) GroupJSON() (json.RawMessage, error) {
+	if _, err := c.Group(); err != nil {
+		return nil, err
+	}
+	return c.groupRaw, nil
 }
 
 func (c *GitLabConnection) IsGroup() bool {

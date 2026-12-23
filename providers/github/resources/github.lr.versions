@@ -84,6 +84,7 @@ github.auditLogEntry.tokenScopes 11.4.123
 github.auditLogEntry.user 11.4.123
 github.auditLogEntry.userId 11.4.123
 github.branch 9.0.0
+github.branch.classicProtectionEnabled 14.6.1
 github.branch.headCommit 9.0.0
 github.branch.headCommitSha 11.3.7
 github.branch.isDefault 9.0.0

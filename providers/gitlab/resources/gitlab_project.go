@@ -305,14 +305,19 @@ func initGitlabProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	return args, nil, nil
 }
 
-// approvalSettings fetches project approval settings
+// approvalSettings fetches project approval settings, or null on an edition
+// without merge request approvals (404).
 func (p *mqlGitlabProject) approvalSettings() (*mqlGitlabProjectApprovalSetting, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	projectID := int(p.Id.Data)
 	approvalConfig, _, err := conn.Client().Projects.GetApprovalConfiguration(projectID)
 	if err != nil {
-		return nil, err
+		if err = tierMissingError(err); err != nil {
+			return nil, err
+		}
+		p.ApprovalSettings.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
 	approverUsers := make([]any, 0, len(approvalConfig.Approvers))
@@ -364,7 +369,8 @@ func (p *mqlGitlabProject) approvalSettings() (*mqlGitlabProjectApprovalSetting,
 	return mqlApprovalSettings.(*mqlGitlabProjectApprovalSetting), nil
 }
 
-// approvalRules fetches project approval rules
+// approvalRules fetches project approval rules, or null on an edition without
+// merge request approvals (404).
 func (p *mqlGitlabProject) approvalRules() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -377,7 +383,11 @@ func (p *mqlGitlabProject) approvalRules() ([]any, error) {
 			Page: page, PerPage: perPage,
 		})
 		if err != nil {
-			return nil, err
+			if err = tierMissingError(err); err != nil {
+				return nil, err
+			}
+			p.ApprovalRules.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
 		}
 		approvals = append(approvals, rules...)
 		if resp.NextPage == 0 {
@@ -749,29 +759,34 @@ func (p *mqlGitlabProject) mirrorUser() (*mqlGitlabUser, error) {
 func (p *mqlGitlabProject) protectedBranches() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
-	projectID := int(p.Id.Data)
 	defaultBranch := p.DefaultBranch.Data
 
-	perPage := int64(50)
-	page := int64(1)
-	var protectedBranches []*gitlab.ProtectedBranch
-	for {
-		branches, resp, err := conn.Client().ProtectedBranches.ListProtectedBranches(projectID, &gitlab.ListProtectedBranchesOptions{Page: page, PerPage: perPage})
-		if err != nil {
-			return nil, err
-		}
-		protectedBranches = append(protectedBranches, branches...)
-		if resp.NextPage == 0 {
-			break
-		}
-		page = resp.NextPage
+	raw, _, err := listRawPages(conn.Client(), "projects/"+strconv.FormatInt(p.Id.Data, 10)+"/protected_branches", 50)
+	if err != nil {
+		return nil, err
 	}
 
 	var mqlProtectedBranches []any
-	for _, branch := range protectedBranches {
+	for _, item := range raw {
+		branch := &gitlab.ProtectedBranch{}
+		if err := json.Unmarshal(item, branch); err != nil {
+			return nil, err
+		}
+		// Community Edition does not report code owner approval, which the SDK
+		// type cannot tell from false.
+		var posture struct {
+			CodeOwnerApprovalRequired *bool `json:"code_owner_approval_required"`
+		}
+		if err := json.Unmarshal(item, &posture); err != nil {
+			return nil, err
+		}
+
 		mqlProtectedBranch, err := newMqlProtectedBranch(p.MqlRuntime, p.Id.Data, p.FullPath.Data, branch, defaultBranch)
 		if err != nil {
 			return nil, err
+		}
+		if posture.CodeOwnerApprovalRequired == nil {
+			mqlProtectedBranch.(*mqlGitlabProjectProtectedBranch).CodeOwnerApproval = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
 		}
 
 		mqlProtectedBranches = append(mqlProtectedBranches, mqlProtectedBranch)
@@ -2615,26 +2630,34 @@ func (r *mqlGitlabProjectPushRule) id() (string, error) {
 	return "gitlab.project.pushRule/" + strconv.FormatInt(r.Id.Data, 10), nil
 }
 
-// pushRules fetches push rules for the project
+// pushRules fetches push rules for the project, or null when the license does
+// not include them (404). A project that has the feature but never configured
+// it gets a 200 with a null body: every rule is off, and there is no record
+// behind them, so the id and creation time are null.
 func (p *mqlGitlabProject) pushRules() (*mqlGitlabProjectPushRule, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	projectID := int(p.Id.Data)
-	rules, resp, err := conn.Client().Projects.GetProjectPushRules(projectID)
+	rules, _, err := conn.Client().Projects.GetProjectPushRules(projectID)
 	if err != nil {
-		if resp != nil && resp.StatusCode == 404 {
-			p.PushRules.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil // no push rules configured
+		if err = tierMissingError(err); err != nil {
+			return nil, err
 		}
-		return nil, err
-	}
-	if rules == nil {
 		p.PushRules.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 
+	resourceID, ruleID := projectScopedID("gitlab.project.pushRule", p.Id.Data, "unconfigured"), llx.NilData
+	if rules == nil {
+		rules = &gitlab.ProjectPushRules{}
+	} else {
+		resourceID = "gitlab.project.pushRule/" + strconv.FormatInt(rules.ID, 10)
+		ruleID = llx.IntData(rules.ID)
+	}
+
 	ruleInfo := map[string]*llx.RawData{
-		"id":                         llx.IntData(rules.ID),
+		"__id":                       llx.StringData(resourceID),
+		"id":                         ruleID,
 		"commitMessageRegex":         llx.StringData(rules.CommitMessageRegex),
 		"commitMessageNegativeRegex": llx.StringData(rules.CommitMessageNegativeRegex),
 		"branchNameRegex":            llx.StringData(rules.BranchNameRegex),
@@ -2890,18 +2913,46 @@ func (p *mqlGitlabProject) deployTokens() ([]any, error) {
 	return mqlTokens, nil
 }
 
+// decodeProjectSecuritySettings decodes the security settings and whether
+// secret push protection is on. The settings are nil when the project has no
+// record. GitLab before 17.9 reports the setting as
+// pre_receive_secret_detection_enabled, and it is nil when neither name is
+// there.
+func decodeProjectSecuritySettings(raw json.RawMessage) (*gitlab.ProjectSecuritySettings, *bool, error) {
+	var settings *gitlab.ProjectSecuritySettings
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return nil, nil, err
+	}
+	var posture struct {
+		SecretPushProtectionEnabled      *bool `json:"secret_push_protection_enabled"`
+		PreReceiveSecretDetectionEnabled *bool `json:"pre_receive_secret_detection_enabled"`
+	}
+	if err := json.Unmarshal(raw, &posture); err != nil {
+		return nil, nil, err
+	}
+	if posture.SecretPushProtectionEnabled == nil {
+		return settings, posture.PreReceiveSecretDetectionEnabled, nil
+	}
+	return settings, posture.SecretPushProtectionEnabled, nil
+}
+
 // securitySettings fetches security settings for the project
 func (p *mqlGitlabProject) securitySettings() (*mqlGitlabProjectSecuritySetting, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
 	projectID := int(p.Id.Data)
-	settings, _, err := conn.Client().ProjectSecuritySettings.ListProjectSecuritySettings(projectID)
+	var raw json.RawMessage
+	_, err := getRawJSON(conn.Client(), "projects/"+strconv.Itoa(projectID)+"/security_settings", nil, &raw)
 	if err != nil {
 		if err = gatedError(err); err != nil {
 			return nil, err
 		}
 		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil // not available on this GitLab tier
+	}
+	settings, secretPushProtection, err := decodeProjectSecuritySettings(raw)
+	if err != nil {
+		return nil, err
 	}
 	if settings == nil {
 		p.SecuritySettings.State = plugin.StateIsSet | plugin.StateIsNull
@@ -2916,7 +2967,7 @@ func (p *mqlGitlabProject) securitySettings() (*mqlGitlabProjectSecuritySetting,
 		"autoFixSAST":                         llx.BoolData(settings.AutoFixSAST),
 		"continuousVulnerabilityScansEnabled": llx.BoolData(settings.ContinuousVulnerabilityScansEnabled),
 		"containerScanningForRegistryEnabled": llx.BoolData(settings.ContainerScanningForRegistryEnabled),
-		"secretPushProtectionEnabled":         llx.BoolData(settings.SecretPushProtectionEnabled),
+		"secretPushProtectionEnabled":         llx.BoolDataPtr(secretPushProtection),
 	}
 
 	mqlSetting, err := CreateResource(p.MqlRuntime, "gitlab.project.securitySetting", settingInfo)

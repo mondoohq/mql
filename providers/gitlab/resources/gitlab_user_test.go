@@ -214,3 +214,86 @@ func TestUserGatedReadsClassifyRefusals(t *testing.T) {
 		assert.EqualValues(t, 1, calls.Load())
 	})
 }
+
+func TestUserTwoFactorIsNullWhenNotReported(t *testing.T) {
+	// Synthetic: GitLab leaves two_factor_enabled out for a token that is not an
+	// administrator's.
+	read := func(t *testing.T, body string) *plugin.TValue[bool] {
+		runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/api/v4/users/10", r.URL.Path)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, body)
+		}))
+		res, err := NewResource(runtime, "gitlab.user", map[string]*llx.RawData{"id": llx.IntData(10)})
+		require.NoError(t, err)
+		assert.Equal(t, "dev", res.(*mqlGitlabUser).Username.Data)
+		return res.(*mqlGitlabUser).GetTwoFactorEnabled()
+	}
+
+	assert.NotZero(t, read(t, `{"id": 10, "username": "dev"}`).State&plugin.StateIsNull)
+	off := read(t, `{"id": 10, "username": "dev", "two_factor_enabled": false}`)
+	assert.Zero(t, off.State&plugin.StateIsNull)
+	assert.False(t, off.Data)
+	assert.True(t, read(t, `{"id": 10, "username": "dev", "two_factor_enabled": true}`).Data)
+}
+
+func TestSettingsAdministrators(t *testing.T) {
+	newSettings := func(t *testing.T, handler http.HandlerFunc) *mqlGitlabSettings {
+		t.Helper()
+		res, err := CreateResource(newTestGroupRuntime(t, handler), "gitlab.settings", map[string]*llx.RawData{"id": llx.IntData(1)})
+		require.NoError(t, err)
+		return res.(*mqlGitlabSettings)
+	}
+
+	// Synthetic: two pages of administrators.
+	t.Run("lists every page with the second factor", func(t *testing.T) {
+		calls := 0
+		admins := newSettings(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			assert.Equal(t, "/api/v4/users", r.URL.Path)
+			assert.Equal(t, "true", r.URL.Query().Get("admins"))
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Query().Get("page") == "1" {
+				w.Header().Set("X-Next-Page", "2")
+				fmt.Fprint(w, `[{"id": 1, "username": "root", "is_admin": true, "two_factor_enabled": false}]`)
+				return
+			}
+			fmt.Fprint(w, `[{"id": 2, "username": "ops", "is_admin": true, "two_factor_enabled": true},
+				{"id": 3, "username": "dev", "is_admin": false, "two_factor_enabled": false}]`)
+		}).GetAdministrators()
+		require.NoError(t, admins.Error)
+		require.Len(t, admins.Data, 2)
+		root, ops := admins.Data[0].(*mqlGitlabUser), admins.Data[1].(*mqlGitlabUser)
+		assert.Equal(t, "root", root.Username.Data)
+		assert.False(t, root.GetTwoFactorEnabled().Data)
+		assert.Zero(t, root.GetTwoFactorEnabled().State&plugin.StateIsNull)
+		assert.True(t, ops.GetTwoFactorEnabled().Data)
+		assert.True(t, root.GetIsAdmin().Data)
+		assert.Equal(t, 2, calls, "one filtered listing, no call per administrator")
+	})
+
+	// Synthetic: GitLab ignores the filter for a token that is not an
+	// administrator's and answers with plain users.
+	t.Run("an unfiltered answer is not a list of administrators", func(t *testing.T) {
+		calls := 0
+		handler := func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Next-Page", "2")
+			fmt.Fprint(w, `[{"id": 3, "username": "dev"}]`)
+		}
+		admins := newSettings(t, handler).GetAdministrators()
+		require.NoError(t, admins.Error)
+		assert.NotZero(t, admins.State&plugin.StateIsNull)
+		assert.Equal(t, 1, calls)
+
+		withStructuredErrors(t, true)
+		assert.ErrorIs(t, newSettings(t, handler).GetAdministrators().Error, llx.ErrForbidden)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		assertGatedRead(t, func(t *testing.T, status int) (bool, error) {
+			return gatedResult(newSettings(t, statusHandler(status).ServeHTTP).GetAdministrators())
+		})
+	})
+}

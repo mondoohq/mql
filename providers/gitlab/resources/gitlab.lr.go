@@ -1025,6 +1025,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.settings.applications": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetApplications()).ToDataRes(types.Array(types.Resource("gitlab.settings.application")))
 	},
+	"gitlab.settings.administrators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabSettings).GetAdministrators()).ToDataRes(types.Array(types.Resource("gitlab.user")))
+	},
 	"gitlab.settings.compliancePolicyGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabSettings).GetCompliancePolicyGroup()).ToDataRes(types.Resource("gitlab.group"))
 	},
@@ -1423,6 +1426,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.group.requireTwoFactorAuthentication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabGroup).GetRequireTwoFactorAuthentication()).ToDataRes(types.Bool)
+	},
+	"gitlab.group.requireTwoFactorAuthenticationFromAncestor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabGroup).GetRequireTwoFactorAuthenticationFromAncestor()).ToDataRes(types.Bool)
 	},
 	"gitlab.group.twoFactorGracePeriod": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabGroup).GetTwoFactorGracePeriod()).ToDataRes(types.Int)
@@ -5089,6 +5095,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGitlabSettings).Applications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gitlab.settings.administrators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabSettings).Administrators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gitlab.settings.compliancePolicyGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabSettings).CompliancePolicyGroup, ok = plugin.RawToTValue[*mqlGitlabGroup](v.Value, v.Error)
 		return
@@ -5659,6 +5669,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.group.requireTwoFactorAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabGroup).RequireTwoFactorAuthentication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gitlab.group.requireTwoFactorAuthenticationFromAncestor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabGroup).RequireTwoFactorAuthenticationFromAncestor, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gitlab.group.twoFactorGracePeriod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10220,6 +10234,7 @@ type mqlGitlabSettings struct {
 	Variables                                              plugin.TValue[[]any]
 	SystemHooks                                            plugin.TValue[[]any]
 	Applications                                           plugin.TValue[[]any]
+	Administrators                                         plugin.TValue[[]any]
 	CompliancePolicyGroup                                  plugin.TValue[*mqlGitlabGroup]
 	License                                                plugin.TValue[*mqlGitlabLicense]
 }
@@ -10922,6 +10937,22 @@ func (c *mqlGitlabSettings) GetApplications() *plugin.TValue[[]any] {
 		}
 
 		return c.applications()
+	})
+}
+
+func (c *mqlGitlabSettings) GetAdministrators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Administrators, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gitlab.settings", c.__id, "administrators")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.administrators()
 	})
 }
 
@@ -12144,75 +12175,76 @@ type mqlGitlabGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGitlabGroupInternal
-	Id                                   plugin.TValue[int64]
-	Name                                 plugin.TValue[string]
-	Path                                 plugin.TValue[string]
-	FullName                             plugin.TValue[string]
-	FullPath                             plugin.TValue[string]
-	CreatedAt                            plugin.TValue[*time.Time]
-	Description                          plugin.TValue[string]
-	WebURL                               plugin.TValue[string]
-	Visibility                           plugin.TValue[string]
-	RequireTwoFactorAuthentication       plugin.TValue[bool]
-	TwoFactorGracePeriod                 plugin.TValue[int64]
-	MembershipLock                       plugin.TValue[bool]
-	PreventForkingOutsideGroup           plugin.TValue[bool]
-	EmailsEnabled                        plugin.TValue[bool]
-	MentionsDisabled                     plugin.TValue[bool]
-	RequestAccessEnabled                 plugin.TValue[bool]
-	MarkedForDeletionOn                  plugin.TValue[*time.Time]
-	Namespace                            plugin.TValue[*mqlGitlabNamespace]
-	Projects                             plugin.TValue[[]any]
-	AllowedEmailDomainsList              plugin.TValue[string]
-	LfsEnabled                           plugin.TValue[bool]
-	IpRestrictionRanges                  plugin.TValue[string]
-	SharedWithGroups                     plugin.TValue[[]any]
-	ShareWithGroupLock                   plugin.TValue[bool]
-	SharedRunnersSetting                 plugin.TValue[string]
-	ProjectCreationLevel                 plugin.TValue[string]
-	SubGroupCreationLevel                plugin.TValue[string]
-	AutoDevopsEnabled                    plugin.TValue[bool]
-	WikiAccessLevel                      plugin.TValue[string]
-	DefaultBranchProtection              plugin.TValue[any]
-	LdapCn                               plugin.TValue[string]
-	LdapAccess                           plugin.TValue[int64]
-	LdapGroupLinks                       plugin.TValue[[]any]
-	RequireShaForMerge                   plugin.TValue[bool]
-	LockRequireShaForMerge               plugin.TValue[bool]
-	Members                              plugin.TValue[[]any]
-	MemberRoles                          plugin.TValue[[]any]
-	Subgroups                            plugin.TValue[[]any]
-	Labels                               plugin.TValue[[]any]
-	PushRules                            plugin.TValue[*mqlGitlabGroupPushRule]
-	AccessTokens                         plugin.TValue[[]any]
-	DeployTokens                         plugin.TValue[[]any]
-	ProtectedBranches                    plugin.TValue[[]any]
-	SamlGroupLinks                       plugin.TValue[[]any]
-	AuditEvents                          plugin.TValue[[]any]
-	Vulnerabilities                      plugin.TValue[[]any]
-	ContainerRegistryRepositories        plugin.TValue[[]any]
-	Packages                             plugin.TValue[[]any]
-	ParentGroup                          plugin.TValue[*mqlGitlabGroup]
-	EnterpriseAccessTokens               plugin.TValue[[]any]
-	EnterpriseSshKeys                    plugin.TValue[[]any]
-	ServiceAccounts                      plugin.TValue[[]any]
-	SshCertificates                      plugin.TValue[[]any]
-	ScimIdentities                       plugin.TValue[[]any]
-	AccessRequests                       plugin.TValue[[]any]
-	Webhooks                             plugin.TValue[[]any]
-	Variables                            plugin.TValue[[]any]
-	PreventSharingGroupsOutsideHierarchy plugin.TValue[bool]
-	EnabledGitAccessProtocol             plugin.TValue[string]
-	DuoAvailability                      plugin.TValue[string]
-	ExperimentFeaturesEnabled            plugin.TValue[bool]
-	FileTemplateProject                  plugin.TValue[*mqlGitlabProject]
-	MergeRequestApprovalSettings         plugin.TValue[*mqlGitlabMergeRequestApprovalSettings]
-	Applications                         plugin.TValue[[]any]
-	ProtectedEnvironments                plugin.TValue[[]any]
-	PendingInvitations                   plugin.TValue[[]any]
-	BillableMembers                      plugin.TValue[[]any]
-	Runners                              plugin.TValue[[]any]
-	Integrations                         plugin.TValue[[]any]
+	Id                                         plugin.TValue[int64]
+	Name                                       plugin.TValue[string]
+	Path                                       plugin.TValue[string]
+	FullName                                   plugin.TValue[string]
+	FullPath                                   plugin.TValue[string]
+	CreatedAt                                  plugin.TValue[*time.Time]
+	Description                                plugin.TValue[string]
+	WebURL                                     plugin.TValue[string]
+	Visibility                                 plugin.TValue[string]
+	RequireTwoFactorAuthentication             plugin.TValue[bool]
+	RequireTwoFactorAuthenticationFromAncestor plugin.TValue[bool]
+	TwoFactorGracePeriod                       plugin.TValue[int64]
+	MembershipLock                             plugin.TValue[bool]
+	PreventForkingOutsideGroup                 plugin.TValue[bool]
+	EmailsEnabled                              plugin.TValue[bool]
+	MentionsDisabled                           plugin.TValue[bool]
+	RequestAccessEnabled                       plugin.TValue[bool]
+	MarkedForDeletionOn                        plugin.TValue[*time.Time]
+	Namespace                                  plugin.TValue[*mqlGitlabNamespace]
+	Projects                                   plugin.TValue[[]any]
+	AllowedEmailDomainsList                    plugin.TValue[string]
+	LfsEnabled                                 plugin.TValue[bool]
+	IpRestrictionRanges                        plugin.TValue[string]
+	SharedWithGroups                           plugin.TValue[[]any]
+	ShareWithGroupLock                         plugin.TValue[bool]
+	SharedRunnersSetting                       plugin.TValue[string]
+	ProjectCreationLevel                       plugin.TValue[string]
+	SubGroupCreationLevel                      plugin.TValue[string]
+	AutoDevopsEnabled                          plugin.TValue[bool]
+	WikiAccessLevel                            plugin.TValue[string]
+	DefaultBranchProtection                    plugin.TValue[any]
+	LdapCn                                     plugin.TValue[string]
+	LdapAccess                                 plugin.TValue[int64]
+	LdapGroupLinks                             plugin.TValue[[]any]
+	RequireShaForMerge                         plugin.TValue[bool]
+	LockRequireShaForMerge                     plugin.TValue[bool]
+	Members                                    plugin.TValue[[]any]
+	MemberRoles                                plugin.TValue[[]any]
+	Subgroups                                  plugin.TValue[[]any]
+	Labels                                     plugin.TValue[[]any]
+	PushRules                                  plugin.TValue[*mqlGitlabGroupPushRule]
+	AccessTokens                               plugin.TValue[[]any]
+	DeployTokens                               plugin.TValue[[]any]
+	ProtectedBranches                          plugin.TValue[[]any]
+	SamlGroupLinks                             plugin.TValue[[]any]
+	AuditEvents                                plugin.TValue[[]any]
+	Vulnerabilities                            plugin.TValue[[]any]
+	ContainerRegistryRepositories              plugin.TValue[[]any]
+	Packages                                   plugin.TValue[[]any]
+	ParentGroup                                plugin.TValue[*mqlGitlabGroup]
+	EnterpriseAccessTokens                     plugin.TValue[[]any]
+	EnterpriseSshKeys                          plugin.TValue[[]any]
+	ServiceAccounts                            plugin.TValue[[]any]
+	SshCertificates                            plugin.TValue[[]any]
+	ScimIdentities                             plugin.TValue[[]any]
+	AccessRequests                             plugin.TValue[[]any]
+	Webhooks                                   plugin.TValue[[]any]
+	Variables                                  plugin.TValue[[]any]
+	PreventSharingGroupsOutsideHierarchy       plugin.TValue[bool]
+	EnabledGitAccessProtocol                   plugin.TValue[string]
+	DuoAvailability                            plugin.TValue[string]
+	ExperimentFeaturesEnabled                  plugin.TValue[bool]
+	FileTemplateProject                        plugin.TValue[*mqlGitlabProject]
+	MergeRequestApprovalSettings               plugin.TValue[*mqlGitlabMergeRequestApprovalSettings]
+	Applications                               plugin.TValue[[]any]
+	ProtectedEnvironments                      plugin.TValue[[]any]
+	PendingInvitations                         plugin.TValue[[]any]
+	BillableMembers                            plugin.TValue[[]any]
+	Runners                                    plugin.TValue[[]any]
+	Integrations                               plugin.TValue[[]any]
 }
 
 // createGitlabGroup creates a new instance of this resource
@@ -12290,6 +12322,12 @@ func (c *mqlGitlabGroup) GetVisibility() *plugin.TValue[string] {
 
 func (c *mqlGitlabGroup) GetRequireTwoFactorAuthentication() *plugin.TValue[bool] {
 	return &c.RequireTwoFactorAuthentication
+}
+
+func (c *mqlGitlabGroup) GetRequireTwoFactorAuthenticationFromAncestor() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RequireTwoFactorAuthenticationFromAncestor, func() (bool, error) {
+		return c.requireTwoFactorAuthenticationFromAncestor()
+	})
 }
 
 func (c *mqlGitlabGroup) GetTwoFactorGracePeriod() *plugin.TValue[int64] {
