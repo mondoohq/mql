@@ -335,3 +335,22 @@ func TestVerifyOCI_TotalLayerBytesAreBounded(t *testing.T) {
 	_, err = VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust), bound(1199))
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err), err)
 }
+
+// Synthetic: a layer the registry does not serve, with a URL to read it from;
+// no target showed this.
+func TestVerifyOCI_LayerWithURLs(t *testing.T) {
+	c := newOCICase(t)
+	blob := []byte("layer")
+	const mt = types.OCIRestrictedLayer
+	layer := static.NewLayer(blob, mt)
+	img, err := mutate.Append(empty.Image,
+		mutate.Addendum{Layer: layer, URLs: []string{"http://127.0.0.1:1/layer"}},
+		mutate.Addendum{Layer: layer})
+	require.NoError(t, err)
+	// The restricted layer type is not uploaded with the manifest.
+	require.NoError(t, remote.Write(c.repo.Tag(strings.Replace(c.digest.DigestStr(), ":", "-", 1)+".att"), img))
+
+	_, err = VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err), err)
+	assert.ErrorContains(t, err, "outside the registry")
+}

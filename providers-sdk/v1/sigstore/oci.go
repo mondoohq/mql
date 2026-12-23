@@ -293,6 +293,18 @@ func (c *config) readLayer(img v1.Image, l v1.Descriptor) ([]byte, error) {
 	if l.Size > c.maxBlob {
 		return nil, llx.MalformedData(fmt.Errorf("a signature layer is %d bytes, above the %d-byte bound", l.Size, c.maxBlob))
 	}
+	// The registry client requests the URLs of a descriptor when the registry
+	// does not serve the blob. It finds the descriptor by digest, so every
+	// descriptor with this digest counts.
+	m, err := img.Manifest()
+	if err != nil {
+		return nil, classifyRegistry(err)
+	}
+	for _, d := range append([]v1.Descriptor{m.Config}, m.Layers...) {
+		if d.Digest == l.Digest && len(d.URLs) > 0 {
+			return nil, llx.MalformedData(fmt.Errorf("the signature layer %s names URLs outside the registry", l.Digest))
+		}
+	}
 	layer, err := img.LayerByDigest(l.Digest)
 	if err != nil {
 		return nil, classifyRegistry(err)
