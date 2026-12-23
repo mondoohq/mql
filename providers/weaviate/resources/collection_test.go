@@ -250,13 +250,13 @@ func TestTenantStatus(t *testing.T) {
 // second Ollama vector is synthetic.
 func TestCollectionModulesOfNamedVectors(t *testing.T) {
 	args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "Named", "vectorConfig": {
-		"oll": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://oll:11434", "model": "nomic"}}},
-		"oll2": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://second:11434"}}},
+		"local": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://ollama:11434", "model": "nomic"}}},
+		"second": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://second:11434"}}},
 		"own": {"vectorizer": {"none": {}}},
 		"title": {"vectorizer": {"text2vec-openai": {"baseURL": "https://api.openai.com"}}}}}`))
 	assert.Equal(t, []any{"text2vec-ollama", "text2vec-openai"}, args["modules"].Value)
 	assert.Equal(t, map[string]any{
-		"text2vec-ollama": "http://oll:11434",
+		"text2vec-ollama": "http://ollama:11434",
 		"text2vec-openai": "https://api.openai.com",
 	}, args["moduleEndpoints"].Value)
 }

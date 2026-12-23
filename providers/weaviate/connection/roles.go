@@ -169,8 +169,15 @@ type RoleMembers struct {
 
 // RoleMembers reads the users and groups holding one role through the endpoint
 // that predates the separate user and group assignment endpoints. It is the
-// only source of role assignments on Weaviate 1.29.
+// only source of role assignments on Weaviate 1.29. Each role is read once: the
+// roles of every group are derived from the members of all roles.
 func (c *WeaviateConnection) RoleMembers(ctx context.Context, name string) (*RoleMembers, error) {
+	c.roleMembersLock.Lock()
+	defer c.roleMembersLock.Unlock()
+	if members, ok := c.roleMembers[name]; ok {
+		return members, nil
+	}
+
 	var ids []string
 	if err := c.getJSON(ctx, "/v1/authz/roles/"+url.PathEscape(name)+"/users", &ids); err != nil {
 		return nil, err
@@ -183,6 +190,10 @@ func (c *WeaviateConnection) RoleMembers(ctx context.Context, name string) (*Rol
 			members.Users = append(members.Users, id)
 		}
 	}
+	if c.roleMembers == nil {
+		c.roleMembers = map[string]*RoleMembers{}
+	}
+	c.roleMembers[name] = members
 	return members, nil
 }
 
