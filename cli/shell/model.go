@@ -211,8 +211,13 @@ func (m *shellModel) saveHistory() {
 	}
 
 	rawHistory := strings.Join(m.history, "\n")
-	if err := os.WriteFile(m.historyPath, []byte(rawHistory), 0o640); err != nil {
+	if err := os.WriteFile(m.historyPath, []byte(rawHistory), 0o600); err != nil {
 		log.Error().Err(err).Msg("failed to save history")
+		return
+	}
+	// WriteFile keeps the mode of an existing file.
+	if err := os.Chmod(m.historyPath, 0o600); err != nil {
+		log.Error().Err(err).Msg("failed to set permissions of the history file")
 	}
 }
 
