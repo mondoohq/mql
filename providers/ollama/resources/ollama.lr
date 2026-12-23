@@ -383,7 +383,7 @@ private ollama.model.info @defaults("architecture parameterCount sizeLabel") {
   sizeLabel string
   // GGUF-embedded license identifier
   license string
-  // Model author or organization
+  // Model author, or the organization when no author is named
   author string
   // Model description
   description string
@@ -406,8 +406,12 @@ private ollama.model.info @defaults("architecture parameterCount sizeLabel") {
   // Number of attention heads
   headCount int
   // Number of key-value attention heads (for GQA)
+  //
+  // Null when the model file does not state one number for all layers.
   headCountKv int
   // Vocabulary size
+  //
+  // Null when the model file does not state it.
   vocabSize int
   // Number of experts (for MoE models, 0 otherwise)
   expertCount int
