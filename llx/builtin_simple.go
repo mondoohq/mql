@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -1801,6 +1802,14 @@ func float64InRange(e *blockExecutor, val float64, chunk *Chunk, ref uint64) (*R
 		if val < minval {
 			return BoolFalse, 0, nil
 		}
+	case string:
+		min, err := strconv.ParseFloat(minval, 64)
+		if err != nil {
+			return &RawData{Type: types.Bool, Error: errors.New("failed to parse minimum value of inRange as a number")}, 0, nil
+		}
+		if val < min {
+			return BoolFalse, 0, nil
+		}
 	}
 
 	maxRef := chunk.Function.Args[1]
@@ -1867,7 +1876,7 @@ func stringInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 	}
 
 	f, err := strconv.ParseFloat(val, 64)
-	if err == nil {
+	if err == nil && !math.IsNaN(f) {
 		return float64InRange(e, f, chunk, ref)
 	}
 

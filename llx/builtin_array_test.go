@@ -195,3 +195,9 @@ func TestMissingValues(t *testing.T) {
 		})
 	}
 }
+
+func TestArraySampleKeepsTheList(t *testing.T) {
+	list := []any{1, 2, 3, 4, 5}
+	assert.Len(t, _arraySample(list, 4), 4)
+	assert.Equal(t, []any{1, 2, 3, 4, 5}, list)
+}

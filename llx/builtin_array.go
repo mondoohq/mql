@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/rand"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -304,6 +305,8 @@ func arrayWhereNotV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 
 func _arraySample(array []any, cnt int64) []any {
 	res := make([]any, 0)
+	// The loop removes the picked items from the list, so it works on a copy.
+	array = slices.Clone(array)
 	// Note: we still go through the list, even if more items are requested than the list contains.
 	// In that case we only return what we have, but in random order.
 	for i := 0; i < int(cnt) && len(array) > 0; i++ {
@@ -1455,7 +1458,7 @@ func intarrayCmpFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint6
 }
 
 func intarrayNotFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return rawboolOpV2(e, bind, chunk, ref, func(left *RawData, right *RawData) bool {
+	return rawboolNotOpV2(e, bind, chunk, ref, func(left *RawData, right *RawData) bool {
 		return cmpArrayOne(left, right, opIntCmpFloat)
 	})
 }
@@ -1467,7 +1470,7 @@ func floatarrayCmpIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint6
 }
 
 func floatarrayNotIntV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return rawboolOpV2(e, bind, chunk, ref, func(left *RawData, right *RawData) bool {
+	return rawboolNotOpV2(e, bind, chunk, ref, func(left *RawData, right *RawData) bool {
 		return cmpArrayOne(left, right, opFloatCmpInt)
 	})
 }

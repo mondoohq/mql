@@ -1674,7 +1674,11 @@ func dictContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 	res := make([]any, 0)
 	var skip bool
 	for i := range org {
-		skip = !slices.Contains(filters, org[i])
+		skip = !slices.ContainsFunc(filters, func(f any) bool {
+			// dictScalarEqual so that the numbers in JSON data, which are floats,
+			// match int arguments, as they do with ==.
+			return rawValuesEqual(org[i], f) || dictScalarEqual(org[i], f)
+		})
 
 		if !skip {
 			res = append(res, org[i])
