@@ -5,9 +5,11 @@ package resources
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/cockroachdb/errors"
 	"github.com/jomei/notionapi"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/notion/connection"
@@ -27,17 +29,35 @@ func (r *mqlNotionDatabase) id() (string, error) {
 	return r.Id.Data, nil
 }
 
-// databases lists the databases visible to this integration through
-// Notion's search endpoint.
+// databases lists the databases visible to this integration.
+//
+// Since API version 2025-09-03 search returns data sources, the tables that
+// live under a database, not databases: a database with several data
+// sources shows up once per source. The walk collects the distinct parent
+// databases of the data sources and reads each one, since only the database
+// carries its url, publicUrl and parent.
 func (r *mqlNotion) databases() ([]any, error) {
 	conn := r.conn()
-	list, err := searchNotionDatabases(conn)
+	sources, err := searchNotionDataSources(context.Background(), conn)
 	if err != nil {
 		return nil, err
 	}
 
-	res := make([]any, 0, len(list))
-	for _, db := range list {
+	ids := dataSourceDatabaseIDs(sources)
+	res := make([]any, 0, len(ids))
+	for _, id := range ids {
+		db, err := conn.Client().Database.Get(context.Background(), notionapi.DatabaseID(id))
+		if err != nil {
+			// One database the token can see a data source of but cannot
+			// read is a partial result, not a reason to drop every other
+			// database.
+			if isNotionNotReadable(err) {
+				log.Warn().Err(err).Str("database", id).
+					Msg("notion> cannot read the database of a shared data source, skipping it")
+				continue
+			}
+			return nil, err
+		}
 		mqlDb, err := mqlNotionDatabaseFromAPI(r.MqlRuntime, db)
 		if err != nil {
 			return nil, err
@@ -47,32 +67,111 @@ func (r *mqlNotion) databases() ([]any, error) {
 	return res, nil
 }
 
-// searchNotionDatabases paginates POST /v1/search filtered to databases,
-// following start_cursor/has_more/next_cursor to completion. Notion has no
-// "list all databases" endpoint; search is the only way to enumerate what
-// this integration was given access to.
-func searchNotionDatabases(conn *connection.NotionConnection) ([]*notionapi.Database, error) {
-	client := conn.Client()
+// notionRequester sends one raw call to Notion's REST API. The connection
+// implements it; tests swap in a fake.
+type notionRequester interface {
+	Request(ctx context.Context, method, path string, body, out any) error
+}
 
-	return walkCursor(func(cursor notionapi.Cursor) ([]*notionapi.Database, notionapi.Cursor, bool, error) {
-		resp, err := client.Search.Do(context.Background(), &notionapi.SearchRequest{
-			Filter:      notionapi.SearchFilter{Property: "object", Value: "database"},
-			StartCursor: cursor,
-			PageSize:    100,
-		})
-		if err != nil {
+// notionParent is the parent object of a 2025-09-03 data source or page.
+// The community SDK's Parent has no data_source_id.
+type notionParent struct {
+	Type         string `json:"type"`
+	DatabaseID   string `json:"database_id,omitempty"`
+	DataSourceID string `json:"data_source_id,omitempty"`
+	PageID       string `json:"page_id,omitempty"`
+	BlockID      string `json:"block_id,omitempty"`
+	Workspace    bool   `json:"workspace,omitempty"`
+}
+
+// notionDataSource is the part of a data source object, as search returns
+// it under API version 2025-09-03, that the databases walk needs.
+type notionDataSource struct {
+	Object string       `json:"object"`
+	ID     string       `json:"id"`
+	Parent notionParent `json:"parent"`
+}
+
+// notionDataSourceSearchResponse is one page of POST /v1/search filtered to
+// data sources.
+type notionDataSourceSearchResponse struct {
+	Results    []notionDataSource `json:"results"`
+	HasMore    bool               `json:"has_more"`
+	NextCursor *string            `json:"next_cursor"`
+}
+
+// notionSearchFilterDataSource is the search filter value that selects data
+// sources. API version 2025-09-03 rejects the older "database".
+const notionSearchFilterDataSource = "data_source"
+
+// notionDataSourceSearchRequest builds the body of one search call.
+func notionDataSourceSearchRequest(cursor notionapi.Cursor) map[string]any {
+	body := map[string]any{
+		"filter":    map[string]string{"property": "object", "value": notionSearchFilterDataSource},
+		"page_size": 100,
+	}
+	if cursor != "" {
+		body["start_cursor"] = string(cursor)
+	}
+	return body
+}
+
+// searchNotionDataSources paginates POST /v1/search filtered to data
+// sources, following start_cursor/has_more/next_cursor to completion.
+// Notion has no "list all data sources" endpoint; search is the only way to
+// enumerate what this integration was given access to. This is a raw call
+// because the community SDK cannot decode data source results.
+func searchNotionDataSources(ctx context.Context, client notionRequester) ([]notionDataSource, error) {
+	return walkCursor(func(cursor notionapi.Cursor) ([]notionDataSource, notionapi.Cursor, bool, error) {
+		var resp notionDataSourceSearchResponse
+		if err := client.Request(ctx, http.MethodPost, "search", notionDataSourceSearchRequest(cursor), &resp); err != nil {
 			return nil, "", false, err
 		}
-		page := make([]*notionapi.Database, 0, len(resp.Results))
-		for _, result := range resp.Results {
-			db, ok := result.(*notionapi.Database)
-			if !ok {
+		page := make([]notionDataSource, 0, len(resp.Results))
+		for _, ds := range resp.Results {
+			if ds.Object != notionSearchFilterDataSource {
 				continue
 			}
-			page = append(page, db)
+			page = append(page, ds)
 		}
-		return page, resp.NextCursor, resp.HasMore, nil
+		next := notionapi.Cursor("")
+		if resp.NextCursor != nil {
+			next = notionapi.Cursor(*resp.NextCursor)
+		}
+		return page, next, resp.HasMore, nil
 	})
+}
+
+// dataSourceDatabaseIDs returns the distinct databases the data sources
+// belong to, in the order search returned them. A data source whose parent
+// is not a database (an externally synced source parented by another data
+// source, or a partial object without a parent) names no database and is
+// left out.
+func dataSourceDatabaseIDs(sources []notionDataSource) []string {
+	seen := map[string]struct{}{}
+	ids := []string{}
+	for _, ds := range sources {
+		if ds.Parent.Type != "database_id" || ds.Parent.DatabaseID == "" {
+			continue
+		}
+		if _, ok := seen[ds.Parent.DatabaseID]; ok {
+			continue
+		}
+		seen[ds.Parent.DatabaseID] = struct{}{}
+		ids = append(ids, ds.Parent.DatabaseID)
+	}
+	return ids
+}
+
+// isNotionNotReadable reports whether Notion refused to return one object
+// this token found through search: 404 object_not_found, or 403
+// restricted_resource.
+func isNotionNotReadable(err error) bool {
+	var apiErr *notionapi.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.Status == http.StatusNotFound || isRestrictedResource(err)
 }
 
 // mqlNotionDatabaseFromAPI maps a single *notionapi.Database to its MQL
