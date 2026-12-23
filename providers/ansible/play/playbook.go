@@ -121,6 +121,9 @@ type Play struct {
 	// pulls in, the usual shape of a site.yml.
 	// see https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/import_playbook_module.html
 	ImportPlaybook string `yaml:"-"`
+
+	// Line is the line of the file the play starts on.
+	Line int `yaml:"-"`
 }
 
 // playAlias decodes a play without recursing into Play.UnmarshalYAML.
@@ -134,6 +137,7 @@ func (p *Play) UnmarshalYAML(node *yaml.Node) error {
 		return err
 	}
 	*p = Play(a)
+	p.Line = node.Line
 	if node.Kind != yaml.MappingNode {
 		return nil
 	}
@@ -307,6 +311,9 @@ type Task struct {
 	// Always runs regardless of the results of the block
 	// see https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html
 	Always []*Task `yaml:"always,omitempty"`
+
+	// Line is the line of the file the task starts on.
+	Line int `yaml:"-"`
 }
 
 // taskAlias decodes a task without recursing into Task.UnmarshalYAML.
@@ -323,6 +330,7 @@ func (t *Task) UnmarshalYAML(node *yaml.Node) error {
 		return err
 	}
 	*t = Task(a)
+	t.Line = node.Line
 	for key, v := range t.Action {
 		name := keywordName(key)
 		if name == key {
@@ -852,6 +860,9 @@ type Flag struct {
 	// Expr is the raw value when it cannot be resolved without running
 	// Ansible: a template or a string Ansible does not read as a boolean.
 	Expr string
+	// Set reports whether the keyword is there with a value. Without one the
+	// play or task inherits the setting.
+	Set bool
 }
 
 // Known reports whether the flag's value was resolved statically.
@@ -873,12 +884,14 @@ func (f *Flag) UnmarshalYAML(node *yaml.Node) error {
 			// A list or mapping is not a value Ansible accepts for a boolean
 			// keyword. Keep the play instead of failing the whole file.
 			f.Expr = "<" + valueKindName(v) + ">"
+			f.Set = true
 			return nil
 		}
 		raw = s
 	} else if node.Tag == "!!null" {
 		return nil
 	}
+	f.Set = true
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "y", "yes", "on", "1", "1.0", "true", "t":
 		f.Value = true

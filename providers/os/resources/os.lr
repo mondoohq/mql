@@ -10595,8 +10595,14 @@ private docker.file.stage @defaults("from.name") {
   // such as an `ARG` without a default. A stage without `USER` has the user
   // of the stage it is built from (`FROM <stage>`). A stage built from an
   // image and without `USER` counts as root, because the image's user is not
-  // visible from the Dockerfile alone.
+  // visible from the Dockerfile alone. `hasUser` is false for such a stage.
   runsAsRoot bool
+  // Whether the Dockerfile sets the user of this stage
+  //
+  // True when the stage has a `USER` instruction, or the stage it is built
+  // from (`FROM <stage>`) does. When false, the base image decides: the image
+  // can set a user of its own, and runs as root when it sets none.
+  hasUser bool
   // Whether this stage defines a HEALTHCHECK
   //
   // True when the stage's last `HEALTHCHECK` instruction defines a check.
@@ -17967,9 +17973,21 @@ registrykey.property @defaults("path name") {
 // digest portion), the `identifierType` (`tag` or `digest`), and the
 // source `repository`. Records exactly which image a running container
 // or scan target was built from.
+//
+// Without an argument it is the container image being scanned, from a
+// registry, a local engine or a saved image file. Only for that one are the
+// fields of the image configuration known: `user`, `runsAsRoot`, `program`,
+// `exposedPorts`, `hasHealthcheck`, `createdAt` and `baseImage`. For any other
+// reference they are null, so write `runsAsRoot == false` and not
+// `runsAsRoot != true`. A running container is `docker.container`, with its
+// image as `sourceImage`.
 container.image @defaults("name") {
   init(reference? string)
   // Original image reference as provided
+  //
+  // For the scanned image the reference it was found under. Null, like `name`,
+  // `identifier`, `identifierType` and `repository`, for a saved image file,
+  // which names none.
   reference string
   // Fully-qualified reference name
   name string
@@ -17979,6 +17997,46 @@ container.image @defaults("name") {
   identifierType string
   // Repository the container image is pulled from
   repository() container.repository
+  // Account a container started from the image runs as by default
+  //
+  // The image's `USER`, for example `1000:1000` or `nginx`. Empty when the
+  // image sets none, which means root on Linux. A pod's `runAsUser` or
+  // `docker run --user` overrides it.
+  user() string
+  // Whether a container started from the image runs as root by default
+  //
+  // True when `user` is empty, or its user part is `root` or a number equal to
+  // 0 (such as `0` or `00`). A name other than `root` counts as not root, even
+  // when the image's /etc/passwd gives it UID 0. Null for a Windows image.
+  runsAsRoot() bool
+  // Program a container started from the image runs by default
+  //
+  // The first word of the image's entrypoint, or of its command when it has no
+  // entrypoint, for example `/docker-entrypoint.sh`, or `/bin/sh` for a command
+  // in shell form. The arguments are left out, since they can hold secrets.
+  // Null when the image sets neither, or when the program cannot be told from
+  // its arguments, such as an unquoted Windows path with a space in it.
+  program() string
+  // Ports the image declares with `EXPOSE`, as `port/protocol` (e.g., 80/tcp)
+  //
+  // Exposing a port documents it, it does not publish it on the host.
+  exposedPorts() []string
+  // Whether the image defines a health check
+  //
+  // False when it defines none, or when it disables the one of its base image
+  // with `HEALTHCHECK NONE`. Images in the OCI format have no field for one,
+  // so a builder that writes that format may leave it out.
+  hasHealthcheck() bool
+  // Time the image was built, null when the image does not record it
+  //
+  // As the builder wrote it. Reproducible builds write a fixed date, often
+  // 1970-01-01 or 1980-01-01.
+  createdAt() time
+  // Image this one was built on, null when the builder did not record it
+  //
+  // From the `org.opencontainers.image.base.name` label. Few builders set it,
+  // and an image can inherit the label from its own base image.
+  baseImage() container.image
 }
 
 // Container registry repository

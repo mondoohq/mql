@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/spf13/afero"
@@ -235,5 +236,23 @@ func BenchmarkTarReadFiles(b *testing.B) {
 				b.Fatal(err)
 			}
 		}
+	}
+}
+
+// Synthetic: a health check that is disabled, empty or absent is none.
+func TestImageConfigFromHealthcheck(t *testing.T) {
+	assert.Nil(t, tar.ImageConfigFrom(nil))
+	for name, c := range map[string]struct {
+		hc   *v1.HealthConfig
+		want bool
+	}{
+		"absent":   {nil, false},
+		"inherits": {&v1.HealthConfig{}, false},
+		"disabled": {&v1.HealthConfig{Test: []string{"NONE"}}, false},
+		"defined":  {&v1.HealthConfig{Test: []string{"CMD-SHELL", "true"}}, true},
+	} {
+		cfg := tar.ImageConfigFrom(&v1.ConfigFile{Config: v1.Config{Healthcheck: c.hc}})
+		assert.Equal(t, c.want, cfg.HasHealthcheck, name)
+		assert.Nil(t, cfg.Created, "no build time is recorded")
 	}
 }

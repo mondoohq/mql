@@ -1198,6 +1198,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"network.host.dns": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetDns()).ToDataRes(types.Resource("dns"))
 	},
+	"network.host.reverseRecords": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetReverseRecords()).ToDataRes(types.Array(types.Resource("dns.record")))
+	},
 	"network.host.tls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetTls()).ToDataRes(types.Resource("tls"))
 	},
@@ -2586,6 +2589,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"network.host.dns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetworkHost).Dns, ok = plugin.RawToTValue[*mqlDns](v.Value, v.Error)
+		return
+	},
+	"network.host.reverseRecords": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).ReverseRecords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"network.host.tls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6392,12 +6399,13 @@ type mqlNetworkHost struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlNetworkHostInternal it will be used here
-	Fqdn       plugin.TValue[string]
-	Scheme     plugin.TValue[string]
-	DomainName plugin.TValue[*mqlDomainName]
-	Dns        plugin.TValue[*mqlDns]
-	Tls        plugin.TValue[*mqlTls]
-	Smtp       plugin.TValue[*mqlSmtp]
+	Fqdn           plugin.TValue[string]
+	Scheme         plugin.TValue[string]
+	DomainName     plugin.TValue[*mqlDomainName]
+	Dns            plugin.TValue[*mqlDns]
+	ReverseRecords plugin.TValue[[]any]
+	Tls            plugin.TValue[*mqlTls]
+	Smtp           plugin.TValue[*mqlSmtp]
 }
 
 // createNetworkHost creates a new instance of this resource
@@ -6478,6 +6486,22 @@ func (c *mqlNetworkHost) GetDns() *plugin.TValue[*mqlDns] {
 		}
 
 		return c.dns()
+	})
+}
+
+func (c *mqlNetworkHost) GetReverseRecords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReverseRecords, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network.host", c.__id, "reverseRecords")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.reverseRecords()
 	})
 }
 

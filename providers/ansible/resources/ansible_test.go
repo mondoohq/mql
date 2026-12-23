@@ -492,3 +492,53 @@ func TestImportedTasksSearchPathAndMalformed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, missing)
 }
+
+// Synthetic: lines counted in the text below, with comments, a blank line and
+// a nested block between the entries.
+func TestLinesAndDeclaredBecome(t *testing.T) {
+	rt := newTestRuntime(t, `---
+# web tier
+- name: inherits
+  hosts: web
+  tasks:
+
+    # sets it off
+    - name: off
+      command: /bin/true
+      become: false
+    - block:
+        - name: nested
+          command: /bin/true
+- hosts: db
+  become: "{{ needs_root }}"
+`)
+	plays, err := (&mqlAnsible{MqlRuntime: rt}).plays()
+	require.NoError(t, err)
+	require.Len(t, plays, 2)
+
+	web := plays[0].(*mqlAnsiblePlay)
+	assert.Equal(t, int64(3), web.Line.Data)
+	assert.False(t, web.BecomeDeclared.Data)
+	assert.False(t, web.Become.Data)
+
+	db := plays[1].(*mqlAnsiblePlay)
+	assert.Equal(t, int64(14), db.Line.Data)
+	assert.True(t, db.BecomeDeclared.Data, "a template sets it, to a value only known at run time")
+	assert.True(t, db.Become.IsNull())
+
+	tasks, err := web.tasks()
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+	off := tasks[0].(*mqlAnsibleTask)
+	assert.Equal(t, int64(8), off.Line.Data)
+	assert.True(t, off.BecomeDeclared.Data)
+	assert.False(t, off.Become.Data)
+
+	block := tasks[1].(*mqlAnsibleTask)
+	assert.Equal(t, int64(11), block.Line.Data)
+	nested, err := block.block()
+	require.NoError(t, err)
+	require.Len(t, nested, 1)
+	assert.Equal(t, int64(12), nested[0].(*mqlAnsibleTask).Line.Data)
+	assert.False(t, nested[0].(*mqlAnsibleTask).BecomeDeclared.Data)
+}

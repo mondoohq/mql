@@ -964,6 +964,9 @@ dns @defaults("fqdn") @global {
   // instead of a full record-type sweep. That keeps it affordable to
   // instantiate per element of a list, such as checking the reverse DNS of
   // every mail exchanger.
+  //
+  // Empty when the scan target is an IP address, which has no name to resolve:
+  // `network.host.reverseRecords` looks up the target address itself.
   reverseRecords(fqdn) []dns.record
 }
 
@@ -1457,6 +1460,14 @@ network.host @defaults("fqdn") @root {
   domainName() domainName
   // DNS records for this host
   dns() dns
+  // Reverse DNS (PTR) records of the address this connection targets
+  //
+  // The names the owner of the address gives it. Anyone can put any name
+  // there, so it is a hint until the name resolves back to the address. Empty
+  // when the address has no PTR record, and an error when the lookup failed.
+  // Null when the target is a name: `dns.reverseRecords` looks up the
+  // addresses a name resolves to.
+  reverseRecords() []dns.record
   // TLS endpoint of this host
   tls() tls
   // SMTP endpoint of this host, on port 25
