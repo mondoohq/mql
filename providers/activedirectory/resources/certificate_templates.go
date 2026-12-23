@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -218,22 +219,22 @@ func (a *mqlActivedirectory) certificateTemplates() ([]any, error) {
 			enrollPermsRaw[i] = v
 		}
 
-		// ESC vulnerability checks.
-		isESC1 := isPublished && enrolleeSuppliesSubject && hasAuthEKU &&
-			lowPrivEnroll && !managerApproval && authorizedSigs == 0
-		isESC2 := isPublished && (hasAnyPurposeEKU || hasNoEKU) &&
-			lowPrivEnroll && !managerApproval
-		isESC3 := isPublished && ekuSet[ekuCertRequestAgent] && lowPrivEnroll
+		// ESC vulnerability checks. Each needs a low-privileged principal that
+		// gets a certificate with nobody else involved: no manager approves the
+		// request and no enrollment agent signs it.
+		freeEnrollment := isPublished && lowPrivEnroll && !managerApproval && authorizedSigs == 0
+		isESC1 := freeEnrollment && enrolleeSuppliesSubject && hasAuthEKU
+		isESC2 := freeEnrollment && (hasAnyPurposeEKU || hasNoEKU)
+		isESC3 := freeEnrollment && ekuSet[ekuCertRequestAgent]
 
 		// ESC9: CT_FLAG_NO_SECURITY_EXTENSION set, has auth EKU, low-priv enrollment.
 		// Without the SID extension the DC cannot enforce strong certificate binding,
 		// allowing an attacker to authenticate as another principal.
-		isESC9 := isPublished && noSecurityExtension && hasAuthEKU &&
-			lowPrivEnroll && !managerApproval
+		isESC9 := freeEnrollment && noSecurityExtension && hasAuthEKU
 
 		// Issuance policy OIDs for ESC13 analysis.
 		certPolicies := connection.GetStringSliceAttr(entry, "msPKI-Certificate-Policy")
-		isESC13 := isPublished && lowPrivEnroll &&
+		isESC13 := freeEnrollment &&
 			linksToPrivilegedGroup(certPolicies, oidLinks, privSets.PrivilegedGroups)
 		certPoliciesRaw := make([]any, len(certPolicies))
 		for i, v := range certPolicies {
@@ -269,8 +270,8 @@ func (a *mqlActivedirectory) certificateTemplates() ([]any, error) {
 				"isVulnerableESC13":            llx.BoolData(isESC13),
 				"enrollmentPermissions":        llx.ArrayData(enrollPermsRaw, types.String),
 				"lowPrivilegedEnrollment":      llx.BoolData(lowPrivEnroll),
-				"whenCreated":                  llx.TimeData(whenCreated),
-				"whenChanged":                  llx.TimeData(whenChanged),
+				"whenCreated":                  timeData(whenCreated),
+				"whenChanged":                  timeData(whenChanged),
 			})
 		if err != nil {
 			return nil, err
@@ -291,9 +292,9 @@ func extractEnrollmentPermissions(sd parsedSD) ([]string, bool) {
 
 	for _, ace := range sd.aces {
 		if ace.aceType == 0x05 {
-			// Object ACE: check if the object type GUID matches enrollment rights.
+			// Object ACE: the enrollment rights by GUID, or every extended right.
 			guid := strings.ToLower(ace.objectGUID)
-			if guid != guidCertificateEnrollment && guid != guidAutoEnroll {
+			if guid != guidCertificateEnrollment && guid != guidAutoEnroll && !grantsAllExtendedRights(ace) {
 				continue
 			}
 		} else if ace.aceType == 0x00 {
@@ -305,7 +306,10 @@ func extractEnrollmentPermissions(sd parsedSD) ([]string, bool) {
 			continue
 		}
 
-		sids = append(sids, ace.sid)
+		// Enroll and AutoEnroll are granted by separate ACEs.
+		if !slices.Contains(sids, ace.sid) {
+			sids = append(sids, ace.sid)
+		}
 		if isLowPrivSID(ace.sid) {
 			lowPriv = true
 		}

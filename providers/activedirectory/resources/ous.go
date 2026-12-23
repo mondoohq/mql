@@ -51,7 +51,7 @@ func (a *mqlActivedirectory) organizationalUnits() ([]any, error) {
 				"distinguishedName":     llx.StringData(dn),
 				"description":           llx.StringData(desc),
 				"gpoInheritanceBlocked": llx.BoolData(gpoInheritanceBlocked),
-				"whenCreated":           llx.TimeData(whenCreated),
+				"whenCreated":           timeData(whenCreated),
 			})
 		if err != nil {
 			return nil, err

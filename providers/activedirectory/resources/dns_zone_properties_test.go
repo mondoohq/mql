@@ -47,10 +47,10 @@ func TestDeriveDNSZoneSettings(t *testing.T) {
 	if zoneType != "Primary" {
 		t.Fatalf("zoneType = %q", zoneType)
 	}
-	if !dynamicUpdate {
+	if !*dynamicUpdate {
 		t.Fatal("expected dynamicUpdate true")
 	}
-	if !secureOnly {
+	if !*secureOnly {
 		t.Fatal("expected secureOnly true")
 	}
 
@@ -61,10 +61,10 @@ func TestDeriveDNSZoneSettings(t *testing.T) {
 	if zoneType != "Cache" {
 		t.Fatalf("zoneType = %q", zoneType)
 	}
-	if !dynamicUpdate {
+	if !*dynamicUpdate {
 		t.Fatal("expected dynamicUpdate true")
 	}
-	if secureOnly {
+	if *secureOnly {
 		t.Fatal("expected secureOnly false")
 	}
 }
@@ -98,12 +98,17 @@ func TestDNSPropertyValues(t *testing.T) {
 	if zoneType != "Primary" {
 		t.Fatalf("zoneType = %q", zoneType)
 	}
-	if !dynamicUpdate || !secureOnly {
-		t.Fatalf("dynamicUpdate = %v, secureOnly = %v; want both true", dynamicUpdate, secureOnly)
+	if !*dynamicUpdate || !*secureOnly {
+		t.Fatalf("dynamicUpdate = %v, secureOnly = %v; want both true", *dynamicUpdate, *secureOnly)
 	}
 
-	// Synthetic: a zone without the attribute; no target showed this.
-	if got := dnsPropertyValues(&ldap.Entry{}); len(got) != 0 {
+	// Measured: the _msdcs zone of a new Samba 4.22.10 domain has no
+	// dNSProperty, 2026-12-22. samba-tool dns zoneinfo reports secure updates.
+	got := dnsPropertyValues(&ldap.Entry{})
+	if len(got) != 0 {
 		t.Fatalf("got %d values for an entry without dNSProperty", len(got))
+	}
+	if _, dynamicUpdate, secureOnly := deriveDNSZoneSettings(got); dynamicUpdate != nil || secureOnly != nil {
+		t.Fatal("an unpublished update setting must be nil, not false")
 	}
 }

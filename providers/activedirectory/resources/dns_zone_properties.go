@@ -70,10 +70,11 @@ func classifyDNSZoneType(value uint64) string {
 	}
 }
 
-func deriveDNSZoneSettings(rawValues [][]byte) (string, bool, bool) {
-	zoneType := "Unknown"
-	dynamicUpdate := false
-	secureOnly := false
+// deriveDNSZoneSettings returns the zone type, whether the zone accepts dynamic
+// updates, and whether only secure ones. The last two are nil when the zone
+// does not publish its update setting.
+func deriveDNSZoneSettings(rawValues [][]byte) (zoneType string, dynamicUpdate, secureOnly *bool) {
+	zoneType = "Unknown"
 
 	for _, raw := range rawValues {
 		prop, ok := parseDNSZoneProperty(raw)
@@ -90,8 +91,8 @@ func deriveDNSZoneSettings(rawValues [][]byte) (string, bool, bool) {
 		case dnsZonePropertyType:
 			zoneType = classifyDNSZoneType(value)
 		case dnsZonePropertyAllowUpdate:
-			dynamicUpdate = value != dnsZoneAllowUpdateNone
-			secureOnly = value == dnsZoneAllowUpdateOnly
+			dynamicUpdate = new(value != dnsZoneAllowUpdateNone)
+			secureOnly = new(value == dnsZoneAllowUpdateOnly)
 		}
 	}
 

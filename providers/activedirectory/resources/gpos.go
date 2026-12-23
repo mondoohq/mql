@@ -262,8 +262,8 @@ func (a *mqlActivedirectory) gpos() ([]any, error) {
 				"gpoStatus":         llx.StringData(gpoStatusLabel(flags)),
 				"gpcFileSysPath":    llx.StringData(gpcPath),
 				"isLinked":          llx.BoolData(isLinked),
-				"whenCreated":       llx.TimeData(whenCreated),
-				"whenChanged":       llx.TimeData(whenChanged),
+				"whenCreated":       timeData(whenCreated),
+				"whenChanged":       timeData(whenChanged),
 				"version":           llx.IntData(version),
 			})
 		if err != nil {
