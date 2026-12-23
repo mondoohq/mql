@@ -5,6 +5,7 @@ package starttls_test
 
 import (
 	"crypto/tls"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -353,6 +354,357 @@ func TestNegotiate_LDAPResponseInTwoSegments(t *testing.T) {
 	require.NoError(t, starttls.Negotiate(conn, starttls.LDAP))
 }
 
+// The server name of the lab's XMPP host, which the fake Prosody expects in
+// the stream header.
+var xmppLab = starttls.Options{ServerName: "xmpp.lab.test"}
+
+// FTP, XMPP and PostgreSQL: after the upgrade the same connection completes a
+// TLS handshake, and the client sent exactly the bytes of the exchange. The
+// server replies are the measured ones (see starttlstest).
+func TestNegotiateWith_UpgradesAndHandsOverToTLS(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		opts     starttls.Options
+		script   starttlstest.Script
+		sent     string
+	}{
+		// Measured: vsftpd 3.0.5 with ssl_enable=YES.
+		{"vsftpd", starttls.FTP, starttls.Options{}, starttlstest.VsftpdFTP, "AUTH TLS\r\n"},
+		// Measured: ProFTPD 1.3.8c, greeting over three lines.
+		{"proftpd, multi-line greeting", starttls.FTP, starttls.Options{}, starttlstest.ProFTPD, "AUTH TLS\r\n"},
+		// Measured: Prosody 13.0.1 on 5222 and 5269.
+		{"prosody client stream", starttls.XMPP, xmppLab, starttlstest.ProsodyXMPP, starttlstest.XMPPClientHeader + starttlstest.XMPPStartTLS},
+		{"prosody server stream", starttls.XMPPServer, xmppLab, starttlstest.ProsodyXMPPServer, starttlstest.XMPPServerHeader + starttlstest.XMPPStartTLS},
+		// Measured: PostgreSQL 17.12 with ssl = on.
+		{"postgresql", starttls.Postgres, starttls.Options{}, starttlstest.PostgreSQL, starttlstest.PostgresSSLRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, serverConf(t))
+			conn := dial(t, srv)
+
+			require.NoError(t, starttls.NegotiateWith(conn, tc.protocol, tc.opts))
+			assert.Equal(t, tc.sent, srv.Received())
+
+			client := tls.Client(conn, &tls.Config{InsecureSkipVerify: true})
+			require.NoError(t, client.Handshake())
+			cs := client.ConnectionState()
+			assert.Equal(t, tls.X25519MLKEM768, cs.CurveID)
+			assert.Equal(t, "mail.lab.test", cs.PeerCertificates[0].Subject.CommonName)
+		})
+	}
+}
+
+func TestNegotiateWith_ServerDoesNotOfferTheUpgrade(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+		// reply must appear in the error, when set
+		reply string
+		// notSent must not appear in what the client sent
+		notSent string
+	}{
+		// Measured: vsftpd 3.0.5 with ssl_enable=NO.
+		{"vsftpd without tls", starttls.FTP, starttlstest.VsftpdFTPWithoutTLS, "530 Please login with USER and PASS.", ""},
+		// Measured: ProFTPD 1.3.8c without mod_tls.
+		{"proftpd without tls", starttls.FTP, starttlstest.ProFTPDWithoutTLS, "500 AUTH not understood", ""},
+		// Synthetic: the reply RFC 4217 names for a server that knows AUTH and has no TLS; no target showed this.
+		{"ftp 504", starttls.FTP, starttlstest.Script{
+			{"", "220 ready\r\n"},
+			{"AUTH TLS\r\n", "504 Security mechanism not implemented.\r\n"},
+		}, "504 Security mechanism not implemented.", ""},
+		// Measured: Prosody 13.0.1 without its tls module, port 5269: features without starttls.
+		{"prosody server stream without tls", starttls.XMPPServer, starttlstest.ProsodyXMPPServerWithoutTLS, "", "<starttls"},
+		// Synthetic: a server that lists STARTTLS and then refuses it (RFC 6120 section 5.4.2.2); no target showed this.
+		{"xmpp failure", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>" +
+				"<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>"},
+			{starttlstest.XMPPStartTLS, "<failure xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:stream>"},
+		}, "<failure/>", ""},
+		// Synthetic: empty features; no target showed this.
+		{"xmpp empty features", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'><stream:features/>"},
+		}, "", "<starttls"},
+		// Synthetic: a starttls element of another namespace is not the offer; no target showed this.
+		{"xmpp starttls in another namespace", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>" +
+				"<stream:features><starttls xmlns='urn:example:other'/></stream:features>"},
+		}, "", "<starttls"},
+		// Measured: PostgreSQL 17.12 with ssl = off.
+		{"postgresql without tls", starttls.Postgres, starttlstest.PostgreSQLWithoutTLS, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, nil)
+			err := starttls.NegotiateWith(dial(t, srv), tc.protocol, xmppLab)
+			require.ErrorIs(t, err, starttls.ErrNotOffered)
+			if tc.reply != "" {
+				assert.ErrorContains(t, err, tc.reply)
+			}
+			if tc.notSent != "" {
+				assert.NotContains(t, srv.Received(), tc.notSent)
+			}
+		})
+	}
+}
+
+// A server that ends the session before the upgrade is a question says
+// nothing about TLS: the error carries its reply and is not ErrNotOffered.
+func TestNegotiateWith_ServerRefusesTheSession(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		opts     starttls.Options
+		script   starttlstest.Script
+		reply    string
+	}{
+		// Measured: Prosody 13.0.1 asked for a host it does not serve. No
+		// server name is given, so the stream is opened for the remote IP.
+		{
+			"prosody unknown host", starttls.XMPP, starttls.Options{}, starttlstest.ProsodyXMPPUnknownHost,
+			"XMPP stream error host-unknown: This server does not serve 127.0.0.1",
+		},
+		// Measured: Prosody 13.0.1 without its tls module, port 5222.
+		{
+			"prosody client stream without tls", starttls.XMPP, xmppLab, starttlstest.ProsodyXMPPWithoutTLS,
+			"XMPP stream error undefined-condition: No stream features to proceed with",
+		},
+		// Synthetic: a stream error in reply to STARTTLS; no target showed this.
+		{"xmpp stream error on the command", starttls.XMPP, xmppLab, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>" +
+				"<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>"},
+			{starttlstest.XMPPStartTLS, "<stream:error><policy-violation xmlns='urn:ietf:params:xml:ns:xmpp-streams'/></stream:error></stream:stream>"},
+		}, "XMPP stream error policy-violation"},
+		// Synthetic: a server that closes the stream without an error; no target showed this.
+		{"xmpp stream closed", starttls.XMPP, xmppLab, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'></stream:stream>"},
+		}, "the server closed the XMPP stream"},
+		// Synthetic: FTP servers that take no session; no target showed this.
+		{"ftp 421 greeting", starttls.FTP, starttls.Options{}, starttlstest.Script{
+			{"", "421 Too many connections, try again later.\r\n"},
+		}, "421 Too many connections, try again later."},
+		{"ftp 421 on the command", starttls.FTP, starttls.Options{}, starttlstest.Script{
+			{"", "220 ready\r\n"},
+			{"AUTH TLS\r\n", "421 Service not available, closing control connection.\r\n"},
+		}, "421 Service not available, closing control connection."},
+		// Synthetic: a PostgreSQL ErrorResponse of protocol 3 in place of the
+		// answer, hand-built from the documented message format; no target
+		// showed this.
+		{"postgresql error message", starttls.Postgres, starttls.Options{}, starttlstest.Script{
+			{starttlstest.PostgresSSLRequest, "E\x00\x00\x00\x3bSFATAL\x00VFATAL\x00C53300\x00Msorry, too many clients already\x00\x00"},
+		}, "PostgreSQL error: FATAL: sorry, too many clients already"},
+		// Synthetic: the error of a server before protocol 3, one string; no target showed this.
+		{"postgresql error string", starttls.Postgres, starttls.Options{}, starttlstest.Script{
+			{starttlstest.PostgresSSLRequest, "EFATAL:  unsupported frontend protocol\n\x00"},
+		}, "PostgreSQL error: FATAL:  unsupported frontend protocol"},
+		// Synthetic: an error that the server cuts off; no target showed this.
+		{"postgresql error cut off", starttls.Postgres, starttls.Options{}, starttlstest.Script{
+			{starttlstest.PostgresSSLRequest, "E\x00\x00\x00\x3bSFATAL\x00Msorry"},
+		}, "PostgreSQL error: FATAL: sorry"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.NewClosing(t, tc.script)
+			err := starttls.NegotiateWith(dial(t, srv), tc.protocol, tc.opts)
+			require.ErrorIs(t, err, starttls.ErrRefused)
+			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
+			assert.ErrorContains(t, err, tc.reply)
+		})
+	}
+}
+
+// Synthetic: shapes FTP and XMPP allow that the measured servers did not use.
+func TestNegotiateWith_AcceptsOtherValidReplies(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+	}{
+		{"ftp replies without text", starttls.FTP, starttlstest.Script{
+			{"", "220\r\n"},
+			{"AUTH TLS\r\n", "234\r\n"},
+		}},
+		{"ftp greeting with lines that start with digits", starttls.FTP, starttlstest.Script{
+			{"", "220-ready\r\n2026 was a good year\r\n220-still the banner\r\n\r\n220 ready\r\n"},
+			{"AUTH TLS\r\n", "234-one\r\n234 two\r\n"},
+		}},
+		{"xmpp with other prefixes, quotes and whitespace", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<s:stream xmlns=\"jabber:client\" xmlns:s=\"http://etherx.jabber.org/streams\" version=\"1.0\">\n" +
+				"<s:features>\n<mechanisms xmlns=\"urn:ietf:params:xml:ns:xmpp-sasl\"><mechanism>PLAIN</mechanism></mechanisms>\n" +
+				"<t:starttls xmlns:t=\"urn:ietf:params:xml:ns:xmpp-tls\"></t:starttls>\n</s:features>"},
+			{starttlstest.XMPPStartTLS, "\n<proceed xmlns=\"urn:ietf:params:xml:ns:xmpp-tls\"></proceed>"},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, serverConf(t))
+			conn := dial(t, srv)
+			require.NoError(t, starttls.NegotiateWith(conn, tc.protocol, xmppLab))
+			require.NoError(t, tls.Client(conn, &tls.Config{InsecureSkipVerify: true}).Handshake())
+		})
+	}
+}
+
+// Synthetic: replies that are not valid for FTP, XMPP or PostgreSQL, or that
+// exceed the bounds of the reader. None of them may start a handshake.
+func TestNegotiateWith_RejectsMalformedReplies(t *testing.T) {
+	xmppOpen := "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
+	xmppFeatures := xmppOpen + "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>"
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+	}{
+		{"ftp greeting that is not ftp", starttls.FTP, starttlstest.Script{{"", "SSH-2.0-OpenSSH_10.0\r\n"}}},
+		{"ftp greeting without an end", starttls.FTP, starttlstest.Script{
+			{"", "220-banner\r\n" + strings.Repeat("more banner\r\n", 100)},
+		}},
+		{"ftp line longer than the bound", starttls.FTP, starttlstest.Script{
+			{"", "220 " + strings.Repeat("x", 5000) + "\r\n"},
+		}},
+		{"ftp reply to the command that is not ftp", starttls.FTP, starttlstest.Script{
+			{"", "220 ready\r\n"},
+			{"AUTH TLS\r\n", "go ahead\r\n"},
+		}},
+		{"cleartext after the ftp go-ahead", starttls.FTP, starttlstest.Script{
+			{"", "220 ready\r\n"},
+			{"AUTH TLS\r\n", "234 go ahead\r\n230 injected\r\n"},
+		}},
+		{"xmpp reply that is not xml", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "220 mail ESMTP\r\n"},
+		}},
+		{"xmpp reply that is another xml document", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<html><body>400 Bad Request</body></html>"},
+		}},
+		{"xmpp stream element of another namespace", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, "<stream xmlns='jabber:client' version='1.0'><features/>"},
+		}},
+		{"xmpp stream that starts with a stanza", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<message/>"},
+		}},
+		{"xmpp that is not well formed", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<stream:features><starttls></mechanisms></stream:features>"},
+		}},
+		{"xmpp text between elements", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "hello<stream:features/>"},
+		}},
+		{"xmpp features longer than the bound", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<stream:features>" + strings.Repeat("<x xmlns='urn:example:x'/>", 3000)},
+		}},
+		{"xmpp reply to the command that is neither proceed nor failure", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppFeatures},
+			{starttlstest.XMPPStartTLS, "<success xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>"},
+		}},
+		{"xmpp proceed of another namespace", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppFeatures},
+			{starttlstest.XMPPStartTLS, "<proceed xmlns='urn:example:other'/>"},
+		}},
+		{"cleartext after the xmpp go-ahead", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppFeatures},
+			{starttlstest.XMPPStartTLS, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/><stream:features/>"},
+		}},
+		{"postgresql reply that is http", starttls.Postgres, starttlstest.Script{
+			{starttlstest.PostgresSSLRequest, "HTTP/1.1 400 Bad Request\r\n\r\n"},
+		}},
+		{"postgresql reply in lower case", starttls.Postgres, starttlstest.Script{
+			{starttlstest.PostgresSSLRequest, "s"},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, nil)
+			start := time.Now()
+			err := starttls.NegotiateWith(dial(t, srv), tc.protocol, xmppLab)
+			require.ErrorIs(t, err, starttls.ErrMalformed)
+			// Malformed is decided on what was read, not at the deadline.
+			assert.Less(t, time.Since(start), 2*time.Second)
+		})
+	}
+}
+
+// Synthetic: a server that closes the connection in the middle of its reply.
+// That is neither an answer about TLS nor a malformed reply; the error of the
+// connection is returned.
+func TestNegotiateWith_TruncatedReplies(t *testing.T) {
+	xmppOpen := "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+	}{
+		{"ftp greeting without a line end", starttls.FTP, starttlstest.Script{{"", "220 read"}}},
+		{"ftp greeting cut between its lines", starttls.FTP, starttlstest.Script{{"", "220-banner\r\n more\r\n"}}},
+		{"ftp no reply to the command", starttls.FTP, starttlstest.Script{{"", "220 ready\r\n"}, {"AUTH TLS\r\n", ""}}},
+		{"ftp reply to the command cut", starttls.FTP, starttlstest.Script{{"", "220 ready\r\n"}, {"AUTH TLS\r\n", "23"}}},
+		{"xmpp no reply", starttls.XMPP, starttlstest.Script{{starttlstest.XMPPClientHeader, ""}}},
+		{"xmpp stream header cut", starttls.XMPP, starttlstest.Script{{starttlstest.XMPPClientHeader, "<?xml version='1.0'?><stream:stream xmlns='jabber:cl"}}},
+		{"xmpp no features", starttls.XMPP, starttlstest.Script{{starttlstest.XMPPClientHeader, xmppOpen}}},
+		{"xmpp features cut", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><requi"},
+		}},
+		{"xmpp no reply to the command", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>"},
+			{starttlstest.XMPPStartTLS, ""},
+		}},
+		{"xmpp proceed cut", starttls.XMPP, starttlstest.Script{
+			{starttlstest.XMPPClientHeader, xmppOpen + "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>"},
+			{starttlstest.XMPPStartTLS, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'"},
+		}},
+		{"postgresql no reply", starttls.Postgres, starttlstest.Script{{starttlstest.PostgresSSLRequest, ""}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.NewClosing(t, tc.script)
+			err := starttls.NegotiateWith(dial(t, srv), tc.protocol, xmppLab)
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
+			assert.NotErrorIs(t, err, starttls.ErrRefused)
+			assert.NotErrorIs(t, err, starttls.ErrMalformed)
+		})
+	}
+}
+
+// Synthetic: bytes behind the S of PostgreSQL. The exchange takes the S and
+// nothing else, so they are still on the connection, where the TLS client
+// reads them as a record and fails; none of them is taken as cleartext.
+func TestNegotiate_PostgresReadsOneByte(t *testing.T) {
+	script := starttlstest.Script{{starttlstest.PostgresSSLRequest, "Sinjected"}}
+
+	conn := dial(t, starttlstest.New(t, script, nil))
+	require.NoError(t, starttls.Negotiate(conn, starttls.Postgres))
+	rest := make([]byte, len("injected"))
+	_, err := io.ReadFull(conn, rest)
+	require.NoError(t, err)
+	assert.Equal(t, "injected", string(rest))
+
+	conn = dial(t, starttlstest.New(t, script, serverConf(t)))
+	require.NoError(t, starttls.Negotiate(conn, starttls.Postgres))
+	require.Error(t, tls.Client(conn, &tls.Config{InsecureSkipVerify: true}).Handshake())
+}
+
+// Synthetic: a server name is written into the stream header as XML text.
+func TestXMPPStreamHeader(t *testing.T) {
+	assert.Equal(t, starttlstest.XMPPClientHeader, starttls.XMPPStreamHeader("jabber:client", "xmpp.lab.test"))
+	assert.Equal(t, starttlstest.XMPPServerHeader, starttls.XMPPStreamHeader("jabber:server", "xmpp.lab.test"))
+	assert.Contains(t, starttls.XMPPStreamHeader("jabber:client", "a'b<c&d"), " to='a&#39;b&lt;c&amp;d' ")
+}
+
+// The function of UpgradeWith opens the XMPP stream for the server name.
+func TestUpgradeWith(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.ProsodyXMPP, serverConf(t))
+	fn, err := starttls.UpgradeWith(starttls.XMPP, xmppLab)
+	require.NoError(t, err)
+	conn := dial(t, srv)
+	require.NoError(t, fn(conn))
+	require.NoError(t, tls.Client(conn, &tls.Config{InsecureSkipVerify: true}).Handshake())
+	assert.Equal(t, starttlstest.XMPPClientHeader+starttlstest.XMPPStartTLS, srv.Received())
+
+	_, err = starttls.UpgradeWith("mysql", xmppLab)
+	require.Error(t, err)
+}
+
 func TestNegotiate_EmptySendsNothing(t *testing.T) {
 	srv := starttlstest.New(t, starttlstest.Script{{"never sent\r\n", ""}}, nil)
 	require.NoError(t, starttls.Negotiate(dial(t, srv), ""))
@@ -364,8 +716,8 @@ func TestUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, fn)
 
-	_, err = starttls.Upgrade("ftp")
-	require.ErrorContains(t, err, "must be one of")
+	_, err = starttls.Upgrade("mysql")
+	require.ErrorContains(t, err, "must be one of: smtp, imap, pop3, ldap, ftp, xmpp, xmpp-server, postgres")
 
 	// The function runs the protocol's exchange on the connection it gets.
 	srv := starttlstest.New(t, starttlstest.DovecotPOP3, serverConf(t))
@@ -386,8 +738,9 @@ func TestEHLOName(t *testing.T) {
 func TestForPort(t *testing.T) {
 	want := map[int64]string{
 		25: starttls.SMTP, 587: starttls.SMTP, 143: starttls.IMAP, 110: starttls.POP3, 389: starttls.LDAP,
+		21: starttls.FTP, 5222: starttls.XMPP, 5269: starttls.XMPPServer, 5432: starttls.Postgres,
 		// TLS from the first byte
-		443: "", 465: "", 993: "", 995: "", 636: "", 8443: "",
+		443: "", 465: "", 993: "", 995: "", 636: "", 8443: "", 990: "", 5223: "",
 	}
 	for port, protocol := range want {
 		assert.Equal(t, protocol, starttls.ForPort(port), "port %d", port)
@@ -395,10 +748,10 @@ func TestForPort(t *testing.T) {
 }
 
 func TestValid(t *testing.T) {
-	for _, p := range []string{"", "smtp", "imap", "pop3", "ldap"} {
+	for _, p := range []string{"", "smtp", "imap", "pop3", "ldap", "ftp", "xmpp", "xmpp-server", "postgres"} {
 		assert.True(t, starttls.Valid(p), p)
 	}
-	for _, p := range []string{"SMTP", "ftp", "starttls", "true", "none"} {
+	for _, p := range []string{"SMTP", "mysql", "postgresql", "xmpp-client", "starttls", "true", "none"} {
 		assert.False(t, starttls.Valid(p), p)
 	}
 }

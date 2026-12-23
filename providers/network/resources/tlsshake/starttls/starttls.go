@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package starttls upgrades a cleartext connection to the point where the next
-// byte belongs to TLS (ADR-202612012035). It never authenticates and sends
-// nothing that identifies the scanned organization.
+// byte belongs to TLS (ADR-202612012035, ADR-202612231552). It never
+// authenticates, and it tells a server nothing about the scanned organization
+// beyond the name the server is asked for.
 package starttls
 
 import (
 	"bufio"
+	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +23,18 @@ const (
 	IMAP = "imap"
 	POP3 = "pop3"
 	LDAP = "ldap"
+	// FTP is AUTH TLS on the control connection (RFC 4217).
+	FTP = "ftp"
+	// XMPP is a client-to-server stream, namespace jabber:client (RFC 6120).
+	XMPP = "xmpp"
+	// XMPPServer is a server-to-server stream, namespace jabber:server.
+	XMPPServer = "xmpp-server"
+	// Postgres is the SSLRequest of the PostgreSQL frontend/backend protocol.
+	Postgres = "postgres"
 )
+
+// Protocols lists the values Negotiate accepts besides the empty string.
+var Protocols = []string{SMTP, IMAP, POP3, LDAP, FTP, XMPP, XMPPServer, Postgres}
 
 const (
 	maxLineBytes = 4096
@@ -28,6 +42,13 @@ const (
 	// maxLDAPMessage bounds the LDAP response. The StartTLS response of
 	// OpenLDAP is 14 bytes, with a diagnostic message 44.
 	maxLDAPMessage = 4096
+	// maxXMPPBytes bounds everything read from an XMPP stream before the
+	// handshake: the stream header, the features and the reply to the
+	// upgrade. Prosody 13.0.1 sends about 450 bytes.
+	maxXMPPBytes = 65536
+	// maxPostgresError bounds the error message read after PostgreSQL
+	// answers the SSLRequest with an error.
+	maxPostgresError = 1024
 )
 
 // ErrNotOffered reports that the server answered within its protocol and does
@@ -38,10 +59,12 @@ var ErrNotOffered = errors.New("the server does not offer a TLS upgrade")
 // ErrRefused reports that the server turned the session away before the
 // upgrade was a question: an SMTP greeting or EHLO reply that is not a
 // success, such as 421 from a server that limits connections per client or
-// 554 from one that rejects the client, an IMAP BYE, or a POP3 -ERR in the
-// greeting or before the server closes the connection. It says nothing about
-// whether the server offers TLS, so it is never ErrNotOffered. The error
-// carries the server's reply.
+// 554 from one that rejects the client, an IMAP BYE, a POP3 -ERR in the
+// greeting or before the server closes the connection, an FTP greeting that
+// is not 220, an XMPP stream error such as host-unknown, or a PostgreSQL
+// error message in place of the answer to the SSLRequest. It says nothing
+// about whether the server offers TLS, so it is never ErrNotOffered. The
+// error carries the server's reply.
 var ErrRefused = errors.New("the server refused the session")
 
 // ErrMalformed reports a reply that is not valid for the protocol, or one
@@ -51,30 +74,48 @@ var ErrMalformed = errors.New("malformed reply to the TLS upgrade")
 // Valid reports whether protocol is a value Negotiate accepts. The empty
 // string stands for TLS from the first byte.
 func Valid(protocol string) bool {
-	switch protocol {
-	case "", SMTP, IMAP, POP3, LDAP:
+	if protocol == "" {
 		return true
 	}
+	for _, p := range Protocols {
+		if p == protocol {
+			return true
+		}
+	}
 	return false
+}
+
+// Options carries what an exchange needs to know besides its protocol.
+type Options struct {
+	// ServerName is the name the server is addressed by before TLS. Only
+	// XMPP uses it, as the "to" of the stream header: an XMPP server answers
+	// for the domains it hosts and ends a stream opened for another one.
+	// Empty addresses the server by the remote IP of the connection.
+	ServerName string
 }
 
 // Upgrade returns the exchange of protocol as a function for a connection
 // hook such as tlsshake.Tester.StartTLS: nil for "", an error for a protocol
 // this package does not know.
 func Upgrade(protocol string) (func(net.Conn) error, error) {
+	return UpgradeWith(protocol, Options{})
+}
+
+// UpgradeWith is Upgrade for an exchange that needs opts.
+func UpgradeWith(protocol string, opts Options) (func(net.Conn) error, error) {
 	if protocol == "" {
 		return nil, nil
 	}
 	if !Valid(protocol) {
-		return nil, fmt.Errorf("unknown TLS upgrade protocol %q, must be one of: smtp, imap, pop3, ldap", protocol)
+		return nil, fmt.Errorf("unknown TLS upgrade protocol %q, must be one of: %s", protocol, strings.Join(Protocols, ", "))
 	}
-	return func(conn net.Conn) error { return Negotiate(conn, protocol) }, nil
+	return func(conn net.Conn) error { return NegotiateWith(conn, protocol, opts) }, nil
 }
 
 // ForPort returns the upgrade protocol conventionally spoken on port, or ""
-// for a port that speaks TLS from the first byte (465, 993, 995, 636, 443 and
-// every port without a convention). It is a hint for scanners that pick the
-// protocol per port; the tls resource upgrades only when it is told to.
+// for a port that speaks TLS from the first byte (465, 993, 995, 636, 990, 443
+// and every port without a convention). It is a hint for scanners that pick
+// the protocol per port; the tls resource upgrades only when it is told to.
 func ForPort(port int64) string {
 	switch port {
 	case 25, 587:
@@ -85,6 +126,14 @@ func ForPort(port int64) string {
 		return POP3
 	case 389:
 		return LDAP
+	case 21:
+		return FTP
+	case 5222:
+		return XMPP
+	case 5269:
+		return XMPPServer
+	case 5432:
+		return Postgres
 	}
 	return ""
 }
@@ -94,11 +143,22 @@ func ForPort(port int64) string {
 // unread. The caller sets the deadline of conn. An empty protocol does
 // nothing.
 func Negotiate(conn net.Conn, protocol string) error {
+	return NegotiateWith(conn, protocol, Options{})
+}
+
+// NegotiateWith is Negotiate for an exchange that needs opts.
+func NegotiateWith(conn net.Conn, protocol string, opts Options) error {
 	switch protocol {
 	case "":
 		return nil
 	case LDAP:
 		return negotiateLDAP(conn)
+	case Postgres:
+		return negotiatePostgres(conn)
+	case XMPP:
+		return negotiateXMPP(conn, xmppClientNamespace, opts.ServerName)
+	case XMPPServer:
+		return negotiateXMPP(conn, xmppServerNamespace, opts.ServerName)
 	}
 
 	r := &lineReader{r: bufio.NewReaderSize(conn, maxLineBytes)}
@@ -110,6 +170,8 @@ func Negotiate(conn net.Conn, protocol string) error {
 		err = negotiateIMAP(conn, r)
 	case POP3:
 		err = negotiatePOP3(conn, r)
+	case FTP:
+		err = negotiateFTP(conn, r)
 	default:
 		return fmt.Errorf("unknown TLS upgrade protocol %q", protocol)
 	}
@@ -190,6 +252,13 @@ const maxReplyText = 200
 // replyText bounds a server line for an error message.
 func replyText(text string) string {
 	text = strings.TrimSpace(text)
+	// Server text from a binary or XML exchange may carry anything.
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == 0xfffd {
+			return ' '
+		}
+		return r
+	}, text)
 	if len(text) > maxReplyText {
 		text = text[:maxReplyText] + "..."
 	}
@@ -551,4 +620,428 @@ func negotiateLDAP(conn net.Conn) error {
 		return ErrNotOffered
 	}
 	return nil
+}
+
+// ftpReply reads one FTP reply (RFC 959 section 4.2): a line "NNN text", or
+// "NNN-text" followed by any lines and closed by a line that starts with
+// "NNN ". The lines in between need not carry the code.
+func ftpReply(r *lineReader) (code string, lines []string, err error) {
+	first, err := r.line()
+	if err != nil {
+		return "", nil, err
+	}
+	if len(first) < 3 || !isDigits(first[:3]) || (len(first) > 3 && first[3] != ' ' && first[3] != '-') {
+		return "", nil, fmt.Errorf("%w: not an FTP reply line", ErrMalformed)
+	}
+	code = first[:3]
+	lines = append(lines, strings.TrimSpace(first[3:]))
+	if len(first) == 3 || first[3] == ' ' {
+		return code, lines, nil
+	}
+	lines[0] = strings.TrimSpace(first[4:])
+	for range maxLines {
+		l, err := r.line()
+		if err != nil {
+			return "", nil, err
+		}
+		if l == code || strings.HasPrefix(l, code+" ") {
+			return code, append(lines, strings.TrimSpace(l[3:])), nil
+		}
+		lines = append(lines, strings.TrimSpace(l))
+	}
+	return "", nil, fmt.Errorf("%w: FTP reply longer than %d lines", ErrMalformed, maxLines)
+}
+
+// negotiateFTP asks for TLS on the control connection (RFC 4217 section 4).
+// It does not ask FEAT first: FEAT is optional, and AUTH is allowed before a
+// login. Only the control connection is upgraded; data connections are
+// opened after a login, which this package never attempts.
+func negotiateFTP(conn net.Conn, r *lineReader) error {
+	code, lines, err := ftpReply(r)
+	if err != nil {
+		return err
+	}
+	if code != "220" {
+		// 120 announces a delay, 421 a server that takes no session.
+		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+	}
+
+	if err := send(conn, "AUTH TLS"); err != nil {
+		return err
+	}
+	code, lines, err = ftpReply(r)
+	if err != nil {
+		return err
+	}
+	switch code {
+	case "234":
+		return nil
+	case "421":
+		// The server ends the session, which says nothing about AUTH.
+		return fmt.Errorf("%w: %s", ErrRefused, smtpReplyText(code, lines))
+	}
+	// 500, 502, 504, 530, 534 and 431: AUTH or TLS is unknown, switched off
+	// or not available.
+	return fmt.Errorf("%w: %s", ErrNotOffered, smtpReplyText(code, lines))
+}
+
+const (
+	xmppClientNamespace  = "jabber:client"
+	xmppServerNamespace  = "jabber:server"
+	xmppStreamsNamespace = "http://etherx.jabber.org/streams"
+	xmppTLSNamespace     = "urn:ietf:params:xml:ns:xmpp-tls"
+	xmppStartTLS         = "<starttls xmlns='" + xmppTLSNamespace + "'/>"
+)
+
+// XMPPStreamHeader is the stream header this package opens an XMPP stream
+// with: namespace is jabber:client or jabber:server, to the domain the
+// server is asked for. It carries no "from", so it names no account and no
+// sending domain.
+func XMPPStreamHeader(namespace, to string) string {
+	var b strings.Builder
+	b.WriteString("<?xml version='1.0'?><stream:stream xmlns='")
+	b.WriteString(namespace)
+	b.WriteString("' xmlns:stream='" + xmppStreamsNamespace + "' to='")
+	_ = xml.EscapeText(&b, []byte(to))
+	b.WriteString("' version='1.0'>")
+	return b.String()
+}
+
+// xmppTo is the domain an XMPP stream is opened for: serverName, else the
+// remote IP of the connection (RFC 6120 section 4.7.2 wants a "to", and an
+// IPv6 address goes in brackets).
+func xmppTo(serverName string, remote net.Addr) string {
+	if serverName != "" {
+		return serverName
+	}
+	tcp, ok := remote.(*net.TCPAddr)
+	if !ok || tcp.IP == nil {
+		return "localhost"
+	}
+	if ip4 := tcp.IP.To4(); ip4 != nil {
+		return ip4.String()
+	}
+	return "[" + tcp.IP.String() + "]"
+}
+
+// xmppStream reads the server's side of an XMPP stream. The XML decoder
+// takes one byte at a time from it, so it never holds a byte past the
+// element it returned, and the stream is bounded to maxXMPPBytes.
+type xmppStream struct {
+	r     *bufio.Reader
+	d     *xml.Decoder
+	n     int
+	ioErr error
+}
+
+func newXMPPStream(conn net.Conn) *xmppStream {
+	x := &xmppStream{r: bufio.NewReaderSize(conn, maxLineBytes)}
+	x.d = xml.NewDecoder(x)
+	return x
+}
+
+var errXMPPTooLong = fmt.Errorf("%w: XMPP stream longer than %d bytes before TLS", ErrMalformed, maxXMPPBytes)
+
+// ReadByte makes xmppStream an io.ByteReader, which keeps the XML decoder
+// from buffering on its own.
+func (x *xmppStream) ReadByte() (byte, error) {
+	if x.ioErr != nil {
+		return 0, x.ioErr
+	}
+	if x.n >= maxXMPPBytes {
+		x.ioErr = errXMPPTooLong
+		return 0, x.ioErr
+	}
+	b, err := x.r.ReadByte()
+	if err != nil {
+		x.ioErr = err
+		return 0, err
+	}
+	x.n++
+	return b, nil
+}
+
+func (x *xmppStream) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	b, err := x.ReadByte()
+	if err != nil {
+		return 0, err
+	}
+	p[0] = b
+	return 1, nil
+}
+
+// fail maps an error of the XML decoder: what the connection or the bound
+// reported stays what it is, everything else is XML that is not well formed.
+func (x *xmppStream) fail(err error) error {
+	if x.ioErr != nil {
+		return x.ioErr
+	}
+	return fmt.Errorf("%w: not an XMPP stream: %s", ErrMalformed, replyText(err.Error()))
+}
+
+// open checks that the reply starts like XML at all. A server of another
+// protocol greets with a text line, and the XML decoder would wait for a "<"
+// until the deadline.
+func (x *xmppStream) open() error {
+	for {
+		b, err := x.ReadByte()
+		if err != nil {
+			return err
+		}
+		switch b {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '<':
+			x.n--
+			return x.r.UnreadByte()
+		}
+		return fmt.Errorf("%w: not an XMPP stream", ErrMalformed)
+	}
+}
+
+// element returns the next start tag on the stream. The end of the stream is
+// the server closing it.
+func (x *xmppStream) element() (xml.StartElement, error) {
+	for {
+		tok, err := x.d.Token()
+		if err != nil {
+			return xml.StartElement{}, x.fail(err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			return t, nil
+		case xml.EndElement:
+			return xml.StartElement{}, fmt.Errorf("%w: the server closed the XMPP stream", ErrRefused)
+		case xml.CharData:
+			if strings.TrimSpace(string(t)) != "" {
+				return xml.StartElement{}, fmt.Errorf("%w: text between XMPP stream elements", ErrMalformed)
+			}
+		}
+	}
+}
+
+func (x *xmppStream) skip() error {
+	if err := x.d.Skip(); err != nil {
+		return x.fail(err)
+	}
+	return nil
+}
+
+func isXMPP(e xml.StartElement, space, local string) bool {
+	return e.Name.Space == space && e.Name.Local == local
+}
+
+// streamError reads the rest of a <stream:error/> and returns it as
+// ErrRefused with the condition and the server's text (RFC 6120 section 4.9).
+func (x *xmppStream) streamError() error {
+	condition, text := "", ""
+	depth := 0
+	for {
+		tok, err := x.d.Token()
+		if err != nil {
+			if condition != "" {
+				break
+			}
+			return x.fail(err)
+		}
+		done := false
+		switch t := tok.(type) {
+		case xml.StartElement:
+			depth++
+			if depth == 1 && t.Name.Local != "text" && condition == "" {
+				condition = t.Name.Local
+			}
+			if depth == 1 && t.Name.Local == "text" {
+				var s string
+				if err := x.d.DecodeElement(&s, &t); err == nil {
+					text = s
+				}
+				depth--
+			}
+		case xml.EndElement:
+			depth--
+			done = depth < 0
+		}
+		if done {
+			break
+		}
+	}
+	msg := "XMPP stream error"
+	if condition != "" {
+		msg += " " + condition
+	}
+	if text != "" {
+		msg += ": " + text
+	}
+	return fmt.Errorf("%w: %s", ErrRefused, replyText(msg))
+}
+
+// negotiateXMPP opens a stream for the server name, reads the stream
+// features and asks for STARTTLS when they offer it (RFC 6120 section 5).
+// namespace selects a client-to-server or a server-to-server stream.
+func negotiateXMPP(conn net.Conn, namespace, serverName string) error {
+	if _, err := io.WriteString(conn, XMPPStreamHeader(namespace, xmppTo(serverName, conn.RemoteAddr()))); err != nil {
+		return err
+	}
+	x := newXMPPStream(conn)
+	if err := x.open(); err != nil {
+		return err
+	}
+
+	header, err := x.element()
+	if err != nil {
+		return err
+	}
+	if !isXMPP(header, xmppStreamsNamespace, "stream") {
+		return fmt.Errorf("%w: not an XMPP stream header", ErrMalformed)
+	}
+
+	// The first element is the features, or the error that ends the stream:
+	// host-unknown for a domain the server does not host.
+	first, err := x.element()
+	if err != nil {
+		return err
+	}
+	if isXMPP(first, xmppStreamsNamespace, "error") {
+		return x.streamError()
+	}
+	if !isXMPP(first, xmppStreamsNamespace, "features") {
+		return fmt.Errorf("%w: XMPP stream does not start with its features", ErrMalformed)
+	}
+	offered := false
+	for {
+		tok, err := x.d.Token()
+		if err != nil {
+			return x.fail(err)
+		}
+		if _, end := tok.(xml.EndElement); end {
+			break
+		}
+		if feature, ok := tok.(xml.StartElement); ok {
+			if isXMPP(feature, xmppTLSNamespace, "starttls") {
+				offered = true
+			}
+			if err := x.skip(); err != nil {
+				return err
+			}
+		}
+	}
+	if !offered {
+		return ErrNotOffered
+	}
+
+	if _, err := io.WriteString(conn, xmppStartTLS); err != nil {
+		return err
+	}
+	reply, err := x.element()
+	if err != nil {
+		return err
+	}
+	switch {
+	case isXMPP(reply, xmppTLSNamespace, "proceed"):
+		if err := x.skip(); err != nil {
+			return err
+		}
+	case isXMPP(reply, xmppTLSNamespace, "failure"):
+		// The server listed STARTTLS and then refused the command.
+		return fmt.Errorf("%w: the server answered <failure/>", ErrNotOffered)
+	case isXMPP(reply, xmppStreamsNamespace, "error"):
+		return x.streamError()
+	default:
+		return fmt.Errorf("%w: not an XMPP reply to STARTTLS", ErrMalformed)
+	}
+	// Cleartext after <proceed/> would be read as part of the TLS session.
+	if n := x.r.Buffered(); n != 0 {
+		return fmt.Errorf("%w: %d bytes follow the go-ahead", ErrMalformed, n)
+	}
+	return nil
+}
+
+// postgresSSLRequest is the SSLRequest message: its length, 8, and the
+// request code 80877103 (1234 in the upper and 5679 in the lower 16 bits).
+var postgresSSLRequest = []byte{0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f}
+
+// negotiatePostgres sends the SSLRequest and reads the single byte the
+// server answers with: S to go on with TLS, N when it has no TLS.
+//
+// It reads that one byte from the connection and nothing more. A reader
+// that takes more would hold bytes somebody injected behind the S outside of
+// TLS and could process them as if they had arrived inside it, the flaw of
+// CVE-2021-23214 (server) and CVE-2021-23222 (libpq). Whatever follows S
+// stays on the connection for the TLS handshake, which fails on anything
+// that is not a TLS record.
+func negotiatePostgres(conn net.Conn) error {
+	if _, err := conn.Write(postgresSSLRequest); err != nil {
+		return err
+	}
+	var b [1]byte
+	if _, err := io.ReadFull(conn, b[:]); err != nil {
+		return err
+	}
+	switch b[0] {
+	case 'S':
+		return nil
+	case 'N':
+		return ErrNotOffered
+	case 'E':
+		// An error message in place of the answer. PostgreSQL documents it
+		// for a server that predates SSL support; the byte itself does not
+		// say why the server sent it, so it is reported with the server's
+		// message and not as a statement about TLS.
+		return fmt.Errorf("%w: PostgreSQL error: %s", ErrRefused, postgresError(conn))
+	}
+	return fmt.Errorf("%w: not a PostgreSQL reply to SSLRequest", ErrMalformed)
+}
+
+// postgresError reads the error message that follows the byte E, as far as
+// the server sends it, and returns its text. Protocol 3 sends a length and
+// fields, each a type byte and a string; older servers send one string.
+func postgresError(r io.Reader) string {
+	buf := make([]byte, maxPostgresError)
+	n, _ := io.ReadFull(r, buf[:4])
+	if n < 4 {
+		return postgresString(buf[:n])
+	}
+	if length := int(binary.BigEndian.Uint32(buf[:4])); length >= 4 && length <= len(buf) {
+		n, _ = io.ReadFull(r, buf[4:length])
+		fields := buf[4 : 4+n]
+		severity, message := "", ""
+		for len(fields) > 1 {
+			kind, value := fields[0], postgresString(fields[1:])
+			switch kind {
+			case 'S':
+				severity = value
+			case 'M':
+				message = value
+			}
+			end := strings.IndexByte(string(fields[1:]), 0)
+			if end < 0 {
+				break
+			}
+			fields = fields[1+end+1:]
+		}
+		if severity != "" && message != "" {
+			return severity + ": " + message
+		}
+		return message
+	}
+	// One string that ends with a zero byte or with the connection.
+	for n < len(buf) && buf[n-1] != 0 {
+		if _, err := io.ReadFull(r, buf[n:n+1]); err != nil {
+			break
+		}
+		n++
+	}
+	return postgresString(buf[:n])
+}
+
+// postgresString is b up to its first zero byte.
+func postgresString(b []byte) string {
+	if i := strings.IndexByte(string(b), 0); i >= 0 {
+		b = b[:i]
+	}
+	return strings.TrimSpace(string(b))
 }

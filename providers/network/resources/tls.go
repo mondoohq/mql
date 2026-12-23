@@ -87,7 +87,7 @@ func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 	if v, ok := args["startTls"]; !ok {
 		args["startTls"] = llx.StringData("")
 	} else if protocol, _ := v.Value.(string); !starttls.Valid(protocol) {
-		return nil, nil, errors.New("startTls must be one of: smtp, imap, pop3, ldap")
+		return nil, nil, errors.New("startTls must be one of: " + strings.Join(starttls.Protocols, ", "))
 	}
 
 	// if the socket is set already, we have nothing else to do
@@ -536,7 +536,24 @@ func dialTLSClient(proto, addr string, conf *tls.Config, upgrade func(net.Conn) 
 // upgrade is the exchange that precedes every handshake on this connection,
 // nil when the endpoint speaks TLS from the first byte.
 func (s *mqlTls) upgrade() (func(net.Conn) error, error) {
-	return starttls.Upgrade(s.StartTls.Data)
+	return starttls.UpgradeWith(s.StartTls.Data, starttls.Options{ServerName: s.upgradeServerName()})
+}
+
+// upgradeServerName is the name an upgrade addresses the server by, which
+// XMPP needs for its stream header: the domain name under test, else the
+// host the socket names when that is not an IP address. Empty leaves the
+// choice to the upgrade.
+func (s *mqlTls) upgradeServerName() string {
+	if s.DomainName.Data != "" {
+		return s.DomainName.Data
+	}
+	if s.Socket.Data == nil {
+		return ""
+	}
+	if host := s.Socket.Data.Address.Data; net.ParseIP(host) == nil {
+		return host
+	}
+	return ""
 }
 
 // explainRefusedHandshake adds the likely cause to a handshake_failure alert
