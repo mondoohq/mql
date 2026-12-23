@@ -147,8 +147,9 @@ through `afero` with a 1 MiB buffer. Its `Status` is:
   embedded `Result`.
 - `invalid`: the signature does not verify, a signed file differs, a signed
   path is absolute, contains `..` or resolves through a symlink outside the
-  model root, or a file the signature does not cover is a weight, pickle,
-  Python or model config file.
+  model root, or a file the signature does not cover is anything but
+  documentation (a weight, code, configuration or template file, or a link to
+  a directory).
 - `unverifiable`: the key or certificate is not trusted here, or the predicate
   type, serialization method or subject construction is not one this reads.
 - `incomplete`: signed files are missing, or the byte bound (16 GiB by default,

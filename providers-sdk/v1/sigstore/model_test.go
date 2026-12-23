@@ -390,3 +390,61 @@ func TestResolvePath(t *testing.T) {
 		assert.ErrorIs(t, err, want, name)
 	}
 }
+
+// Synthetic: links around a signed model; no target showed this.
+func TestVerifyModel_ExtraFilesBehindLinks(t *testing.T) {
+	verify := func(s *testSigstore, dir string, b []byte) ModelResult {
+		r, err := VerifyModel(context.Background(), afero.NewOsFs(), dir, b, WithTrustRoot(s.trust))
+		require.NoError(t, err)
+		return r
+	}
+	t.Run("a link to a directory of code", func(t *testing.T) {
+		s, dir, b := linkedModel(t)
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git", "code"), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(".git", "code"), filepath.Join(dir, "docs.md")))
+		r := verify(s, dir, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"docs.md"}, r.ExtraFiles)
+	})
+	t.Run("a link to the model directory", func(t *testing.T) {
+		s, dir, b := linkedModel(t)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "extra.py"), nil, 0o644))
+		link := filepath.Join(t.TempDir(), "model")
+		require.NoError(t, os.Symlink(dir, link))
+		r := verify(s, link, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"extra.py"}, r.ExtraFiles)
+	})
+	t.Run("signed files in a linked directory", func(t *testing.T) {
+		s, dir, _ := linkedModel(t)
+		files := map[string]string{"model.safetensors": modelFiles["model.safetensors"], "sub/a.bin": "a"}
+		require.NoError(t, os.Remove(filepath.Join(dir, "config.json")))
+		require.NoError(t, os.Remove(filepath.Join(dir, "tokenizer.json")))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git", "sub"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "sub", "a.bin"), []byte("a"), 0o644))
+		require.NoError(t, os.Symlink(filepath.Join(".git", "sub"), filepath.Join(dir, "sub")))
+		sg := s.keyless(identity{SAN: "publisher@models.example.com", Issuer: "https://accounts.example.com"})
+		b := s.dsseBundle(sg, modelStatement(t, modelResources(files)), bundleOpts{})
+		r := verify(s, dir, b)
+		assert.Equal(t, ModelVerified, r.Status, r.Reason)
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "sub", "b.py"), nil, 0o644))
+		r = verify(s, dir, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"sub/b.py"}, r.ExtraFiles)
+	})
+}
+
+// Synthetic: file names model loaders and publishers use; not read from one
+// published model.
+func TestIsModelDocumentation(t *testing.T) {
+	for _, name := range []string{"README.md", "sub/LICENSE", "LICENSE.txt", "NOTICE", "CITATION.cff", "images/plot.PNG"} {
+		assert.True(t, isModelDocumentation(name), name)
+	}
+	for _, name := range []string{
+		"adapter_config.json", "tokenizer_config.json", "chat_template.jinja", "kernel.so", "kernel.pyd",
+		"vocab.txt", "merges.txt", "requirements.txt", "extra.pkl", "license.py", "Makefile",
+	} {
+		assert.False(t, isModelDocumentation(name), name)
+	}
+}
