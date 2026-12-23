@@ -37,6 +37,8 @@ depsdev.package @defaults("name currentVersion latestVersion latestPublished") {
   // All known versions
   versions() []depsdev.packageVersion
   // Latest published version string
+  //
+  // The highest release, or the newest commit of a module that has none.
   latestVersion() string
   // Timestamp of the latest published version
   latestPublished() time
