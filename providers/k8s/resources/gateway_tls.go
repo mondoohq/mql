@@ -277,22 +277,81 @@ func (k *mqlK8sGateway) frontendCaCertificates() ([]any, error) {
 	return out, nil
 }
 
+// backendClientCertificateKey returns the Secret that holds the client
+// certificate the Gateway presents to its backends. ok is false when the
+// Gateway names none, or names something other than a core Secret.
+func backendClientCertificateKey(gw *gatewayv1.Gateway) (key secretKey, ok bool) {
+	if gw.Spec.TLS == nil || gw.Spec.TLS.Backend == nil {
+		return secretKey{}, false
+	}
+	ref := gw.Spec.TLS.Backend.ClientCertificateRef
+	if ref == nil || (ref.Group != nil && *ref.Group != "") || (ref.Kind != nil && *ref.Kind != "Secret") {
+		return secretKey{}, false
+	}
+	key = secretKey{namespace: gw.GetNamespace(), name: string(ref.Name)}
+	if ref.Namespace != nil && *ref.Namespace != "" {
+		key.namespace = string(*ref.Namespace)
+	}
+	return key, true
+}
+
+// gatewaySecretReferences collects every Secret a Gateway or ListenerSet names:
+// listener certificates, the CA certificates that validate clients, and the
+// client certificate presented to backends.
+func gatewaySecretReferences(cluster *mqlK8s) (map[secretKey]bool, error) {
+	return cachedIndex(cluster, "gatewaySecretReferences", func() (map[secretKey]bool, error) {
+		out := map[secretKey]bool{}
+		addListeners := func(namespace string, listeners []tlsListenerSpec) {
+			for _, l := range listeners {
+				_, refs, _ := tlsListenerArgs("", namespace, l)
+				for _, ref := range refs {
+					out[ref] = true
+				}
+			}
+		}
+
+		gateways := cluster.GetGateways()
+		if gateways.Error != nil {
+			return nil, gateways.Error
+		}
+		for _, item := range gateways.Data {
+			g, ok := item.(*mqlK8sGateway)
+			if !ok || g.obj == nil {
+				continue
+			}
+			addListeners(g.obj.GetNamespace(), gatewayTLSListenerSpecs(g.obj.Spec.Listeners))
+			for _, ref := range frontendCACertificateRefs(g.obj) {
+				if ref.group == "" && ref.kind == "Secret" {
+					out[secretKey{namespace: ref.namespace, name: ref.name}] = true
+				}
+			}
+			if key, ok := backendClientCertificateKey(g.obj); ok {
+				out[key] = true
+			}
+		}
+
+		listenerSets := cluster.GetListenerSets()
+		if listenerSets.Error != nil {
+			return nil, listenerSets.Error
+		}
+		for _, item := range listenerSets.Data {
+			if ls, ok := item.(*mqlK8sListenerSet); ok && ls.obj != nil {
+				addListeners(ls.obj.GetNamespace(), listenerSetTLSListenerSpecs(ls.obj.Spec.Listeners))
+			}
+		}
+		return out, nil
+	})
+}
+
 // backendClientCertificateSecret resolves the Secret that holds the client
 // certificate the Gateway presents to its backends.
 func (k *mqlK8sGateway) backendClientCertificateSecret() (*mqlK8sSecret, error) {
-	var ref *gatewayv1.SecretObjectReference
-	if k.obj.Spec.TLS != nil && k.obj.Spec.TLS.Backend != nil {
-		ref = k.obj.Spec.TLS.Backend.ClientCertificateRef
-	}
-	if ref == nil || (ref.Group != nil && *ref.Group != "") || (ref.Kind != nil && *ref.Kind != "Secret") {
+	key, ok := backendClientCertificateKey(k.obj)
+	if !ok {
 		k.BackendClientCertificateSecret.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	namespace := k.Namespace.Data
-	if ref.Namespace != nil && *ref.Namespace != "" {
-		namespace = string(*ref.Namespace)
-	}
-	s, err := lookupSecret(k.MqlRuntime, secretKey{namespace: namespace, name: string(ref.Name)})
+	s, err := lookupSecret(k.MqlRuntime, key)
 	if err != nil {
 		return nil, err
 	}

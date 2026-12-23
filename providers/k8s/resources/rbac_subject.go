@@ -358,11 +358,11 @@ func (k *mqlK8sRbacSubject) isClusterAdmin() (bool, error) {
 }
 
 func (k *mqlK8sRbacSubject) canEscalatePrivileges() (bool, error) {
-	rules, err := k.effectiveRules()
+	rules, clusterRules, err := k.scopedRules()
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsPrivilegeEscalation(clusterRules) || rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sRbacSubject) canReadSecrets() (bool, error) {
@@ -649,6 +649,13 @@ var builtinClusterScopedResources = map[string]struct{}{
 	"authorization.k8s.io/subjectaccessreviews":                      {},
 	"authorization.k8s.io/selfsubjectaccessreviews":                  {},
 	"authorization.k8s.io/selfsubjectrulesreviews":                   {},
+	// Identities an impersonate rule names. The API server serves no such
+	// resources, and checks them without a namespace (service accounts are
+	// the exception, checked in their own namespace).
+	"/users":                           {},
+	"/groups":                          {},
+	"authentication.k8s.io/uids":       {},
+	"authentication.k8s.io/userextras": {},
 }
 
 // isClusterScopedResource reports whether (group, resource) names a

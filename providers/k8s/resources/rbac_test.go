@@ -189,3 +189,28 @@ func TestRbacGrantsClusterAdmin(t *testing.T) {
 		{Verbs: all, APIGroups: all, Resources: all},
 	}))
 }
+
+func TestRbacAllowsNamespacedPrivilegeEscalation(t *testing.T) {
+	// Measured: k3s v1.37.4+k3s1, 2026-12-23. Each rule sat in a ClusterRole
+	// bound to a user by a RoleBinding. `kubectl auth can-i` denied that user
+	// escalate on clusterroles and impersonate on users in every namespace, and
+	// the user with bind on clusterroles created a RoleBinding to
+	// cluster-admin. The roles and serviceaccounts rules are synthetic.
+	const rbacGroup = "rbac.authorization.k8s.io"
+	for _, tt := range []struct {
+		group, resource, verb string
+		want                  bool
+	}{
+		{rbacGroup, "clusterroles", "escalate", false},
+		{"", "users", "impersonate", false},
+		{"", "groups", "impersonate", false},
+		{rbacGroup, "clusterroles", "bind", true},
+		{rbacGroup, "roles", "bind", true},
+		{rbacGroup, "roles", "escalate", true},
+		{"", "serviceaccounts", "impersonate", true},
+	} {
+		rules := []rbacv1.PolicyRule{{APIGroups: []string{tt.group}, Resources: []string{tt.resource}, Verbs: []string{tt.verb}}}
+		assert.Equal(t, tt.want, rbacAllowsNamespacedPrivilegeEscalation(rules), "%s %s", tt.verb, tt.resource)
+		assert.True(t, rbacAllowsPrivilegeEscalation(rules), "%s %s through a ClusterRoleBinding", tt.verb, tt.resource)
+	}
+}

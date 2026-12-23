@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -139,6 +140,32 @@ func hostExposurePorts(spec *corev1.PodSpec) ([]any, []string, bool) {
 	return ports, sortedUniqueStrings(protoList), hasHostPort
 }
 
+// loopbackHostPortAddresses returns the hostIPs of a pod whose only hostPorts
+// are bound to a loopback address, which nothing outside the node reaches
+// whatever addresses the node has. It returns nil when the pod runs on the host
+// network or any hostPort is bound to another address.
+func loopbackHostPortAddresses(spec *corev1.PodSpec) []string {
+	if spec.HostNetwork {
+		return nil
+	}
+	var out []string
+	for _, containers := range [][]corev1.Container{spec.Containers, spec.InitContainers} {
+		for _, c := range containers {
+			for _, p := range c.Ports {
+				if p.HostPort == 0 {
+					continue
+				}
+				addr, err := netip.ParseAddr(p.HostIP)
+				if err != nil || !addr.IsLoopback() {
+					return nil
+				}
+				out = append(out, p.HostIP)
+			}
+		}
+	}
+	return sortedUniqueStrings(out)
+}
+
 // podHostExposureArgs builds a network exposure for a pod that binds directly to
 // the node network, the ingress vector that bypasses Services, Ingresses, and
 // Gateways. A pod is host-exposed when it runs on the host network or declares
@@ -161,7 +188,8 @@ func podHostExposureArgs(pod *corev1.Pod, nodes nodeAddresses) []map[string]*llx
 	}
 
 	pubAddrs := nodes.byName[spec.NodeName]
-	internetExposed := len(pubAddrs) > 0
+	loopback := loopbackHostPortAddresses(spec)
+	internetExposed := len(pubAddrs) > 0 && len(loopback) == 0
 
 	var addresses []string
 	var classifications []string
@@ -169,6 +197,10 @@ func podHostExposureArgs(pod *corev1.Pod, nodes nodeAddresses) []map[string]*llx
 	exposureUnknown := false
 	confidence := "high"
 	switch {
+	case len(loopback) > 0:
+		exposureReason = mechanism + "Loopback"
+		addresses = loopback
+		classifications = classifyAddresses(addresses)
 	case internetExposed:
 		addresses = pubAddrs
 		exposureReason = mechanism + "PublicNode"
@@ -240,7 +272,8 @@ func exposureNodeSourceFor(sourceKind, exposureReason string) exposureNodeSource
 	case "Pod":
 		// hostNetworkPublicNode, hostPortPublicNode and their PrivateNode
 		// forms name a scheduled pod. NodeUnknown is an unscheduled one.
-		if strings.HasSuffix(exposureReason, "PublicNode") || strings.HasSuffix(exposureReason, "PrivateNode") {
+		// hostPortLoopback is either.
+		if exposureReason == "hostPortLoopback" || strings.HasSuffix(exposureReason, "PublicNode") || strings.HasSuffix(exposureReason, "PrivateNode") {
 			return exposureNodesPod
 		}
 	}

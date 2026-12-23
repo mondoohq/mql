@@ -183,7 +183,7 @@ func (k *mqlK8sRbacRolebinding) referencedRules() ([]rbacv1.PolicyRule, error) {
 		return nil, cr.Error
 	}
 	if cr.Data == nil {
-		return nil, nil
+		return unlistedClusterRoleRules(k.MqlRuntime, k.obj.RoleRef), nil
 	}
 	return cr.Data.grantedRules()
 }
@@ -210,7 +210,7 @@ func (k *mqlK8sRbacRolebinding) allowsPrivilegeEscalation() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sRbacRolebinding) canReadSecrets() (bool, error) {
