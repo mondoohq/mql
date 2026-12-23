@@ -53,7 +53,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 
 	if v, ok := flags[connection.OptionSharedSecret]; ok && len(v.Value) != 0 {
-		conf.Options[connection.OptionSharedSecret] = string(v.Value)
+		// A credential, not an option: options are part of the asset's
+		// connection config and travel in clear wherever it goes.
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(connection.CredentialSharedSecret, string(v.Value)))
 	}
 	// A bool flag arrives as a single byte: \x01 for true, \x00 for false.
 	if v, ok := flags[connection.OptionOTE]; ok && len(v.Value) > 0 && v.Value[0] != 0 {
