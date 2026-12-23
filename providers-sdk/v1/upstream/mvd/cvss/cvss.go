@@ -248,7 +248,11 @@ func New(vector string) (*Cvss, error) {
 	c := &Cvss{Vector: vector}
 
 	// ensure score field is set
-	c.Score = c.DetermineScore()
+	score, err := c.parseScore()
+	if err != nil {
+		return nil, fmt.Errorf("cvss vector has no valid score: %s: %w", vector, err)
+	}
+	c.Score = score
 
 	// check that the vector is parsable and the metrics are correct
 	if !c.Verify() {
@@ -268,33 +272,34 @@ func (c *Cvss) Version() string {
 	}
 }
 
+// DetermineScore sets and returns the score the vector starts with, or the
+// one calculated from its metrics when it starts with none. It is 0.0 when the
+// vector has neither; New returns an error in that case.
 func (c *Cvss) DetermineScore() float32 {
-	var err error
-	vector := c.Vector
-	pairs := strings.Split(vector, "/")
+	score, err := c.parseScore()
+	if err != nil {
+		return 0.0
+	}
+	c.Score = score
+	return c.Score
+}
 
-	var parsedScore float64
-	if len(pairs) < 1 {
-		// No score present, calculate from vector
-		score, err := c.calculateScoreFromVector()
+func (c *Cvss) parseScore() (float32, error) {
+	// first entry includes the score
+	first, _, _ := strings.Cut(c.Vector, "/")
+	score, err := strconv.ParseFloat(first, 32)
+	if err != nil {
+		// error handling, fallback to calculating score from vector
+		score, err = c.calculateScoreFromVector()
 		if err != nil {
-			return 0.0
-		}
-		parsedScore = score
-	} else {
-		// first entry includes the score
-		if parsedScore, err = strconv.ParseFloat(pairs[0], 32); err != nil {
-			// error handling, fallback to calculating score from vector
-			score, err := c.calculateScoreFromVector()
-			if err != nil {
-				return 0.0
-			}
-			parsedScore = score
+			return 0.0, err
 		}
 	}
-
-	c.Score = float32(parsedScore)
-	return c.Score
+	// Written so that NaN, which ParseFloat accepts, does not pass.
+	if !(score >= 0 && score <= 10) {
+		return 0.0, fmt.Errorf("the score %v is not between 0 and 10", score)
+	}
+	return float32(score), nil
 }
 
 func (c *Cvss) Metrics() (map[string]string, error) {

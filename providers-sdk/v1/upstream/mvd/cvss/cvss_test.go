@@ -395,3 +395,23 @@ func TestMaxCvssWithEmptyList(t *testing.T) {
 		Source: "cve://nvd/2017",
 	}, max, "no max cvss vector")
 }
+
+// Synthetic: scores and vectors no feed should hold; no feed showed this.
+func TestCvssWithoutAValidScore(t *testing.T) {
+	for _, vector := range []string{
+		"NaN/AV:N", "Inf/AV:N", "-1/AV:N", "10.1/AV:N", "99/CVSS:3.1/AV:N",
+		"CVSS:3.1/AV:N", "AV:N", "x/AV:N/AC:L/Au:N/C:P/I:P/A:P",
+	} {
+		c, err := New(vector)
+		assert.Error(t, err, vector)
+		assert.Nil(t, c, vector)
+		assert.Equal(t, float32(0), (&Cvss{Vector: vector}).DetermineScore(), vector)
+	}
+
+	_, err := MaxScore([]*Cvss{{Vector: "NaN/AV:N"}, {Vector: "9.8/CVSS:3.0/AV:N"}})
+	assert.Error(t, err)
+
+	c, err := New("10.0/AV:N")
+	require.NoError(t, err)
+	assert.Equal(t, float32(10), c.Score)
+}
