@@ -164,6 +164,9 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   // rather than answering from the reachable ones.
   tlsEnabled() bool
   // Runtime settings of the YSQL server of the connected tablet server
+  //
+  // YSQL leaves the settings only a superuser may read out of the list, without
+  // an error, unless the role is a member of pg_read_all_settings.
   settings() []yugabyte.ysql.setting
   // Roles and users
   roles() []yugabyte.ysql.role

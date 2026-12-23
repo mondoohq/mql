@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"github.com/jackc/pgx/v5"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -31,6 +32,13 @@ func relationKind(relkind string) string {
 	return relkind
 }
 
+// objectID returns the __id of an object in a schema. The names are quoted,
+// because each may contain a dot: table "c" of schema "a.b" is not table "b.c"
+// of schema "a".
+func objectID(resource, schema, name string) string {
+	return resource + "/" + pgx.Identifier{schema, name}.Sanitize()
+}
+
 type mqlYugabyteYsqlTableInternal struct {
 	ownerName string
 }
@@ -53,7 +61,7 @@ func (r *mqlYugabyteYsql) tables() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.table", map[string]*llx.RawData{
-			"__id":             llx.StringData("yugabyte.ysql.table/" + schema + "." + name),
+			"__id":             llx.StringData(objectID("yugabyte.ysql.table", schema, name)),
 			"name":             llx.StringData(name),
 			"schema":           llx.StringData(schema),
 			"kind":             llx.StringData(relationKind(kind)),
@@ -139,7 +147,7 @@ func ysqlGrantRows(runtime *plugin.Runtime) ([]grantRow, error) {
 
 func createGrant(runtime *plugin.Runtime, g grantRow) (plugin.Resource, error) {
 	return CreateResource(runtime, "yugabyte.ysql.grant", map[string]*llx.RawData{
-		"__id":        llx.StringData("yugabyte.ysql.grant/" + g.schema + "." + g.object + "/" + g.grantee + "/" + g.privilege),
+		"__id":        llx.StringData(objectID("yugabyte.ysql.grant", g.schema, g.object) + "/" + g.grantee + "/" + g.privilege),
 		"grantee":     llx.StringData(g.grantee),
 		"privilege":   llx.StringData(g.privilege),
 		"objectType":  llx.StringData(g.objectType),
@@ -198,7 +206,7 @@ func (r *mqlYugabyteYsql) functions() ([]any, error) {
 			return nil, err
 		}
 		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.function", map[string]*llx.RawData{
-			"__id":            llx.StringData("yugabyte.ysql.function/" + schema + "." + name + "(" + arguments + ")"),
+			"__id":            llx.StringData(objectID("yugabyte.ysql.function", schema, name) + "(" + arguments + ")"),
 			"name":            llx.StringData(name),
 			"schema":          llx.StringData(schema),
 			"arguments":       llx.StringData(arguments),
