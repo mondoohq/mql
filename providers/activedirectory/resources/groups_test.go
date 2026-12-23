@@ -6,6 +6,10 @@ package resources
 import (
 	"reflect"
 	"testing"
+
+	"github.com/go-ldap/ldap/v3"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestParseGroupType(t *testing.T) {
@@ -168,6 +172,25 @@ func TestPrivilegedGroupSIDs(t *testing.T) {
 	} {
 		if !sids[sid] {
 			t.Errorf("%s is missing from the privileged group SIDs", sid)
+		}
+	}
+}
+
+// Measured: members of groups on a Samba 4.22.10 AD DC, 2026-12-22: a foreign
+// security principal and a contact have no sAMAccountName.
+func TestGroupMemberName(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	for want, attrs := range map[string]map[string][]string{
+		"alice":       {"sAMAccountName": {"alice"}, "cn": {"Alice A"}},
+		"S-1-5-11":    {"cn": {"S-1-5-11"}, "objectClass": {"top", "foreignSecurityPrincipal"}},
+		"ext-contact": {"cn": {"ext-contact"}, "objectClass": {"top", "person", "contact"}},
+	} {
+		res, err := createGroupMemberResource(runtime, ldap.NewEntry("CN="+want+",DC=x", attrs), "CN="+want+",DC=x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.(*mqlActivedirectoryGroupMember).Name.Data; got != want {
+			t.Errorf("name = %q, want %q", got, want)
 		}
 	}
 }

@@ -38,3 +38,19 @@ func TestKerberoastableData(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractOU(t *testing.T) {
+	for dn, want := range map[string]string{
+		"CN=bob,OU=People,DC=x": "OU=People,DC=x",
+		// Measured: a Samba 4.22.10 account whose name holds a comma, 2026-12-22.
+		`CN=Ñandú\, Alice,OU=Sales\, EMEA,DC=x`: `OU=Sales\, EMEA,DC=x`,
+		// Synthetic: an escaped backslash before the separator, and a DN with
+		// one part.
+		`CN=a\\,OU=b`: "OU=b",
+		"DC=x":        "",
+	} {
+		if got := extractOU(dn); got != want {
+			t.Errorf("extractOU(%q) = %q, want %q", dn, got, want)
+		}
+	}
+}

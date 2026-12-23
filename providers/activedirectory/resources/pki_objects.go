@@ -88,24 +88,8 @@ func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 
 		// ESC5: check for dangerous write-equivalent ACLs held by low-priv
 		// principals, using the shared SD parser from sd_helpers.go.
-		var isVulnESC5 bool
-		var dangerousPrincipals []string
-		sd := connection.GetBinaryAttr(entry, "nTSecurityDescriptor")
-		if len(sd) > 0 {
-			parsed := parseSecurityDescriptor(sd)
-			for _, ace := range parsed.aces {
-				if ace.aceType != 0 { // only ACCESS_ALLOWED
-					continue
-				}
-				if !hasDangerousACE(ace) {
-					continue
-				}
-				if isLowPrivSID(ace.sid) {
-					dangerousPrincipals = append(dangerousPrincipals, ace.sid)
-				}
-			}
-			isVulnESC5 = len(dangerousPrincipals) > 0
-		}
+		dangerousPrincipals := lowPrivDangerousSIDs(parseSecurityDescriptor(connection.GetBinaryAttr(entry, "nTSecurityDescriptor")))
+		isVulnESC5 := len(dangerousPrincipals) > 0
 
 		principalItems := make([]any, len(dangerousPrincipals))
 		for i, p := range dangerousPrincipals {
@@ -117,8 +101,8 @@ func (a *mqlActivedirectory) pkiObjects() ([]any, error) {
 				"name":                   llx.StringData(name),
 				"distinguishedName":      llx.StringData(dn),
 				"objectClass":            llx.StringData(objClass),
-				"whenCreated":            llx.TimeData(whenCreated),
-				"whenChanged":            llx.TimeData(whenChanged),
+				"whenCreated":            timeData(whenCreated),
+				"whenChanged":            timeData(whenChanged),
 				"isVulnerableESC5":       llx.BoolData(isVulnESC5),
 				"dangerousAclPrincipals": llx.ArrayData(principalItems, types.String),
 			})

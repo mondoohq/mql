@@ -293,6 +293,8 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // Account creation timestamp
   whenCreated time
   // Password age in days
+  //
+  // Null when the password was never set or must be changed at the next logon.
   passwordAgeDays int
   // Days since last logon
   daysSinceLastLogon int
@@ -849,8 +851,12 @@ activedirectory.dnsZone @defaults("name") {
   // ForestDnsZones.
   zoneType string
   // Whether dynamic updates are enabled
+  //
+  // Null when the zone does not publish its update setting.
   dynamicUpdate bool
   // Whether dynamic updates are restricted to secure-only (authenticated) updates
+  //
+  // Null when the zone does not publish its update setting.
   secureOnly bool
 }
 

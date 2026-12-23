@@ -4,8 +4,11 @@
 package resources
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"go.mondoo.com/mql/providers/activedirectory/connection"
 )
 
 // Documentation-example domain SIDs. S-1-5-21-100-200-300 stands in for the
@@ -17,12 +20,12 @@ const (
 
 // testSIDIndex mirrors what privilegedGroupSIDIndex builds from a connection,
 // without needing a live directory.
-func testSIDIndex() map[string]string {
-	return map[string]string{
-		testDomainSID + "-512":     "DomainAdmins",
-		testDomainSID + "-525":     "ProtectedUsers",
-		testRootDomainSID + "-518": "SchemaAdmins",
-		testRootDomainSID + "-519": "EnterpriseAdmins",
+func testSIDIndex() map[string][]string {
+	return map[string][]string{
+		testDomainSID + "-512":     {"DomainAdmins"},
+		testDomainSID + "-525":     {"ProtectedUsers"},
+		testRootDomainSID + "-518": {"SchemaAdmins"},
+		testRootDomainSID + "-519": {"EnterpriseAdmins"},
 	}
 }
 
@@ -89,27 +92,37 @@ func TestPrimaryGroupSIDForAccount(t *testing.T) {
 }
 
 func TestPrimaryGroupCandidateRIDs(t *testing.T) {
-	rids := primaryGroupCandidateRIDs()
+	index := testSIDIndex()
+	// Synthetic: the same RID in two domains; no target showed this.
+	index[testRootDomainSID+"-512"] = []string{""}
 
-	want := map[string]bool{"512": true, "518": true, "519": true, "525": true}
-	got := make(map[string]bool, len(rids))
-	for _, rid := range rids {
-		if got[rid] {
-			t.Errorf("duplicate RID %q in candidate list", rid)
-		}
-		got[rid] = true
+	want := []string{"512", "518", "519", "525"}
+	if got := primaryGroupCandidateRIDs(index); !slices.Equal(got, want) {
+		t.Errorf("primaryGroupCandidateRIDs = %v, want %v", got, want)
+	}
+}
+
+// Measured: Samba 4.22.10 AD DC, 2026-12-22: an account whose primary group is
+// nested in Domain Admins, with no memberOf value that leads there, read
+// isDomainAdmin and isPrivileged false.
+func TestPrivilegedGroupSIDIndexNested(t *testing.T) {
+	const nestedSID, dn = testDomainSID + "-1127", "CN=heidi,DC=example,DC=com"
+	index, err := privilegedGroupSIDIndex(&connection.ActiveDirectoryConnection{}, map[string][]string{
+		nestedSID: {"DomainAdmins", ""},
+		// Synthetic: a domain-local BUILTIN group is never a primary group.
+		"S-1-5-32-548": {""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := primaryGroupCandidateRIDs(index); !slices.Equal(got, []string{"1127"}) {
+		t.Errorf("candidate RIDs = %v, want [1127]", got)
 	}
 
-	for rid := range want {
-		if !got[rid] {
-			t.Errorf("candidate RIDs missing %q, got %v", rid, rids)
-		}
-	}
-	// BUILTIN groups are domain-local and can never be a primary group.
-	for _, builtin := range []string{"544", "548", "549", "550", "551"} {
-		if got[builtin] {
-			t.Errorf("candidate RIDs must not contain BUILTIN RID %q, got %v", builtin, rids)
-		}
+	pm := newTestMemberships()
+	applyPrimaryGroupMemberships(pm, index, []primaryGroupRecord{{dn: dn, objectSID: testDomainSID + "-1118", primaryGroupID: 1127}})
+	if !pm.DomainAdmins[dn] || !pm.AllPrivileged[dn] {
+		t.Errorf("DomainAdmins = %v, AllPrivileged = %v, want both to hold %s", pm.DomainAdmins, pm.AllPrivileged, dn)
 	}
 }
 

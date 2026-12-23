@@ -42,5 +42,6 @@ func (a *mqlActivedirectoryPkiObject) id() (string, error) {
 }
 
 func (a *mqlActivedirectoryDangerousPermission) id() (string, error) {
-	return fmt.Sprintf("%s/%s/%s", a.TargetDN.Data, a.PrincipalSID.Data, a.RightType.Data), nil
+	// One principal can hold the same right through ACEs with different masks.
+	return fmt.Sprintf("%s/%s/%s/0x%08x", a.TargetDN.Data, a.PrincipalSID.Data, a.RightType.Data, a.AccessMask.Data), nil
 }
