@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -83,12 +85,91 @@ func (r *RawData) MarshalJSON() ([]byte, error) {
 	}
 
 	type rd2 RawData
-	return json.Marshal((*rd2)(r))
+	data, err := json.Marshal((*rd2)(r))
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) && unsupported.Value.Kind() == reflect.Float64 {
+		data, err = json.Marshal(&rd2{Type: r.Type, Value: encodeNonFinite(r.Value)})
+	}
+	return data, err
+}
+
+// nonFiniteKey is the only key of the object that stands for a float JSON has
+// no number for: {"_float":"NaN"}, or "Infinity" or "-Infinity".
+const nonFiniteKey = "_float"
+
+// encodeNonFinite returns value with these objects in place of non-finite
+// floats, at any depth. It does not change value.
+func encodeNonFinite(value any) any {
+	switch x := value.(type) {
+	case float64:
+		switch {
+		case math.IsNaN(x):
+			return map[string]any{nonFiniteKey: "NaN"}
+		case math.IsInf(x, 1):
+			return map[string]any{nonFiniteKey: "Infinity"}
+		case math.IsInf(x, -1):
+			return map[string]any{nonFiniteKey: "-Infinity"}
+		}
+	case []any:
+		res := make([]any, len(x))
+		for i := range x {
+			res[i] = encodeNonFinite(x[i])
+		}
+		return res
+	case map[string]any:
+		res := make(map[string]any, len(x))
+		for k, v := range x {
+			res[k] = encodeNonFinite(v)
+		}
+		return res
+	case map[int]any:
+		res := make(map[int]any, len(x))
+		for k, v := range x {
+			res[k] = encodeNonFinite(v)
+		}
+		return res
+	}
+	return value
+}
+
+// decodeNonFinite is the reverse of encodeNonFinite on decoded JSON. It
+// changes lists and maps in place.
+func decodeNonFinite(value any) any {
+	switch x := value.(type) {
+	case []any:
+		for i := range x {
+			x[i] = decodeNonFinite(x[i])
+		}
+	case map[string]any:
+		if len(x) == 1 {
+			switch x[nonFiniteKey] {
+			case "NaN":
+				return math.NaN()
+			case "Infinity":
+				return math.Inf(1)
+			case "-Infinity":
+				return math.Inf(-1)
+			}
+		}
+		for k, v := range x {
+			x[k] = decodeNonFinite(v)
+		}
+	}
+	return value
 }
 
 func (r *RawData) UnmarshalJSON(data []byte) error {
 	type tmp RawData
 	if err := json.Unmarshal(data, (*tmp)(r)); err == nil && r.Type != "" {
+		// The value of a map type is always a map, also when its only key is
+		// nonFiniteKey.
+		if m, ok := r.Value.(map[string]any); ok && r.Type.IsMap() {
+			for k, v := range m {
+				m[k] = decodeNonFinite(v)
+			}
+		} else {
+			r.Value = decodeNonFinite(r.Value)
+		}
 		switch r.Type {
 		case types.Int:
 			r.Value = int64(r.Value.(float64))
