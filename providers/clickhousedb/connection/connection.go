@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,7 +105,7 @@ func (c *ClickhousedbConnection) Asset() *inventory.Asset {
 
 // ServerID returns a stable identifier for the target.
 func (c *ClickhousedbConnection) ServerID() string {
-	return c.host + ":" + strconv.Itoa(c.port)
+	return net.JoinHostPort(c.host, strconv.Itoa(c.port))
 }
 
 // DatabaseName returns the connected database name.
@@ -116,7 +117,7 @@ func (c *ClickhousedbConnection) DatabaseName() string {
 func (c *ClickhousedbConnection) Client() (*sql.DB, error) {
 	c.clientOnce.Do(func() {
 		opts := &clickhouse.Options{
-			Addr: []string{c.host + ":" + strconv.Itoa(c.port)},
+			Addr: []string{c.ServerID()},
 			Auth: clickhouse.Auth{
 				Database: c.database,
 				Username: c.user,

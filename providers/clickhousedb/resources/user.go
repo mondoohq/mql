@@ -55,7 +55,7 @@ func (r *mqlClickhousedbInstance) users() ([]any, error) {
 			hasPassword = llx.BoolData(needs)
 		}
 		res, err := CreateResource(r.MqlRuntime, "clickhousedb.user", map[string]*llx.RawData{
-			"__id":               llx.StringData(serverID + "/user/" + name),
+			"__id":               llx.StringData(entityID(serverID, "user", storage, name)),
 			"name":               llx.StringData(name),
 			"authTypes":          llx.ArrayData(toAnySlice(authTypes), types.String),
 			"hasPassword":        hasPassword,
