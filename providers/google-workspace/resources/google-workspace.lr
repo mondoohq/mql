@@ -14,7 +14,8 @@ option root = "googleworkspace"
 // the groups (with members and security settings), the registered
 // domains and their verification state, the admin roles and their
 // privileges, the third-party OAuth-connected apps with aggregated
-// scopes, the user calendars together with their ACL rules, the managed
+// scopes, the applications people sign in to through SAML, the user
+// calendars together with their ACL rules, the managed
 // endpoints (Chrome OS, Android, iOS, Windows, macOS, Linux) reported
 // through Google endpoint management and endpoint verification, and the
 // admin-configured policy settings resolved across the organization
@@ -36,6 +37,16 @@ googleworkspace @root {
   roles() []googleworkspace.role
   // Third-party OAuth connected apps
   connectedApps() []googleworkspace.connectedApp
+  // Applications people signed in to with SAML through Google Workspace
+  //
+  // One entry per application with at least one successful sign-in in the last
+  // 30 days, counted from the SAML audit log. An application nobody signed in
+  // to during those 30 days is absent, even when it is configured in the Admin
+  // console. Only sign-ins with Google as the identity provider are counted,
+  // not sign-ins to Google through another identity provider. When the log
+  // holds more than 200,000 sign-ins for the period, reading stops there and
+  // every entry has `truncated` set.
+  samlApps() []googleworkspace.samlApp
   // User calendars
   calendars() []googleworkspace.calendar
   // Managed endpoints reported by Google endpoint management and endpoint verification
@@ -504,6 +515,30 @@ private googleworkspace.connectedApp @defaults("name clientId") {
   users []googleworkspace.user
   // Returns the user-issued tokens to 3rd party applications
   tokens []googleworkspace.token
+}
+
+// Google Workspace SAML application
+//
+// Application that people sign in to with their Google Workspace account
+// through SAML, with how many people signed in and how often during the last
+// 30 days. The SAML audit log identifies an application only by its `name`:
+// applications that share a name are counted as one, and a renamed application
+// can appear under both names. No user, address or single sign-in is exposed.
+private googleworkspace.samlApp @defaults("name userCount") {
+  // Name of the application as the SAML audit log records it
+  name string
+  // Number of distinct people who signed in during the last 30 days
+  userCount int
+  // Number of successful sign-ins during the last 30 days
+  loginCount int
+  // Time of the most recent successful sign-in during the last 30 days
+  lastLoginAt time
+  // Whether part of the 30-day log was not read
+  //
+  // When true, `userCount` and `loginCount` are lower bounds, `lastLoginAt` may
+  // be older than the actual last sign-in, and applications may be missing from
+  // the list.
+  truncated bool
 }
 
 // Google Workspace group

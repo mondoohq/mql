@@ -32,6 +32,7 @@ const (
 	ResourceGoogleworkspaceUserSshPublicKey     string = "googleworkspace.user.sshPublicKey"
 	ResourceGoogleworkspaceToken                string = "googleworkspace.token"
 	ResourceGoogleworkspaceConnectedApp         string = "googleworkspace.connectedApp"
+	ResourceGoogleworkspaceSamlApp              string = "googleworkspace.samlApp"
 	ResourceGoogleworkspaceGroup                string = "googleworkspace.group"
 	ResourceGoogleworkspaceGroupSettingsConfig  string = "googleworkspace.group.settingsConfig"
 	ResourceGoogleworkspaceMember               string = "googleworkspace.member"
@@ -117,6 +118,10 @@ func init() {
 		"googleworkspace.connectedApp": {
 			// to override args, implement: initGoogleworkspaceConnectedApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGoogleworkspaceConnectedApp,
+		},
+		"googleworkspace.samlApp": {
+			// to override args, implement: initGoogleworkspaceSamlApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGoogleworkspaceSamlApp,
 		},
 		"googleworkspace.group": {
 			// to override args, implement: initGoogleworkspaceGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -270,6 +275,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"googleworkspace.connectedApps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspace).GetConnectedApps()).ToDataRes(types.Array(types.Resource("googleworkspace.connectedApp")))
+	},
+	"googleworkspace.samlApps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspace).GetSamlApps()).ToDataRes(types.Array(types.Resource("googleworkspace.samlApp")))
 	},
 	"googleworkspace.calendars": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspace).GetCalendars()).ToDataRes(types.Array(types.Resource("googleworkspace.calendar")))
@@ -684,6 +692,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"googleworkspace.connectedApp.tokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceConnectedApp).GetTokens()).ToDataRes(types.Array(types.Resource("googleworkspace.token")))
+	},
+	"googleworkspace.samlApp.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceSamlApp).GetName()).ToDataRes(types.String)
+	},
+	"googleworkspace.samlApp.userCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceSamlApp).GetUserCount()).ToDataRes(types.Int)
+	},
+	"googleworkspace.samlApp.loginCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceSamlApp).GetLoginCount()).ToDataRes(types.Int)
+	},
+	"googleworkspace.samlApp.lastLoginAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceSamlApp).GetLastLoginAt()).ToDataRes(types.Time)
+	},
+	"googleworkspace.samlApp.truncated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoogleworkspaceSamlApp).GetTruncated()).ToDataRes(types.Bool)
 	},
 	"googleworkspace.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoogleworkspaceGroup).GetId()).ToDataRes(types.String)
@@ -1373,6 +1396,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGoogleworkspace).ConnectedApps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"googleworkspace.samlApps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspace).SamlApps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"googleworkspace.calendars": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspace).Calendars, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1983,6 +2010,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"googleworkspace.connectedApp.tokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoogleworkspaceConnectedApp).Tokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.samlApp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).__id, ok = v.Value.(string)
+		return
+	},
+	"googleworkspace.samlApp.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.samlApp.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.samlApp.loginCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).LoginCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.samlApp.lastLoginAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).LastLoginAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"googleworkspace.samlApp.truncated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoogleworkspaceSamlApp).Truncated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"googleworkspace.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2948,6 +2999,7 @@ type mqlGoogleworkspace struct {
 	Groups          plugin.TValue[[]any]
 	Roles           plugin.TValue[[]any]
 	ConnectedApps   plugin.TValue[[]any]
+	SamlApps        plugin.TValue[[]any]
 	Calendars       plugin.TValue[[]any]
 	Endpoints       plugin.TValue[[]any]
 	SuperAdmins     plugin.TValue[[]any]
@@ -3090,6 +3142,22 @@ func (c *mqlGoogleworkspace) GetConnectedApps() *plugin.TValue[[]any] {
 		}
 
 		return c.connectedApps()
+	})
+}
+
+func (c *mqlGoogleworkspace) GetSamlApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SamlApps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("googleworkspace", c.__id, "samlApps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.samlApps()
 	})
 }
 
@@ -4553,6 +4621,70 @@ func (c *mqlGoogleworkspaceConnectedApp) GetUsers() *plugin.TValue[[]any] {
 
 func (c *mqlGoogleworkspaceConnectedApp) GetTokens() *plugin.TValue[[]any] {
 	return &c.Tokens
+}
+
+// mqlGoogleworkspaceSamlApp for the googleworkspace.samlApp resource
+type mqlGoogleworkspaceSamlApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGoogleworkspaceSamlAppInternal it will be used here
+	Name        plugin.TValue[string]
+	UserCount   plugin.TValue[int64]
+	LoginCount  plugin.TValue[int64]
+	LastLoginAt plugin.TValue[*time.Time]
+	Truncated   plugin.TValue[bool]
+}
+
+// createGoogleworkspaceSamlApp creates a new instance of this resource
+func createGoogleworkspaceSamlApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGoogleworkspaceSamlApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("googleworkspace.samlApp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGoogleworkspaceSamlApp) MqlName() string {
+	return "googleworkspace.samlApp"
+}
+
+func (c *mqlGoogleworkspaceSamlApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGoogleworkspaceSamlApp) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGoogleworkspaceSamlApp) GetUserCount() *plugin.TValue[int64] {
+	return &c.UserCount
+}
+
+func (c *mqlGoogleworkspaceSamlApp) GetLoginCount() *plugin.TValue[int64] {
+	return &c.LoginCount
+}
+
+func (c *mqlGoogleworkspaceSamlApp) GetLastLoginAt() *plugin.TValue[*time.Time] {
+	return &c.LastLoginAt
+}
+
+func (c *mqlGoogleworkspaceSamlApp) GetTruncated() *plugin.TValue[bool] {
+	return &c.Truncated
 }
 
 // mqlGoogleworkspaceGroup for the googleworkspace.group resource

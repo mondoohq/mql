@@ -282,6 +282,13 @@ googleworkspace.role.privileges 9.0.0
 googleworkspace.role.rolePrivileges 13.0.14
 googleworkspace.roleAssignments 13.1.5
 googleworkspace.roles 9.0.0
+googleworkspace.samlApp 14.3.1
+googleworkspace.samlApp.lastLoginAt 14.3.1
+googleworkspace.samlApp.loginCount 14.3.1
+googleworkspace.samlApp.name 14.3.1
+googleworkspace.samlApp.truncated 14.3.1
+googleworkspace.samlApp.userCount 14.3.1
+googleworkspace.samlApps 14.3.1
 googleworkspace.superAdmins 13.1.5
 googleworkspace.suspendedUsers 13.1.5
 googleworkspace.token 9.0.0
