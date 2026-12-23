@@ -23,6 +23,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/docker"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
 	"go.mondoo.com/mql/providers/os/connection/ssh/sftp"
@@ -60,8 +61,14 @@ import (
 //     below does not interrupt it and the scan waits for it. That is the known
 //     residual of SFTP. The sudo (cat) file system reads with "head -c" under
 //     a time limit, so it cannot read more than the limit whatever the path is
-//     swapped for, and cannot wait for ever. The container API and scp read a
-//     path in full, so no path from a command line is read there. (The WinRM
+//     swapped for, and cannot wait for ever. The container API reads a path
+//     through a tar stream, and the docker file system bounds that too (see
+//     docker.FS.OpenLimited): the path is stat'ed through the archive API, a
+//     symlink is followed to a regular file or refused (a link into /proc,
+//     /dev or /sys is refused), the type and size are read from the tar header
+//     before any content, the content is read through a limit of its own and
+//     under a deadline that closes the stream. scp reads a path in full, so no
+//     path from a command line is read there. (The WinRM
 //     file system is a cat file system, but this detector reads command lines
 //     from /proc and runs on Linux only.)
 //   - /proc is refused: the SFTP file system routes many of its paths to cat,
@@ -1220,14 +1227,15 @@ func (id *Identity) setVersion(v string) {
 type fsKind int
 
 const (
-	// fsOther reads a path in full with no bound (the container API, scp) or
-	// is unknown: a command-line path is not read.
+	// fsOther reads a path in full with no bound (scp) or is unknown: a command-line path is not read.
 	fsOther fsKind = iota
 	// fsLocal is the scanner's own disk
 	fsLocal
 	// fsSFTP reads at an offset through SFTP
 	fsSFTP
-	// fsCat reads through a command; a read is bounded by head -c
+	// fsCat reads whole through OpenLimited, bounded in size and time: a
+	// command bounded by head -c (the sudo file system), or the tar stream of
+	// the container API (the docker file system). Neither reads at an offset.
 	fsCat
 	// fsMemory is an in-memory file system, which the tests use
 	fsMemory
@@ -1239,7 +1247,7 @@ func kindOf(fs afero.Fs) fsKind {
 		return fsLocal
 	case *sftp.Fs:
 		return fsSFTP
-	case *cat.Fs:
+	case *cat.Fs, *docker.FS:
 		return fsCat
 	case *afero.MemMapFs:
 		return fsMemory

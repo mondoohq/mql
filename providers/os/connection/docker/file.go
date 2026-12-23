@@ -4,6 +4,7 @@
 package docker
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
@@ -61,8 +62,17 @@ type File struct {
 	// reports them; -1 until the content is read.
 	uid, gid int64
 
+	// limit is set for a file opened by OpenLimited: its content is read once,
+	// whole, for at most that many bytes and cat.LimitedReadTimeout (see
+	// loadLimited). Bytes then holds what was read.
+	limit int64
+	// readPath is the path of the regular file the symlinks of path lead to,
+	// which a limited read copies out of the container
+	readPath string
+
 	loadOnce sync.Once
 	reader   *bytes.Reader
+	data     []byte
 	loadErr  error
 }
 
@@ -114,6 +124,9 @@ func (f *File) content() (*bytes.Reader, error) {
 }
 
 func (f *File) load() (*bytes.Reader, error) {
+	if f.limit > 0 {
+		return f.loadLimited()
+	}
 	if f.isDir {
 		return nil, &os.PathError{Op: "read", Path: f.path, Err: syscall.EISDIR}
 	}
@@ -290,3 +303,122 @@ func (f *File) Tar() (io.ReadCloser, error) {
 // 	r.Close()
 // 	return true
 // }
+
+// limitedStreamSlack is how much more than the file's content is read from the
+// archive stream: the tar header and its padding, and the extended headers a
+// stream may carry (archive/tar reads those up to 1 MiB each).
+const limitedStreamSlack = 2 << 20
+
+// openLimitedFile opens a regular file for a read of at most limit bytes. The
+// path is resolved through the container's archive API: a symlink is followed
+// (to at most maxSymlinkDepth hops) to the file it leads to, a link into /proc,
+// /dev or /sys is refused (the archive API does not see them, and what a link
+// into them names is not an installation), and only a regular file of at most
+// limit bytes is opened. Nothing is copied out of the container here; the
+// content is read, bounded, on the first read.
+func openLimitedFile(dockerClient containerFiles, name string, limit int64, container string, catFs *cat.Fs) (*File, error) {
+	cur := name
+	for depth := 0; ; depth++ {
+		if depth > maxSymlinkDepth {
+			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("too many levels of symbolic links")}
+		}
+		res, err := dockerClient.ContainerStatPath(context.Background(), container, client.ContainerStatPathOptions{Path: cur})
+		if err != nil {
+			return nil, err
+		}
+		if target := res.Stat.LinkTarget; target != "" {
+			if !path.IsAbs(target) {
+				target = path.Join(path.Dir(cur), target)
+			}
+			cur = path.Clean(target)
+			if !isDockerClientSupported(cur) {
+				return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("symbolic link into /proc, /dev or /sys")}
+			}
+			continue
+		}
+		if !res.Stat.Mode.IsRegular() {
+			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("not a regular file")}
+		}
+		if res.Stat.Size > limit {
+			return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("file is over the limit")}
+		}
+		return &File{
+			path:         name,
+			dockerClient: dockerClient,
+			container:    container,
+			catFs:        catFs,
+			uid:          -1,
+			gid:          -1,
+			stat:         res.Stat,
+			limit:        limit,
+			readPath:     cur,
+		}, nil
+	}
+}
+
+// loadLimited copies the file out of the container and reads it, for at most
+// f.limit bytes and cat.LimitedReadTimeout. The decision is made on the tar
+// header, which comes before the content: anything but a regular file, or one
+// whose header says it is over the limit, is refused without reading it, and
+// the stream is closed on every path. The header is not trusted for the
+// amount read: no more is read than the header says (which is at most the
+// limit), and the stream below the tar reader has a limit of its own. The deadline cancels the request and closes the
+// stream, so that a stream that stops sending ends the read. What was read
+// before an error is kept, so that the caller can count it.
+func (f *File) loadLimited() (*bytes.Reader, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cat.LimitedReadTimeout)
+	defer cancel()
+	fail := func(err error) (*bytes.Reader, error) {
+		if ctx.Err() != nil {
+			err = os.ErrDeadlineExceeded
+		}
+		return nil, &os.PathError{Op: "read", Path: f.path, Err: err}
+	}
+	res, err := f.dockerClient.CopyFromContainer(ctx, f.container, client.CopyFromContainerOptions{SourcePath: f.readPath})
+	if err != nil {
+		return fail(err)
+	}
+	if res.Content == nil {
+		return fail(errors.New("no content"))
+	}
+	defer res.Content.Close()
+	stop := context.AfterFunc(ctx, func() { res.Content.Close() })
+	defer stop()
+
+	if res.Stat.LinkTarget != "" || !res.Stat.Mode.IsRegular() {
+		// swapped since the open
+		return fail(errors.New("not a regular file"))
+	}
+	tr := tar.NewReader(io.LimitReader(res.Content, f.limit+limitedStreamSlack))
+	hdr, err := tr.Next()
+	if err != nil {
+		return fail(err)
+	}
+	// '\x00' is tar.TypeRegA, a regular file of old archives
+	if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != '\x00' {
+		return fail(errors.New("not a regular file"))
+	}
+	if hdr.Size > f.limit {
+		return fail(errors.New("file is over the limit"))
+	}
+	// exactly the size the header names (at most the limit), read into one
+	// buffer: no second one is grown and copied on the way. A tar reader gives
+	// no more than the header's size.
+	data := make([]byte, hdr.Size)
+	n, err := io.ReadFull(tr, data)
+	data = data[:n]
+	f.data = data
+	if err != nil {
+		return fail(err)
+	}
+	f.uid, f.gid = int64(hdr.Uid), int64(hdr.Gid)
+	return bytes.NewReader(data), nil
+}
+
+// Bytes returns the content of a file opened by OpenLimited, read as
+// loadLimited says, and used in place by the caller. On an error it returns
+// what was read before it.
+func (f *File) Bytes() ([]byte, error) {
+	_, err := f.content()
+	return f.data, err
+}

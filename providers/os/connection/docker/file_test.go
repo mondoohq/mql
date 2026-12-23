@@ -7,12 +7,15 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -265,4 +268,301 @@ func TestReadRefusesAFileNoLongerRegular(t *testing.T) {
 	fi, err := f.Stat()
 	require.NoError(t, err)
 	assert.Equal(t, int64(-1), fi.Sys().(*shared.FileInfo).Uid, "no owner for content not read")
+}
+
+// limitedStream is the tar stream of CopyFromContainer, with a count of what
+// was read from it and of how often it was closed. When block is set, a read
+// past the bytes sent waits until the stream is closed, as a stalled HTTP body
+// does until its request is cancelled.
+type limitedStream struct {
+	r      io.Reader
+	block  bool
+	read   int64
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (s *limitedStream) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	s.read += int64(n)
+	if err == io.EOF && s.block {
+		<-s.closed
+		return 0, errors.New("stream closed")
+	}
+	return n, err
+}
+
+func (s *limitedStream) Close() error {
+	s.once.Do(func() { close(s.closed) })
+	return nil
+}
+
+func (s *limitedStream) isClosed() bool {
+	select {
+	case <-s.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// limitedArchive is a container with a few paths, each with the stat the
+// archive API answers and the tar entry it streams.
+type limitedArchive struct {
+	stats   map[string]container.PathStat
+	headers map[string]*tar.Header
+	bodies  map[string][]byte
+	block   bool
+	streams []*limitedStream
+}
+
+func (a *limitedArchive) ContainerStatPath(_ context.Context, _ string, o client.ContainerStatPathOptions) (client.ContainerStatPathResult, error) {
+	st, ok := a.stats[o.Path]
+	if !ok {
+		return client.ContainerStatPathResult{}, fmt.Errorf("no %s: %w", o.Path, cerrdefs.ErrNotFound)
+	}
+	return client.ContainerStatPathResult{Stat: st}, nil
+}
+
+func (a *limitedArchive) CopyFromContainer(_ context.Context, _ string, o client.CopyFromContainerOptions) (client.CopyFromContainerResult, error) {
+	st, ok := a.stats[o.SourcePath]
+	if !ok {
+		return client.CopyFromContainerResult{}, fmt.Errorf("no %s: %w", o.SourcePath, cerrdefs.ErrNotFound)
+	}
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	hdr := *a.headers[o.SourcePath]
+	body := a.bodies[o.SourcePath]
+	// the writer enforces the size of the header: a lying header is written by
+	// hand, header block first and the body after it
+	declared := hdr.Size
+	hdr.Size = int64(len(body))
+	_ = tw.WriteHeader(&hdr)
+	_, _ = tw.Write(body)
+	_ = tw.Flush()
+	raw := buf.Bytes()
+	if declared != hdr.Size {
+		// patch the size field of the header block (octal, offset 124, 12 bytes)
+		copy(raw[124:136], fmt.Sprintf("%011o\x00", declared))
+		// the checksum of the block is recomputed: field at 148, 8 bytes
+		copy(raw[148:156], []byte("        "))
+		var sum int
+		for _, b := range raw[:512] {
+			sum += int(b)
+		}
+		copy(raw[148:156], fmt.Sprintf("%06o\x00 ", sum))
+	}
+	switch {
+	case a.block:
+		// the header and a part of the body, then the stream stalls
+		raw = raw[:512+len(body)/2]
+	case declared > hdr.Size:
+		// a stream that ends before its header says
+		raw = raw[:512+len(body)]
+	}
+	s := &limitedStream{r: bytes.NewReader(raw), block: a.block, closed: make(chan struct{})}
+	a.streams = append(a.streams, s)
+	return client.CopyFromContainerResult{Content: s, Stat: st}, nil
+}
+
+func regularEntry(name string, size int64) (container.PathStat, *tar.Header) {
+	return container.PathStat{Name: name, Size: size, Mode: 0o644}, &tar.Header{Name: name, Mode: 0o644, Typeflag: tar.TypeReg, Size: size}
+}
+
+func newLimitedArchive() *limitedArchive {
+	a := &limitedArchive{stats: map[string]container.PathStat{}, headers: map[string]*tar.Header{}, bodies: map[string][]byte{}}
+	add := func(path, content string) {
+		a.stats[path], a.headers[path] = regularEntry(path, int64(len(content)))
+		a.bodies[path] = []byte(content)
+	}
+	add("/opt/app/lib/a.jar", "0123456789")
+	add("/opt/app/big.jar", strings.Repeat("x", 1000))
+	a.stats["/opt/app"] = container.PathStat{Name: "app", Mode: os.ModeDir | 0o755}
+	a.stats["/opt/app/current"] = container.PathStat{Name: "current", Mode: os.ModeSymlink | 0o777, LinkTarget: "lib/a.jar"}
+	a.stats["/opt/app/abs"] = container.PathStat{Name: "abs", Mode: os.ModeSymlink | 0o777, LinkTarget: "/opt/app/lib/a.jar"}
+	// regular files, so that only the link into them refuses
+	for _, p := range []string{"/proc/1/environ", "/dev/zero"} {
+		a.stats[p], a.headers[p] = regularEntry(p, 4)
+		a.bodies[p] = []byte("DATA")
+	}
+	a.stats["/opt/app/to-proc"] = container.PathStat{Name: "to-proc", Mode: os.ModeSymlink | 0o777, LinkTarget: "/proc/1/environ"}
+	a.stats["/opt/app/to-dev"] = container.PathStat{Name: "to-dev", Mode: os.ModeSymlink | 0o777, LinkTarget: "/dev/zero"}
+	a.stats["/opt/app/loop"] = container.PathStat{Name: "loop", Mode: os.ModeSymlink | 0o777, LinkTarget: "loop"}
+	a.stats["/opt/app/dev"] = container.PathStat{Name: "dev", Mode: os.ModeDevice | os.ModeCharDevice | 0o666}
+	a.stats["/opt/app/fifo"] = container.PathStat{Name: "fifo", Mode: os.ModeNamedPipe | 0o644}
+	return a
+}
+
+func limitedFS(a *limitedArchive) *FS {
+	return &FS{Container: "ctr", dockerClient: a, catFS: cat.New(&fakeContainer{})}
+}
+
+func readLimited(t *testing.T, fs *FS, name string, limit int64) ([]byte, error) {
+	t.Helper()
+	f, err := fs.OpenLimited(name, limit)
+	if err != nil {
+		return nil, err
+	}
+	return f.(interface{ Bytes() ([]byte, error) }).Bytes()
+}
+
+func TestOpenLimitedReadsARegularFileUnderTheLimit(t *testing.T) {
+	a := newLimitedArchive()
+	got, err := readLimited(t, limitedFS(a), "/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	assert.Equal(t, "0123456789", string(got))
+	require.Len(t, a.streams, 1)
+	assert.True(t, a.streams[0].isClosed(), "the stream is closed after the read")
+
+	// through the io.Reader too, and a stat that says what the file is
+	f, err := limitedFS(newLimitedArchive()).OpenLimited("/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	b, err := io.ReadAll(f)
+	require.NoError(t, err)
+	assert.Equal(t, "0123456789", string(b))
+	fi, err := f.Stat()
+	require.NoError(t, err)
+	assert.True(t, fi.Mode().IsRegular())
+	assert.Equal(t, int64(10), fi.Size())
+}
+
+func TestOpenLimitedRefusesAFileOverTheLimitBeforeCopyingIt(t *testing.T) {
+	a := newLimitedArchive()
+	_, err := limitedFS(a).OpenLimited("/opt/app/big.jar", 999)
+	require.Error(t, err)
+	assert.Empty(t, a.streams, "the stat says it is too big: nothing is copied")
+}
+
+// The stat is of the open; the header of the copy is what the read decides on.
+// A file that grew since the stat is refused from its header, and the stream
+// is closed with almost nothing read.
+func TestOpenLimitedRefusesAFileThatGrewBeforeTheCopy(t *testing.T) {
+	a := newLimitedArchive()
+	f, err := limitedFS(a).OpenLimited("/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	a.headers["/opt/app/lib/a.jar"].Size = 1 << 30
+	a.bodies["/opt/app/lib/a.jar"] = []byte(strings.Repeat("y", 4096))
+	_, err = f.(interface{ Bytes() ([]byte, error) }).Bytes()
+	require.Error(t, err)
+	require.Len(t, a.streams, 1)
+	assert.True(t, a.streams[0].isClosed())
+	assert.Less(t, a.streams[0].read, int64(2048), "the body was not read")
+}
+
+// A header that claims fewer bytes than the stream holds is read for what it
+// claims: the rest of the stream is not read.
+func TestOpenLimitedReadsNoMoreThanTheHeaderSays(t *testing.T) {
+	a := newLimitedArchive()
+	a.headers["/opt/app/lib/a.jar"].Size = 4
+	a.bodies["/opt/app/lib/a.jar"] = []byte(strings.Repeat("z", 100000))
+	got, err := readLimited(t, limitedFS(a), "/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	assert.Equal(t, "zzzz", string(got))
+	assert.Less(t, a.streams[0].read, int64(4096))
+}
+
+// A header that claims more than the stream holds is an error, with what was
+// read before it kept for the caller to count.
+func TestOpenLimitedFailsOnAStreamShorterThanItsHeader(t *testing.T) {
+	a := newLimitedArchive()
+	a.headers["/opt/app/lib/a.jar"].Size = 50
+	got, err := readLimited(t, limitedFS(a), "/opt/app/lib/a.jar", 100)
+	require.Error(t, err)
+	assert.Len(t, got, 10)
+	assert.True(t, a.streams[0].isClosed())
+}
+
+func TestOpenLimitedRefusesWhatIsNotARegularFile(t *testing.T) {
+	a := newLimitedArchive()
+	fs := limitedFS(a)
+	for _, p := range []string{"/opt/app", "/opt/app/dev", "/opt/app/fifo"} {
+		_, err := fs.OpenLimited(p, 100)
+		assert.Error(t, err, p)
+	}
+	assert.Empty(t, a.streams)
+
+	// swapped for a device or a symlink after the open: the header and the
+	// stat of the copy refuse it
+	f, err := fs.OpenLimited("/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	a.headers["/opt/app/lib/a.jar"].Typeflag = tar.TypeChar
+	a.headers["/opt/app/lib/a.jar"].Size = 0
+	a.bodies["/opt/app/lib/a.jar"] = nil
+	_, err = f.(interface{ Bytes() ([]byte, error) }).Bytes()
+	require.Error(t, err)
+	assert.True(t, a.streams[0].isClosed())
+
+}
+
+// A path that became a symlink between the open and the copy is not followed
+// by the read.
+func TestOpenLimitedRefusesAFileSwappedForASymlink(t *testing.T) {
+	a := newLimitedArchive()
+	f, err := limitedFS(a).OpenLimited("/opt/app/abs", 100)
+	require.NoError(t, err)
+	a.stats["/opt/app/lib/a.jar"] = container.PathStat{Name: "a.jar", Mode: os.ModeSymlink | 0o777, LinkTarget: "/etc/shadow"}
+	_, err = f.(interface{ Bytes() ([]byte, error) }).Bytes()
+	require.Error(t, err)
+	assert.True(t, a.streams[0].isClosed())
+}
+
+// A symlink is followed inside the container to a regular file, and read from
+// the file it leads to. One into /proc, /dev or /sys, and a loop, is refused.
+func TestOpenLimitedFollowsSymlinksToRegularFilesOnly(t *testing.T) {
+	fs := limitedFS(newLimitedArchive())
+	for _, p := range []string{"/opt/app/current", "/opt/app/abs"} {
+		got, err := readLimited(t, fs, p, 100)
+		require.NoError(t, err, p)
+		assert.Equal(t, "0123456789", string(got), p)
+	}
+	for _, p := range []string{"/opt/app/to-proc", "/opt/app/to-dev", "/opt/app/loop"} {
+		a := newLimitedArchive()
+		_, err := limitedFS(a).OpenLimited(p, 100)
+		assert.Error(t, err, p)
+		assert.Empty(t, a.streams, p)
+	}
+}
+
+// A stream that stops sending ends at the deadline, and is closed.
+func TestOpenLimitedStopsAtTheDeadline(t *testing.T) {
+	old := cat.LimitedReadTimeout
+	cat.LimitedReadTimeout = 100 * time.Millisecond
+	defer func() { cat.LimitedReadTimeout = old }()
+
+	a := newLimitedArchive()
+	a.block = true
+	f, err := limitedFS(a).OpenLimited("/opt/app/lib/a.jar", 100)
+	require.NoError(t, err)
+	start := time.Now()
+	_, err = f.(interface{ Bytes() ([]byte, error) }).Bytes()
+	assert.ErrorIs(t, err, os.ErrDeadlineExceeded)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.True(t, a.streams[0].isClosed(), "the deadline closes the stream")
+}
+
+// What the archive API does not see is read inside the container, bounded by
+// the cat file system; a relative path is refused.
+func TestOpenLimitedForPathsTheArchiveAPICannotSee(t *testing.T) {
+	fs := limitedFS(newLimitedArchive())
+	// the fake container answers a bounded read of the tmpfs file; the archive
+	// API does not know it
+	fs.catFS = cat.New(headContainer{})
+	got, err := readLimited(t, fs, "/run/nginx.pid", 100)
+	require.NoError(t, err)
+	assert.Equal(t, "71\n", string(got))
+
+	_, err = fs.OpenLimited("/proc/1/environ", 100)
+	assert.Error(t, err, "the fake container has no such file")
+	_, err = fs.OpenLimited("opt/app/lib/a.jar", 100)
+	assert.ErrorIs(t, err, os.ErrInvalid)
+}
+
+// headContainer is fakeContainer, answering a bounded read with head -c.
+type headContainer struct{ fakeContainer }
+
+func (c headContainer) RunCommand(command string) (*shared.Command, error) {
+	if strings.Contains(command, "head -c") && strings.Contains(command, "/run/nginx.pid") {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString("71\n"), Stderr: &bytes.Buffer{}}, nil
+	}
+	return c.fakeContainer.RunCommand(command)
 }
