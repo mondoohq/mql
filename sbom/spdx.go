@@ -1249,6 +1249,11 @@ func spdxPackageComment(pkg *Package, includeEvidence bool) string {
 			}
 		}
 	}
+	// A reader takes every line as a statement of its own, so a value must not
+	// start a new line. The history below is JSON, which has none.
+	for i := range lines {
+		lines[i] = spdxOneLine(lines[i])
+	}
 	lines = append(lines, historyCommentLines(presenceIntervalProperties(pkg))...)
 	return strings.Join(lines, "\n")
 }
