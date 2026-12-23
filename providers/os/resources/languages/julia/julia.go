@@ -9,14 +9,23 @@ import (
 )
 
 // NewPackageUrl creates a Julia package URL.
-// Format: pkg:julia/name@version
-func NewPackageUrl(name string, version string) string {
+// Format: pkg:julia/name@version?uuid=<package uuid>
+//
+// The purl type requires the uuid qualifier: a Julia package is identified by
+// its UUID, and two registries may hold different packages under one name. A
+// purl without it is not a valid julia purl, and parsers reject it. With no
+// uuid to give, the result is empty, so that the package is listed by name and
+// version without a coordinate nobody can read.
+func NewPackageUrl(name string, version string, uuid string) string {
+	if uuid == "" {
+		return ""
+	}
 	return packageurl.NewPackageURL(
 		"julia",
 		"",
 		name,
 		version,
-		nil,
+		packageurl.QualifiersFromMap(map[string]string{"uuid": uuid}),
 		"").String()
 }
 
