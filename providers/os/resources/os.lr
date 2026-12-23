@@ -14789,7 +14789,11 @@ processes {
 // macOS and Windows from the process list. Processes inside containers are
 // left out, since the container's own package database owns their files.
 // Without administrative rights only the scanning user's own processes are
-// visible. On Linux, a Java application server or Java-hosted product that a
+// visible. On a connection that cannot run commands, such as a container
+// image or a disk snapshot, no process runs to be listed: the field is not
+// applicable there instead of an empty list, so a policy can tell "could not
+// look" from "nothing runs" (the empty list stays until structured errors
+// become the default). On Linux, a Java application server or Java-hosted product that a
 // JVM runs (Tomcat, TomEE, WildFly, Jetty, Payara, GlassFish, Open Liberty,
 // OpenSearch, Elasticsearch, Graylog, Kafka, Confluent Kafka, Keycloak) is listed as an entry
 // of its own, by the archive of the installation that identifies its release
