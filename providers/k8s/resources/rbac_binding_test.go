@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	rbacv1 "k8s.io/api/rbac/v1"
 )
 
 func clusterRoleBindingByName(t *testing.T, k8s *mqlK8s, name string) *mqlK8sRbacClusterrolebinding {
@@ -94,4 +96,39 @@ func TestRbacRoleBindingRollups(t *testing.T) {
 		assert.False(t, b.GetGrantsClusterAdmin().Data, "grantsClusterAdmin")
 		assert.False(t, b.GetAllowsPrivilegeEscalation().Data, "allowsPrivilegeEscalation")
 	})
+}
+
+// refusalConnection is a connection to a live API server, which reports the
+// kinds it refused to list.
+type refusalConnection struct {
+	*stubConnection
+	refused string
+}
+
+func (c refusalConnection) ListRefusal(kind string) error {
+	if kind == c.refused {
+		return errors.New(kind + " is forbidden")
+	}
+	return nil
+}
+
+// Synthetic: a manifest that binds the built-in cluster-admin role without
+// declaring it, and one that binds a role nobody declares.
+func TestUnlistedClusterRoleRules(t *testing.T) {
+	k8sObj, err := NewResource(newManifestRuntime(t, "./testdata/rbac-builtin-role.yaml"), "k8s", nil)
+	require.NoError(t, err)
+	k8s := k8sObj.(*mqlK8s)
+
+	admin := clusterRoleBindingByName(t, k8s, "deployer-admin")
+	assert.Nil(t, admin.GetClusterRole().Data, "the manifest does not declare the role")
+	assert.True(t, admin.GetGrantsClusterAdmin().Data, "deployer-admin")
+	assert.False(t, clusterRoleBindingByName(t, k8s, "unknown-role").GetGrantsClusterAdmin().Data, "unknown-role")
+	assert.True(t, serviceAccountByName(t, k8s, "ci", "deployer").GetIsClusterAdmin().Data, "isClusterAdmin")
+
+	ref := rbacv1.RoleRef{Kind: "ClusterRole", Name: "cluster-admin"}
+	live := stubRuntime(nil)
+	live.Connection = refusalConnection{stubConnection: &stubConnection{}}
+	assert.Empty(t, unlistedClusterRoleRules(live, ref), "a live cluster that listed its roles has deleted it")
+	live.Connection = refusalConnection{stubConnection: &stubConnection{}, refused: "clusterroles"}
+	assert.True(t, rbacGrantsClusterAdmin(unlistedClusterRoleRules(live, ref)), "a live cluster that refused the list")
 }

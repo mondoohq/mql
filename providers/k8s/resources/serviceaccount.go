@@ -229,11 +229,11 @@ func (k *mqlK8sServiceaccount) isClusterAdmin() (bool, error) {
 }
 
 func (k *mqlK8sServiceaccount) canEscalatePrivileges() (bool, error) {
-	rules, err := k.effectiveRules()
+	rules, clusterRules, err := k.scopedRules()
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsPrivilegeEscalation(clusterRules) || rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sServiceaccount) canReadSecrets() (bool, error) {

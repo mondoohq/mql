@@ -3740,7 +3740,7 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // True when no pod and no workload pod template (Deployment, StatefulSet,
   // DaemonSet, ReplicaSet, Job, CronJob, or ReplicationController) consumes
   // the Secret through a volume, environment variable, or image-pull
-  // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
+  // reference, no Ingress, Gateway, or ListenerSet names it for TLS, no PersistentVolume
   // names it as a storage driver credential, and no service account lists it
   // among its tokens or image-pull secrets, and the Secret is not a token that
   // authenticates as an existing service account (serviceAccount). A signal
@@ -5077,6 +5077,8 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // nodePortNodesUnknown (Service), hostPortNodesUnknown, and
   // hostNetworkNodesUnknown (Pod) mean that the nodes could not be read, which
   // needs permission to list nodes, so internetExposed is not known.
+  // hostPortLoopback means that every hostPort of the pod is bound to a
+  // loopback address, which only the node itself can reach.
   exposureReason string
   // Network classifications such as internet, private, hostname, restrictedSourceRange, or internalOnly
   networkClassifications []string

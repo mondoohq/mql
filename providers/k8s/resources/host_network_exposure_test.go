@@ -222,6 +222,34 @@ func TestPodHostExposureArgs(t *testing.T) {
 	})
 }
 
+func TestPodHostExposureArgsLoopback(t *testing.T) {
+	// Measured: k3s v1.37.4+k3s1, 2026-12-23. A pod with hostPort 8099 on
+	// hostIP 127.0.0.1 was reported on the node's address. The public node and
+	// the other hostIPs are synthetic.
+	pubNodes := nodeAddresses{byName: map[string][]string{"pub": {"34.117.59.81"}}}
+	reason := func(hostNetwork bool, hostIPs ...string) (string, any, any) {
+		spec := corev1.PodSpec{NodeName: "pub", HostNetwork: hostNetwork, Containers: []corev1.Container{{}}}
+		for i, ip := range hostIPs {
+			spec.Containers[0].Ports = append(spec.Containers[0].Ports, corev1.ContainerPort{ContainerPort: 80, HostPort: int32(8099 + i), HostIP: ip})
+		}
+		args := podHostExposureArgs(&corev1.Pod{Spec: spec}, pubNodes)
+		require.Len(t, args, 1)
+		return args[0]["exposureReason"].Value.(string), args[0]["internetExposed"].Value, args[0]["addresses"].Value
+	}
+
+	got, exposed, addresses := reason(false, "127.0.0.1", "::1")
+	assert.Equal(t, "hostPortLoopback", got)
+	assert.Equal(t, false, exposed)
+	assert.Equal(t, []any{"127.0.0.1", "::1"}, addresses)
+
+	got, exposed, _ = reason(false, "127.0.0.1", "")
+	assert.Equal(t, "hostPortPublicNode", got, "one port on every address")
+	assert.Equal(t, true, exposed)
+
+	got, _, _ = reason(true, "127.0.0.1")
+	assert.Equal(t, "hostNetworkPublicNode", got, "host network ignores hostIP")
+}
+
 func nodeNames(t *testing.T, items []any) []string {
 	t.Helper()
 	out := make([]string, 0, len(items))
@@ -307,6 +335,7 @@ func TestExposureNodeSourceFor(t *testing.T) {
 		{"Pod", "hostNetworkPublicNode", exposureNodesPod},
 		{"Pod", "hostPortPrivateNode", exposureNodesPod},
 		{"Pod", "hostPortNodeUnknown", exposureNodesNone},
+		{"Pod", "hostPortLoopback", exposureNodesPod},
 		// The reason alone is not enough: only Services and Pods use node addresses.
 		{"Ingress", "nodePortPublicNode", exposureNodesNone},
 	} {

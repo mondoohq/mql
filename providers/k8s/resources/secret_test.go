@@ -198,6 +198,16 @@ func TestSecretPrivateKeyAndCA(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, []byte("ca"), raw)
 
+	// Synthetic: the API server writes stringData over the same key in data.
+	both := &mqlK8sSecret{}
+	both.obj = &corev1.Secret{
+		Data:       map[string][]byte{"tls.crt": []byte("old")},
+		StringData: map[string]string{"tls.crt": "new"},
+	}
+	raw, ok = both.secretValue("tls.crt")
+	assert.True(t, ok)
+	assert.Equal(t, []byte("new"), raw)
+
 	sshSecret := &mqlK8sSecret{}
 	sshSecret.obj = &corev1.Secret{
 		Type:       corev1.SecretTypeSSHAuth,

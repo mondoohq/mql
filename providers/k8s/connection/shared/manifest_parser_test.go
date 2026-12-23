@@ -142,6 +142,24 @@ metadata:
 	}
 }
 
+func TestManifestParserListsGatewayRoutes(t *testing.T) {
+	// Synthetic: one route of every Gateway API kind, all at v1, with no other
+	// version of the kind in the manifest.
+	for kind, plural := range map[string]string{
+		"HTTPRoute": "httproutes",
+		"GRPCRoute": "grpcroutes",
+		"TCPRoute":  "tcproutes",
+		"TLSRoute":  "tlsroutes",
+		"UDPRoute":  "udproutes",
+	} {
+		parser, err := NewManifestParser([]byte("apiVersion: gateway.networking.k8s.io/v1\nkind: "+kind+"\nmetadata:\n  name: r\n"), "", "")
+		require.NoError(t, err)
+		result, err := parser.Resources(plural+".v1.gateway.networking.k8s.io", "", "")
+		require.NoError(t, err, kind)
+		assert.Len(t, result.Resources, 1, kind)
+	}
+}
+
 func TestGuessKindPlural(t *testing.T) {
 	// Synthetic: kinds whose CRDs declare these plurals.
 	for kind, want := range map[string]string{

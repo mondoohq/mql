@@ -27,7 +27,7 @@ func (k *mqlK8sSecret) isImagePullSecret() (bool, error) {
 // isUnused reports whether nothing in the cluster references this Secret: no
 // pod consumes it (usedBy is empty), no workload's pod template references it
 // (a Deployment scaled to zero or a CronJob between runs has no pods, yet still
-// needs the Secret), no Ingress serves it as a TLS certificate, no
+// needs the Secret), no Ingress, Gateway, or ListenerSet names it, no
 // PersistentVolume names it as a storage driver credential, and no
 // ServiceAccount in its namespace lists it among its tokens or image-pull
 // secrets or is the account a token Secret authenticates as (its
@@ -80,6 +80,14 @@ func (k *mqlK8sSecret) isUnused() (bool, error) {
 				return false, nil
 			}
 		}
+	}
+
+	gatewayRefs, err := gatewaySecretReferences(cluster)
+	if err != nil {
+		return false, err
+	}
+	if gatewayRefs[secretKey{namespace: namespace, name: name}] {
+		return false, nil
 	}
 
 	pvs := cluster.GetPersistentVolumes()
@@ -213,7 +221,7 @@ func (k *mqlK8sSecret) tlsCertificates() []*x509.Certificate {
 	if k.obj == nil || k.obj.Type != corev1.SecretTypeTLS {
 		return nil
 	}
-	raw, ok := k.obj.Data["tls.crt"]
+	raw, ok := k.secretValue(corev1.TLSCertKey)
 	if !ok {
 		return nil
 	}
