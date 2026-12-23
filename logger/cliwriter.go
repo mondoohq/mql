@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"runtime"
 	"strings"
 
 	"github.com/muesli/termenv"
 	"go.mondoo.com/mql/cli/theme/colors"
+	"go.mondoo.com/mql/utils/stringx"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -62,7 +64,24 @@ func consoleDefaultFormatMessage(i any) string {
 	if i == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s", i)
+	return escapeMessage(fmt.Sprintf("%s", i))
+}
+
+// colorSequence is a terminal sequence that only sets colors and text styles.
+var colorSequence = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// escapeMessage escapes the control characters of a log message. Newlines and
+// tabs stay, and so do color sequences, because callers style their messages.
+func escapeMessage(s string) string {
+	var res strings.Builder
+	last := 0
+	for _, loc := range colorSequence.FindAllStringIndex(s, -1) {
+		res.WriteString(stringx.EscapeControlBlock(s[last:loc[0]]))
+		res.WriteString(s[loc[0]:loc[1]])
+		last = loc[1]
+	}
+	res.WriteString(stringx.EscapeControlBlock(s[last:]))
+	return res.String()
 }
 
 func consoleDefaultFormatFieldName() zerolog.Formatter {
