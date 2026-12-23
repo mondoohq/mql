@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/errors"
@@ -12,6 +14,7 @@ import (
 	"github.com/gopcua/opcua/ua"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/opcua/connection"
 )
 
 type nodeMeta struct {
@@ -19,143 +22,272 @@ type nodeMeta struct {
 	NodeClass   ua.NodeClass
 	BrowseName  string
 	Description string
-	AccessLevel ua.AccessLevelType
-	Path        string
+	// AccessLevel is nil when the server refused to report it.
+	AccessLevel *ua.AccessLevelType
 	DataType    string
-	Writable    bool
-	Unit        string
-	Scale       string
-	Min         string
-	Max         string
-	Components  []*opcua.Node
-	Organizes   []*opcua.Node
-	Properties  []*opcua.Node
+	Unit        *string
+	Min         *string
+	Max         *string
+	Components  []*nodeRef
+	Organizes   []*nodeRef
+	Properties  []*nodeRef
 }
 
-func fetchNodeInfo(ctx context.Context, n *opcua.Node) (*nodeMeta, error) {
+// nodeRef is a node another node refers to. The reference carries the name and
+// class of its target, so they are known even when the target's own attributes
+// cannot be read.
+type nodeRef struct {
+	id         *ua.NodeID
+	browseName *ua.QualifiedName
+	nodeClass  ua.NodeClass
+}
+
+// fetchReferencedNode reads the node a reference points to. It returns nil when
+// the server has no such node: an address space may hold references whose
+// target is gone or was never there.
+func fetchReferencedNode(ctx context.Context, client *opcua.Client, ref *nodeRef) (*nodeMeta, error) {
+	def, err := fetchNodeInfo(ctx, client, ref.id)
+	switch {
+	case err == nil:
+		return def, nil
+	case errors.Is(err, ua.StatusBadNodeIDUnknown):
+		return nil, nil
+	case isAccessRefused(err):
+		def = &nodeMeta{NodeID: ref.id, NodeClass: ref.nodeClass}
+		if ref.browseName != nil {
+			def.BrowseName = ref.browseName.Name
+		}
+		return def, nil
+	}
+	return nil, err
+}
+
+// isAccessRefused reports whether the server knows the node or attribute and
+// does not let this session read it.
+func isAccessRefused(err error) bool {
+	return errors.Is(err, ua.StatusBadUserAccessDenied) ||
+		errors.Is(err, ua.StatusBadNotReadable) ||
+		errors.Is(err, ua.StatusBadSecurityModeInsufficient)
+}
+
+func fetchNodeInfo(ctx context.Context, client *opcua.Client, nodeID *ua.NodeID) (*nodeMeta, error) {
+	n := client.Node(nodeID)
 	attrs, err := n.Attributes(ctx, ua.AttributeIDNodeClass, ua.AttributeIDBrowseName, ua.AttributeIDDescription, ua.AttributeIDAccessLevel, ua.AttributeIDDataType)
 	if err != nil {
 		return nil, err
 	}
 
-	def := nodeMeta{
-		NodeID: n.ID,
-	}
-
-	switch err := attrs[0].Status; err {
-	case ua.StatusOK:
-		def.NodeClass = ua.NodeClass(attrs[0].Value.Int())
-	default:
+	def, err := nodeMetaFromAttributes(nodeID, attrs)
+	if err != nil {
 		return nil, err
 	}
 
-	switch err := attrs[0].Status; err {
-	case ua.StatusOK:
-		def.NodeClass = ua.NodeClass(attrs[0].Value.Int())
-	default:
+	if def.Components, err = fetchReferences(ctx, n, id.HasComponent); err != nil {
+		return nil, err
+	}
+	if def.Organizes, err = fetchReferences(ctx, n, id.Organizes); err != nil {
+		return nil, err
+	}
+	if def.Properties, err = fetchReferences(ctx, n, id.HasProperty); err != nil {
 		return nil, err
 	}
 
-	switch err := attrs[1].Status; err {
-	case ua.StatusOK:
-		def.BrowseName = attrs[1].Value.String()
-	default:
-		return nil, err
-	}
-
-	switch err := attrs[2].Status; err {
-	case ua.StatusOK:
-		def.Description = attrs[2].Value.String()
-	case ua.StatusBadAttributeIDInvalid:
-		// ignore
-	default:
-		return nil, err
-	}
-
-	switch err := attrs[3].Status; err {
-	case ua.StatusOK:
-		def.AccessLevel = ua.AccessLevelType(attrs[3].Value.Int())
-		def.Writable = def.AccessLevel&ua.AccessLevelTypeCurrentWrite == ua.AccessLevelTypeCurrentWrite
-	case ua.StatusBadAttributeIDInvalid:
-		// ignore
-	default:
-		return nil, err
-	}
-
-	switch err := attrs[4].Status; err {
-	case ua.StatusOK:
-		switch v := attrs[4].Value.NodeID().IntID(); v {
-		case id.DateTime:
-			def.DataType = "time.Time"
-		case id.Boolean:
-			def.DataType = "bool"
-		case id.SByte:
-			def.DataType = "int8"
-		case id.Int16:
-			def.DataType = "int16"
-		case id.Int32:
-			def.DataType = "int32"
-		case id.Byte:
-			def.DataType = "byte"
-		case id.UInt16:
-			def.DataType = "uint16"
-		case id.UInt32:
-			def.DataType = "uint32"
-		case id.UtcTime:
-			def.DataType = "time.Time"
-		case id.String:
-			def.DataType = "string"
-		case id.Float:
-			def.DataType = "float32"
-		case id.Double:
-			def.DataType = "float64"
-		default:
-			def.DataType = attrs[4].Value.NodeID().String()
+	for _, prop := range def.Properties {
+		if prop.browseName == nil || prop.browseName.NamespaceIndex != 0 {
+			continue
 		}
-	case ua.StatusBadAttributeIDInvalid:
-		// ignore
-	default:
+		switch prop.browseName.Name {
+		case "EURange", "EngineeringUnits":
+			value, err := client.Node(prop.id).Value(ctx)
+			if err != nil {
+				if errors.Is(err, ua.StatusBadNodeIDUnknown) || isAccessRefused(err) {
+					continue
+				}
+				return nil, err
+			}
+			def.applyAnalogProperty(value)
+		}
+	}
+	return def, nil
+}
+
+// fetchReferences returns the nodes n refers to with a type of reference.
+// References into another server are left out, since this session cannot read
+// their targets.
+func fetchReferences(ctx context.Context, n *opcua.Node, refType uint32) ([]*nodeRef, error) {
+	refs, err := n.References(ctx, refType, ua.BrowseDirectionForward, ua.NodeClassAll, true)
+	if err != nil {
 		return nil, err
 	}
+	res := make([]*nodeRef, 0, len(refs))
+	for _, ref := range refs {
+		if ref == nil || ref.NodeID == nil || ref.NodeID.NodeID == nil || ref.NodeID.ServerIndex != 0 {
+			continue
+		}
+		res = append(res, &nodeRef{
+			id:         ua.NewNodeIDFromExpandedNodeID(ref.NodeID),
+			browseName: ref.BrowseName,
+			nodeClass:  ref.NodeClass,
+		})
+	}
+	return res, nil
+}
 
-	// TODO: set path
-	fetchReference := func(refType uint32) ([]*opcua.Node, error) {
-		return n.ReferencedNodes(ctx, refType, ua.BrowseDirectionForward, ua.NodeClassAll, true)
+// nodeMetaFromAttributes reads the node class, browse name, description, access
+// level and data type attributes, in that order.
+func nodeMetaFromAttributes(nodeID *ua.NodeID, attrs []*ua.DataValue) (*nodeMeta, error) {
+	if len(attrs) != 5 {
+		return nil, errors.Errorf("expected 5 attributes of node %s, got %d", nodeID, len(attrs))
+	}
+	def := &nodeMeta{NodeID: nodeID}
+
+	// value returns an attribute, or nil when the node does not have it or
+	// this session may not read it.
+	value := func(attr *ua.DataValue) (v *ua.Variant, refused bool, err error) {
+		switch {
+		case attr.Status == ua.StatusOK:
+			return attr.Value, false, nil
+		case attr.Status == ua.StatusBadAttributeIDInvalid:
+			return nil, false, nil
+		case isAccessRefused(attr.Status):
+			return nil, true, nil
+		}
+		return nil, false, attr.Status
 	}
 
-	if componentRefs, err := fetchReference(id.HasComponent); err != nil {
+	for _, attr := range attrs[:2] {
+		if attr.Status != ua.StatusOK {
+			return nil, attr.Status
+		}
+	}
+	if attrs[0].Value != nil {
+		def.NodeClass = ua.NodeClass(attrs[0].Value.Int())
+	}
+	if attrs[1].Value != nil {
+		def.BrowseName = attrs[1].Value.String()
+	}
+
+	description, _, err := value(attrs[2])
+	if err != nil {
 		return nil, err
-	} else {
-		def.Components = append(def.Components, componentRefs...)
+	}
+	if description != nil {
+		def.Description = description.String()
 	}
 
-	if componentRefs, err := fetchReference(id.Organizes); err != nil {
+	accessLevel, refused, err := value(attrs[3])
+	if err != nil {
 		return nil, err
-	} else {
-		def.Organizes = append(def.Organizes, componentRefs...)
+	}
+	if !refused {
+		level := ua.AccessLevelTypeNone
+		if accessLevel != nil {
+			// The attribute is a Byte, which Variant.Int reads as 0.
+			level = ua.AccessLevelType(accessLevel.Uint())
+		}
+		def.AccessLevel = &level
 	}
 
-	if componentRefs, err := fetchReference(id.HasProperty); err != nil {
+	dataType, _, err := value(attrs[4])
+	if err != nil {
 		return nil, err
-	} else {
-		def.Properties = append(def.Properties, componentRefs...)
 	}
+	if dataType != nil {
+		def.DataType = dataTypeName(dataType.NodeID())
+	}
+	return def, nil
+}
 
-	return &def, nil
+// dataTypeName maps the built-in data types to language-neutral names. Any
+// other type is reported by its node ID. The built-in types are defined in
+// namespace 0; the same number in another namespace is an unrelated type.
+func dataTypeName(nodeID *ua.NodeID) string {
+	if nodeID == nil {
+		return ""
+	}
+	if nodeID.Namespace() == 0 {
+		switch nodeID.IntID() {
+		case id.DateTime, id.UtcTime:
+			return "time.Time"
+		case id.Boolean:
+			return "bool"
+		case id.SByte:
+			return "int8"
+		case id.Int16:
+			return "int16"
+		case id.Int32:
+			return "int32"
+		case id.Byte:
+			return "byte"
+		case id.UInt16:
+			return "uint16"
+		case id.UInt32:
+			return "uint32"
+		case id.String:
+			return "string"
+		case id.Float:
+			return "float32"
+		case id.Double:
+			return "float64"
+		}
+	}
+	return nodeID.String()
+}
+
+// applyAnalogProperty takes the bounds or the unit of a node from the value of
+// its EURange or EngineeringUnits property.
+func (m *nodeMeta) applyAnalogProperty(value *ua.Variant) {
+	if value == nil {
+		return
+	}
+	object, ok := value.Value().(*ua.ExtensionObject)
+	if !ok || object == nil {
+		return
+	}
+	switch v := object.Value.(type) {
+	case *ua.Range:
+		low := strconv.FormatFloat(v.Low, 'f', -1, 64)
+		high := strconv.FormatFloat(v.High, 'f', -1, 64)
+		m.Min, m.Max = &low, &high
+	case *ua.EUInformation:
+		if v.DisplayName != nil && v.DisplayName.Text != "" {
+			m.Unit = &v.DisplayName.Text
+		}
+	}
+}
+
+// accessLevelName renders an access level as its enabled bits joined with "|".
+// The generated String() only knows single bits.
+func accessLevelName(level ua.AccessLevelType) string {
+	if level == ua.AccessLevelTypeNone {
+		return level.String()
+	}
+	names := []string{}
+	for bit := ua.AccessLevelType(1); bit != 0; bit <<= 1 {
+		if level&bit != 0 {
+			names = append(names, bit.String())
+		}
+	}
+	return strings.Join(names, "|")
 }
 
 func newMqlOpcuaNodeResource(runtime *plugin.Runtime, ndef *nodeMeta) (*mqlOpcuaNode, error) {
+	accessLevel, writeable := llx.NilData, llx.NilData
+	if ndef.AccessLevel != nil {
+		accessLevel = llx.StringData(accessLevelName(*ndef.AccessLevel))
+		writeable = llx.BoolData(*ndef.AccessLevel&ua.AccessLevelTypeCurrentWrite != 0)
+	}
 	res, err := CreateResource(runtime, "opcua.node", map[string]*llx.RawData{
 		"id":          llx.StringData(ndef.NodeID.String()),
 		"name":        llx.StringData(ndef.BrowseName),
 		"class":       llx.StringData(ndef.NodeClass.String()),
 		"description": llx.StringData(ndef.Description),
-		"writeable":   llx.BoolData(ndef.Writable),
+		"writeable":   writeable,
 		"dataType":    llx.StringData(ndef.DataType),
-		"min":         llx.StringData(ndef.Min),
-		"max":         llx.StringData(ndef.Max),
-		"unit":        llx.StringData(ndef.Unit),
-		"accessLevel": llx.StringData(ndef.AccessLevel.String()),
+		"min":         llx.StringDataPtr(ndef.Min),
+		"max":         llx.StringDataPtr(ndef.Max),
+		"unit":        llx.StringDataPtr(ndef.Unit),
+		"accessLevel": accessLevel,
 	})
 	if err != nil {
 		return nil, err
@@ -191,78 +323,46 @@ func (o *mqlOpcuaNode) namespace() (*mqlOpcuaNamespace, error) {
 		return nil, namespaces.Error
 	}
 
-	entry := namespaces.Data[nodeDef.NodeID.Namespace()]
-	return entry.(*mqlOpcuaNamespace), nil
+	index := int(nodeDef.NodeID.Namespace())
+	if index >= len(namespaces.Data) {
+		return nil, errors.Errorf("node %s is in namespace %d, which the server does not list", nodeDef.NodeID, index)
+	}
+	return namespaces.Data[index].(*mqlOpcuaNamespace), nil
 }
 
 func (o *mqlOpcuaNode) properties() ([]any, error) {
-	nodeDef := o.object
-	if nodeDef == nil {
-		return nil, errors.New("could not fetch properties")
-	}
-
-	ctx := context.Background()
-	results := []any{}
-	for i := range nodeDef.Properties {
-		def := nodeDef.Properties[i]
-		n, err := fetchNodeInfo(ctx, def)
-		if err != nil {
-			return nil, err
-		}
-		r, err := newMqlOpcuaNodeResource(o.MqlRuntime, n)
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, r)
-	}
-
-	return results, nil
+	return o.referencedNodes(func(def *nodeMeta) []*nodeRef { return def.Properties })
 }
 
 func (o *mqlOpcuaNode) components() ([]any, error) {
-	nodeDef := o.object
-	if nodeDef == nil {
-		return nil, errors.New("could not fetch properties")
-	}
-
-	ctx := context.Background()
-	results := []any{}
-	for i := range nodeDef.Components {
-		def := nodeDef.Components[i]
-		n, err := fetchNodeInfo(ctx, def)
-		if err != nil {
-			return nil, err
-		}
-		r, err := newMqlOpcuaNodeResource(o.MqlRuntime, n)
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, r)
-	}
-
-	return results, nil
+	return o.referencedNodes(func(def *nodeMeta) []*nodeRef { return def.Components })
 }
 
 func (o *mqlOpcuaNode) organizes() ([]any, error) {
-	nodeDef := o.object
-	if nodeDef == nil {
+	return o.referencedNodes(func(def *nodeMeta) []*nodeRef { return def.Organizes })
+}
+
+func (o *mqlOpcuaNode) referencedNodes(refs func(*nodeMeta) []*nodeRef) ([]any, error) {
+	if o.object == nil {
 		return nil, errors.New("could not fetch properties")
 	}
 
+	conn := o.MqlRuntime.Connection.(*connection.OpcuaConnection)
 	ctx := context.Background()
 	results := []any{}
-	for i := range nodeDef.Organizes {
-		def := nodeDef.Organizes[i]
-		n, err := fetchNodeInfo(ctx, def)
+	for _, ref := range refs(o.object) {
+		def, err := fetchReferencedNode(ctx, conn.Client(), ref)
 		if err != nil {
 			return nil, err
 		}
-		r, err := newMqlOpcuaNodeResource(o.MqlRuntime, n)
+		if def == nil {
+			continue
+		}
+		r, err := newMqlOpcuaNodeResource(o.MqlRuntime, def)
 		if err != nil {
 			return nil, err
 		}
 		results = append(results, r)
 	}
-
 	return results, nil
 }
