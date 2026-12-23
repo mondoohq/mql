@@ -31,12 +31,18 @@ func TestSetting(t *testing.T) {
 }
 
 func TestIsSystemKeyspace(t *testing.T) {
-	for _, name := range []string{"system", "system_auth", "system_schema", "system_views"} {
+	// Measured: system_schema.keyspaces of Cassandra 5.0.9 and ScyllaDB 2026.4.2,
+	// 2026-12-23. system_views is virtual and listed in system_virtual_schema.
+	for _, name := range []string{
+		"system", "system_auth", "system_distributed", "system_schema", "system_traces", "system_views",
+		"system_replicated_keys",
+	} {
 		if !isSystemKeyspace(name) {
 			t.Errorf("%q should be a system keyspace", name)
 		}
 	}
-	for _, name := range []string{"app", "myks", "systemapp"} {
+	// Measured: both servers let a role create the keyspace system_app.
+	for _, name := range []string{"app", "myks", "systemapp", "system_app"} {
 		if isSystemKeyspace(name) {
 			t.Errorf("%q should not be a system keyspace", name)
 		}

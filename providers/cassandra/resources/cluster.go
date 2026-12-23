@@ -310,7 +310,7 @@ func (r *mqlCassandraCluster) scanPeers(session *gocql.Session, query string) ([
 
 func (r *mqlCassandraCluster) newNode(serverID, address, hostID, version, dc, rack string, isLocal bool) (*mqlCassandraNode, error) {
 	res, err := CreateResource(r.MqlRuntime, "cassandra.node", map[string]*llx.RawData{
-		"__id":           llx.StringData(serverID + "/node/" + hostID),
+		"__id":           llx.StringData(nodeID(serverID, hostID, address)),
 		"address":        llx.StringData(address),
 		"hostId":         llx.StringData(hostID),
 		"releaseVersion": llx.StringData(version),
@@ -322,6 +322,16 @@ func (r *mqlCassandraCluster) newNode(serverID, address, hostID, version, dc, ra
 		return nil, err
 	}
 	return res.(*mqlCassandraNode), nil
+}
+
+// nodeID builds the cache id of a node. A node that left the cluster without
+// being removed cleanly can stay in the peers table with a null host id, so
+// such a row is told apart by its address.
+func nodeID(serverID, hostID, address string) string {
+	if hostID == "" {
+		return serverID + "/node/address/" + address
+	}
+	return serverID + "/node/" + hostID
 }
 
 func (r *mqlCassandraCluster) keyspaces() ([]any, error) {
@@ -388,7 +398,26 @@ func (r *mqlCassandraCluster) keyspaces() ([]any, error) {
 	return list, nil
 }
 
-// isSystemKeyspace reports whether a keyspace is one of Cassandra's built-ins.
+// systemKeyspaces are the keyspaces the servers create themselves. The system_
+// prefix is not reserved: a role can create its own keyspace named system_app.
+var systemKeyspaces = map[string]struct{}{
+	"system":                {},
+	"system_auth":           {},
+	"system_distributed":    {},
+	"system_schema":         {},
+	"system_traces":         {},
+	"system_views":          {},
+	"system_virtual_schema": {},
+	// Cassandra 6.0 and later
+	"system_cluster_metadata": {},
+	// ScyllaDB
+	"system_distributed_everywhere": {},
+	"system_replicated_keys":        {},
+}
+
+// isSystemKeyspace reports whether a keyspace is one of the built-ins of
+// Cassandra or ScyllaDB.
 func isSystemKeyspace(name string) bool {
-	return name == "system" || strings.HasPrefix(name, "system_")
+	_, ok := systemKeyspaces[name]
+	return ok
 }
