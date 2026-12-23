@@ -6,6 +6,7 @@ package resources
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -1043,4 +1044,100 @@ func TestDockerDaemonSockets(t *testing.T) {
 		assert.False(t, socks.IsNull())
 		assert.Empty(t, socks.Data)
 	})
+}
+
+// Synthetic: settings that hold credentials next to ones that do not, with
+// made-up values; no target showed this.
+func TestRedactDockerSettings(t *testing.T) {
+	const placeholderToken = "00000000-0000-0000-0000-000000000000"
+	file, err := parseDockerDaemonJSON(`{
+		"log-driver": "splunk",
+		"log-opts": {
+			"splunk-token": "` + placeholderToken + `",
+			"splunk-url": "https://splunk.example.com:8088",
+			"syslog-tls-key": "/etc/docker/syslog-key.pem",
+			"max-size": "10m"
+		},
+		"proxies": {
+			"http-proxy": "http://proxy-user:proxy-pass@proxy.example.com:3128",
+			"https-proxy": "proxy-user:proxy-pass@proxy.example.com:3129",
+			"no-proxy": "*.test.example.com,.example.org"
+		},
+		"registry-mirrors": ["https://mirror-user:mirror-pass@mirror.example.com", "https://mirror.gcr.io"],
+		"hosts": ["unix:///var/run/docker.sock", "tcp://0.0.0.0:2376"],
+		"insecure-registries": ["10.0.0.5:5000"],
+		"default-ulimits": {"nofile": {"Name": "nofile", "Hard": 64000, "Soft": 64000}},
+		"tlskey": "/etc/docker/key.pem",
+		"icc": false
+	}`)
+	require.NoError(t, err)
+
+	cfg := redactDockerSettings(mergeDockerDaemonConfig(file, nil))
+
+	assert.Equal(t, map[string]any{
+		"splunk-token":   redactedValue,
+		"splunk-url":     "https://splunk.example.com:8088",
+		"syslog-tls-key": "/etc/docker/syslog-key.pem",
+		"max-size":       "10m",
+	}, cfg["log-opts"])
+	assert.Equal(t, map[string]any{
+		"http-proxy":  "http://proxy-user:" + redactedValue + "@proxy.example.com:3128",
+		"https-proxy": "proxy-user:" + redactedValue + "@proxy.example.com:3129",
+		"no-proxy":    "*.test.example.com,.example.org",
+	}, cfg["proxies"])
+	assert.Equal(t, []any{"https://mirror-user:" + redactedValue + "@mirror.example.com", "https://mirror.gcr.io"}, cfg["registry-mirrors"])
+
+	// everything else is reported as configured
+	for _, key := range []string{"log-driver", "hosts", "insecure-registries", "default-ulimits", "tlskey", "icc"} {
+		assert.Equal(t, file[key], cfg[key], key)
+	}
+	// the parsed file itself is not modified
+	assert.Equal(t, placeholderToken, file["log-opts"].(map[string]any)["splunk-token"])
+}
+
+// Synthetic: the same options set through dockerd flags; no target showed this.
+func TestRedactDockerSettingsFlags(t *testing.T) {
+	flags := parseDockerdCommandLine("dockerd --log-driver splunk --log-opt splunk-token=from-flag " +
+		"--log-opt splunk-url=https://splunk.example.com:8088 --http-proxy http://u:from-flag@proxy.example.com:3128 " +
+		"--https-proxy u:from-flag@proxy.example.com:3129").settings
+
+	cfg := redactDockerSettings(mergeDockerDaemonConfig(map[string]any{}, flags))
+
+	assert.Equal(t, map[string]any{
+		"splunk-token": redactedValue,
+		"splunk-url":   "https://splunk.example.com:8088",
+	}, cfg["log-opts"])
+	assert.Equal(t, "http://u:"+redactedValue+"@proxy.example.com:3128", cfg["http-proxy"])
+	assert.Equal(t, "u:"+redactedValue+"@proxy.example.com:3129", cfg["https-proxy"])
+}
+
+// Synthetic: a proxy without credentials is reported as written.
+func TestRedactDockerSettingsProxyWithoutCredentials(t *testing.T) {
+	for _, proxy := range []string{"", "proxy.example.com:3128", "http://proxy.example.com:3128"} {
+		cfg := redactDockerSettings(map[string]any{"proxies": map[string]any{"http-proxy": proxy}})
+		assert.Equal(t, map[string]any{"http-proxy": proxy}, cfg["proxies"])
+	}
+}
+
+// Synthetic: every field that reports a setting reads the redacted ones.
+func TestDockerDaemonReportsNoCredentials(t *testing.T) {
+	d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"linux", "unix", "os"}, map[string]string{
+		"/etc/docker/daemon.json": `{
+			"log-opts": {"splunk-token": "hidden-value", "max-size": "10m"},
+			"proxies": {"https-proxy": "u:hidden-value@proxy.example.com:3129"},
+			"registry-mirrors": ["https://u:hidden-value@mirror.example.com"]
+		}`,
+	}))
+
+	opts := d.GetLogOpts()
+	require.NoError(t, opts.Error)
+	assert.Equal(t, map[string]any{"splunk-token": redactedValue, "max-size": "10m"}, opts.Data)
+
+	mirrors := d.GetRegistryMirrors()
+	require.NoError(t, mirrors.Error)
+	assert.Equal(t, []any{"https://u:" + redactedValue + "@mirror.example.com"}, mirrors.Data)
+
+	cfg := d.GetConfiguration()
+	require.NoError(t, cfg.Error)
+	assert.NotContains(t, fmt.Sprint(cfg.Data), "hidden-value")
 }

@@ -331,7 +331,41 @@ func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	if err != nil {
 		return nil, llx.MalformedData(fmt.Errorf("cannot parse %s: %w", f.Data.Path.Data, err))
 	}
-	return mergeDockerDaemonConfig(file, d.cmdline.settings), nil
+	return redactDockerSettings(mergeDockerDaemonConfig(file, d.cmdline.settings)), nil
+}
+
+// redactDockerSettings returns a copy of the daemon's settings without the
+// credentials they can hold: logging driver options such as splunk-token and
+// logentries-token, and passwords in the URL of a proxy, a registry mirror or
+// a logging endpoint.
+func redactDockerSettings(cfg map[string]any) map[string]any {
+	res := redactSettings(cfg)
+
+	// syslog-tls-key names a key file, it does not hold the key.
+	if raw, ok := cfg["log-opts"].(map[string]any); ok {
+		if keyFile, ok := raw["syslog-tls-key"]; ok {
+			res["log-opts"].(map[string]any)["syslog-tls-key"] = keyFile
+		}
+	}
+
+	// daemon.json has the proxies under "proxies", the --http-proxy and
+	// --https-proxy flags set them at the top level.
+	redactDockerProxies(res)
+	if proxies, ok := res["proxies"].(map[string]any); ok {
+		redactDockerProxies(proxies)
+	}
+	return res
+}
+
+// redactDockerProxies redacts the proxies written without a scheme, which
+// dockerd takes as http://. Parsed as they are, the user in
+// "user:password@proxy:3128" would be the scheme.
+func redactDockerProxies(m map[string]any) {
+	for _, key := range []string{"http-proxy", "https-proxy"} {
+		if s, ok := m[key].(string); ok && !strings.Contains(s, "://") {
+			m[key] = strings.TrimPrefix(redactURL("http://"+s), "http://")
+		}
+	}
 }
 
 // parseDockerDaemonJSON decodes a daemon.json. An empty file sets nothing.

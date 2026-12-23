@@ -11567,7 +11567,9 @@ docker.daemon @defaults("configFile.path hosts") {
   // setting has in the file (`--host` as `hosts`, `--log-opt` as `log-opts`).
   // dockerd refuses to start when a setting is in both, so a flag only fills
   // in what the file leaves out, except for `runtimes`, which dockerd takes
-  // from both. Holds only what is set, no defaults.
+  // from both. Holds only what is set, no defaults. Credentials read
+  // `<redacted>`: logging options such as `splunk-token`, and the password in
+  // the URL of a proxy or a registry mirror.
   configuration() dict
   // Whether containers on the default bridge network can talk to each other; dockerd's default is true
   icc() bool
@@ -11582,6 +11584,8 @@ docker.daemon @defaults("configFile.path hosts") {
   // Default logging driver for containers; dockerd's default is "json-file"
   logDriver() string
   // Default options of the logging driver (for example "max-size": "10m")
+  //
+  // An option that holds a credential, such as `splunk-token`, reads `<redacted>`.
   logOpts() map[string]string
   // Logging level of the daemon itself; dockerd's default is "info"
   logLevel() string
