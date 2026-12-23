@@ -194,6 +194,8 @@ type BomFields struct {
 	CondaPackages         []BomPackage      `json:"conda.packages.list,omitempty"`
 	RPackages             []BomPackage      `json:"r.packages.list,omitempty"`
 	LuaPackages           []BomPackage      `json:"lua.packages.list,omitempty"`
+	OpamPackages          []BomPackage      `json:"opam.packages.list,omitempty"`
+	VcpkgPackages         []BomPackage      `json:"vcpkg.packages.list,omitempty"`
 	FirmwareDevices       []BomPackage      `json:"firmware.devices,omitempty"`
 	KernelInstalled       []KernelInstalled `json:"kernel.installed,omitempty"`
 	// KernelLivepatch is the SBOM pack's separate livepatch query. It is its
