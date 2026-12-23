@@ -332,3 +332,15 @@ func TestSettingInt(t *testing.T) {
 		t.Errorf("settingInt(16 bytes) = %#v, want null", got.Value)
 	}
 }
+
+func TestNodeID(t *testing.T) {
+	// Synthetic: two peers without a host id, written into system.peers_v2 of a
+	// Cassandra 5.0.9 node, where both nodes came back as the first one.
+	a, b := nodeID("c", "", "10.0.0.1"), nodeID("c", "", "10.0.0.2")
+	if a == b {
+		t.Errorf("two peers without a host id share the id %q", a)
+	}
+	if got := nodeID("c", "881874cb", "10.0.0.1"); got != "c/node/881874cb" {
+		t.Errorf("nodeID with a host id = %q", got)
+	}
+}
