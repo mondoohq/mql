@@ -3,6 +3,8 @@
 
 package resources
 
+import "sync"
+
 // mqlOpensearchRoleInternal caches the source role so its index permissions
 // resolve without a second fetch. The code generator embeds this into
 // mqlOpensearchRole.
@@ -14,4 +16,13 @@ type mqlOpensearchRoleInternal struct {
 // listing, so reading indexing pressure on every node costs one request.
 type mqlOpensearchNodeInternal struct {
 	cacheStats *nodeIndexingPressure
+}
+
+// mqlOpensearchClusterInternal shares one cluster stats read between the index
+// count and the store size.
+type mqlOpensearchClusterInternal struct {
+	statsLock    sync.Mutex
+	statsFetched bool
+	stats        osClusterStats
+	statsErr     error
 }

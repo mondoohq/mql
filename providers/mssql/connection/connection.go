@@ -75,6 +75,11 @@ type MssqlConnection struct {
 	// VerifyConnection hook the driver's handshake runs
 	tlsMu      sync.Mutex
 	tlsSession *TLSSession
+
+	// last backups of every database, read once by BackupTimes().
+	backupsOnce sync.Once
+	backups     map[string]BackupTimes
+	backupsErr  error
 }
 
 func NewMssqlConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MssqlConnection, error) {

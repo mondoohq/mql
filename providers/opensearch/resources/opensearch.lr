@@ -40,6 +40,22 @@ opensearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Number of replica shards that no node holds
+  //
+  // Each one is a copy of the data that is missing, so losing the node that
+  // holds the primary shard loses data. A cluster with a single node cannot
+  // place any replica. Requires the cluster_monitor permission.
+  unassignedReplicaShardCount() int
+  // Number of indices in the cluster
+  //
+  // Includes system and hidden indices, but not an index that no node holds a
+  // shard of. Null when a node did not answer, which leaves the total unknown. Requires the cluster_monitor permission.
+  indexCount() int
+  // Size on disk of all shards in the cluster, in bytes
+  //
+  // Counts primary and replica shards. Null when a node did not answer, which
+  // leaves the total unknown. Requires the cluster_monitor permission.
+  indexStoreSizeBytes() int
   // Certificate chain the REST endpoint presented to the scan
   //
   // Certificates from the TLS handshake of the scan's own connection to the
@@ -97,6 +113,23 @@ opensearch.cluster @defaults("name version healthStatus") {
   //
   // Read from the nodes info API. Requires the cluster_monitor permission.
   nodes() []opensearch.node
+  // Snapshot repositories registered on the cluster
+  //
+  // Requires the cluster:admin/repository/get permission.
+  snapshotRepositories() []opensearch.snapshotRepository
+}
+
+// OpenSearch snapshot repository
+//
+// A place the cluster can store snapshots in, by name and type. An empty list
+// means no snapshot can be taken through the snapshot API. The name field
+// selects the repository, for example
+// opensearch.cluster.snapshotRepositories.where(name == "nightly").
+opensearch.snapshotRepository @defaults("name type") {
+  // Repository name
+  name string
+  // Repository type, for example "fs", "s3", "azure", "gcs", or "url"
+  type string
 }
 
 // OpenSearch node
@@ -123,6 +156,17 @@ opensearch.node @defaults("name roles version") {
   roles []string
   // OpenSearch version the node runs
   version string
+  // Addresses and ports the REST API is bound to
+  //
+  // For example "127.0.0.1:9200", or "[::]:9200" when the node listens on every
+  // interface. Null when the node does not report its REST API.
+  httpBoundAddresses []string
+  // Address and port of the REST API the node publishes to clients
+  //
+  // For example "10.0.0.11:9200", or "node-0.example.com/10.0.0.11:9200" when
+  // the node is configured with a host name. Null when the node does not report
+  // its REST API.
+  httpPublishAddress string
   // Memory limit for indexing requests on the node, in bytes
   indexingPressureLimitBytes() int
   // Memory in use by indexing requests on the node, in bytes

@@ -15,13 +15,14 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceMongo              string = "mongo"
-	ResourceMongoInstance      string = "mongo.instance"
-	ResourceMongoUser          string = "mongo.user"
-	ResourceMongoRole          string = "mongo.role"
-	ResourceMongoRolePrivilege string = "mongo.role.privilege"
-	ResourceMongoDatabase      string = "mongo.database"
-	ResourceMongoParameter     string = "mongo.parameter"
+	ResourceMongo                 string = "mongo"
+	ResourceMongoInstance         string = "mongo.instance"
+	ResourceMongoReplicaSetMember string = "mongo.replicaSetMember"
+	ResourceMongoUser             string = "mongo.user"
+	ResourceMongoRole             string = "mongo.role"
+	ResourceMongoRolePrivilege    string = "mongo.role.privilege"
+	ResourceMongoDatabase         string = "mongo.database"
+	ResourceMongoParameter        string = "mongo.parameter"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -35,6 +36,10 @@ func init() {
 		"mongo.instance": {
 			Init:   initMongoInstance,
 			Create: createMongoInstance,
+		},
+		"mongo.replicaSetMember": {
+			// to override args, implement: initMongoReplicaSetMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMongoReplicaSetMember,
 		},
 		"mongo.user": {
 			// to override args, implement: initMongoUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -132,6 +137,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mongo.instance.gitVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetGitVersion()).ToDataRes(types.String)
+	},
+	"mongo.instance.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetEdition()).ToDataRes(types.String)
+	},
+	"mongo.instance.replicaSetName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetReplicaSetName()).ToDataRes(types.String)
+	},
+	"mongo.instance.replicaSetMembers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoInstance).GetReplicaSetMembers()).ToDataRes(types.Array(types.Resource("mongo.replicaSetMember")))
 	},
 	"mongo.instance.port": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetPort()).ToDataRes(types.Int)
@@ -268,6 +282,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongo.instance.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoInstance).GetDatabases()).ToDataRes(types.Array(types.Resource("mongo.database")))
 	},
+	"mongo.replicaSetMember.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoReplicaSetMember).GetHost()).ToDataRes(types.String)
+	},
+	"mongo.replicaSetMember.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoReplicaSetMember).GetState()).ToDataRes(types.String)
+	},
+	"mongo.replicaSetMember.healthy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoReplicaSetMember).GetHealthy()).ToDataRes(types.Bool)
+	},
+	"mongo.replicaSetMember.isSelf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongoReplicaSetMember).GetIsSelf()).ToDataRes(types.Bool)
+	},
 	"mongo.user.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongoUser).GetUser()).ToDataRes(types.String)
 	},
@@ -363,6 +389,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongo.instance.gitVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongoInstance).GitVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.replicaSetName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).ReplicaSetName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.instance.replicaSetMembers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoInstance).ReplicaSetMembers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mongo.instance.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -543,6 +581,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongo.instance.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongoInstance).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mongo.replicaSetMember.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoReplicaSetMember).__id, ok = v.Value.(string)
+		return
+	},
+	"mongo.replicaSetMember.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoReplicaSetMember).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.replicaSetMember.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoReplicaSetMember).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongo.replicaSetMember.healthy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoReplicaSetMember).Healthy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongo.replicaSetMember.isSelf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongoReplicaSetMember).IsSelf, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mongo.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -732,6 +790,9 @@ type mqlMongoInstance struct {
 	mqlMongoInstanceInternal
 	Version                                plugin.TValue[string]
 	GitVersion                             plugin.TValue[string]
+	Edition                                plugin.TValue[string]
+	ReplicaSetName                         plugin.TValue[string]
+	ReplicaSetMembers                      plugin.TValue[[]any]
 	Port                                   plugin.TValue[int64]
 	BindIp                                 plugin.TValue[string]
 	AuthenticationEnabled                  plugin.TValue[bool]
@@ -817,6 +878,32 @@ func (c *mqlMongoInstance) GetVersion() *plugin.TValue[string] {
 
 func (c *mqlMongoInstance) GetGitVersion() *plugin.TValue[string] {
 	return &c.GitVersion
+}
+
+func (c *mqlMongoInstance) GetEdition() *plugin.TValue[string] {
+	return &c.Edition
+}
+
+func (c *mqlMongoInstance) GetReplicaSetName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ReplicaSetName, func() (string, error) {
+		return c.replicaSetName()
+	})
+}
+
+func (c *mqlMongoInstance) GetReplicaSetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicaSetMembers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mongo.instance", c.__id, "replicaSetMembers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicaSetMembers()
+	})
 }
 
 func (c *mqlMongoInstance) GetPort() *plugin.TValue[int64] {
@@ -1075,6 +1162,65 @@ func (c *mqlMongoInstance) GetDatabases() *plugin.TValue[[]any] {
 
 		return c.databases()
 	})
+}
+
+// mqlMongoReplicaSetMember for the mongo.replicaSetMember resource
+type mqlMongoReplicaSetMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMongoReplicaSetMemberInternal it will be used here
+	Host    plugin.TValue[string]
+	State   plugin.TValue[string]
+	Healthy plugin.TValue[bool]
+	IsSelf  plugin.TValue[bool]
+}
+
+// createMongoReplicaSetMember creates a new instance of this resource
+func createMongoReplicaSetMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMongoReplicaSetMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mongo.replicaSetMember", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMongoReplicaSetMember) MqlName() string {
+	return "mongo.replicaSetMember"
+}
+
+func (c *mqlMongoReplicaSetMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMongoReplicaSetMember) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlMongoReplicaSetMember) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMongoReplicaSetMember) GetHealthy() *plugin.TValue[bool] {
+	return &c.Healthy
+}
+
+func (c *mqlMongoReplicaSetMember) GetIsSelf() *plugin.TValue[bool] {
+	return &c.IsSelf
 }
 
 // mqlMongoUser for the mongo.user resource

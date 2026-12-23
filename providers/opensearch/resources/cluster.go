@@ -26,6 +26,7 @@ type osHealth struct {
 	Status            string `json:"status"`
 	NumberOfNodes     int64  `json:"number_of_nodes"`
 	NumberOfDataNodes int64  `json:"number_of_data_nodes"`
+	UnassignedShards  int64  `json:"unassigned_shards"`
 }
 
 // initOpensearchCluster fetches the cluster info and health once and populates

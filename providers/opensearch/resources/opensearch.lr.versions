@@ -6,6 +6,8 @@ opensearch.cluster 13.0.0
 opensearch.cluster.dataNodeCount 13.0.0
 opensearch.cluster.distribution 13.0.0
 opensearch.cluster.healthStatus 13.0.0
+opensearch.cluster.indexCount 14.3.1
+opensearch.cluster.indexStoreSizeBytes 14.3.1
 opensearch.cluster.luceneVersion 13.0.0
 opensearch.cluster.name 13.0.0
 opensearch.cluster.negotiatedCipherSuite 14.0.17
@@ -19,11 +21,15 @@ opensearch.cluster.roles 13.0.0
 opensearch.cluster.security 13.0.0
 opensearch.cluster.securityPluginEnabled 14.2.2
 opensearch.cluster.serverCertificates 14.0.17
+opensearch.cluster.snapshotRepositories 14.3.1
+opensearch.cluster.unassignedReplicaShardCount 14.3.1
 opensearch.cluster.users 13.0.0
 opensearch.cluster.uuid 13.0.0
 opensearch.cluster.version 13.0.0
 opensearch.node 14.1.1
 opensearch.node.host 14.1.1
+opensearch.node.httpBoundAddresses 14.3.1
+opensearch.node.httpPublishAddress 14.3.1
 opensearch.node.id 14.1.1
 opensearch.node.indexingPressureCoordinatingRejections 14.1.1
 opensearch.node.indexingPressureCurrentBytes 14.1.1
@@ -91,6 +97,9 @@ opensearch.security.passwordValidationRegex 14.2.2
 opensearch.security.xffEnabled 14.2.2
 opensearch.security.xffInternalProxies 14.2.2
 opensearch.security.xffRemoteIpHeader 14.2.2
+opensearch.snapshotRepository 14.3.1
+opensearch.snapshotRepository.name 14.3.1
+opensearch.snapshotRepository.type 14.3.1
 opensearch.user 13.0.0
 opensearch.user.backendRoles 13.0.0
 opensearch.user.description 13.0.0

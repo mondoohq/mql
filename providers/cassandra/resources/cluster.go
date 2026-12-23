@@ -179,6 +179,7 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		"internodeEncryption":     llx.StringData(internode),
 		"auditLoggingEnabled":     llx.BoolData(strings.EqualFold(audit, "true")),
 	}
+	maps.Copy(args, listenSettings(settings))
 	maps.Copy(args, encryptionSettings(settings))
 	maps.Copy(args, dataEncryptionSettings(settings))
 
@@ -187,6 +188,18 @@ func (r *mqlCassandraCluster) security() (*mqlCassandraSecurity, error) {
 		return nil, err
 	}
 	return res.(*mqlCassandraSecurity), nil
+}
+
+// listenSettings reads where the node accepts CQL clients.
+func listenSettings(settings map[string]string) map[string]*llx.RawData {
+	address := llx.NilData
+	if v, ok := settingValue(settings, "rpc_address"); ok {
+		address = llx.StringData(v)
+	}
+	return map[string]*llx.RawData{
+		"nativeTransportAddress": address,
+		"nativeTransportPort":    settingInt(settings, "native_transport_port"),
+	}
 }
 
 // encryptionSettings reads the TLS details of the client and internode

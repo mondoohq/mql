@@ -59,6 +59,8 @@ cassandra.security.internodeEncryptionOptional 14.0.18
 cassandra.security.internodeEncryptionProtocol 14.0.18
 cassandra.security.internodeEncryptionRequireClientAuth 14.0.18
 cassandra.security.internodeEncryptionRequireEndpointVerification 14.0.18
+cassandra.security.nativeTransportAddress 14.1.4
+cassandra.security.nativeTransportPort 14.1.4
 cassandra.security.networkAuthorizer 13.0.0
 cassandra.security.roleManager 13.0.0
 cassandra.security.transparentDataEncryptionCipher 14.0.18

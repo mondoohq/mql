@@ -27,6 +27,9 @@ func TestScyllaSecurityArgs(t *testing.T) {
 			"client_encryption_options": `{"enabled":"True","certificate":"/etc/scylla/db.crt","require_client_auth":"optional"}`,
 			"server_encryption_options": `{"internode_encryption":"all","require_client_auth":"true"}`,
 			"audit":                     `"syslog, table"`,
+			// Measured: scylla:2025.1 container, 2026-12-22.
+			"rpc_address":           `"172.17.0.5"`,
+			"native_transport_port": `9042`,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -38,6 +41,8 @@ func TestScyllaSecurityArgs(t *testing.T) {
 			"authorizationEnabled":                        true,
 			"roleManager":                                 "org.apache.cassandra.auth.CassandraRoleManager",
 			"networkAuthorizer":                           nil,
+			"nativeTransportAddress":                      "172.17.0.5",
+			"nativeTransportPort":                         int64(9042),
 			"clientEncryptionEnabled":                     true,
 			"clientEncryptionRequireClientAuth":           "optional",
 			"internodeEncryption":                         "all",

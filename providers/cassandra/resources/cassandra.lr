@@ -61,7 +61,7 @@ cassandra.cluster @defaults("name version") {
 //
 // Cluster-wide authentication, authorization, and encryption settings read
 // from the system_views.settings virtual table, or from system.config on
-// ScyllaDB: which authenticator and
+// ScyllaDB: the address and port clients connect to, which authenticator and
 // authorizer are configured, whether they are enabled (rather than the
 // permissive AllowAll defaults), whether client and internode traffic are
 // encrypted and with which TLS protocol versions, cipher suites, and
@@ -79,6 +79,14 @@ cassandra.security @defaults("authenticationEnabled authorizationEnabled") {
   //
   // Null on ScyllaDB, which has none.
   networkAuthorizer string
+  // Address the connected node accepts CQL clients on
+  //
+  // The rpc_address setting, for example "10.0.0.11", or "0.0.0.0" when the node
+  // listens on every interface. Null when it is not set, in which case the node
+  // listens on the address of its rpc_interface or of its host name.
+  nativeTransportAddress string
+  // Port the connected node accepts CQL clients on (native_transport_port)
+  nativeTransportPort int
   // Whether authentication is enabled
   //
   // False when the authenticator is AllowAllAuthenticator, meaning any client

@@ -27,6 +27,9 @@ type esHealth struct {
 	Status            string `json:"status"`
 	NumberOfNodes     int64  `json:"number_of_nodes"`
 	NumberOfDataNodes int64  `json:"number_of_data_nodes"`
+	UnassignedShards  int64  `json:"unassigned_shards"`
+	// UnassignedPrimaryShards is nil on a release that does not report it.
+	UnassignedPrimaryShards *int64 `json:"unassigned_primary_shards"`
 }
 
 // initElasticsearchCluster fetches the cluster info and health once and

@@ -22,12 +22,14 @@ import (
 // Synthetic: GET /, which the client reads before its first request.
 const syntheticRootInfo = `{"cluster_name": "test", "version": {"number": "3.1.0", "distribution": "opensearch"}}`
 
-// Synthetic: GET /_nodes/process filtered to the base fields, shaped like the
-// nodes info API reference; no target showed these values.
+// Synthetic: GET /_nodes/process,http filtered to the fields read, shaped like
+// the nodes info API reference; no target showed these values. The http
+// section of os-data-1 is measured: opensearch:3.10.1 container, 2026-12-22.
 const syntheticNodesInfo = `{
   "_nodes": {"total": 2, "successful": 2, "failed": 0},
   "nodes": {
-    "nB2": {"name": "os-data-1", "host": "10.0.0.12", "ip": "10.0.0.12", "roles": ["data", "ingest"], "version": "3.1.0"},
+    "nB2": {"name": "os-data-1", "host": "10.0.0.12", "ip": "10.0.0.12", "roles": ["data", "ingest"], "version": "3.1.0",
+      "http": {"bound_address": ["[::]:9200"], "publish_address": "172.17.0.4:9200", "max_content_length_in_bytes": 104857600}},
     "aA1": {"name": "os-manager-0", "host": "os-manager-0.example.com", "ip": "10.0.0.11", "roles": ["cluster_manager"], "version": "3.1.0"}
   }
 }`
@@ -85,7 +87,7 @@ func TestClusterNodesWithIndexingPressure(t *testing.T) {
 		switch r.URL.Path {
 		case "/":
 			_, _ = w.Write([]byte(syntheticRootInfo))
-		case "/_nodes/process":
+		case "/_nodes/process,http":
 			if !strings.Contains(r.URL.Query().Get("filter_path"), "nodes.*.version") {
 				t.Errorf("nodes info request without filter_path: %s", r.URL.RawQuery)
 			}
@@ -118,6 +120,12 @@ func TestClusterNodesWithIndexingPressure(t *testing.T) {
 	wantEqual(t, "manager.Roles.Data", []any{"cluster_manager"}, manager.Roles.Data)
 	wantEqual(t, "manager.Version.Data", "3.1.0", manager.Version.Data)
 	wantEqual(t, "data.Roles.Data", []any{"data", "ingest"}, data.Roles.Data)
+
+	wantEqual(t, "data.HttpBoundAddresses.Data", []any{"[::]:9200"}, data.HttpBoundAddresses.Data)
+	wantEqual(t, "data.HttpPublishAddress.Data", "172.17.0.4:9200", data.HttpPublishAddress.Data)
+	if !manager.HttpBoundAddresses.IsNull() || !manager.HttpPublishAddress.IsNull() {
+		t.Errorf("a node without an http section = %+v, %+v; want null", manager.HttpBoundAddresses, manager.HttpPublishAddress)
+	}
 
 	read := func(f func() (int64, error)) int64 {
 		v, err := f()
@@ -152,7 +160,7 @@ func TestClusterNodesRefusal(t *testing.T) {
 			_, _ = w.Write([]byte(syntheticRootInfo))
 			return
 		}
-		if r.URL.Path != "/_nodes/process" {
+		if r.URL.Path != "/_nodes/process,http" {
 			t.Errorf("unexpected request %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusForbidden)
