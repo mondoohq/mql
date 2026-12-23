@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +28,35 @@ import (
 )
 
 var reTarget = regexp.MustCompile(`([^/:]+?)(:\d+)?$`)
+
+// splitTarget takes a target such as example.com:443, tcp://10.0.0.1:443 or
+// [2001:db8::1]:443 apart. port is empty when the target names none, and ok is
+// false when the target names no address. The scheme is dropped: every TLS
+// connection here is made over TCP, so it carries nothing the caller needs.
+func splitTarget(target string) (address, port string, ok bool) {
+	if _, rest, found := strings.Cut(target, "://"); found {
+		target = rest
+	}
+	if net.ParseIP(target) != nil {
+		return target, "", true
+	}
+	if strings.HasPrefix(target, "[") {
+		host, rest, found := strings.Cut(target[1:], "]")
+		if !found || net.ParseIP(host) == nil {
+			return "", "", false
+		}
+		if rest == "" {
+			return host, "", true
+		}
+		port, found = strings.CutPrefix(rest, ":")
+		return host, port, found && port != ""
+	}
+	m := reTarget.FindStringSubmatch(target)
+	if len(m) == 0 {
+		return "", "", false
+	}
+	return m[1], strings.TrimPrefix(m[2], ":"), true
+}
 
 var rexUrlDomain = regexp.MustCompile(regex.UrlDomain)
 
@@ -69,23 +99,22 @@ func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 	port := connTlsPort(conn)
 
 	if target, ok := args["target"]; ok {
-		m := reTarget.FindStringSubmatch(target.Value.(string))
-		if len(m) == 0 {
+		address, targetPort, ok := splitTarget(target.Value.(string))
+		if !ok {
 			return nil, nil, errors.New("target must be provided in the form of: tcp://target:port, udp://target:port, or target:port (defaults to tcp)")
 		}
 
 		proto := "tcp"
 		// If the port is set as part of the target string, try to parse it
 		// from here.
-		if len(m[2]) != 0 {
-			rawPort, err := strconv.ParseUint(m[2][1:], 10, 64)
+		if targetPort != "" {
+			rawPort, err := strconv.ParseUint(targetPort, 10, 64)
 			if err != nil {
-				return nil, nil, errors.New("failed to parse port: " + m[2])
+				return nil, nil, errors.New("failed to parse port: " + targetPort)
 			}
 			port = int64(rawPort)
 		}
 
-		address := m[1]
 		domainName := ""
 		if rexUrlDomain.MatchString(address) {
 			domainName = address
@@ -322,20 +351,7 @@ func (s *mqlTls) versions(params any) ([]any, error) {
 		return nil, nil
 	}
 
-	raw, ok := paramsM["versions"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "versions"), nil
 }
 
 func (s *mqlTls) ciphers(params any) ([]any, error) {
@@ -346,20 +362,7 @@ func (s *mqlTls) ciphers(params any) ([]any, error) {
 		return []any{}, nil
 	}
 
-	raw, ok := paramsM["ciphers"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "ciphers"), nil
 }
 
 func (s *mqlTls) cipherSuites(params any) ([]any, error) {
@@ -417,20 +420,7 @@ func (s *mqlTls) extensions(params any) ([]any, error) {
 		return []any{}, nil
 	}
 
-	raw, ok := paramsM["extensions"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "extensions"), nil
 }
 
 // gatherTlsCertificates returns the certificates the server presents with SNI
@@ -459,7 +449,7 @@ func gatherTlsCertificates(proto, host, port, domainName string, upgrade func(ne
 	// Get the ConnectionState where we can find x509.Certificate(s)
 	sniCerts = conn.ConnectionState().PeerCertificates
 	for _, sniCert := range sniCerts {
-		isSNIcert[sniCert.SerialNumber.String()] = struct{}{}
+		isSNIcert[string(sniCert.Raw)] = struct{}{}
 	}
 
 	nonSniCerts = []*x509.Certificate{}
@@ -473,7 +463,7 @@ func gatherTlsCertificates(proto, host, port, domainName string, upgrade func(ne
 		return sniCerts, nil, err, nil
 	}
 	for _, nonSniCert := range potentialNonSniCerts {
-		if _, ok := isSNIcert[nonSniCert.SerialNumber.String()]; !ok {
+		if _, ok := isSNIcert[string(nonSniCert.Raw)]; !ok {
 			nonSniCerts = append(nonSniCerts, nonSniCert)
 		}
 	}

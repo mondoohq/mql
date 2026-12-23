@@ -235,7 +235,11 @@ func (d *mqlDns) recordsFromParams(params any, idPrefix string) ([]any, error) {
 		// list is partial, with that type as its gap (ADR 046 §8). Without the
 		// gap, a name whose TXT answer could not be fetched read as a name
 		// without TXT records.
-		if reason := lookupFailure(r, k); reason != "" {
+		reason := lookupFailure(r, k)
+		if reason == "" && idPrefix != "" {
+			reason = authoritativeRefusal(r, k)
+		}
+		if reason != "" {
 			gaps = append(gaps, llx.Unavailable(
 				errors.New("cannot read the "+k+" records of "+d.Fqdn.Data+": "+reason),
 				llx.WithScope(llx.ErrorScope_ERROR_SCOPE_PARTITION, k)))
@@ -515,13 +519,15 @@ func (d *mqlDns) lookupFailed(record map[string]any, recordType string) error {
 // answer whatever the name holds: query-only meta-types (ANY, AXFR, IXFR,
 // MAILA, MAILB), pseudo-records that never sit in a zone (OPT, TKEY, TSIG),
 // and DNSSEC records that are not looked up by type at the zone's name (RRSIG,
-// and NSEC3, which lives at hashed owner names). Public resolvers answer some
+// and NSEC3, which lives at hashed owner names), and the reserved type numbers 0
+// and 65535, which no record can have. Public resolvers answer some
 // of them with SERVFAIL for every name, so a SERVFAIL for one of them says
 // nothing about the name.
 var typesRefusedByPolicy = map[string]struct{}{
 	"ANY": {}, "AXFR": {}, "IXFR": {}, "MAILA": {}, "MAILB": {},
 	"OPT": {}, "TKEY": {}, "TSIG": {},
 	"RRSIG": {}, "NSEC3": {},
+	"None": {}, "Reserved": {},
 }
 
 // lookupFailure says why the lookup of one record type, as its record in the
@@ -541,6 +547,21 @@ func lookupFailure(record map[string]any, recordType string) string {
 		return ""
 	}
 	return "the resolver answered SERVFAIL"
+}
+
+// authoritativeRefusal says that the zone's nameservers refused to answer for
+// one record type, or returns "". Nameservers answer for their own zone, so
+// this is a nameserver that is not set up for it, or a network that answers DNS
+// queries itself. Either way the name's records were not read.
+func authoritativeRefusal(record map[string]any, recordType string) string {
+	if _, ok := typesRefusedByPolicy[recordType]; ok {
+		return ""
+	}
+	switch rcode, _ := record["rCode"].(string); rcode {
+	case dns.RcodeToString[dns.RcodeRefused], dns.RcodeToString[dns.RcodeNotAuth]:
+		return "the zone's nameservers answered " + rcode
+	}
+	return ""
 }
 
 // spf parses the SPF records out of the domain's TXT records. It queries TXT
@@ -653,6 +674,15 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 	records, err := shaker.Query("TXT")
 	if err != nil {
 		return nil, err
+	}
+
+	// See lookupFailed: a policy that could not be read is not a missing one.
+	if params, err := convert.JsonToDict(records); err != nil {
+		return nil, err
+	} else if record, ok := params["TXT"].(map[string]any); ok {
+		if err := d.lookupFailed(record, "TXT"); err != nil {
+			return nil, err
+		}
 	}
 
 	var dmarcTxt string

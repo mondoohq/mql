@@ -397,6 +397,14 @@ func (s *mqlCertificate) expiresIn() (*time.Time, error) {
 	return nil, s.getGoCert()
 }
 
+// keyusageOrder is the order of the bits in the keyUsage extension (RFC 5280
+// section 4.2.1.3).
+var keyusageOrder = []x509.KeyUsage{
+	x509.KeyUsageDigitalSignature, x509.KeyUsageContentCommitment, x509.KeyUsageKeyEncipherment,
+	x509.KeyUsageDataEncipherment, x509.KeyUsageKeyAgreement, x509.KeyUsageCertSign, x509.KeyUsageCRLSign,
+	x509.KeyUsageEncipherOnly, x509.KeyUsageDecipherOnly,
+}
+
 var keyusageNames = map[x509.KeyUsage]string{
 	x509.KeyUsageDigitalSignature:  "DigitalSignature",
 	x509.KeyUsageContentCommitment: "ContentCommitment",
@@ -415,7 +423,7 @@ func (s *mqlCertificate) keyUsage() ([]any, error) {
 	}
 
 	res := []any{}
-	for k := range keyusageNames {
+	for _, k := range keyusageOrder {
 		if s.cert.Data.KeyUsage&k != 0 {
 			res = append(res, keyusageNames[k])
 		}

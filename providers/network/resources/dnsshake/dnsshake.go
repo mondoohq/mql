@@ -231,7 +231,7 @@ func (d *DnsClient) queryDnsTypeWithFailover(servers []string, attempts int, rec
 	}
 
 	var lastErr error
-	var lastFailure map[string]DnsRecord
+	var lastFailure, refusal map[string]DnsRecord
 	for range attempts {
 		for _, server := range servers {
 			records, err := d.queryDnsTypeAt(server, recursion, d.fqdn, t)
@@ -243,14 +243,34 @@ func (d *DnsClient) queryDnsTypeWithFailover(servers []string, attempts int, rec
 				lastFailure = records
 				continue
 			}
+			// A nameserver of the zone that does not answer for it says nothing
+			// about the name, so the next one is asked. A resolver's refusal is
+			// its answer.
+			if !recursion && nameserverRefused(records[t]) {
+				refusal = records
+				continue
+			}
 			return records, nil
 		}
 	}
 
+	if refusal != nil {
+		return refusal, nil
+	}
 	if lastFailure != nil {
 		return lastFailure, nil
 	}
 	return nil, lastErr
+}
+
+// nameserverRefused reports whether a nameserver declined to answer, as one
+// does that is not (or no longer) set up for the zone.
+func nameserverRefused(r DnsRecord) bool {
+	switch r.RCode {
+	case dns.RcodeToString[dns.RcodeRefused], dns.RcodeToString[dns.RcodeServerFailure], dns.RcodeToString[dns.RcodeNotAuth]:
+		return true
+	}
+	return false
 }
 
 // lookupFailed reports whether queryDnsTypeAt recorded a transport failure
