@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -16,7 +19,8 @@ func (r *mqlWeaviateInstance) roles() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
 	roles, err := conn.Roles()
 	if err != nil {
-		if !plugin.StructuredErrors() && isForbidden(err) {
+		// A server older than role-based access control has no roles.
+		if isMissingEndpoint(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
 		return nil, classifyError(err, "read_roles")
@@ -220,8 +224,18 @@ func permEntryKey(p permEntry) string {
 }
 
 func (r *mqlWeaviateRole) permissions() ([]any, error) {
-	if r.cacheRole == nil {
-		return []any{}, nil
+	// A role known only by name was left out of the role list, so it is one this
+	// credential may not read. Asking for it reports that rather than a role
+	// without permissions.
+	if !hasPermissions(r.cacheRole) {
+		role, err := weaviateConnection(r.MqlRuntime).Role(weaviateContext(), r.Name.Data)
+		if err != nil {
+			if !plugin.StructuredErrors() && isForbidden(err) {
+				return []any{}, nil
+			}
+			return nil, classifyError(err, "read_roles")
+		}
+		r.cacheRole = role
 	}
 	// A repeated key still gets a counter suffix, so two entries the server
 	// reports identically land on distinct resources instead of collapsing
@@ -263,6 +277,16 @@ func (r *mqlWeaviateRole) permissions() ([]any, error) {
 func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
 	assignments, err := conn.RoleUserAssignments(weaviateContext(), r.Name.Data)
+	if isMissingEndpoint(err) {
+		var members *connection.RoleMembers
+		if members, err = conn.RoleMembers(weaviateContext(), r.Name.Data); err == nil {
+			list := make([]any, 0, len(members.Users))
+			for _, user := range members.Users {
+				list = append(list, user)
+			}
+			return list, nil
+		}
+	}
 	if err != nil {
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
@@ -290,6 +314,12 @@ func (r *mqlWeaviateRole) assignedUsers() ([]any, error) {
 func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 	conn := weaviateConnection(r.MqlRuntime)
 	assignments, err := conn.RoleGroupAssignments(weaviateContext(), r.Name.Data)
+	if isMissingEndpoint(err) {
+		var members *connection.RoleMembers
+		if members, err = conn.RoleMembers(weaviateContext(), r.Name.Data); err == nil {
+			return newWeaviateGroups(r.MqlRuntime, conn.ServerID(), members.Groups)
+		}
+	}
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -318,8 +348,19 @@ func (r *mqlWeaviateRole) assignedGroups() ([]any, error) {
 }
 
 func (r *mqlWeaviateInstance) groups() ([]any, error) {
+	// Groups exist to hold roles. A server without role-based access control
+	// fails the request with a server error instead of an empty list.
+	if !r.RbacEnabled.Data {
+		return []any{}, nil
+	}
 	conn := weaviateConnection(r.MqlRuntime)
 	names, err := conn.KnownGroups(weaviateContext(), groupTypeOIDC)
+	if isMissingEndpoint(err) {
+		var roles map[string][]*connection.Role
+		if roles, err = rolesByGroup(conn); err == nil {
+			names = slices.Sorted(maps.Keys(roles))
+		}
+	}
 	if err != nil {
 		// No OpenID Connect configuration: no group holds a role here.
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
@@ -328,10 +369,33 @@ func (r *mqlWeaviateInstance) groups() ([]any, error) {
 		return nil, classifyError(err, "read_groups")
 	}
 
-	serverID := conn.ServerID()
-	list := []any{}
+	return newWeaviateGroups(r.MqlRuntime, conn.ServerID(), names)
+}
+
+// rolesByGroup maps each group to the roles it holds on a server older than the
+// group endpoints, which reports groups only as members of a role.
+func rolesByGroup(conn *connection.WeaviateConnection) (map[string][]*connection.Role, error) {
+	roles, err := conn.Roles()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]*connection.Role{}
+	for _, role := range roles {
+		members, err := conn.RoleMembers(weaviateContext(), role.Name)
+		if err != nil {
+			return nil, err
+		}
+		for _, group := range members.Groups {
+			out[group] = append(out[group], role)
+		}
+	}
+	return out, nil
+}
+
+func newWeaviateGroups(runtime *plugin.Runtime, serverID string, names []string) ([]any, error) {
+	list := make([]any, 0, len(names))
 	for _, name := range names {
-		mqlGroup, err := newWeaviateGroup(r.MqlRuntime, serverID, name, groupTypeOIDC)
+		mqlGroup, err := newWeaviateGroup(runtime, serverID, name, groupTypeOIDC)
 		if err != nil {
 			return nil, err
 		}
@@ -351,6 +415,12 @@ func (r *mqlWeaviateGroup) roles() ([]any, error) {
 	// held only by a group resolve without another call. They are read from the
 	// server's own response for the same reason as the instance's role list.
 	roles, err := conn.GroupRoles(weaviateContext(), r.GroupType.Data, r.GroupId.Data)
+	if isMissingEndpoint(err) {
+		var byGroup map[string][]*connection.Role
+		if byGroup, err = rolesByGroup(conn); err == nil {
+			roles = byGroup[r.GroupId.Data]
+		}
+	}
 	if err != nil {
 		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
@@ -379,6 +449,15 @@ func (r *mqlWeaviateInstance) users() ([]any, error) {
 	// the field and every key looks as though it has never been used.
 	infos, err := conn.DBUsers(weaviateContext())
 	if err != nil {
+		// A server older than the user endpoints cannot name its users. Without
+		// role-based access control it has none to report, the answer a newer
+		// server gives too.
+		if isMissingEndpoint(err) {
+			if !r.RbacEnabled.Data {
+				return []any{}, nil
+			}
+			return nil, llx.NotApplicable(fmt.Errorf("this Weaviate version cannot list its users: %w", err))
+		}
 		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/weaviate/connection"
 )
 
@@ -88,6 +89,18 @@ func TestBackupsBackendError(t *testing.T) {
 	defer srv.Close()
 	_, err := testInstance(t, serverRuntime(t, srv), "backup-s3").backups()
 	assert.Error(t, err)
+}
+
+// Measured: GET /v1/backups/filesystem on Weaviate 1.29.0 and 1.24.26 in Docker,
+// 2026-12-23.
+func TestBackupsListNotImplemented(t *testing.T) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":[{"message":"not implemented"}]}`))
+	}))
+	defer srv.Close()
+	_, err := testInstance(t, serverRuntime(t, srv), "backup-filesystem").backups()
+	assert.ErrorIs(t, err, llx.ErrNotApplicable)
 }
 
 // Synthetic: a size float32 cannot hold; no live server was checked. The

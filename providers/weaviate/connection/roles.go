@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 )
 
 // Role is a role the server defines and every grant it holds, exactly as the
@@ -153,6 +154,36 @@ func (c *WeaviateConnection) GroupRoles(ctx context.Context, groupType, groupID 
 		return nil, err
 	}
 	return roles, nil
+}
+
+// groupAssignmentPrefix marks a group in the role assignments of a server older
+// than the group endpoints, which lists users and groups together.
+const groupAssignmentPrefix = "group:"
+
+// RoleMembers is who holds one role, as GET /v1/authz/roles/{id}/users reports
+// it.
+type RoleMembers struct {
+	Users  []string
+	Groups []string
+}
+
+// RoleMembers reads the users and groups holding one role through the endpoint
+// that predates the separate user and group assignment endpoints. It is the
+// only source of role assignments on Weaviate 1.29.
+func (c *WeaviateConnection) RoleMembers(ctx context.Context, name string) (*RoleMembers, error) {
+	var ids []string
+	if err := c.getJSON(ctx, "/v1/authz/roles/"+url.PathEscape(name)+"/users", &ids); err != nil {
+		return nil, err
+	}
+	members := &RoleMembers{}
+	for _, id := range ids {
+		if group, ok := strings.CutPrefix(id, groupAssignmentPrefix); ok {
+			members.Groups = append(members.Groups, group)
+		} else {
+			members.Users = append(members.Users, id)
+		}
+	}
+	return members, nil
 }
 
 // getJSON reads one endpoint of the server's REST API with this connection's
