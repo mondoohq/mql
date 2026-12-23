@@ -67,6 +67,29 @@ func string2json(s string) (string, error) {
 	return string(b), nil
 }
 
+// time2json falls back to the same format without its limits: MarshalJSON
+// refuses a year above 9999 or below 0.
+func time2json(t time.Time) string {
+	if b, err := t.MarshalJSON(); err == nil {
+		return string(b)
+	}
+	return `"` + t.Format(time.RFC3339Nano) + `"`
+}
+
+// A Mondoo score is a number. Any other score is text, such as
+// "9.80 (CVSSv3)".
+func score2json(data any) (string, error) {
+	b, ok := data.([]byte)
+	if !ok || len(b) == 0 {
+		return "null", nil
+	}
+	s := ScoreString(b)
+	if b[0] == scoreTypeMondoo {
+		return s, nil
+	}
+	return string2json(s)
+}
+
 func label(ref string, bundle *CodeBundle, isResource bool) string {
 	if bundle == nil {
 		return "<unknown>"
@@ -182,9 +205,8 @@ func rawDictJSON(typ types.Type, raw any, buf *bytes.Buffer) error {
 		return nil
 
 	case time.Time:
-		b, err := data.MarshalJSON()
-		buf.Write(b)
-		return err
+		buf.WriteString(time2json(data))
+		return nil
 
 	case []any:
 		buf.WriteByte('[')
@@ -405,11 +427,7 @@ func rawDataJSON(typ types.Type, data any, codeID string, bundle *CodeBundle, bu
 		// fall before the Unix epoch. The epoch itself is a time: images built
 		// with SOURCE_DATE_EPOCH=0 record it as their creation date.
 		if time.Unix() >= 0 {
-			b, err := time.MarshalJSON()
-			if err != nil {
-				return err
-			}
-			buf.Write(b)
+			buf.WriteString(time2json(*time))
 		} else {
 			buf.WriteByte('"')
 			buf.WriteString(TimeToDurationString(*time))
@@ -422,7 +440,11 @@ func rawDataJSON(typ types.Type, data any, codeID string, bundle *CodeBundle, bu
 		return rawDictJSON(typ, data, buf)
 
 	case types.Score:
-		buf.WriteString(ScoreString(data.([]byte)))
+		str, err := score2json(data)
+		if err != nil {
+			return err
+		}
+		buf.WriteString(str)
 		return nil
 
 	case types.Block:
