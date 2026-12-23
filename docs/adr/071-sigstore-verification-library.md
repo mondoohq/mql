@@ -202,9 +202,9 @@ another call. Errors are never cached.
   documentation says so; trust decisions read `Verified`.
 - **Attacker-controlled input.** Bundles, layers and model statements are
   parsed with size bounds (64 MiB per layer, 128 MiB for all layers of one
-  image, 16 MiB per bundle, at most 64 signatures per subject). Nothing a bundle names beyond the trust root is
-  trusted, and no URL in a bundle is fetched. Model paths are checked before a
-  file is opened.
+  image, 16 MiB per bundle, at most 64 signatures per subject). Nothing a
+  bundle names beyond the trust root is trusted, and no URL in a bundle is
+  fetched. Model paths are checked before a file is opened.
 - **Residual risk.** A compromised identity on the allowlist signs anything;
   policies should pin the workflow, not only the repository. Deleting both the
   TUF cache and the recorded version on a host lets the embedded root be used

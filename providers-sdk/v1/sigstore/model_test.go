@@ -391,6 +391,17 @@ func TestResolvePath(t *testing.T) {
 	}
 }
 
+// Synthetic: a model directory given as a relative path; no target showed this.
+func TestVerifyModel_RelativeDirectory(t *testing.T) {
+	s, dir, b := linkedModel(t)
+	t.Chdir(dir)
+	for _, rel := range []string{".", filepath.Join("..", filepath.Base(dir))} {
+		r, err := VerifyModel(context.Background(), afero.NewOsFs(), rel, b, WithTrustRoot(s.trust))
+		require.NoError(t, err, rel)
+		assert.Equal(t, ModelVerified, r.Status, "%s: %s", rel, r.Reason)
+	}
+}
+
 // Synthetic: links around a signed model; no target showed this.
 func TestVerifyModel_ExtraFilesBehindLinks(t *testing.T) {
 	verify := func(s *testSigstore, dir string, b []byte) ModelResult {

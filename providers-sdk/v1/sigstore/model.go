@@ -440,8 +440,11 @@ func resolveDir(fsys afero.Fs, dir string) (string, error) {
 	return p, nil
 }
 
+// insideDir reports whether p is dir or below it. Both are absolute, or both
+// are relative to the same directory.
 func insideDir(dir, p string) bool {
-	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func lstat(fsys afero.Fs, p string) (os.FileInfo, error) {
