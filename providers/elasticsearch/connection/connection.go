@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/elastic/elastic-transport-go/v8/elastictransport"
@@ -240,6 +241,15 @@ func (e *StatusError) Error() string {
 func IsNotFound(err error) bool {
 	var se *StatusError
 	return errors.As(err, &se) && se.StatusCode == http.StatusNotFound
+}
+
+// IsUnrecognizedParameter reports whether the cluster answered 400 because it
+// does not know a query parameter of the request, which a release that
+// predates the parameter does.
+func IsUnrecognizedParameter(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.StatusCode == http.StatusBadRequest &&
+		strings.Contains(se.Body, "unrecognized parameter")
 }
 
 // PermissionError indicates the connecting credential is not authorized for a

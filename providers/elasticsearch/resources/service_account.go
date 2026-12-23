@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/elasticsearch/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -55,10 +56,29 @@ type mqlElasticsearchServiceAccountInternal struct {
 	credErr         error
 }
 
-func (r *mqlElasticsearchCluster) serviceAccounts() ([]any, error) {
-	conn := esConnection(r.MqlRuntime)
+// pathServiceAccounts lists the service accounts of the cluster. Without the
+// type parameter, a cluster that has user-managed accounts lists only the
+// built-in ones.
+const (
+	pathServiceAccounts         = "/_security/service"
+	pathServiceAccountsAllTypes = pathServiceAccounts + "?type=built_in,user_managed"
+)
+
+// fetchServiceAccounts reads every service account, built-in and user-managed.
+// A release without user-managed accounts rejects the type parameter; its
+// listing without the parameter is complete.
+func fetchServiceAccounts(conn *connection.ElasticsearchConnection) (map[string]esServiceAccount, error) {
 	var resp map[string]esServiceAccount
-	if err := conn.Get("/_security/service", &resp); err != nil {
+	err := conn.Get(pathServiceAccountsAllTypes, &resp)
+	if connection.IsUnrecognizedParameter(err) {
+		err = conn.Get(pathServiceAccounts, &resp)
+	}
+	return resp, err
+}
+
+func (r *mqlElasticsearchCluster) serviceAccounts() ([]any, error) {
+	resp, err := fetchServiceAccounts(esConnection(r.MqlRuntime))
+	if err != nil {
 		return refusedList(err, "read_security")
 	}
 
