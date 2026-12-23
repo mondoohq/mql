@@ -430,14 +430,26 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 		return l.fsFilesFind(conn, from, depth, prune)
 	}
 
-	var foundFiles []string
-	lines := strings.TrimSpace(out.Data)
-	if lines == "" {
-		foundFiles = []string{}
-	} else {
-		foundFiles = strings.Split(lines, "\n")
+	return splitFindOutput(out.Data, from), nil
+}
+
+// splitFindOutput returns the paths that find printed for a search of from.
+// Every path starts with from, so a line that does not is the rest of a name
+// that contains a line break.
+func splitFindOutput(out, from string) []string {
+	files := []string{}
+	out = strings.Trim(out, "\r\n")
+	if strings.TrimSpace(out) == "" {
+		return files
 	}
-	return foundFiles, nil
+	for line := range strings.SplitSeq(out, "\n") {
+		if n := len(files); n > 0 && !strings.HasPrefix(line, from) {
+			files[n-1] += "\n" + line
+			continue
+		}
+		files = append(files, line)
+	}
+	return files
 }
 
 // hasGNUFind reports whether the target's find is GNU findutils, which has

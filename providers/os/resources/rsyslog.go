@@ -513,8 +513,10 @@ func (s *mqlRsyslogConf) settings(content string) ([]any, error) {
 // directive appears more than once the last occurrence wins.
 func (s *mqlRsyslogConf) params(content string) (map[string]any, error) {
 	params := map[string]any{}
-	for raw := range strings.SplitSeq(content, "\n") {
-		line := strings.Trim(stripRsyslogComment(raw), " \t\r")
+	// Coalesced lines, because a line inside a multi-line `if` expression can
+	// start with a property such as `$programname`.
+	for _, l := range coalesceRsyslogLines("", content) {
+		line := l.text
 		if !strings.HasPrefix(line, "$") {
 			continue
 		}

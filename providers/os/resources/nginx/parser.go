@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -306,10 +307,12 @@ type token struct {
 //  2. single-character delimiter tokens: ';', '{', '}'
 //
 // Quoted tokens have isQuoted=true; their text has the surrounding quotes
-// stripped and backslash escapes applied. Delimiter tokens always carry
-// isQuoted=false so a literal "'{'" in the source does not mis-open a block.
+// stripped. Backslash escapes are applied to both kinds of words (see
+// writeEscape). Delimiter tokens always carry isQuoted=false so a literal
+// "'{'" in the source does not mis-open a block.
 //
-// Comments starting with '#' extend to end-of-line and are discarded.
+// Comments starting with '#' extend to end-of-line and are discarded, and so
+// is the Lua code of a `*_by_lua_block { ... }`, which reads as an empty block.
 func tokenize(input string) ([]token, []ParseError) {
 	var tokens []token
 	var errs []ParseError
@@ -331,8 +334,14 @@ func tokenize(input string) ([]token, []ParseError) {
 				i++
 			}
 		case ';', '{', '}':
+			lua := ch == '{' && opensLuaBlock(tokens)
 			tokens = append(tokens, token{text: string(ch), line: line})
 			i++
+			if lua {
+				end := i + luaBlockEnd(input[i:])
+				line += strings.Count(input[i:end], "\n")
+				i = end
+			}
 		case '"', '\'':
 			startLine := line
 			quote := ch
@@ -342,14 +351,10 @@ func tokenize(input string) ([]token, []ParseError) {
 			for i < n {
 				c := input[i]
 				if c == '\\' && i+1 < n {
-					// Backslash escapes the next character literally. This
-					// is the minimum needed to let configs embed a closing
-					// quote via \" inside the matching quote type.
-					nextC := input[i+1]
-					if nextC == '\n' {
+					if input[i+1] == '\n' {
 						line++
 					}
-					buf.WriteByte(nextC)
+					writeEscape(&buf, input[i+1])
 					i += 2
 					continue
 				}
@@ -372,30 +377,31 @@ func tokenize(input string) ([]token, []ParseError) {
 			}
 			tokens = append(tokens, token{text: buf.String(), line: startLine, isQuoted: true})
 		default:
+			// As in ngx_conf_read_token, only whitespace, ';' and '{' end an
+			// unquoted token, and not the '{' of a `${variable}`. A '#', a
+			// quote or a '}' inside it is an ordinary character, as in
+			// `return 301 https://example.com/#/login;`.
 			startLine := line
 			var buf strings.Builder
 			for i < n {
 				c := input[i]
-				if c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
-					c == ';' || c == '{' || c == '}' || c == '#' ||
-					c == '"' || c == '\'' {
+				if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ';' || c == '{' {
 					break
 				}
-				// A trailing '\' before a delimiter escapes it (rare, but
-				// nginx does honor this in unquoted arguments like regex
-				// patterns). In all other positions the backslash is kept
-				// literally so regexes like `\.php$` survive intact.
 				if c == '\\' && i+1 < n {
-					nextC := input[i+1]
-					switch nextC {
-					case ' ', '\t', ';', '{', '}', '"', '\'', '\\', '#':
-						buf.WriteByte(nextC)
-						i += 2
-						continue
+					if input[i+1] == '\n' {
+						line++
 					}
+					writeEscape(&buf, input[i+1])
+					i += 2
+					continue
 				}
 				buf.WriteByte(c)
 				i++
+				if c == '$' && i < n && input[i] == '{' {
+					buf.WriteByte('{')
+					i++
+				}
 			}
 			if buf.Len() > 0 {
 				tokens = append(tokens, token{text: buf.String(), line: startLine})
@@ -403,6 +409,86 @@ func tokenize(input string) ([]token, []ParseError) {
 		}
 	}
 	return tokens, errs
+}
+
+// opensLuaBlock reports whether a '{' after these tokens opens the body of an
+// OpenResty directive such as content_by_lua_block or set_by_lua_block.
+func opensLuaBlock(tokens []token) bool {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		t := tokens[i]
+		if !t.isQuoted && (t.text == ";" || t.text == "{" || t.text == "}") {
+			return false
+		}
+		if !t.isQuoted && strings.HasSuffix(t.text, "_by_lua_block") {
+			return true
+		}
+	}
+	return false
+}
+
+// luaLongBracket matches the start of a Lua long string or long comment.
+var luaLongBracket = regexp.MustCompile(`^(?:--)?\[(=*)\[`)
+
+// luaBlockEnd returns the offset of the '}' that closes a Lua body, or len(s)
+// when there is none. The body is Lua and not nginx configuration: braces
+// nest, and do not count inside a Lua string or comment.
+func luaBlockEnd(s string) int {
+	depth := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c == '[' || c == '-' {
+			if m := luaLongBracket.FindStringSubmatch(s[i:]); m != nil {
+				end := strings.Index(s[i:], "]"+m[1]+"]")
+				if end < 0 {
+					return len(s)
+				}
+				i += end + len(m[1]) + 2
+				continue
+			}
+		}
+		switch {
+		case c == '-' && strings.HasPrefix(s[i:], "--"):
+			end := strings.IndexByte(s[i:], '\n')
+			if end < 0 {
+				return len(s)
+			}
+			i += end
+		case c == '"' || c == '\'':
+			for i++; i < len(s) && s[i] != c && s[i] != '\n'; i++ {
+				if s[i] == '\\' {
+					i++
+				}
+			}
+		case c == '{':
+			depth++
+		case c == '}':
+			if depth == 0 {
+				return i
+			}
+			depth--
+		}
+		i++
+	}
+	return len(s)
+}
+
+// writeEscape writes what nginx makes of a backslash followed by c. Inside and
+// outside quotes the backslash only disappears before a quote or another
+// backslash, `\t`, `\r` and `\n` become the control character, and every other
+// backslash stays, so a regex such as "~^\d+\.example$" keeps its escapes.
+func writeEscape(buf *strings.Builder, c byte) {
+	switch c {
+	case '"', '\'', '\\':
+	case 't':
+		c = '\t'
+	case 'r':
+		c = '\r'
+	case 'n':
+		c = '\n'
+	default:
+		buf.WriteByte('\\')
+	}
+	buf.WriteByte(c)
 }
 
 // ====================================================================
