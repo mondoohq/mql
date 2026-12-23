@@ -872,7 +872,8 @@ func (c *fakeConnection) FileSystem() afero.Fs { return c.fs }
 
 func TestJavaServerBinaries(t *testing.T) {
 	fs := installation(t, tomcatFiles(t, "/opt/apache-tomcat-9.0.125"))
-	out := "\x01pid 4519\n\x01cwd /opt/apache-tomcat-9.0.125\n+" + strings.Join(tomcat9Args, "\n+") + "\n+\n\x01end\n"
+	jvm := "/usr/lib/jvm/java-21-openjdk-arm64/bin/java"
+	out := "\x01pid 4519\n\x01cred 0 0 0 0|0 0 0 0|\n\x01exe " + jvm + "\n\x01cwd /opt/apache-tomcat-9.0.125\n+" + strings.Join(tomcat9Args, "\n+") + "\n+\n\x01end\n"
 
 	t.Run("no java, no command", func(t *testing.T) {
 		conn := &fakeConnection{fs: fs, output: out}
@@ -898,6 +899,13 @@ func TestJavaServerBinaries(t *testing.T) {
 		assert.Equal(t, "/opt/apache-tomcat-9.0.125/lib/catalina.jar", got[0].Path)
 		assert.Equal(t, []int64{4519}, got[0].Pids)
 		assert.Equal(t, "tomcat", Identify(fs, got[0]).Name)
+	})
+
+	t.Run("a process that is not the program it was listed with is not examined", func(t *testing.T) {
+		list := func(path string) []Binary { return []Binary{{Path: path, Pids: []int64{4519}}} }
+		assert.Empty(t, javaServerBinaries(&fakeConnection{fs: fs, output: out}, list("/usr/bin/java")), "another program")
+		assert.Empty(t, javaServerBinaries(&fakeConnection{fs: fs, output: strings.Replace(out, "\x01exe "+jvm, "\x01exe ", 1)}, list(jvm)), "no executable")
+		assert.Len(t, javaServerBinaries(&fakeConnection{fs: fs, output: strings.Replace(out, jvm, jvm+" (deleted)", 1)}, list(jvm)), 1, "listed without the suffix")
 	})
 
 	t.Run("a refused or failed command is no error", func(t *testing.T) {

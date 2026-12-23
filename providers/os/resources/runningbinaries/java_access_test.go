@@ -5,7 +5,9 @@ package runningbinaries
 
 import (
 	"os"
+	"os/exec"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -208,17 +210,20 @@ func TestWhatOneProcessReadIsNotHandedToAnotherUser(t *testing.T) {
 }
 
 func TestParseJavaCred(t *testing.T) {
-	assert.Equal(t, javaCred{Known: true, Uid: 1000, Gid: 100, Groups: []int64{4, 24}}, parseJavaCred("1000 100 4 24"))
-	assert.Equal(t, javaCred{Known: true}, parseJavaCred("0 0 "))
-	for _, bad := range []string{"", "1000", "x 1", "1 -2", "1 2 3 y", "-1 2"} {
+	assert.Equal(t, javaCred{Known: true, Uid: 1000, Gid: 100, Groups: []int64{4, 24}}, parseJavaCred("1000\t1000\t1000\t1000|100 100 100 100|4 24"))
+	assert.Equal(t, javaCred{Known: true}, parseJavaCred("0 0 0 0|0 0 0 0| "))
+	// a process that is changing who it is has no user: real, effective, saved
+	// and file system ids must be the same, for the user and for the group
+	for _, bad := range []string{"", "1000", "1000 0 0 0|1 1 1 1|", "1000 1000 1000 0|1 1 1 1|", "0 0 0 0|1 1 1 0|", "0 0 0 0|1 1 1|",
+		"0 0 0 0|1 1 1 1|x", "x x x x|1 1 1 1|", "-1 -1 -1 -1|1 1 1 1|", "0 0 0 0|1 1 1 1|-4"} {
 		assert.False(t, parseJavaCred(bad).Known, bad)
 	}
 	out := strings.Join([]string{
-		"\x01pid 1", "\x01cred 1000 100 4 24", "\x01cwd /", "\x01uid 1000", "+java", "\x01end",
+		"\x01pid 1", "\x01cred 1000 1000 1000 1000|100 100 100 100|4 24", "\x01cwd /", "\x01uid 1000", "+java", "\x01end",
 		// no cred line; a second one and one after the arguments drop the record
 		"\x01pid 2", "\x01cwd /", "\x01uid 0", "+java", "\x01end",
-		"\x01pid 3", "\x01cred 7 7", "\x01cwd /", "\x01uid 7", "\x01cred 0 0", "+java", "\x01end",
-		"\x01pid 4", "\x01cred 7 7", "\x01cwd /", "\x01uid 7", "+java", "\x01cred 0 0", "\x01end",
+		"\x01pid 3", "\x01cred 7 7 7 7|7 7 7 7|", "\x01cwd /", "\x01uid 7", "\x01cred 0 0 0 0|0 0 0 0|", "+java", "\x01end",
+		"\x01pid 4", "\x01cred 7 7 7 7|7 7 7 7|", "\x01cwd /", "\x01uid 7", "+java", "\x01cred 0 0 0 0|0 0 0 0|", "\x01end",
 		"",
 	}, "\n")
 	got := map[int64]javaCred{}
@@ -355,32 +360,32 @@ func TestLinesThatLookLikeFramesAreNoCredential(t *testing.T) {
 		}
 		return res
 	}
-	user := "\x01cred 1000 1000 "
+	user := "\x01cred 1000 1000 1000 1000|1000 1000 1000 1000|"
 	t.Run("a working directory that carries a record of the next pid", func(t *testing.T) {
 		got := parse(lines(
 			"\x01pid 10", user, "\x01cwd /srv", "\x01end", // the user's own text, a line at a time
-			"\x01pid 20", "\x01cred 0 0 ", "\x01cwd /", "\x01uid 0", "+java", "+-jar", "+forged.jar", "\x01end",
+			"\x01pid 20", "\x01cred 0 0 0 0|0 0 0 0|", "\x01cwd /", "\x01uid 0", "+java", "+-jar", "+forged.jar", "\x01end",
 			"\x01uid 1000", "+java", "\x01end",
 			// the real record of pid 20, which the script prints in any case
-			"\x01pid 20", "\x01cred 1001 1001 ", "\x01cwd /", "\x01uid 1001", "+java", "\x01end",
+			"\x01pid 20", "\x01cred 1001 1001 1001 1001|1001 1001 1001 1001|", "\x01cwd /", "\x01uid 1001", "+java", "\x01end",
 		), 10, 20)
 		assert.NotContains(t, got, int64(20), "a pid with two records has none")
 		assert.Equal(t, javaCred{Known: true, Uid: 1000, Gid: 1000}, got[10].Cred)
 	})
 	t.Run("a second credential", func(t *testing.T) {
 		got := parse(lines(
-			"\x01pid 10", user, "\x01cwd /srv", "\x01cred 0 0 ", "\x01uid 0", "+java", "\x01end",
-			"\x01pid 11", user, "\x01cwd /srv", "\x01uid 5", "\x01cred 0 0 ", "+java", "\x01end",
+			"\x01pid 10", user, "\x01cwd /srv", "\x01cred 0 0 0 0|0 0 0 0|", "\x01uid 0", "+java", "\x01end",
+			"\x01pid 11", user, "\x01cwd /srv", "\x01uid 5", "\x01cred 0 0 0 0|0 0 0 0|", "+java", "\x01end",
 		), 10, 11)
 		assert.Empty(t, got)
 	})
 	t.Run("a credential that does not come first", func(t *testing.T) {
-		got := parse(lines("\x01pid 12", "\x01cwd /srv", "\x01cred 0 0 ", "\x01uid 0", "+java", "\x01end"), 12)
+		got := parse(lines("\x01pid 12", "\x01cwd /srv", "\x01cred 0 0 0 0|0 0 0 0|", "\x01uid 0", "+java", "\x01end"), 12)
 		assert.Empty(t, got)
 	})
 	t.Run("a pid record out of turn", func(t *testing.T) {
 		got := parse(lines(
-			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01pid 30", "\x01cred 0 0 ", "+java", "\x01end",
+			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01pid 30", "\x01cred 0 0 0 0|0 0 0 0|", "+java", "\x01end",
 			"\x01pid 30", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
 		), 10, 30)
 		assert.Empty(t, got, "a record that was open when another began, and the pid that began it")
@@ -391,14 +396,33 @@ func TestLinesThatLookLikeFramesAreNoCredential(t *testing.T) {
 		), 10, 40)
 		assert.NotContains(t, got, int64(40))
 	})
-	t.Run("output that was not read to its end is not trusted", func(t *testing.T) {
-		long := strings.Repeat("x", 5<<20)
-		got := parse(lines(
-			"\x01pid 10", "\x01cred 0 0 ", "\x01cwd /srv", "\x01uid 0", "+java", "\x01end",
-			"\x01pid 11", user, "\x01cwd /srv", "\x01uid 5", "+"+long, "\x01end",
-		), 10, 11)
+	t.Run("a line that is too long costs its record and no other", func(t *testing.T) {
+		long := strings.Repeat("x", maxJavaLine+1)
+		out := lines(
+			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
+			"\x01pid 11", user, "\x01cwd /srv", "\x01uid 5", "+java", "+"+long, "\x01end",
+			"\x01pid 12", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
+		)
+		procs, over := parseJavaProcsCounted(strings.NewReader(out), []int64{10, 11, 12})
+		assert.Equal(t, 1, over)
+		var pids []int64
+		for _, p := range procs {
+			pids = append(pids, p.Pid)
+			assert.True(t, p.Cred.Known, "the user of %d", p.Pid)
+		}
+		assert.Equal(t, []int64{10, 12}, pids)
+	})
+	t.Run("output that ends inside a record is not trusted", func(t *testing.T) {
+		got := parse(strings.Join([]string{
+			"\x01pid 10", user, "\x01cwd /srv", "\x01uid 5", "+java", "\x01end",
+			"\x01pid 11", user, "\x01cwd /srv",
+		}, "\n"), 10, 11)
 		require.Contains(t, got, int64(10))
 		assert.False(t, got[10].Cred.Known)
+	})
+	t.Run("an executable that comes after the working directory", func(t *testing.T) {
+		got := parse(lines("\x01pid 12", user, "\x01cwd /srv", "\x01exe /usr/bin/java", "\x01uid 0", "+java", "\x01end"), 12)
+		assert.Empty(t, got)
 	})
 }
 
@@ -433,4 +457,105 @@ func TestWhatIsNotKnownIsRefusedAndCounted(t *testing.T) {
 		j.as(rootCred)
 		assert.True(t, j.mayUse(jar, 4), "the superuser is not restricted")
 	})
+}
+
+// The script, run against a made-up /proc, prints the whole identity of a
+// process and a link target only when it is one line.
+func TestTheScriptPrintsTheWholeIdentityAndOneLineLinks(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no shell")
+	}
+	root := t.TempDir()
+	proc := func(pid, status, exe, cwd string) {
+		d := filepath.Join(root, pid)
+		require.NoError(t, os.MkdirAll(d, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(d, "status"), []byte(status), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(d, "cmdline"), []byte("java\x00-jar\x00app.jar\x00"), 0o644))
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "t", exe), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(root, "t", exe), filepath.Join(d, "exe")))
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "t", cwd), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(root, "t", cwd), filepath.Join(d, "cwd")))
+	}
+	status := func(uid, gid string) string {
+		return "Name:\tjava\nUid:\t" + uid + "\nGid:\t" + gid + "\nFDSize:\t64\nGroups:\t4 24 \n"
+	}
+	proc("1", status("1000\t1000\t1000\t1000", "100\t100\t100\t100"), "jvm", "work")
+	proc("2", status("1000\t0\t0\t0", "100\t100\t100\t100"), "jvm", "work")
+	proc("3", status("1000\t1000\t1000\t1000", "100\t100\t100\t100"), "jvm", "inner\nline")
+	proc("4", status("1000\t1000\t1000\t1000", "100\t100\t100\t100"), "jvm\n", "work")
+	script := strings.Replace(javaProcScript([]int64{1, 2, 3, 4}), "d=/proc/$p", "d="+root+"/$p", 1)
+	out, err := exec.Command("sh", "-c", script).Output()
+	require.NoError(t, err)
+	got := map[int64]javaProc{}
+	for _, p := range parseJavaProcs(strings.NewReader(string(out)), []int64{1, 2, 3, 4}) {
+		got[p.Pid] = p
+	}
+	require.Len(t, got, 4)
+	assert.Equal(t, javaCred{Known: true, Uid: 1000, Gid: 100, Groups: []int64{4, 24}}, got[1].Cred)
+	assert.Equal(t, filepath.Join(root, "t", "jvm"), got[1].Exe)
+	assert.Equal(t, filepath.Join(root, "t", "work"), got[1].Cwd)
+	assert.False(t, got[2].Cred.Known, "the ids of the process are not all the same")
+	assert.Empty(t, got[3].Cwd, "a newline inside the name")
+	assert.Empty(t, got[4].Exe, "a newline at the end of the name")
+	assert.Equal(t, []string{"java", "-jar", "app.jar"}, got[1].Args)
+}
+
+// A refusal counts for the process whether it was found now or was already
+// known, so that what the process read is not left on record for another user.
+func TestARefusalFromTheCacheIsStillARefusal(t *testing.T) {
+	o := accessTree(t)
+	require.NoError(t, afero.WriteFile(o.Fs, accessHome+"/conf/VERSION.txt", []byte("1.2.3\n"), 0o644))
+	require.NoError(t, afero.WriteFile(o.Fs, accessHome+"/conf/secret.txt", []byte("x"), 0o640))
+	o.owner(accessHome+"/conf/secret.txt", 0, 2000)
+	o.mode(t, accessHome+"/conf", 0o755)
+	j := newJavaFS(o)
+	j.kind = fsMemory
+	for i := 1; i <= 2; i++ {
+		j.as(javaCred{Known: true, Uid: 1000, Gid: 1000})
+		_, ok := j.readFile(accessHome + "/conf/VERSION.txt")
+		assert.True(t, ok)
+		_, ok = j.readFile(accessHome + "/conf/secret.txt")
+		assert.False(t, ok)
+		assert.True(t, j.acc.denied, "process %d of the user", i)
+		j.release(false)
+	}
+	j.as(javaCred{Known: true, Uid: 1001, Gid: 1001, Groups: []int64{2000}})
+	_, ok := j.readFile(accessHome + "/conf/VERSION.txt")
+	assert.True(t, ok)
+	_, ok = j.readFile(accessHome + "/conf/secret.txt")
+	assert.True(t, ok)
+}
+
+func TestEveryProcessWithoutAKnownUserIsCounted(t *testing.T) {
+	o := accessTree(t)
+	j := newJavaFS(o)
+	j.kind = fsMemory
+	procs := []javaProc{accessProc(1, javaCred{}), accessProc(2, javaCred{}), {Pid: 3, Args: []string{"java"}}}
+	assert.Empty(t, hostedJavaServers(j, procs))
+	assert.Equal(t, 2, j.unknownUsers, "the third has too few arguments to be looked at, and is not counted again")
+}
+
+// An SFTP server that sends no owners shows every file as root's. A bit that the
+// real owner might not share must not be granted through the class that happens
+// to match the user.
+func TestAnSFTPFileOfRootNeedsTheBitInEveryClass(t *testing.T) {
+	user := javaCred{Known: true, Uid: 1000, Gid: 1000}
+	jar := accessHome + "/lib/catalina.jar"
+	for _, tt := range []struct {
+		mode os.FileMode
+		kind fsKind
+		ok   bool
+	}{
+		{0o644, fsSFTP, true},
+		{0o604, fsSFTP, false},
+		{0o640, fsSFTP, false},
+		{0o604, fsCat, true},
+	} {
+		o := accessTree(t)
+		o.mode(t, jar, tt.mode)
+		j := newJavaFS(o)
+		j.kind = tt.kind
+		j.as(user)
+		assert.Equal(t, tt.ok, j.mayUse(jar, 4), "%v on %v", tt.mode, tt.kind)
+	}
 }

@@ -88,36 +88,50 @@ import (
 //
 // What a process runs can still be replaced between the read and the report,
 // which at most makes a wrong release appear for files the user controls.
+// A pid that is reused between the read of the status of a process and the read
+// of its command line is not told from the process that was listed.
 
 // javaProcScriptPrefix and javaProcScriptSuffix surround the pids of the java
-// processes in the script that prints their working directory and arguments.
+// processes in the script that prints their identity, working directory and
+// arguments.
 //
 // For every pid the script prints a "\001pid <pid>" line, a "\001cred" line
-// (see javaCred; it comes first, before anything the process controls), a "\001cwd <dir>"
-// line (empty when the scanning user is refused the link, as it is for the
-// processes of other users), a "\001uid <uid>" line (the real user from
-// /proc/<pid>/status, read with the shell's own read: no process is spawned for
-// it), the arguments one per line each prefixed with
-// "+", and "\001end". The arguments come from /proc/<pid>/cmdline, which
-// separates them with NUL. Any other byte is possible inside one, so every
-// argument line carries the "+" prefix and the framing lines start with a
-// control character; a line inside a record that is neither is invalid and
-// ends the record. An argument that contains a newline is split into two by
-// this encoding and may be mishandled, and a working directory with a newline
-// in its name is printed empty; the parser does not rely on either (see
-// parseJavaProcs). A process whose command line cannot be
-// read prints no arguments and is dropped by the parser.
+// (the Uid and Gid lines of /proc/<pid>/status and its groups, see javaCred; it
+// comes first, before anything the process controls, and is read with the
+// shell's own read: no process is spawned for it), a "\001exe <path>" line (the
+// executable of the process, which the parser compares with the one it was
+// listed with), a "\001cwd <dir>" line (empty when the scanning user is refused
+// the link, as it is for the processes of other users), a "\001uid <uid>" line
+// (the real user), the arguments one per line each prefixed with "+", and
+// "\001end". The arguments come from /proc/<pid>/cmdline, which separates them
+// with NUL. Any other byte is possible inside one, so every argument line
+// carries the "+" prefix and the framing lines start with a control character;
+// a line inside a record that is neither is invalid and ends the record. An
+// argument that contains a newline is split into two by this encoding and may
+// be mishandled. A link target (the executable, the working directory) that
+// contains a newline is printed empty, a trailing one included: readlink -n
+// prints the target as it is, and the script appends a character to it and
+// removes it again, since the shell strips trailing newlines from the output of
+// a command. The parser does not rely on any of this (see
+// parseJavaProcs). A process whose command line cannot be read prints no
+// arguments and is dropped by the parser.
 //
 // A non-root user can read another user's cmdline, but not its exe or cwd.
+//
+// The status, the executable and the command line are three reads, in that
+// order, of a process that may change in between. A process that replaced its
+// program is told by the executable, and one whose ids are not all the same by
+// the credential; a pid that is reused between the reads is not told.
 const javaProcScriptPrefix = `for p in `
 const javaProcScriptSuffix = `; do
   d=/proc/$p
   nl='
 '
-  c=$(readlink "$d/cwd" 2>/dev/null); case $c in *"$nl"*) c= ;; esac
   u=; g=; x=; while read -r k v; do case $k in Uid:) u=$v;; Gid:) g=$v;; Groups:) x=$v; break;; esac; done 2>/dev/null <"$d/status"
-  set -- $u; ru=$1; fu=$4; set -- $g; fg=$4
-  printf '\001pid %s\n\001cred %s %s %s\n\001cwd %s\n\001uid %s\n' "$p" "$fu" "$fg" "$x" "$c" "$ru"
+  e=$(readlink -n "$d/exe" 2>/dev/null; printf x); e=${e%x}; case $e in *"$nl"*) e= ;; esac
+  c=$(readlink -n "$d/cwd" 2>/dev/null; printf x); c=${c%x}; case $c in *"$nl"*) c= ;; esac
+  set -- $u; ru=$1
+  printf '\001pid %s\n\001cred %s|%s|%s\n\001exe %s\n\001cwd %s\n\001uid %s\n' "$p" "$u" "$g" "$x" "$e" "$c" "$ru"
   { tr '\0' '\n' <"$d/cmdline"; echo; } 2>/dev/null | sed 's/^/+/'
   printf '\001end\n'
 done; exit 0`
@@ -207,7 +221,9 @@ const (
 	// javaFrameCred carries the file system user and group and the
 	// supplementary groups of the process (see javaCred)
 	javaFrameCred = "\x01cred "
-	javaFrameEnd  = "\x01end"
+	// javaFrameExe carries the executable of the process
+	javaFrameExe = "\x01exe "
+	javaFrameEnd = "\x01end"
 )
 
 // javaProc is a java process: its working directory, empty when it could not
@@ -219,6 +235,9 @@ type javaProc struct {
 	// Cred is who the file access of the process is judged by
 	Cred javaCred
 	Cwd  string
+	// Exe is the executable of the process as its link says, empty when it
+	// could not be read
+	Exe  string
 	Args []string
 }
 
@@ -243,47 +262,99 @@ func javaProcScript(pids []int64) string {
 	return sb.String()
 }
 
+// maxJavaLine is the longest line of the output that is read: the arguments of
+// a process are up to 128 KiB each. A longer line is discarded to its end.
+const maxJavaLine = 4 << 20
+
+// maxJavaOutput is the most that is read of the output of the script, which is
+// the sum of the command lines of the java processes of a host.
+const maxJavaOutput = 256 << 20
+
+// readJavaLine reads one line of at most maxJavaLine bytes without its newline.
+// A longer line is read to its end and not kept, and over says so. A last line
+// without a newline is a line.
+func readJavaLine(r *bufio.Reader, buf []byte) (line []byte, over bool, err error) {
+	buf = buf[:0]
+	for {
+		part, err := r.ReadSlice('\n')
+		if !over {
+			if len(buf)+len(part) > maxJavaLine {
+				over, buf = true, buf[:0]
+			} else {
+				buf = append(buf, part...)
+			}
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err != nil && len(part) == 0 && len(buf) == 0 && !over {
+			return nil, false, err
+		}
+		return bytes.TrimSuffix(buf, []byte("\n")), over, nil
+	}
+}
+
 // parseJavaProcs reads the output of javaProcScript. Only records of the
 // requested pids are kept, each pid once.
 //
-// The output holds text that a user controls (the working directory and the
-// arguments of a process can carry newlines and any other byte), so lines of it
-// can look like frames, and the credential frame decides what a process may
-// read. Nothing is filtered: the layout does not let a forged frame count.
-// The script prints a record's credential first, before anything the process
-// controls, and the parser takes it only there. A record that holds anything
-// out of its place (a second credential, a frame out of order, a pid frame
-// while it is open, a line that is neither frame nor argument) is dropped, and
-// so is a pid that has a second record: the real record of a pid is always
-// printed, so a forged one is followed by it and drops the pid. A record that
-// was forged for another pid ends up dropped by that pid's own record, and a
-// record that has no credential frame, or an unreadable one, has an unknown
-// user. The output that could not be read to its end is not trusted at all:
-// every user in it is unknown.
+// The output holds text that a user controls (the working directory, the
+// executable and the arguments of a process can carry newlines and any other
+// byte), so lines of it can look like frames, and the credential frame decides
+// what a process may read. Nothing is filtered: the layout does not let a
+// forged frame count. The script prints a record's credential first, before
+// anything the process controls, and the parser takes it only there. A record
+// that holds anything out of its place (a second credential, a frame out of
+// order, a pid frame while it is open, a line that is neither frame nor
+// argument, a line over maxJavaLine) is dropped, and so is a pid that has a
+// second record: the real record of a pid is always printed, so a forged one is
+// followed by it and drops the pid. A record that was forged for another pid
+// ends up dropped by that pid's own record, and a record that has no credential
+// frame, or an unreadable one, has an unknown user. A line that is too long
+// costs the record that holds it and nothing else. Output that ends inside a
+// record, or cannot be read to its end, is not trusted at all: every user in it
+// is unknown.
 func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
+	procs, _ := parseJavaProcsCounted(r, pids)
+	return procs
+}
+
+// parseJavaProcsCounted also says how many lines were over maxJavaLine.
+func parseJavaProcsCounted(r io.Reader, pids []int64) (res []javaProc, overlong int) {
 	want := map[int64]bool{}
 	for _, pid := range pids {
 		want[pid] = true
 	}
 	seen := map[int64]bool{}
 	dropped := map[int64]bool{}
-	var res []javaProc
 	var cur *javaProc
-	gotCwd, gotUID, gotCred := false, false, false
+	gotExe, gotCwd, gotUID, gotCred := false, false, false, false
 	drop := func() {
 		if cur != nil {
 			dropped[cur.Pid] = true
 		}
 		cur = nil
 	}
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
-	for scanner.Scan() {
-		line := scanner.Text()
+	br := bufio.NewReaderSize(r, 64<<10)
+	var buf []byte
+	abnormal := false
+	for {
+		b, over, err := readJavaLine(br, buf)
+		if err != nil {
+			// the end of the output inside a record is no end
+			abnormal = err != io.EOF || cur != nil
+			break
+		}
+		buf = b[:0]
+		if over {
+			overlong++
+			drop()
+			continue
+		}
+		line := string(b)
 		switch {
 		case strings.HasPrefix(line, javaFramePid):
 			drop()
-			gotCwd, gotUID, gotCred = false, false, false
+			gotExe, gotCwd, gotUID, gotCred = false, false, false, false
 			if pid, err := strconv.ParseInt(strings.TrimPrefix(line, javaFramePid), 10, 64); err == nil && want[pid] {
 				if seen[pid] {
 					dropped[pid] = true
@@ -293,9 +364,12 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 				}
 			}
 		case cur == nil:
-		case strings.HasPrefix(line, javaFrameCred) && !gotCred && !gotCwd && cur.Args == nil:
+		case strings.HasPrefix(line, javaFrameCred) && !gotCred && !gotExe && !gotCwd && cur.Args == nil:
 			gotCred = true
 			cur.Cred = parseJavaCred(strings.TrimPrefix(line, javaFrameCred))
+		case strings.HasPrefix(line, javaFrameExe) && !gotExe && !gotCwd && cur.Args == nil:
+			gotExe = true
+			cur.Exe = strings.TrimPrefix(line, javaFrameExe)
 		case strings.HasPrefix(line, javaFrameCwd) && !gotCwd && cur.Args == nil:
 			gotCwd = true
 			cur.Cwd = strings.TrimPrefix(line, javaFrameCwd)
@@ -318,14 +392,13 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 			drop()
 		}
 	}
-	failed := scanner.Err() != nil
 	res = slices.DeleteFunc(res, func(p javaProc) bool { return dropped[p.Pid] })
-	if failed {
+	if abnormal {
 		for i := range res {
 			res[i].Cred = javaCred{}
 		}
 	}
-	return res
+	return res, overlong
 }
 
 // javaServerBinaries returns an entry for every Java application server the
@@ -334,9 +407,13 @@ func parseJavaProcs(r io.Reader, pids []int64) []javaProc {
 // entry.
 func javaServerBinaries(conn shared.Connection, bins []Binary) []Binary {
 	var pids []int64
+	listed := map[int64]string{}
 	for _, b := range bins {
 		if executableName(b.Path) == "java" {
 			pids = append(pids, b.Pids...)
+			for _, pid := range b.Pids {
+				listed[pid] = b.Path
+			}
 		}
 	}
 	if len(pids) == 0 {
@@ -349,16 +426,28 @@ func javaServerBinaries(conn shared.Connection, bins []Binary) []Binary {
 	if err != nil || cmd.ExitStatus != 0 {
 		return nil
 	}
-	out, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil
-	}
 	fs := conn.FileSystem()
 	if fs == nil {
 		return nil
 	}
+	out := &io.LimitedReader{R: cmd.Stdout, N: maxJavaOutput}
+	procs, overlong := parseJavaProcsCounted(out, pids)
+	if out.N <= 0 {
+		// what follows the cap is not there: no user of what is, is trusted
+		log.Warn().Int64("limit", maxJavaOutput).Msg("running binaries: the command lines of the java processes are over the limit of what is read, Java server detection is skipped")
+		return nil
+	}
+	// A process that replaced its program since it was listed is not the one
+	// that was listed: its command line is not what that program was started
+	// with. The executable is compared as the listing compared it.
+	procs = slices.DeleteFunc(procs, func(p javaProc) bool {
+		exe, _ := strings.CutSuffix(p.Exe, deletedSuffix)
+		return exe == "" || exe != listed[p.Pid]
+	})
 	// one reader for the scan: 40 JVMs of one Tomcat read its files once
-	return hostedJavaServers(newJavaFS(fs), parseJavaProcs(bytes.NewReader(out), pids))
+	j := newJavaFS(fs)
+	j.overlong = overlong
+	return hostedJavaServers(j, procs)
 }
 
 // hostedJavaServers groups the servers the processes run by that archive:
@@ -386,6 +475,8 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 			skipped += len(procs) - i
 			break
 		}
+		// the access state of the previous process is not this one's
+		fs.as(p.Cred)
 		entry, id, ok := matchJavaServer(fs, p)
 		if fs.acc.unknownUser {
 			fs.unknownUsers++
@@ -421,15 +512,15 @@ func hostedJavaServers(fs *javaFS, procs []javaProc) []Binary {
 	switch {
 	case skipped > 0:
 		log.Warn().Int("skipped", skipped).Int("archives", fs.largeDropped).Str("limit", fs.limit).
-			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
+			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).Int("overlong_records", fs.overlong).
 			Msg("running binaries: Java server detection stopped at a limit of the scan, the remaining JVMs get no hosted entry")
 	case fs.largeDropped > 0:
 		log.Warn().Int("archives", fs.largeDropped).Str("limit", "large-archives").
-			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
+			Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).Int("overlong_records", fs.overlong).
 			Msg("running binaries: an archive over the size of an ordinary one was not read: a scan reads one such archive, and gives up after two that fail")
-	case fs.unknownUsers > 0 || fs.unknownOwners > 0:
-		log.Warn().Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).
-			Msg("running binaries: Java server detection skipped what it could not tell the user of a process may read: processes whose user is not known, paths whose owner is not known")
+	case fs.unknownUsers > 0 || fs.unknownOwners > 0 || fs.overlong > 0:
+		log.Warn().Int("unknown_users", fs.unknownUsers).Int("unknown_owners", fs.unknownOwners).Int("overlong_records", fs.overlong).
+			Msg("running binaries: Java server detection skipped what it could not tell the user of a process may read (processes whose user is not known, paths whose owner is not known) or lines of the process listing that were too long")
 	}
 	res := make([]Binary, 0, len(order))
 	for _, entry := range order {
@@ -1375,6 +1466,9 @@ type javaFS struct {
 	// user was not known, unknownOwners the paths refused because the file
 	// system did not say who owns them
 	unknownUsers, unknownOwners int
+	// overlong counts the lines of the output of the process script that were
+	// too long to read, each of which cost the record that held it
+	overlong int
 }
 
 type fileResult struct {
@@ -1648,7 +1742,12 @@ func (j *javaFS) readFile(p string) ([]byte, bool) {
 	if r, ok := j.files[p]; ok {
 		return r.data, r.ok
 	}
+	j.acc.handleRefused = false
 	b, ok := j.readOpen(p, maxPlainFile)
+	if j.acc.handleRefused {
+		// refused to this user by the handle: another may read it
+		return nil, false
+	}
 	if int64(len(b)) > maxKept {
 		// a copy: a reslice would keep the whole read buffer (a Jetty's
 		// VERSION.txt is 748 KB) reachable from j.files
@@ -1691,7 +1790,14 @@ func (j *javaFS) jarEntries(jar string, names ...string) map[string][]byte {
 		ar = &javaArchive{entries: map[string]fileResult{}}
 		j.archives[jar] = ar
 		j.touchedArchives = append(j.touchedArchives, jar)
+		j.acc.handleRefused = false
 		j.openArchive(jar, ar, names)
+		if j.acc.handleRefused {
+			// refused to this user by the handle: another may read it
+			delete(j.archives, jar)
+			j.touchedArchives = j.touchedArchives[:len(j.touchedArchives)-1]
+			return map[string][]byte{}
+		}
 		if ar.zr == nil {
 			// not an archive: not a file to report either
 			delete(j.digests, jar)

@@ -75,25 +75,42 @@ func (c javaCred) key() string {
 	return sb.String()
 }
 
-// parseJavaCred reads "<fsuid> <fsgid> <groups...>".
+// parseJavaCred reads "<Uid line>|<Gid line>|<groups>" of /proc/<pid>/status.
 func parseJavaCred(s string) javaCred {
-	f := strings.Fields(s)
-	unknown := javaCred{}
-	if len(f) < 2 {
-		return unknown
+	// the whole Uid and Gid lines of the status and its groups: a user is known
+	// only when its real, effective, saved and file system ids are the same, as
+	// they are for a process that is not in the middle of changing its identity
+	parts := strings.Split(s, "|")
+	if len(parts) != 3 {
+		return javaCred{}
+	}
+	same := func(s string) (int64, bool) {
+		f := strings.Fields(s)
+		if len(f) != 4 {
+			return 0, false
+		}
+		id, err := strconv.ParseInt(f[0], 10, 64)
+		if err != nil || id < 0 {
+			return 0, false
+		}
+		for _, o := range f[1:] {
+			if o != f[0] {
+				return 0, false
+			}
+		}
+		return id, true
 	}
 	c := javaCred{Known: true}
-	var err error
-	if c.Uid, err = strconv.ParseInt(f[0], 10, 64); err != nil || c.Uid < 0 {
-		return unknown
+	var ok1, ok2 bool
+	c.Uid, ok1 = same(parts[0])
+	c.Gid, ok2 = same(parts[1])
+	if !ok1 || !ok2 {
+		return javaCred{}
 	}
-	if c.Gid, err = strconv.ParseInt(f[1], 10, 64); err != nil || c.Gid < 0 {
-		return unknown
-	}
-	for _, s := range f[2:] {
+	for _, s := range strings.Fields(parts[2]) {
 		g, err := strconv.ParseInt(s, 10, 64)
 		if err != nil || g < 0 {
-			return unknown
+			return javaCred{}
 		}
 		c.Groups = append(c.Groups, g)
 	}
@@ -140,6 +157,18 @@ type javaLstat struct {
 	link     string
 }
 
+// accessResult is what the check found for a path: allowed, refused for who the
+// user is or what the mode says, refused because the user is not known (or the
+// owner of what it reaches is not), or not there to be used.
+type accessResult uint8
+
+const (
+	accessNo accessResult = iota
+	accessAllowed
+	accessRefused
+	accessUnknownUser
+)
+
 type accessKey struct {
 	cred, path string
 	bit        uint32
@@ -152,9 +181,11 @@ type javaAccess struct {
 	// denied is set when the check refused a path to the process under
 	// examination (as opposed to a path that is not there), and unknownUser when
 	// the reason was that the user is not known
-	denied, unknownUser bool
-	lstats              map[string]javaLstat
-	allowed             map[accessKey]bool
+	denied, unknownUser, handleRefused bool
+	// handleRefused is set when the check of an open handle refused the file
+	// just asked for (see openFile), which is not remembered as unreadable
+	lstats  map[string]javaLstat
+	allowed map[accessKey]accessResult
 }
 
 // as sets the process whose access the following operations are judged by.
@@ -222,23 +253,31 @@ func (j *javaFS) mayUse(p string, bit uint32) bool {
 		return true
 	}
 	k := accessKey{j.acc.key, p, bit}
-	if r, ok := j.acc.allowed[k]; ok {
-		return r
+	r, ok := j.acc.allowed[k]
+	if !ok {
+		r = j.walk(p, bit)
+		if j.acc.allowed == nil {
+			j.acc.allowed = map[accessKey]accessResult{}
+		}
+		j.acc.allowed[k] = r
 	}
-	r := j.walk(p, bit)
-	if j.acc.allowed == nil {
-		j.acc.allowed = map[accessKey]bool{}
+	// a refusal counts for the process whether it was found now or earlier
+	switch r {
+	case accessRefused:
+		j.acc.denied = true
+	case accessUnknownUser:
+		j.acc.denied, j.acc.unknownUser = true, true
 	}
-	j.acc.allowed[k] = r
-	return r
+	return r == accessAllowed
 }
 
 // walk follows p one component at a time from the root. cur is always a path
 // without links, so ".." is the parent of what was really reached.
-func (j *javaFS) walk(p string, bit uint32) bool {
+func (j *javaFS) walk(p string, bit uint32) accessResult {
 	if !path.IsAbs(p) {
-		return false
+		return accessNo
 	}
+	why := accessRefused
 	c := j.acc.cred
 	check := func(l javaLstat, bit uint32) bool {
 		if !l.owned {
@@ -247,20 +286,18 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 			if j.kind == fsMemory {
 				return true
 			}
-			j.acc.denied = true
 			j.unknownOwners++
 			log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path whose owner is not known")
 			return false
 		}
 		if !c.Known {
-			j.acc.denied, j.acc.unknownUser = true, true
+			why = accessUnknownUser
 			log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path of a process whose user is not known")
 			return false
 		}
-		if c.permits(l.uid, l.gid, l.mode, bit) {
+		if j.permitted(l, bit) {
 			return true
 		}
-		j.acc.denied = true
 		log.Debug().Str("path", p).Msg("running binaries: Java server detection skips a path that the user of the process could not use")
 		return false
 	}
@@ -274,10 +311,10 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		}
 		dir := j.lstat(cur)
 		if !dir.ok || !dir.mode.IsDir() {
-			return false
+			return accessNo
 		}
 		if !check(dir, 1) {
-			return false
+			return why
 		}
 		if name == ".." {
 			cur = path.Dir(cur)
@@ -286,11 +323,11 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		next := path.Join(cur, name)
 		l := j.lstat(next)
 		if !l.ok {
-			return false
+			return accessNo
 		}
 		if l.mode&iofs.ModeSymlink != 0 {
 			if links++; links > maxJavaLinks {
-				return false
+				return accessNo
 			}
 			target := strings.Split(l.link, "/")
 			if path.IsAbs(l.link) {
@@ -302,13 +339,28 @@ func (j *javaFS) walk(p string, bit uint32) bool {
 		cur = next
 	}
 	if bit == 0 {
-		return true
+		return accessAllowed
 	}
 	last := j.lstat(cur)
 	if !last.ok {
-		return false
+		return accessNo
 	}
-	return check(last, bit)
+	if check(last, bit) {
+		return accessAllowed
+	}
+	return why
+}
+
+// permitted says whether the mode of a file lets the user do what bit asks. An
+// SFTP server that does not send owners is read as root-owned (0:0), which says
+// nothing of the real owner: there the bit must be set for the owner, the group
+// and everybody, so that no class the real owner might not belong to grants it.
+func (j *javaFS) permitted(l javaLstat, bit uint32) bool {
+	if j.kind == fsSFTP && l.uid == 0 && l.gid == 0 {
+		all := bit * 0o111
+		return uint32(l.mode.Perm())&all == all
+	}
+	return j.acc.cred.permits(l.uid, l.gid, l.mode, bit)
 }
 
 // handleReadable says whether the process's user could read a file that is
@@ -323,6 +375,6 @@ func (j *javaFS) handleReadable(fi iofs.FileInfo) bool {
 	if c.Known && ok && c.permits(uid, gid, fi.Mode(), 4) {
 		return true
 	}
-	j.acc.denied = true
+	j.acc.denied, j.acc.handleRefused = true, true
 	return false
 }
