@@ -18697,6 +18697,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetEncryptionKeyIdentity()).ToDataRes(types.Resource("azure.subscription.managedIdentity"))
 	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.privateEndpointConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetPrivateEndpointConnections()).ToDataRes(types.Array(types.Resource("azure.subscription.privateEndpointConnection")))
+	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetDatabases()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisEnterpriseCluster.database")))
 	},
@@ -50063,6 +50066,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).EncryptionKeyIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionManagedIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.privateEndpointConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).PrivateEndpointConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -116555,27 +116562,28 @@ type mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterInternal
-	Id                        plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	Location                  plugin.TValue[string]
-	Type                      plugin.TValue[string]
-	Kind                      plugin.TValue[string]
-	Tags                      plugin.TValue[map[string]any]
-	Zones                     plugin.TValue[[]any]
-	HostName                  plugin.TValue[string]
-	MinimumTlsVersion         plugin.TValue[string]
-	PublicNetworkAccess       plugin.TValue[string]
-	HighAvailability          plugin.TValue[string]
-	RedundancyMode            plugin.TValue[string]
-	RedisVersion              plugin.TValue[string]
-	ProvisioningState         plugin.TValue[string]
-	ResourceState             plugin.TValue[string]
-	SkuData                   plugin.TValue[*mqlAzureSubscriptionResourceSku]
-	ResourceIdentity          plugin.TValue[*mqlAzureSubscriptionResourceIdentity]
-	EncryptionKey             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
-	EncryptionKeyIdentityType plugin.TValue[string]
-	EncryptionKeyIdentity     plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
-	Databases                 plugin.TValue[[]any]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Location                   plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Kind                       plugin.TValue[string]
+	Tags                       plugin.TValue[map[string]any]
+	Zones                      plugin.TValue[[]any]
+	HostName                   plugin.TValue[string]
+	MinimumTlsVersion          plugin.TValue[string]
+	PublicNetworkAccess        plugin.TValue[string]
+	HighAvailability           plugin.TValue[string]
+	RedundancyMode             plugin.TValue[string]
+	RedisVersion               plugin.TValue[string]
+	ProvisioningState          plugin.TValue[string]
+	ResourceState              plugin.TValue[string]
+	SkuData                    plugin.TValue[*mqlAzureSubscriptionResourceSku]
+	ResourceIdentity           plugin.TValue[*mqlAzureSubscriptionResourceIdentity]
+	EncryptionKey              plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
+	EncryptionKeyIdentityType  plugin.TValue[string]
+	EncryptionKeyIdentity      plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
+	PrivateEndpointConnections plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionCacheServiceRedisEnterpriseCluster creates a new instance of this resource
@@ -116716,6 +116724,22 @@ func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetEncryptionKe
 		}
 
 		return c.encryptionKeyIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetPrivateEndpointConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpointConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", c.__id, "privateEndpointConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpointConnections()
 	})
 }
 
