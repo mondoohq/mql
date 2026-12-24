@@ -23,10 +23,10 @@ func decode(src any, target any) error {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return errors.New("decode target must be a non-nil pointer")
 	}
-	return decodeValue(src, rv.Elem(), "")
+	return decodeValue(src, rv.Elem(), nil)
 }
 
-func decodeValue(src any, dst reflect.Value, path string) error {
+func decodeValue(src any, dst reflect.Value, path *valuePath) error {
 	if src == nil {
 		return nil
 	}
@@ -125,7 +125,7 @@ func decodeValue(src any, dst reflect.Value, path string) error {
 	return decodeErr(path, src, dst)
 }
 
-func decodeInt(v int64, dst reflect.Value, path string) error {
+func decodeInt(v int64, dst reflect.Value, path *valuePath) error {
 	switch dst.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if dst.OverflowInt(v) {
@@ -146,7 +146,7 @@ func decodeInt(v int64, dst reflect.Value, path string) error {
 	return decodeErr(path, v, dst)
 }
 
-func decodeFloat(v float64, dst reflect.Value, path string) error {
+func decodeFloat(v float64, dst reflect.Value, path *valuePath) error {
 	switch dst.Kind() {
 	case reflect.Float32, reflect.Float64:
 		dst.SetFloat(v)
@@ -165,7 +165,7 @@ func decodeFloat(v float64, dst reflect.Value, path string) error {
 	return decodeErr(path, v, dst)
 }
 
-func decodeTime(v *time.Time, dst reflect.Value, path string) error {
+func decodeTime(v *time.Time, dst reflect.Value, path *valuePath) error {
 	if v == nil {
 		return nil
 	}
@@ -176,7 +176,7 @@ func decodeTime(v *time.Time, dst reflect.Value, path string) error {
 	return decodeErr(path, v, dst)
 }
 
-func decodeResource(v llx.Resource, dst reflect.Value, path string) error {
+func decodeResource(v llx.Resource, dst reflect.Value, path *valuePath) error {
 	// A bare resource only carries its identity. To decode its fields,
 	// project them in the query instead: resource { field1 field2 }.
 	if dst.Kind() == reflect.String {
@@ -191,14 +191,14 @@ func decodeResource(v llx.Resource, dst reflect.Value, path string) error {
 		pathLabel(path), v.MqlName(), dst.Type(), v.MqlName())
 }
 
-func decodeSlice(src []any, dst reflect.Value, path string) error {
+func decodeSlice(src []any, dst reflect.Value, path *valuePath) error {
 	if dst.Kind() != reflect.Slice {
 		return decodeErr(path, src, dst)
 	}
 	out := reflect.MakeSlice(dst.Type(), len(src), len(src))
 	var errs []error
 	for i := range src {
-		if err := decodeValue(src[i], out.Index(i), fmt.Sprintf("%s[%d]", path, i)); err != nil {
+		if err := decodeValue(src[i], out.Index(i), path.index(i)); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -206,7 +206,7 @@ func decodeSlice(src []any, dst reflect.Value, path string) error {
 	return errors.Join(errs...)
 }
 
-func decodeMap(src map[string]any, dst reflect.Value, path string) error {
+func decodeMap(src map[string]any, dst reflect.Value, path *valuePath) error {
 	if dst.Type().Key().Kind() != reflect.String {
 		return decodeErr(path, src, dst)
 	}
@@ -215,7 +215,7 @@ func decodeMap(src map[string]any, dst reflect.Value, path string) error {
 	var errs []error
 	for k, v := range src {
 		elem := reflect.New(elemType).Elem()
-		if err := decodeValue(v, elem, joinPath(path, k)); err != nil {
+		if err := decodeValue(v, elem, path.key(k)); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -225,7 +225,7 @@ func decodeMap(src map[string]any, dst reflect.Value, path string) error {
 	return errors.Join(errs...)
 }
 
-func decodeStruct(src map[string]any, dst reflect.Value, path string) error {
+func decodeStruct(src map[string]any, dst reflect.Value, path *valuePath) error {
 	exact, fold := structFields(dst.Type())
 	var errs []error
 	for key, val := range src {
@@ -236,7 +236,7 @@ func decodeStruct(src map[string]any, dst reflect.Value, path string) error {
 		if !ok {
 			continue
 		}
-		if err := decodeValue(val, fieldByIndexAlloc(dst, idx), joinPath(path, key)); err != nil {
+		if err := decodeValue(val, fieldByIndexAlloc(dst, idx), path.key(key)); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -327,13 +327,13 @@ func tagName(tag string) string {
 	return tag
 }
 
-func pathLabel(path string) string {
-	if path == "" {
-		return "value"
+func pathLabel(path *valuePath) string {
+	if label := path.String(); label != "" {
+		return label
 	}
-	return path
+	return "value"
 }
 
-func decodeErr(path string, src any, dst reflect.Value) error {
+func decodeErr(path *valuePath, src any, dst reflect.Value) error {
 	return fmt.Errorf("%s: cannot decode %T into %s", pathLabel(path), src, dst.Type())
 }
