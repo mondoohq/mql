@@ -193,6 +193,79 @@ func TestDpkgSourceDecisions(t *testing.T) {
 	}
 }
 
+// TestDpkgSourceNameOnlyInOSIndex covers an installed version no index lists
+// while only the operating system's indexes list the name. The versions and
+// maintainers are copied from the indexes of nginx.org (trixie, mainline),
+// Debian 13 (trixie, sid via sources.debian.org), Ubuntu 24.04 (noble and
+// noble-updates) and packages.redis.io (noble). The installed side is the
+// state of a host whose vendor repository was removed after the install, or
+// whose .deb was installed by hand.
+func TestDpkgSourceNameOnlyInOSIndex(t *testing.T) {
+	debian := &aptRelease{origin: "Debian", label: "Debian", trustKnown: true, osSigned: true}
+	ubuntu := &aptRelease{origin: "Ubuntu", label: "Ubuntu", trustKnown: true, osSigned: true}
+	e := func(version, arch string, r *aptRelease, maintainer string) aptIndexEntry {
+		return aptIndexEntry{version: version, arch: arch, release: r, maintainer: maintainer}
+	}
+	tests := []struct {
+		name     string
+		platform string
+		pkg      Package
+		entries  []aptIndexEntry
+		want     Source
+	}{
+		{
+			name:     "an nginx.org build of a name Debian ships is not Debian's",
+			platform: "debian",
+			pkg:      Package{Name: "nginx", Version: "1.29.8-1~trixie", Arch: "amd64", maintainer: mNginxOrg},
+			entries:  []aptIndexEntry{e("1.26.3-3+deb13u10", "amd64", debian, mDebNginx)},
+			want:     unknownSource(),
+		},
+		{
+			name:     "a Debian build older than the index is still Debian's",
+			platform: "debian",
+			pkg:      Package{Name: "apache2", Version: "2.4.65-1~deb13u1", Arch: "amd64", maintainer: mDebApache},
+			entries:  []aptIndexEntry{e("2.4.71-1~deb13u1", "amd64", debian, mDebApache)},
+			want:     Source{OSProvided: osProvided(true), Channel: ChannelOS},
+		},
+		{
+			name:     "a Debian build without a release mark is Debian's by its maintainer",
+			platform: "debian",
+			pkg:      Package{Name: "apache2", Version: "2.4.72-1", Arch: "amd64", maintainer: mDebApache},
+			entries:  []aptIndexEntry{e("2.4.71-1~deb13u1", "amd64", debian, mDebApache)},
+			want:     Source{OSProvided: osProvided(true), Channel: ChannelOS},
+		},
+		{
+			name:     "a Redis build of a name Ubuntu ships is not Ubuntu's",
+			platform: "ubuntu",
+			pkg:      Package{Name: "redis-server", Version: "6:8.12.2-1rl1~noble1", Arch: "amd64", maintainer: "Redis Ltd. <redis@redis.io>"},
+			entries:  []aptIndexEntry{e("5:7.0.15-1ubuntu0.24.04.6", "amd64", ubuntu, "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>")},
+			want:     unknownSource(),
+		},
+		{
+			name:     "an Ubuntu build older than the index is still Ubuntu's",
+			platform: "ubuntu",
+			pkg: Package{Name: "redis-server", Version: "5:7.0.15-1build2", Arch: "amd64",
+				maintainer: "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>", originalMaintainer: "Chris Lamb <lamby@debian.org>"},
+			entries: []aptIndexEntry{e("5:7.0.15-1ubuntu0.24.04.6", "amd64", ubuntu, "")},
+			want:    Source{OSProvided: osProvided(true), Channel: ChannelOS},
+		},
+		{
+			name:     "no maintainer and no mark is null",
+			platform: "debian",
+			pkg:      Package{Name: "nginx", Version: "1.29.8-1~trixie", Arch: "amd64"},
+			entries:  []aptIndexEntry{e("1.26.3-3+deb13u10", "amd64", debian, mDebNginx)},
+			want:     unknownSource(),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := tc.pkg
+			pkg.Format = DpkgPkgFormat
+			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, tc.platform))
+		})
+	}
+}
+
 // Maintainers as the real indexes and dpkg status spell them.
 const (
 	mDebApache = "Debian Apache Maintainers <debian-apache@lists.debian.org>"
