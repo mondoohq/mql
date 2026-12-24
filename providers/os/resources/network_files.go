@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/netdb"
+	"go.mondoo.com/mql/types"
 )
 
 // The hosts, services, protocols and resolv.conf files are read from the
@@ -114,10 +115,10 @@ func (c *mqlNetwork) resolver() (*mqlNetworkResolver, error) {
 	}
 	r, err := CreateResource(c.MqlRuntime, "networkResolver", map[string]*llx.RawData{
 		"__id":          llx.StringData(netdb.ResolvConfPath),
-		"nameservers":   llx.ArrayData(llx.TArr2Raw(rc.Nameservers), "string"),
-		"searchDomains": llx.ArrayData(llx.TArr2Raw(rc.SearchDomains), "string"),
-		"options":       llx.MapData(options, "string"),
-		"sortlist":      llx.ArrayData(llx.TArr2Raw(rc.Sortlist), "string"),
+		"nameservers":   llx.ArrayData(llx.TArr2Raw(rc.Nameservers), types.String),
+		"searchDomains": llx.ArrayData(llx.TArr2Raw(rc.SearchDomains), types.String),
+		"options":       llx.MapData(options, types.String),
+		"sortlist":      llx.ArrayData(llx.TArr2Raw(rc.Sortlist), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -146,12 +147,15 @@ func (h *mqlNetworkHosts) list() ([]any, error) {
 	for _, host := range hosts {
 		// the ip type has no zone; the address without it is still the
 		// address the names resolve to
-		addr := netip.MustParseAddr(host.IP).WithZone("")
+		addr, err := netip.ParseAddr(host.IP)
+		if err != nil {
+			return nil, err
+		}
 		o, err := CreateResource(h.MqlRuntime, "networkHost", map[string]*llx.RawData{
 			"__id":    llx.StringData(netdb.HostsPath + ":" + strconv.Itoa(host.Line)),
-			"ip":      llx.IPData(llx.ParseIP(addr.String())),
+			"ip":      llx.IPData(llx.ParseIP(addr.WithZone("").String())),
 			"name":    llx.StringData(host.Name),
-			"aliases": llx.ArrayData(llx.TArr2Raw(host.Aliases), "string"),
+			"aliases": llx.ArrayData(llx.TArr2Raw(host.Aliases), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -181,7 +185,7 @@ func (s *mqlNetworkServices) list() ([]any, error) {
 			"name":     llx.StringData(svc.Name),
 			"port":     llx.IntData(svc.Port),
 			"protocol": llx.StringData(svc.Protocol),
-			"aliases":  llx.ArrayData(llx.TArr2Raw(svc.Aliases), "string"),
+			"aliases":  llx.ArrayData(llx.TArr2Raw(svc.Aliases), types.String),
 		})
 		if err != nil {
 			return nil, err
@@ -210,7 +214,7 @@ func (p *mqlNetworkProtocols) list() ([]any, error) {
 			"__id":    llx.StringData(netdb.ProtocolsPath + ":" + strconv.Itoa(proto.Line)),
 			"name":    llx.StringData(proto.Name),
 			"number":  llx.IntData(proto.Number),
-			"aliases": llx.ArrayData(llx.TArr2Raw(proto.Aliases), "string"),
+			"aliases": llx.ArrayData(llx.TArr2Raw(proto.Aliases), types.String),
 		})
 		if err != nil {
 			return nil, err
