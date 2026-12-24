@@ -309,17 +309,36 @@ func newGithubAppClient(opts githubConnectionOptions, clientOpts ...github.Clien
 		return nil, errors.New("app-private-key is required for GitHub App authentication")
 	}
 
+	auth := &apiHostTransport{auth: itr}
 	// The installation token is added below the retries, not through
 	// github.WithTokenSource: it lives for an hour, and a retry that waited out
 	// a rate limit needs a fresh one.
-	clientOpts = append(clientOpts, github.WithTransport(newGithubRetryableTransport(&http.Client{Transport: itr})))
+	clientOpts = append(clientOpts, github.WithTransport(newGithubRetryableTransport(&http.Client{Transport: auth})))
 	client, err := github.NewClient(clientOpts...)
 	if err != nil {
 		return nil, err
 	}
 	// The installation token comes from the same API host as every other call.
 	itr.BaseURL = client.BaseURL()
+	if auth.api, err = url.Parse(client.BaseURL()); err != nil {
+		return nil, err
+	}
 	return client, nil
+}
+
+// apiHostTransport sends requests to the API origin through auth, which adds
+// the credentials, and all others, such as a followed redirect to a storage
+// host, without credentials.
+type apiHostTransport struct {
+	auth http.RoundTripper
+	api  *url.URL
+}
+
+func (t *apiHostTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.api != nil && req.URL.Scheme == t.api.Scheme && strings.EqualFold(req.URL.Host, t.api.Host) {
+		return t.auth.RoundTrip(req)
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 func newGithubTokenClient(opts githubConnectionOptions, clientOpts ...github.ClientOptionsFunc) (*github.Client, error) {

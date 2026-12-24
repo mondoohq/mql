@@ -252,23 +252,47 @@ func TestGithubTokenStaysOnAPIHost(t *testing.T) {
 
 	api := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/access_tokens") {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"token":"installation","expires_at":"2099-01-01T00:00:00Z"}`))
+			return
+		}
 		api <- r.Header.Get("Authorization")
 		http.Redirect(w, r, other.URL+"/file", http.StatusFound)
 	}))
 	defer srv.Close()
 
-	conn, err := NewGithubConnection(0, &inventory.Asset{
-		Connections: []*inventory.Config{{
-			Options:     map[string]string{OPTION_ENTERPRISE_URL: srv.URL},
-			Credentials: []*vault.Credential{{Type: vault.CredentialType_password, Secret: []byte("super_secret")}},
-		}},
-	})
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
+	pemData := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)})
 
-	_, _, err = conn.Client().Meta.Zen(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, "Bearer super_secret", <-api)
-	require.Empty(t, <-foreign, "the token must not follow a redirect to another host")
+	for name, tc := range map[string]struct {
+		options map[string]string
+		cred    *vault.Credential
+		want    string
+	}{
+		"personal token": {
+			options: map[string]string{OPTION_ENTERPRISE_URL: srv.URL},
+			cred:    &vault.Credential{Type: vault.CredentialType_password, Secret: []byte("super_secret")},
+			want:    "Bearer super_secret",
+		},
+		"app": {
+			options: map[string]string{OPTION_ENTERPRISE_URL: srv.URL, OPTION_APP_ID: "123", OPTION_APP_INSTALLATION_ID: "890"},
+			cred:    &vault.Credential{Type: vault.CredentialType_private_key, Secret: pemData},
+			want:    "token installation",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, err := NewGithubConnection(0, &inventory.Asset{
+				Connections: []*inventory.Config{{Options: tc.options, Credentials: []*vault.Credential{tc.cred}}},
+			})
+			require.NoError(t, err)
+			_, _, err = conn.Client().Meta.Zen(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, <-api)
+			require.Empty(t, <-foreign, "the token must not follow a redirect to another host")
+		})
+	}
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
 	require.NoError(t, err)
