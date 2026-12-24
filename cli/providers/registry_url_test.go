@@ -4,8 +4,12 @@
 package providers
 
 import (
+	"bytes"
+	"sync"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 )
@@ -73,4 +77,22 @@ func TestProviderRegistryURLIgnoresBlankValues(t *testing.T) {
 
 	viper.Set("updates_url", "  ")
 	assert.Empty(t, RegistryURL())
+}
+
+// The advice is repeated in the output of every run, so it names the mirror
+// without the credentials in its URL. The downloads keep using them.
+func TestProvidersURLWarningHasNoUserinfo(t *testing.T) {
+	resetViper(t)
+	var buf bytes.Buffer
+	saved := log.Logger
+	log.Logger = zerolog.New(&buf)
+	providersURLWarning = sync.Once{}
+	t.Cleanup(func() {
+		log.Logger = saved
+		providersURLWarning = sync.Once{}
+	})
+
+	viper.Set("providers_url", "https://user:pw@mirror.example.de/providers")
+	assert.Equal(t, "https://user:pw@mirror.example.de/providers", RegistryURL())
+	assert.Contains(t, buf.String(), "updates_url: https://mirror.example.de\"")
 }

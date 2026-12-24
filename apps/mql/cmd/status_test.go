@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream/health"
 )
 
 func TestClientStatus_ConfigFileSerialization(t *testing.T) {
@@ -88,4 +89,25 @@ func TestReportedConfigFile(t *testing.T) {
 			assert.Equal(t, tt.expected, reportedConfigFile(tt.loaded, tt.configFileUsed))
 		})
 	}
+}
+
+// Synthetic: endpoints and mirrors configured with a user name and password.
+func TestStatusDropURLUserinfo(t *testing.T) {
+	s := Status{
+		Client: ClientStatus{
+			UpdatesURL:   "https://user:pw@mirror.example.com",
+			ProvidersURL: "https://user:pw@mirror.example.com/providers",
+		},
+		Ingest: &health.IngestStatus{Endpoint: "https://user:pw@ingest.example.com"},
+	}
+	s.Upstream.API.Endpoint = "https://user:pw@api.example.com"
+
+	s.dropURLUserinfo()
+
+	assert.Equal(t, "https://mirror.example.com", s.Client.UpdatesURL)
+	assert.Equal(t, "https://mirror.example.com/providers", s.Client.ProvidersURL)
+	assert.Equal(t, "https://api.example.com", s.Upstream.API.Endpoint)
+	assert.Equal(t, "https://ingest.example.com", s.Ingest.Endpoint)
+
+	assert.NotPanics(t, (&Status{}).dropURLUserinfo, "a status without an ingest probe")
 }

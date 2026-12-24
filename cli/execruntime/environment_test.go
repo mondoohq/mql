@@ -10,6 +10,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Synthetic: repository URLs with credentials in the variables of the CI
+// systems; no CI system showed this.
+func TestLabels_urlsWithoutUserinfo(t *testing.T) {
+	t.Cleanup(func() { environmentProvider = newMockEnvProvider() })
+	environmentProvider = newMockEnvProvider()
+	require.NoError(t, environmentProvider.Setenv("GIT_URL", "https://user:pw@example.com/project"))
+	require.NoError(t, environmentProvider.Setenv("CIRCLE_REPOSITORY_URL", "https://tok@example.com/project"))
+
+	assert.Equal(t, "https://example.com/project", environmentDef[JENKINS].Labels()["jenkins.io/giturl"])
+	assert.Equal(t, "https://example.com/project", environmentDef[CIRCLE].Labels()["circleci.com/repository-url"])
+}
+
 func TestDetectGitlab(t *testing.T) {
 	gl := environmentDef["gitlab"]
 	assert.NotNil(t, gl)
