@@ -146,6 +146,14 @@ func containerImageField[T any](k *mqlContainerImage, field *plugin.TValue[T], g
 	return get(cfg), nil
 }
 
+// ConnectionBound implements plugin.ConnectionBound. An image that is created
+// on the connection to an image can be the scanned one, which reads its
+// configuration from that connection.
+func (k *mqlContainerImage) ConnectionBound() bool {
+	_, ok := k.MqlRuntime.Connection.(*tar.Connection)
+	return ok
+}
+
 // imageConfig is the configuration of the scanned image, nil for any other.
 func (k *mqlContainerImage) imageConfig() (*tar.ImageConfig, error) {
 	conn, ok := k.MqlRuntime.Connection.(*tar.Connection)

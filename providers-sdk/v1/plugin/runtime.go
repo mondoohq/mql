@@ -59,6 +59,13 @@ type Resource interface {
 	MqlName() string
 }
 
+// ConnectionBound is implemented by resources that can answer differently for
+// the same __id, depending on the connection they were created on. Another
+// connection is not given such a resource.
+type ConnectionBound interface {
+	ConnectionBound() bool
+}
+
 func (r *Runtime) ResourceFromRecording(name string, id string) (map[string]*llx.RawData, error) {
 	data, err := r.Callback.GetRecording(&DataReq{
 		Resource:   name,
