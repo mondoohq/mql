@@ -10,6 +10,15 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
+func TestValidKey(t *testing.T) {
+	for _, key := range []string{"my-secret", "team/service/token", "a..b/.c", "v1.2"} {
+		assert.NoError(t, validKey(key), key)
+	}
+	for _, key := range []string{"/my-secret", "..", "../x", "team/../../other/data/x", "team/./x", "team/.."} {
+		assert.Error(t, validKey(key), key)
+	}
+}
+
 func TestSecretPath(t *testing.T) {
 	for _, tc := range []struct {
 		name string
