@@ -4,15 +4,19 @@
 package packages
 
 import (
+	"compress/gzip"
 	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	iofs "io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -21,6 +25,7 @@ import (
 	rpmdbsqlite "github.com/knqyf263/go-rpmdb/pkg/sqlite3"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"github.com/ulikunitz/xz"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -127,7 +132,9 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	return out, nil
 }
 
-// historyErr is why the install history could not be read. Without it, a
+// history is nil when the package manager has no history at all, and empty
+// when it has one that names no package. historyErr is why the install history
+// could not be read. Without it, a
 // package with no history entry looks installed from a file, so every source
 // that depends on the history is that error instead.
 func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, history map[string]string, historyErr error, repoURLs map[string]string) Source {
@@ -166,6 +173,12 @@ func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, h
 		return Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: repo, URL: url}
 	}
 	if repo == "" {
+		if history == nil {
+			// No history exists for the package manager (an image with it
+			// deleted, or a manager that records none): nothing says the
+			// package was installed from a file, so nothing is claimed.
+			return Source{OSProvided: osProvided(false), Channel: ChannelUnknown}
+		}
 		// installed from a file, or by a tool that left no history
 		return Source{OSProvided: osProvided(false), Channel: ChannelDirect}
 	}
@@ -587,19 +600,30 @@ func parseRpmFileLists(out string) map[string][]string {
 // current version was installed from, as the package manager's history
 // recorded it: dnf's transaction history, zypper's history log, or yum's
 // per-package database. tdnf (Photon, Azure Linux) records no repository.
-// The error is why a history that exists could not be read.
+// The error is why a history that exists could not be read. The map is nil
+// when none of them exists, and empty when one exists and names no package.
 func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
-	if h := readDnfHistory(fs); len(h) > 0 {
-		return h, nil
+	dnf := readDnfHistory(fs)
+	if len(dnf) > 0 {
+		return dnf, nil
 	}
-	h, err := readZyppHistory(fs)
+	zypp, err := readZyppHistory(fs)
 	if err != nil {
 		return nil, err
 	}
-	if len(h) > 0 {
-		return h, nil
+	if len(zypp) > 0 {
+		return zypp, nil
 	}
-	return readYumDB(fs), nil
+	yum := readYumDB(fs)
+	if len(yum) > 0 {
+		return yum, nil
+	}
+	for _, h := range []map[string]string{dnf, zypp, yum} {
+		if h != nil {
+			return h, nil
+		}
+	}
+	return nil, nil
 }
 
 // rpmHistoryRemoteCmd reads the install history on the scanned system and
@@ -614,7 +638,10 @@ func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
 // and a pipe into a missing awk leaves nothing on stdout with exit status 0,
 // which reads as a history without a single repository. grep failing with
 // more than "no match" exits 3, like every other history the command cannot
-// read. yum's per-package database is read in one pass.
+// read. yum's per-package database is read in one pass. The rotated copies of the zypper log
+// (history-YYYYMMDD with an .xz or .gz suffix, oldest first) are printed
+// before the live log; a copy the host cannot decompress makes the command
+// exit 3, so the caller reads the files instead.
 const rpmHistoryRemoteCmd = `for db in /usr/lib/sysimage/libdnf5/transaction_history.sqlite /var/lib/dnf/history.sqlite; do
 [ -r "$db" ] || continue
 for py in /usr/libexec/platform-python python3; do
@@ -638,9 +665,23 @@ for row in db.execute(q, args):
 done
 exit 3
 done
+zy=0
+for f in /var/log/zypp/history-*; do [ -r "$f" ] && zy=1; done
+if [ -r /var/log/zypp/history ] || [ $zy = 1 ]; then
+bad=0
+for f in /var/log/zypp/history-*; do
+[ -r "$f" ] || continue
+case "$f" in
+*.xz) if command -v xz >/dev/null 2>&1; then xz -dc "$f" | grep "|install|"; else bad=1; fi;;
+*.gz) if command -v gzip >/dev/null 2>&1; then gzip -dc "$f" | grep "|install|"; else bad=1; fi;;
+*) grep "|install|" "$f"; [ $? -le 1 ] || bad=1;;
+esac
+done
 if [ -r /var/log/zypp/history ]; then
 grep "|install|" /var/log/zypp/history
-[ $? -le 1 ] && exit 0
+[ $? -le 1 ] || bad=1
+fi
+[ $bad = 0 ] && exit 0
 exit 3
 fi
 if [ -d /var/lib/yum/yumdb ]; then
@@ -715,18 +756,89 @@ const zyppLocalRepo = "_tmpRPMcache_"
 // report every package from a repository as installed from a file. A log
 // that does not exist is no history.
 func readZyppHistory(fs afero.Fs) (map[string]string, error) {
+	rotated := zyppRotatedLogs(fs)
 	data, err := afero.ReadFile(fs, zyppHistoryLog)
 	if err != nil {
-		if errors.Is(err, iofs.ErrNotExist) {
+		if !errors.Is(err, iofs.ErrNotExist) {
+			err = fmt.Errorf("cannot read zypper's install history %s: %w", zyppHistoryLog, err)
+			if errors.Is(err, iofs.ErrPermission) {
+				return nil, llx.Forbidden(err)
+			}
+			return nil, err
+		}
+		// logrotate runs with nocreate: right after a rotation there is no
+		// live log, only the copies
+		if len(rotated) == 0 {
 			return nil, nil
 		}
-		err = fmt.Errorf("cannot read zypper's install history %s: %w", zyppHistoryLog, err)
-		if errors.Is(err, iofs.ErrPermission) {
-			return nil, llx.Forbidden(err)
+		data = nil
+	}
+	// oldest first, so the newest entry of a package wins
+	out := map[string]string{}
+	for _, p := range rotated {
+		old, err := readZyppRotatedLog(fs, p)
+		if err != nil {
+			log.Debug().Err(err).Str("path", p).Msg("could not read rotated zypper history")
+			continue
 		}
+		maps.Copy(out, parseZyppHistory(old))
+	}
+	maps.Copy(out, parseZyppHistory(data))
+	return out, nil
+}
+
+// zyppRotatedHistory matches the copies logrotate leaves next to the live log.
+// libzypp's logrotate configuration (zypp-history.lr) sets dateext, compress,
+// size 10M, rotate 99 and nocreate: history-20260101.gz, or .xz when the
+// host's logrotate compresses with xz. An uncompressed copy is read too.
+var zyppRotatedHistory = regexp.MustCompile(`^history-(\d{8})(\.xz|\.gz)?$`)
+
+// zyppRotatedLogs lists the rotated copies, oldest first.
+func zyppRotatedLogs(fs afero.Fs) []string {
+	entries, err := afero.ReadDir(fs, path.Dir(zyppHistoryLog))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && zyppRotatedHistory.MatchString(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	// the date is the name's first eight digits, so the names sort by time
+	sort.Strings(names)
+	for i, n := range names {
+		names[i] = path.Join(path.Dir(zyppHistoryLog), n)
+	}
+	return names
+}
+
+// zyppRotatedLogMax caps what one decompressed copy may expand to.
+const zyppRotatedLogMax = 256 << 20
+
+func readZyppRotatedLog(fs afero.Fs, p string) ([]byte, error) {
+	f, err := fs.Open(p)
+	if err != nil {
 		return nil, err
 	}
-	return parseZyppHistory(data), nil
+	defer f.Close()
+	var r io.Reader = f
+	switch {
+	case strings.HasSuffix(p, ".xz"):
+		xr, err := xz.NewReader(f)
+		if err != nil {
+			return nil, err
+		}
+		r = xr
+	case strings.HasSuffix(p, ".gz"):
+		gr, err := gzip.NewReader(f)
+		if err != nil {
+			return nil, err
+		}
+		defer gr.Close()
+		r = gr
+	}
+	return io.ReadAll(io.LimitReader(r, zyppRotatedLogMax))
 }
 
 func parseZyppHistory(data []byte) map[string]string {

@@ -5,6 +5,7 @@ package packages
 
 import (
 	"bytes"
+	"compress/gzip"
 	"errors"
 	iofs "io/fs"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/ulikunitz/xz"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -215,8 +217,11 @@ func TestRpmSourceDecisions(t *testing.T) {
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS}, run("alma9/tree.hdr", nil))
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "docker-ce-stable", URL: urls["docker-ce-stable"]}, run("alma9/docker-ce-cli.hdr", history))
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, run("alma9/acme-agent.hdr", history))
-	// a third-party package with no history at all came from a file
-	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, run("alma9/docker-ce-cli.hdr", nil))
+	// a history that exists and does not name the package: it came from a file
+	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, run("alma9/docker-ce-cli.hdr", map[string]string{}))
+	// no history at all (deleted from an image, or never written) cannot say
+	// the package was installed from a file
+	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelUnknown}, run("alma9/docker-ce-cli.hdr", nil))
 
 	// without the distribution's keys nothing is decided, the repository is
 	// still reported
@@ -605,4 +610,120 @@ func TestRpmHistoryRemoteWithoutAwk(t *testing.T) {
 		assert.NotNil(t, got)
 		assert.Empty(t, got)
 	})
+}
+
+// The install lines are real ones of the SUSE fixtures. logrotate (dateext,
+// compress, nocreate) moves older lines into history-YYYYMMDD.xz or .gz, so a
+// package installed before the rotation has its line only there.
+const (
+	zyppRotatedOld = "2026-10-05 20:26:52|install|file|5.32-7.14.1|aarch64||repo-oss|63c9cea30b63dd445c27f67a3e95dd81158af360fdb26934e53ea4f7f5828100548f47f616cd3d342e1cf07\n"
+	zyppRotatedNew = "2026-11-05 20:26:52|install|file|5.32-7.14.1|aarch64||repo-sle-update|63c9cea30b63dd445c27f67a3e95dd81158af360fdb26934e53ea4f7f5828100548f47f616cd3d342e1cf07\n"
+)
+
+func xzBytes(t *testing.T, s string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w, err := xz.NewWriter(&b)
+	require.NoError(t, err)
+	_, err = w.Write([]byte(s))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return b.Bytes()
+}
+
+func gzipBytes(t *testing.T, s string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, err := w.Write([]byte(s))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return b.Bytes()
+}
+
+func TestReadZyppHistoryRotated(t *testing.T) {
+	key := rpmKey("file", "5.32-7.14.1", "aarch64")
+	dir := path.Dir(zyppHistoryLog)
+
+	t.Run("the live log does not exist right after a rotation", func(t *testing.T) {
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261101.xz", xzBytes(t, zyppRotatedOld), 0o640))
+		got, err := readRpmInstallHistory(mem)
+		require.NoError(t, err)
+		assert.Equal(t, "repo-oss", got[key])
+	})
+
+	t.Run("the newest entry wins, whatever the compression", func(t *testing.T) {
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261001.gz", gzipBytes(t, zyppRotatedOld), 0o640))
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261101", []byte(zyppRotatedNew), 0o640))
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261201.xz", xzBytes(t, "2026-12-01 10:00:00|install|zfs|2.4.4-lp161.3.3|x86_64||repo-a|x|\n"), 0o640))
+		got, err := readZyppHistory(mem)
+		require.NoError(t, err)
+		assert.Equal(t, "repo-sle-update", got[key])
+		assert.Equal(t, "repo-a", got[rpmKey("zfs", "2.4.4-lp161.3.3", "x86_64")])
+
+		// the live log is newer than every copy
+		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(strings.Replace(zyppRotatedNew, "repo-sle-update", "repo-live", 1)), 0o640))
+		got, err = readZyppHistory(mem)
+		require.NoError(t, err)
+		assert.Equal(t, "repo-live", got[key])
+	})
+
+	t.Run("a damaged copy is skipped", func(t *testing.T) {
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261001.xz", []byte("not xz"), 0o640))
+		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(zyppRotatedNew), 0o640))
+		got, err := readZyppHistory(mem)
+		require.NoError(t, err)
+		assert.Equal(t, "repo-sle-update", got[key])
+	})
+
+	t.Run("no history at all is nil, an empty one is not", func(t *testing.T) {
+		got, err := readRpmInstallHistory(afero.NewMemMapFs())
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte("2026-12-23 16:26:48|command|root@host|'zypper' 'ref'|\n"), 0o640))
+		got, err = readRpmInstallHistory(mem)
+		require.NoError(t, err)
+		assert.NotNil(t, got)
+		assert.Empty(t, got)
+	})
+}
+
+// The rotated copies are read over SSH too, by the host's own xz and gzip. A
+// copy the host cannot decompress makes the command exit 3, so the caller reads
+// the files, with Go's decompressors.
+func TestRpmHistoryRemoteRotated(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+	key := rpmKey("file", "5.32-7.14.1", "aarch64")
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	require.NoError(t, os.Mkdir(bin, 0o755))
+	link := func(name string) {
+		p, err := exec.LookPath(name)
+		require.NoError(t, err)
+		require.NoError(t, os.Symlink(p, filepath.Join(bin, name)))
+	}
+	link("grep")
+	link("gzip")
+	// no live log, as right after a rotation; the older copy is gzip, the
+	// newer one plain
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.gz"), gzipBytes(t, zyppRotatedOld), 0o644))
+
+	got := readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir})
+	require.NotNil(t, got)
+	assert.Equal(t, "repo-oss", got[key])
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261101"), []byte(zyppRotatedNew), 0o644))
+	got = readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir})
+	assert.Equal(t, "repo-sle-update", got[key])
+
+	// an xz copy and no xz on the host: the caller reads the files
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261201.xz"), xzBytes(t, zyppRotatedOld), 0o644))
+	assert.Nil(t, readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir}))
 }
