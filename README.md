@@ -135,6 +135,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Container registries          | `container registry`       | `mql shell container registry index.docker.io/library/rockylinux:8`                                                                             |
 | Databricks account            | `databricks`               | `mql shell databricks --account-id ACCOUNT_ID --client-id CLIENT_ID --client-secret CLIENT_SECRET`                                              |
 | Datadog organization          | `datadog`                  | `mql shell datadog --api-key API_KEY --app-key APP_KEY`                                                                                         |
+| DigiCert CertCentral accounts | `digicert`                 | `mql shell digicert --api-key API_KEY`                                                                                                          |
 | Docker organizations          | `dockercloud`              | `mql shell dockercloud --user USERNAME --token ACCESS_TOKEN --organization ORG`                                                                 |
 | Doppler workplaces            | `doppler`                  | `mql shell doppler --token API_TOKEN`                                                                                                           |
 | Dockerfiles                   | `docker`                   | `mql shell docker file FILENAME`                                                                                                                |

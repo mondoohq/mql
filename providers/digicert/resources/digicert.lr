@@ -1,0 +1,237 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/digicert"
+option go_package = "go.mondoo.com/mql/providers/digicert/resources"
+option root = "digicert"
+
+// DigiCert CertCentral
+//
+// DigiCert CertCentral account as the API key sees it. The `orders` field
+// lists the certificate orders with the certificate each one issued, `domains`
+// and `organizations` list what the account may issue for, and `users` and
+// `apiKeys` list who can act in the account.
+digicert @root {
+  // Account behind the API key
+  currentAccount() digicert.account
+  // User the API key belongs to
+  currentUser() digicert.user
+  // Users of the account
+  users() []digicert.user
+  // API keys of the account
+  apiKeys() []digicert.apiKey
+  // Organizations certificates can be issued to
+  organizations() []digicert.organization
+  // Domains submitted for validation
+  domains() []digicert.domain
+  // Certificate orders
+  orders() []digicert.order
+  // Primary certificate of every order
+  //
+  // Duplicates and earlier reissues of an order are not listed.
+  certificates() []digicert.certificate
+}
+
+// DigiCert CertCentral account
+//
+// Settings of the CertCentral account, including its primary organization and
+// how certificates are logged to Certificate Transparency.
+private digicert.account @defaults("id type") {
+  // Account ID
+  id int
+  // Kind of CertCentral account, for example `retail` or `enterprise`
+  type string
+  // Organization the account was created for
+  primaryOrganization() digicert.organization
+  // How public TLS certificates are logged to Certificate Transparency by default, for example `embed`
+  certificateTransparency string
+  // Whether DigiCert calls the account before a certificate expires
+  renewalCallsEnabled bool
+  // Whether Express Install is enabled
+  expressInstallEnabled bool
+}
+
+// DigiCert CertCentral user
+//
+// User of the CertCentral account with the roles that decide what the user may
+// do, and the time of the last sign-in.
+private digicert.user @defaults("username status") {
+  // User ID
+  id int
+  // Name the user signs in with
+  username string
+  // First name
+  firstName string
+  // Last name
+  lastName string
+  // Email address
+  email string
+  // Status, for example `active`, `inactive` or `pending`
+  status string
+  // Kind of user, for example `standard` or `api_only`
+  type string
+  // Names of the access roles of the user, for example `Administrator`
+  roles []string
+  // Time of the last sign-in
+  lastLoginAt time
+}
+
+// DigiCert CertCentral API key
+//
+// API key of the CertCentral account with the user it acts as, the role it is
+// restricted to and when it was last used.
+private digicert.apiKey @defaults("name status") {
+  // API key ID
+  id int
+  // Name of the API key
+  name string
+  // Status, for example `active` or `revoked`
+  status string
+  // User the API key acts as
+  user() digicert.user
+  // ID of the role the API key is restricted to
+  //
+  // 0 when the key has no restriction and can do everything its user can.
+  restrictedToRoleId int
+  // Whether CertCentral marks the API key as a legacy key
+  legacy bool
+  // Time the API key was created
+  createdAt time
+  // Time the API key was last used
+  lastUsedAt time
+}
+
+// DigiCert CertCentral organization
+//
+// Organization the account can issue certificates to, with its registered
+// address and whether it is active.
+private digicert.organization @defaults("name status") {
+  // Organization ID
+  id int
+  // Legal name
+  name string
+  // Name shown in CertCentral
+  displayName string
+  // Status, for example `active`
+  status string
+  // Whether the organization can be used in orders
+  active bool
+  // Street address
+  address string
+  // City
+  city string
+  // State or province
+  state string
+  // Postal code
+  zip string
+  // Two-letter country code
+  country string
+}
+
+// DigiCert CertCentral domain
+//
+// Domain submitted to the account for validation, with the method used to
+// prove control of it and how long that proof can be reused for organization
+// validated (OV) and extended validation (EV) certificates.
+private digicert.domain @defaults("name active") {
+  // Domain ID
+  id int
+  // Domain name
+  name string
+  // Registrable domain the name belongs to
+  baseDomain string
+  // Whether the domain can be used in orders
+  active bool
+  // Organization the domain is validated for
+  organization() digicert.organization
+  // Method chosen to prove control of the domain, for example `dns-txt-token`, `http-token` or `email`
+  dcvMethod string
+  // Method the last successful proof of control used
+  dcvApprovalMethod string
+  // Time control of the domain was last proven
+  dcvApprovedAt time
+  // Time the proof of control stops being reusable for OV certificates
+  ovExpiresAt time
+  // Time the proof of control stops being reusable for EV certificates
+  evExpiresAt time
+  // Active validations of the domain
+  //
+  // Each entry has `type` (for example `ov` or `ev`), `name`, `status` and `validatedUntil` (an RFC 3339 time, or null).
+  validations []dict
+  // Time the domain was added
+  createdAt time
+}
+
+// DigiCert CertCentral certificate order
+//
+// Order for a certificate, with the product that was bought, its status and
+// the certificate it issued. Fields that the order list does not carry, such
+// as `validationType` and `autoRenewEnabled`, are read from the single order.
+private digicert.order @defaults("id status productNameId") {
+  // Order ID
+  id int
+  // Status, for example `pending`, `issued`, `revoked`, `expired` or `canceled`
+  status string
+  // Identifier of the ordered product, for example `ssl_basic`
+  productNameId string
+  // Name of the ordered product, for example `Basic OV`
+  productName string
+  // Kind of product, for example `ssl_certificate`, `dv_ssl_certificate` or `code_signing_certificate`
+  productType string
+  // Validation level of the product, for example `ov`, `ev` or `smime`
+  validationType() string
+  // Number of years the order was bought for
+  validityYears int
+  // Whether a later order renewed this one
+  renewed bool
+  // Whether the order renews automatically
+  autoRenewEnabled() bool
+  // Method used to prove control of the order's domains, for example `dns-txt-token`
+  dcvMethod() string
+  // Organization the certificate is issued to
+  organization() digicert.organization
+  // User who placed the order
+  createdBy() digicert.user
+  // Primary certificate of the order
+  certificate() digicert.certificate
+  // Time the order was placed
+  createdAt time
+  // Day the order's coverage ends
+  expiresAt() time
+}
+
+// DigiCert CertCentral certificate
+//
+// Primary certificate of an order: its names, validity, signature hash and
+// issuing CA. Fields that the order list does not carry, such as `thumbprint`,
+// `serialNumber`, `keySize` and `notBefore`, are read from the single order.
+private digicert.certificate @defaults("commonName notAfter") {
+  // Certificate ID
+  id int
+  // Common name
+  commonName string
+  // Subject alternative names
+  dnsNames []string
+  // Hash of the signature algorithm, for example `sha256` or `sha384`
+  signatureHash string
+  // Size of the public key in bits
+  keySize() int
+  // SHA-1 thumbprint
+  thumbprint() string
+  // Serial number
+  serialNumber() string
+  // Name of the CA certificate that issued the certificate
+  issuerName() string
+  // Organizational units in the subject
+  organizationUnits() []string
+  // Order the certificate belongs to
+  order() digicert.order
+  // Time the certificate was issued
+  issuedAt() time
+  // Day the validity starts
+  notBefore() time
+  // Day the validity ends
+  notAfter time
+}

@@ -302,6 +302,7 @@ use (
    ./mql/providers/databricks
    ./mql/providers/datadog
    ./mql/providers/depsdev
+   ./mql/providers/digicert
    ./mql/providers/digitalocean
    ./mql/providers/dockercloud
    ./mql/providers/doppler
