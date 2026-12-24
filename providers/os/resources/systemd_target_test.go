@@ -61,21 +61,23 @@ func TestSplitSystemdUnitList(t *testing.T) {
 		splitSystemdUnitList("  a.service   b.service  "))
 }
 
-func TestShellQuoteUnit(t *testing.T) {
+func TestShellQuote(t *testing.T) {
 	// Normal unit names pass through unchanged.
-	assert.Equal(t, "multi-user.target", shellQuoteUnit("multi-user.target"))
-	assert.Equal(t, "getty@tty1.service", shellQuoteUnit("getty@tty1.service"))
+	assert.Equal(t, "multi-user.target", shellQuote("multi-user.target"))
+	assert.Equal(t, "getty@tty1.service", shellQuote("getty@tty1.service"))
 	// Backslash is a shell metacharacter, so escaped unit names (rare but
 	// possible in device units like `dev-disk-by\x2dlabel-root.device`) get
 	// quoted defensively. The backslash survives literally inside '...'.
-	assert.Equal(t, `'dev-disk-by\x2dlabel-root.device'`, shellQuoteUnit(`dev-disk-by\x2dlabel-root.device`))
+	assert.Equal(t, `'dev-disk-by\x2dlabel-root.device'`, shellQuote(`dev-disk-by\x2dlabel-root.device`))
 
 	// Empty string -> ''.
-	assert.Equal(t, "''", shellQuoteUnit(""))
+	assert.Equal(t, "''", shellQuote(""))
 
 	// Defensive quoting against unexpected characters.
-	assert.Equal(t, "'has space'", shellQuoteUnit("has space"))
-	assert.Equal(t, `'it'\''s'`, shellQuoteUnit("it's"))
+	assert.Equal(t, "'has space'", shellQuote("has space"))
+	assert.Equal(t, `'it'\''s'`, shellQuote("it's"))
+	// Synthetic: no systemd unit name can hold these.
+	assert.Equal(t, "'a;b.target'", shellQuote("a;b.target"))
 }
 
 func TestListSystemdTargetNames_Parse(t *testing.T) {

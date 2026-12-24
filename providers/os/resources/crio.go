@@ -68,7 +68,7 @@ func (c *mqlCrio) version() (string, error) {
 		}
 		// a container scan reads files from the container's filesystem, which
 		// holds none of its /run tmpfs; a command in the container does
-		if out, ok := runCommandQuiet(c.MqlRuntime, "cat "+p); ok {
+		if out, ok := runCommandQuiet(c.MqlRuntime, "cat "+shared.ShellEscape(p)); ok {
 			if v := parseCrioVersion(out); v != "" {
 				return v, nil
 			}

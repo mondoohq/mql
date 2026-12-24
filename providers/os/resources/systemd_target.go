@@ -165,7 +165,7 @@ func showSystemdTargetPropertiesBatch(runtime *plugin.Runtime, names []string) (
 	b.WriteString("systemctl show --no-pager --")
 	for _, name := range names {
 		b.WriteByte(' ')
-		b.WriteString(shellQuoteUnit(name + ".target"))
+		b.WriteString(shellQuote(name + ".target"))
 	}
 
 	stdout, ok, err := runSystemctl(runtime, b.String())
@@ -291,19 +291,4 @@ func runSystemctl(runtime *plugin.Runtime, cmdline string) (string, bool, error)
 		return "", false, nil
 	}
 	return cmd.Stdout.Data, true, nil
-}
-
-// shellQuoteUnit single-quotes a unit name for safe inclusion in a shell
-// command line. systemd unit names normally contain only alnum + `-._@:\`
-// (no whitespace or shell metacharacters), so the fast path returns the
-// string unchanged. Defense-in-depth in case a future unit name carries
-// something unexpected.
-func shellQuoteUnit(s string) string {
-	if s == "" {
-		return "''"
-	}
-	if !strings.ContainsAny(s, " \t\n'\"\\$`") {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
