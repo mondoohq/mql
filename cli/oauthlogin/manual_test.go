@@ -103,7 +103,14 @@ func (m *manualLogin) paste(t *testing.T, s string) {
 }
 
 func TestManualLogin_LoopbackWins(t *testing.T) {
-	m := newManualLogin(t, func(f *fakeAS, u string) error { return f.authorize(u, nil) })
+	var authURL string
+	m := newManualLogin(t, func(f *fakeAS, u string) error {
+		var err error
+		if authURL, err = followStart(u); err != nil {
+			return err
+		}
+		return f.authorize(authURL, nil)
+	})
 	m.start()
 	m.wait(t)
 	require.NoError(t, m.err)
@@ -117,7 +124,7 @@ func TestManualLogin_LoopbackWins(t *testing.T) {
 
 	// Both URLs are the same request but for the redirect URI.
 	manual := m.manualURL(t).Query()
-	opened, err := url.Parse(m.opened)
+	opened, err := url.Parse(authURL)
 	require.NoError(t, err)
 	auto := opened.Query()
 	assert.Equal(t, testManualRedirect, manual.Get("redirect_uri"))

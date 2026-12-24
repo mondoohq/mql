@@ -74,7 +74,7 @@ func TestLogin_RejectsNonHTTPSAPIEndpoint(t *testing.T) {
 	f := newFakeAS(t)
 	f.apiEndpoint = "http://api.example.com"
 	opts := testOptions(f, ModeBrowser)
-	opts.OpenBrowser = func(u string) error { return f.authorize(u, nil) }
+	opts.OpenBrowser = func(u string) error { return f.open(u, nil) }
 
 	_, err := Login(context.Background(), opts)
 	require.Error(t, err)
@@ -83,7 +83,7 @@ func TestLogin_RejectsNonHTTPSAPIEndpoint(t *testing.T) {
 	f2 := newFakeAS(t)
 	f2.apiEndpoint = "https://api.example.com"
 	opts = testOptions(f2, ModeBrowser)
-	opts.OpenBrowser = func(u string) error { return f2.authorize(u, nil) }
+	opts.OpenBrowser = func(u string) error { return f2.open(u, nil) }
 	res, err := Login(context.Background(), opts)
 	require.NoError(t, err)
 	assert.Equal(t, "https://api.example.com", res.ConfigValues()["api_endpoint"])
