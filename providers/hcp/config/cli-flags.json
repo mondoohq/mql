@@ -16,6 +16,10 @@
           "type": "String"
         },
         {
+          "long": "geography",
+          "type": "String"
+        },
+        {
           "long": "identity-token-file",
           "type": "String"
         },
