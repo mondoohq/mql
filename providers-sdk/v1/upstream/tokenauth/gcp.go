@@ -22,7 +22,7 @@ func (p *GCPTokenProvider) GetToken(ctx context.Context, audience string) (strin
 	}
 	req.Header.Add("Metadata-Flavor", "Google")
 
-	client := &http.Client{Timeout: 2 * time.Second}
+	client := localEndpointClient(2 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
