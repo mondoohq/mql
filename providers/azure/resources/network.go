@@ -1825,119 +1825,113 @@ func (a *mqlAzureSubscriptionNetworkService) virtualNetworkGateways() ([]any, er
 		return nil, err
 	}
 
-	// the virtual network gateways API works on resource-group level. therefore, we need to fetch all RGs first
-	// __id has to be explicit: azure.subscription.id() reads the `id` field,
-	// which these args do not carry, so without it every such reference shares
-	// the empty cache key and resolves to whichever subscription got there first.
-	sub, err := CreateResource(a.MqlRuntime, "azure.subscription", map[string]*llx.RawData{
-		"__id":           llx.StringData("/subscriptions/" + subId),
-		"subscriptionId": llx.StringData(subId),
-	})
+	// the virtual network gateways API only lists one resource group at a time
+	groups, err := a.gatewayResourceGroups(virtualNetworkGatewayType)
 	if err != nil {
 		return nil, err
 	}
-	azureSub := sub.(*mqlAzureSubscription)
-	rgs := azureSub.GetResourceGroups()
-	if rgs.Error != nil {
-		return nil, rgs.Error
-	}
-	res := []any{}
-	for _, rg := range rgs.Data {
-		mqlRg := rg.(*mqlAzureSubscriptionResourcegroup)
-		pager := client.NewListPager(mqlRg.Name.Data, &network.VirtualNetworkGatewaysClientListOptions{})
+	gateways, err := listByResourceGroup(groups, func(group string) ([]*network.VirtualNetworkGateway, error) {
+		var gateways []*network.VirtualNetworkGateway
+		pager := client.NewListPager(group, &network.VirtualNetworkGatewaysClientListOptions{})
 		for pager.More() {
 			page, err := pager.NextPage(ctx)
 			if err != nil {
 				return nil, err
 			}
-			for _, vng := range page.Value {
-				if vng == nil {
-					continue
-				}
-				// Properties and the nested SKU are nullable pointers; a gateway
-				// in a transient/failed state can return either as nil. The args
-				// map below dereferences them throughout, so normalize to empty
-				// structs to avoid a scan-killing panic.
-				if vng.Properties == nil {
-					vng.Properties = &network.VirtualNetworkGatewayPropertiesFormat{}
-				}
-				if vng.Properties.SKU == nil {
-					vng.Properties.SKU = &network.VirtualNetworkGatewaySKU{}
-				}
-				props, err := convert.JsonToDict(vng.Properties)
-				if err != nil {
-					return nil, err
-				}
-				args := map[string]*llx.RawData{
-					"id":                              llx.StringDataPtr(vng.ID),
-					"name":                            llx.StringDataPtr(vng.Name),
-					"type":                            llx.StringDataPtr(vng.Type),
-					"location":                        llx.StringDataPtr(vng.Location),
-					"tags":                            llx.MapData(convert.PtrMapStrToInterface(vng.Tags), types.String),
-					"etag":                            llx.StringDataPtr(vng.Etag),
-					"active":                          llx.BoolDataPtr(vng.Properties.Active),
-					"enableBgp":                       llx.BoolDataPtr(vng.Properties.EnableBgp),
-					"enableBgpRouteTranslationForNat": llx.BoolDataPtr(vng.Properties.EnableBgpRouteTranslationForNat),
-					"enableDNSForwarding":             llx.BoolDataPtr(vng.Properties.EnableDNSForwarding),
-					"enablePrivateIPAddress":          llx.BoolDataPtr(vng.Properties.EnablePrivateIPAddress),
-					"disableIPSecReplayProtection":    llx.BoolDataPtr(vng.Properties.DisableIPSecReplayProtection),
-					"inboundDNSForwardingEndpoint":    llx.StringDataPtr(vng.Properties.InboundDNSForwardingEndpoint),
-					"skuName":                         llx.StringDataPtr((*string)(vng.Properties.SKU.Name)),
-					"skuCapacity":                     llx.IntDataDefault(vng.Properties.SKU.Capacity, 0),
-					"provisioningState":               llx.StringDataPtr((*string)(vng.Properties.ProvisioningState)),
-					"properties":                      llx.DictData(props),
-					"vpnType":                         llx.StringDataPtr((*string)(vng.Properties.VPNType)),
-					"vpnGatewayGeneration":            llx.StringDataPtr((*string)(vng.Properties.VPNGatewayGeneration)),
-					"gatewayType":                     llx.StringDataPtr((*string)(vng.Properties.GatewayType)),
-				}
-				if vng.Properties.CustomRoutes != nil {
-					args["addressPrefixes"] = llx.ArrayData(strPtrsToAny(vng.Properties.CustomRoutes.AddressPrefixes), types.String)
-				} else {
-					args["addressPrefixes"] = llx.ArrayData([]any{}, types.String)
-				}
-				vpnClientAuthTypes := []any{}
-				vpnClientAddressPool := []any{}
-				vpnClientProtocols := []any{}
-				vpnClientRevoked := map[string]any{}
-				var aadTenant, aadAudience, aadIssuer string
-				radiusConfigured := false
-				if vc := vng.Properties.VPNClientConfiguration; vc != nil {
-					for _, at := range vc.VPNAuthenticationTypes {
-						if at != nil {
-							vpnClientAuthTypes = append(vpnClientAuthTypes, string(*at))
-						}
-					}
-					if vc.VPNClientAddressPool != nil {
-						vpnClientAddressPool = strPtrsToAny(vc.VPNClientAddressPool.AddressPrefixes)
-					}
-					for _, p := range vc.VPNClientProtocols {
-						if p != nil {
-							vpnClientProtocols = append(vpnClientProtocols, string(*p))
-						}
-					}
-					vpnClientRevoked = vnetGatewayRevokedCertificateThumbprints(vc.VPNClientRevokedCertificates)
-					aadTenant = convert.ToValue(vc.AADTenant)
-					aadAudience = convert.ToValue(vc.AADAudience)
-					aadIssuer = convert.ToValue(vc.AADIssuer)
-					radiusConfigured = (vc.RadiusServerAddress != nil && *vc.RadiusServerAddress != "") || len(vc.RadiusServers) > 0
-				}
-				args["vpnClientAuthenticationTypes"] = llx.ArrayData(vpnClientAuthTypes, types.String)
-				args["vpnClientAddressPool"] = llx.ArrayData(vpnClientAddressPool, types.String)
-				args["vpnClientProtocols"] = llx.ArrayData(vpnClientProtocols, types.String)
-				args["vpnClientRevokedCertificates"] = llx.MapData(vpnClientRevoked, types.String)
-				args["aadTenant"] = llx.StringData(aadTenant)
-				args["aadAudience"] = llx.StringData(aadAudience)
-				args["aadIssuer"] = llx.StringData(aadIssuer)
-				args["radiusAuthenticationConfigured"] = llx.BoolData(radiusConfigured)
-				mqlVn, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway", args)
-				if err != nil {
-					return nil, err
-				}
-				mqlGw := mqlVn.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway)
-				mqlGw.cacheProperties = vng.Properties
-				res = append(res, mqlGw)
-			}
+			gateways = append(gateways, page.Value...)
 		}
+		return gateways, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, vng := range gateways {
+		if vng == nil {
+			continue
+		}
+		// Properties and the nested SKU are nullable pointers; a gateway
+		// in a transient/failed state can return either as nil. The args
+		// map below dereferences them throughout, so normalize to empty
+		// structs to avoid a scan-killing panic.
+		if vng.Properties == nil {
+			vng.Properties = &network.VirtualNetworkGatewayPropertiesFormat{}
+		}
+		if vng.Properties.SKU == nil {
+			vng.Properties.SKU = &network.VirtualNetworkGatewaySKU{}
+		}
+		props, err := convert.JsonToDict(vng.Properties)
+		if err != nil {
+			return nil, err
+		}
+		args := map[string]*llx.RawData{
+			"id":                              llx.StringDataPtr(vng.ID),
+			"name":                            llx.StringDataPtr(vng.Name),
+			"type":                            llx.StringDataPtr(vng.Type),
+			"location":                        llx.StringDataPtr(vng.Location),
+			"tags":                            llx.MapData(convert.PtrMapStrToInterface(vng.Tags), types.String),
+			"etag":                            llx.StringDataPtr(vng.Etag),
+			"active":                          llx.BoolDataPtr(vng.Properties.Active),
+			"enableBgp":                       llx.BoolDataPtr(vng.Properties.EnableBgp),
+			"enableBgpRouteTranslationForNat": llx.BoolDataPtr(vng.Properties.EnableBgpRouteTranslationForNat),
+			"enableDNSForwarding":             llx.BoolDataPtr(vng.Properties.EnableDNSForwarding),
+			"enablePrivateIPAddress":          llx.BoolDataPtr(vng.Properties.EnablePrivateIPAddress),
+			"disableIPSecReplayProtection":    llx.BoolDataPtr(vng.Properties.DisableIPSecReplayProtection),
+			"inboundDNSForwardingEndpoint":    llx.StringDataPtr(vng.Properties.InboundDNSForwardingEndpoint),
+			"skuName":                         llx.StringDataPtr((*string)(vng.Properties.SKU.Name)),
+			"skuCapacity":                     llx.IntDataDefault(vng.Properties.SKU.Capacity, 0),
+			"provisioningState":               llx.StringDataPtr((*string)(vng.Properties.ProvisioningState)),
+			"properties":                      llx.DictData(props),
+			"vpnType":                         llx.StringDataPtr((*string)(vng.Properties.VPNType)),
+			"vpnGatewayGeneration":            llx.StringDataPtr((*string)(vng.Properties.VPNGatewayGeneration)),
+			"gatewayType":                     llx.StringDataPtr((*string)(vng.Properties.GatewayType)),
+		}
+		if vng.Properties.CustomRoutes != nil {
+			args["addressPrefixes"] = llx.ArrayData(strPtrsToAny(vng.Properties.CustomRoutes.AddressPrefixes), types.String)
+		} else {
+			args["addressPrefixes"] = llx.ArrayData([]any{}, types.String)
+		}
+		vpnClientAuthTypes := []any{}
+		vpnClientAddressPool := []any{}
+		vpnClientProtocols := []any{}
+		vpnClientRevoked := map[string]any{}
+		var aadTenant, aadAudience, aadIssuer string
+		radiusConfigured := false
+		if vc := vng.Properties.VPNClientConfiguration; vc != nil {
+			for _, at := range vc.VPNAuthenticationTypes {
+				if at != nil {
+					vpnClientAuthTypes = append(vpnClientAuthTypes, string(*at))
+				}
+			}
+			if vc.VPNClientAddressPool != nil {
+				vpnClientAddressPool = strPtrsToAny(vc.VPNClientAddressPool.AddressPrefixes)
+			}
+			for _, p := range vc.VPNClientProtocols {
+				if p != nil {
+					vpnClientProtocols = append(vpnClientProtocols, string(*p))
+				}
+			}
+			vpnClientRevoked = vnetGatewayRevokedCertificateThumbprints(vc.VPNClientRevokedCertificates)
+			aadTenant = convert.ToValue(vc.AADTenant)
+			aadAudience = convert.ToValue(vc.AADAudience)
+			aadIssuer = convert.ToValue(vc.AADIssuer)
+			radiusConfigured = (vc.RadiusServerAddress != nil && *vc.RadiusServerAddress != "") || len(vc.RadiusServers) > 0
+		}
+		args["vpnClientAuthenticationTypes"] = llx.ArrayData(vpnClientAuthTypes, types.String)
+		args["vpnClientAddressPool"] = llx.ArrayData(vpnClientAddressPool, types.String)
+		args["vpnClientProtocols"] = llx.ArrayData(vpnClientProtocols, types.String)
+		args["vpnClientRevokedCertificates"] = llx.MapData(vpnClientRevoked, types.String)
+		args["aadTenant"] = llx.StringData(aadTenant)
+		args["aadAudience"] = llx.StringData(aadAudience)
+		args["aadIssuer"] = llx.StringData(aadIssuer)
+		args["radiusAuthenticationConfigured"] = llx.BoolData(radiusConfigured)
+		mqlVn, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway", args)
+		if err != nil {
+			return nil, err
+		}
+		mqlGw := mqlVn.(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway)
+		mqlGw.cacheProperties = vng.Properties
+		res = append(res, mqlGw)
 	}
 	return res, nil
 }
@@ -6222,6 +6216,10 @@ type mqlAzureSubscriptionNetworkServiceInternal struct {
 	flowLogIndexOnce sync.Once
 	flowLogIndex     map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog
 	flowLogIndexErr  error
+
+	gatewayGroupsOnce sync.Once
+	// resource group names by lowercased gateway type; nil when they are unknown
+	gatewayGroups map[string][]string
 }
 
 // flowLogIndexByTargetResourceId lazily builds, once per networkService
@@ -7356,47 +7354,41 @@ func (a *mqlAzureSubscriptionNetworkService) localNetworkGateways() ([]any, erro
 		return nil, err
 	}
 
-	// the local network gateways API works on resource-group level, so we fetch all RGs first
-	// __id has to be explicit: azure.subscription.id() reads the `id` field,
-	// which these args do not carry, so without it every such reference shares
-	// the empty cache key and resolves to whichever subscription got there first.
-	sub, err := CreateResource(a.MqlRuntime, "azure.subscription", map[string]*llx.RawData{
-		"__id":           llx.StringData("/subscriptions/" + subId),
-		"subscriptionId": llx.StringData(subId),
-	})
+	// the local network gateways API only lists one resource group at a time
+	groups, err := a.gatewayResourceGroups(localNetworkGatewayType)
 	if err != nil {
 		return nil, err
 	}
-	azureSub := sub.(*mqlAzureSubscription)
-	rgs := azureSub.GetResourceGroups()
-	if rgs.Error != nil {
-		return nil, rgs.Error
-	}
-	res := []any{}
-	for _, rg := range rgs.Data {
-		mqlRg := rg.(*mqlAzureSubscriptionResourcegroup)
-		pager := client.NewListPager(mqlRg.Name.Data, &network.LocalNetworkGatewaysClientListOptions{})
+	gateways, err := listByResourceGroup(groups, func(group string) ([]*network.LocalNetworkGateway, error) {
+		var gateways []*network.LocalNetworkGateway
+		pager := client.NewListPager(group, &network.LocalNetworkGatewaysClientListOptions{})
 		for pager.More() {
 			page, err := pager.NextPage(ctx)
 			if err != nil {
 				var respErr *azcore.ResponseError
 				if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-					log.Warn().Err(err).Str("resourceGroup", mqlRg.Name.Data).Msg("could not list local network gateways due to access denied")
+					log.Warn().Err(err).Str("resourceGroup", group).Msg("could not list local network gateways due to access denied")
 					break
 				}
 				return nil, err
 			}
-			for _, lng := range page.Value {
-				if lng == nil {
-					continue
-				}
-				mqlLng, err := newMqlLocalNetworkGateway(a.MqlRuntime, lng)
-				if err != nil {
-					return nil, err
-				}
-				res = append(res, mqlLng)
-			}
+			gateways = append(gateways, page.Value...)
 		}
+		return gateways, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, lng := range gateways {
+		if lng == nil {
+			continue
+		}
+		mqlLng, err := newMqlLocalNetworkGateway(a.MqlRuntime, lng)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlLng)
 	}
 	return res, nil
 }
