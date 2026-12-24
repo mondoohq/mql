@@ -72,9 +72,51 @@ func TestSummarizeBranchRulesSkipsNilEntries(t *testing.T) {
 		RequiredLinearHistory: []*github.BranchRuleMetadata{nil},
 		NonFastForward:        []*github.BranchRuleMetadata{nil, {RulesetID: 7}},
 		Deletion:              []*github.BranchRuleMetadata{nil},
+		CodeQuality:           []*github.CodeQualityBranchRule{nil},
+		CodeCoverage:          []*github.CodeCoverageBranchRule{nil},
+
+		LicenseComplianceScanning: []*github.BranchRuleMetadata{nil},
 	}
 	s := summarizeBranchRules(r)
 	assert.False(t, s.requiresPullRequest)
 	assert.True(t, s.blocksForcePushes)
 	assert.Equal(t, []int64{7}, s.rulesetIDs)
+}
+
+func TestSummarizeBranchRulesMergeGates(t *testing.T) {
+	summarize := func(raw string) branchRulesSummary {
+		var page, all github.BranchRules
+		require.NoError(t, json.Unmarshal([]byte(raw), &page))
+		appendBranchRules(&all, &page)
+		return summarizeBranchRules(&all)
+	}
+
+	// Measured: the pull_request parameter as api.github.com returned it for a
+	// default branch on 2026-12-24.
+	s := summarize(`[{"type": "pull_request", "ruleset_id": 11, "parameters": {"require_extra_approval_for_unattributed_changes": true}}]`)
+	assert.True(t, s.requireExtraApprovalForUnattributedChanges)
+	assert.Nil(t, s.codeQualitySeverity)
+	assert.Nil(t, s.minimumCodeCoverage)
+
+	// Synthetic: two rulesets with different thresholds, where the strictest
+	// wins; no target showed these rules.
+	s = summarize(`[
+		{"type": "code_quality", "ruleset_id": 1, "parameters": {"severity": "warnings"}},
+		{"type": "code_quality", "ruleset_id": 2, "parameters": {"severity": "all"}},
+		{"type": "code_quality", "ruleset_id": 3, "parameters": {"severity": "errors"}},
+		{"type": "code_coverage", "ruleset_id": 4, "parameters": {"minimum_coverage": 80, "max_coverage_drop": 0}},
+		{"type": "code_coverage", "ruleset_id": 5, "parameters": {"minimum_coverage": 60.5, "max_coverage_drop": 5}},
+		{"type": "code_coverage", "ruleset_id": 6, "parameters": {}},
+		{"type": "license_compliance_scanning", "ruleset_id": 7}]`)
+	assert.False(t, s.requireExtraApprovalForUnattributedChanges)
+	assert.True(t, s.requiresCodeQuality)
+	require.NotNil(t, s.codeQualitySeverity)
+	assert.Equal(t, "all", *s.codeQualitySeverity)
+	assert.True(t, s.requiresCodeCoverage)
+	require.NotNil(t, s.minimumCodeCoverage)
+	assert.Equal(t, 80.0, *s.minimumCodeCoverage)
+	require.NotNil(t, s.maximumCodeCoverageDrop)
+	assert.Equal(t, 0.0, *s.maximumCodeCoverageDrop)
+	assert.True(t, s.requiresLicenseComplianceScanning)
+	assert.Equal(t, []int64{1, 2, 3, 4, 5, 6, 7}, s.rulesetIDs)
 }

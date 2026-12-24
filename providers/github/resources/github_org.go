@@ -20,6 +20,8 @@ import (
 
 type mqlGithubOrganizationInternal struct {
 	repoCacheMap map[string]*mqlGithubRepository
+
+	announcementBanner orgAnnouncement
 }
 
 func (g *mqlGithubOrganization) id() (string, error) {

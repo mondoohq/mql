@@ -149,6 +149,36 @@ func (g *mqlGithubRepositoryActionsSettings) artifactRetention() (*github.Artifa
 	})
 }
 
+func (g *mqlGithubRepositoryActionsSettings) cacheRetentionMaxDays() (int64, error) {
+	l, err := g.cacheRetentionSetting.get("cache/retention-limit", g.scope(), func() (*github.ActionsCacheRetentionLimit, error) {
+		conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+		l, _, err := conn.Client().Actions.GetCacheRetentionLimitForRepo(conn.Context(), g.ownerLogin, g.repoName)
+		return l, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if l == nil {
+		return optionalInt(nil, &g.CacheRetentionMaxDays)
+	}
+	return optionalInt(l.MaxCacheRetentionDays, &g.CacheRetentionMaxDays)
+}
+
+func (g *mqlGithubRepositoryActionsSettings) cacheSizeMaxGb() (int64, error) {
+	l, err := g.cacheSizeSetting.get("cache/storage-limit", g.scope(), func() (*github.ActionsCacheStorageLimit, error) {
+		conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+		l, _, err := conn.Client().Actions.GetCacheStorageLimitForRepo(conn.Context(), g.ownerLogin, g.repoName)
+		return l, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if l == nil {
+		return optionalInt(nil, &g.CacheSizeMaxGb)
+	}
+	return optionalInt(l.MaxCacheSizeGB, &g.CacheSizeMaxGb)
+}
+
 func (g *mqlGithubRepositoryActionsSettings) forkPrApprovalPolicy() (string, error) {
 	p, err := g.contributorApproval()
 	if err != nil {

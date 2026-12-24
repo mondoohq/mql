@@ -450,135 +450,128 @@ func (g *mqlGithubRepository) getMergeRequests(state string) ([]any, error) {
 		listOpts.Page = resp.NextPage
 	}
 
-	// Requested teams belong to the repository's organization, resolved once
-	// on the first pull request that names one.
-	var teamOrg *llx.RawData
-
 	res := []any{}
-	for i := range allPulls {
-		pr := allPulls[i]
-
-		labels, err := convert.JsonToDictSlice(pr.Labels)
-		if err != nil {
-			return nil, err
-		}
-		ownerData := llx.NilData
-		if pr.User != nil {
-			ownerRes, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.User.ID),
-				"login": llx.StringDataPtr(pr.User.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			ownerData = llx.ResourceData(ownerRes, "github.user")
-		}
-
-		assigneesRes := []any{}
-		for i := range pr.Assignees {
-			assignee, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.Assignees[i].ID),
-				"login": llx.StringDataPtr(pr.Assignees[i].Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			assigneesRes = append(assigneesRes, assignee)
-		}
-
-		var milestone plugin.Resource
-		if pr.Milestone != nil {
-			m, err := newMqlGithubMilestone(g.MqlRuntime, pr.Milestone)
-			if err != nil {
-				return nil, err
-			}
-			milestone = m
-		}
-
-		requestedReviewers := make([]any, 0, len(pr.RequestedReviewers))
-		for _, reviewer := range pr.RequestedReviewers {
-			r, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(reviewer.ID),
-				"login": llx.StringDataPtr(reviewer.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			requestedReviewers = append(requestedReviewers, r)
-		}
-
-		headRepository := llx.NilData
-		if head := pr.GetHead(); head != nil && head.Repo != nil && head.Repo.ID != nil {
-			r, err := newMqlGithubRepository(g.MqlRuntime, head.Repo)
-			if err != nil {
-				return nil, err
-			}
-			headRepository = llx.ResourceData(r, "github.repository")
-		}
-
-		requestedTeams := make([]any, 0, len(pr.RequestedTeams))
-		if len(pr.RequestedTeams) > 0 {
-			if teamOrg == nil {
-				teamOrg = organizationResource(g.MqlRuntime, ownerLogin)
-			}
-			for _, team := range pr.RequestedTeams {
-				if team == nil || team.ID == nil {
-					continue
-				}
-				t, err := newMqlGithubTeam(g.MqlRuntime, team, teamOrg, false)
-				if err != nil {
-					return nil, err
-				}
-				requestedTeams = append(requestedTeams, t)
-			}
-		}
-
-		var mergedBy any
-		if pr.MergedBy != nil {
-			r, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.MergedBy.ID),
-				"login": llx.StringDataPtr(pr.MergedBy.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			mergedBy = r
-		}
-
-		args := map[string]*llx.RawData{
-			"id":                 llx.IntDataPtr(pr.ID),
-			"repoOwnerLogin":     llx.StringData(ownerLogin),
-			"number":             llx.IntData(int64(pr.GetNumber())),
-			"state":              llx.StringDataPtr(pr.State),
-			"labels":             llx.ArrayData(labels, types.Any),
-			"createdAt":          llx.TimeDataPtr(githubTimestamp(pr.CreatedAt)),
-			"updatedAt":          llx.TimeDataPtr(githubTimestamp(pr.UpdatedAt)),
-			"closedAt":           llx.TimeDataPtr(githubTimestamp(pr.ClosedAt)),
-			"title":              llx.StringDataPtr(pr.Title),
-			"owner":              ownerData,
-			"assignees":          llx.ArrayData(assigneesRes, types.Any),
-			"requestedReviewers": llx.ArrayData(requestedReviewers, types.Resource("github.user")),
-			"repoName":           llx.StringData(repoName),
-			"milestone":          llx.ResourceData(milestone, "github.milestone"),
-			"merged":             llx.BoolDataPtr(pr.Merged),
-			"mergedAt":           llx.TimeDataPtr(githubTimestamp(pr.MergedAt)),
-			"mergedBy":           llx.AnyData(mergedBy),
-			"authorAssociation":  llx.StringDataPtr(pr.AuthorAssociation),
-			"draft":              llx.BoolDataPtr(pr.Draft),
-			"headRepository":     headRepository,
-			"requestedTeams":     llx.ArrayData(requestedTeams, types.Resource("github.team")),
-			"mergeCommitSha":     llx.StringDataPtr(pr.MergeCommitSHA),
-		}
-		maps.Copy(args, pullRequestStackFields(pr))
-
-		r, err := CreateResource(g.MqlRuntime, "github.mergeRequest", args)
+	for _, pr := range allPulls {
+		r, err := newMqlGithubMergeRequest(g.MqlRuntime, ownerLogin, repoName, pr)
 		if err != nil {
 			return nil, err
 		}
 		res = append(res, r)
 	}
-
 	return res, nil
+}
+
+func newMqlGithubMergeRequest(runtime *plugin.Runtime, ownerLogin, repoName string, pr *github.PullRequest) (*mqlGithubMergeRequest, error) {
+	labels, err := convert.JsonToDictSlice(pr.Labels)
+	if err != nil {
+		return nil, err
+	}
+	ownerData := llx.NilData
+	if pr.User != nil {
+		ownerRes, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.User.ID),
+			"login": llx.StringDataPtr(pr.User.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		ownerData = llx.ResourceData(ownerRes, "github.user")
+	}
+
+	assigneesRes := []any{}
+	for i := range pr.Assignees {
+		assignee, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.Assignees[i].ID),
+			"login": llx.StringDataPtr(pr.Assignees[i].Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		assigneesRes = append(assigneesRes, assignee)
+	}
+
+	var milestone plugin.Resource
+	if pr.Milestone != nil {
+		m, err := newMqlGithubMilestone(runtime, pr.Milestone)
+		if err != nil {
+			return nil, err
+		}
+		milestone = m
+	}
+
+	requestedReviewers := make([]any, 0, len(pr.RequestedReviewers))
+	for _, reviewer := range pr.RequestedReviewers {
+		r, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(reviewer.ID),
+			"login": llx.StringDataPtr(reviewer.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		requestedReviewers = append(requestedReviewers, r)
+	}
+
+	headRepository := llx.NilData
+	if head := pr.GetHead(); head != nil && head.Repo != nil && head.Repo.ID != nil {
+		r, err := newMqlGithubRepository(runtime, head.Repo)
+		if err != nil {
+			return nil, err
+		}
+		headRepository = llx.ResourceData(r, "github.repository")
+	}
+
+	requestedTeams, err := githubTeamRefs(runtime, ownerLogin, pr.RequestedTeams)
+	if err != nil {
+		return nil, err
+	}
+
+	var mergedBy any
+	if pr.MergedBy != nil {
+		r, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.MergedBy.ID),
+			"login": llx.StringDataPtr(pr.MergedBy.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mergedBy = r
+	}
+
+	// The deprecation covers Events API payloads only. Pull requests come from
+	// the REST endpoints here, which keep the field.
+	authorAssociation := pr.AuthorAssociation //nolint:staticcheck
+
+	args := map[string]*llx.RawData{
+		"id":                 llx.IntDataPtr(pr.ID),
+		"repoOwnerLogin":     llx.StringData(ownerLogin),
+		"number":             llx.IntData(int64(pr.GetNumber())),
+		"state":              llx.StringDataPtr(pr.State),
+		"labels":             llx.ArrayData(labels, types.Any),
+		"createdAt":          llx.TimeDataPtr(githubTimestamp(pr.CreatedAt)),
+		"updatedAt":          llx.TimeDataPtr(githubTimestamp(pr.UpdatedAt)),
+		"closedAt":           llx.TimeDataPtr(githubTimestamp(pr.ClosedAt)),
+		"title":              llx.StringDataPtr(pr.Title),
+		"owner":              ownerData,
+		"assignees":          llx.ArrayData(assigneesRes, types.Any),
+		"requestedReviewers": llx.ArrayData(requestedReviewers, types.Resource("github.user")),
+		"repoName":           llx.StringData(repoName),
+		"milestone":          llx.ResourceData(milestone, "github.milestone"),
+		"merged":             llx.BoolDataPtr(pr.Merged),
+		"mergedAt":           llx.TimeDataPtr(githubTimestamp(pr.MergedAt)),
+		"mergedBy":           llx.AnyData(mergedBy),
+		"authorAssociation":  llx.StringDataPtr(authorAssociation),
+		"draft":              llx.BoolDataPtr(pr.Draft),
+		"headRepository":     headRepository,
+		"requestedTeams":     llx.ArrayData(requestedTeams, types.Resource("github.team")),
+		"mergeCommitSha":     llx.StringDataPtr(pr.MergeCommitSHA),
+	}
+	maps.Copy(args, pullRequestStackFields(pr))
+
+	r, err := CreateResource(runtime, "github.mergeRequest", args)
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlGithubMergeRequest), nil
 }
 
 func (g *mqlGithubRepository) allMergeRequests() ([]any, error) {
@@ -2246,6 +2239,9 @@ func (g *mqlGithubRepository) getIssues(state string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlIssue := r.(*mqlGithubIssue)
+		mqlIssue.cacheOwner = ownerLogin
+		mqlIssue.cacheRepo = repoName
 		res = append(res, r)
 	}
 	return res, nil
@@ -2647,6 +2643,71 @@ func listDependabotAlertsRaw(ctx context.Context, client *github.Client, ownerLo
 	return allAlerts, nil
 }
 
+type mqlGithubDependabotAlertInternal struct {
+	cacheAlert *github.DependabotAlert
+}
+
+func (g *mqlGithubDependabotAlert) assignees() ([]any, error) {
+	return githubUserRefs(g.MqlRuntime, g.cacheAlert.Assignees)
+}
+
+func (g *mqlGithubDependabotAlert) dismissalRequestedBy() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheAlert.GetDismissalRequest().GetRequester(), &g.DismissalRequestedBy)
+}
+
+type mqlGithubCodeScanningAlertInternal struct {
+	cacheOwner string
+	cacheRepo  string
+	cacheAlert *github.Alert
+}
+
+func (g *mqlGithubCodeScanningAlert) dismissalApprovedBy() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheAlert.GetDismissalApprovedBy(), &g.DismissalApprovedBy)
+}
+
+func (g *mqlGithubCodeScanningAlert) assignees() ([]any, error) {
+	return githubUserRefs(g.MqlRuntime, g.cacheAlert.Assignees)
+}
+
+// linkedMergeRequests reads each pull request on its own. The alert carries a
+// reduced copy, and a pull request built from it would be cached and reported
+// everywhere else with most of its fields missing.
+func (g *mqlGithubCodeScanningAlert) linkedMergeRequests() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	res := make([]any, 0, len(g.cacheAlert.LinkedPullRequests))
+	for _, linked := range g.cacheAlert.LinkedPullRequests {
+		if linked.GetNumber() == 0 {
+			continue
+		}
+		pr, _, err := conn.Client().PullRequests.Get(conn.Context(), g.cacheOwner, g.cacheRepo, linked.GetNumber())
+		if err != nil {
+			return unreadList(err, &g.LinkedMergeRequests, "pull requests linked to a code scanning alert", g.cacheOwner+"/"+g.cacheRepo)
+		}
+		r, err := newMqlGithubMergeRequest(g.MqlRuntime, g.cacheOwner, g.cacheRepo, pr)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (g *mqlGithubRepository) hashAlgorithm() (string, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	owner, repo, err := repoOwnerAndName(g)
+	if err != nil {
+		return "", err
+	}
+	res, _, err := conn.Client().Repositories.GetHashAlgorithm(conn.Context(), owner, repo)
+	if err != nil {
+		if err := classifyReadErr(err, "hash algorithm", owner+"/"+repo); err != nil {
+			return "", err
+		}
+		return optionalString(nil, &g.HashAlgorithm)
+	}
+	return optionalString(&res.HashAlgorithm, &g.HashAlgorithm)
+}
+
 func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 	ownerLogin, repoName, err := repoOwnerAndName(g)
@@ -2696,6 +2757,11 @@ func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 			return nil, err
 		}
 
+		dismissalRequest := alert.DismissalRequest
+		if dismissalRequest == nil {
+			dismissalRequest = &github.DependabotAlertDismissalRequest{}
+		}
+
 		mqlAlert, err := CreateResource(g.MqlRuntime, "github.dependabotAlert", map[string]*llx.RawData{
 			"__id":                  llx.StringData(alertID("github.dependabotAlert", ownerLogin, repoName, int64(alert.GetNumber()))),
 			"number":                llx.IntData(int64(alert.GetNumber())),
@@ -2714,10 +2780,14 @@ func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 			"dismissedBy":           llx.AnyData(dismissedBy),
 			"dismissedReason":       llx.StringData(alert.GetDismissedReason()),
 			"dismissedComment":      llx.StringData(alert.GetDismissedComment()),
+
+			"dismissalRequestStatus": llx.StringDataPtr(dismissalRequest.Status),
+			"dismissalRequestedAt":   llx.TimeDataPtr(githubTime(dismissalRequest.CreatedAt)),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlAlert.(*mqlGithubDependabotAlert).cacheAlert = alert
 		res = append(res, mqlAlert)
 	}
 
@@ -3059,6 +3129,10 @@ func (g *mqlGithubRepository) codeScanningAlerts() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		cached := mqlAlert.(*mqlGithubCodeScanningAlert)
+		cached.cacheOwner = ownerLogin
+		cached.cacheRepo = repoName
+		cached.cacheAlert = alert
 		res = append(res, mqlAlert)
 	}
 

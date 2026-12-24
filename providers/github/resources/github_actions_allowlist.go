@@ -33,6 +33,8 @@ type mqlGithubRepositoryActionsSettingsInternal struct {
 	contributorApprovalSetting actionsSetting[github.ContributorApprovalPermissions]
 	forkPrWorkflowsSetting     actionsSetting[github.WorkflowsPermissions]
 	retentionSetting           actionsSetting[github.ArtifactPeriod]
+	cacheRetentionSetting      actionsSetting[github.ActionsCacheRetentionLimit]
+	cacheSizeSetting           actionsSetting[github.ActionsCacheStorageLimit]
 }
 
 type mqlGithubOrganizationActionsSettingsInternal struct {
