@@ -123,7 +123,8 @@ func FilterContextConfig(data []byte) (*FilteredContextConfig, error) {
 // checkExpandedSize returns an error when the text of the document is larger
 // than maxExpandedContextConfigSize once its aliases are expanded. Decoded
 // aliases of a string share its memory, but the JSON encoding holds one copy
-// for each of them.
+// for each of them. Aliases of maps and lists are decoded again; the decoder's
+// own alias limit and maxContextConfigSize on the input bound that.
 func checkExpandedSize(data []byte) error {
 	if !bytes.ContainsRune(data, '*') {
 		return nil
