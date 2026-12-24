@@ -143,6 +143,10 @@ func (r *mqlShodanDomain) hosts() ([]any, error) {
 	if nsrecords.Error != nil {
 		return nil, nsrecords.Error
 	}
+	// "No host has a vulnerability" must not hold for a list that stops early.
+	if r.GetTruncated().Data {
+		return nil, llx.Forbidden(errors.New("Shodan refused further pages of DNS records, so the list of hosts is incomplete"))
+	}
 
 	// A and AAAA records carry the IP addresses the domain and its subdomains
 	// resolve to. Map each unique address to a Shodan host so callers can

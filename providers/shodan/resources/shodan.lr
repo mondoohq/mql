@@ -319,8 +319,8 @@ shodan.domain @defaults("name") {
   // Whether the DNS data is incomplete
   //
   // True when Shodan has more records but refused to return them, for example
-  // because the plan covers only the first page. `subdomains`, `nsrecords` and
-  // `hosts` then hold what was read before that.
+  // because the plan covers only the first page. `subdomains` and `nsrecords`
+  // then hold what was read before that, and `hosts` is an error.
   truncated() bool
 }
 

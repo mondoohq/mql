@@ -48,6 +48,7 @@ func TestDomainPages(t *testing.T) {
 		assert.Equal(t, []any{"www"}, d.GetSubdomains().Data)
 		assert.Equal(t, []any{"ipv6"}, d.GetTags().Data)
 		assert.True(t, d.GetTruncated().Data)
+		assert.ErrorIs(t, d.GetHosts().Error, llx.ErrForbidden, "a partial host list must not read as complete")
 		assert.Equal(t, []string{path, page2}, api.requests)
 	})
 
