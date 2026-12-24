@@ -517,6 +517,9 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
   // CPU model name
   model string
   // Number of physical CPU packages (sockets)
+  //
+  // Null on AIX, where a logical partition does not report the sockets of the
+  // server it runs on.
   processorCount int
   // Total number of physical CPU cores
   coreCount int
