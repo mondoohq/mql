@@ -30,10 +30,12 @@ var Config = plugin.Provider{
 
 Examples:
   mql shell datadog --api-key <key> --app-key <key>
+  mql shell datadog --access-token <ddpat_ or ddsat_ token>
   mql shell datadog
 
 Notes:
   Set DD_API_KEY and DD_APP_KEY environment variables to avoid passing keys on the command line.
+  A personal access token or service access token replaces both keys; with one, the keys are ignored.
   Set DD_SITE for non-US regions (e.g., datadoghq.eu).
 `,
 			MinArgs:   0,
@@ -45,6 +47,14 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Datadog API key (env: DD_API_KEY)",
+				},
+				{
+					Long:        "access-token",
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "Datadog personal access token or service access token, used instead of the API key and application key",
+					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
 				},
 				{
 					Long:    "app-key",
