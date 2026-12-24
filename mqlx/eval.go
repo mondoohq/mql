@@ -35,10 +35,11 @@ func WithPropValues(props map[string]any) EvalOption {
 // infrastructure. Use it to run MQL over values passed in via props. For
 // queries against an asset, use EvalOn.
 func (q *Query) Eval(ctx context.Context, opts ...EvalOption) (*Result, error) {
-	rt, err := q.env.exprRuntime()
+	rt, release, err := q.env.acquireExprRuntime()
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	return q.eval(ctx, rt, opts)
 }
 

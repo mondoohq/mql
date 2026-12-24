@@ -6,13 +6,16 @@ package mqlx_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlx"
+	"go.mondoo.com/mql/providers-sdk/v1/testutils"
 )
 
 // exprEnv is shared across expression-mode tests: expression mode needs no
@@ -169,6 +172,55 @@ func TestEvalCancelledContext(t *testing.T) {
 	cancel()
 	_, err := q.Eval(ctx)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// Synthetic: the resources of an evaluation are not kept for as long as the Env
+// lives, and evaluations that overlap a change of the runtime are not disturbed.
+func TestExprRuntimeIsReplaced(t *testing.T) {
+	env, err := mqlx.NewEnv()
+	require.NoError(t, err)
+	defer env.Close()
+	first, release, err := env.AcquireExprRuntime()
+	require.NoError(t, err)
+
+	q := env.MustCompile("uuid(props.id).version", mqlx.WithProps(map[string]any{"id": ""}))
+	eval := func(i int) {
+		res, err := q.Eval(context.Background(),
+			mqlx.WithPropValues(map[string]any{"id": fmt.Sprintf("00000000-0000-4000-8000-%012d", i)}))
+		if assert.NoError(t, err) && assert.NoError(t, res.Err()) {
+			assert.Equal(t, int64(4), res.Value())
+		}
+	}
+	var wg sync.WaitGroup
+	for worker := range 4 {
+		wg.Go(func() {
+			for i := range mqlx.MaxExprUses / 2 {
+				eval(worker*mqlx.MaxExprUses + i)
+			}
+		})
+	}
+	wg.Wait()
+
+	second, releaseSecond, err := env.AcquireExprRuntime()
+	require.NoError(t, err)
+	defer releaseSecond()
+	assert.NotSame(t, first, second)
+
+	// The first one is still in use, so it still answers.
+	_, err = first.CreateResource("uuid", map[string]*llx.Primitive{"value": llx.StringPrimitive("00000000-0000-4000-8000-000000000000")})
+	require.NoError(t, err)
+	release()
+	_, err = first.CreateResource("uuid", map[string]*llx.Primitive{"value": llx.StringPrimitive("00000000-0000-4000-8000-000000000000")})
+	require.Error(t, err, "a runtime nothing uses anymore is closed")
+}
+
+// Synthetic: expression mode does not start a provider for a resource that is
+// neither in core nor in a private provider.
+func TestExprStartsNoProvider(t *testing.T) {
+	env, _ := testConn(t) // loads the schema of the os provider
+	res, err := env.MustCompile(`file("/etc/passwd").exists`).Eval(context.Background())
+	require.NoError(t, err)
+	require.ErrorContains(t, res.Err(), "needs the provider 'os'")
 }
 
 func TestQueryConcurrentEval(t *testing.T) {
