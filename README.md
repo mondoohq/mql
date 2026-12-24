@@ -127,6 +127,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Cisco Meraki organizations    | `meraki`                   | `mql shell meraki --api-key YOUR_API_KEY`                                                                                                       |
 | ClickHouse Cloud organization | `clickhousecloud`          | `mql shell clickhousecloud --organization-id ORG_ID --api-key KEY_ID --ask-secret`                                                              |
 | ClickHouse server             | `clickhousedb`             | `mql shell clickhousedb db.contoso.com --user default --ask-pass`                                                                               |
+| Cloud Foundry foundations     | `cloudfoundry`             | `mql shell cloudfoundry API_URL --client-id ID --client-secret SECRET`                                                                          |
 | Cloudflare accounts           | `cloudflare`               | `mql shell cloudflare --token ACCESS_TOKEN`                                                                                                     |
 | CockroachDB cluster           | `cockroachdb`              | `mql shell cockroachdb localhost --certs-dir certs`                                                                                             |
 | Codesphere installations      | `codesphere`               | `mql shell codesphere --token TOKEN`                                                                                                            |
