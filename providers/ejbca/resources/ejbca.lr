@@ -1,0 +1,188 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+import network
+
+option provider = "go.mondoo.com/mql/providers/ejbca"
+option go_package = "go.mondoo.com/mql/providers/ejbca/resources"
+option root = "ejbca"
+
+// EJBCA instance
+//
+// Certificate authorities, issued certificates and certificate profiles of an
+// EJBCA instance, as the administrator behind the client certificate sees
+// them. Audit which CAs exist and when they and their revocation lists expire,
+// and which certificates each CA issued, with their keys, validity, profile
+// and revocation.
+ejbca @root {
+  // Version of EJBCA, for example `9.6.3`
+  version() string
+  // Edition of EJBCA: `Community` or `Enterprise`
+  edition() string
+  // Certificate authorities of the instance
+  //
+  // The CAs the roles of the client certificate include.
+  certificateAuthorities() []ejbca.certificateAuthority
+  // Certificates the instance holds
+  //
+  // Active and revoked certificates of every CA the roles of the client
+  // certificate include, the certificates of the CAs themselves among them.
+  // Certificates of other CAs are left out without an error.
+  certificates() []ejbca.certificate
+  // Certificate profiles that certificates were issued with
+  //
+  // The profiles named by at least one certificate in `certificates`. A
+  // profile that issued nothing yet is not listed.
+  certificateProfiles() []ejbca.certificateProfile
+}
+
+// EJBCA certificate authority
+private ejbca.certificateAuthority @defaults("name subjectDn expiresAt") {
+  // ID of the CA
+  id int
+  // Name of the CA
+  name string
+  // Subject distinguished name of the CA
+  subjectDn string
+  // Distinguished name of the CA's issuer
+  //
+  // Equal to `subjectDn` for a root CA.
+  issuerDn string
+  // Time the CA's certificate expires
+  expiresAt time
+  // Whether the CA's key is held outside this instance
+  //
+  // An external CA is known by its certificate only: the instance verifies
+  // with it and cannot issue with it.
+  external bool
+  // Certificate of the CA
+  //
+  // The CA's active certificate with the latest start of validity. Null when
+  // the roles of the client certificate do not show it.
+  certificate() ejbca.certificate
+  // Certificates the CA issued
+  //
+  // Active and revoked certificates whose issuer is this CA, without the
+  // certificate of the CA itself.
+  certificates() []ejbca.certificate
+  // Number of the CA's latest certificate revocation list
+  //
+  // Null when the CA has no CRL, as for an external CA.
+  crlNumber() int
+  // Time the CA's latest certificate revocation list was issued
+  //
+  // Null when the CA has no CRL.
+  crlIssuedAt() time
+  // Time by which the CA issues its next certificate revocation list
+  //
+  // A time in the past means that clients reject the CRL as out of date.
+  // Null when the CA has no CRL or the CRL names no next update.
+  crlNextUpdateAt() time
+  // Number of revoked certificates on the CA's latest revocation list
+  //
+  // Null when the CA has no CRL.
+  crlEntryCount() int
+}
+
+// EJBCA certificate
+private ejbca.certificate @defaults("subjectDn status notAfter") {
+  // SHA-1 fingerprint of the certificate, in lowercase hex
+  //
+  // The fingerprint EJBCA identifies the certificate by.
+  fingerprint string
+  // Serial number of the certificate, in uppercase hex without leading zeros
+  serialNumber string
+  // Subject distinguished name
+  subjectDn string
+  // Distinguished name of the issuer
+  issuerDn string
+  // Subject alternative names as EJBCA stores them
+  //
+  // For example `dNSName=web01.example.com, dNSName=www.example.com`. Null
+  // for a certificate without alternative names.
+  subjectAltName string
+  // Name of the end entity the certificate was issued to
+  //
+  // `SYSTEMCA` for the certificate of a CA.
+  username string
+  // Status of the certificate
+  //
+  // One of `active`, `notifiedAboutExpiration`, `revoked`, `inactive`,
+  // `rolloverPending` or `archived`.
+  status string
+  // Whether the certificate is revoked
+  revoked bool
+  // Kind of certificate: `endEntity`, `subCa` or `rootCa`
+  type string
+  // Start of the certificate's validity
+  notBefore time
+  // End of the certificate's validity
+  notAfter time
+  // Time the certificate was revoked
+  //
+  // Null for a certificate that is not revoked.
+  revokedAt time
+  // Reason the certificate was revoked
+  //
+  // The reason of RFC 5280, for example `keyCompromise`, `superseded` or
+  // `cessationOfOperation`. Null for a certificate that is not revoked.
+  revocationReason string
+  // Subject key identifier, in lowercase hex
+  subjectKeyId string
+  // Time the certificate's record last changed
+  updatedAt time
+  // Name of the end entity profile the certificate was issued with
+  //
+  // Null for the certificate of a CA.
+  endEntityProfileName string
+  // Certificate profile the certificate was issued with
+  //
+  // Null for the certificate of a CA.
+  certificateProfile() ejbca.certificateProfile
+  // Certificate authority that issued the certificate
+  //
+  // Null when the issuer is not a CA the roles of the client certificate
+  // include.
+  certificateAuthority() ejbca.certificateAuthority
+  // Parsed X.509 certificate
+  //
+  // The certificate itself, with its public key algorithm and size, signature
+  // algorithm, extensions and fingerprints.
+  certificate() network.certificate
+}
+
+// EJBCA certificate profile
+private ejbca.certificateProfile @defaults("name validity") {
+  // Name of the profile
+  name string
+  // Validity of the certificates the profile issues
+  //
+  // As EJBCA writes it: a period such as `2y` or `1y 6mo`, or a fixed end
+  // date.
+  validity() string
+  // Key algorithms the profile accepts
+  //
+  // For example `RSA`, `ECDSA`, `Ed25519` or `ML-DSA-65`.
+  keyAlgorithms() []string
+  // Key sizes in bits the profile accepts
+  //
+  // A profile that accepts 1024 lets a weak RSA key through.
+  keySizes() []int
+  // Elliptic curves the profile accepts
+  //
+  // Curve names, or `ANY_EC_CURVE` for every curve.
+  ecCurves() []string
+  // Names of the CAs that may issue with the profile
+  //
+  // CA names, or `ANY_CA` for every CA.
+  certificateAuthorityNames() []string
+  // Key usages the profile sets
+  //
+  // Names of RFC 5280, for example `digitalSignature` and `keyEncipherment`.
+  keyUsages() []string
+  // Extended key usages the profile sets, as object identifiers
+  //
+  // For example `1.3.6.1.5.5.7.3.1` for TLS server authentication.
+  extendedKeyUsages() []string
+}

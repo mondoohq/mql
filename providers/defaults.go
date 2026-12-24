@@ -624,6 +624,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"ejbca": {
+		Provider: &plugin.Provider{
+			Name:            "ejbca",
+			ID:              "go.mondoo.com/mql/providers/ejbca",
+			ConnectionTypes: []string{"ejbca"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ejbca",
+					Use:   "ejbca URL",
+					Short: "an EJBCA certificate authority instance",
+				},
+			},
+		},
+	},
+
 	"elasticsearch": {
 		Provider: &plugin.Provider{
 			Name:            "elasticsearch",
