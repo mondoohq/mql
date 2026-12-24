@@ -555,6 +555,18 @@ certificate @defaults("serial subject.commonName subject.dn") @global {
   // `Ed448`, `X25519` or `X448` for keys whose algorithm fixes the curve. Null
   // for RSA, DSA, ML-DSA, ML-KEM, SLH-DSA and composite keys.
   publicKeyCurve() string
+  // SHA-256 digest of the certificate's subject public key info
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the
+  // certificate, the value `openssl x509 -pubkey -noout | openssl pkey -pubin
+  // -outform DER | sha256sum` prints. It identifies the key pair, not the
+  // certificate: a renewed certificate that keeps its key has the same value,
+  // as does every other certificate issued for that key, and it equals
+  // privatekey.spkiSha256 of the matching private key file. The bytes are
+  // hashed as the certificate carries them, so a key whose algorithm is not
+  // recognized still has a value. For the digest of the certificate itself
+  // use `fingerprints`.
+  spkiSha256() string
   // Whether the certificate has expired
   isExpired() bool
   // Whether Signed Certificate Timestamps (SCTs) are present (Certificate Transparency)

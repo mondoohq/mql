@@ -1733,6 +1733,22 @@ privatekey {
   // supported, such as an EC key with explicit curve parameters. Null when
   // pem is null.
   fingerprint() string
+  // SHA-256 digest of the subject public key info of the public key
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the public
+  // half, the value `openssl pkey -pubout -outform DER | sha256sum` prints
+  // for the key. It equals certificate.spkiSha256 of every certificate
+  // issued for the key, and is the same for the key in any file format, so
+  // it finds the key file behind a certificate and copies of one key. The
+  // private part is never decrypted, and no private key material is
+  // returned. The public key is taken from where `fingerprint` takes it: the
+  // key file, or the `.pub` file beside an encrypted PEM or PKCS#8 key. Null
+  // when no public key can be read, as for an encrypted PEM or PKCS#8 key
+  // with no `.pub` file or a file that does not decode, when the key has no
+  // subjectPublicKeyInfo form, as for a composite SSH key such as
+  // ssh-mldsa44-ed25519, and when pem is null. Errors: forbidden when the
+  // `.pub` file cannot be read; malformed-data when it holds no public key.
+  spkiSha256() string
 }
 
 // All user accounts configured on the system
@@ -34756,6 +34772,16 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
   // One for a trusted certificate entry, and the chain for a private key
   // entry. The key material itself is never exposed.
   certificates() []network.certificate
+  // SHA-256 digest of the subject public key info of the entry's private key
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the public
+  // half of the private key the entry holds, read from the first certificate
+  // of its chain, which is the certificate issued for the key. No store or
+  // key password is used. It equals certificate.spkiSha256 and
+  // privatekey.spkiSha256 for the same key elsewhere. Null for a trusted
+  // certificate entry, which holds no private key, and for a private key
+  // entry whose chain is empty or does not parse.
+  spkiSha256() string
 }
 
 // Trust stores of every JVM installed on the asset
