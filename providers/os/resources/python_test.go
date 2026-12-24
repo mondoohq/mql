@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
 	"go.mondoo.com/mql/providers/os/resources/packages"
@@ -110,6 +111,39 @@ func TestCollectPythonPackages_DirNameFallbackWithoutVersion(t *testing.T) {
 	require.Len(t, results, 1)
 	assert.Equal(t, "mypackage", results[0].Name)
 	assert.Empty(t, results[0].Version)
+}
+
+func TestPythonPackageDependenciesUseRequestedPath(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	const appSite = "/tmp/app/venv/lib/python3.11/site-packages"
+	const systemSite = "/usr/lib/python3.11/site-packages"
+	for _, site := range []string{appSite, systemSite} {
+		require.NoError(t, fs.MkdirAll(site+"/requests-2.32.3.dist-info", 0o755))
+	}
+	writeMemFSFile(t, fs, appSite+"/requests-2.32.3.dist-info/METADATA", []byte("Name: requests\nVersion: 2.32.3\nRequires-Dist: urllib3\n"))
+	writeMemFSFile(t, fs, systemSite+"/requests-2.32.3.dist-info/METADATA", []byte("Name: requests\nVersion: 2.32.3\nRequires-Dist: certifi\n"))
+	writeMemFSFile(t, fs, appSite+"/urllib3-2.2.3.dist-info/METADATA", []byte("Name: urllib3\nVersion: 2.2.3\n"))
+	writeMemFSFile(t, fs, systemSite+"/certifi-2024.8.30.dist-info/METADATA", []byte("Name: certifi\nVersion: 2024.8.30\n"))
+
+	runtime := memFSRuntime(t, fs)
+	py, err := NewResource(runtime, "python", map[string]*llx.RawData{"path": llx.StringData(appSite)})
+	require.NoError(t, err)
+	packages := py.(*mqlPython).GetPackages()
+	require.NoError(t, packages.Error)
+	require.Len(t, packages.Data, 2)
+
+	for _, raw := range packages.Data {
+		pkg := raw.(*mqlPythonPackage)
+		if pkg.Name.Data != "requests" {
+			continue
+		}
+		dependencies := pkg.GetDependencies()
+		require.NoError(t, dependencies.Error)
+		require.Len(t, dependencies.Data, 1)
+		assert.Equal(t, "urllib3", dependencies.Data[0].(*mqlPythonPackage).Name.Data)
+		return
+	}
+	t.Fatal("requested environment does not contain requests")
 }
 
 // Dependencies resolve among the siblings in the environment that declares them,
