@@ -73,6 +73,10 @@ func NewGitClone(asset *inventory.Asset) (string, func(), error) {
 			u.User = url.User(token)
 		}
 
+		if err := checkGitTokenURL(u); err != nil {
+			return "", nil, errors.Wrap(err, "failed to clone git repo "+asset.Name)
+		}
+
 		gitUrl = u.String()
 	}
 
