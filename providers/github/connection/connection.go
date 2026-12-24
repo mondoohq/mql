@@ -14,7 +14,7 @@ import (
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/cockroachdb/errors"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/mitchellh/hashstructure/v2"
 	"github.com/rs/zerolog"
@@ -23,7 +23,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
-	"golang.org/x/oauth2"
 )
 
 const (
@@ -310,7 +309,10 @@ func newGithubAppClient(opts githubConnectionOptions, clientOpts ...github.Clien
 		return nil, errors.New("app-private-key is required for GitHub App authentication")
 	}
 
-	clientOpts = append(clientOpts, github.WithHTTPClient(newGithubRetryableClient(&http.Client{Transport: itr})))
+	// The installation token is added below the retries, not through
+	// github.WithTokenSource: it lives for an hour, and a retry that waited out
+	// a rate limit needs a fresh one.
+	clientOpts = append(clientOpts, github.WithTransport(newGithubRetryableTransport(&http.Client{Transport: itr})))
 	client, err := github.NewClient(clientOpts...)
 	if err != nil {
 		return nil, err
@@ -327,16 +329,16 @@ func newGithubTokenClient(opts githubConnectionOptions, clientOpts ...github.Cli
 			"(GH_ENTERPRISE_TOKEN or GITHUB_ENTERPRISE_TOKEN for GitHub Enterprise Server)")
 	}
 
-	ctx := context.Background()
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: opts.Token},
+	clientOpts = append(clientOpts,
+		github.WithTransport(newGithubRetryableTransport(nil)),
+		github.WithAuthToken(opts.Token),
 	)
-	tc := oauth2.NewClient(ctx, ts)
-	clientOpts = append(clientOpts, github.WithHTTPClient(newGithubRetryableClient(tc)))
 	return github.NewClient(clientOpts...)
 }
 
-func newGithubRetryableClient(httpClient *http.Client) *http.Client {
+// newGithubRetryableTransport returns a transport that sends every request
+// through httpClient and retries it on rate limits and transient failures.
+func newGithubRetryableTransport(httpClient *http.Client) http.RoundTripper {
 	retryClient := retryablehttp.NewClient()
 	retryClient.RetryMax = 5
 	retryClient.Logger = zerologadapter.New(log.Logger)
@@ -348,6 +350,12 @@ func newGithubRetryableClient(httpClient *http.Client) *http.Client {
 	}
 	if httpClient.Timeout == 0 {
 		httpClient.Timeout = githubRequestTimeout
+	}
+	// Redirects belong to the GitHub client on top of this transport. It reads
+	// the location of some of them instead of following it, and decides which
+	// hosts get the credentials.
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 	retryClient.HTTPClient = httpClient
 
@@ -398,7 +406,7 @@ func newGithubRetryableClient(httpClient *http.Client) *http.Client {
 		return retryablehttp.DefaultBackoff(min, max, attemptNum, resp)
 	}
 
-	return retryClient.StandardClient()
+	return &retryablehttp.RoundTripper{Client: retryClient}
 }
 
 // rateLimit describes the limit a 403 or 429 response reports.

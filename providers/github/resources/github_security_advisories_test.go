@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -44,4 +44,19 @@ func TestAdvisoryCVSS(t *testing.T) {
 
 	score, _ = advisoryCVSS(decodeAdvisory(t, `{}`))
 	assert.Equal(t, llx.NilData, score)
+}
+
+// Synthetic: the shape the REST documentation shows for API version 2026-03-10,
+// which has no flat `cvss` object.
+func TestAdvisoryCVSS_Severities(t *testing.T) {
+	score, vector := advisoryCVSS(decodeAdvisory(t, `{"cvss_severities": {
+		"cvss_v3": {"score": 7.5, "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"},
+		"cvss_v4": {"score": 8.7, "vector_string": "CVSS:4.0/AV:N"}}}`))
+	assert.Equal(t, 7.5, score.Value)
+	assert.Equal(t, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", vector.Value)
+
+	// An unscored v3 entry must not hide the flat object.
+	score, _ = advisoryCVSS(decodeAdvisory(t, `{"cvss": {"score": 5.3, "vector_string": "CVSS:3.1/x"},
+		"cvss_severities": {"cvss_v3": {"score": 0, "vector_string": null}}}`))
+	assert.Equal(t, 5.3, score.Value)
 }

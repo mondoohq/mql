@@ -4,7 +4,7 @@
 package resources
 
 import (
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -48,15 +48,19 @@ func advisoryCWEIDs(a *github.SecurityAdvisory) []any {
 // advisoryCVSS returns the CVSS score and vector, null when the advisory
 // carries no CVSS assessment. A score of 0 without a vector is GitHub's
 // placeholder for "not scored", which is not a measured score of 0.
+//
+// The assessment is the CVSS v3 one. The flat `cvss` object holds the same
+// assessment and is the fallback for a GitHub Enterprise Server that does not
+// send `cvss_severities`; API version 2026-03-10 removes it.
 func advisoryCVSS(a *github.SecurityAdvisory) (*llx.RawData, *llx.RawData) {
-	if a.CVSS == nil || a.CVSS.VectorString == nil || *a.CVSS.VectorString == "" {
+	cvss := a.GetCVSSSeverities().GetCVSSV3()
+	if cvss.GetVectorString() == "" {
+		cvss = a.CVSS
+	}
+	if cvss.GetVectorString() == "" {
 		return llx.NilData, llx.NilData
 	}
-	score := llx.NilData
-	if a.CVSS.Score != nil {
-		score = llx.FloatData(*a.CVSS.Score)
-	}
-	return score, llx.StringData(*a.CVSS.VectorString)
+	return llx.FloatDataPtr(cvss.Score), llx.StringData(cvss.GetVectorString())
 }
 
 func advisoriesToMql(runtime *plugin.Runtime, orgLogin string, advisories []*github.SecurityAdvisory) ([]any, error) {
