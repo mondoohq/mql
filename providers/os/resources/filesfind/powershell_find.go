@@ -6,6 +6,8 @@ package filesfind
 import (
 	"strconv"
 	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 func BuildPowershellCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64) string {
@@ -15,22 +17,17 @@ func BuildPowershellCmd(from string, xdev bool, fileType string, regex string, p
 	from = strings.ReplaceAll(from, "\n", " ")
 	from = strings.ReplaceAll(from, "\r", " ")
 
-	// Use here-strings to safely embed all user input
-	script.WriteString("$Path = @'\n")
-	script.WriteString(from)
-	script.WriteString("\n'@\n\n")
+	// Not here-strings: a line of the value that starts with '@ ends one.
+	script.WriteString("$Path = " + powershell.SingleQuote(from) + "\n")
 
 	if search != "" {
-		script.WriteString("$SearchName = @'\n")
-		script.WriteString(search)
-		script.WriteString("\n'@\n\n")
+		script.WriteString("$SearchName = " + powershell.SingleQuote(search) + "\n")
 	}
 
 	if regex != "" {
-		script.WriteString("$RegexPattern = @'\n")
-		script.WriteString(regex)
-		script.WriteString("\n'@\n\n")
+		script.WriteString("$RegexPattern = " + powershell.SingleQuote(regex) + "\n")
 	}
+	script.WriteString("\n")
 
 	// Like find, the search starts with the path itself and then walks what
 	// is below it, depth levels deep: depth 0 is the path alone, depth 1 adds
