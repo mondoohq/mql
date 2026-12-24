@@ -12,7 +12,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/rs/zerolog/log"
-	"go.mondoo.com/mql/logger"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
@@ -50,15 +49,14 @@ func AuthOption(ref string, credentials []*vault.Credential) remote.Option {
 			}
 			return remote.WithAuth((authn.FromConfig(cfg)))
 		case vault.CredentialType_bearer:
-			log.Debug().Str("token", string(cred.Secret)).Msg("add bearer authentication")
+			log.Debug().Msg("add bearer authentication")
 			cfg := authn.AuthConfig{
 				Username:      cred.User,
 				RegistryToken: string(cred.Secret),
 			}
 			return remote.WithAuth((authn.FromConfig(cfg)))
 		default:
-			log.Warn().Msg("unknown credentials for container image")
-			logger.DebugJSON(credentials)
+			log.Warn().Stringer("type", cred.Type).Msg("unknown credentials for container image")
 		}
 	}
 	log.Debug().Msg("no credentials for container image, falling back to default auth")
