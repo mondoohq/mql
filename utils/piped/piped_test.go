@@ -72,8 +72,9 @@ func TestLoadDataFromPipe(t *testing.T) {
 	t.Run("an empty redirected file is no input", func(t *testing.T) {
 		stdinFile(t, "")
 
-		_, ok := LoadDataFromPipe()
+		data, ok := LoadDataFromPipe()
 		assert.False(t, ok)
+		assert.Nil(t, data)
 	})
 
 	t.Run("the null device is no input", func(t *testing.T) {
@@ -82,23 +83,26 @@ func TestLoadDataFromPipe(t *testing.T) {
 		t.Cleanup(func() { _ = f.Close() })
 		setStdin(t, f)
 
-		_, ok := LoadDataFromPipe()
+		data, ok := LoadDataFromPipe()
 		assert.False(t, ok)
+		assert.Nil(t, data)
 	})
 
 	t.Run("a closed standard input is no input", func(t *testing.T) {
 		require.NoError(t, stdinFile(t, "spec: {}\n").Close())
 
-		_, ok := LoadDataFromPipe()
+		data, ok := LoadDataFromPipe()
 		assert.False(t, ok)
+		assert.Nil(t, data)
 	})
 
 	// os.Stdin is nil on Windows if the process has no valid handle for it
 	t.Run("a missing standard input is no input", func(t *testing.T) {
 		setStdin(t, nil)
 
-		_, ok := LoadDataFromPipe()
+		data, ok := LoadDataFromPipe()
 		assert.False(t, ok)
+		assert.Nil(t, data)
 	})
 }
 

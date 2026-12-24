@@ -27,7 +27,8 @@ func IsPipe() bool {
 	// also read https://web.archive.org/web/20221204144717/https://flaviocopes.com/go-shell-pipes/
 	fi, err := os.Stdin.Stat()
 	if err != nil {
-		// a process can start without a standard input, or with a closed one
+		// A process can start without a standard input, or with a closed one.
+		// Stat returns an error for both: a nil *os.File is os.ErrInvalid.
 		log.Debug().Err(err).Msg("standard input is not available")
 		return false
 	}
