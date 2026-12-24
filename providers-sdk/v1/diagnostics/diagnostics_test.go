@@ -270,9 +270,11 @@ func TestCreateProfileReplacesWhatIsThere(t *testing.T) {
 	other := filepath.Join(dir, "other")
 	require.NoError(t, os.WriteFile(other, []byte("other"), 0o600))
 	require.NoError(t, os.Remove(path))
-	if err := os.Symlink(other, path); err != nil {
-		t.Skip("symlinks are not available here")
+	err := os.Symlink(other, path)
+	if err != nil && runtime.GOOS == "windows" {
+		t.Skip("this account cannot create a symlink: ", err)
 	}
+	require.NoError(t, err)
 	write()
 	got, err := os.ReadFile(other)
 	require.NoError(t, err)
