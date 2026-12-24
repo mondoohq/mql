@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"crypto"
 	"crypto/dsa" //nolint:staticcheck // legacy DSA keys are what this tests
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -13,6 +14,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
@@ -22,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -29,6 +32,7 @@ import (
 	"github.com/youmark/pkcs8"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/network/resources/certificates"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"golang.org/x/crypto/ssh"
@@ -1079,4 +1083,302 @@ func TestPrivatekeyFingerprint_MLDSA(t *testing.T) {
 		require.NoError(t, err, cipher)
 		assert.Equal(t, "SHA256:1BjApZto+2jifoLY0XPxGW7dIft5dm9gJCXcn2IWbvk", fp, cipher)
 	}
+}
+
+// Measured: OpenSSH 10.6p2 and OpenSSL 4.1.1, 2026-12-24, on the public keys
+// in testdata/sshkeys. For the RSA and ECDSA keys the value is
+// `ssh-keygen -e -m PKCS8 -f <pub> | openssl pkey -pubin -outform DER | sha256sum`.
+// ssh-keygen does not export Ed25519 to PKCS#8, so for those the 32 key bytes
+// of the .pub were put behind the fixed RFC 8410 header and passed through
+// `openssl pkey -pubin -inform DER -outform DER | sha256sum`.
+var measuredSPKISha256 = map[string]string{
+	"rsa_3072.pub":             "2ac47681f97bef26d3dc65545975d562ac837a033ed110d9846cb5973fe8bcff",
+	"id_ecdsa.pub":             "b26187a81ffe701acb8befff9b45abce4af02c424cf24215f34737c26a3a194b",
+	"id_ed25519.pub":           "d578c49bc1630768ad92481626d140630e5aa55d9fa6521e385bc810b9fe8577",
+	"id_ed25519_encrypted.pub": "aa24eb53fb138cdf26ba0e66900fa024804ed0865b72f799a378e134a5422bb3",
+	"id_rsa_pem_encrypted.pub": "362a010d1a8ca97e98208e4c125c9123299be511288114c3d0f14ccd04a4d813",
+}
+
+// Fails if the digest is taken over anything but the DER
+// subjectPublicKeyInfo (the SSH wire format, the raw key bytes), or is not
+// lowercase hex.
+func TestPrivatekeySpkiSha256_Measured(t *testing.T) {
+	tests := []struct {
+		name   string
+		pub    string
+		key    func(t *testing.T, pub ssh.PublicKey) []byte
+		hasPub bool
+	}{
+		{name: "RSA 3072 OpenSSH", pub: "rsa_3072.pub", key: func(t *testing.T, pub ssh.PublicKey) []byte { return opensshHeaderOnly(t, pub, false) }},
+		{name: "ECDSA 256 OpenSSH", pub: "id_ecdsa.pub", key: func(t *testing.T, pub ssh.PublicKey) []byte { return opensshHeaderOnly(t, pub, false) }},
+		{name: "Ed25519 OpenSSH", pub: "id_ed25519.pub", key: func(t *testing.T, pub ssh.PublicKey) []byte { return opensshHeaderOnly(t, pub, false) }},
+		// The clear header is read; the private section is not decrypted.
+		{name: "Ed25519 encrypted OpenSSH, no .pub", pub: "id_ed25519_encrypted.pub", key: func(t *testing.T, pub ssh.PublicKey) []byte { return opensshHeaderOnly(t, pub, true) }},
+		{name: "RSA encrypted PEM with .pub", pub: "id_rsa_pem_encrypted.pub", key: func(t *testing.T, _ ssh.PublicKey) []byte { return encryptedPEMNoKey(t) }, hasPub: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pub, pubLine := readTestPubKey(t, tc.pub)
+			want := measuredSPKISha256[tc.pub]
+			require.NotEmpty(t, want)
+
+			const path = "/home/alice/.ssh/id_key"
+			files := map[string]*mock.MockFileData{
+				path: {Path: path, Content: string(tc.key(t, pub)), StatData: mock.FileInfo{Mode: 0o600}},
+			}
+			if tc.hasPub {
+				files[path+".pub"] = fileEntry(path+".pub", pubLine)
+			}
+			runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: files})
+
+			got := privatekeyFromPath(t, runtime, path).GetSpkiSha256()
+			require.NoError(t, got.Error)
+			assert.Equal(t, want, got.Data)
+		})
+	}
+}
+
+// selfSignedCert issues a certificate for the key, signed by the key itself.
+func selfSignedCert(t *testing.T, key crypto.Signer, cn string, serial int64) *x509.Certificate {
+	t.Helper()
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(serial),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Unix(0, 0),
+		NotAfter:     time.Unix(1<<31-1, 0),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return cert
+}
+
+// Synthetic (generated): keys and certificates are made when the test runs,
+// private keys are never committed. The certificate's value is the digest of
+// the subjectPublicKeyInfo bytes as the certificate carries them
+// (certificate.spkiSha256), the key file's value is derived from the private
+// key in each format a host stores it in. Fails if a key format yields a
+// different encoding of the same public key, which would break the join of a
+// key file to its certificate.
+func TestPrivatekeySpkiSha256_MatchesCertificate(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+
+	opensshEncrypted := func(t *testing.T, key any) string {
+		block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("secret"))
+		require.NoError(t, err)
+		return string(pem.EncodeToMemory(block))
+	}
+	sec1 := func(t *testing.T, key *ecdsa.PrivateKey) string {
+		der, err := x509.MarshalECPrivateKey(key)
+		require.NoError(t, err)
+		return string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))
+	}
+
+	tests := []struct {
+		name  string
+		key   crypto.Signer
+		files map[string]string
+	}{
+		{name: "RSA", key: rsaKey, files: map[string]string{
+			"PKCS#8":            pkcs8PEM(t, rsaKey),
+			"PKCS#1":            string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)})),
+			"OpenSSH":           opensshPEM(t, rsaKey),
+			"OpenSSH encrypted": opensshEncrypted(t, rsaKey),
+		}},
+		{name: "ECDSA P-256", key: ecKey, files: map[string]string{
+			"PKCS#8":            pkcs8PEM(t, ecKey),
+			"SEC1":              sec1(t, ecKey),
+			"OpenSSH":           opensshPEM(t, ecKey),
+			"OpenSSH encrypted": opensshEncrypted(t, ecKey),
+		}},
+		{name: "Ed25519", key: edKey, files: map[string]string{
+			"PKCS#8":            pkcs8PEM(t, edKey),
+			"OpenSSH":           opensshPEM(t, edKey),
+			"OpenSSH encrypted": opensshEncrypted(t, edKey),
+		}},
+		{name: "ML-DSA-65", key: mldsaKey, files: map[string]string{
+			"PKCS#8": pkcs8PEM(t, mldsaKey),
+		}},
+	}
+
+	seen := map[string]string{}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			first := selfSignedCert(t, tc.key, "first.example.com", 1)
+			renewed := selfSignedCert(t, tc.key, "renewed.example.com", 2)
+			require.NotEqual(t, first.Raw, renewed.Raw)
+
+			want := certificates.SPKISha256(first)
+			assert.Len(t, want, 64)
+			assert.Equal(t, want, certificates.SPKISha256(renewed), "two certificates for one key")
+
+			other, dup := seen[want]
+			assert.False(t, dup, "same value as the %s key", other)
+			seen[want] = tc.name
+
+			for format, content := range tc.files {
+				der, err := privateKeySPKI(afero.NewMemMapFs(), "/etc/ssl/private/key.pem", []byte(content))
+				require.NoError(t, err, format)
+				require.NotNil(t, der, format)
+				assert.Equal(t, first.RawSubjectPublicKeyInfo, der, format)
+				assert.Equal(t, want, spkiSha256Hex(der), format)
+			}
+		})
+	}
+}
+
+// Synthetic (generated). An encrypted PEM or PKCS#8 key hides its public key,
+// and a file that does not decode has none: the field is null without an
+// error, so the key stays listed. Fails if such a key reports a value, an
+// empty string, or an error.
+func TestPrivatekeySpkiSha256_NullWithoutPublicKey(t *testing.T) {
+	blob, err := base64.StdEncoding.DecodeString(measuredMLDSAEncryptedPublicKey)
+	require.NoError(t, err)
+	tests := []struct {
+		name string
+		key  func(t *testing.T) []byte
+	}{
+		{name: "encrypted PKCS#8", key: rsaPKCS8Encrypted},
+		{name: "encrypted legacy PEM", key: rsaLegacyPEMEncrypted},
+		{name: "garbage", key: func(t *testing.T) []byte {
+			return []byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n")
+		}},
+		{name: "not PEM", key: func(t *testing.T) []byte { return []byte("not a key") }},
+		// a composite SSH key has no subjectPublicKeyInfo form
+		{name: "ssh-mldsa44-ed25519", key: func(t *testing.T) []byte { return opensshKeyFile(t, "none", blob) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			const path = "/home/alice/.ssh/id_key"
+			runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{
+				path: {Path: path, Content: string(tc.key(t)), StatData: mock.FileInfo{Mode: 0o600}},
+			}})
+			got := privatekeyFromPath(t, runtime, path).GetSpkiSha256()
+			require.NoError(t, got.Error)
+			assert.True(t, got.IsNull(), "must be null, got %q", got.Data)
+		})
+	}
+}
+
+// Synthetic: a .pub file that cannot be used beside an encrypted PEM key is
+// reported the way fingerprint reports it, not hidden as a null.
+func TestPrivatekeySpkiSha256_PubFileErrors(t *testing.T) {
+	const path = "/home/alice/.ssh/id_rsa"
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, path+".pub", []byte("not a public key\n"), 0o644))
+	_, err := privateKeySPKI(fs, path, encryptedPEMNoKey(t))
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrMalformedData), "%v", err)
+}
+
+// Measured: OpenSSL 4.1.1, 2026-12-24. testdata/sshkeys/dsa_1024_spki.pem is
+// the output of `openssl pkey -pubout` for a 1024-bit DSA key made with
+// `openssl genpkey`. crypto/x509 does not write DSA keys, so the encoder here
+// has to produce the bytes OpenSSL does. The legacy PEM and OpenSSH-format
+// files are built around the same numbers with a made-up private value, since
+// only the public half is read.
+func TestPrivatekeySpkiSha256_DSA(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "sshkeys", "dsa_1024_spki.pem"))
+	require.NoError(t, err)
+	block, _ := pem.Decode(data)
+	require.NotNil(t, block)
+
+	var spki struct {
+		Algorithm struct {
+			OID    asn1.ObjectIdentifier
+			Params struct{ P, Q, G *big.Int }
+		}
+		PublicKey asn1.BitString
+	}
+	rest, err := asn1.Unmarshal(block.Bytes, &spki)
+	require.NoError(t, err)
+	require.Empty(t, rest)
+	y := new(big.Int)
+	rest, err = asn1.Unmarshal(spki.PublicKey.Bytes, &y)
+	require.NoError(t, err)
+	require.Empty(t, rest)
+	pub := dsa.PublicKey{Parameters: dsa.Parameters{P: spki.Algorithm.Params.P, Q: spki.Algorithm.Params.Q, G: spki.Algorithm.Params.G}, Y: y}
+
+	der, ok := dsaPublicKeySPKI(&pub)
+	require.True(t, ok)
+	assert.Equal(t, block.Bytes, der)
+	assert.Equal(t, "f7a8570277bdebae0e5f5ca0d70d65840b03830189b91ad86a0454cb0ce213cb", spkiSha256Hex(der))
+
+	legacy, err := asn1.Marshal(legacyDSAPrivateKey{Version: 0, P: pub.P, Q: pub.Q, G: pub.G, Y: pub.Y, X: big.NewInt(42)})
+	require.NoError(t, err)
+	sshBlob := ssh.Marshal(struct {
+		Type       string
+		P, Q, G, Y *big.Int
+	}{ssh.InsecureKeyAlgoDSA, pub.P, pub.Q, pub.G, pub.Y})
+	for format, content := range map[string][]byte{
+		"legacy PEM": pem.EncodeToMemory(&pem.Block{Type: "DSA PRIVATE KEY", Bytes: legacy}),
+		"OpenSSH":    opensshKeyFile(t, "none", sshBlob),
+	} {
+		got, err := privateKeySPKI(afero.NewMemMapFs(), "/id_dsa", content)
+		require.NoError(t, err, format)
+		assert.Equal(t, block.Bytes, got, format)
+	}
+}
+
+// mldsaSeedAndExpandedPEM is a PKCS#8 ML-DSA-65 key in the "both" form.
+// Measured: OpenSSL 4.1.1, 2026-12-24, `openssl genpkey -algorithm ML-DSA-65`
+// writes the private key as SEQUENCE { OCTET STRING (32-byte seed),
+// OCTET STRING (4032-byte expanded key) } (`openssl asn1parse`). The expanded
+// key here is random bytes, since crypto/mldsa does not export it and it is
+// not read.
+func mldsaSeedAndExpandedPEM(t *testing.T, key *mldsa.PrivateKey) string {
+	t.Helper()
+	expanded := make([]byte, 4032)
+	_, err := rand.Read(expanded)
+	require.NoError(t, err)
+	inner, err := asn1.Marshal(struct{ Seed, Expanded []byte }{key.Bytes(), expanded})
+	require.NoError(t, err)
+	der, err := asn1.Marshal(struct {
+		Version    int
+		Algorithm  pkix.AlgorithmIdentifier
+		PrivateKey []byte
+	}{0, pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}}, inner})
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// Fails if OpenSSL's default ML-DSA key file is not matched to its
+// certificate, or its algorithm reads null as it did before.
+func TestPrivatekeyMLDSASeedAndExpanded(t *testing.T) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	content := mldsaSeedAndExpandedPEM(t, key)
+	// crypto/x509 refuses this form, which is why it is read here
+	_, err = ssh.ParseRawPrivateKey([]byte(content))
+	require.Error(t, err)
+
+	cert := selfSignedCert(t, key, "mldsa.example.com", 1)
+	der, err := privateKeySPKI(afero.NewMemMapFs(), "/etc/ssl/private/mldsa.key", []byte(content))
+	require.NoError(t, err)
+	assert.Equal(t, cert.RawSubjectPublicKeyInfo, der)
+
+	pk := newPrivatekey(content)
+	algo, err := pk.publicKeyAlgorithm()
+	require.NoError(t, err)
+	assert.Equal(t, "ML-DSA", algo)
+	bits, err := pk.publicKeyBits()
+	require.NoError(t, err)
+	assert.Equal(t, int64(15616), bits)
+	encrypted, err := pk.encrypted()
+	require.NoError(t, err)
+	assert.False(t, encrypted)
+
+	// Synthetic: a seed of the wrong length is not a key.
+	bad := mldsaSeedAndExpandedPEM(t, key)
+	block, _ := pem.Decode([]byte(bad))
+	_, ok := parseMLDSASeedAndExpandedKey(block.Bytes[:len(block.Bytes)-1])
+	assert.False(t, ok)
 }

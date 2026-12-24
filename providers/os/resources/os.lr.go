@@ -5648,6 +5648,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"privatekey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetFingerprint()).ToDataRes(types.String)
 	},
+	"privatekey.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPrivatekey).GetSpkiSha256()).ToDataRes(types.String)
+	},
 	"users.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUsers).GetList()).ToDataRes(types.Array(types.Resource("user")))
 	},
@@ -27887,6 +27890,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"java.keystore.entry.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaKeystoreEntry).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
+	"java.keystore.entry.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaKeystoreEntry).GetSpkiSha256()).ToDataRes(types.String)
+	},
 	"java.truststores.paths": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaTruststores).GetPaths()).ToDataRes(types.Array(types.String))
 	},
@@ -29732,6 +29738,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"privatekey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPrivatekey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"privatekey.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPrivatekey).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"users.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62858,6 +62868,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJavaKeystoreEntry).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"java.keystore.entry.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaKeystoreEntry).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"java.truststores.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJavaTruststores).__id, ok = v.Value.(string)
 		return
@@ -68136,6 +68150,7 @@ type mqlPrivatekey struct {
 	PublicKeyAlgorithm plugin.TValue[string]
 	PublicKeyBits      plugin.TValue[int64]
 	Fingerprint        plugin.TValue[string]
+	SpkiSha256         plugin.TValue[string]
 }
 
 // createPrivatekey creates a new instance of this resource
@@ -68210,6 +68225,12 @@ func (c *mqlPrivatekey) GetPublicKeyBits() *plugin.TValue[int64] {
 func (c *mqlPrivatekey) GetFingerprint() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
 		return c.fingerprint()
+	})
+}
+
+func (c *mqlPrivatekey) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 
@@ -160470,6 +160491,7 @@ type mqlJavaKeystoreEntry struct {
 	IsTrustedCertificate plugin.TValue[bool]
 	CreatedAt            plugin.TValue[*time.Time]
 	Certificates         plugin.TValue[[]any]
+	SpkiSha256           plugin.TValue[string]
 }
 
 // createJavaKeystoreEntry creates a new instance of this resource
@@ -160534,6 +160556,12 @@ func (c *mqlJavaKeystoreEntry) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlJavaKeystoreEntry) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 

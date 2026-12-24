@@ -613,6 +613,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"certificate.publicKeyCurve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetPublicKeyCurve()).ToDataRes(types.String)
 	},
+	"certificate.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCertificate).GetSpkiSha256()).ToDataRes(types.String)
+	},
 	"certificate.isExpired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetIsExpired()).ToDataRes(types.Bool)
 	},
@@ -1713,6 +1716,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"certificate.publicKeyCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCertificate).PublicKeyCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"certificate.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCertificate).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"certificate.isExpired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3919,6 +3926,7 @@ type mqlCertificate struct {
 	PublicKeyAlgorithm    plugin.TValue[string]
 	PublicKeyBits         plugin.TValue[int64]
 	PublicKeyCurve        plugin.TValue[string]
+	SpkiSha256            plugin.TValue[string]
 	IsExpired             plugin.TValue[bool]
 	HasSCTs               plugin.TValue[bool]
 	MaxPathLen            plugin.TValue[int64]
@@ -4170,6 +4178,12 @@ func (c *mqlCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
 func (c *mqlCertificate) GetPublicKeyCurve() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PublicKeyCurve, func() (string, error) {
 		return c.publicKeyCurve()
+	})
+}
+
+func (c *mqlCertificate) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 

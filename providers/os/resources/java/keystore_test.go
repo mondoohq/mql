@@ -42,6 +42,7 @@ func TestParseJKS(t *testing.T) {
 			require.True(t, ok, "alias %q", alias)
 			assert.True(t, entry.Trusted)
 			require.Len(t, entry.Certs, 1, "a trusted entry holds exactly one certificate")
+			assert.Nil(t, entry.KeyCert, "a trusted entry holds no private key")
 			assert.False(t, entry.CreatedAt.IsZero(), "keytool records a creation date")
 		}
 	})
@@ -51,6 +52,7 @@ func TestParseJKS(t *testing.T) {
 		require.True(t, ok)
 		assert.False(t, entry.Trusted, "a key entry is not a trusted certificate")
 		require.Len(t, entry.Certs, 1, "the self-signed chain")
+		assert.Equal(t, entry.Certs[0], entry.KeyCert, "the key is identified by its own certificate")
 		// There is no field for key material at all, which is the guarantee:
 		// it cannot be exposed by accident later.
 	})
