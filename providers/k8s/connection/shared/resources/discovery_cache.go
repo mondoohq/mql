@@ -25,17 +25,23 @@ func NewDiscoveryCache() *DiscoveryCache {
 	}
 }
 
-// Get returns the Discovery for key, building it from config on first use.
+// Get returns the Discovery for key, building it from the config newConfig
+// returns on first use. newConfig is where the caller authenticates, so that
+// this too happens once.
 // key must name both the cluster and the credential (see CredentialKey): a
 // Discovery holds clients authenticated as one identity, so two identities
 // sharing an API server URL must not share one.
-func (d *DiscoveryCache) Get(key string, config *rest.Config) (*Discovery, error) {
+func (d *DiscoveryCache) Get(key string, newConfig func() (*rest.Config, error)) (*Discovery, error) {
 	d.mx.Lock()
 	defer d.mx.Unlock()
 	if d.cache[key] != nil {
 		return d.cache[key], nil
 	}
 
+	config, err := newConfig()
+	if err != nil {
+		return nil, err
+	}
 	discovery, err := NewDiscovery(config)
 	if err != nil {
 		return nil, err
