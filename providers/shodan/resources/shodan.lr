@@ -15,9 +15,34 @@ option root = "shodan"
 // open ports, service banners, TLS posture, and known vulnerabilities.
 // Query `shodan.host(ip: "1.2.3.4")` for a single host's exposure,
 // `shodan.domain(name: "example.com")` for a domain's subdomains and DNS
-// records, `shodan.profile` for the connected account, and
-// `shodan.apiPlan` for the plan's scan-credit and monitored-IP limits.
-shodan @root {}
+// records, `shodan.profile` for the connected account,
+// `shodan.apiPlan` for the plan's credits and limits, and `shodan.alerts`
+// for the networks the account monitors.
+shodan @root {
+  // Network alerts active on the account
+  alerts() []shodan.alert
+}
+
+// Shodan Monitor network alert
+//
+// Alert that watches a set of addresses and networks on behalf of the
+// connected account. `networks` lists what is watched and `triggers` names the
+// events that raise a notification. An alert without triggers collects data
+// but notifies nobody.
+private shodan.alert @defaults("name networks") {
+  // Alert ID
+  id string
+  // Alert name
+  name string
+  // Addresses and CIDR ranges the alert watches
+  networks []string
+  // Names of the enabled triggers (e.g. new_service, vulnerable)
+  triggers []string
+  // Time the alert was created
+  createdAt time
+  // Time the alert ends, null for an alert without an end
+  expiresAt time
+}
 
 // Shodan host information
 //
@@ -93,6 +118,30 @@ shodan.host @defaults("ip") {
   isInfrastructure() bool
   // Service banners observed on this host
   services() []shodan.host.service
+  // Whether Shodan has data on this address
+  //
+  // False when Shodan answers that it has no information available for the
+  // address. The other fields are then null, which does not mean that the host
+  // has no open ports.
+  indexed() bool
+  // Services Shodan observed over the last 90 days
+  //
+  // Includes ports that no longer appear in `ports`, which covers the last 30
+  // days. Shodan returns at most the 1,000 most recent observations. Empty when
+  // Shodan has no information on the address.
+  history() []shodan.host.observation
+}
+
+// Single past observation of a service by Shodan
+private shodan.host.observation @defaults("port transport product observedAt") {
+  // Port number
+  port int
+  // Transport protocol (tcp or udp)
+  transport string
+  // Software product recognized on the port, empty if none was recognized
+  product string
+  // Time Shodan observed the service
+  observedAt time
 }
 
 // Service banner observed by Shodan on a specific host port
@@ -267,6 +316,12 @@ shodan.domain @defaults("name") {
   nsrecords() []shodan.nsrecord
   // Hosts the domain and its subdomains resolve to, from A and AAAA records
   hosts() []shodan.host
+  // Whether the DNS data is incomplete
+  //
+  // True when Shodan has more records but refused to return them, for example
+  // because the plan covers only the first page. `subdomains`, `nsrecords` and
+  // `hosts` then hold what was read before that.
+  truncated() bool
 }
 
 // Shodan Search Engine DNS record
@@ -296,13 +351,15 @@ private shodan.nsrecord @defaults("domain subdomain type") {
 // Shodan Search Engine account
 //
 // Account that the connected API key belongs to. Confirms which
-// identity is querying Shodan, whether it holds a paid membership,
-// and how many search credits remain before queries are throttled or
-// blocked, which matters when the account is shared by automation.
+// identity is querying Shodan and whether it holds a paid membership.
+// The credits that searches and scans use are on `shodan.apiPlan`.
 shodan.profile @defaults("displayName"){
   // Whether the account is a member
   member bool
-  // Number of search credits
+  // Credits listed in the account profile
+  //
+  // Not the balance that searches and domain lookups use. That is
+  // `shodan.apiPlan.queryCredits`, and the two can differ.
   credits int
   // Display name
   displayName string
@@ -314,13 +371,21 @@ shodan.profile @defaults("displayName"){
 //
 // API plan attached to the connected account, describing the entitlements
 // and remaining quota available to queries: the plan name, whether the
-// plan is active (unlocked), the scan-credit balance, whether Telnet
-// banner grabbing is permitted, and how many IPs the plan is allowed to
-// monitor. Query this to confirm an account holds the credits and
+// plan is active (unlocked), the query and scan credits left, whether Telnet
+// banner grabbing is permitted, how many IPs the account monitors, and the
+// plan's limit for each. Shodan can report a limit as -1, a value its API
+// documentation shows without explaining it. A limit is null when Shodan
+// doesn't report it. Query this to confirm an account holds the credits and
 // permissions a scan depends on before it runs.
 shodan.apiPlan @defaults("plan"){
   // Number of scan credits
   scanCredits int
+  // Scan credits the plan allows
+  scanCreditsLimit int
+  // Number of query credits left, used by filtered searches and domain lookups
+  queryCredits int
+  // Query credits the plan allows
+  queryCreditsLimit int
   // Name of the plan
   plan string
   // Whether the plan is active
@@ -329,6 +394,8 @@ shodan.apiPlan @defaults("plan"){
   unlockedLeft int
   // Whether Telnet is allowed
   telnet bool
-  // Number of monitored IPs
+  // Number of IPs the account monitors
   monitoredIps int
+  // Number of IPs the plan allows to monitor
+  monitoredIpsLimit int
 }

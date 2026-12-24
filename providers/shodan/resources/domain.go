@@ -6,7 +6,10 @@ package resources
 import (
 	"context"
 	"errors"
+	"sync"
 
+	"github.com/rs/zerolog/log"
+	"github.com/shadowscatcher/shodan"
 	"github.com/shadowscatcher/shodan/models"
 	"github.com/shadowscatcher/shodan/search"
 	"go.mondoo.com/mql/llx"
@@ -35,49 +38,67 @@ func (r *mqlShodanDomain) id() (string, error) {
 	return "shodan.domain/" + r.Name.Data, nil
 }
 
+// mqlShodanDomainInternal keeps the outcome of the one lookup that fills every
+// field, so a refused lookup is an error on each of them and is not repeated.
+type mqlShodanDomainInternal struct {
+	lock     sync.Mutex
+	fetched  bool
+	fetchErr error
+}
+
 func (r *mqlShodanDomain) fetchBaseInformation() error {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if !r.fetched {
+		r.fetchErr = r.lookup()
+		r.fetched = true
+	}
+	return r.fetchErr
+}
+
+// readDomain reads every page of a domain. Shodan can refuse the pages after
+// the first, depending on the plan. The pages read before that are kept, and
+// truncated is true. Any other failure fails the whole read.
+func readDomain(client *shodan.Client, domain string) (res models.Domain, truncated bool, err error) {
+	query := search.DomainQuery{Domain: domain, Page: 1}
+	for {
+		ctx, status := connection.WithStatus(context.Background())
+		page, err := client.DnsDomain(ctx, query)
+		if err != nil {
+			if query.Page > 1 && connection.IsRefused(*status) {
+				log.Warn().Err(err).Str("domain", domain).Int("page", query.Page).
+					Msg("Shodan refused a further page of DNS records, keeping the pages already read")
+				return res, true, nil
+			}
+			return models.Domain{}, false, connection.APIError(*status, err)
+		}
+
+		res.Tags = page.Tags
+		res.Subdomains = append(res.Subdomains, page.Subdomains...)
+		res.Data = append(res.Data, page.Data...)
+
+		if !page.More {
+			return res, false, nil
+		}
+		query.Page++
+	}
+}
+
+func (r *mqlShodanDomain) lookup() error {
 	conn := r.MqlRuntime.Connection.(*connection.ShodanConnection)
 	client := conn.Client()
 	if client == nil {
 		return errors.New("cannot retrieve new data while using a mock connection")
 	}
 
-	// set default information
-	r.Tags = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
-	r.Subdomains = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
-	r.Nsrecords = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
-
-	ctx := context.Background()
 	domain := r.Name.Data
-	domainSearch := search.DomainQuery{
-		Domain: domain,
-		Page:   1,
+	result, truncated, err := readDomain(client, domain)
+	if err != nil {
+		return err
 	}
-
-	var tags []string
-	subdomains := make([]string, 0)
-	nsrecords := make([]models.NsRecord, 0)
-	for {
-		results, err := client.DnsDomain(ctx, domainSearch)
-		if err != nil {
-			return err
-		}
-
-		tags = results.Tags
-		subdomains = append(subdomains, results.Subdomains...)
-		nsrecords = append(nsrecords, results.Data...)
-
-		if results.More == false {
-			break
-		}
-		domainSearch.Page++
-	}
-
-	r.Tags = plugin.TValue[[]any]{Data: convert.SliceAnyToInterface(tags), Error: nil, State: plugin.StateIsSet}
-	r.Subdomains = plugin.TValue[[]any]{Data: convert.SliceAnyToInterface(subdomains), Error: nil, State: plugin.StateIsSet}
 
 	var mqlNsRecords []any
-	for _, nsrecord := range nsrecords {
+	for _, nsrecord := range result.Data {
 		// Shodan emits DNS last_seen without a timezone (e.g.
 		// "2021-03-15T00:00:00.000000"), so use the shared parser rather than a
 		// strict RFC3339 parse that would silently null the field.
@@ -94,6 +115,9 @@ func (r *mqlShodanDomain) fetchBaseInformation() error {
 		mqlNsRecords = append(mqlNsRecords, recordResource)
 	}
 	r.Nsrecords = plugin.TValue[[]any]{Data: mqlNsRecords, Error: nil, State: plugin.StateIsSet}
+	r.Tags = plugin.TValue[[]any]{Data: convert.SliceAnyToInterface(result.Tags), Error: nil, State: plugin.StateIsSet}
+	r.Subdomains = plugin.TValue[[]any]{Data: convert.SliceAnyToInterface(result.Subdomains), Error: nil, State: plugin.StateIsSet}
+	r.Truncated = plugin.TValue[bool]{Data: truncated, Error: nil, State: plugin.StateIsSet}
 
 	return nil
 }
@@ -108,6 +132,10 @@ func (r *mqlShodanDomain) subdomains() ([]any, error) {
 
 func (r *mqlShodanDomain) nsrecords() ([]any, error) {
 	return nil, r.fetchBaseInformation()
+}
+
+func (r *mqlShodanDomain) truncated() (bool, error) {
+	return false, r.fetchBaseInformation()
 }
 
 func (r *mqlShodanDomain) hosts() ([]any, error) {

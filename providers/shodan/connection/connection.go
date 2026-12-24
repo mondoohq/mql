@@ -54,7 +54,7 @@ func NewShodanConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		return nil, errors.New("a valid Shodan token is required, pass --token '<yourtoken>' or set SHODAN_TOKEN environment variable")
 	}
 
-	client, err := shodan.GetClient(token, http.DefaultClient, true)
+	client, err := shodan.GetClient(token, NewHTTPClient(http.DefaultTransport), true)
 	if err != nil {
 		return nil, err
 	}
