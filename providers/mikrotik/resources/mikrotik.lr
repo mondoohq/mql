@@ -47,6 +47,13 @@ mikrotik @root {
   snmp() mikrotik.snmp
   // Network interfaces configured on the device
   interfaces() []mikrotik.interface
+  // Interface lists that firewall rules and services refer to by name
+  //
+  // The predefined lists and the ones the operator defined, such as WAN and
+  // LAN. For example
+  // `mikrotik.interfaceLists.where(name == "WAN") { members { interface } }`.
+  // Empty on RouterOS releases without interface lists.
+  interfaceLists() []mikrotik.interface.list
   // Bridge interfaces
   bridges() []mikrotik.interface.bridge
   // VLAN interfaces
@@ -397,6 +404,51 @@ mikrotik.interface @defaults("name type running") {
   addresses() []mikrotik.ip.address
   // IPv6 addresses assigned to this interface
   ipv6Addresses() []mikrotik.ipv6.address
+}
+
+// MikroTik interface list
+private mikrotik.interface.list @defaults("name builtin dynamic") {
+  // Interface list name
+  name string
+  // Whether this is one of the lists RouterOS predefines
+  //
+  // The predefined lists are all, none, dynamic, and static.
+  builtin bool
+  // Whether the list was created dynamically
+  dynamic bool
+  // Optional comment attached to the list
+  comment string
+  // Lists whose members this list also contains
+  //
+  // RouterOS adds the members of the included lists, then removes those of the
+  // excluded lists, then adds the list's own `members`. A deleted list is left
+  // out. Null when the device does not report the setting.
+  includedLists() []mikrotik.interface.list
+  // Lists whose members are removed from this list
+  //
+  // A deleted list is left out. Null when the device does not report the setting.
+  excludedLists() []mikrotik.interface.list
+  // Members configured on this list
+  //
+  // The entries in `/interface/list/member` that name this list. Interfaces
+  // that belong to the list only through `includedLists`, and those RouterOS
+  // places in a predefined list, have no entry.
+  members() []mikrotik.interface.list.member
+}
+
+// Member entry of a MikroTik interface list
+private mikrotik.interface.list.member @defaults("interface.name disabled dynamic") {
+  // Whether the entry is disabled
+  disabled bool
+  // Whether the entry was added dynamically rather than configured
+  dynamic bool
+  // Optional comment attached to the entry
+  comment string
+  // Interface the entry adds to the list
+  //
+  // A bridge stands for itself, not for its ports. Null when the entry names an
+  // interface the device no longer has.
+  interface() mikrotik.interface
 }
 
 // MikroTik bridge interface
