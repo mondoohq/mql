@@ -18,7 +18,8 @@ packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
 
 Amended 2026-12-24: a deb package whose name only the operating system's
 indexes list is `os` only when the build is the distribution's; otherwise it
-is null (see "dpkg cases").
+is null (see "dpkg cases"). The reason given for Package Hub packages on SLES
+is corrected too (see "SUSE cases").
 
 Deciders: @tas50, @chris-rock
 
@@ -333,8 +334,11 @@ packages carry release tags such as `bp156`, `bp157` and `bp160`. `icinga2-bin` 
 `suse-build-key` does not, so the same binary is `vendor-repository`, with
 the repository alias from the zypper history as its name (`bp` here).
 
-Decided: this stays so on SLES. SUSE does not maintain Package Hub packages and
-publishes no SLES advisories for them. Marking them as operating-system
+Decided: this stays so on SLES. These are community builds from the openSUSE
+Backports project, not SUSE packages. SUSE's security data does list fixed
+Package Hub versions, but their advisories are openSUSE advisories filed under
+the Package Hub product, not under SLES or its modules. So the
+advisory data that covers SLES and its modules does not cover them. Marking them as operating-system
 packages would tell consumers that the distribution's advisories cover them,
 and they do not. The signature is the rule here as everywhere: a package not
 signed by a key of `suse-build-key` is not the operating system's. Leap is
