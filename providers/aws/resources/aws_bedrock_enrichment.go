@@ -226,6 +226,13 @@ func initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.R
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockImportedModel, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	detail, err := svc.GetImportedModel(context.Background(), &bedrock.GetImportedModelInput{ModelIdentifier: &arnVal})
