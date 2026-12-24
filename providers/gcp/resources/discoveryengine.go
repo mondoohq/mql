@@ -564,6 +564,9 @@ func initGcpProjectDiscoveryEngineServiceEngine(runtime *plugin.Runtime, args ma
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectDiscoveryEngineServiceEngine, name); cached != nil {
+		return nil, cached, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
 	if err != nil {

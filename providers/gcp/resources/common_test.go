@@ -23,6 +23,7 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/compute/v1"
 	"google.golang.org/api/iam/v1"
@@ -651,4 +652,30 @@ func TestParentFolderFromId(t *testing.T) {
 		require.NoError(t, err)
 		assert.Nil(t, f)
 	})
+}
+
+func TestCachedByResourceName(t *testing.T) {
+	const kind = ResourceGcpProjectVertexaiServiceEndpoint
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Callback: &testCallbacks{}}
+	add := func(kind, id string, res plugin.Resource) plugin.Resource {
+		runtime.Resources.Set(kind+"\x00"+id, res)
+		return res
+	}
+
+	// Measured: Vertex AI and Discovery Engine lists name resources by project
+	// number, 2026-12-24. Model Armor uses the project id.
+	byNumber := add(kind, "projects/123/locations/us-central1/endpoints/1", &mqlGcpProjectVertexaiServiceEndpoint{})
+	byId := add(kind, "projects/my-project/locations/us-central1/endpoints/2", &mqlGcpProjectVertexaiServiceEndpoint{})
+
+	const wantByNumber = "projects/my-project/locations/us-central1/endpoints/1"
+	assert.Nil(t, cachedByResourceName(runtime, kind, wantByNumber), "the project number is not known yet")
+
+	add(ResourceGcpProject, "my-project", &mqlGcpProject{
+		Number: plugin.TValue[string]{Data: "123", State: plugin.StateIsSet},
+	})
+	assert.Same(t, byNumber, cachedByResourceName(runtime, kind, wantByNumber))
+	assert.Same(t, byId, cachedByResourceName(runtime, kind, "projects/my-project/locations/us-central1/endpoints/2"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/my-project/locations/europe-west4/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/other/locations/us-central1/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, ""))
 }
