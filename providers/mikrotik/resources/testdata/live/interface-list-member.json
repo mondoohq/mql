@@ -1,0 +1,31 @@
+[
+ {
+  ".id": "*1",
+  "comment": "uplink",
+  "disabled": "false",
+  "dynamic": "false",
+  "interface": "ether1",
+  "list": "WAN"
+ },
+ {
+  ".id": "*2",
+  "disabled": "true",
+  "dynamic": "false",
+  "interface": "ether2",
+  "list": "WAN"
+ },
+ {
+  ".id": "*3",
+  "disabled": "false",
+  "dynamic": "false",
+  "interface": "br-lan",
+  "list": "LAN"
+ },
+ {
+  ".id": "*4",
+  "disabled": "false",
+  "dynamic": "false",
+  "interface": "*4",
+  "list": "LAN"
+ }
+]
