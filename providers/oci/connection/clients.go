@@ -77,14 +77,14 @@ import (
 // common.NewClientWithConfig gives each client a fresh OciHTTPTransportWrapper,
 // and therefore its own connection pool, a fifty-compartment tenancy across
 // five regions built 250 clients that shared no TCP connections and repeated
-// the TLS handshake for every one. Reusing a client per region is what lets the
-// SDK's transport pool do its job.
+// the TLS handshake for every one. Reusing a client per region avoids building
+// them, and useSharedTransport puts them all on one connection pool.
 //
 // The safety condition is narrow and worth stating: a shared client must never
 // be mutated after it is published. BaseClient.Call takes a value receiver and
 // prepareRequest writes nothing back to the client, so concurrent requests are
-// safe - but SetRegion, SetCustomClientConfiguration and the HTTPClient swap in
-// failFastOnUnreachableRegion all write to the client. Those happen inside the
+// safe - but SetRegion, SetCustomClientConfiguration and the HTTPClient swaps in
+// useSharedTransport and failFastOnUnreachableRegion all write to the client. Those happen inside the
 // build closure below, before the client is ever visible to another goroutine,
 // and nothing outside this file touches a client afterwards.
 
@@ -151,6 +151,7 @@ func regionalClient[T any, PT ociClient[T]](
 			return nil, err
 		}
 		regioned := PT(&client)
+		useSharedTransport(regioned)
 		regioned.SetRegion(region)
 		return regioned, nil
 	})
@@ -176,6 +177,7 @@ func aiClient[T any, PT ociClient[T]](
 			return nil, err
 		}
 		regioned := PT(&client)
+		useSharedTransport(regioned)
 		regioned.SetRegion(region)
 		failFastOnUnreachableRegion(base(regioned))
 		return regioned, nil
@@ -199,7 +201,12 @@ func endpointClient[T any](c *OciConnection, service, endpoint string, build fun
 // with a different client type.
 func (c *OciConnection) IdentityClient() (identity.IdentityClient, error) {
 	return cachedClient(c, "identity-global", func() (identity.IdentityClient, error) {
-		return identity.NewIdentityClientWithConfigurationProvider(c.config)
+		client, err := identity.NewIdentityClientWithConfigurationProvider(c.config)
+		if err != nil {
+			return client, err
+		}
+		useSharedTransport(&client)
+		return client, nil
 	})
 }
 
@@ -222,6 +229,7 @@ func (c *OciConnection) IdentityDomainsClient(endpoint string) (*identitydomains
 		if err != nil {
 			return nil, err
 		}
+		useSharedTransport(&client)
 		client.Interceptor = collapseScimAttributeSets
 		return &client, nil
 	})
@@ -453,6 +461,7 @@ func (c *OciConnection) KmsManagementClient(endpoint string) (*keymanagement.Kms
 		if err != nil {
 			return nil, err
 		}
+		useSharedTransport(&client)
 		return &client, nil
 	})
 }
