@@ -386,8 +386,7 @@ func (g *mqlGcpProjectNetworkSecurityService) clientTlsPolicies() ([]any, error)
 		return nil, err
 	}
 
-	res := []any{}
-	listPage := func(page *networksecurity.ListClientTlsPoliciesResponse) error {
+	listPage := func(res *[]any, page *networksecurity.ListClientTlsPoliciesResponse) error {
 		for _, p := range page.ClientTlsPolicies {
 			clientCertificate, err := convert.JsonToDict(p.ClientCertificate)
 			if err != nil {
@@ -410,25 +409,34 @@ func (g *mqlGcpProjectNetworkSecurityService) clientTlsPolicies() ([]any, error)
 			if err != nil {
 				return err
 			}
-			res = append(res, mqlPolicy)
+			*res = append(*res, mqlPolicy)
 		}
 		return nil
 	}
 
-	for _, location := range locations {
+	results := fanOut(locations, func(location string) ([]any, error) {
+		var res []any
 		locParent := fmt.Sprintf("projects/%s/locations/%s", g.ProjectId.Data, location)
-		if err := nsSvc.Projects.Locations.ClientTlsPolicies.List(locParent).Pages(ctx, listPage); err != nil {
+		err := nsSvc.Projects.Locations.ClientTlsPolicies.List(locParent).Pages(ctx, func(page *networksecurity.ListClientTlsPoliciesResponse) error {
+			return listPage(&res, page)
+		})
+		return res, err
+	})
+
+	res := []any{}
+	for i, r := range results {
+		if r.err != nil {
 			// One unreadable location establishes nothing about the others, and
 			// the policies already collected are real. Keep them and carry on:
 			// abandoning the walk here would report a field that is populated
 			// in most regions as empty because one region refused.
-			if isSkippable(err) {
-				log.Warn().Err(err).Str("location", location).
-					Msg("could not list client TLS policies")
-				continue
+			if !isSkippable(r.err) {
+				return nil, r.err
 			}
-			return nil, err
+			log.Warn().Err(r.err).Str("location", locations[i]).
+				Msg("could not list client TLS policies")
 		}
+		res = append(res, r.items...)
 	}
 	return res, nil
 }
