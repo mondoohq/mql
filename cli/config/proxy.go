@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 	rangerUtils "go.mondoo.com/mql/utils/ranger"
 	"go.mondoo.com/mql/utils/sysproxy"
@@ -91,6 +92,19 @@ func systemProxyEnabled(configured *bool) bool {
 		return *configured
 	}
 	return true
+}
+
+// exportSystemProxyOptOut sets MONDOO_SYSTEM_PROXY=false in this process when
+// the config file says system_proxy: false. Platform clients that are built
+// without a CommonOpts (upstream.DefaultHttpClient) know only the variable. A
+// value that is already in the environment stays, because it has precedence.
+func exportSystemProxyOptOut() {
+	if os.Getenv(sysproxy.EnvSystemProxy) != "" || SystemProxyEnabled() {
+		return
+	}
+	if err := os.Setenv(sysproxy.EnvSystemProxy, "false"); err != nil {
+		log.Warn().Err(err).Msg("could not turn off the system proxy settings")
+	}
 }
 
 // ProxyFunc returns the proxy selector for Mondoo Platform traffic, following
