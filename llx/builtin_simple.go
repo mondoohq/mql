@@ -2470,6 +2470,46 @@ func stringNotInArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 	return BoolTrue, 0, nil
 }
 
+// maxTextElements is the most values that find, lines, split and json take out
+// of one string. Every value costs several times the memory of the text it
+// comes from: a file with nothing but line breaks grows to more than 30 times
+// its size. A 128 MiB file, the most a provider reads, stays below the limit
+// if its lines are 13 characters long on average.
+const maxTextElements = 10_000_000
+
+func tooManyTextElements(call string, typ types.Type) *RawData {
+	return &RawData{
+		Type:  typ,
+		Error: errors.New("cannot call '" + call + "' on this string, it has more than " + strconv.Itoa(maxTextElements) + " elements"),
+	}
+}
+
+// jsonExceeds reports whether a JSON document holds more than max values. It
+// counts what starts a list or a map, or separates two values, outside of
+// strings, which is at least one for every value but the first.
+func jsonExceeds(doc string, max int) bool {
+	count := 0
+	inString := false
+	for i := 0; i < len(doc); i++ {
+		switch doc[i] {
+		case '"':
+			inString = !inString
+		case '\\':
+			if inString {
+				i++
+			}
+		case '[', '{', ',':
+			if inString {
+				continue
+			}
+			if count++; count > max {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func stringFindV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
 	if bind.Value == nil {
 		return ArrayData([]any{}, types.String), 0, nil
@@ -2491,7 +2531,10 @@ func stringFindV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 		return nil, 0, errors.New("Failed to compile regular expression: " + reContent)
 	}
 
-	list := re.FindAllString(bind.Value.(string), -1)
+	list := re.FindAllString(bind.Value.(string), maxTextElements+1)
+	if len(list) > maxTextElements {
+		return tooManyTextElements("find", types.Array(types.String)), 0, nil
+	}
 	res := make([]any, len(list))
 	for i := range list {
 		res[i] = list[i]
@@ -2560,6 +2603,9 @@ func stringLinesV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 	}
 
 	s := bind.Value.(string)
+	if strings.Count(s, "\n") >= maxTextElements {
+		return tooManyTextElements("lines", types.Array(types.String)), 0, nil
+	}
 	lines := strings.Split(s, "\n")
 	res := make([]any, len(lines))
 	for i := range lines {
@@ -2588,7 +2634,11 @@ func stringSplitV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 		}, 0, nil
 	}
 
-	splits := strings.Split(bind.Value.(string), arg.Value.(string))
+	s, sep := bind.Value.(string), arg.Value.(string)
+	if strings.Count(s, sep) >= maxTextElements {
+		return tooManyTextElements("split", types.Array(types.String)), 0, nil
+	}
+	splits := strings.Split(s, sep)
 	res := make([]any, len(splits))
 	for i := range splits {
 		res[i] = splits[i]
@@ -2655,6 +2705,10 @@ func stringJsonV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 	s, ok := bind.Value.(string)
 	if !ok {
 		return nil, 0, errors.New("failed to parse JSON, value is not a string")
+	}
+
+	if jsonExceeds(s, maxTextElements) {
+		return tooManyTextElements("json", types.Dict), 0, nil
 	}
 
 	var res any
