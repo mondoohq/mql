@@ -4,6 +4,7 @@
 package vm_test
 
 import (
+	"context"
 	"errors"
 	. "go.mondoo.com/mql/exec/vm"
 	"strings"
@@ -681,6 +682,45 @@ func TestReportDoesNotGoByTheID(t *testing.T) {
 
 	assert.Equal(t, int64(1), run(first))
 	assert.Equal(t, int64(4), run(second))
+}
+
+// cancellingRuntime ends the context of a run while it answers a field, and
+// counts the fields it is asked for.
+type cancellingRuntime struct {
+	llx.Runtime
+	cancel context.CancelFunc
+	reads  int
+}
+
+func (r *cancellingRuntime) WatchAndUpdate(res llx.Resource, field, watcher string, callback func(any, error)) error {
+	if field == "uid" {
+		r.reads++
+		r.cancel()
+	}
+	return r.Runtime.WatchAndUpdate(res, field, watcher, callback)
+}
+
+// Synthetic: a run ends with its context. It sends nothing, and does not ask for
+// the classic executor either.
+func TestReportStopsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt := &cancellingRuntime{Runtime: testutils.LinuxMock(), cancel: cancel}
+	// A loop over a long list, and in it another one over the same list.
+	bundle, err := mqlc.Compile("users.where(uid == 0).length; props.n.where(_ >= 0 && props.n.where(_ == -1).length == 0).length",
+		mqlc.SimpleProps{"n": llx.ArrayPrimitive([]*llx.Primitive{llx.IntPrimitive(0)}, types.Int)},
+		mqlc.NewConfigFrom(rt, mql.DefaultFeatures))
+	require.NoError(t, err)
+	list := make([]*llx.Primitive, 2_000)
+	for i := range list {
+		list[i] = llx.IntPrimitive(int64(i))
+	}
+	props := map[string]*llx.Primitive{"n": llx.ArrayPrimitive(list, types.Int)}
+
+	assert.True(t, ReportWithContext(ctx, bundle.CodeV2, rt, props, func(res *llx.RawResult) {
+		t.Errorf("sent %v after the context ended", res.Data.Value)
+	}))
+	assert.Positive(t, rt.reads, "the run did not get to the field that cancels it")
 }
 
 // Properties are given to a run, as they are to the classic executor.

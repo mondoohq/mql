@@ -4,6 +4,7 @@
 package vm
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -58,6 +59,14 @@ var ran, declined atomic.Uint64
 // compiled once, however many assets they run on. Report can be called from
 // several goroutines.
 func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
+	return ReportWithContext(context.Background(), code, rt, props, send)
+}
+
+// ReportWithContext is Report for a caller that may stop waiting. The run ends
+// soon after ctx does: between two instructions, not inside a builtin or a call
+// of the runtime. It then reports true without having sent anything, since the
+// classic executor would have no time to run the code either.
+func ReportWithContext(ctx context.Context, code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
 	program := compiled.get(code, rt.Schema())
 	if program == nil {
 		declined.Add(1)
@@ -67,12 +76,12 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 	defer func() {
 		// A machine waiting for its next run should not keep an asset's
 		// resources alive.
-		machine.Props, machine.data, machine.letPanic = nil, nil, false
+		machine.Props, machine.data, machine.letPanic, machine.ctx = nil, nil, false, nil
 		clear(machine.slots)
 		clear(machine.results)
 		machines.Put(machine)
 	}()
-	machine.Props, machine.letPanic = props, true
+	machine.Props, machine.letPanic, machine.ctx = props, true, ctx
 	// The classic executor asks for fields under a name of its own and has
 	// the runtime forget the name when it is done. So does this.
 	watcher := "vm/" + strconv.FormatUint(reports.Add(1), 36)
@@ -88,6 +97,10 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 			ran.Add(1)
 			panic(panicked)
 		}
+	}
+	if err != nil && ctx.Err() != nil {
+		ran.Add(1)
+		return true
 	}
 	if err != nil {
 		declined.Add(1)

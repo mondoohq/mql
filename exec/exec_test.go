@@ -4,8 +4,10 @@
 package exec_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,6 +32,40 @@ func TestMain(m *testing.M) {
 	}
 	// verify that we are not leaking goroutines
 	goleak.VerifyTestMain(m, opts...)
+}
+
+// slowRuntime does not answer a field before release is closed.
+type slowRuntime struct {
+	llx.Runtime
+	release chan struct{}
+}
+
+func (r *slowRuntime) WatchAndUpdate(res llx.Resource, field, watcher string, callback func(any, error)) error {
+	<-r.release
+	return r.Runtime.WatchAndUpdate(res, field, watcher, callback)
+}
+
+// Synthetic: a caller with a deadline gets the error of its own context, long
+// before the time limit of a query.
+func TestExecuteCodeWithContext(t *testing.T) {
+	rt := &slowRuntime{Runtime: runtime(), release: make(chan struct{})}
+	defer close(rt.release)
+	bundle, err := mqlc.Compile("asset.platform", nil, mqlc.NewConfigFrom(rt, testutils.Features))
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := exec.ExecuteCodeWithContext(ctx, rt, bundle, nil, testutils.Features)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the execution did not end with its context")
+	}
 }
 
 func TestMqlHundreds(t *testing.T) {

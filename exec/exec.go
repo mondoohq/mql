@@ -4,6 +4,7 @@
 package exec
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -87,6 +88,18 @@ func ExecStrict(query string, runtime llx.Runtime, features mql.Features, props 
 }
 
 func ExecuteCode(runtime llx.Runtime, codeBundle *llx.CodeBundle, props map[string]*llx.Primitive, features mql.Features) (map[string]*llx.RawResult, error) {
+	return ExecuteCodeWithContext(context.Background(), runtime, codeBundle, props, features)
+}
+
+// ExecuteCodeWithContext is ExecuteCode for a caller with a deadline or a
+// cancellation of its own. When ctx ends, the execution stops and the error of
+// ctx is returned. A call into a provider that cannot be interrupted is left to
+// finish on its own and its result is dropped.
+func ExecuteCodeWithContext(ctx context.Context, runtime llx.Runtime, codeBundle *llx.CodeBundle, props map[string]*llx.Primitive, features mql.Features) (map[string]*llx.RawResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	// Content narrowed to a set of asset roots says which assets it is about
 	// (ADR 031). Running it against an asset outside that set produces answers
 	// about a platform the content was never written for - nulls that read as
@@ -143,6 +156,7 @@ func ExecuteCode(runtime llx.Runtime, codeBundle *llx.CodeBundle, props map[stri
 
 	builder := internal.NewBuilder()
 	builder.WithFeatures(features)
+	builder.WithContext(ctx)
 
 	builder.AddQuery(codeBundle, nil, props)
 	for _, checksum := range internal.CodepointChecksums(codeBundle) {
