@@ -337,15 +337,15 @@ the repository alias from the zypper history as its name (`bp` here).
 Decided: this stays so on SLES. These are community builds from the openSUSE
 Backports project, not SUSE packages. SUSE's security data does list fixed
 Package Hub versions, but their advisories are openSUSE advisories filed under
-the Package Hub product, not under SLES or its modules. So the
-advisory data that covers SLES and its modules does not cover them. Marking them as operating-system
-packages would tell consumers that the distribution's advisories cover them,
-and they do not. The signature is the rule here as everywhere: a package not
-signed by a key of `suse-build-key` is not the operating system's. Leap is
-the contrast: it ships and patches the Backports packages, and its
-`openSUSE-build-key` installs their keys, so there they are `os`. No key
-list beyond the key package's is kept for SLES. A test pins both outcomes with
-the real headers above.
+the Package Hub product, not under SLES or its modules. So the advisory data
+that covers SLES and its modules does not cover them. Marking them as
+operating-system packages would tell consumers that the distribution's
+advisories cover them, and they do not. The signature is the rule here as
+everywhere: a package not signed by a key of `suse-build-key` is not the
+operating system's. Leap is the contrast: it ships and patches the Backports
+packages, and its `openSUSE-build-key` installs their keys, so there they are
+`os`. No key list beyond the key package's is kept for SLES. A test pins both
+outcomes with the real headers above.
 
 Also `vendor-repository`: OBS project repositories. `fish` from
 `shells:fish:release:4`, installed on the same 15.6 container, is signed by that
