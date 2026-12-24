@@ -19,10 +19,11 @@ import (
 const redisEnterpriseClusterResource = "azure.subscription.cacheService.redisEnterpriseCluster"
 
 type mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterInternal struct {
-	cacheEncryptionKeyUrl        string
-	cacheEncryptionKeyIdentityId string
-	cacheSystemAssignedPrincipal string
-	cacheSystemAssignedTenant    string
+	cacheEncryptionKeyUrl           string
+	cacheEncryptionKeyIdentityId    string
+	cacheSystemAssignedPrincipal    string
+	cacheSystemAssignedTenant       string
+	cachePrivateEndpointConnections []*armredisenterprise.PrivateEndpointConnection
 }
 
 func (a *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) id() (string, error) {
@@ -139,7 +140,19 @@ func newRedisEnterpriseCluster(runtime *plugin.Runtime, cluster *armredisenterpr
 	mqlCluster.cacheEncryptionKeyIdentityId = convert.ToValue(redisEnterpriseKeyIdentity(cluster).UserAssignedIdentityResourceID)
 	mqlCluster.cacheSystemAssignedPrincipal = convert.ToValue(identity.PrincipalID)
 	mqlCluster.cacheSystemAssignedTenant = convert.ToValue(identity.TenantID)
+	mqlCluster.cachePrivateEndpointConnections = orZero(cluster.Properties).PrivateEndpointConnections
 	return mqlCluster, nil
+}
+
+// privateEndpointConnections reads the list the cluster response carries. A
+// response without it is null, not empty: an empty list would state that the
+// cluster has no private endpoint.
+func (a *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) privateEndpointConnections() ([]any, error) {
+	if a.cachePrivateEndpointConnections == nil {
+		a.PrivateEndpointConnections.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
 }
 
 func (a *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) encryptionKey() (*mqlAzureSubscriptionKeyVaultServiceKey, error) {
