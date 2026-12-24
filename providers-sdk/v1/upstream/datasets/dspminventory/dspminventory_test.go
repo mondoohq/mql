@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"google.golang.org/protobuf/encoding/protodelim"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -349,6 +351,43 @@ func TestReadRefusesOversizedRecordBeforeReadingIt(t *testing.T) {
 	n := binary.PutUvarint(prefix[:], MaxRecordBytes+1)
 	_, err := Read(bytes.NewReader(prefix[:n]))
 	assert.True(t, errors.Is(err, ErrLimit), "Read: %v", err)
+}
+
+// TestDatasetBytesLimit: Write and Read refuse a dataset whose records are
+// within every other limit, but are too large together.
+// Synthetic: no producer sends records this large.
+func TestDatasetBytesLimit(t *testing.T) {
+	const records = MaxDatasetBytes/MaxRecordBytes + 1
+
+	name := strings.Repeat("a", MaxRecordBytes-64)
+	recs := make([]*Record, records+1)
+	for i := range recs {
+		recs[i] = &Record{Record: &Record_Entity{Entity: &Entity{Name: name}}}
+	}
+	_, err := Write(io.Discard, recs)
+	assert.ErrorIs(t, err, ErrLimit)
+
+	// One entity whose name is on the wire many times: the last one wins, so
+	// the records that Read keeps are small and the test needs little memory.
+	entity, err := proto.Marshal(&Entity{Name: name[:1000]})
+	require.NoError(t, err)
+	entity = bytes.Repeat(entity, MaxRecordBytes/len(entity)-1)
+	fieldNumber := (&Record{}).ProtoReflect().Descriptor().Fields().ByName("entity").Number()
+	record := protowire.AppendTag(nil, fieldNumber, protowire.BytesType)
+	record = protowire.AppendBytes(record, entity)
+	framed := append(binary.AppendUvarint(nil, uint64(len(record))), record...)
+
+	var stream []io.Reader
+	for range MaxDatasetBytes/len(record) + 1 {
+		stream = append(stream, bytes.NewReader(framed))
+	}
+	_, err = Read(io.MultiReader(stream[1:]...))
+	assert.NoError(t, err, "at the limit is fine")
+	for i := range stream {
+		stream[i] = bytes.NewReader(framed)
+	}
+	_, err = Read(io.MultiReader(stream...))
+	assert.ErrorIs(t, err, ErrLimit)
 }
 
 func TestReadTruncated(t *testing.T) {

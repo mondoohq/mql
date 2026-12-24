@@ -154,8 +154,9 @@ reviewed entry in its allow list. The allow list starts empty.
   relationships, 1,000 unresolved stores or 100,000 flows, or more than
   212,000 records in all (their sum). The total also bounds records no
   per-kind limit counts, a record with no kind set or of a kind from a newer
-  producer, which can be zero bytes long. `Write` refuses the same, so a
-  producer cannot build an upload the reader refuses.
+  producer, which can be zero bytes long. The records together may take at
+  most 256 MiB, because `Read` returns all of them at once. `Write` refuses the
+  same, so a producer cannot build an upload the reader refuses.
 
 ### 7. The generate wiring covers nested packages
 
