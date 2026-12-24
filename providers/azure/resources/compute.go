@@ -786,6 +786,34 @@ func (a *mqlAzureSubscriptionComputeServiceVm) osDisk() (*mqlAzureSubscriptionCo
 	return res.(*mqlAzureSubscriptionComputeServiceDisk), nil
 }
 
+// listedDisk returns the disk from the subscription's disk list, or nil when the
+// list does not hold it. The list and a Get return the same record, but the
+// list can spell the resource group in the id in upper case.
+func listedDisk(runtime *plugin.Runtime, id string) *mqlAzureSubscriptionComputeServiceDisk {
+	disk, _ := lookupInServiceList(runtime, ResourceAzureSubscriptionComputeService,
+		func(s *mqlAzureSubscriptionComputeService) *plugin.TValue[[]any] { return s.GetDisks() },
+		id).(*mqlAzureSubscriptionComputeServiceDisk)
+	return disk
+}
+
+// listedInterface returns the network interface from the subscription's
+// interface list, or nil when the list does not hold it. The list and a Get
+// return the same record.
+func listedInterface(runtime *plugin.Runtime, id string) *mqlAzureSubscriptionNetworkServiceInterface {
+	nic, _ := lookupInServiceList(runtime, ResourceAzureSubscriptionNetworkService,
+		func(s *mqlAzureSubscriptionNetworkService) *plugin.TValue[[]any] { return s.GetInterfaces() },
+		id).(*mqlAzureSubscriptionNetworkServiceInterface)
+	return nic
+}
+
+// listedPublicIP is listedInterface for public IP addresses.
+func listedPublicIP(runtime *plugin.Runtime, id string) *mqlAzureSubscriptionNetworkServiceIpAddress {
+	ip, _ := lookupInServiceList(runtime, ResourceAzureSubscriptionNetworkService,
+		func(s *mqlAzureSubscriptionNetworkService) *plugin.TValue[[]any] { return s.GetPublicIpAddresses() },
+		id).(*mqlAzureSubscriptionNetworkServiceIpAddress)
+	return ip
+}
+
 func (a *mqlAzureSubscriptionComputeServiceVm) dataDisks() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	propertiesDict := a.Properties.Data
@@ -819,10 +847,15 @@ func (a *mqlAzureSubscriptionComputeServiceVm) dataDisks() ([]any, error) {
 		index  int
 	}
 	clientsBySub := map[string]*compute.DisksClient{}
+	mqlDisks := make([]*mqlAzureSubscriptionComputeServiceDisk, len(dataDisks))
 	disks := make([]compute.Disk, len(dataDisks))
 	fetches := make([]diskFetch, 0, len(dataDisks))
 	for i, dd := range dataDisks {
 		if dd.ManagedDisk == nil || dd.ManagedDisk.ID == nil {
+			continue
+		}
+		if listed := listedDisk(a.MqlRuntime, *dd.ManagedDisk.ID); listed != nil {
+			mqlDisks[i] = listed
 			continue
 		}
 		resourceID, err := ParseResourceID(*dd.ManagedDisk.ID)
@@ -846,8 +879,8 @@ func (a *mqlAzureSubscriptionComputeServiceVm) dataDisks() ([]any, error) {
 		fetches = append(fetches, diskFetch{client: client, rg: resourceID.ResourceGroup, name: diskName, index: i})
 	}
 
-	// Azure has no batch get-by-id endpoint for disks, so concurrent per-disk
-	// Gets in a bounded errgroup is the cheapest fix.
+	// Only disks the subscription's list does not hold are left. Azure has no
+	// batch get-by-id endpoint, so each costs a Get.
 	ctx := context.Background()
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(10)
@@ -866,7 +899,11 @@ func (a *mqlAzureSubscriptionComputeServiceVm) dataDisks() ([]any, error) {
 	}
 
 	res := []any{}
-	for _, disk := range disks {
+	for i, disk := range disks {
+		if mqlDisks[i] != nil {
+			res = append(res, mqlDisks[i])
+			continue
+		}
 		if disk.ID == nil {
 			continue
 		}
@@ -889,8 +926,9 @@ func (a *mqlAzureSubscriptionComputeServiceDisk) id() (string, error) {
 }
 
 // networkInterfaces returns the typed NIC resources attached to the VM via
-// its networkProfile. Resolves each NIC's full state by fetching it from the
-// network API in a bounded errgroup (Azure has no batch get-by-id endpoint).
+// its networkProfile. Each NIC comes from the subscription's interface list,
+// which one call returns for every VM. A NIC that is not in the list is fetched
+// on its own.
 func (a *mqlAzureSubscriptionComputeServiceVm) networkInterfaces() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	token := conn.Token()
@@ -927,8 +965,13 @@ func (a *mqlAzureSubscriptionComputeServiceVm) networkInterfaces() ([]any, error
 		slot int
 	}
 	fetches := make([]nicFetch, 0, len(properties.NetworkProfile.NetworkInterfaces))
-	for _, iface := range properties.NetworkProfile.NetworkInterfaces {
+	mqlNics := make([]*mqlAzureSubscriptionNetworkServiceInterface, len(properties.NetworkProfile.NetworkInterfaces))
+	for i, iface := range properties.NetworkProfile.NetworkInterfaces {
 		if iface == nil || iface.ID == nil {
+			continue
+		}
+		if listed := listedInterface(a.MqlRuntime, *iface.ID); listed != nil {
+			mqlNics[i] = listed
 			continue
 		}
 		parsed, err := ParseResourceID(*iface.ID)
@@ -939,10 +982,10 @@ func (a *mqlAzureSubscriptionComputeServiceVm) networkInterfaces() ([]any, error
 		if err != nil {
 			return nil, err
 		}
-		fetches = append(fetches, nicFetch{rg: parsed.ResourceGroup, name: name, slot: len(fetches)})
+		fetches = append(fetches, nicFetch{rg: parsed.ResourceGroup, name: name, slot: i})
 	}
 
-	nics := make([]*network.Interface, len(fetches))
+	nics := make([]*network.Interface, len(mqlNics))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(10)
 	for _, f := range fetches {
@@ -968,7 +1011,11 @@ func (a *mqlAzureSubscriptionComputeServiceVm) networkInterfaces() ([]any, error
 	}
 
 	res := make([]any, 0, len(nics))
-	for _, nic := range nics {
+	for i, nic := range nics {
+		if mqlNics[i] != nil {
+			res = append(res, mqlNics[i])
+			continue
+		}
 		if nic == nil || nic.ID == nil {
 			continue
 		}
@@ -1027,16 +1074,22 @@ func (a *mqlAzureSubscriptionComputeServiceVm) publicIpAddresses() ([]any, error
 	if err != nil {
 		return nil, err
 	}
-	// Phase 1: pre-validate NIC IDs, then fetch all NICs concurrently. Per-NIC
-	// Get is the only API option here (no batch endpoint), so a bounded
-	// errgroup is the cheapest fix that preserves semantics.
+	// Phase 1: read the IP configurations of every NIC, from the subscription's
+	// interface list where it holds the NIC. IDs are validated before the
+	// remaining NICs are fetched concurrently.
 	type nicFetch struct {
 		rg   string
 		name string
+		slot int
 	}
 	nicFetches := make([]nicFetch, 0, len(networkInterfaces.NetworkInterfaces))
-	for _, iface := range networkInterfaces.NetworkInterfaces {
-		if iface.ID == nil {
+	nicIPConfigs := make([][]*network.InterfaceIPConfiguration, len(networkInterfaces.NetworkInterfaces))
+	for i, iface := range networkInterfaces.NetworkInterfaces {
+		if iface == nil || iface.ID == nil {
+			continue
+		}
+		if listed := listedInterface(a.MqlRuntime, *iface.ID); listed != nil {
+			nicIPConfigs[i] = listed.cacheIPConfigurations
 			continue
 		}
 		resource, err := ParseResourceID(*iface.ID)
@@ -1047,19 +1100,20 @@ func (a *mqlAzureSubscriptionComputeServiceVm) publicIpAddresses() ([]any, error
 		if err != nil {
 			return nil, err
 		}
-		nicFetches = append(nicFetches, nicFetch{rg: resource.ResourceGroup, name: name})
+		nicFetches = append(nicFetches, nicFetch{rg: resource.ResourceGroup, name: name, slot: i})
 	}
 
-	nics := make([]network.Interface, len(nicFetches))
 	g1, gctx1 := errgroup.WithContext(ctx)
 	g1.SetLimit(10)
-	for i, f := range nicFetches {
+	for _, f := range nicFetches {
 		g1.Go(func() error {
 			resp, err := nicClient.Get(gctx1, f.rg, f.name, &network.InterfacesClientGetOptions{})
 			if err != nil {
 				return err
 			}
-			nics[i] = resp.Interface
+			if resp.Properties != nil {
+				nicIPConfigs[f.slot] = resp.Properties.IPConfigurations
+			}
 			return nil
 		})
 	}
@@ -1067,21 +1121,25 @@ func (a *mqlAzureSubscriptionComputeServiceVm) publicIpAddresses() ([]any, error
 		return nil, err
 	}
 
-	// Phase 2: collect all public IP IDs across NICs, then fetch concurrently.
+	// Phase 2: resolve the public IPs across all NICs the same way.
 	type ipFetch struct {
 		rg   string
 		name string
+		slot int
 	}
 	var fetches []ipFetch
-	for _, ni := range nics {
-		if ni.Properties == nil {
-			continue
-		}
-		for _, config := range ni.Properties.IPConfigurations {
-			if config.Properties == nil || config.Properties.PublicIPAddress == nil || config.Properties.PublicIPAddress.ID == nil {
+	var mqlIps []*mqlAzureSubscriptionNetworkServiceIpAddress
+	for _, configs := range nicIPConfigs {
+		for _, config := range configs {
+			if config == nil || config.Properties == nil || config.Properties.PublicIPAddress == nil || config.Properties.PublicIPAddress.ID == nil {
 				continue
 			}
 			publicIPID := *config.Properties.PublicIPAddress.ID
+			mqlIps = append(mqlIps, listedPublicIP(a.MqlRuntime, publicIPID))
+			slot := len(mqlIps) - 1
+			if mqlIps[slot] != nil {
+				continue
+			}
 			publicIpResource, err := ParseResourceID(publicIPID)
 			if err != nil {
 				return nil, errors.New("invalid network information for resource " + publicIPID)
@@ -1090,20 +1148,20 @@ func (a *mqlAzureSubscriptionComputeServiceVm) publicIpAddresses() ([]any, error
 			if err != nil {
 				return nil, errors.New("invalid network information for resource " + publicIPID)
 			}
-			fetches = append(fetches, ipFetch{rg: publicIpResource.ResourceGroup, name: ipAddrName})
+			fetches = append(fetches, ipFetch{rg: publicIpResource.ResourceGroup, name: ipAddrName, slot: slot})
 		}
 	}
 
-	ipResults := make([]network.PublicIPAddress, len(fetches))
+	ipResults := make([]network.PublicIPAddress, len(mqlIps))
 	g2, gctx2 := errgroup.WithContext(ctx)
 	g2.SetLimit(10)
-	for i, f := range fetches {
+	for _, f := range fetches {
 		g2.Go(func() error {
 			resp, err := ipClient.Get(gctx2, f.rg, f.name, &network.PublicIPAddressesClientGetOptions{})
 			if err != nil {
 				return err
 			}
-			ipResults[i] = resp.PublicIPAddress
+			ipResults[f.slot] = resp.PublicIPAddress
 			return nil
 		})
 	}
@@ -1111,7 +1169,11 @@ func (a *mqlAzureSubscriptionComputeServiceVm) publicIpAddresses() ([]any, error
 		return nil, err
 	}
 
-	for _, ipAddress := range ipResults {
+	for i, ipAddress := range ipResults {
+		if mqlIps[i] != nil {
+			res = append(res, mqlIps[i])
+			continue
+		}
 		mqlIpAddress, err := azureIpToMql(a.MqlRuntime, ipAddress)
 		if err != nil {
 			return nil, err
@@ -1500,6 +1562,12 @@ func initAzureSubscriptionComputeServiceDisk(runtime *plugin.Runtime, args map[s
 	// re-fetched once per reference and the result thrown away.
 	if cached := cachedResource(runtime, ResourceAzureSubscriptionComputeServiceDisk, id); cached != nil {
 		return args, cached, nil
+	}
+
+	// The subscription's disk list answers for every disk with one call. Only
+	// a disk it does not hold, such as one in another subscription, costs a Get.
+	if listed := listedDisk(runtime, id); listed != nil {
+		return args, listed, nil
 	}
 
 	client, err := compute.NewDisksClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
