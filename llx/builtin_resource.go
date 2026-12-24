@@ -60,6 +60,17 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 		return nil, 0, errors.New("cannot call 'where' on a non-resource value")
 	}
 
+	// A list reached through another asset is filtered there: the result is
+	// stored with the runtime that answers the list, and bound to it again, so
+	// that what follows keeps asking that asset (ADR 031).
+	runtime := e.ctx.runtime
+	var foreign Runtime
+	if bound, ok := resource.(RuntimeBoundResource); ok {
+		if boundRuntime := bound.MqlRuntime(); boundRuntime != nil {
+			runtime, foreign = boundRuntime, boundRuntime
+		}
+	}
+
 	arg1 := chunk.Function.Args[1]
 	blockRef, ok := arg1.RefV2()
 	if !ok {
@@ -96,7 +107,7 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 		}
 
 		// get all mandatory args
-		resourceInfo := e.ctx.runtime.Schema().Lookup(resource.MqlName())
+		resourceInfo := runtime.Schema().Lookup(resource.MqlName())
 		copyFields := []string{}
 		for k, v := range resourceInfo.Fields {
 			if k != "list" && v.IsMandatory {
@@ -108,7 +119,7 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 			"list": filtered,
 		}
 
-		resResource, err := filterResultResource(e.ctx.runtime, resource, blockId, copyFields, args, filtered)
+		resResource, err := filterResultResource(runtime, resource, blockId, copyFields, args, filtered)
 
 		var data *RawData
 		if err != nil {
@@ -121,7 +132,7 @@ func _resourceWhereV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64,
 		} else {
 			data = &RawData{
 				Type:  bind.Type,
-				Value: resResource,
+				Value: BindResource(resResource, foreign),
 			}
 			e.cache.Store(ref, &stepCache{
 				Result:   data,
