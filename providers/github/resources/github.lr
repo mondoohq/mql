@@ -305,8 +305,9 @@ github.organization @defaults("login name") @root {
   deployKeysEnabledForRepositories bool
   // Whether contributors blocked by secret scanning push protection are shown a custom link
   //
-  // Null when the token lacks organization owner access.
-  secretScanningPushProtectionCustomLinkEnabled bool
+  // Deprecated in favor of secretScanningPushProtectionCustomLink, which holds
+  // the link itself. Null when the token lacks organization owner access.
+  secretScanningPushProtectionCustomLinkEnabled @maturity("deprecated") @replaced_by("github.organization.secretScanningPushProtectionCustomLink") bool
   // Link shown to contributors blocked by secret scanning push protection
   //
   // Null when no custom link is set or the token lacks organization owner access.
@@ -1284,8 +1285,10 @@ github.repository @defaults("fullName") @root {
   topics []string
   // Repository language
   language string
-  // Number of users watching the repository
-  watchersCount int
+  // Number of users who starred the repository
+  //
+  // Deprecated in favor of stargazersCount, which reports the same value.
+  watchersCount @maturity("deprecated") @replaced_by("github.repository.stargazersCount") int
   // Number of repository forks
   forksCount int
   // Number of repository stargazers
@@ -1327,7 +1330,11 @@ github.repository @defaults("fullName") @root {
   // Whether the repository has pages
   hasPages bool
   // Whether the repository has downloads
-  hasDownloads bool
+  //
+  // Deprecated in favor of releases, which replaced repository downloads on
+  // GitHub. GitHub removes this setting from its REST API with version
+  // 2026-03-10. Null when GitHub does not report it.
+  hasDownloads @maturity("deprecated") bool
   // Whether the repository has discussions
   hasDiscussions bool
   // Whether the repository has pull requests enabled
@@ -2782,9 +2789,11 @@ private github.mergeRequest @defaults("id state") {
   requestedTeams []github.team
   // SHA of the merge commit
   //
-  // For an open pull request, the test merge commit GitHub created. Null when
-  // GitHub has not created one.
-  mergeCommitSha string
+  // Deprecated in favor of merged and mergedAt, which report whether and when
+  // the pull request was merged. No field replaces the SHA itself, which GitHub
+  // removes from its REST API with version 2026-03-10. For an open pull request,
+  // the test merge commit GitHub created. Null when GitHub has not created one.
+  mergeCommitSha @maturity("deprecated") string
 }
 
 // GitHub pull request review

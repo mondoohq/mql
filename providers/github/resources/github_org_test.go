@@ -5,6 +5,7 @@ package resources
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -120,4 +121,39 @@ func TestOrganizationListsNotReadable(t *testing.T) {
 			assert.Error(t, read(t, http.StatusBadRequest, `{"message":"bad request"}`).Error)
 		})
 	}
+}
+
+// The role entry was measured on api.github.com on 2026-12-24 (id, name and
+// source). The teams and the organization's own role are synthetic.
+func TestSecurityManagerTeams(t *testing.T) {
+	list := func(roles string) (*mqlGithubOrganization, []any) {
+		runtime := testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+			switch strings.TrimPrefix(r.URL.Path, "/api/v3/orgs/o/organization-roles") {
+			case "":
+				_, _ = w.Write([]byte(roles))
+			case "/138/teams":
+				if r.URL.Query().Get("page") == "2" {
+					_, _ = w.Write([]byte(`[{"id": 2, "name": "b", "slug": "b"}]`))
+					return
+				}
+				w.Header().Set("Link", `<https://api.github.com/x?page=2>; rel="next"`)
+				_, _ = w.Write([]byte(`[{"id": 1, "name": "a", "slug": "a"}]`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		org := &mqlGithubOrganization{MqlRuntime: runtime, Login: plugin.TValue[string]{Data: "o", State: plugin.StateIsSet}}
+		teams, err := org.securityManagerTeams()
+		require.NoError(t, err)
+		return org, teams
+	}
+
+	_, teams := list(`{"roles": [
+		{"id": 7, "name": "security_manager", "source": "Organization"},
+		{"id": 138, "name": "security_manager", "source": "Predefined"}]}`)
+	assert.Len(t, teams, 2)
+
+	org, teams := list(`{"roles": [{"id": 8132, "name": "all_repo_read", "source": "Predefined"}]}`)
+	assert.Empty(t, teams)
+	assert.True(t, org.SecurityManagerTeams.IsNull(), "a missing role is unknown, not an organization without security managers")
 }

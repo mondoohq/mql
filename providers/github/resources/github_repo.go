@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -16,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger"
@@ -115,9 +116,9 @@ func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*
 		"disabled":                            llx.BoolDataPtr(repo.Disabled),
 		"private":                             llx.BoolDataPtr(repo.Private),
 		"isFork":                              llx.BoolDataPtr(repo.Fork),
-		"watchersCount":                       llx.IntData(int64(repo.GetWatchersCount())),
+		"watchersCount":                       llx.IntData(int64(repo.GetStargazersCount())),
 		"forksCount":                          llx.IntData(int64(repo.GetForksCount())),
-		"openIssuesCount":                     llx.IntData(int64(repo.GetOpenIssues())),
+		"openIssuesCount":                     llx.IntData(int64(repo.GetOpenIssuesCount())),
 		"stargazersCount":                     llx.IntData(int64(repo.GetStargazersCount())),
 		"visibility":                          llx.StringDataPtr(repo.Visibility),
 		"allowAutoMerge":                      llx.BoolDataPtr(repo.AllowAutoMerge),
@@ -129,7 +130,7 @@ func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*
 		"hasProjects":                         llx.BoolData(repo.GetHasProjects()),
 		"hasWiki":                             llx.BoolData(repo.GetHasWiki()),
 		"hasPages":                            llx.BoolData(repo.GetHasPages()),
-		"hasDownloads":                        llx.BoolData(repo.GetHasDownloads()),
+		"hasDownloads":                        llx.BoolDataPtr(repo.HasDownloads),
 		"hasDiscussions":                      llx.BoolData(repo.GetHasDiscussions()),
 		"hasPullRequests":                     llx.BoolData(repo.GetHasPullRequests()),
 		"pullRequestCreationPolicy":           llx.StringDataPtr(repo.PullRequestCreationPolicy),
@@ -819,6 +820,23 @@ func (g *mqlGithubBranch) classicProtectionEnabled() (bool, error) {
 	return allowlistBool(enabled, &g.ClassicProtectionEnabled)
 }
 
+// requiredStatusChecksDict converts the required status checks to a dict. The
+// SDK type drops an empty `contexts` or `checks` list when it is marshaled, so
+// a list that GitHub reports as empty is put back: it is not an absent one.
+func requiredStatusChecksDict(rsc *github.RequiredStatusChecks) (map[string]any, error) {
+	res, err := convert.JsonToDict(rsc)
+	if err != nil || rsc == nil {
+		return res, err
+	}
+	if rsc.Contexts != nil && len(rsc.Contexts) == 0 {
+		res["contexts"] = []any{}
+	}
+	if rsc.Checks != nil && len(rsc.Checks) == 0 {
+		res["checks"] = []any{}
+	}
+	return res, nil
+}
+
 func (g *mqlGithubBranch) protectionRules() (*mqlGithubBranchprotection, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 	var err error
@@ -867,7 +885,7 @@ func (g *mqlGithubBranch) protectionRules() (*mqlGithubBranchprotection, error) 
 		return nil, nil
 	}
 
-	rsc, err := convert.JsonToDict(branchProtection.RequiredStatusChecks)
+	rsc, err := requiredStatusChecksDict(branchProtection.RequiredStatusChecks)
 	if err != nil {
 		return nil, err
 	}
@@ -3047,6 +3065,78 @@ func (g *mqlGithubRepository) codeScanningAlerts() ([]any, error) {
 	return res, nil
 }
 
+const (
+	// sbomPollInterval is the first wait between two reads of an SBOM report
+	// that GitHub is still generating. It doubles up to sbomPollMaxInterval.
+	sbomPollInterval    = 2 * time.Second
+	sbomPollMaxInterval = 15 * time.Second
+	// sbomPollTimeout bounds the wait for one repository's report.
+	sbomPollTimeout = 3 * time.Minute
+	// maxSBOMSize bounds a downloaded report. A large monorepo's report is tens
+	// of megabytes.
+	maxSBOMSize = 256 << 20
+)
+
+// fetchSBOM asks GitHub to generate the SPDX report of a repository, waits for
+// it and downloads it. It returns an Unavailable error when the report is not
+// ready within timeout.
+func fetchSBOM(ctx context.Context, client *github.Client, owner, repo string, interval, timeout time.Duration) (*github.SBOMInfo, error) {
+	generation, _, err := client.DependencyGraph.GenerateSBOM(ctx, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	reportURL, err := url.Parse(generation.GetSBOMURL())
+	if err != nil {
+		return nil, err
+	}
+	reportID := path.Base(reportURL.Path)
+	if reportURL.Path == "" || reportID == "/" {
+		return nil, llx.MalformedData(fmt.Errorf("GitHub returned no SBOM report URL for %s/%s", owner, repo))
+	}
+
+	deadline := time.Now().Add(timeout)
+	for {
+		// Without a client for the redirect, FetchSBOM returns the pre-signed
+		// download URL.
+		_, downloadURL, _, err := client.DependencyGraph.FetchSBOM(ctx, owner, repo, reportID, nil)
+		if err == nil {
+			data, err := downloadPresigned(ctx, "SBOM report", downloadURL, maxSBOMSize)
+			if err != nil {
+				return nil, err
+			}
+			var info *github.SBOMInfo
+			if err := json.Unmarshal(data, &info); err != nil {
+				return nil, llx.MalformedData(err)
+			}
+			return info, nil
+		}
+		var pending *github.AcceptedError
+		if !errors.As(err, &pending) {
+			return nil, err
+		}
+		if time.Now().Add(interval).After(deadline) {
+			return nil, llx.Unavailable(fmt.Errorf("GitHub did not finish the SBOM report of %s/%s within %s", owner, repo, timeout))
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		interval = min(interval*2, sbomPollMaxInterval)
+	}
+}
+
+// fetchSBOMSync reads the SPDX report from the synchronous export, which
+// GitHub.com may turn off since its sunset date, 2026-11-13. Only GitHub
+// Enterprise Server needs it.
+func fetchSBOMSync(ctx context.Context, client *github.Client, owner, repo string) (*github.SBOMInfo, error) {
+	sbom, _, err := client.DependencyGraph.GetSBOM(ctx, owner, repo) //nolint:staticcheck // SA1019: see above
+	if err != nil {
+		return nil, err
+	}
+	return sbom.GetSBOM(), nil
+}
+
 func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 
@@ -3055,7 +3145,14 @@ func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
 		return nil, err
 	}
 
-	result, _, err := conn.Client().DependencyGraph.GetSBOM(conn.Context(), ownerLogin, repoName)
+	info, err := fetchSBOM(conn.Context(), conn.Client(), ownerLogin, repoName, sbomPollInterval, sbomPollTimeout)
+	if githubResponseStatus(err) == http.StatusNotFound {
+		// A GitHub Enterprise Server release without the asynchronous reports
+		// answers 404 and still has the synchronous export.
+		if enterprise, verErr := conn.IsEnterpriseServer(); verErr == nil && enterprise {
+			info, err = fetchSBOMSync(conn.Context(), conn.Client(), ownerLogin, repoName)
+		}
+	}
 	if err != nil {
 		// The dependency graph is not enabled on every repository, and reading
 		// it needs its own permission; both are a valid empty state.
@@ -3066,11 +3163,10 @@ func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
 		}
 		return nil, err
 	}
-	if result == nil || result.SBOM == nil {
+	if info == nil {
 		g.SpdxSbom.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	info := result.SBOM
 
 	var createdAt *time.Time
 	if info.CreationInfo != nil && info.CreationInfo.Created != nil {

@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/klauspost/compress/snappy"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -141,59 +141,80 @@ func decodeAttestationBundle(body []byte) ([]byte, error) {
 	return snappy.Decode(nil, body)
 }
 
-// bundleHTTPClient downloads bundles from GitHub's pre-signed storage URLs. It
+// storageHTTPClient downloads files from GitHub's pre-signed storage URLs. It
 // is deliberately not the API client, which would send the GitHub credential to
 // the storage host. It follows only https redirects, at most five.
-var bundleHTTPClient = &http.Client{
+var storageHTTPClient = &http.Client{
 	Timeout: 60 * time.Second,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
-			return errors.New("attestation bundle download: too many redirects")
+			return errors.New("too many redirects")
 		}
-		return checkBundleURL(req.URL)
+		return checkPresignedURL(req.URL)
 	},
 }
 
-// checkBundleURL accepts only an https URL with a host and no user info. The
-// URL comes from the API's answer; a GitHub Enterprise Server serves bundles
-// from its own host, so no host list is enforced.
-func checkBundleURL(u *url.URL) error {
+// checkPresignedURL accepts only an https URL with a host and no user info. The
+// URL comes from the API's answer; a GitHub Enterprise Server serves files from
+// its own host, so no host list is enforced. The error names the host only: the
+// query of a pre-signed URL is a credential.
+func checkPresignedURL(u *url.URL) error {
 	if u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return fmt.Errorf("attestation bundle URL is not an https URL: %s", u.Redacted())
+		return fmt.Errorf("not an https URL on host %q", u.Host)
 	}
 	return nil
 }
 
-func fetchAttestationBundle(ctx context.Context, bundleURL string) ([]byte, error) {
-	u, err := url.Parse(bundleURL)
-	if err != nil {
-		return nil, err
+// withoutURL drops the request URL that net/http and net/url put in their
+// errors, because the query of a pre-signed URL is a credential.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
 	}
-	if err := checkBundleURL(u); err != nil {
-		return nil, err
+	return err
+}
+
+// downloadPresigned reads the file behind a pre-signed storage URL, up to
+// maxSize bytes. what names the file in errors.
+func downloadPresigned(ctx context.Context, what, rawURL string, maxSize int64) ([]byte, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("%s URL: %w", what, withoutURL(err))
+	}
+	if err := checkPresignedURL(u); err != nil {
+		return nil, fmt.Errorf("%s URL: %w", what, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s download: %w", what, withoutURL(err))
 	}
-	resp, err := bundleHTTPClient.Do(req)
+	resp, err := storageHTTPClient.Do(req)
 	if err != nil {
-		return nil, llx.Unavailable(err)
+		return nil, llx.Unavailable(fmt.Errorf("%s download: %w", what, withoutURL(err)))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		err := fmt.Errorf("attestation bundle download failed: %s", resp.Status)
+		err := fmt.Errorf("%s download failed: %s", what, resp.Status)
 		if resp.StatusCode >= 500 {
 			return nil, llx.Unavailable(err)
 		}
 		return nil, err
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAttestationBundleSize+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("%s download: %w", what, withoutURL(err))
+	}
+	if int64(len(body)) > maxSize {
+		return nil, fmt.Errorf("%s is larger than %d bytes", what, maxSize)
+	}
+	return body, nil
+}
+
+func fetchAttestationBundle(ctx context.Context, bundleURL string) ([]byte, error) {
+	body, err := downloadPresigned(ctx, "attestation bundle", bundleURL, maxAttestationBundleSize)
 	if err != nil {
 		return nil, err
-	}
-	if len(body) > maxAttestationBundleSize {
-		return nil, errors.New("attestation bundle too large")
 	}
 	return decodeAttestationBundle(body)
 }

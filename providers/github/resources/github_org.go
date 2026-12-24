@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger"
@@ -728,7 +728,7 @@ func (g *mqlGithubOrganization) actionsSettings() (*mqlGithubOrganizationActions
 	}
 	orgLogin := g.Login.Data
 
-	perms, _, err := conn.Client().Organizations.GetActionsPermissions(conn.Context(), orgLogin)
+	perms, _, err := conn.Client().Actions.GetActionsPermissions(conn.Context(), orgLogin)
 	if err != nil {
 		if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "403") {
 			g.ActionsSettings.State = plugin.StateIsSet | plugin.StateIsNull

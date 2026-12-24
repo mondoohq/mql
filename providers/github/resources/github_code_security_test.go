@@ -5,9 +5,10 @@ package resources
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -94,4 +95,16 @@ func TestNewMqlCodeSecurityConfigurationOptions(t *testing.T) {
 // organization; no target showed this.
 func TestCodeSecurityConfigurationIDIsPerOrganization(t *testing.T) {
 	assert.NotEqual(t, codeSecurityConfigurationID("a", 17), codeSecurityConfigurationID("b", 17))
+}
+
+// Synthetic: the documented response of
+// GET /repos/{owner}/{repo}/code-security-configuration, which names the state
+// `status`.
+func TestRepositoryCodeSecurityConfigurationState(t *testing.T) {
+	runtime := testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status": "attached", "configuration": {"id": 1325, "name": "octo-org recommended settings"}}`))
+	})
+	state, err := testServerRepo(runtime).codeSecurityConfigurationState()
+	require.NoError(t, err)
+	assert.Equal(t, "attached", state)
 }
