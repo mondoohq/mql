@@ -18,6 +18,34 @@ func IsNoSlots(stderr string) bool {
 	return strings.TrimSpace(stderr) == "No slots."
 }
 
+// IsPinRejected reports whether pkcs11-tool failed because the token refused
+// the PIN: it is wrong, locked, expired or of a length the token does not
+// accept. Each wrong attempt counts against the token's limit.
+func IsPinRejected(stderr string) bool {
+	return strings.Contains(stderr, "C_Login failed") && strings.Contains(stderr, "CKR_PIN_")
+}
+
+// PinVariable is the name of the environment variable that holds the user
+// PIN of the token with this serial number: MONDOO_PKCS11_PIN_ and the serial
+// in upper case, with every character that is not a letter or a digit as an
+// underscore. A token without a serial number has none.
+func PinVariable(serial string) string {
+	serial = strings.TrimSpace(serial)
+	if serial == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("MONDOO_PKCS11_PIN_")
+	for _, r := range strings.ToUpper(serial) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
 // Module is a PKCS#11 library registered with p11-kit.
 type Module struct {
 	Name string

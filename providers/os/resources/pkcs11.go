@@ -45,6 +45,9 @@ func runPkcs11Command(runtime *plugin.Runtime, tool string, args string) (string
 	if isCommandNotFound(exit.Data, stderr) {
 		return "", llx.NotFound(fmt.Errorf("%s is not installed", tool))
 	}
+	if exit.Data != 0 && pkcs11.IsPinRejected(stderr) {
+		return "", llx.Unauthenticated(errors.New(tool + " could not log in to the token: " + strings.TrimSpace(stderr)))
+	}
 	if exit.Data != 0 && !pkcs11.IsNoSlots(stderr) {
 		return "", errors.New(tool + " failed: " + strings.TrimSpace(stderr))
 	}
@@ -201,6 +204,11 @@ func (m *mqlPkcs11Module) tokens() ([]any, error) {
 type mqlPkcs11TokenInternal struct {
 	// moduleArg is the quoted --module argument of the token's library
 	moduleArg string
+
+	lock       sync.Mutex
+	pinChecked bool
+	// pinVar is the environment variable with the token's PIN, when set
+	pinVar string
 }
 
 // slotArgs is the part of a pkcs11-tool command line that selects the token.
@@ -209,6 +217,41 @@ func (t *mqlPkcs11Token) slotArgs() (string, error) {
 		return "", errors.New("pkcs11.token is not attached to a module")
 	}
 	return t.moduleArg + " --slot " + t.SlotId.Data, nil
+}
+
+// pinVariable is the environment variable on the host that holds this
+// token's user PIN, when the host has set one. The variable is only tested
+// for a value: the PIN is never read, printed or put on a command line.
+func (t *mqlPkcs11Token) pinVariable() (string, error) {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+	if t.pinChecked {
+		return t.pinVar, nil
+	}
+	name := pkcs11.PinVariable(t.Serial.Data)
+	if name != "" {
+		cmd, err := runSbinCommand(t.MqlRuntime, `test -n "${`+name+`}"`)
+		if err != nil {
+			return "", err
+		}
+		exit := cmd.GetExitcode()
+		if exit.Error != nil {
+			return "", exit.Error
+		}
+		if exit.Data == 0 {
+			t.pinVar = name
+		}
+	}
+	t.pinChecked = true
+	return t.pinVar, nil
+}
+
+func (t *mqlPkcs11Token) pinProvided() (bool, error) {
+	if !t.Initialized.Data {
+		return false, nil
+	}
+	name, err := t.pinVariable()
+	return name != "", err
 }
 
 func (t *mqlPkcs11Token) mechanisms() ([]any, error) {
@@ -237,6 +280,14 @@ func (t *mqlPkcs11Token) objects() ([]any, error) {
 	args, err := t.slotArgs()
 	if err != nil {
 		return nil, err
+	}
+	pinVar, err := t.pinVariable()
+	if err != nil {
+		return nil, err
+	}
+	if pinVar != "" {
+		// env: makes the tool read the PIN from its own environment
+		args += " --login --pin env:" + pinVar
 	}
 	out, err := runPkcs11Command(t.MqlRuntime, "pkcs11-tool", args+" -O")
 	if err != nil {

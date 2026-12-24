@@ -5535,6 +5535,7 @@ pkcs11.token.model 14.78.3
 pkcs11.token.objects 14.78.3
 pkcs11.token.pinMaxLength 14.78.3
 pkcs11.token.pinMinLength 14.78.3
+pkcs11.token.pinProvided 14.78.3
 pkcs11.token.serial 14.78.3
 pkcs11.token.slotId 14.78.3
 pkcs11.token.uri 14.78.3
