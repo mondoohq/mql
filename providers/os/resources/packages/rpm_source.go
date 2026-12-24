@@ -4,6 +4,9 @@
 package packages
 
 import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
 	"database/sql"
 	"encoding/binary"
 	"errors"
@@ -13,6 +16,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -21,6 +26,7 @@ import (
 	rpmdbsqlite "github.com/knqyf263/go-rpmdb/pkg/sqlite3"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"github.com/ulikunitz/xz"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
@@ -100,12 +106,13 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	}
 	osKeys, keysKnown := rpmOSKeys(files, headers, keyPackages)
 	var history map[string]string
+	var historyPartial bool
 	var historyErr error
 	if files.remote {
 		history = readRpmInstallHistoryRemote(rpm.conn)
 	}
 	if history == nil {
-		history, historyErr = readRpmInstallHistory(fs)
+		history, historyPartial, historyErr = readRpmInstallHistory(fs)
 	}
 	repoURLs := readRepoURLs(fs)
 
@@ -122,15 +129,22 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 			continue
 		}
 		h := byNEVRA[rpmKey(pkg.Name, pkg.Version, pkg.Arch)]
-		out[i] = rpmSource(pkg, h, osKeys, keysKnown, history, historyErr, repoURLs)
+		out[i] = rpmSource(pkg, h, osKeys, keysKnown, history, historyPartial, historyErr, repoURLs)
 	}
 	return out, nil
 }
 
-// historyErr is why the install history could not be read. Without it, a
+// history is nil when the package manager has no history at all, and empty
+// when it has one that names no package. historyErr is why the install history
+// could not be read. Without it, a
 // package with no history entry looks installed from a file, so every source
 // that depends on the history is that error instead.
-func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, history map[string]string, historyErr error, repoURLs map[string]string) Source {
+//
+// partial says the history was read in part: a rotated copy could not be read
+// or decoded, so the entry a package would have is perhaps in the part that is
+// missing. A package the history names keeps its repository (that line was
+// read); a package it does not name is unknown, not installed from a file.
+func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, history map[string]string, partial bool, historyErr error, repoURLs map[string]string) Source {
 	repo := reportedRepoID(history[rpmKey(pkg.Name, pkg.Version, pkg.Arch)])
 	url := repoURLs[repo]
 
@@ -166,6 +180,13 @@ func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, h
 		return Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: repo, URL: url}
 	}
 	if repo == "" {
+		if history == nil || partial {
+			// No history exists for the package manager (an image with it
+			// deleted, or a manager that records none), or only part of it
+			// could be read: nothing says the package was installed from a
+			// file, so nothing is claimed.
+			return Source{OSProvided: osProvided(false), Channel: ChannelUnknown}
+		}
 		// installed from a file, or by a tool that left no history
 		return Source{OSProvided: osProvided(false), Channel: ChannelDirect}
 	}
@@ -587,19 +608,32 @@ func parseRpmFileLists(out string) map[string][]string {
 // current version was installed from, as the package manager's history
 // recorded it: dnf's transaction history, zypper's history log, or yum's
 // per-package database. tdnf (Photon, Azure Linux) records no repository.
-// The error is why a history that exists could not be read.
-func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
-	if h := readDnfHistory(fs); len(h) > 0 {
-		return h, nil
+// The error is why a history that exists could not be read. The map is nil
+// when none of them exists, and empty when one exists and names no package.
+// partial is true when part of a history could not be read (see
+// readZyppHistory).
+func readRpmInstallHistory(fs afero.Fs) (hist map[string]string, partial bool, err error) {
+	dnf := readDnfHistory(fs)
+	if len(dnf) > 0 {
+		return dnf, false, nil
 	}
-	h, err := readZyppHistory(fs)
+	zypp, zyppPartial, err := readZyppHistory(fs)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if len(h) > 0 {
-		return h, nil
+	if len(zypp) > 0 || zyppPartial {
+		return zypp, zyppPartial, nil
 	}
-	return readYumDB(fs), nil
+	yum := readYumDB(fs)
+	if len(yum) > 0 {
+		return yum, false, nil
+	}
+	for _, h := range []map[string]string{dnf, zypp, yum} {
+		if h != nil {
+			return h, false, nil
+		}
+	}
+	return nil, false, nil
 }
 
 // rpmHistoryRemoteCmd reads the install history on the scanned system and
@@ -615,6 +649,15 @@ func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
 // which reads as a history without a single repository. grep failing with
 // more than "no match" exits 3, like every other history the command cannot
 // read. yum's per-package database is read in one pass.
+//
+// The rotated copies of the zypper log (history-YYYYMMDD with an .xz or .gz
+// suffix, oldest first) are printed before the live log, install and remove
+// lines alike. Every way the command could print less than the logs hold ends
+// in exit 3, so the caller reads the files instead: a copy that exists and
+// cannot be read, a name with another suffix (.zst, .bz2), a missing xz or
+// gzip, a grep that fails. A decompressor that fails (a damaged copy) is
+// inside a pipeline, whose status is grep's: set -o pipefail is not in every
+// sh (dash before 0.5.12), so the failure prints a marker line that Go checks.
 const rpmHistoryRemoteCmd = `for db in /usr/lib/sysimage/libdnf5/transaction_history.sqlite /var/lib/dnf/history.sqlite; do
 [ -r "$db" ] || continue
 for py in /usr/libexec/platform-python python3; do
@@ -638,9 +681,30 @@ for row in db.execute(q, args):
 done
 exit 3
 done
+zy=0
+for f in /var/log/zypp/history-*; do [ -e "$f" ] && zy=1; done
+if [ -e /var/log/zypp/history ] || [ $zy = 1 ]; then
+bad=0
+for f in /var/log/zypp/history-*; do
+[ -e "$f" ] || continue
+[ -d "$f" ] && continue
+[ -r "$f" ] || { bad=1; continue; }
+case "${f##*/}" in
+history-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) LC_ALL=C grep -E '\|(install|remove) *\|' "$f"; [ $? -le 1 ] || bad=1;;
+history-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].xz) if command -v xz >/dev/null 2>&1; then { xz -dc "$f" || echo "#history-read-failed"; } | LC_ALL=C grep -E '\|(install|remove) *\||^#history-read-failed$'; [ $? -le 1 ] || bad=1; else bad=1; fi;;
+history-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].gz) if command -v gzip >/dev/null 2>&1; then { gzip -dc "$f" || echo "#history-read-failed"; } | LC_ALL=C grep -E '\|(install|remove) *\||^#history-read-failed$'; [ $? -le 1 ] || bad=1; else bad=1; fi;;
+*) bad=1;;
+esac
+done
+if [ -e /var/log/zypp/history ]; then
 if [ -r /var/log/zypp/history ]; then
-grep "|install|" /var/log/zypp/history
-[ $? -le 1 ] && exit 0
+LC_ALL=C grep -E '\|(install|remove) *\|' /var/log/zypp/history
+[ $? -le 1 ] || bad=1
+else
+bad=1
+fi
+fi
+[ $bad = 0 ] && exit 0
 exit 3
 fi
 if [ -d /var/lib/yum/yumdb ]; then
@@ -653,11 +717,31 @@ exit 3`
 // command could not answer, so the caller reads the files instead.
 func readRpmInstallHistoryRemote(conn shared.Connection) map[string]string {
 	cmd, err := conn.RunCommand(rpmHistoryRemoteCmd)
-	if err != nil || cmd.ExitStatus != 0 {
+	if err != nil || cmd.ExitStatus != 0 || cmd.Stdout == nil {
 		return nil
 	}
-	return parseRpmHistoryRemote(readCommandOutput(cmd.Stdout))
+	// A long-lived host has megabytes of install lines; more than this is not
+	// worth holding in memory, the files are read (bounded) instead.
+	b, err := io.ReadAll(io.LimitReader(cmd.Stdout, rpmHistoryRemoteMax+1))
+	if err != nil || len(b) > rpmHistoryRemoteMax {
+		return nil
+	}
+	out := string(b)
+	for line := range strings.SplitSeq(out, "\n") {
+		if line == rpmHistoryReadFailed {
+			// a decompressor failed in the middle of a copy
+			return nil
+		}
+	}
+	return parseRpmHistoryRemote(out)
 }
+
+// rpmHistoryRemoteMax caps what rpmHistoryRemoteCmd may print.
+const rpmHistoryRemoteMax = 16 << 20
+
+// rpmHistoryReadFailed is the line rpmHistoryRemoteCmd prints when xz or gzip
+// fails on a copy.
+const rpmHistoryReadFailed = "#history-read-failed"
 
 // parseRpmHistoryRemote reads rpmHistoryRemoteCmd's output. dnf lines are name,
 // epoch, version, release, arch, repository, tab-separated. A zypper line is
@@ -665,7 +749,7 @@ func readRpmInstallHistoryRemote(conn shared.Connection) map[string]string {
 // package's directory name behind a "#", then its repository.
 func parseRpmHistoryRemote(out string) map[string]string {
 	hist := map[string]string{}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if dir, ok := strings.CutPrefix(line, "#"); ok {
 			name, repo, ok := strings.Cut(dir, "\t")
 			if !ok {
@@ -676,8 +760,7 @@ func parseRpmHistoryRemote(out string) map[string]string {
 			}
 			continue
 		}
-		if key, repo, ok := parseZyppHistoryLine(line); ok {
-			hist[key] = repo
+		if applyZyppHistoryLine(hist, line) {
 			continue
 		}
 		f := strings.Split(line, "\t")
@@ -703,53 +786,229 @@ const zyppHistoryLog = "/var/log/zypp/history"
 // file.
 const zyppLocalRepo = "_tmpRPMcache_"
 
-// readZyppHistory reads install lines of zypper's history log:
+// readZyppHistory reads the install and remove lines of zypper's history log:
 //
 //	2026-10-05 20:41:13|install|fish|3.7.1-150600.1.2|aarch64|root@host|shells_fish|<checksum>|
+//	2010-06-01 16:11:17|remove |xchat-python|2.8.6-43.13|x86_64|2848:y2base|
 //
-// The seventh field is the repository alias. Later lines win, so the line of
-// the version installed now is the one kept.
+// The seventh field of an install line is the repository alias. The action of
+// a remove line is padded to seven characters ("remove "), and it names the
+// package by name, edition and architecture like an install line but carries
+// no repository. Both formats are libzypp's: zypp/HistoryLog.cc
+// (HistoryLog::install and HistoryLog::remove) and the remove lines of
+// zypp/tests/parser/HistoryLogReader_test.dat. Lines apply in time order, so
+// the line of the version installed now is the one kept, and a package that
+// was removed has no entry: a later install of the same version with rpm
+// leaves no line, and must not read as the earlier zypper install.
 //
 // SLE 15 SP5 and later, SLE 16 and Leap make /var/log/zypp 0750, so a
-// non-root scan cannot read the log. That is an error: no history would
-// report every package from a repository as installed from a file. A log
-// that does not exist is no history.
-func readZyppHistory(fs afero.Fs) (map[string]string, error) {
-	data, err := afero.ReadFile(fs, zyppHistoryLog)
+// non-root scan cannot read the log or its copies. That is an error: no
+// history would report every package from a repository as installed from a
+// file. A log that does not exist is no history.
+//
+// partial is true when a copy next to the log could not be read or decoded,
+// or has a name this reader does not know (history-20260101.zst): the history
+// is then missing lines, and what is read is all the history holds.
+func readZyppHistory(fs afero.Fs) (hist map[string]string, partial bool, err error) {
+	rotated, unknown, err := zyppRotatedLogs(fs)
+	if err != nil {
+		return nil, false, err
+	}
+	out := map[string]string{}
+	live, err := fs.Open(zyppHistoryLog)
+	if err != nil {
+		if !errors.Is(err, iofs.ErrNotExist) {
+			return nil, false, zyppUnreadable(err)
+		}
+		// logrotate runs with nocreate: right after a rotation there is no
+		// live log, only the copies
+		if len(rotated) == 0 && !unknown {
+			return nil, false, nil
+		}
+		live = nil
+	}
+	if live != nil {
+		defer live.Close()
+	}
+	partial = unknown
+	// oldest first, so the newest entry of a package wins
+	for _, p := range rotated {
+		ok, err := readZyppRotatedLog(fs, p, out)
+		if err != nil {
+			if errors.Is(err, iofs.ErrPermission) {
+				return nil, false, zyppUnreadable(err)
+			}
+			log.Debug().Err(err).Str("path", p).Msg("could not read rotated zypper history")
+			ok = false
+		}
+		if !ok {
+			partial = true
+		}
+	}
+	if live != nil {
+		ok, err := applyZyppHistory(live, out)
+		if err != nil {
+			if errors.Is(err, iofs.ErrPermission) {
+				return nil, false, zyppUnreadable(err)
+			}
+			log.Debug().Err(err).Str("path", zyppHistoryLog).Msg("could not read zypper history")
+			ok = false
+		}
+		if !ok {
+			partial = true
+		}
+	}
+	return out, partial, nil
+}
+
+// zyppUnreadable is the error for a history file the scan may not read.
+func zyppUnreadable(err error) error {
+	err = fmt.Errorf("cannot read zypper's install history in %s: %w", path.Dir(zyppHistoryLog), err)
+	if errors.Is(err, iofs.ErrPermission) {
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
+// zyppRotatedHistoryPrefix starts the name of every copy logrotate leaves.
+const zyppRotatedHistoryPrefix = "history-"
+
+// zyppRotatedHistory matches the copies logrotate leaves next to the live log.
+// libzypp's logrotate configuration (zypp-history.lr) sets dateext, compress,
+// size 10M, rotate 99 and nocreate: history-20260101.gz, or .xz when the
+// host's logrotate compresses with xz. An uncompressed copy is read too.
+// rpmHistoryRemoteCmd uses the same names.
+var zyppRotatedHistory = regexp.MustCompile(`^history-(\d{8})(\.xz|\.gz)?$`)
+
+// zyppRotatedLogs lists the rotated copies, oldest first. unknown is true when
+// the directory holds a file named like a copy that this reader cannot read
+// (another suffix, such as .zst or .bz2).
+func zyppRotatedLogs(fs afero.Fs) (names []string, unknown bool, err error) {
+	dir := path.Dir(zyppHistoryLog)
+	entries, err := afero.ReadDir(fs, dir)
 	if err != nil {
 		if errors.Is(err, iofs.ErrNotExist) {
-			return nil, nil
+			return nil, false, nil
 		}
-		err = fmt.Errorf("cannot read zypper's install history %s: %w", zyppHistoryLog, err)
-		if errors.Is(err, iofs.ErrPermission) {
-			return nil, llx.Forbidden(err)
-		}
-		return nil, err
+		return nil, false, zyppUnreadable(err)
 	}
-	return parseZyppHistory(data), nil
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), zyppRotatedHistoryPrefix) {
+			continue
+		}
+		if zyppRotatedHistory.MatchString(e.Name()) {
+			names = append(names, e.Name())
+		} else {
+			unknown = true
+		}
+	}
+	// the date is the name's first eight digits, so the names sort by time
+	sort.Strings(names)
+	for i, n := range names {
+		names[i] = path.Join(dir, n)
+	}
+	return names, unknown, nil
+}
+
+const (
+	// zyppLogMax caps what one history file may expand to. logrotate rotates
+	// at 10M, so a real copy is far below it; an image's copy is untrusted
+	// and a few kilobytes of gzip can expand to gigabytes.
+	zyppLogMax = 64 << 20
+	// zyppLineMax is the longest line read; a longer one is no history line.
+	zyppLineMax = 64 << 10
+)
+
+// readZyppRotatedLog applies one rotated copy to hist, decompressing it by its
+// suffix. ok is false when the copy was not read to its end.
+func readZyppRotatedLog(fs afero.Fs, p string, hist map[string]string) (ok bool, err error) {
+	f, err := fs.Open(p)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	var r io.Reader = f
+	switch {
+	case strings.HasSuffix(p, ".xz"):
+		xr, err := xz.NewReader(f)
+		if err != nil {
+			return false, err
+		}
+		r = xr
+	case strings.HasSuffix(p, ".gz"):
+		gr, err := gzip.NewReader(f)
+		if err != nil {
+			return false, err
+		}
+		defer gr.Close()
+		r = gr
+	}
+	return applyZyppHistory(r, hist)
+}
+
+// applyZyppHistory applies the lines of r to hist, one at a time: the log is
+// never held whole. A line longer than zyppLineMax is skipped, and so is
+// what follows zyppLogMax bytes; either leaves ok false, because a line was
+// not read.
+func applyZyppHistory(r io.Reader, hist map[string]string) (ok bool, err error) {
+	limited := &io.LimitedReader{R: r, N: zyppLogMax + 1}
+	br := bufio.NewReaderSize(limited, zyppLineMax)
+	ok = true
+	tooLong := false
+	for {
+		chunk, rerr := br.ReadSlice('\n')
+		if rerr == bufio.ErrBufferFull {
+			tooLong = true
+			continue
+		}
+		if tooLong {
+			// the end of a line already dropped
+			ok = false
+			tooLong = false
+		} else if len(chunk) > 1 || (len(chunk) == 1 && chunk[0] != '\n') {
+			applyZyppHistoryLine(hist, string(bytes.TrimRight(chunk, "\r\n")))
+		}
+		if rerr != nil {
+			if rerr == io.EOF {
+				if limited.N <= 0 {
+					ok = false
+				}
+				return ok, nil
+			}
+			return false, rerr
+		}
+	}
 }
 
 func parseZyppHistory(data []byte) map[string]string {
 	out := map[string]string{}
-	for _, line := range strings.Split(string(data), "\n") {
-		if key, repo, ok := parseZyppHistoryLine(line); ok {
-			out[key] = repo
-		}
-	}
+	_, _ = applyZyppHistory(bytes.NewReader(data), out)
 	return out
 }
 
-// parseZyppHistoryLine reads one install line of zypper's log into the
-// package's key and its repository alias.
-func parseZyppHistoryLine(line string) (key, repo string, ok bool) {
+// applyZyppHistoryLine applies one line of zypper's log to hist: an install
+// sets the repository of the package, a remove deletes the package. It
+// reports whether the line was one of them.
+func applyZyppHistoryLine(hist map[string]string, line string) bool {
 	if strings.HasPrefix(line, "#") {
-		return "", "", false
+		return false
 	}
 	f := strings.Split(line, "|")
-	if len(f) < 7 || f[1] != "install" {
-		return "", "", false
+	if len(f) < 5 {
+		return false
 	}
-	return rpmKey(f[2], f[3], f[4]), f[6], true
+	switch strings.TrimSpace(f[1]) {
+	case "install":
+		if len(f) < 7 {
+			return false
+		}
+		hist[rpmKey(f[2], f[3], f[4])] = f[6]
+		return true
+	case "remove":
+		delete(hist, rpmKey(f[2], f[3], f[4]))
+		return true
+	}
+	return false
 }
 
 // yumDBDir is where yum (Amazon Linux 2, RHEL 7) keeps per-package metadata:
