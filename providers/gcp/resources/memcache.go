@@ -59,7 +59,11 @@ func (g *mqlGcpProjectMemcacheServiceInstance) id() (string, error) {
 	if g.Name.Error != nil {
 		return "", g.Name.Error
 	}
-	return fmt.Sprintf("gcp.project/%s/memcacheService/instance/%s", g.ProjectId.Data, g.Name.Data), nil
+	return memcacheInstanceId(g.ProjectId.Data, g.Name.Data), nil
+}
+
+func memcacheInstanceId(projectId, name string) string {
+	return fmt.Sprintf("gcp.project/%s/memcacheService/instance/%s", projectId, name)
 }
 
 func initGcpProjectMemcacheServiceInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -109,6 +113,9 @@ func initGcpProjectMemcacheServiceInstance(runtime *plugin.Runtime, args map[str
 		fullName = fmt.Sprintf("projects/%s/locations/%s/instances/%s", projectId, location, name)
 	}
 
+	if cached := cachedResource(runtime, ResourceGcpProjectMemcacheServiceInstance, memcacheInstanceId(projectId, fullName)); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. The answer is memoized per project, so this is free after the
 	// first caller.

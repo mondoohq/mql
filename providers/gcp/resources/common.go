@@ -773,6 +773,28 @@ func cachedResource(runtime *plugin.Runtime, resourceName, id string) plugin.Res
 	return nil
 }
 
+// cachedByResourceName returns a resource already built in this runtime whose id
+// is its full resource name (projects/{project}/locations/...), or nil.
+//
+// Several APIs, Vertex AI among them, answer with the project number in the
+// name, while a caller usually has the project id. Both spellings are tried;
+// the number is known once the project itself is cached.
+func cachedByResourceName(runtime *plugin.Runtime, resourceName, name string) plugin.Resource {
+	if cached := cachedResource(runtime, resourceName, name); cached != nil {
+		return cached
+	}
+	projectId := parseProjectFromPath(name)
+	project, ok := cachedResource(runtime, ResourceGcpProject, projectId).(*mqlGcpProject)
+	if !ok || !project.Number.IsSet() || project.Number.Data == "" {
+		return nil
+	}
+	_, rest, ok := strings.Cut(name, "projects/"+projectId+"/")
+	if !ok {
+		return nil
+	}
+	return cachedResource(runtime, resourceName, "projects/"+project.Number.Data+"/"+rest)
+}
+
 // secretProtoFields names, per protobuf message type, the fields that hold
 // secret material and never reach a dict: environment variable values (the
 // names stay), inline source archives, and container build argument values
