@@ -5342,6 +5342,8 @@ aws.ec2.networkinterface.id 11.15.2
 aws.ec2.networkinterface.instance 13.15.2
 aws.ec2.networkinterface.instanceOwnerId 13.38.2
 aws.ec2.networkinterface.interfaceType 13.15.2
+aws.ec2.networkinterface.internetGatewayTrafficDenied 14.31.2
+aws.ec2.networkinterface.ipv6Addresses 14.31.2
 aws.ec2.networkinterface.ipv6Native 11.15.2
 aws.ec2.networkinterface.macAddress 11.15.2
 aws.ec2.networkinterface.networkCardIndex 13.15.2

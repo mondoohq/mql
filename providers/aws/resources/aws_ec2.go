@@ -1814,6 +1814,18 @@ func initAwsEc2Networkinterface(runtime *plugin.Runtime, args map[string]*llx.Ra
 	return buildNetworkInterfaceResource(runtime, region, resp.NetworkInterfaces[0])
 }
 
+// networkInterfaceIpv6Addresses returns the addresses of a network interface's
+// IPv6 assignments. An interface without any answers an empty list, not null.
+func networkInterfaceIpv6Addresses(assigned []ec2types.NetworkInterfaceIpv6Address) []any {
+	res := make([]any, 0, len(assigned))
+	for _, a := range assigned {
+		if addr := convert.ToValue(a.Ipv6Address); addr != "" {
+			res = append(res, addr)
+		}
+	}
+	return res
+}
+
 func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni ec2types.NetworkInterface) (map[string]*llx.RawData, plugin.Resource, error) {
 	var publicIp, publicDnsName string
 	var cacheElasticIp *string
@@ -1843,30 +1855,32 @@ func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni e
 	}
 
 	args := map[string]*llx.RawData{
-		"__id":                llx.StringDataPtr(eni.NetworkInterfaceId),
-		"availabilityZone":    llx.StringDataPtr(eni.AvailabilityZone),
-		"description":         llx.StringDataPtr(eni.Description),
-		"id":                  llx.StringDataPtr(eni.NetworkInterfaceId),
-		"ipv6Native":          llx.BoolDataPtr(eni.Ipv6Native),
-		"macAddress":          llx.StringDataPtr(eni.MacAddress),
-		"privateDnsName":      llx.StringDataPtr(eni.PrivateDnsName),
-		"privateIpAddress":    llx.StringDataPtr(eni.PrivateIpAddress),
-		"requesterManaged":    llx.BoolDataPtr(eni.RequesterManaged),
-		"sourceDestCheck":     llx.BoolDataPtr(eni.SourceDestCheck),
-		"status":              llx.StringData(string(eni.Status)),
-		"tags":                llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
-		"region":              llx.StringData(region),
-		"interfaceType":       llx.StringData(string(eni.InterfaceType)),
-		"publicIp":            llx.StringData(publicIp),
-		"publicDnsName":       llx.StringData(publicDnsName),
-		"attachmentStatus":    llx.StringData(attachmentStatus),
-		"attachmentTime":      llx.TimeDataPtr(attachmentTime),
-		"deviceIndex":         llx.IntDataPtr(deviceIndex),
-		"networkCardIndex":    llx.IntDataPtr(networkCardIndex),
-		"deleteOnTermination": llx.BoolData(deleteOnTermination),
-		"ownerId":             llx.StringDataPtr(eni.OwnerId),
-		"requesterId":         llx.StringDataPtr(eni.RequesterId),
-		"instanceOwnerId":     llx.StringDataPtr(instanceOwnerID),
+		"__id":                         llx.StringDataPtr(eni.NetworkInterfaceId),
+		"availabilityZone":             llx.StringDataPtr(eni.AvailabilityZone),
+		"description":                  llx.StringDataPtr(eni.Description),
+		"id":                           llx.StringDataPtr(eni.NetworkInterfaceId),
+		"ipv6Native":                   llx.BoolDataPtr(eni.Ipv6Native),
+		"ipv6Addresses":                llx.ArrayData(networkInterfaceIpv6Addresses(eni.Ipv6Addresses), types.String),
+		"internetGatewayTrafficDenied": llx.BoolDataPtr(eni.DenyAllIgwTraffic),
+		"macAddress":                   llx.StringDataPtr(eni.MacAddress),
+		"privateDnsName":               llx.StringDataPtr(eni.PrivateDnsName),
+		"privateIpAddress":             llx.StringDataPtr(eni.PrivateIpAddress),
+		"requesterManaged":             llx.BoolDataPtr(eni.RequesterManaged),
+		"sourceDestCheck":              llx.BoolDataPtr(eni.SourceDestCheck),
+		"status":                       llx.StringData(string(eni.Status)),
+		"tags":                         llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
+		"region":                       llx.StringData(region),
+		"interfaceType":                llx.StringData(string(eni.InterfaceType)),
+		"publicIp":                     llx.StringData(publicIp),
+		"publicDnsName":                llx.StringData(publicDnsName),
+		"attachmentStatus":             llx.StringData(attachmentStatus),
+		"attachmentTime":               llx.TimeDataPtr(attachmentTime),
+		"deviceIndex":                  llx.IntDataPtr(deviceIndex),
+		"networkCardIndex":             llx.IntDataPtr(networkCardIndex),
+		"deleteOnTermination":          llx.BoolData(deleteOnTermination),
+		"ownerId":                      llx.StringDataPtr(eni.OwnerId),
+		"requesterId":                  llx.StringDataPtr(eni.RequesterId),
+		"instanceOwnerId":              llx.StringDataPtr(instanceOwnerID),
 	}
 	res, err := CreateResource(runtime, ResourceAwsEc2Networkinterface, args)
 	if err != nil {
