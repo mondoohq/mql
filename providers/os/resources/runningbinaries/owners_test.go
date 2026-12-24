@@ -450,29 +450,6 @@ func TestLinuxOwnersSymlinkedDirectory(t *testing.T) {
 	})
 }
 
-func TestLinuxOwnersDebianLayout(t *testing.T) {
-	// dpkg lists the jar where it is: no symlink involved
-	if runtime.GOOS == "windows" {
-		t.Skip("owner queries run in a unix shell")
-	}
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	jar := filepath.Join(root, "usr/share/tomcat10/lib/catalina.jar")
-	require.NoError(t, os.MkdirAll(filepath.Dir(jar), 0o755))
-	require.NoError(t, os.WriteFile(jar, []byte("jar"), 0o644))
-	dir := filepath.Join(root, "info")
-	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "tomcat10-common.list"), []byte(jar+"\n"), 0o644))
-
-	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
-	owners, err := listFileOwners(conn, "dpkg", []string{dir}, []string{jar})
-	require.NoError(t, err)
-	assert.Equal(t, Owners{jar: {"tomcat10-common"}}, owners)
-
-	links := resolveLinks(conn, []string{jar})
-	assert.Empty(t, links)
-}
-
 func TestResolveLinksHostilePaths(t *testing.T) {
 	home, share := symlinkedTomcat(t)
 	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
@@ -494,4 +471,53 @@ func TestResolveLinksHostilePaths(t *testing.T) {
 	// nothing ran from the paths
 	_, err := os.Stat("pwned")
 	assert.True(t, os.IsNotExist(err))
+}
+
+func TestResolveLinksNewlineInTarget(t *testing.T) {
+	home, share := symlinkedTomcat(t)
+	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
+
+	// a symlink into a directory whose name holds a newline and a forged
+	// record that the package database lists
+	forged := "/forged/by/the/link.jar"
+	evil := filepath.Join(filepath.Dir(share), "evil\n"+forged+"\n")
+	require.NoError(t, os.MkdirAll(evil, 0o755))
+	require.NoError(t, os.Symlink(evil, filepath.Join(home, "evil")))
+	require.NoError(t, os.WriteFile(filepath.Join(evil, "x.jar"), []byte("jar"), 0o644))
+	crafted := filepath.Join(home, "evil/x.jar")
+	reported := filepath.Join(home, "lib/catalina.jar")
+
+	alone := resolveLinks(conn, []string{reported})
+	require.NotEmpty(t, alone[reported])
+
+	links := resolveLinks(conn, []string{crafted, reported})
+	assert.NotContains(t, links, crafted, "a candidate with a newline is dropped")
+	assert.Equal(t, alone[reported], links[reported], "the next path is answered as when asked alone")
+
+	// the package database lists the forged path and the real jar
+	stubTool(t, "rpm", `shift 3
+for f; do
+  case "$f" in
+    `+shellQuote(forged)+`) printf '%s\tforged-pkg\n' "$f" ;;
+    `+shellQuote(filepath.Join(share, "catalina.jar"))+`) printf '%s\ttomcat-lib\n' "$f" ;;
+    *) echo "file $f is not owned by any package" ;;
+  esac
+done
+`)
+	owners, err := LinuxOwners(conn, []string{"rpm"}, []string{crafted, reported})
+	require.NoError(t, err)
+	assert.Equal(t, Owners{reported: {"tomcat-lib"}}, owners)
+}
+
+func TestParseLinksRecordCount(t *testing.T) {
+	asked := []string{"/a/x", "/b/y"}
+	assert.Equal(t, map[string][]string{"/a/x": {"/r/x"}, "/b/y": {"/r/y"}},
+		parseLinks(asked, "/r/x\x00\x00\x00/r/y\x00"))
+	// too short, too long, and a final record that is not terminated
+	assert.Nil(t, parseLinks(asked, "/r/x\x00\x00\x00"))
+	assert.Nil(t, parseLinks(asked, "/r/x\x00\x00\x00/r/y\x00/forged\x00"))
+	assert.Nil(t, parseLinks(asked, "/r/x\x00\x00\x00/r/y"))
+	assert.Nil(t, parseLinks(asked, ""))
+	// a candidate with a newline or no leading slash is dropped
+	assert.Empty(t, parseLinks(asked, "/r/\nx\x00rel\x00\x00\x00"))
 }

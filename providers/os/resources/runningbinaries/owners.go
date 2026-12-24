@@ -42,11 +42,26 @@ func LinuxOwners(conn shared.Connection, formats []string, paths []string) (Owne
 	// a path through a symlinked directory is listed by the package under
 	// the directory's target
 	links := resolveLinks(conn, paths)
+	owners, err := linuxOwners(conn, formats, paths, links)
+	if err != nil && len(links) > 0 {
+		// the extra candidates must not turn a lookup that works without
+		// them into an error, such as a script grown too large
+		return linuxOwners(conn, formats, paths, nil)
+	}
+	return owners, err
+}
+
+func linuxOwners(conn shared.Connection, formats []string, paths []string, links map[string][]string) (Owners, error) {
 	files := lookupPaths(paths)
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		seen[f] = true
+	}
 	for _, p := range paths {
 		for _, r := range links[p] {
 			for _, a := range pathAliases(r) {
-				if !slices.Contains(files, a) {
+				if !seen[a] {
+					seen[a] = true
 					files = append(files, a)
 				}
 			}
@@ -97,6 +112,10 @@ func LinuxOwners(conn shared.Connection, formats []string, paths []string) (Owne
 	return resolveAliases(paths, links, recorded), nil
 }
 
+// maxLinkCandidates bounds the paths resolveLinks adds to the lookups, so
+// the package manager scripts grow by a fixed amount at most.
+const maxLinkCandidates = 256
+
 // resolveLinks asks the asset where each path leads once the symlinks in it
 // are followed, in one command for all paths. A distribution's Tomcat has
 // <catalina.home>/lib linking to /usr/share/java/tomcat, and the package
@@ -106,12 +125,24 @@ func LinuxOwners(conn shared.Connection, formats []string, paths []string) (Owne
 // kept, which is how a package lists a file that is itself a symlink, and
 // the fully resolved path. A path whose resolution fails, or leads nowhere
 // new, has no entry. The answer is best effort: without readlink, or when
-// the command fails, no path is resolved and lookups work as before.
+// the command fails or answers anything but one record per candidate, no
+// path is resolved and lookups work as before.
+//
+// The answer is framed with NUL, the one byte a path cannot contain: a
+// symlink may lead into a directory whose name holds a newline, and a line
+// framing would let it forge records and shift the answers of other paths.
+// Candidates that hold a newline are dropped, as the package database
+// lookups read lines.
+//
+// Known limit: the symlink is followed once when the server is identified
+// and once here. A user who controls the link can change it in between, and
+// get a package of their choice credited to their own entry, by winning that
+// race within a single scan. The lexical merged-/usr aliases have no such
+// window. Every candidate is looked up in the package database, so the
+// package is one that really lists the file the link leads to.
 func resolveLinks(conn shared.Connection, paths []string) map[string][]string {
 	var asked []string
 	for _, p := range paths {
-		// the answer is one line per candidate, which a newline in a path
-		// would break
 		if strings.HasPrefix(p, "/") && !strings.ContainsAny(p, "\n\r") {
 			asked = append(asked, p)
 		}
@@ -119,19 +150,7 @@ func resolveLinks(conn shared.Connection, paths []string) map[string][]string {
 	if len(asked) == 0 || conn == nil {
 		return nil
 	}
-	var b strings.Builder
-	b.WriteString(`command -v readlink >/dev/null 2>&1 || exit 0
-r() {
-  d=${1%/*}; [ -n "$d" ] || d=/
-  x=$(readlink -f -- "$d" 2>/dev/null) && [ -n "$x" ] && printf '%s/%s\n' "${x%/}" "${1##*/}" || echo
-  y=$(readlink -f -- "$1" 2>/dev/null) && [ -n "$y" ] && printf '%s\n' "$y" || echo
-}
-`)
-	for _, p := range asked {
-		b.WriteString("r " + shellQuote(p) + "\n")
-	}
-	b.WriteString("exit 0\n")
-	cmd, err := runCommand(conn, b.String())
+	cmd, err := runCommand(conn, resolveLinksScript(asked))
 	if err != nil || cmd.ExitStatus != 0 {
 		return nil
 	}
@@ -139,17 +158,47 @@ r() {
 	if err != nil {
 		return nil
 	}
-	lines := strings.Split(string(out), "\n")
-	if len(lines) < 2*len(asked) {
-		// not the answer to this question
+	return parseLinks(asked, string(out))
+}
+
+// resolveLinksScript prints, for each path, two NUL-terminated records: the
+// directory resolved with the name kept, and the resolved path, each empty
+// when it cannot be resolved.
+func resolveLinksScript(asked []string) string {
+	var b strings.Builder
+	b.WriteString(`command -v readlink >/dev/null 2>&1 || exit 0
+r() {
+  d=${1%/*}; [ -n "$d" ] || d=/
+  x=$(readlink -f -- "$d" 2>/dev/null) && [ -n "$x" ] && printf '%s/%s\0' "${x%/}" "${1##*/}" || printf '\0'
+  y=$(readlink -f -- "$1" 2>/dev/null) && [ -n "$y" ] && printf '%s\0' "$y" || printf '\0'
+}
+`)
+	for _, p := range asked {
+		b.WriteString("r " + shellQuote(p) + "\n")
+	}
+	b.WriteString("exit 0\n")
+	return b.String()
+}
+
+// parseLinks reads the answer to resolveLinksScript. An answer with any other
+// number of records than asked for is not trusted at all.
+func parseLinks(asked []string, out string) map[string][]string {
+	records := strings.Split(out, "\x00")
+	// the last record ends the answer
+	if len(records) != 2*len(asked)+1 || records[len(records)-1] != "" {
 		return nil
 	}
 	links := map[string][]string{}
+	extra := 0
 	for i, p := range asked {
-		for _, r := range lines[2*i : 2*i+2] {
-			if r != "" && r != p && strings.HasPrefix(r, "/") && !slices.Contains(links[p], r) {
-				links[p] = append(links[p], r)
+		for _, r := range records[2*i : 2*i+2] {
+			if r == "" || r == p || !strings.HasPrefix(r, "/") || strings.ContainsAny(r, "\n\r") || slices.Contains(links[p], r) {
+				continue
 			}
+			if extra++; extra > maxLinkCandidates {
+				return links
+			}
+			links[p] = append(links[p], r)
 		}
 	}
 	return links
