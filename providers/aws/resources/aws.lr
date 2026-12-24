@@ -25322,6 +25322,19 @@ private aws.ec2.networkinterface @defaults("id privateIpAddress macAddress") {
   effectiveIngress() []aws.network.effectiveIngress
   // Whether this is an IPv6 only network interface
   ipv6Native bool
+  // IPv6 addresses assigned to the network interface
+  //
+  // Empty when the interface has none. A VPC assigns IPv6 addresses from
+  // globally unique ranges or from private ranges (such as `fd00::/8`), so an
+  // address alone does not mean the interface is reachable from the internet.
+  // Prefixes delegated to the interface are not included.
+  ipv6Addresses []string
+  // Whether inbound internet traffic to an interface with IPv6 addresses is dropped
+  //
+  // When true, the interface is reachable from peered VPCs and networks connected
+  // through a transit gateway, but not from the internet, and no Elastic IP can be
+  // assigned to it. Null when AWS does not report the setting.
+  internetGatewayTrafficDenied bool
   // MAC address of the network interface
   macAddress string
   // Private DNS name of the network interface (IPv4)
