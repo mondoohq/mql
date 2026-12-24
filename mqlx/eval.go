@@ -33,7 +33,8 @@ func WithPropValues(props map[string]any) EvalOption {
 // Eval evaluates the query in expression mode: against the environment's
 // internal runtime, which provides MQL's operators and core resources but no
 // infrastructure. Use it to run MQL over values passed in via props. For
-// queries against an asset, use EvalOn.
+// queries against an asset, use EvalOn. When ctx ends, the evaluation stops and
+// the error of ctx is returned.
 func (q *Query) Eval(ctx context.Context, opts ...EvalOption) (*Result, error) {
 	rt, release, err := q.env.acquireExprRuntime()
 	if err != nil {
@@ -43,7 +44,8 @@ func (q *Query) Eval(ctx context.Context, opts ...EvalOption) (*Result, error) {
 	return q.eval(ctx, rt, opts)
 }
 
-// EvalOn evaluates the query against a connected asset.
+// EvalOn evaluates the query against a connected asset. When ctx ends, the
+// evaluation stops and the error of ctx is returned.
 func (q *Query) EvalOn(ctx context.Context, conn *Conn, opts ...EvalOption) (*Result, error) {
 	if conn == nil {
 		return nil, errors.New("cannot evaluate query: no connection provided")
@@ -74,7 +76,7 @@ func (q *Query) eval(ctx context.Context, rt llx.Runtime, opts []EvalOption) (*R
 		return newResult(q.bundle, nil), nil
 	}
 
-	raw, err := exec.ExecuteCode(rt, q.bundle, props, q.env.features)
+	raw, err := exec.ExecuteCodeWithContext(ctx, rt, q.bundle, props, q.env.features)
 	if err != nil {
 		return nil, err
 	}

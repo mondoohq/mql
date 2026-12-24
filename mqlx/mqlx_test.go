@@ -174,6 +174,39 @@ func TestEvalCancelledContext(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+// blockingRuntime does not answer a field before release is closed.
+type blockingRuntime struct {
+	llx.Runtime
+	release chan struct{}
+}
+
+func (r *blockingRuntime) WatchAndUpdate(res llx.Resource, field, watcher string, callback func(any, error)) error {
+	<-r.release
+	return r.Runtime.WatchAndUpdate(res, field, watcher, callback)
+}
+
+func TestEvalEndsWithItsContext(t *testing.T) {
+	// Synthetic: an asset that does not answer.
+	env, _ := testConn(t)
+	rt := &blockingRuntime{Runtime: testutils.LinuxMock(), release: make(chan struct{})}
+	defer close(rt.release)
+	conn := env.WrapRuntime(rt)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := conn.Query(ctx, "asset.platform")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(10 * time.Second):
+		t.Fatal("Query did not end with its context")
+	}
+}
+
 // Synthetic: the resources of an evaluation are not kept for as long as the Env
 // lives, and evaluations that overlap a change of the runtime are not disturbed.
 func TestExprRuntimeIsReplaced(t *testing.T) {
