@@ -952,7 +952,7 @@ func readZyppRotatedLog(fs afero.Fs, p string, hist map[string]string) (ok bool,
 // not read.
 func applyZyppHistory(r io.Reader, hist map[string]string) (ok bool, err error) {
 	limited := &io.LimitedReader{R: r, N: zyppLogMax + 1}
-	br := bufio.NewReaderSize(limited, 64<<10)
+	br := bufio.NewReaderSize(limited, zyppLineMax)
 	ok = true
 	tooLong := false
 	for {
