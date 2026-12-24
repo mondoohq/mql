@@ -729,6 +729,10 @@ func setConnector(provider *plugin.Provider, connector *plugin.Connector, run fu
 				if _, err := tmpFile.Write(data); err != nil {
 					log.Fatal().Err(err).Str("file", tmpFile.Name()).Msg("could not write data to temporary file")
 				}
+				// Windows cannot remove a file that is still open
+				if err := tmpFile.Close(); err != nil {
+					log.Fatal().Err(err).Str("file", tmpFile.Name()).Msg("could not close temporary file")
+				}
 
 				// replace path with the temporary file and set a flag to indicate that it is piped content
 				conf.Path = tmpFile.Name()
