@@ -40,10 +40,11 @@ type Asset struct {
 	resources   map[string]*Resource   `json:"-"`
 
 	// mu guards concurrent access to the connections, resources, and IdsLookup
-	// maps. During a parallel scan multiple assets share one recording: one
-	// asset closing triggers Save (which finalizes every asset by iterating its
-	// resources map) while other assets are still fetching data via AddData
-	// (which writes those maps). Go maps are not safe for concurrent use.
+	// maps, and to the fields of the recorded resources. During a parallel scan
+	// multiple assets share one recording: one asset closing triggers Save
+	// (which finalizes and marshals every asset, and so reads all of these
+	// maps) while other assets are still fetching data via AddData (which
+	// writes them). Go maps are not safe for concurrent use.
 	mu sync.Mutex `json:"-"`
 }
 
@@ -64,7 +65,13 @@ type Resource struct {
 func (asset *Asset) finalize() {
 	asset.mu.Lock()
 	defer asset.mu.Unlock()
+	asset.finalizeLocked()
+}
 
+// finalizeLocked is finalize for a caller that holds asset.mu. The finalized
+// resources share their fields with the live ones, so whoever reads the fields
+// keeps the lock until it is done.
+func (asset *Asset) finalizeLocked() {
 	asset.Resources = make([]Resource, len(asset.resources))
 	asset.Connections = make([]connection, len(asset.connections))
 

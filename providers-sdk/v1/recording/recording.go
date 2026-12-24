@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -37,6 +38,11 @@ type recording struct {
 	// this mode is used when we use the recording layer for data,
 	// but not for storing it on disk
 	doNotSave bool `json:"-"`
+
+	// mu guards Assets and lets one Save run at a time: it stores the finalized
+	// form of every asset on the asset itself. It is taken before the lock of
+	// any asset.
+	mu sync.Mutex `json:"-"`
 }
 
 // Creates a recording that holds only the specified asset
@@ -99,6 +105,7 @@ func NewWithFile(path string, opts RecordingOptions) (llx.Recording, error) {
 
 		if opts.DoRecord {
 			res.prettyPrintJSON = opts.PrettyPrintJSON
+			res.forgetConnectionIds()
 			return res, nil
 		}
 		return &readOnly{res}, nil
@@ -161,7 +168,18 @@ func LoadRecordingFile(path string) (*recording, error) {
 }
 
 func (r *recording) Save() error {
-	r.finalize()
+	// The recording stays locked until it is marshaled: what is written holds
+	// the live maps of every asset, which AddData writes to.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, asset := range r.Assets {
+		if asset == nil {
+			continue
+		}
+		asset.mu.Lock()
+		defer asset.mu.Unlock()
+		asset.finalizeLocked()
+	}
 	if r.doNotSave {
 		return nil
 	}
@@ -205,6 +223,31 @@ func (r *recording) refreshCache() {
 		}
 		asset.RefreshCache()
 		r.resyncAsset(asset)
+		for _, conn := range asset.Connections {
+			r.bindConnection(conn.Id, asset)
+		}
+	}
+}
+
+// bindConnection makes a connection ID resolve to an asset.
+func (r *recording) bindConnection(id uint32, asset *Asset) {
+	if id > 0 {
+		r.assets.Set(connIdKey(id), asset)
+	}
+}
+
+// forgetConnectionIds removes the connection IDs of a loaded recording from the
+// lookup. They number the connections of the process that wrote the file. This
+// process counts from 1 again, so the same ID stands for another connection
+// here, and EnsureAsset binds it once it exists.
+func (r *recording) forgetConnectionIds() {
+	for _, asset := range r.Assets {
+		if asset == nil {
+			continue
+		}
+		for _, conn := range asset.Connections {
+			r.assets.Delete(connIdKey(conn.Id))
+		}
 	}
 }
 
@@ -344,6 +387,9 @@ func (r *recording) EnsureAsset(asset *inventory.Asset, providerID string, conne
 		return
 	}
 
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	lookup := llx.AssetRecordingLookup{
 		Mrn:         asset.Mrn,
 		PlatformIds: asset.PlatformIds,
@@ -358,6 +404,9 @@ func (r *recording) EnsureAsset(asset *inventory.Asset, providerID string, conne
 		r.Assets = append(r.Assets, recordingAsset)
 	}
 
+	recordingAsset.mu.Lock()
+	defer recordingAsset.mu.Unlock()
+
 	// always update the mrn and platform ids for the asset, sometimes we
 	// get assets by id and then they get updated with an MRN attached
 	if asset.Mrn != "" {
@@ -368,37 +417,28 @@ func (r *recording) EnsureAsset(asset *inventory.Asset, providerID string, conne
 	}
 
 	if conf.Id > 0 {
-		// Scope the lock to just the map write via a closure: resyncAsset below
-		// also takes recordingAsset.mu, so a function-level defer would deadlock.
-		func() {
-			recordingAsset.mu.Lock()
-			defer recordingAsset.mu.Unlock()
-			recordingAsset.connections[fmt.Sprintf("%d", conf.Id)] = &connection{
-				Url:        conf.ToUrl(),
-				ProviderID: providerID,
-				Connector:  conf.Type,
-				Id:         conf.Id,
-			}
-		}()
+		recordingAsset.connections[fmt.Sprintf("%d", conf.Id)] = &connection{
+			Url:        conf.ToUrl(),
+			ProviderID: providerID,
+			Connector:  conf.Type,
+			Id:         conf.Id,
+		}
 	}
 
 	r.resyncAsset(recordingAsset)
+	// Only the connection that was just made: the asset can hold more, from the
+	// file the recording was loaded from, whose IDs belong to other assets now.
+	r.bindConnection(conf.Id, recordingAsset)
+	r.bindConnection(connectionID, recordingAsset)
 }
 
+// resyncAsset makes the MRN and platform IDs of an asset resolve to it.
 func (r *recording) resyncAsset(recordingAsset *Asset) {
 	if recordingAsset.Asset.Mrn != "" {
 		r.assets.Set(mrnKey(recordingAsset.Asset.Mrn), recordingAsset)
 	}
 	for _, pid := range recordingAsset.Asset.PlatformIds {
 		r.assets.Set(platformIdKey(pid), recordingAsset)
-	}
-	// Index by connection IDs from the runtime connections (added via EnsureAsset)
-	recordingAsset.mu.Lock()
-	defer recordingAsset.mu.Unlock()
-	for _, conn := range recordingAsset.connections {
-		if conn.Id > 0 {
-			r.assets.Set(connIdKey(conn.Id), recordingAsset)
-		}
 	}
 }
 
@@ -596,10 +636,14 @@ func (r *recording) GetAssetData(assetMrn string) (map[string]*llx.ResourceRecor
 }
 
 func (r *recording) GetAssetRecordings() []*Asset {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.Assets
 }
 
 func (r *recording) GetAssets() []*inventory.Asset {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	assets := make([]*inventory.Asset, 0, len(r.Assets))
 	for i := range r.Assets {
 		if r.Assets[i] != nil {
