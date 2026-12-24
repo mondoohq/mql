@@ -192,10 +192,11 @@ $roots | Where-Object { Test-Path $_.Path } | ForEach-Object {
 } | ConvertTo-Json -Compress
 `
 
-// We need to fill in the path collected from the registry
-const dotNetClrVersionScript = `
-((Get-Item "%sclr.dll").VersionInfo).ProductVersion
-`
+// dotNetClrVersionScript reads the version of the clr.dll below the path
+// collected from the registry
+func dotNetClrVersionScript(installLocation string) string {
+	return "\n((Get-Item " + powershell.DoubleQuote(installLocation+"clr.dll") + ").VersionInfo).ProductVersion\n"
+}
 
 // dotNetClr2VersionScript resolves the servicing build of the CLR 2.0 runtime
 // that backs .NET Framework 3.5. CLR 2.0 has no clr.dll; its assemblies live
@@ -1084,7 +1085,7 @@ func (w *WinPkgManager) dotNetClrVersion(installLocation string) (string, error)
 		shared.NativeFallback("packages-dotnet-clr", errNativeVersionUnread)
 		log.Debug().Str("dir", installLocation).Msg("could not read the version of clr.dll natively, falling back to PowerShell")
 	}
-	return w.runPwshVersion(fmt.Sprintf(dotNetClrVersionScript, installLocation))
+	return w.runPwshVersion(dotNetClrVersionScript(installLocation))
 }
 
 // dotNetClr2Version is dotNetClrVersion for the CLR 2.0 assemblies.

@@ -1762,7 +1762,7 @@ func TestGetDotNetFramework(t *testing.T) {
 	// Command keys exactly as getDotNetFramework issues them over the connection.
 	v4RegCmd := powershell.Encode(registry.GetRegistryKeyItemScript(v4Key))
 	v35RegCmd := powershell.Encode(registry.GetRegistryKeyItemScript(v35Key))
-	v4VerCmd := powershell.Encode(fmt.Sprintf(dotNetClrVersionScript, v4Path))
+	v4VerCmd := powershell.Encode("\n((Get-Item \"" + v4Path + "clr.dll\").VersionInfo).ProductVersion\n")
 	v35VerCmd := powershell.Encode(dotNetClr2VersionScript)
 
 	v4RegItems := regItemsJSON(t, szItem("InstallPath", v4Path), dwordItem("Release", 528449))
@@ -2417,4 +2417,9 @@ func TestWinPkgManagerList_AppxFailureKeepsOtherPackages(t *testing.T) {
 	for _, p := range pkgs {
 		assert.NotEqual(t, "windows/appx", p.Format)
 	}
+}
+
+func TestDotNetClrVersionScriptQuotesPath(t *testing.T) {
+	// Synthetic: PowerShell expands $ inside double quotes.
+	assert.Contains(t, dotNetClrVersionScript(`C:\$tools\v4\`), `(Get-Item 'C:\$tools\v4\clr.dll')`)
 }

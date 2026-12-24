@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"golang.org/x/text/encoding/unicode"
 )
 
@@ -28,4 +29,18 @@ func TestWindowsMetadataCmdStringIsEncoded(t *testing.T) {
 	assert.Contains(t, string(script), `"Metadata-Flavor" = "Google"`)
 	assert.Contains(t, string(script), metadataSvcURL+"instance/tags")
 	assert.Contains(t, string(script), "ConvertTo-Json")
+}
+
+// The crawler requests each line of a value that has several lines, so a
+// path can hold any text.
+func TestMetadataCmdStringQuotesPath(t *testing.T) {
+	assert.Equal(t, `curl --noproxy '*' -H "Metadata-Flavor: Google" `+metadataSvcURL+"instance/tags",
+		unixMetadataCmdString("instance/tags"))
+	// Synthetic: a custom attribute with a line a shell would split.
+	assert.Equal(t, `curl --noproxy '*' -H "Metadata-Flavor: Google" '`+metadataSvcURL+"instance/attributes/motd/Hi there; bye'",
+		unixMetadataCmdString("instance/attributes/motd/Hi there; bye"))
+	assert.Equal(t, windowsMetadataCmdString("instance/a$b"), powershell.Encode(`$Headers = @{
+    "Metadata-Flavor" = "Google"
+}
+Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -URI '`+metadataSvcURL+`instance/a$b' -UseBasicParsing `))
 }

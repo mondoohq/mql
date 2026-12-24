@@ -15,7 +15,7 @@ const (
 $Headers = @{
     "X-aws-ec2-metadata-token" = %s
 }
-Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -Uri "http://169.254.169.254/latest/%s" -UseBasicParsing %s
+Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -Uri %s -UseBasicParsing %s
 `
 	tokenURLWindows = `
 $Headers = @{
@@ -32,7 +32,8 @@ func windowsCurlCmd(token, path string) string {
 	}
 	// The token has to be a string literal. Unquoted, PowerShell runs it as
 	// a command, which it can't find, and the request goes out without it.
-	return fmt.Sprintf(baseWindows, powershell.SingleQuote(token), path, pipe)
+	return fmt.Sprintf(baseWindows, powershell.SingleQuote(token),
+		powershell.DoubleQuote("http://169.254.169.254/latest/"+path), pipe)
 }
 
 func windowsPathNeedsJSONConversion(path string) bool {

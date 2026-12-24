@@ -13,7 +13,7 @@ import (
 const (
 	baseWindows = `
 $Headers = @{
-    "Authorization" = "Bearer %s"
+    "Authorization" = %s
 }
 Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -Uri "http://169.254.169.254/%s" -UseBasicParsing | ConvertTo-Json -Depth 100 -Compress
 `
@@ -26,7 +26,7 @@ Invoke-RestMethod -Method Put -Uri "http://169.254.169.254/instance_identity/v1/
 )
 
 func windowsCurlCmd(token, path string) string {
-	return fmt.Sprintf(baseWindows, token, path)
+	return fmt.Sprintf(baseWindows, powershell.DoubleQuote("Bearer "+token), path)
 }
 
 func windowsTokenCmdString() string {
