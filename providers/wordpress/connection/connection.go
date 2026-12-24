@@ -15,6 +15,13 @@ var Platforms = []*plugin.PlatformInfo{
 	{Name: "wordpress", Title: "WordPress", Family: []string{"wordpress"}, Kind: []string{"api"}, Runtime: []string{"wordpress"}},
 }
 
+var platformsByName = plugin.PlatformsByName(Platforms)
+
+// PlatformByName returns the catalog entry for the given platform name.
+func PlatformByName(name string) *plugin.PlatformInfo {
+	return platformsByName[name]
+}
+
 type WordpressConnection struct {
 	plugin.Connection
 	Conf  *inventory.Config

@@ -150,11 +150,6 @@ func detect(asset *inventory.Asset, host string) {
 	if len(asset.PlatformIds) == 0 {
 		asset.PlatformIds = []string{"//platformid.api.mondoo.app/runtime/wordpress/" + strings.ToLower(host)}
 	}
-	asset.Platform = &inventory.Platform{
-		Name:    "wordpress",
-		Family:  []string{"wordpress"},
-		Kind:    "api",
-		Runtime: "wordpress",
-		Title:   "WordPress",
-	}
+	asset.Platform = &inventory.Platform{}
+	connection.PlatformByName("wordpress").Apply(asset.Platform)
 }

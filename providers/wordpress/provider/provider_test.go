@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/wordpress/connection"
 )
 
 // recordedCallback serves recorded resources by name and id.
@@ -56,7 +57,11 @@ func TestMockConnectReadsRecording(t *testing.T) {
 	s := Init()
 	res, err := s.MockConnect(&plugin.ConnectReq{Asset: &inventory.Asset{Name: "site"}}, cb)
 	require.NoError(t, err)
-	assert.Equal(t, "wordpress", res.Asset.Platform.Name)
+	// The platform comes from the catalog entry, so it cannot drift from it.
+	assert.Equal(t, &inventory.Platform{
+		Name: "wordpress", Title: "WordPress", Family: []string{"wordpress"}, Kind: "api", Runtime: "wordpress",
+	}, res.Asset.Platform)
+	assert.True(t, connection.PlatformByName("wordpress").Consistent(res.Asset.Platform))
 
 	root, err := s.GetData(&plugin.DataReq{Connection: res.Id, Resource: "wordpress"})
 	require.NoError(t, err)
