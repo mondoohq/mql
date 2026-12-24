@@ -207,6 +207,9 @@ Revision=1
 func TestSidLookupScript(t *testing.T) {
 	script := SidLookupScript([]string{"Gast", `DOMAIN\O'Brien`})
 	assert.Contains(t, script, `$names = @('Gast','DOMAIN\O''Brien')`)
+	// Synthetic: PowerShell reads a typographic quote as a single quote too.
+	assert.Contains(t, SidLookupScript([]string{"Op\u00e9rateurs de l\u2019outil"}),
+		"$names = @('Op\u00e9rateurs de l\u2019\u2019outil')")
 	// A name that does not translate (on ja-JP Windows Server 2025, secedit
 	// names S-1-5-99-0 in SeServiceLogonRight, and that name does not
 	// translate back) leaves $? false; without an explicit exit 0 powershell

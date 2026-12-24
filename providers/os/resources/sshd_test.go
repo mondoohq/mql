@@ -444,7 +444,7 @@ kexalgorithms curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,
 }
 
 func TestSshdConfigEffectiveWindowsRejectsExpandablePath(t *testing.T) {
-	for _, path := range []string{`C:\%USERNAME%\sshd_config`, `C:\$(whoami)\sshd_config`, "C:\\a`b\\sshd_config"} {
+	for _, path := range []string{`C:\%USERNAME%\sshd_config`, `C:\$(whoami)\sshd_config`, "C:\\a`b\\sshd_config", "C:\\a\u201cb\\sshd_config", "C:\\a\nb\\sshd_config"} {
 		t.Run(path, func(t *testing.T) {
 			runtime := sshdMockRuntime(t, windowsPlatform, nil, nil)
 			raw, err := NewResource(runtime, ResourceSshdConfig, map[string]*llx.RawData{
