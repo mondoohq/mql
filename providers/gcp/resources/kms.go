@@ -888,11 +888,11 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 	}
 	defer kmsSvc.Close()
 
-	var res []any
-	for _, loc := range locations.Data {
+	return fanOutAll(locations.Data, func(loc any) ([]any, error) {
+		var res []any
 		locStr, ok := loc.(string)
 		if !ok {
-			continue
+			return nil, nil
 		}
 		it := kmsSvc.ListRetiredResources(ctx, &kmspb.ListRetiredResourcesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, locStr),
@@ -918,8 +918,8 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 			}
 			res = append(res, mqlRR)
 		}
-	}
-	return res, nil
+		return res, nil
+	})
 }
 
 func (g *mqlGcpProjectKmsServiceEkmConnection) id() (string, error) {

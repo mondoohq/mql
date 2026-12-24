@@ -294,8 +294,8 @@ func (g *mqlGcpProjectDialogflowCxService) acrossLocations(kind string, fn func(
 		firstErr error
 		failed   int
 	)
-	for _, location := range locations {
-		locationItems, err := fn(location)
+	for i, r := range fanOut(locations, fn) {
+		location, locationItems, err := locations[i], r.items, r.err
 		if err != nil {
 			if classifyRefusal(err) == nil && isInapplicable(err) {
 				continue
