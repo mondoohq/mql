@@ -1216,9 +1216,9 @@ func runtimeFromCallback(callback plugin.ProviderCallback) (*Runtime, error) {
 }
 
 func (p *providerCallbacks) GetRecording(req *plugin.DataReq) (*plugin.ResourceData, error) {
-	fields, ok := p.recordedFields(req)
-	if !ok {
-		return nil, nil
+	fields, ok, err := p.recordedFields(req)
+	if err != nil || !ok {
+		return nil, err
 	}
 
 	res := plugin.ResourceData{
@@ -1241,19 +1241,27 @@ func (p *providerCallbacks) GetRecording(req *plugin.DataReq) (*plugin.ResourceD
 // recording, keyed by the connection the request came in on. That is the path a
 // recorded asset connected for cross-asset resolution takes (ADR 031), and
 // dereferencing the nil is what it used to do instead.
-func (p *providerCallbacks) recordedFields(req *plugin.DataReq) (map[string]*llx.RawData, bool) {
+//
+// The error is set when the recording is read from upstream and the read
+// failed, which says nothing about the resource.
+func (p *providerCallbacks) recordedFields(req *plugin.DataReq) (map[string]*llx.RawData, bool, error) {
 	if p.recording != nil {
 		resource, ok := p.recording.GetResource(req.Resource, req.ResourceId)
 		if !ok {
-			return nil, false
+			return nil, false, nil
 		}
-		return resource.Fields, true
+		return resource.Fields, true, nil
 	}
 	if p.runtime == nil || p.runtime.Recording() == nil {
-		return nil, false
+		return nil, false, nil
 	}
-	return p.runtime.Recording().GetResource(
+	if upstream, ok := p.runtime.Recording().(*recording.Upstream); ok {
+		fields, err := upstream.ReadResource(req.Resource, req.ResourceId)
+		return fields, fields != nil, err
+	}
+	fields, ok := p.runtime.Recording().GetResource(
 		llx.AssetRecordingLookup{ConnectionId: req.Connection}, req.Resource, req.ResourceId)
+	return fields, ok, nil
 }
 
 func (p *providerCallbacks) GetData(req *plugin.DataReq) (*plugin.DataRes, error) {
