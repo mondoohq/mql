@@ -87,14 +87,14 @@ func (r *mqlHcpOrganization) servicePrincipals() ([]any, error) {
 		resp, err := client.ServicePrincipalsServiceListOrganizationServicePrincipals(params, nil)
 		if err != nil {
 			// The service principal may lack IAM read permission on the org, or
-			// IAM may be unavailable; degrade to whatever was retrieved (with a
-			// warning that reports the count) rather than failing the query.
-			if isServiceUnavailable(err) {
+			// IAM may be unavailable. Without structured errors, degrade to
+			// whatever was retrieved (with a warning that reports the count).
+			if !plugin.StructuredErrors() && isServiceUnavailable(err) {
 				log.Warn().Str("org", r.Id.Data).Int("retrieved", len(out)).
 					Msg("hcp: stopped listing organization service principals (service unavailable or permission denied)")
 				return out, nil
 			}
-			return nil, err
+			return nil, classifyServiceError(err)
 		}
 		if resp.Payload == nil {
 			break
@@ -134,14 +134,14 @@ func (r *mqlHcpProject) servicePrincipals() ([]any, error) {
 		resp, err := client.ServicePrincipalsServiceListProjectServicePrincipals(params, nil)
 		if err != nil {
 			// The service principal may lack IAM read permission on the project,
-			// or IAM may be unavailable; degrade to whatever was retrieved (with
-			// a warning that reports the count) rather than failing the query.
-			if isServiceUnavailable(err) {
+			// or IAM may be unavailable. Without structured errors, degrade to
+			// whatever was retrieved (with a warning that reports the count).
+			if !plugin.StructuredErrors() && isServiceUnavailable(err) {
 				log.Warn().Str("project", r.Id.Data).Int("retrieved", len(out)).
 					Msg("hcp: stopped listing project service principals (service unavailable or permission denied)")
 				return out, nil
 			}
-			return nil, err
+			return nil, classifyServiceError(err)
 		}
 		if resp.Payload == nil {
 			break
