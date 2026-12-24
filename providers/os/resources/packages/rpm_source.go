@@ -379,25 +379,61 @@ var rpmDBFiles = []struct{ path, format string }{
 // as text, and only the newer tags.
 func readRpmHeaders(conn shared.Connection) ([]rpmHeader, error) {
 	fs := conn.FileSystem()
+	found := false
+	// The first database that exists is not necessarily the one rpm uses: the
+	// oraclelinux:9 image carries an empty rpmdb.sqlite under
+	// /usr/lib/sysimage/rpm next to the real one in /var/lib/rpm, the same
+	// case the package list handles. A database with headers is the one in
+	// use. An empty one is the answer only when no other has any, and an
+	// unreadable one is an error only when no other can be read.
+	var firstErr error
+	var empty []rpmHeader
+	haveEmpty := false
 	for _, db := range rpmDBFiles {
 		if _, err := fs.Stat(db.path); err != nil {
 			continue
 		}
-		dir, err := os.MkdirTemp("", "mondoo-rpmsrc")
+		found = true
+		headers, err := readRpmHeaderFile(fs, db.path, db.format)
 		if err != nil {
+			log.Debug().Err(err).Str("path", db.path).Msg("mql[packages]> could not read rpm database for package sources")
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if len(headers) > 0 {
+			return headers, nil
+		}
+		if !haveEmpty {
+			empty, haveEmpty = headers, true
+		}
+	}
+	switch {
+	case !found:
+		return nil, errors.New("no rpm database found")
+	case haveEmpty:
+		return empty, nil
+	}
+	return nil, firstErr
+}
+
+// readRpmHeaderFile reads the headers of the rpm database at dbPath, through
+// a local copy because the readers need a local path.
+func readRpmHeaderFile(fs afero.Fs, dbPath, format string) ([]rpmHeader, error) {
+	dir, err := os.MkdirTemp("", "mondoo-rpmsrc")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	local := filepath.Join(dir, path.Base(dbPath))
+	// a sqlite database in WAL mode keeps recent writes beside it
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := copyToLocal(fs, dbPath+suffix, local+suffix); err != nil && suffix == "" {
 			return nil, err
 		}
-		defer os.RemoveAll(dir)
-		local := filepath.Join(dir, path.Base(db.path))
-		// a sqlite database in WAL mode keeps recent writes beside it
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if err := copyToLocal(fs, db.path+suffix, local+suffix); err != nil && suffix == "" {
-				return nil, err
-			}
-		}
-		return readRpmHeaderBlobs(local, db.format)
 	}
-	return nil, errors.New("no rpm database found")
+	return readRpmHeaderBlobs(local, format)
 }
 
 func copyToLocal(fs afero.Fs, src, dst string) error {
