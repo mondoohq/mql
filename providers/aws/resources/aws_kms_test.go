@@ -163,12 +163,24 @@ func TestExtractKmsKeyId(t *testing.T) {
 // store: the rotation status AWS will not report for it, the key store behind
 // it, and the cluster that may be gone while the key and the store remain.
 //
-// Measured, on one such key whose cluster had been deleted, 2026-11-22: the
-// rotation read fails with UnsupportedOperationException, the key and its
-// disconnected store both keep the cluster ID, and the cluster list no longer
-// has that cluster. Synthetic: every ID, name and certificate in the fixtures,
-// and the cases a single key could not show (a denied or empty
-// DescribeCustomKeyStores answer, a throttle, a key outside a key store).
+// Measured, eu-central-1, on a symmetric key created in a CloudHSM key store
+// (two hsm2m.medium HSMs, FIPS mode), read with the AWS CLI:
+//   - 2026-11-22, cluster already deleted: the rotation read fails with
+//     UnsupportedOperationException, the key and its disconnected store both
+//     keep the cluster ID, and the cluster list no longer has that cluster.
+//   - 2026-12-24, the whole life of one key: while the store was CONNECTED and
+//     the cluster ACTIVE, GetKeyRotationStatus answered HTTP 400
+//     UnsupportedOperationException with the message used below. After the
+//     store was disconnected and the cluster deleted, DescribeKey and
+//     DescribeCustomKeyStores still returned the cluster ID, the store read
+//     DISCONNECTED with no connection error code, DescribeClusters returned
+//     no clusters at all, and the rotation read failed the same way, also
+//     with the key in PendingDeletion.
+//
+// Synthetic: every ID, name and certificate in the fixtures, and the cases a
+// single key could not show (a denied or empty DescribeCustomKeyStores answer,
+// a throttle, a key outside a key store, another account's cluster in the
+// list).
 
 const (
 	testKmsRegion       = "eu-central-1"
@@ -218,9 +230,10 @@ func stubKmsConn(t *testing.T, stubs map[string]kmsStub, calls map[string]int) *
 // kmsRotationUnsupportedErr is what GetKeyRotationStatus answers for a key in
 // a custom key store.
 //
-// Measured: the error code, on a key with origin AWS_CLOUDHSM in a CloudHSM
-// custom key store, 2026-11-22. Synthetic: the message text and the wrapping,
-// which follow the shape the SDK gives a modeled KMS error.
+// Measured: the status code, the error code and the message text ("<key ARN>
+// origin is AWS_CLOUDHSM which is not valid for this operation."), on a key
+// with origin AWS_CLOUDHSM, 2026-12-24. Synthetic: the key ARN, and the
+// wrapping, which follows the shape the SDK gives a modeled KMS error.
 func kmsRotationUnsupportedErr() error {
 	return &awshttp.ResponseError{
 		ResponseError: &smithyhttp.ResponseError{
@@ -507,6 +520,74 @@ func TestKmsCloudHsmClusterThatNoLongerExists(t *testing.T) {
 		assert.True(t, store.CloudHsmCluster.IsNull())
 		assert.Equal(t, testKmsClusterID, store.CloudHsmClusterId.Data, "the ID stays readable")
 	})
+}
+
+// The two states one key went through, see the header: its store connected to
+// a running cluster, then the store disconnected and the cluster deleted.
+func TestKmsCloudHsmKeyBeforeAndAfterItsClusterIsDeleted(t *testing.T) {
+	tests := []struct {
+		name            string
+		connectionState kmstypes.ConnectionStateType
+		// listed is the account's cluster list.
+		listed      []string
+		wantCluster bool
+	}{
+		{
+			// Measured: store CONNECTED, cluster ACTIVE and the only one listed.
+			name:            "store connected, cluster running",
+			connectionState: kmstypes.ConnectionStateTypeConnected,
+			listed:          []string{testKmsClusterID},
+			wantCluster:     true,
+		},
+		{
+			// Measured: store DISCONNECTED, DescribeClusters returns nothing.
+			name:            "store disconnected, cluster deleted",
+			connectionState: kmstypes.ConnectionStateTypeDisconnected,
+			listed:          nil,
+			wantCluster:     false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := testKmsStoreEntry()
+			entry.ConnectionState = tt.connectionState
+			rt := testRuntime()
+			rt.Connection = stubKmsConn(t, map[string]kmsStub{
+				"*kms.GetKeyRotationStatusInput": {err: kmsRotationUnsupportedErr()},
+				testKmsDescribeCall: {out: &kms.DescribeCustomKeyStoresOutput{
+					CustomKeyStores: []kmstypes.CustomKeyStoresListEntry{entry},
+				}},
+			}, map[string]int{})
+			seedCloudhsmClusters(t, rt, tt.listed...)
+			key := testCloudHsmKey(rt)
+
+			enabled, err := key.keyRotationEnabled()
+			require.NoError(t, err)
+			assert.False(t, enabled)
+
+			store, err := key.customKeyStore()
+			require.NoError(t, err)
+			require.NotNil(t, store)
+			assert.Equal(t, string(tt.connectionState), store.ConnectionState.Data)
+			assert.Equal(t, testKmsClusterID, store.CloudHsmClusterId.Data, "the store keeps the cluster ID")
+			assert.Empty(t, store.ConnectionErrorCode.Data, "no connection error in either state")
+
+			viaKey, err := key.cloudHsmCluster()
+			require.NoError(t, err)
+			viaStore, err := store.cloudHsmCluster()
+			require.NoError(t, err)
+			if !tt.wantCluster {
+				assert.Nil(t, viaKey)
+				assert.Nil(t, viaStore)
+				assert.True(t, key.CloudHsmCluster.IsNull())
+				assert.True(t, store.CloudHsmCluster.IsNull())
+				return
+			}
+			require.NotNil(t, viaKey)
+			assert.Equal(t, testKmsClusterID, viaKey.ClusterId.Data)
+			assert.Same(t, viaKey, viaStore, "key and store name the same cluster")
+		})
+	}
 }
 
 func TestKmsCloudHsmClusterThatExists(t *testing.T) {
