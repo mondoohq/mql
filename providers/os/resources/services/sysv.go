@@ -5,7 +5,6 @@ package services
 
 import (
 	"bufio"
-	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -103,9 +102,14 @@ func (s *SysVServiceManager) running(services []string) (map[string]bool, error)
 
 	for i := range services {
 		service := services[i]
+		// service reads such a name as an option, so it cannot run it
+		if strings.HasPrefix(service, "-") {
+			res[service] = false
+			continue
+		}
 		running := true
 
-		serviceStatusCmd, err := s.conn.RunCommand(fmt.Sprintf("service %s status", service))
+		serviceStatusCmd, err := s.conn.RunCommand("service " + shared.ShellEscape(service) + " status")
 		if err != nil || serviceStatusCmd.ExitStatus != 0 {
 			running = false
 		}

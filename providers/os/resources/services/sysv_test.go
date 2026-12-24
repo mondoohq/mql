@@ -60,3 +60,20 @@ func TestParseSysvServicesRunning(t *testing.T) {
 	assert.Equal(t, false, running["acpid"])
 	assert.Equal(t, true, running["sshd"])
 }
+
+func TestSysvServicesRunningQuotesNames(t *testing.T) {
+	m, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"service sshd status":       {},
+		"service 'my app;x' status": {},
+	}}))
+	require.NoError(t, err)
+	conn := &recordingConnection{Connection: m}
+
+	// Synthetic: names of files in /etc/init.d that a shell or service would
+	// not take as one name.
+	sysv := SysVServiceManager{conn: conn}
+	running, err := sysv.running([]string{"sshd", "my app;x", "--status-all"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"sshd": true, "my app;x": true, "--status-all": false}, running)
+	assert.Equal(t, []string{"service sshd status", "service 'my app;x' status"}, conn.commands)
+}

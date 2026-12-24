@@ -255,7 +255,7 @@ func buildSystemdServiceShowCommand(units []string) string {
 
 func buildSystemdShowCommandWith(properties string, units []string) string {
 	args := []string{"systemctl", "show", "--property=" + properties}
-	args = append(args, units...)
+	args = append(args, endOfOptions(units)...)
 
 	escaped := make([]string, len(args))
 	for i := range args {
