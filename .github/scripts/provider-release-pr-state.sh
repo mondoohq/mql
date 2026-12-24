@@ -36,7 +36,8 @@
 # head commit, its checks are in the rollup too, and a draft skips the tests.
 # So a check is ignored when it comes from a pull request run of another branch
 # or of a fork (a release PR's branch is always in this repository). Checks
-# that no workflow run reports, such as those of other apps, all count.
+# that no workflow run reports (their URL has no /actions/runs/<id>), such as
+# those of other apps, all count.
 #
 # Output: exactly one line on stdout, exit 0:
 #   merge             approved on head, checks green: merge now

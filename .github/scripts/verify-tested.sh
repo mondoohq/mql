@@ -95,6 +95,7 @@ api() {
 # Only runs started by a push or by hand count. A pull request run is listed
 # under the commit too when that commit is the head of a pull request, but it
 # tests the merge with some base branch, and on a draft it skips the tests.
+# The API lists runs newest first, so the first match is the latest.
 run_state() {
   api "repos/${REPO}/actions/workflows/$1/runs?head_sha=$2&per_page=100" \
     --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0]
