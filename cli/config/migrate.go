@@ -114,8 +114,9 @@ func appendConfigKey(path string, key string, value string) error {
 	// A path that is not a symlink resolves to itself. A path that cannot be
 	// resolved -- a dangling link, a permission error on a parent -- is left as
 	// given, which is no worse than not having looked.
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+	path, err := resolveLink(path)
+	if err != nil {
+		return err
 	}
 
 	current, err := os.ReadFile(path)
@@ -163,19 +164,20 @@ func appendConfigKey(path string, key string, value string) error {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
 	// os.CreateTemp creates the file with 0600, so the content is never readable
 	// by other users while it is written. The replacement keeps the original's
 	// mode with group and other bits cleared: the config can hold a private key,
 	// and a world-readable mode from an older version must not survive.
-	if err := os.Chmod(tmp.Name(), privateMode(info.Mode())); err != nil {
+	if err := tmp.Chmod(privateMode(info.Mode())); err != nil {
+		tmp.Close()
 		return err
 	}
 	// The rename replaces the file, so the replacement has to carry the original's
 	// owner rather than the writing process's.
-	preserveOwner(tmp.Name(), info)
+	preserveOwner(tmp, info)
+	if err := tmp.Close(); err != nil {
+		return err
+	}
 
 	return os.Rename(tmp.Name(), path)
 }
