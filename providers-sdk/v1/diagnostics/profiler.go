@@ -60,7 +60,7 @@ type profiler struct {
 // returns a nil profiler when nothing could be started.
 func startProfiler(dir, name string) (*profiler, []string) {
 	var warns []string
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, []string{"cannot create profile directory: " + err.Error()}
 	}
 	abs, err := filepath.Abs(dir)
@@ -78,7 +78,7 @@ func startProfiler(dir, name string) (*profiler, []string) {
 	}
 
 	cpuPath := p.prefix + "-cpu.pprof"
-	f, err := os.Create(cpuPath)
+	f, err := createProfile(cpuPath)
 	if err != nil {
 		warns = append(warns, "cannot create CPU profile: "+err.Error())
 	} else if err := pprof.StartCPUProfile(f); err != nil {
@@ -132,9 +132,19 @@ func (p *profiler) watchHeap(last uint64) {
 	}
 }
 
+// createProfile creates a new file at path that only its owner can access. A
+// file or link that is already there, for example from an earlier process with
+// the same PID, is removed first and never written to.
+func createProfile(path string) (*os.File, error) {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+}
+
 func (p *profiler) writeHeap(suffix string) error {
 	path := p.prefix + "-" + suffix + ".pprof"
-	f, err := os.Create(path)
+	f, err := createProfile(path)
 	if err != nil {
 		return err
 	}
