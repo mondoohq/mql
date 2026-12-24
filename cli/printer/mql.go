@@ -29,7 +29,13 @@ type printCache struct {
 	bundle         *llx.CodeBundle
 	checksumLookup map[string]uint64
 	isInline       bool
+	dictDepth      int // nesting level of the dict value being printed
 }
+
+// maxDictDepth is how many levels of nested lists and maps in a dict are
+// printed. Every level indents the text of all levels below it again, so the
+// output grows much faster than the value it shows.
+const maxDictDepth = 100
 
 func newPrintCache(bundle *llx.CodeBundle) *printCache {
 	res := &printCache{
@@ -330,13 +336,15 @@ func (print *Printer) array(typ types.Type, data []any, checksum string, indent 
 	return res.String()
 }
 
+// assessmentTemplate replaces $0, $1, ... in the template with the values in
+// data. It reads the template once, so a $ in a value is printed as it is.
 func (print *Printer) assessmentTemplate(template string, data []string) string {
-	res := template
-	for i := range data {
-		r := "$" + strconv.Itoa(i)
-		res = strings.ReplaceAll(res, r, data[i])
+	pairs := make([]string, 0, 2*len(data))
+	// The replacer takes the first pair that matches: $10 goes before $1.
+	for i := len(data) - 1; i >= 0; i-- {
+		pairs = append(pairs, "$"+strconv.Itoa(i), data[i])
 	}
-	return res
+	return strings.NewReplacer(pairs...).Replace(template)
 }
 
 func (print *Printer) dataAssessment(codeID string, data map[string]any, bundle *llx.CodeBundle) string {
@@ -591,6 +599,21 @@ func (print *Printer) stringMap(typ types.Type, data map[string]any, indent stri
 func (print *Printer) dict(typ types.Type, raw any, indent string, cache *printCache) string {
 	if raw == nil {
 		return print.Secondary("null")
+	}
+
+	cache.dictDepth++
+	defer func() { cache.dictDepth-- }()
+	if cache.dictDepth > maxDictDepth {
+		switch data := raw.(type) {
+		case []any:
+			if len(data) != 0 {
+				return "[...]"
+			}
+		case map[string]any:
+			if len(data) != 0 {
+				return "{...}"
+			}
+		}
 	}
 
 	switch data := raw.(type) {
