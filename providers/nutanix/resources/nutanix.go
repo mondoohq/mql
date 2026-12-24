@@ -4,11 +4,14 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	clustermgmtclient "github.com/nutanix/ntnx-api-golang-clients/clustermgmt-go-client/v4/client"
 	clustermgmtconfig "github.com/nutanix/ntnx-api-golang-clients/clustermgmt-go-client/v4/models/clustermgmt/v4/config"
 	clustercommon "github.com/nutanix/ntnx-api-golang-clients/clustermgmt-go-client/v4/models/common/v1/config"
 	vmcommon "github.com/nutanix/ntnx-api-golang-clients/vmm-go-client/v4/models/common/v1/config"
@@ -421,21 +424,12 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 	encryptionOptions := []any{}
 	encryptionScopes := []any{}
 	softwareMap := map[string]any{}
-	version := ""
-	fullVersion := ""
-	arch := ""
-	clusterType := ""
-	operationMode := ""
-	encryptionInTransitStatus := ""
-	redundancyFactor := int64(0)
-	incarnationId := int64(0)
-	isLts := false
-	isAvailable := false
-	isPasswordRemoteLoginEnabled := false
-	isRemoteSupportEnabled := false
-	pulseEnabled := false
-	pulsePiiScrubbingLevel := ""
-	timezone := ""
+	// A setting the API leaves out stays nil and reads as null. "Off", 0 or an
+	// empty string would claim an answer nobody gave.
+	var version, fullVersion, arch, clusterType, operationMode, encryptionInTransitStatus *string
+	var pulsePiiScrubbingLevel, timezone *string
+	var redundancyFactor, incarnationId *int64
+	var isLts, isAvailable, isPasswordRemoteLoginEnabled, isRemoteSupportEnabled, pulseEnabled *bool
 
 	if c.Config != nil {
 		cfg := c.Config
@@ -451,13 +445,13 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 		// cluster versus the Prism Central cluster).
 		switch {
 		case slices.Contains(functions, "AOS"):
-			clusterType = "AOS"
+			clusterType = new("AOS")
 		case slices.Contains(functions, "PRISM_CENTRAL"):
-			clusterType = "PRISM_CENTRAL"
+			clusterType = new("PRISM_CENTRAL")
 		case slices.Contains(functions, "CLOUD_DATA_GATEWAY"):
-			clusterType = "CLOUD_DATA_GATEWAY"
+			clusterType = new("CLOUD_DATA_GATEWAY")
 		default:
-			clusterType = "UNKNOWN"
+			clusterType = new("UNKNOWN")
 		}
 		for _, eo := range cfg.EncryptionOption {
 			encryptionOptions = append(encryptionOptions, eo.GetName())
@@ -471,57 +465,41 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 			}
 		}
 		if cfg.BuildInfo != nil {
-			if cfg.BuildInfo.Version != nil {
-				version = *cfg.BuildInfo.Version
-			}
-			if cfg.BuildInfo.FullVersion != nil {
-				fullVersion = *cfg.BuildInfo.FullVersion
-			}
+			version = cfg.BuildInfo.Version
+			fullVersion = cfg.BuildInfo.FullVersion
 		}
 		if cfg.ClusterArch != nil {
-			arch = cfg.ClusterArch.GetName()
+			arch = new(cfg.ClusterArch.GetName())
 		}
 		if cfg.OperationMode != nil {
-			operationMode = cfg.OperationMode.GetName()
+			operationMode = new(cfg.OperationMode.GetName())
 		}
 		if cfg.EncryptionInTransitStatus != nil {
-			encryptionInTransitStatus = cfg.EncryptionInTransitStatus.GetName()
+			encryptionInTransitStatus = new(cfg.EncryptionInTransitStatus.GetName())
 		}
-		redundancyFactor = derefInt64(cfg.RedundancyFactor)
-		incarnationId = derefInt64(cfg.IncarnationId)
-		if cfg.IsLts != nil {
-			isLts = *cfg.IsLts
-		}
-		if cfg.IsAvailable != nil {
-			isAvailable = *cfg.IsAvailable
-		}
-		if cfg.IsPasswordRemoteLoginEnabled != nil {
-			isPasswordRemoteLoginEnabled = *cfg.IsPasswordRemoteLoginEnabled
-		}
-		if cfg.IsRemoteSupportEnabled != nil {
-			isRemoteSupportEnabled = *cfg.IsRemoteSupportEnabled
-		}
+		redundancyFactor = cfg.RedundancyFactor
+		incarnationId = cfg.IncarnationId
+		isLts = cfg.IsLts
+		isAvailable = cfg.IsAvailable
+		isPasswordRemoteLoginEnabled = cfg.IsPasswordRemoteLoginEnabled
+		isRemoteSupportEnabled = cfg.IsRemoteSupportEnabled
 		if cfg.PulseStatus != nil {
-			if cfg.PulseStatus.IsEnabled != nil {
-				pulseEnabled = *cfg.PulseStatus.IsEnabled
-			}
+			pulseEnabled = cfg.PulseStatus.IsEnabled
 			if cfg.PulseStatus.PiiScrubbingLevel != nil {
-				pulsePiiScrubbingLevel = cfg.PulseStatus.PiiScrubbingLevel.GetName()
+				pulsePiiScrubbingLevel = new(cfg.PulseStatus.PiiScrubbingLevel.GetName())
 			}
 		}
-		if cfg.Timezone != nil {
-			timezone = *cfg.Timezone
-		}
+		timezone = cfg.Timezone
 	}
 
-	nodeCount := int64(0)
+	var nodeCount *int
 	if c.Nodes != nil {
-		nodeCount = derefInt(c.Nodes.NumberOfNodes)
+		nodeCount = c.Nodes.NumberOfNodes
 	}
 
-	upgradeStatus := ""
+	var upgradeStatus *string
 	if c.UpgradeStatus != nil {
-		upgradeStatus = c.UpgradeStatus.GetName()
+		upgradeStatus = new(c.UpgradeStatus.GetName())
 	}
 
 	categories := []any{}
@@ -534,32 +512,32 @@ func newMqlCluster(runtime *plugin.Runtime, c *clustermgmtconfig.Cluster) (*mqlN
 		"id":                           llx.StringDataPtr(c.ExtId),
 		"tenantId":                     llx.StringDataPtr(c.TenantId),
 		"name":                         llx.StringDataPtr(c.Name),
-		"version":                      llx.StringData(version),
-		"fullVersion":                  llx.StringData(fullVersion),
-		"arch":                         llx.StringData(arch),
-		"clusterType":                  llx.StringData(clusterType),
+		"version":                      llx.StringDataPtr(version),
+		"fullVersion":                  llx.StringDataPtr(fullVersion),
+		"arch":                         llx.StringDataPtr(arch),
+		"clusterType":                  llx.StringDataPtr(clusterType),
 		"functions":                    llx.ArrayData(functions, types.String),
 		"hypervisorTypes":              llx.ArrayData(hypervisorTypes, types.String),
-		"nodeCount":                    llx.IntData(nodeCount),
-		"vmCount":                      llx.IntData(derefInt64(c.VmCount)),
-		"inefficientVmCount":           llx.IntData(derefInt64(c.InefficientVmCount)),
-		"redundancyFactor":             llx.IntData(redundancyFactor),
-		"operationMode":                llx.StringData(operationMode),
-		"encryptionInTransitStatus":    llx.StringData(encryptionInTransitStatus),
+		"nodeCount":                    llx.IntDataPtr(nodeCount),
+		"vmCount":                      llx.IntDataPtr(c.VmCount),
+		"inefficientVmCount":           llx.IntDataPtr(c.InefficientVmCount),
+		"redundancyFactor":             llx.IntDataPtr(redundancyFactor),
+		"operationMode":                llx.StringDataPtr(operationMode),
+		"encryptionInTransitStatus":    llx.StringDataPtr(encryptionInTransitStatus),
 		"encryptionOptions":            llx.ArrayData(encryptionOptions, types.String),
 		"encryptionScopes":             llx.ArrayData(encryptionScopes, types.String),
-		"isLts":                        llx.BoolData(isLts),
-		"isAvailable":                  llx.BoolData(isAvailable),
-		"isPasswordRemoteLoginEnabled": llx.BoolData(isPasswordRemoteLoginEnabled),
-		"isRemoteSupportEnabled":       llx.BoolData(isRemoteSupportEnabled),
-		"pulseEnabled":                 llx.BoolData(pulseEnabled),
-		"pulsePiiScrubbingLevel":       llx.StringData(pulsePiiScrubbingLevel),
-		"incarnationId":                llx.IntData(incarnationId),
-		"backupEligibilityScore":       llx.IntData(derefInt64(c.BackupEligibilityScore)),
-		"timezone":                     llx.StringData(timezone),
+		"isLts":                        llx.BoolDataPtr(isLts),
+		"isAvailable":                  llx.BoolDataPtr(isAvailable),
+		"isPasswordRemoteLoginEnabled": llx.BoolDataPtr(isPasswordRemoteLoginEnabled),
+		"isRemoteSupportEnabled":       llx.BoolDataPtr(isRemoteSupportEnabled),
+		"pulseEnabled":                 llx.BoolDataPtr(pulseEnabled),
+		"pulsePiiScrubbingLevel":       llx.StringDataPtr(pulsePiiScrubbingLevel),
+		"incarnationId":                llx.IntDataPtr(incarnationId),
+		"backupEligibilityScore":       llx.IntDataPtr(c.BackupEligibilityScore),
+		"timezone":                     llx.StringDataPtr(timezone),
 		"categories":                   llx.ArrayData(categories, types.String),
 		"softwareMap":                  llx.MapData(softwareMap, types.String),
-		"upgradeStatus":                llx.StringData(upgradeStatus),
+		"upgradeStatus":                llx.StringDataPtr(upgradeStatus),
 	})
 	if err != nil {
 		return nil, err
@@ -698,6 +676,86 @@ func snmpUserDicts(cfg *clustermgmtconfig.SnmpConfig) []any {
 	return res
 }
 
+func (a *mqlNutanixCluster) rsyslogServers() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.NutanixConnection)
+	id := a.clusterId
+	resp, err := guard(conn.CmgMu(), func() (*clustermgmtconfig.ListRsyslogServersByClusterIdApiResponse, error) {
+		return conn.ClustersApi().ListRsyslogServersByClusterId(&id)
+	})
+	if err != nil {
+		var apiErr clustermgmtclient.GenericOpenAPIError
+		if errors.As(err, &apiErr) && strings.HasPrefix(apiErr.Status, "403") {
+			return nil, llx.Forbidden(err, llx.WithPermissions("View Cluster Rsyslog Server"))
+		}
+		return nil, err
+	}
+
+	var servers []clustermgmtconfig.RsyslogServer
+	switch data := resp.GetData().(type) {
+	case nil:
+		// An answer without a list means there are no servers. The client library
+		// drops decoding errors, so a body without metadata was not understood.
+		if resp.Metadata == nil {
+			a.RsyslogServers.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+	case []clustermgmtconfig.RsyslogServer:
+		servers = data
+	default:
+		return nil, fmt.Errorf("nutanix: unexpected response type %T from ListRsyslogServersByClusterId", data)
+	}
+
+	res := make([]any, 0, len(servers))
+	for i := range servers {
+		s := &servers[i]
+		var address, protocol *string
+		if ip := clusterIPToString(s.IpAddress); ip != "" {
+			address = &ip
+		}
+		if s.NetworkProtocol != nil {
+			protocol = new(s.NetworkProtocol.GetName())
+		}
+		extID := ""
+		if s.ExtId != nil {
+			extID = *s.ExtId
+		}
+		server, err := CreateResource(a.MqlRuntime, "nutanix.cluster.rsyslogServer", map[string]*llx.RawData{
+			"__id":     llx.StringData(fmt.Sprintf("%s/rsyslogServer/%s", a.clusterId, subResourceID(extID, a.clusterId, "rsyslogServer", i))),
+			"id":       llx.StringDataPtr(s.ExtId),
+			"name":     llx.StringDataPtr(s.ServerName),
+			"address":  llx.StringDataPtr(address),
+			"port":     llx.IntDataPtr(s.Port),
+			"protocol": llx.StringDataPtr(protocol),
+			"modules":  llx.ArrayData(rsyslogModuleDicts(s.Modules), types.Dict),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, server)
+	}
+	return res, nil
+}
+
+// rsyslogModuleDicts converts the modules a syslog server receives to dicts
+// carrying name, logSeverityLevel and monitorFiles.
+func rsyslogModuleDicts(modules []clustermgmtconfig.RsyslogModuleItem) []any {
+	res := make([]any, 0, len(modules))
+	for _, m := range modules {
+		entry := map[string]any{}
+		if m.Name != nil {
+			entry["name"] = m.Name.GetName()
+		}
+		if m.LogSeverityLevel != nil {
+			entry["logSeverityLevel"] = m.LogSeverityLevel.GetName()
+		}
+		if m.ShouldLogMonitorFiles != nil {
+			entry["monitorFiles"] = *m.ShouldLogMonitorFiles
+		}
+		res = append(res, entry)
+	}
+	return res
+}
+
 // httpProxyExemptionDicts converts the HTTP proxy allowlist (targets that
 // bypass the proxy) to dicts carrying target and targetType.
 func httpProxyExemptionDicts(list []clustermgmtconfig.HttpProxyWhiteListConfig) []any {
@@ -768,12 +826,12 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 	if n.InternalSubnet != nil {
 		internalSubnet = *n.InternalSubnet
 	}
-	kmsType := ""
+	var kmsType *string
 	if n.KeyManagementServerType != nil {
-		kmsType = n.KeyManagementServerType.GetName()
+		kmsType = new(n.KeyManagementServerType.GetName())
 	}
 	smtpEmail := ""
-	smtpType := ""
+	var smtpType *string
 	smtpServerAddress := ""
 	var smtpServerPort *int
 	if n.SmtpServer != nil {
@@ -781,7 +839,7 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 			smtpEmail = *n.SmtpServer.EmailAddress
 		}
 		if n.SmtpServer.Type != nil {
-			smtpType = n.SmtpServer.Type.GetName()
+			smtpType = new(n.SmtpServer.Type.GetName())
 		}
 		// The server block also carries the SMTP password; it is never read.
 		if n.SmtpServer.Server != nil {
@@ -820,13 +878,13 @@ func (a *mqlNutanixCluster) network() (*mqlNutanixClusterNetworkConfig, error) {
 		"internalSubnet":          llx.StringData(internalSubnet),
 		"fqdn":                    llx.StringData(fqdn),
 		"masqueradingIp":          llx.StringData(clusterIPToString(n.MasqueradingIp)),
-		"masqueradingPort":        llx.IntData(derefInt(n.MasqueradingPort)),
+		"masqueradingPort":        llx.IntDataPtr(n.MasqueradingPort),
 		"nameServers":             llx.ArrayData(nameServers, types.String),
 		"ntpServers":              llx.ArrayData(ntpServers, types.String),
 		"nfsSubnetWhitelist":      llx.ArrayData(nfs, types.String),
-		"keyManagementServerType": llx.StringData(kmsType),
+		"keyManagementServerType": llx.StringDataPtr(kmsType),
 		"smtpEmailAddress":        llx.StringData(smtpEmail),
-		"smtpType":                llx.StringData(smtpType),
+		"smtpType":                llx.StringDataPtr(smtpType),
 		"httpProxies":             llx.ArrayData(httpProxies, types.Dict),
 		"httpProxyExemptions":     llx.ArrayData(httpProxyExemptionDicts(n.HttpProxyWhiteList), types.Dict),
 		"smtpServerAddress":       llx.StringData(smtpServerAddress),
@@ -853,38 +911,32 @@ func (a *mqlNutanixCluster) faultTolerance() (*mqlNutanixClusterFaultToleranceSt
 		return nil, nil
 	}
 
-	current := ""
+	// As in newMqlCluster, a value the API leaves out reads as null.
+	var current, desired, domain *string
 	if ft.CurrentClusterFaultTolerance != nil {
-		current = ft.CurrentClusterFaultTolerance.GetName()
+		current = new(ft.CurrentClusterFaultTolerance.GetName())
 	}
-	desired := ""
 	if ft.DesiredClusterFaultTolerance != nil {
-		desired = ft.DesiredClusterFaultTolerance.GetName()
+		desired = new(ft.DesiredClusterFaultTolerance.GetName())
 	}
-	domain := ""
 	if ft.DomainAwarenessLevel != nil {
-		domain = ft.DomainAwarenessLevel.GetName()
+		domain = new(ft.DomainAwarenessLevel.GetName())
 	}
-	cassandra := false
-	zookeeper := false
+	var cassandra, zookeeper *bool
 	if ft.RedundancyStatus != nil {
-		if ft.RedundancyStatus.IsCassandraPreparationDone != nil {
-			cassandra = *ft.RedundancyStatus.IsCassandraPreparationDone
-		}
-		if ft.RedundancyStatus.IsZookeeperPreparationDone != nil {
-			zookeeper = *ft.RedundancyStatus.IsZookeeperPreparationDone
-		}
+		cassandra = ft.RedundancyStatus.IsCassandraPreparationDone
+		zookeeper = ft.RedundancyStatus.IsZookeeperPreparationDone
 	}
 
 	res, err := CreateResource(a.MqlRuntime, "nutanix.cluster.faultToleranceState", map[string]*llx.RawData{
 		"__id":                         llx.StringData(fmt.Sprintf("%s/faultTolerance", a.clusterId)),
-		"currentClusterFaultTolerance": llx.StringData(current),
-		"desiredClusterFaultTolerance": llx.StringData(desired),
-		"currentMaxFaultTolerance":     llx.IntData(derefInt(ft.CurrentMaxFaultTolerance)),
-		"desiredMaxFaultTolerance":     llx.IntData(derefInt(ft.DesiredMaxFaultTolerance)),
-		"domainAwarenessLevel":         llx.StringData(domain),
-		"cassandraPreparationDone":     llx.BoolData(cassandra),
-		"zookeeperPreparationDone":     llx.BoolData(zookeeper),
+		"currentClusterFaultTolerance": llx.StringDataPtr(current),
+		"desiredClusterFaultTolerance": llx.StringDataPtr(desired),
+		"currentMaxFaultTolerance":     llx.IntDataPtr(ft.CurrentMaxFaultTolerance),
+		"desiredMaxFaultTolerance":     llx.IntDataPtr(ft.DesiredMaxFaultTolerance),
+		"domainAwarenessLevel":         llx.StringDataPtr(domain),
+		"cassandraPreparationDone":     llx.BoolDataPtr(cassandra),
+		"zookeeperPreparationDone":     llx.BoolDataPtr(zookeeper),
 	})
 	if err != nil {
 		return nil, err
