@@ -447,12 +447,12 @@ func BindResource(resource Resource, runtime Runtime) Resource {
 	return &BoundResource{Resource: resource, runtime: runtime}
 }
 
-// bindResourceValues pins every resource in a field's value to runtime. A field
+// BindResourceValues pins every resource in a field's value to runtime. A field
 // read on a foreign asset can answer with a resource (or a list of them) that
 // lives in that same foreign tree, and the next chunk in the chain binds to that
 // value - so without this, a chain crosses into another asset and silently falls
 // back to the local runtime one hop later.
-func bindResourceValues(value any, runtime Runtime) any {
+func BindResourceValues(value any, runtime Runtime) any {
 	if value == nil || runtime == nil {
 		return value
 	}
@@ -462,13 +462,13 @@ func bindResourceValues(value any, runtime Runtime) any {
 	case []any:
 		res := make([]any, len(v))
 		for i := range v {
-			res[i] = bindResourceValues(v[i], runtime)
+			res[i] = BindResourceValues(v[i], runtime)
 		}
 		return res
 	case map[string]any:
 		res := make(map[string]any, len(v))
 		for k := range v {
-			res[k] = bindResourceValues(v[k], runtime)
+			res[k] = BindResourceValues(v[k], runtime)
 		}
 		return res
 	default:
