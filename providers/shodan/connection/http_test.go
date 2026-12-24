@@ -62,7 +62,7 @@ func TestAPIError(t *testing.T) {
 
 func TestIsRefused(t *testing.T) {
 	for status, want := range map[int]bool{
-		0: false, 200: false, 401: true, 402: true, 403: true, 408: false, 429: false, 500: false, 503: false,
+		0: false, 200: false, 401: false, 402: true, 403: true, 404: false, 408: false, 429: false, 500: false, 503: false,
 	} {
 		assert.Equal(t, want, IsRefused(status), "status %d", status)
 	}

@@ -58,6 +58,12 @@ func TestDomainPages(t *testing.T) {
 		assert.Error(t, d.GetTruncated().Error)
 	})
 
+	t.Run("key rejected on a later page is an error", func(t *testing.T) {
+		d, _ := domain(t, map[string]fakeAnswer{path: {200, first}, page2: {401, `{"error": "Invalid API key"}`}})
+		assert.ErrorContains(t, d.GetNsrecords().Error, "Invalid API key")
+		assert.Error(t, d.GetTruncated().Error)
+	})
+
 	t.Run("refused first page is an error on every field", func(t *testing.T) {
 		d, api := domain(t, map[string]fakeAnswer{path: {403, `{"error": "Access denied"}`}})
 		assert.ErrorIs(t, d.GetTags().Error, llx.ErrForbidden)

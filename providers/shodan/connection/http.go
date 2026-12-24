@@ -67,9 +67,9 @@ func APIError(status int, err error) error {
 	return err
 }
 
-// IsRefused reports whether Shodan answered a request and declined it. A rate
-// limit is not a refusal, since the same request can succeed later.
+// IsRefused reports whether Shodan declined a request because of the plan or
+// the rights of the API key. A 401 is not one: a key that is no longer valid
+// says nothing about the data.
 func IsRefused(status int) bool {
-	return status >= 400 && status < 500 &&
-		status != http.StatusTooManyRequests && status != http.StatusRequestTimeout
+	return status == http.StatusPaymentRequired || status == http.StatusForbidden
 }
