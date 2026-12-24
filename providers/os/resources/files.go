@@ -80,12 +80,17 @@ func (l *mqlFilesFind) id() (string, error) {
 }
 
 func (l *mqlFilesFind) list() ([]any, error) {
-	var err error
 	var foundFiles []string
 	conn := l.MqlRuntime.Connection.(shared.Connection)
 	pf := conn.Asset().Platform
 	if pf == nil {
 		return nil, errors.New("missing platform information")
+	}
+
+	// every search below takes find's one-letter type, or brokenLink
+	typ, err := shared.ParseFindType(l.Type.Data)
+	if err != nil {
+		return nil, err
 	}
 
 	roots := []findRoot{{path: l.From.Data}}
@@ -106,14 +111,14 @@ func (l *mqlFilesFind) list() ([]any, error) {
 	for _, root := range roots {
 		var found []string
 		if conn.Capabilities().Has(shared.Capability_FindFile) {
-			found, err = l.fsFilesFind(conn, root.path, root.depth, prune)
+			found, err = l.fsFilesFind(conn, root.path, root.depth, prune, typ)
 		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("unix") {
-			found, err = l.unixFilesFindCmd(conn, root.path, root.depth, prune)
+			found, err = l.unixFilesFindCmd(conn, root.path, root.depth, prune, typ)
 		} else if conn.Capabilities().Has(shared.Capability_RunCommand) && pf.IsFamily("windows") {
-			if l.NoUser.Data || l.NoGroup.Data || l.Xattr.Data || l.Type.Data == filesfind.TypeBrokenLink {
+			if l.NoUser.Data || l.NoGroup.Data || l.Xattr.Data || typ == filesfind.TypeBrokenLink {
 				return nil, errors.New("files.find noUser, noGroup, xattr and type brokenLink are not supported on Windows")
 			}
-			found, err = l.windowsPowershellCmd()
+			found, err = l.windowsPowershellCmd(typ)
 		} else {
 			return nil, errors.New("find is not supported for your platform")
 		}
@@ -203,7 +208,7 @@ func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearch
 	return scope, nil
 }
 
-func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth *int64, prune []string) ([]string, error) {
+func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth *int64, prune []string, typ string) ([]string, error) {
 	log.Debug().Msgf("use native files find approach")
 	if l.Xattr.Data {
 		return nil, errors.New("files.find xattr needs the find command of Oracle Solaris or macOS, and is not supported on this connection")
@@ -244,9 +249,8 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 
 	// The native search knows no broken links: it finds every link, and a
 	// link whose target cannot be read is kept below.
-	typ := l.Type.Data
 	if typ == filesfind.TypeBrokenLink {
-		typ = "link"
+		typ = "l"
 	}
 
 	found, err := fsSearch.FindWithOptions(from, compiledRegexp, typ, perm, depth, fsutil.FindOptions{CrossFileSystems: l.Xdev.Data, Prune: prune})
@@ -283,7 +287,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 // and noGroup, nil when none is set. The native search runs on a disk, image
 // or snapshot, so the accounts come from its own /etc/passwd and /etc/group.
 func (l *mqlFilesFind) nativeFileTests(conn shared.Connection) (func(string) (bool, error), error) {
-	brokenLink := l.Type.Data == filesfind.TypeBrokenLink
+	brokenLink := strings.TrimSpace(l.Type.Data) == filesfind.TypeBrokenLink
 	if !brokenLink && !l.NoUser.Data && !l.NoGroup.Data {
 		return nil, nil
 	}
@@ -387,7 +391,7 @@ func (w walkFileSearch) FindWithOptions(from string, r *regexp.Regexp, typ strin
 	return fsutil.FindFilesWithOptions(afero.NewIOFS(w.fs), from, r, typ, perm, depth, options)
 }
 
-func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, depth *int64, prune []string) ([]string, error) {
+func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, depth *int64, prune []string, typ string) ([]string, error) {
 	flavor := filesfind.FindFlavor{GNU: l.hasGNUFind(), NoMaxDepth: l.findLacksMaxDepth()}
 	tests := filesfind.FileTests{NoUser: l.NoUser.Data, NoGroup: l.NoGroup.Data, Xattr: l.Xattr.Data}
 	if tests.Xattr && (flavor.GNU || !findHasXattr(conn)) {
@@ -409,7 +413,7 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 			}
 		}
 	}
-	callCmd := filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	callCmd := filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, typ, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -427,7 +431,7 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 	// the file system itself.
 	if exit := cmd.GetExitcode(); exit.Error == nil && isCommandNotFound(exit.Data, cmd.GetStderr().Data) {
 		log.Debug().Str("from", from).Msg("files.find> find is not installed, walking the file system instead")
-		return l.fsFilesFind(conn, from, depth, prune)
+		return l.fsFilesFind(conn, from, depth, prune, typ)
 	}
 
 	return splitFindOutput(out.Data, from), nil
@@ -509,13 +513,13 @@ func (l *mqlFilesFind) findLacksMaxDepth() bool {
 	return false
 }
 
-func (l *mqlFilesFind) windowsPowershellCmd() ([]string, error) {
+func (l *mqlFilesFind) windowsPowershellCmd(typ string) ([]string, error) {
 	var depth *int64
 	if l.Depth.IsSet() {
 		depth = &l.Depth.Data
 	}
 
-	pwshScript := filesfind.BuildPowershellCmd(l.From.Data, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth)
+	pwshScript := filesfind.BuildPowershellCmd(l.From.Data, l.Xdev.Data, typ, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth)
 	rawCmd, err := CreateResource(l.MqlRuntime, "powershell", map[string]*llx.RawData{
 		"script": llx.StringData(pwshScript),
 	})
