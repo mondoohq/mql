@@ -7,7 +7,10 @@
 #   runs/<workflow>/<sha>   one "status conclusion" line per query; the last
 #                           line repeats once the earlier ones are used up,
 #                           which is how a run that appears late is modelled.
-#                           A missing file means the commit has no run.
+#                           A missing file means the commit has no run. A line
+#                           may list several runs, newest first, separated by
+#                           `|`, each as "status conclusion [event]" (the event
+#                           defaults to push).
 #   paths/<workflow>        the workflow's push path filters, one per line
 #   ancestors               the commits after SHA, newest first
 #   compare                 files changed between the passing ancestor and SHA
@@ -23,6 +26,13 @@ setup() {
 #!/usr/bin/env bash
 # Stub of `gh api`, answering from $STUB fixtures.
 url=$2
+# The runs query is answered with JSON, filtered with the script's own --jq.
+runs_json() {
+  jq -Rn --arg line "$1" '{workflow_runs: [$line | split("|")[] | split(" ")
+    | select(.[0] != "none")
+    | {status: .[0], conclusion: (.[1] | if . == "none" then null else . end), event: (.[2] // "push")}]}' \
+    | jq -r "$2"
+}
 # Real gh can write notices to stderr on a successful call.
 [ -n "${STUB_STDERR_NOISE:-}" ] && echo "warning: a notice on stderr" >&2
 case "$url" in
@@ -30,11 +40,11 @@ case "$url" in
     wf=${url#*/actions/workflows/}; wf=${wf%%/runs*}
     sha=${url#*head_sha=}; sha=${sha%%&*}
     f="$STUB/runs/$wf/$sha"
-    [ -f "$f" ] || { echo "none none"; exit 0; }
+    [ -f "$f" ] || { runs_json "none none" "$4"; exit 0; }
     n="$f.calls"; c=$(( $(cat "$n" 2>/dev/null || echo 0) + 1 )); echo "$c" >"$n"
     total=$(wc -l <"$f")
     [ "$c" -gt "$total" ] && c=$total
-    sed -n "${c}p" "$f"
+    runs_json "$(sed -n "${c}p" "$f")" "$4"
     ;;
   */contents/.github/workflows/*)
     wf=${url#*/contents/.github/workflows/}; wf=${wf%%\?*}
@@ -180,4 +190,39 @@ runs() { printf '%s\n' "${@:2}" >"$STUB/runs/pr-test-lint.yml/$1"; }
   MAX_ANCESTORS=7 run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   grep -q 'per_page=8' "$STUB/commits-requests"
+}
+
+@test "a green pull request run does not count for a commit without its own run" {
+  runs tagged "completed success pull_request"
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"No pr-test-lint.yml run for tagged"* ]]
+}
+
+@test "a green pull request run does not hide a failed push run" {
+  runs tagged "completed success pull_request|completed failure push"
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"concluded 'failure'"* ]]
+}
+
+@test "a skipped or cancelled pull request run does not hide a green push run" {
+  runs tagged "completed cancelled pull_request|completed skipped pull_request|completed success push"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+}
+
+@test "a manually dispatched run counts" {
+  runs tagged "completed success workflow_dispatch|completed cancelled push"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+}
+
+@test "an ancestor with only a green pull request run is not a passing ancestor" {
+  printf '%s\n' parent >"$STUB/ancestors"
+  runs parent "completed success pull_request"
+  printf '%s\n' README.md >"$STUB/compare"
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"none of its last"* ]]
 }

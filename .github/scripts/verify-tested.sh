@@ -5,8 +5,9 @@
 # Refuse to release a commit whose tests did not pass.
 #
 # For each workflow in WORKFLOWS, the tagged commit SHA must either have a run
-# that concluded `success`, or have no run because nothing that workflow watches
-# has changed since the nearest ancestor whose run did succeed.
+# (from a push or a manual dispatch) that concluded `success`, or have no run
+# because nothing that workflow watches has changed since the nearest ancestor
+# whose run did succeed.
 #
 # "No run" used to be read as a verdict on the first query, and it is usually
 # not one. It has meant two other things, each of which failed a good release:
@@ -90,9 +91,14 @@ api() {
 }
 
 # Latest run of a workflow for a commit, as "status conclusion", or "none none".
+#
+# Only runs started by a push or by hand count. A pull request run is listed
+# under the commit too when that commit is the head of a pull request, but it
+# tests the merge with some base branch, and on a draft it skips the tests.
 run_state() {
-  api "repos/${REPO}/actions/workflows/$1/runs?head_sha=$2&per_page=1" \
-    --jq '.workflow_runs[0] | "\(.status // "none") \(.conclusion // "none")"'
+  api "repos/${REPO}/actions/workflows/$1/runs?head_sha=$2&per_page=100" \
+    --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0]
+          | "\(.status // "none") \(.conclusion // "none")"'
 }
 
 # The push path filters of a workflow, as it was at the commit being released.
