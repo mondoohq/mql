@@ -55,7 +55,14 @@ func TestResolveAliases(t *testing.T) {
 		"/usr/bin/bash": {"bash"},
 		// the package that lists that very path comes first
 		"/usr/bin/iptables": {"iptables-nft", "iptables-legacy"},
-	}, resolveAliases([]string{"/usr/bin/bash", "/usr/bin/iptables", "/opt/app/bin/app"}, recorded))
+	}, resolveAliases([]string{"/usr/bin/bash", "/usr/bin/iptables", "/opt/app/bin/app"}, nil, recorded))
+
+	// a path that resolves through a symlink gets the packages listing the target
+	assert.Equal(t, Owners{
+		"/opt/tomcat/lib/catalina.jar": {"tomcat-lib"},
+	}, resolveAliases([]string{"/opt/tomcat/lib/catalina.jar", "/opt/other/lib/x.jar"},
+		map[string][]string{"/opt/tomcat/lib/catalina.jar": {"/usr/share/java/tomcat/catalina.jar"}},
+		Owners{"/usr/share/java/tomcat/catalina.jar": {"tomcat-lib"}}))
 }
 
 func TestListFileOwners(t *testing.T) {
@@ -359,4 +366,132 @@ func TestDarwinOwner(t *testing.T) {
 	// a directory name that only starts the same is another directory
 	_, ok = DarwinOwner("/opt/toolbox/bin/x", dirs)
 	assert.False(t, ok)
+}
+
+// symlinkedTomcat lays out a distribution's Tomcat: <home>/lib is a symlink
+// to a directory of the package, and the jar in it is a symlink too. It
+// returns the home and the directory the package lists the jar in.
+func symlinkedTomcat(t *testing.T) (home, share string) {
+	if runtime.GOOS == "windows" {
+		t.Skip("owner queries run in a unix shell")
+	}
+	// the temporary directory may itself be behind a symlink
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	share = filepath.Join(root, "usr/share/java/tomcat")
+	require.NoError(t, os.MkdirAll(share, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(share, "catalina-10.1.jar"), []byte("jar"), 0o644))
+	require.NoError(t, os.Symlink("catalina-10.1.jar", filepath.Join(share, "catalina.jar")))
+	home = filepath.Join(root, "usr/share/tomcat")
+	require.NoError(t, os.MkdirAll(home, 0o755))
+	require.NoError(t, os.Symlink(share, filepath.Join(home, "lib")))
+	return home, share
+}
+
+func stubRpmListing(t *testing.T, listed string) {
+	// the package lists the file under the target of the symlinked directory
+	stubTool(t, "rpm", `shift 3
+for f; do
+  case "$f" in
+    `+shellQuote(listed)+`) printf '%s\ttomcat-lib\n' "$f" ;;
+    *) echo "file $f is not owned by any package" ;;
+  esac
+done
+`)
+}
+
+func TestLinuxOwnersSymlinkedDirectory(t *testing.T) {
+	home, share := symlinkedTomcat(t)
+	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
+	reported := filepath.Join(home, "lib/catalina.jar")
+
+	t.Run("rpm lists the target of the directory", func(t *testing.T) {
+		stubRpmListing(t, filepath.Join(share, "catalina.jar"))
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported, "/opt/tomcat/lib/catalina.jar"})
+		require.NoError(t, err)
+		assert.Equal(t, Owners{reported: {"tomcat-lib"}}, owners)
+	})
+
+	t.Run("rpm lists the fully resolved file", func(t *testing.T) {
+		stubRpmListing(t, filepath.Join(share, "catalina-10.1.jar"))
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported})
+		require.NoError(t, err)
+		assert.Equal(t, Owners{reported: {"tomcat-lib"}}, owners)
+	})
+
+	t.Run("a package that lists the reported path is unchanged", func(t *testing.T) {
+		stubRpmListing(t, reported)
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported})
+		require.NoError(t, err)
+		assert.Equal(t, Owners{reported: {"tomcat-lib"}}, owners)
+	})
+
+	t.Run("a tarball install no package lists stays unowned", func(t *testing.T) {
+		stubRpmListing(t, "/nothing/lists/this")
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported})
+		require.NoError(t, err)
+		assert.Empty(t, owners)
+	})
+
+	t.Run("a failing readlink behaves as before", func(t *testing.T) {
+		stubRpmListing(t, filepath.Join(share, "catalina.jar"))
+		stubTool(t, "readlink", "exit 1\n")
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported})
+		require.NoError(t, err)
+		assert.Empty(t, owners)
+	})
+
+	t.Run("a readlink that prints nothing behaves as before", func(t *testing.T) {
+		stubRpmListing(t, filepath.Join(share, "catalina.jar"))
+		stubTool(t, "readlink", "exit 0\n")
+		owners, err := LinuxOwners(conn, []string{"rpm"}, []string{reported})
+		require.NoError(t, err)
+		assert.Empty(t, owners)
+	})
+}
+
+func TestLinuxOwnersDebianLayout(t *testing.T) {
+	// dpkg lists the jar where it is: no symlink involved
+	if runtime.GOOS == "windows" {
+		t.Skip("owner queries run in a unix shell")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	jar := filepath.Join(root, "usr/share/tomcat10/lib/catalina.jar")
+	require.NoError(t, os.MkdirAll(filepath.Dir(jar), 0o755))
+	require.NoError(t, os.WriteFile(jar, []byte("jar"), 0o644))
+	dir := filepath.Join(root, "info")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "tomcat10-common.list"), []byte(jar+"\n"), 0o644))
+
+	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
+	owners, err := listFileOwners(conn, "dpkg", []string{dir}, []string{jar})
+	require.NoError(t, err)
+	assert.Equal(t, Owners{jar: {"tomcat10-common"}}, owners)
+
+	links := resolveLinks(conn, []string{jar})
+	assert.Empty(t, links)
+}
+
+func TestResolveLinksHostilePaths(t *testing.T) {
+	home, share := symlinkedTomcat(t)
+	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
+
+	// directories named like shell syntax, behind a symlink
+	hostile := filepath.Join(filepath.Dir(share), "it's $(touch pwned) `x` \"q\"")
+	require.NoError(t, os.MkdirAll(hostile, 0o755))
+	require.NoError(t, os.Symlink(hostile, filepath.Join(home, "odd")))
+	odd := filepath.Join(home, "odd/a b.jar")
+	withNewline := filepath.Join(home, "lib/new\nline.jar")
+	reported := filepath.Join(home, "lib/catalina.jar")
+
+	links := resolveLinks(conn, []string{odd, withNewline, reported, "relative/x.jar"})
+	assert.Equal(t, []string{filepath.Join(hostile, "a b.jar")}, links[odd])
+	assert.Equal(t, []string{filepath.Join(share, "catalina.jar"), filepath.Join(share, "catalina-10.1.jar")}, links[reported])
+	// a path with a newline or a relative path is not asked about
+	assert.NotContains(t, links, withNewline)
+	assert.NotContains(t, links, "relative/x.jar")
+	// nothing ran from the paths
+	_, err := os.Stat("pwned")
+	assert.True(t, os.IsNotExist(err))
 }

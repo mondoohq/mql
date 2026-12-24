@@ -39,7 +39,19 @@ func LinuxOwners(conn shared.Connection, formats []string, paths []string) (Owne
 	if len(paths) == 0 {
 		return Owners{}, nil
 	}
+	// a path through a symlinked directory is listed by the package under
+	// the directory's target
+	links := resolveLinks(conn, paths)
 	files := lookupPaths(paths)
+	for _, p := range paths {
+		for _, r := range links[p] {
+			for _, a := range pathAliases(r) {
+				if !slices.Contains(files, a) {
+					files = append(files, a)
+				}
+			}
+		}
+	}
 
 	// recorded maps each path a package database lists, a binary's own path
 	// or an alias of it, to the packages that list it
@@ -82,17 +94,80 @@ func LinuxOwners(conn shared.Connection, formats []string, paths []string) (Owne
 			}
 		}
 	}
-	return resolveAliases(paths, recorded), nil
+	return resolveAliases(paths, links, recorded), nil
+}
+
+// resolveLinks asks the asset where each path leads once the symlinks in it
+// are followed, in one command for all paths. A distribution's Tomcat has
+// <catalina.home>/lib linking to /usr/share/java/tomcat, and the package
+// lists the files under the target, not under the path the process reports.
+//
+// Each path gets two candidates: its directory resolved with the file name
+// kept, which is how a package lists a file that is itself a symlink, and
+// the fully resolved path. A path whose resolution fails, or leads nowhere
+// new, has no entry. The answer is best effort: without readlink, or when
+// the command fails, no path is resolved and lookups work as before.
+func resolveLinks(conn shared.Connection, paths []string) map[string][]string {
+	var asked []string
+	for _, p := range paths {
+		// the answer is one line per candidate, which a newline in a path
+		// would break
+		if strings.HasPrefix(p, "/") && !strings.ContainsAny(p, "\n\r") {
+			asked = append(asked, p)
+		}
+	}
+	if len(asked) == 0 || conn == nil {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString(`command -v readlink >/dev/null 2>&1 || exit 0
+r() {
+  d=${1%/*}; [ -n "$d" ] || d=/
+  x=$(readlink -f -- "$d" 2>/dev/null) && [ -n "$x" ] && printf '%s/%s\n' "${x%/}" "${1##*/}" || echo
+  y=$(readlink -f -- "$1" 2>/dev/null) && [ -n "$y" ] && printf '%s\n' "$y" || echo
+}
+`)
+	for _, p := range asked {
+		b.WriteString("r " + shellQuote(p) + "\n")
+	}
+	b.WriteString("exit 0\n")
+	cmd, err := runCommand(conn, b.String())
+	if err != nil || cmd.ExitStatus != 0 {
+		return nil
+	}
+	out, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(out), "\n")
+	if len(lines) < 2*len(asked) {
+		// not the answer to this question
+		return nil
+	}
+	links := map[string][]string{}
+	for i, p := range asked {
+		for _, r := range lines[2*i : 2*i+2] {
+			if r != "" && r != p && strings.HasPrefix(r, "/") && !slices.Contains(links[p], r) {
+				links[p] = append(links[p], r)
+			}
+		}
+	}
+	return links
 }
 
 // resolveAliases gives each path the packages that list it, followed by the
-// packages that list one of its aliases. On a merged-/usr system
+// packages that list one of its aliases or one of the paths it resolves to
+// through symlinks, links. On a merged-/usr system
 // /usr/bin/x and /usr/sbin/x are one file, which two packages may both
 // list; the package that lists the path the process runs comes first.
-func resolveAliases(paths []string, recorded Owners) Owners {
+func resolveAliases(paths []string, links map[string][]string, recorded Owners) Owners {
 	owners := Owners{}
 	for _, p := range paths {
-		for _, a := range pathAliases(p) {
+		candidates := pathAliases(p)
+		for _, r := range links[p] {
+			candidates = append(candidates, pathAliases(r)...)
+		}
+		for _, a := range candidates {
 			for _, name := range recorded[a] {
 				owners.add(p, name)
 			}
