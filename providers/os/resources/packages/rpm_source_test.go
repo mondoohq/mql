@@ -179,7 +179,7 @@ func TestRpmSourceGpgPubkey(t *testing.T) {
 		h := readHeader(t, f)
 		require.Equal(t, "gpg-pubkey", h.name)
 		pkg := Package{Name: h.name, Version: h.version + "-" + h.release, Arch: h.arch, Format: RpmPkgFormat}
-		got := rpmSource(&pkg, &h, keys, known, nil, nil, nil)
+		got := rpmSource(&pkg, &h, keys, known, nil, false, nil, nil)
 		require.NotNil(t, got.OSProvided, f)
 		assert.True(t, *got.OSProvided, "%s: version %s", f, h.version)
 	}
@@ -209,7 +209,7 @@ func TestRpmSourceDecisions(t *testing.T) {
 		p := pkg(h)
 		parts := strings.Split(h.key(), "\x00")
 		p.Version = parts[1]
-		return rpmSource(&p, &h, keys, known, hist, nil, urls)
+		return rpmSource(&p, &h, keys, known, hist, false, nil, urls)
 	}
 
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "baseos"}, run("alma9/tree.hdr", history))
@@ -227,7 +227,7 @@ func TestRpmSourceDecisions(t *testing.T) {
 	// still reported
 	h := readHeader(t, "alma9/docker-ce-cli.hdr")
 	p := Package{Name: h.name, Version: "1:29.8.2-1.el9", Arch: h.arch, Format: RpmPkgFormat}
-	got := rpmSource(&p, &h, openPGPKeys{}, false, history, nil, urls)
+	got := rpmSource(&p, &h, openPGPKeys{}, false, history, false, nil, urls)
 	assert.Nil(t, got.OSProvided)
 	assert.Equal(t, "docker-ce-stable", got.Name)
 }
@@ -251,7 +251,7 @@ func TestRpmSourceUnreadableHistory(t *testing.T) {
 		h := readHeader(t, file)
 		parts := strings.Split(h.key(), "\x00")
 		p := Package{Name: h.name, Version: parts[1], Arch: h.arch, Format: RpmPkgFormat}
-		return rpmSource(&p, &h, keys, known, nil, denied, nil)
+		return rpmSource(&p, &h, keys, known, nil, false, denied, nil)
 	}
 
 	assert.Equal(t, Source{OSProvided: osProvided(false), Err: denied}, run("alma9/docker-ce-cli.hdr", keys, known))
@@ -261,7 +261,7 @@ func TestRpmSourceUnreadableHistory(t *testing.T) {
 	// imported keys do not come from a repository
 	h := readHeader(t, "photon5/gpg-pubkey.hdr")
 	pkg := Package{Name: h.name, Version: h.version + "-" + h.release, Arch: h.arch, Format: RpmPkgFormat}
-	assert.NoError(t, rpmSource(&pkg, &h, keys, known, nil, denied, nil).Err)
+	assert.NoError(t, rpmSource(&pkg, &h, keys, known, nil, false, denied, nil).Err)
 }
 
 func TestReportedRepoID(t *testing.T) {
@@ -315,22 +315,22 @@ func TestReadZyppHistory(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(zyppHistorySles161), 0o644))
 
-	got, err := readZyppHistory(mem)
+	got, _, err := readZyppHistory(mem)
 	require.NoError(t, err)
 	assert.Equal(t, "g05-filesystems", got[rpmKey("zfs", "2.4.4-lp161.3.3", "x86_64")])
 
-	_, err = readZyppHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
+	_, _, err = readZyppHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 	assert.ErrorIs(t, err, iofs.ErrPermission)
 
 	// the history is read through readRpmInstallHistory
-	_, err = readRpmInstallHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
+	_, _, err = readRpmInstallHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 
 	// Synthetic: a system that never ran zypper has no log; no target showed
 	// an error for it.
-	got, err = readZyppHistory(afero.NewMemMapFs())
+	got, _, err = readZyppHistory(afero.NewMemMapFs())
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -449,7 +449,7 @@ func suseSource(t *testing.T, file string, keys openPGPKeys) Source {
 	history := parseZyppHistory([]byte(zyppInstallLines))
 	repoURLs := map[string]string{}
 	p := Package{Name: h.name, Version: parts[1], Arch: h.arch, Format: RpmPkgFormat}
-	return rpmSource(&p, &h, keys, true, history, nil, repoURLs)
+	return rpmSource(&p, &h, keys, true, history, false, nil, repoURLs)
 }
 
 // Package Hub for SLES is openSUSE:Backports. SUSE does not maintain it and
@@ -549,6 +549,7 @@ func TestParseRpmHistoryRemoteZypper(t *testing.T) {
 type shellConn struct {
 	fsConnection
 	path, dir string
+	shell     string // /bin/sh when empty
 }
 
 func (c *shellConn) RunCommand(command string) (*shared.Command, error) {
@@ -556,7 +557,11 @@ func (c *shellConn) RunCommand(command string) (*shared.Command, error) {
 		command = strings.ReplaceAll(command, p, filepath.Join(c.dir, "none", p))
 	}
 	command = strings.ReplaceAll(command, zyppHistoryLog, filepath.Join(c.dir, "history"))
-	cmd := exec.Command("/bin/sh", "-c", command)
+	shell := c.shell
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	cmd := exec.Command(shell, "-c", command)
 	cmd.Env = []string{"PATH=" + c.path}
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
@@ -648,7 +653,7 @@ func TestReadZyppHistoryRotated(t *testing.T) {
 	t.Run("the live log does not exist right after a rotation", func(t *testing.T) {
 		mem := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261101.xz", xzBytes(t, zyppRotatedOld), 0o640))
-		got, err := readRpmInstallHistory(mem)
+		got, _, err := readRpmInstallHistory(mem)
 		require.NoError(t, err)
 		assert.Equal(t, "repo-oss", got[key])
 	})
@@ -658,35 +663,36 @@ func TestReadZyppHistoryRotated(t *testing.T) {
 		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261001.gz", gzipBytes(t, zyppRotatedOld), 0o640))
 		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261101", []byte(zyppRotatedNew), 0o640))
 		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261201.xz", xzBytes(t, "2026-12-01 10:00:00|install|zfs|2.4.4-lp161.3.3|x86_64||repo-a|x|\n"), 0o640))
-		got, err := readZyppHistory(mem)
+		got, _, err := readZyppHistory(mem)
 		require.NoError(t, err)
 		assert.Equal(t, "repo-sle-update", got[key])
 		assert.Equal(t, "repo-a", got[rpmKey("zfs", "2.4.4-lp161.3.3", "x86_64")])
 
 		// the live log is newer than every copy
 		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(strings.Replace(zyppRotatedNew, "repo-sle-update", "repo-live", 1)), 0o640))
-		got, err = readZyppHistory(mem)
+		got, _, err = readZyppHistory(mem)
 		require.NoError(t, err)
 		assert.Equal(t, "repo-live", got[key])
 	})
 
-	t.Run("a damaged copy is skipped", func(t *testing.T) {
+	t.Run("a damaged copy is skipped, and the history is partial", func(t *testing.T) {
 		mem := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(mem, dir+"/history-20261001.xz", []byte("not xz"), 0o640))
 		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(zyppRotatedNew), 0o640))
-		got, err := readZyppHistory(mem)
+		got, partial, err := readZyppHistory(mem)
 		require.NoError(t, err)
-		assert.Equal(t, "repo-sle-update", got[key])
+		assert.True(t, partial)
+		assert.Equal(t, "repo-sle-update", got[key], "what was read is kept")
 	})
 
 	t.Run("no history at all is nil, an empty one is not", func(t *testing.T) {
-		got, err := readRpmInstallHistory(afero.NewMemMapFs())
+		got, _, err := readRpmInstallHistory(afero.NewMemMapFs())
 		require.NoError(t, err)
 		assert.Nil(t, got)
 
 		mem := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte("2026-12-23 16:26:48|command|root@host|'zypper' 'ref'|\n"), 0o640))
-		got, err = readRpmInstallHistory(mem)
+		got, _, err = readRpmInstallHistory(mem)
 		require.NoError(t, err)
 		assert.NotNil(t, got)
 		assert.Empty(t, got)
@@ -726,4 +732,287 @@ func TestRpmHistoryRemoteRotated(t *testing.T) {
 	// an xz copy and no xz on the host: the caller reads the files
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261201.xz"), xzBytes(t, zyppRotatedOld), 0o644))
 	assert.Nil(t, readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir}))
+}
+
+// A history that is read in part must not say "installed from a file" for the
+// packages it does not name: a wrong direct is a false claim, unknown is not.
+func TestReadZyppHistoryPartial(t *testing.T) {
+	key := rpmKey("file", "5.32-7.14.1", "aarch64")
+	dir := path.Dir(zyppHistoryLog)
+	write := func(t *testing.T, files map[string][]byte) afero.Fs {
+		mem := afero.NewMemMapFs()
+		for name, data := range files {
+			require.NoError(t, afero.WriteFile(mem, dir+"/"+name, data, 0o640))
+		}
+		return mem
+	}
+
+	t.Run("a complete history is not partial", func(t *testing.T) {
+		mem := write(t, map[string][]byte{"history-20261001.gz": gzipBytes(t, zyppRotatedOld), "history": []byte(zyppRotatedNew)})
+		got, partial, err := readRpmInstallHistory(mem)
+		require.NoError(t, err)
+		assert.False(t, partial)
+		assert.Equal(t, "repo-sle-update", got[key])
+	})
+
+	t.Run("a copy with another compression is partial", func(t *testing.T) {
+		for _, name := range []string{"history-20261001.zst", "history-20261001.bz2", "history-20261001.xz.1"} {
+			mem := write(t, map[string][]byte{name: []byte("compressed"), "history": []byte(zyppRotatedNew)})
+			got, partial, err := readRpmInstallHistory(mem)
+			require.NoError(t, err, name)
+			assert.True(t, partial, name)
+			assert.Equal(t, "repo-sle-update", got[key], name)
+		}
+		// no live log either: still a history, an unreadable one
+		got, partial, err := readRpmInstallHistory(write(t, map[string][]byte{"history-20261001.zst": []byte("x")}))
+		require.NoError(t, err)
+		assert.True(t, partial)
+		assert.NotNil(t, got)
+	})
+
+	t.Run("a copy that is cut off keeps the lines before the cut", func(t *testing.T) {
+		gz := gzipBytes(t, zyppRotatedOld+strings.Repeat("x", 4096))
+		mem := write(t, map[string][]byte{"history-20261001.gz": gz[:len(gz)-12]})
+		got, partial, err := readRpmInstallHistory(mem)
+		require.NoError(t, err)
+		assert.True(t, partial)
+		assert.Equal(t, "repo-oss", got[key])
+	})
+
+	t.Run("a copy that may not be read is the same error as the live log", func(t *testing.T) {
+		mem := write(t, map[string][]byte{"history-20261001.gz": gzipBytes(t, zyppRotatedOld), "history": []byte(zyppRotatedNew)})
+		_, _, err := readRpmInstallHistory(permissionFs{Fs: mem, denied: dir + "/history-20261001.gz"})
+		require.Error(t, err)
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+		assert.ErrorIs(t, err, iofs.ErrPermission)
+	})
+
+	t.Run("sources of a partial history", func(t *testing.T) {
+		kp := readHeader(t, "alma9/almalinux-gpg-keys.hdr")
+		keys, known := rpmOSKeys(newLocalSourceFiles(keyFS(t, kp, "alma9")), []rpmHeader{kp}, []string{"almalinux-gpg-keys"})
+		require.True(t, known)
+		run := func(file string, hist map[string]string, partial bool) Source {
+			h := readHeader(t, file)
+			parts := strings.Split(h.key(), "\x00")
+			p := Package{Name: h.name, Version: parts[1], Arch: h.arch, Format: RpmPkgFormat}
+			return rpmSource(&p, &h, keys, known, hist, partial, nil, nil)
+		}
+		named := map[string]string{rpmKey("docker-ce-cli", "1:29.8.2-1.el9", "aarch64"): "docker-ce-stable"}
+		// the line that was read keeps its repository
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "docker-ce-stable"}, run("alma9/docker-ce-cli.hdr", named, true))
+		// no line, and part of the history is missing: not "direct"
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelUnknown}, run("alma9/docker-ce-cli.hdr", map[string]string{}, true))
+		assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, run("alma9/docker-ce-cli.hdr", map[string]string{}, false))
+	})
+}
+
+// libzypp writes a remove as "remove " (the action padded to seven characters)
+// with name, edition and architecture, and no repository. The remove lines are
+// copied from zypp/tests/parser/HistoryLogReader_test.dat in
+// github.com/openSUSE/libzypp, whose HistoryLog::remove writes them; the
+// install line is that file's, the installs of the SUSE fixtures are the
+// same format.
+const (
+	zyppRemoveInstall = "2010-06-01 16:09:50|install|xchat-python|2.8.6-43.13|x86_64||repo-oss|7823612d9ca3de086c2cd4dca936f6a3f3e9313d|\n"
+	zyppRemoveLine    = "2010-06-01 16:11:17|remove |xchat-python|2.8.6-43.13|x86_64|2848:y2base|\n"
+)
+
+// foo-1.0 was installed from a vendor repository, removed with zypper, then
+// installed again with rpm -i, which leaves no zypper line: reading the first
+// install makes the package look as if it still came from that repository.
+func TestZyppHistoryRemove(t *testing.T) {
+	key := rpmKey("xchat-python", "2.8.6-43.13", "x86_64")
+	reinstall := "2010-07-01 10:00:00|install|xchat-python|2.8.6-43.13|x86_64||repo-new|abc|\n"
+
+	assert.Equal(t, "repo-oss", parseZyppHistory([]byte(zyppRemoveInstall))[key])
+	assert.NotContains(t, parseZyppHistory([]byte(zyppRemoveInstall+zyppRemoveLine)), key)
+	assert.Equal(t, "repo-new", parseZyppHistory([]byte(zyppRemoveInstall + zyppRemoveLine + reinstall))[key], "an install after the removal counts")
+	assert.Equal(t, "repo-oss", parseZyppHistory([]byte(zyppRemoveLine + zyppRemoveInstall))[key], "file order is time order")
+
+	// another version of the package is not removed
+	other := "2010-06-02 10:00:00|remove |xchat-python|2.8.6-43.14|x86_64|root@h|\n"
+	assert.Equal(t, "repo-oss", parseZyppHistory([]byte(zyppRemoveInstall + other))[key])
+
+	t.Run("over ssh", func(t *testing.T) {
+		got := parseRpmHistoryRemote(zyppRemoveInstall + zyppRemoveLine)
+		assert.NotContains(t, got, key)
+		assert.Equal(t, "repo-oss", parseRpmHistoryRemote(zyppRemoveInstall)[key])
+	})
+
+	t.Run("install in a copy, removal in the live log", func(t *testing.T) {
+		dir := path.Dir(zyppHistoryLog)
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, dir+"/history-20100601.gz", gzipBytes(t, zyppRemoveInstall), 0o640))
+		require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(zyppRemoveLine), 0o640))
+		got, partial, err := readZyppHistory(mem)
+		require.NoError(t, err)
+		assert.False(t, partial)
+		assert.NotContains(t, got, key)
+	})
+}
+
+func TestApplyZyppHistoryBounds(t *testing.T) {
+	key := rpmKey("file", "5.32-7.14.1", "aarch64")
+
+	t.Run("a line over the limit is skipped, the next one is read", func(t *testing.T) {
+		hist := map[string]string{}
+		long := "2026-10-05 20:26:52|install|big|1|x86_64||" + strings.Repeat("r", 3*zyppLineMax) + "|\n"
+		ok, err := applyZyppHistory(strings.NewReader(long+zyppRotatedOld), hist)
+		require.NoError(t, err)
+		assert.False(t, ok, "a line was not read")
+		assert.Len(t, hist, 1)
+		assert.Equal(t, "repo-oss", hist[key])
+	})
+
+	t.Run("a gzip of newlines is bounded by the cap, not held in memory", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("compresses 64 MiB")
+		}
+		var b bytes.Buffer
+		w, err := gzip.NewWriterLevel(&b, gzip.BestSpeed)
+		require.NoError(t, err)
+		chunk := bytes.Repeat([]byte("\n"), 1<<20)
+		for range zyppLogMax/len(chunk) + 8 {
+			_, err = w.Write(chunk)
+			require.NoError(t, err)
+		}
+		require.NoError(t, w.Close())
+
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, path.Dir(zyppHistoryLog)+"/history-20261001.gz", b.Bytes(), 0o640))
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got, partial, err := readZyppHistory(mem)
+		runtime.ReadMemStats(&after)
+		require.NoError(t, err)
+		assert.True(t, partial, "cut off at the cap")
+		assert.Empty(t, got)
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), "streamed, not read whole")
+	})
+}
+
+// historyShells are the shells the command is tried with: the host's sh, and
+// dash, which is /bin/sh on Debian and has no pipefail before 0.5.12.
+func historyShells(t *testing.T) []string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX shell")
+	}
+	shells := []string{"/bin/sh"}
+	if _, err := os.Stat("/bin/dash"); err == nil {
+		shells = append(shells, "/bin/dash")
+	}
+	return shells
+}
+
+// Every way the command could print less than the history holds ends in "could
+// not answer" (nil), so the caller reads the files. A host where grep is
+// missing or a copy is damaged used to exit 0 with partial output, which the
+// caller read as a history naming nothing: every package direct.
+func TestRpmHistoryRemoteFailuresAreNoAnswer(t *testing.T) {
+	key := rpmKey("file", "5.32-7.14.1", "aarch64")
+	for _, shell := range historyShells(t) {
+		t.Run(shell, func(t *testing.T) {
+			setup := func(t *testing.T, tools ...string) (dir, bin string) {
+				dir = t.TempDir()
+				bin = filepath.Join(dir, "bin")
+				require.NoError(t, os.Mkdir(bin, 0o755))
+				for _, name := range tools {
+					p, err := exec.LookPath(name)
+					require.NoError(t, err)
+					require.NoError(t, os.Symlink(p, filepath.Join(bin, name)))
+				}
+				return dir, bin
+			}
+			read := func(dir, bin string) map[string]string {
+				return readRpmInstallHistoryRemote(&shellConn{path: bin, dir: dir, shell: shell})
+			}
+
+			t.Run("a good gzip copy is read", func(t *testing.T) {
+				dir, bin := setup(t, "grep", "gzip")
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.gz"), gzipBytes(t, zyppRotatedOld), 0o644))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history"), []byte(zyppRemoveInstall+zyppRemoveLine), 0o644))
+				got := read(dir, bin)
+				require.NotNil(t, got)
+				assert.Equal(t, "repo-oss", got[key])
+				assert.NotContains(t, got, rpmKey("xchat-python", "2.8.6-43.13", "x86_64"), "remove lines are printed too")
+			})
+
+			t.Run("no grep", func(t *testing.T) {
+				dir, bin := setup(t, "gzip")
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.gz"), gzipBytes(t, zyppRotatedOld), 0o644))
+				assert.Nil(t, read(dir, bin))
+			})
+
+			t.Run("a corrupt gz copy", func(t *testing.T) {
+				dir, bin := setup(t, "grep", "gzip")
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.gz"), []byte("not gzip at all"), 0o644))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history"), []byte(zyppRotatedNew), 0o644))
+				assert.Nil(t, read(dir, bin))
+			})
+
+			t.Run("a corrupt xz copy", func(t *testing.T) {
+				if _, err := exec.LookPath("xz"); err != nil {
+					t.Skip("no xz on the test host")
+				}
+				dir, bin := setup(t, "grep", "xz")
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.xz"), []byte("not xz at all"), 0o644))
+				assert.Nil(t, read(dir, bin))
+			})
+
+			t.Run("a copy that exists and cannot be read", func(t *testing.T) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads every file")
+				}
+				dir, bin := setup(t, "grep", "gzip")
+				p := filepath.Join(dir, "history-20261001.gz")
+				require.NoError(t, os.WriteFile(p, gzipBytes(t, zyppRotatedOld), 0o644))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history"), []byte(zyppRotatedNew), 0o644))
+				require.NoError(t, os.Chmod(p, 0))
+				assert.Nil(t, read(dir, bin))
+			})
+
+			t.Run("a live log that exists and cannot be read", func(t *testing.T) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads every file")
+				}
+				dir, bin := setup(t, "grep", "gzip")
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "history-20261001.gz"), gzipBytes(t, zyppRotatedOld), 0o644))
+				live := filepath.Join(dir, "history")
+				require.NoError(t, os.WriteFile(live, []byte(zyppRotatedNew), 0o644))
+				require.NoError(t, os.Chmod(live, 0))
+				assert.Nil(t, read(dir, bin))
+			})
+
+			t.Run("another suffix", func(t *testing.T) {
+				for _, name := range []string{"history-20261001.zst", "history-20261001.bz2", "history-old"} {
+					dir, bin := setup(t, "grep", "gzip")
+					require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("compressed"), 0o644))
+					require.NoError(t, os.WriteFile(filepath.Join(dir, "history"), []byte(zyppRotatedNew), 0o644))
+					assert.Nil(t, read(dir, bin), name)
+				}
+			})
+		})
+	}
+}
+
+// outConn answers every command with a fixed output.
+type outConn struct {
+	fsConnection
+	out string
+}
+
+func (c *outConn) RunCommand(string) (*shared.Command, error) {
+	return &shared.Command{Stdout: bytes.NewBufferString(c.out), Stderr: &bytes.Buffer{}}, nil
+}
+
+func TestRpmHistoryRemoteOutputIsBounded(t *testing.T) {
+	line := "2026-10-05 20:26:52|install|p|1|x86_64||repo|x|\n"
+	got := readRpmInstallHistoryRemote(&outConn{out: line})
+	assert.Equal(t, "repo", got[rpmKey("p", "1", "x86_64")])
+
+	big := strings.Repeat(line, rpmHistoryRemoteMax/len(line)+2)
+	assert.Nil(t, readRpmInstallHistoryRemote(&outConn{out: big}), "more than the cap is no answer")
+
+	assert.Nil(t, readRpmInstallHistoryRemote(&outConn{out: line + rpmHistoryReadFailed + "\n"}), "the marker of a failed decompressor")
 }

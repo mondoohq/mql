@@ -363,14 +363,41 @@ history only did not reach the install:
   installed packages before the last rotation has their lines only in
   `history-YYYYMMDD` copies, and right after a rotation there is no live log
   at all. The copies are now read too, oldest first, so the newest entry of a
-  package wins and the live log wins over all of them. The compression
-  suffixes handled are `.xz`, `.gz` (logrotate's default `compress` without a
-  `compresscmd`) and none. Locally the module's existing `xz` dependency and
-  the standard `gzip` read them; a damaged copy is skipped. Over SSH the
-  command decompresses with the host's `xz -dc` or `gzip -dc`; a host without
-  the tool exits 3, so the files are read over the connection instead, with
-  the same Go readers. Not verified on a SLES host: whether the rotated copies
-  there are `.xz` or `.gz`; both are read.
+  package wins and the live log wins over all of them. The names read are
+  `history-YYYYMMDD` with an `.xz`, `.gz` (logrotate's default `compress`
+  without a `compresscmd`) or no suffix, locally and over SSH alike. Locally
+  the module's existing `xz` dependency and the standard `gzip` read them,
+  line by line: a line over 64 KiB is skipped and a file is read up to 64 MiB
+  decompressed (a real copy is about 10 MB), because an image is untrusted
+  and a few kilobytes of gzip can expand to gigabytes. Over SSH the command
+  decompresses with the host's `xz -dc` or `gzip -dc`, and prints at most
+  16 MiB. Not verified on a SLES host: whether the rotated copies there are
+  `.xz` or `.gz`; both are read.
+- *Removals.* zypper logs a removal as `remove ` (the action padded to seven
+  characters) with name, edition and architecture, and no repository
+  (`HistoryLog::remove` in libzypp's `zypp/HistoryLog.cc`). A removal deletes
+  the package's entry. Without it, a package installed from a vendor
+  repository, removed, and installed again with `rpm -i` (which writes no
+  zypper line) read as `vendor-repository`, the wrong and the harmful answer.
+  The remote command prints the install and the remove lines.
+- *History that is incomplete.* Anything that would make the history shorter
+  than what the host holds is "no answer", never an empty history. Over SSH
+  the command exits 3 (the caller then reads the files) when a copy exists and
+  cannot be read, when a `history-*` file has another name or suffix (`.zst`,
+  `.bz2`), when xz, gzip or grep is missing or grep fails, and when xz or gzip
+  fails on a copy: that failure sits inside a pipeline, whose status is
+  grep's, and `set -o pipefail` is not in every `sh`, so the failing
+  decompressor prints a marker line that the caller checks. Locally, a copy
+  that cannot be decoded, is cut off, is over the size cap, has a line that
+  was skipped, or has an unknown suffix makes the history *partial*. A partial
+  history keeps the repositories it read: a package it names stays
+  `vendor-repository`. A package it does not name is `unknown`, not `direct`,
+  as with no history at all. Residual risk: the copy that was not read may
+  hold a later removal or install of a package the history does name, so a
+  repository read from an older copy can be stale; a partial history cannot
+  exclude that. A copy or log the scan may not open is the same error as an
+  unreadable live log (`/var/log/zypp` is 0750 on SLE 15 SP5 and later): every
+  source depending on the history is that error.
 - *No history at all.* A package manager with no history source (the history
   deleted from an image, the dnf database unreadable, tdnf, which records
   none) is no evidence of an install from a file. A package that is not the
