@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"fmt"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"golang.org/x/sync/errgroup"
 )
 
 // Discovery Flags
@@ -194,14 +197,17 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	awsAccount := res.(*mqlAwsAccount)
 
 	targets := getDiscoveryTargets(conn.Conf)
-	for _, target := range targets {
-		list, err := discover(runtime, awsAccount, target, conn.Filters)
-		if err != nil {
-			log.Error().Err(err).Msg("error during discovery")
-			continue
+	if len(targets) > 1 {
+		// Nearly every target starts from the region list. Reading it before the
+		// targets run in parallel keeps them from each requesting it.
+		if _, err := conn.Regions(); err != nil {
+			log.Debug().Err(err).Msg("could not list the regions before discovery")
 		}
-		in.Spec.Assets = append(in.Spec.Assets, list...)
 	}
+
+	in.Spec.Assets = runDiscoveryTargets(targets, func(target string) ([]*inventory.Asset, error) {
+		return discover(runtime, awsAccount, target, conn.Filters)
+	})
 
 	if conn.Filters.PropagateAccountTags {
 		accountTags := conn.Filters.AccountTags
@@ -213,6 +219,113 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}
 
 	return in, nil
+}
+
+// discoveryConcurrency bounds how many groups of discovery targets run at once.
+const discoveryConcurrency = 10
+
+// discoveryGroups names the service of every target that shares one with
+// another target. Targets of one group run one after the other: they read the
+// same service resource, a field of which must not be computed by two goroutines
+// at once, and they count against the same API rate limits. A target that is
+// not listed is the only one of its service and forms its own group.
+var discoveryGroups = map[string]string{
+	DiscoveryAccounts:                   "account",
+	DiscoveryOrg:                        "account",
+	DiscoveryInstances:                  "ec2",
+	DiscoveryEC2InstanceAPI:             "ec2",
+	DiscoverySecurityGroups:             "ec2",
+	DiscoveryVolumes:                    "ec2",
+	DiscoverySnapshots:                  "ec2",
+	DiscoverySSMInstances:               "ssm",
+	DiscoverySSMInstanceAPI:             "ssm",
+	DiscoveryECR:                        "ecr",
+	DiscoveryECRImageAPI:                "ecr",
+	DiscoveryEcrRepositories:            "ecr",
+	DiscoveryECS:                        "ecs",
+	DiscoveryECSContainersAPI:           "ecs",
+	DiscoveryEcsClusters:                "ecs",
+	DiscoveryEcsTaskDefinitions:         "ecs",
+	DiscoveryRdsDbInstances:             "rds",
+	DiscoveryRdsDbClusters:              "rds",
+	DiscoveryRdsSnapshots:               "rds",
+	DiscoveryIAMUsers:                   "iam",
+	DiscoveryIAMGroups:                  "iam",
+	DiscoveryDynamoDBTables:             "dynamodb",
+	DiscoveryDynamoDBGlobalTables:       "dynamodb",
+	DiscoverySagemakerNotebookInstances: "sagemaker",
+	DiscoverySagemakerProcessingJobs:    "sagemaker",
+	DiscoverySagemakerTrainingJobs:      "sagemaker",
+	DiscoverySagemakerDomains:           "sagemaker",
+	DiscoverySagemakerModels:            "sagemaker",
+	DiscoverySagemakerEndpoints:         "sagemaker",
+	DiscoveryDocumentDBClusters:         "documentdb",
+	DiscoveryDocumentDBInstances:        "documentdb",
+	DiscoveryBedrockAgents:              "bedrock",
+	DiscoveryBedrockGuardrails:          "bedrock",
+	DiscoveryBedrockKnowledgeBases:      "bedrock",
+	DiscoveryBedrockCustomModels:        "bedrock",
+	DiscoveryBedrockImportedModels:      "bedrock",
+	DiscoveryBedrockAgentCoreGateways:   "bedrock-agentcore",
+	DiscoveryBedrockAgentCoreRuntimes:   "bedrock-agentcore",
+}
+
+// runDiscoveryTargets lists the targets, one group per service in parallel, and
+// returns the assets in the order of targets. A target that fails is logged and
+// skipped.
+func runDiscoveryTargets(targets []string, list func(target string) ([]*inventory.Asset, error)) []*inventory.Asset {
+	groups := map[string][]int{}
+	var order []string
+	for i, target := range targets {
+		group, ok := discoveryGroups[target]
+		if !ok {
+			group = target
+		}
+		if _, ok := groups[group]; !ok {
+			order = append(order, group)
+		}
+		groups[group] = append(groups[group], i)
+	}
+
+	results := make([][]*inventory.Asset, len(targets))
+	var grp errgroup.Group
+	grp.SetLimit(discoveryConcurrency)
+	for _, group := range order {
+		grp.Go(func() error {
+			for _, i := range groups[group] {
+				assets, err := listDiscoveryTarget(targets[i], list)
+				if err != nil {
+					log.Error().Err(err).Str("target", targets[i]).Msg("error during discovery")
+					continue
+				}
+				results[i] = assets
+			}
+			return nil
+		})
+	}
+	_ = grp.Wait()
+
+	assets := []*inventory.Asset{}
+	for _, r := range results {
+		assets = append(assets, r...)
+	}
+	return assets
+}
+
+// listDiscoveryTarget turns a panic into the error of its target. The plugin's
+// own recovery covers only the goroutine that serves the request.
+func listDiscoveryTarget(target string, list func(target string) ([]*inventory.Asset, error)) (assets []*inventory.Asset, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error().
+				Str("target", target).
+				Interface("panic", r).
+				Str("stack", string(debug.Stack())).
+				Msg("recovered panic during discovery")
+			assets, err = nil, fmt.Errorf("panic while discovering %s: %v", target, r)
+		}
+	}()
+	return list(target)
 }
 
 // fetchPrimaryAccountTags returns the primary AWS account's tags as a plain
