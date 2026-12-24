@@ -66,6 +66,11 @@ func isForbidden(resp *http.Response) bool {
 	return resp != nil && resp.StatusCode == http.StatusForbidden
 }
 
+// isRefused reports a 401 or a 403: the target refused the credential.
+func isRefused(resp *http.Response) bool {
+	return resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden)
+}
+
 func (r *mqlDatadog) id() (string, error) {
 	return "datadog", nil
 }

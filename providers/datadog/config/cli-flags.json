@@ -4,6 +4,13 @@
       "name": "datadog",
       "flags": [
         {
+          "long": "access-token",
+          "type": "String",
+          "options": [
+            "Password"
+          ]
+        },
+        {
           "long": "api-key",
           "type": "String"
         },
