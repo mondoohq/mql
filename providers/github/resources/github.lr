@@ -1331,8 +1331,9 @@ github.repository @defaults("fullName") @root {
   hasPages bool
   // Whether the repository has downloads
   //
-  // GitHub removes this setting from its REST API with version 2026-03-10 and
-  // has no replacement for it. Null when GitHub does not report it.
+  // Deprecated in favor of releases, which replaced repository downloads on
+  // GitHub. GitHub removes this setting from its REST API with version
+  // 2026-03-10. Null when GitHub does not report it.
   hasDownloads @maturity("deprecated") bool
   // Whether the repository has discussions
   hasDiscussions bool
@@ -2788,9 +2789,10 @@ private github.mergeRequest @defaults("id state") {
   requestedTeams []github.team
   // SHA of the merge commit
   //
-  // For an open pull request, the test merge commit GitHub created. Null when
-  // GitHub has not created one. GitHub removes this value from its REST API with
-  // version 2026-03-10 and has no replacement for it.
+  // Deprecated in favor of merged and mergedAt, which report whether and when
+  // the pull request was merged. No field replaces the SHA itself, which GitHub
+  // removes from its REST API with version 2026-03-10. For an open pull request,
+  // the test merge commit GitHub created. Null when GitHub has not created one.
   mergeCommitSha @maturity("deprecated") string
 }
 

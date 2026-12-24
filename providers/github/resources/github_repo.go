@@ -3131,7 +3131,10 @@ func fetchSBOM(ctx context.Context, client *github.Client, owner, repo string, i
 // Enterprise Server needs it.
 func fetchSBOMSync(ctx context.Context, client *github.Client, owner, repo string) (*github.SBOMInfo, error) {
 	sbom, _, err := client.DependencyGraph.GetSBOM(ctx, owner, repo) //nolint:staticcheck // SA1019: see above
-	return sbom.GetSBOM(), err
+	if err != nil {
+		return nil, err
+	}
+	return sbom.GetSBOM(), nil
 }
 
 func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
