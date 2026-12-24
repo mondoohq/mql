@@ -54,7 +54,13 @@ func (p *Preferences) preferences(domainCmd string, preferencesCmd string) (map[
 	for i := range domains {
 		domain := domains[i]
 
-		c, err := p.connection.RunCommand(fmt.Sprintf(preferencesCmd, domain))
+		// defaults reads a leading dash as an option and has no "--" to end them
+		if domain == "" || strings.HasPrefix(domain, "-") {
+			log.Debug().Str("domain", domain).Msg("defaults cannot export this macOS preferences domain, skipping it")
+			continue
+		}
+
+		c, err := p.connection.RunCommand(fmt.Sprintf(preferencesCmd, shared.ShellEscape(domain)))
 		if err != nil {
 			return nil, err
 		}
