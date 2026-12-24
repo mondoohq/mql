@@ -663,8 +663,24 @@ func TestReport(t *testing.T) {
 	refused := compileBundle(t, rt, `user(uid: 0).name.length == 4242`).CodeV2
 	chunks := refused.Blocks[0].Chunks
 	chunks[len(chunks)-1].Function.Nullability = llx.Function_NULLABILITY_REQUIRED
-	// Programs are kept by the code's id; this one is not used anywhere else.
 	assert.False(t, Report(refused, rt, nil, func(*llx.RawResult) { t.Error("sent a result for refused code") }))
+}
+
+// Synthetic: two bundles with the same id and different code are two programs.
+func TestReportDoesNotGoByTheID(t *testing.T) {
+	rt := testutils.LinuxMock()
+	run := func(code *llx.CodeV2) any {
+		var values []any
+		require.True(t, Report(code, rt, nil, func(res *llx.RawResult) { values = append(values, res.Data.Value) }))
+		require.Len(t, values, 1)
+		return values[0]
+	}
+	first := compileBundle(t, rt, `users.where(uid == 0).length`).CodeV2
+	second := compileBundle(t, rt, `users.where(uid >= 0).length`).CodeV2
+	second.Id = first.Id
+
+	assert.Equal(t, int64(1), run(first))
+	assert.Equal(t, int64(4), run(second))
 }
 
 // Properties are given to a run, as they are to the classic executor.

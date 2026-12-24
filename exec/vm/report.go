@@ -4,15 +4,19 @@
 package vm
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"google.golang.org/protobuf/proto"
 )
 
 // Enabled says whether the process was asked to execute on the vm where it
@@ -114,18 +118,54 @@ type programCache struct {
 // A program depends on the code and on the schema it was compiled against:
 // whether a name is a field of a resource is the schema's to say.
 type programKey struct {
-	code   string
+	code   [sha256.Size]byte
 	schema uintptr
 }
 
+// codeDigest is a digest of everything of the code that goes into a program:
+// its blocks, and the checksums its results are reported under. The id a
+// bundle carries is not used in its place, since nothing makes sure that two
+// bundles with the same id have the same code.
+func codeDigest(code *llx.CodeV2) (digest [sha256.Size]byte, ok bool) {
+	h := sha256.New()
+	var err error
+	buf := binary.LittleEndian.AppendUint64(nil, uint64(len(code.GetBlocks())))
+	h.Write(buf)
+	for _, block := range code.GetBlocks() {
+		// Deterministic, because a map literal is a map in the message too.
+		buf, err = proto.MarshalOptions{Deterministic: true}.MarshalAppend(buf[:0], block)
+		if err != nil {
+			return digest, false
+		}
+		var size [8]byte
+		binary.LittleEndian.PutUint64(size[:], uint64(len(buf)))
+		h.Write(size[:])
+		h.Write(buf)
+	}
+	refs := make([]uint64, 0, len(code.GetChecksums()))
+	for ref := range code.GetChecksums() {
+		refs = append(refs, ref)
+	}
+	slices.Sort(refs)
+	for _, ref := range refs {
+		sum := code.Checksums[ref]
+		buf = binary.LittleEndian.AppendUint64(buf[:0], ref)
+		buf = binary.LittleEndian.AppendUint64(buf, uint64(len(sum)))
+		h.Write(append(buf, sum...))
+	}
+	h.Sum(digest[:0])
+	return digest, true
+}
+
 func (c *programCache) get(code *llx.CodeV2, schema resources.ResourcesSchema) *Program {
-	// Code without an id, or a schema that is not one object in memory,
+	// Code that has no digest, or a schema that is not one object in memory,
 	// cannot be told apart from another: compile every time.
-	key := programKey{code: code.GetId()}
+	digest, ok := codeDigest(code)
+	key := programKey{code: digest}
 	if v := reflect.ValueOf(schema); v.IsValid() && v.Kind() == reflect.Pointer {
 		key.schema = v.Pointer()
 	}
-	if key.code == "" || key.schema == 0 {
+	if !ok || key.schema == 0 {
 		program, _ := CompileWith(code, schema, Options{Datapoints: true})
 		return program
 	}
