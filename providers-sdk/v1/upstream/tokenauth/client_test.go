@@ -49,14 +49,11 @@ func TestTokenRequestsConnectDirectly(t *testing.T) {
 
 	t.Run("gcp", func(t *testing.T) {
 		proxied.Store(0)
-		// The metadata server does not exist here, so only the path of the
-		// request can be checked.
+		// The metadata server exists only on GCP, so the result of the call is
+		// not checked, only that the request did not go to the proxy.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		_, err := (&GCPTokenProvider{}).GetToken(ctx, "audience")
-		if err == nil {
-			t.Skip("runs on GCP")
-		}
+		_, _ = (&GCPTokenProvider{}).GetToken(ctx, "audience")
 		assert.Zero(t, proxied.Load())
 	})
 }
