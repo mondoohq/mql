@@ -2246,6 +2246,21 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"wordpress": {
+		Provider: &plugin.Provider{
+			Name:            "wordpress",
+			ID:              "go.mondoo.com/mql/providers/wordpress",
+			ConnectionTypes: []string{"wordpress"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "wordpress",
+					Use:   "wordpress",
+					Short: "a WordPress site",
+				},
+			},
+		},
+	},
+
 	"workos": {
 		Provider: &plugin.Provider{
 			Name:            "workos",

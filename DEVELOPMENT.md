@@ -387,6 +387,7 @@ use (
    ./mql/providers/vsphere
    ./mql/providers/weaviate
    ./cnspec
+   ./mql/providers/wordpress
    ./mql/providers/workos
    ./mql/providers/yugabyte
    ./mql/providers/zendesk

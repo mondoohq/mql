@@ -246,6 +246,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | VMware vSphere                | `vsphere`                  | `mql shell vsphere user@domain@host --ask-pass`                                                                                                 |
 | Weaviate vector database      | `weaviate`                 | `mql shell weaviate localhost --api-key API_KEY`                                                                                                |
 | Windows hosts                 | `local`, `ssh`, `winrm`    | `mql shell local`,<br></br>`mql shell ssh Administrator@IP_ADDRESS --ask-pass` or<br></br>`mql shell winrm Administrator@IP_ADDRESS --ask-pass` |
+| WordPress site (recorded)     | `wordpress`                | `mql run wordpress --use-recording RECORDING.json -c "wordpress.config"`                                                                        |
 | WorkOS environment            | `workos`                   | `mql shell workos --api-key API_KEY`                                                                                                            |
 | YugabyteDB cluster            | `yugabyte`                 | `mql shell yugabyte localhost`                                                                                                                  |
 | Zendesk accounts              | `zendesk`                  | `mql shell zendesk --subdomain SUBDOMAIN --email EMAIL --token API_TOKEN`                                                                       |
