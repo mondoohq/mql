@@ -37,6 +37,9 @@ func fanOut[S, T any](items []S, list func(S) ([]T, error)) []fanOutResult[T] {
 
 // fanOutAll is fanOut for listers that fail as a whole: it merges the results
 // in the order of items and returns the first error in that order.
+//
+// An error does not stop the other items from being called, and their results
+// are dropped, so a list that is expensive per item should stop on its own.
 func fanOutAll[S, T any](items []S, list func(S) ([]T, error)) ([]T, error) {
 	var res []T
 	for _, r := range fanOut(items, list) {
