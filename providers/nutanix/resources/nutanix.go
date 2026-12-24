@@ -720,7 +720,7 @@ func (a *mqlNutanixCluster) rsyslogServers() ([]any, error) {
 			extID = *s.ExtId
 		}
 		server, err := CreateResource(a.MqlRuntime, "nutanix.cluster.rsyslogServer", map[string]*llx.RawData{
-			"__id":     llx.StringData(fmt.Sprintf("%s/rsyslogServer/%s", a.clusterId, subResourceID(extID, a.clusterId, "rsyslogServer", i))),
+			"__id":     llx.StringData(subResourceID(extID, a.clusterId, "rsyslogServer", i)),
 			"id":       llx.StringDataPtr(s.ExtId),
 			"name":     llx.StringDataPtr(s.ServerName),
 			"address":  llx.StringDataPtr(address),
