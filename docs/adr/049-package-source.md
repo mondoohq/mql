@@ -16,6 +16,10 @@ Amended 2026-12-23: the SUSE Micro platforms have key packages, and a host
 without `awk` no longer reads as a history without repositories. Package Hub
 packages on SLES stay `vendor-repository` on purpose (see "SUSE cases").
 
+Amended 2026-12-24: a deb package whose name only the operating system's
+indexes list is `os` only when the build is the distribution's; otherwise it
+is null (see "dpkg cases").
+
 Deciders: @tas50, @chris-rock
 
 ## Context
@@ -157,7 +161,7 @@ spells out every case:
 | only in indexes signed by other keys | `false` |
 | name in no index at all, and every component the sources enable has an index | `false`: installed from a local `.deb` |
 | name in no index at all, and some enabled component has no index | null |
-| version in no index, name only in OS-signed indexes | `true`: an OS package that missed an update. The Debian archive lists only current versions. |
+| version in no index, name only in OS-signed indexes | `true` when the build is the distribution's (a Debian or Ubuntu release revision in the version, or a distribution team as maintainer): an OS package that missed an update. The Debian archive lists only current versions. Null otherwise. |
 | version in no index, name also in a third-party index | null, unless the version's shape and maintainer say it is the vendor's (below) |
 | no indexes on the host | null |
 
@@ -178,6 +182,20 @@ The null rows are also null on purpose. A rule that matched on the name alone
 would send an outdated Debian `nginx` to nginx.org's index and call a Debian
 build third-party: the wrong answer for exactly the case this field exists
 for.
+
+*Amended 2026-12-24.* The row "version in no index, name only in OS-signed
+indexes" used to answer `true` on the name alone. That is the same name match:
+an nginx.org build (`1.29.8-1~trixie`, maintainer NGINX Packaging) on a Debian
+13 host that holds only Debian's indexes, because the vendor repository was
+removed after the install or the `.deb` was installed by hand, was reported as
+Debian's, a confident wrong answer. The row now needs positive evidence that
+the distribution built the installed version: the same check that keeps an
+upgrade leftover from reading as a local install (a Debian or Ubuntu release
+revision in the version, or a distribution team as `Maintainer` or
+`Original-Maintainer`). Without it the answer is null. A Debian package at a
+plain version whose maintainer is not a distribution team (an individual
+maintainer on another domain) moves from `true` to null with it: null is the
+safe side. apk and pacman have the same table row and are not changed here.
 
 *Added 2026-12-16.* A vendor that keeps only its latest build (packages.sury.org
 does) leaves a host that ran `apt update` without `apt upgrade` with a package

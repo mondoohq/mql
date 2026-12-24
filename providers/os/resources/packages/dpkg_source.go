@@ -337,8 +337,14 @@ func dpkgSource(pkg *Package, entries []aptIndexEntry, complete bool, platform s
 	case exactUnknown != nil:
 		return Source{Channel: ChannelUnknown, Name: exactUnknown.name(), URL: exactUnknown.url}
 	case nameOS && !nameOther && !nameUnknown:
-		// an operating system package that missed an update
-		return Source{OSProvided: osProvided(true), Channel: ChannelOS}
+		// an operating system package that missed an update, when something
+		// says the distribution built it. Only the name is listed, and a
+		// vendor may ship a build of a name the distribution also ships
+		// (nginx 1.29.8-1~trixie, Maintainer NGINX Packaging) whose own
+		// index the host no longer has: that is null, not the OS's.
+		if dpkgBuiltByDistribution(pkg, platform) {
+			return Source{OSProvided: osProvided(true), Channel: ChannelOS}
+		}
 	case nameOther && !nameUnknown:
 		if r := dpkgOutdatedVendorRelease(pkg, entries, platform); r != nil {
 			return Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: r.name(), URL: r.url}
