@@ -24,6 +24,15 @@ type ApiToken struct {
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
 	LastUpdated *time.Time `json:"lastUpdated,omitempty"`
 	TokenWindow string     `json:"tokenWindow,omitempty"`
+	// Network is nil when Okta reports no network condition for the token.
+	Network *ApiTokenNetwork `json:"network,omitempty"`
+}
+
+// ApiTokenNetwork is the condition that limits where a token can be used from.
+type ApiTokenNetwork struct {
+	Connection string   `json:"connection,omitempty"`
+	Include    []string `json:"include,omitempty"`
+	Exclude    []string `json:"exclude,omitempty"`
 }
 
 // ListApiTokens fetches all API tokens for the org. The endpoint requires Super

@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: BUSL-1.1
 
 okta 9.0.0
+okta.adminUser 14.2.2
+okta.adminUser.id 14.2.2
+okta.adminUser.roles 14.2.2
+okta.adminUser.user 14.2.2
+okta.adminUsers 14.2.2
 okta.agentPool 13.4.4
 okta.agentPool.agent 13.4.4
 okta.agentPool.agent.id 13.4.4
@@ -25,10 +30,15 @@ okta.agentPools 13.4.4
 okta.api.token 13.1.6
 okta.api.token.clientName 13.1.6
 okta.api.token.created 13.1.6
+okta.api.token.excludedNetworks 14.2.2
 okta.api.token.expiresAt 13.1.6
 okta.api.token.id 13.1.6
+okta.api.token.includedNetworks 14.2.2
 okta.api.token.lastUpdated 13.1.6
 okta.api.token.name 13.1.6
+okta.api.token.networkConnection 14.2.2
+okta.api.token.networkExclude 14.2.2
+okta.api.token.networkInclude 14.2.2
 okta.api.token.tokenWindow 13.1.6
 okta.api.token.user 13.1.6
 okta.apiServiceIntegration 13.3.2
