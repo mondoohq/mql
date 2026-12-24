@@ -26908,8 +26908,8 @@ pkcs11.token @defaults("label model serial") {
   //
   // One entry per mechanism with `name` (for example `AES-GCM`, `DES3-CBC`,
   // `RSA-PKCS`), `minKeySize` and `maxKeySize` in the mechanism's own unit
-  // (bits for RSA and EC, bytes for AES; 0 when the token states none) and
-  // `flags` (`encrypt`, `sign`, `wrap`, `generate`, ...).
+  // (bits for RSA and EC, bytes for AES; both absent when the token states
+  // no range) and `flags` (`encrypt`, `sign`, `wrap`, `generate`, ...).
   mechanisms() []dict
   // Objects the token shows without a login
   //

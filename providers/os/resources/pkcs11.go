@@ -225,12 +225,7 @@ func (t *mqlPkcs11Token) mechanisms() ([]any, error) {
 	}
 	res := []any{}
 	for _, m := range pkcs11.ParseMechanisms(out) {
-		res = append(res, map[string]any{
-			"name":       m.Name,
-			"minKeySize": m.MinKeySize,
-			"maxKeySize": m.MaxKeySize,
-			"flags":      stringsAsAny(m.Flags),
-		})
+		res = append(res, m.Dict())
 	}
 	return res, nil
 }

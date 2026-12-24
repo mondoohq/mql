@@ -159,7 +159,24 @@ func TestParseMechanisms(t *testing.T) {
 	for _, m := range mechs {
 		byName[m.Name] = m
 	}
-	assert.Equal(t, Mechanism{Name: "AES-CBC", MinKeySize: 16, MaxKeySize: 32, Flags: []string{"encrypt", "decrypt", "wrap"}}, byName["AES-CBC"])
+	assert.Equal(t, Mechanism{Name: "AES-CBC", HasKeySize: true, MinKeySize: 16, MaxKeySize: 32, Flags: []string{"encrypt", "decrypt", "wrap"}}, byName["AES-CBC"])
 	assert.Equal(t, Mechanism{Name: "DES3-ECB", Flags: []string{"encrypt", "decrypt"}}, byName["DES3-ECB"])
 	assert.Contains(t, byName, "DES-ECB")
+
+	// A mechanism without a stated range has no key size entries, so a
+	// filter on them matches only the mechanisms that state one.
+	assert.Equal(t, map[string]any{"name": "AES-CBC", "minKeySize": int64(16), "maxKeySize": int64(32), "flags": []any{"encrypt", "decrypt", "wrap"}}, byName["AES-CBC"].Dict())
+	assert.Equal(t, map[string]any{"name": "DES3-ECB", "flags": []any{"encrypt", "decrypt"}}, byName["DES3-ECB"].Dict())
+}
+
+func TestParseMechanismsKeySizeOfZero(t *testing.T) {
+	// Synthetic: a range the token states as zero is a stated range, and a
+	// number too large to read is none; no target showed either.
+	mechs := ParseMechanisms("Supported mechanisms:\n  GENERIC-SECRET-KEY-GEN, keySize={0,0}, generate\n  X-BIG, keySize={1,99999999999999999999}, sign\n")
+	require.Len(t, mechs, 2)
+	assert.True(t, mechs[0].HasKeySize)
+	assert.Equal(t, int64(0), mechs[0].Dict()["minKeySize"])
+	assert.False(t, mechs[1].HasKeySize)
+	assert.NotContains(t, mechs[1].Dict(), "minKeySize")
+	assert.Equal(t, []string{"sign"}, mechs[1].Flags)
 }

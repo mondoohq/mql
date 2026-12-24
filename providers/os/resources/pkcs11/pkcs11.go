@@ -192,7 +192,7 @@ type Object struct {
 }
 
 var (
-	objectRe  = regexp.MustCompile(`^(Public Key|Private Key|Secret Key|Certificate|Data|Profile) [Oo]bject;?\s*(.*)$`)
+	objectRe  = regexp.MustCompile(`^(Public Key|Private Key|Secret Key|Certificate|Data|Profile) (?:Object|object);?\s*(.*)$`)
 	bitsRe    = regexp.MustCompile(`(\d+) bits`)
 	lengthRe  = regexp.MustCompile(`length (\d+)`)
 	curveRe   = regexp.MustCompile(`\(OID ([0-9.]+)\)`)
@@ -270,10 +270,28 @@ func (o Object) HasAccess(attr string) bool {
 // Mechanism is an algorithm a token offers.
 type Mechanism struct {
 	Name string
+	// HasKeySize says whether the token states a key size range.
+	HasKeySize bool
 	// MinKeySize and MaxKeySize are in the mechanism's own unit (bits for
-	// RSA and EC, bytes for AES); both are 0 when the token states none.
+	// RSA and EC, bytes for AES).
 	MinKeySize, MaxKeySize int64
 	Flags                  []string
+}
+
+// Dict returns the mechanism as the entry of a dict list. A mechanism whose
+// token states no key size range has no `minKeySize` and `maxKeySize`, so
+// that a filter on them matches only mechanisms that state one.
+func (m Mechanism) Dict() map[string]any {
+	flags := make([]any, len(m.Flags))
+	for i := range m.Flags {
+		flags[i] = m.Flags[i]
+	}
+	d := map[string]any{"name": m.Name, "flags": flags}
+	if m.HasKeySize {
+		d["minKeySize"] = m.MinKeySize
+		d["maxKeySize"] = m.MaxKeySize
+	}
+	return d
 }
 
 var keySizeRe = regexp.MustCompile(`^keySize=\{(\d+),(\d+)\}$`)
@@ -292,8 +310,11 @@ func ParseMechanisms(out string) []Mechanism {
 		m := Mechanism{Name: parts[0], Flags: []string{}}
 		for _, p := range parts[1:] {
 			if k := keySizeRe.FindStringSubmatch(p); k != nil {
-				m.MinKeySize, _ = strconv.ParseInt(k[1], 10, 64)
-				m.MaxKeySize, _ = strconv.ParseInt(k[2], 10, 64)
+				lo, errLo := strconv.ParseInt(k[1], 10, 64)
+				hi, errHi := strconv.ParseInt(k[2], 10, 64)
+				if errLo == nil && errHi == nil {
+					m.HasKeySize, m.MinKeySize, m.MaxKeySize = true, lo, hi
+				}
 				continue
 			}
 			m.Flags = append(m.Flags, p)
