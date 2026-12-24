@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
@@ -200,4 +202,70 @@ func (g *mqlGithubOrganizationImmutableReleases) selectedRepositories() ([]any, 
 		return nil, err
 	}
 	return reposToMql(g.MqlRuntime, all)
+}
+
+// ---------- Announcement banner ----------
+
+// orgAnnouncement caches the announcement banner for the fields that report it.
+type orgAnnouncement struct {
+	once   sync.Once
+	banner *github.AnnouncementBanner
+	err    error
+}
+
+// readAnnouncement returns the banner of the organization, or nil when there is
+// none or it cannot be read.
+func (g *mqlGithubOrganization) readAnnouncement() (*github.AnnouncementBanner, error) {
+	if g.Login.Error != nil {
+		return nil, g.Login.Error
+	}
+	a := &g.announcementBanner
+	a.once.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+		banner, _, err := conn.Client().Organizations.GetAnnouncementBanner(conn.Context(), g.Login.Data)
+		if err != nil {
+			a.err = classifyReadErr(err, "announcement banner", g.Login.Data)
+			return
+		}
+		// GitHub answers with an empty text when no banner is set.
+		if banner.GetAnnouncement() != "" {
+			a.banner = banner
+		}
+	})
+	return a.banner, a.err
+}
+
+func (g *mqlGithubOrganization) announcement() (string, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return "", err
+	}
+	if banner == nil {
+		return optionalString(nil, &g.Announcement)
+	}
+	return *banner.Announcement, nil
+}
+
+func (g *mqlGithubOrganization) announcementExpiresAt() (*time.Time, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return nil, err
+	}
+	if banner == nil || githubTime(banner.ExpiresAt) == nil {
+		g.AnnouncementExpiresAt.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return githubTime(banner.ExpiresAt), nil
+}
+
+func (g *mqlGithubOrganization) announcementUserDismissible() (bool, error) {
+	banner, err := g.readAnnouncement()
+	if err != nil {
+		return false, err
+	}
+	if banner == nil || banner.UserDismissible == nil {
+		g.AnnouncementUserDismissible.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *banner.UserDismissible, nil
 }

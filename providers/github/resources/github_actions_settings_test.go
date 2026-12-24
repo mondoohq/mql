@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/go-github/v94/github"
@@ -135,4 +136,25 @@ func TestOptionalStringAndInt(t *testing.T) {
 	got64, _ = optionalInt(retentionMaxDays(period), &n)
 	assert.Equal(t, int64(400), got64)
 	assert.False(t, n.IsNull())
+}
+
+func TestActionsCacheLimits(t *testing.T) {
+	settings := func(replies map[string]githubReply) *mqlGithubRepositoryActionsSettings {
+		s := &mqlGithubRepositoryActionsSettings{MqlRuntime: runtimeOr404(t, replies)}
+		s.ownerLogin, s.repoName = "o", "r"
+		return s
+	}
+	// Measured: api.github.com, 2026-12-24.
+	s := settings(map[string]githubReply{
+		"/api/v3/repos/o/r/actions/cache/retention-limit": {http.StatusOK, `{"max_cache_retention_days":7}`},
+		"/api/v3/repos/o/r/actions/cache/storage-limit":   {http.StatusOK, `{"max_cache_size_gb":10}`},
+	})
+	assert.Equal(t, int64(7), s.GetCacheRetentionMaxDays().Data)
+	assert.Equal(t, int64(10), s.GetCacheSizeMaxGb().Data)
+
+	// Synthetic: neither limit is readable.
+	s = settings(nil)
+	require.NoError(t, s.GetCacheRetentionMaxDays().Error)
+	assert.True(t, s.GetCacheRetentionMaxDays().IsNull(), "an unread limit is not 0")
+	assert.True(t, s.GetCacheSizeMaxGb().IsNull())
 }

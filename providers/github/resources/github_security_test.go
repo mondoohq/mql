@@ -325,3 +325,14 @@ func TestSshKeyArgs(t *testing.T) {
 		})
 	}
 }
+
+// Measured: a predefined role on api.github.com, 2026-12-24 (id, name, source).
+func TestCustomRoleSource(t *testing.T) {
+	org := &mqlGithubOrganization{Login: setValue("acme"), MqlRuntime: runtimeOr404(t, map[string]githubReply{
+		"/api/v3/orgs/acme/organization-roles": {http.StatusOK, `{"roles":[{"id":138,"name":"security_manager","source":"Predefined"}]}`},
+	})}
+	roles := org.GetCustomRoles()
+	require.NoError(t, roles.Error)
+	require.Len(t, roles.Data, 1)
+	assert.Equal(t, "Predefined", roles.Data[0].(*mqlGithubOrganizationCustomRole).Source.Data)
+}

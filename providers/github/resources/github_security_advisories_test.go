@@ -60,3 +60,18 @@ func TestAdvisoryCVSS_Severities(t *testing.T) {
 		"cvss_severities": {"cvss_v3": {"score": 0, "vector_string": null}}}`))
 	assert.Equal(t, 5.3, score.Value)
 }
+
+// Synthetic: no target had an advisory. The second shape is what the REST
+// reference shows for an advisory without a v4 assessment.
+func TestAdvisoryCVSSV4(t *testing.T) {
+	score, vector := advisoryCVSSV4(decodeAdvisory(t, `{"cvss_severities": {"cvss_v4": {"score": 8.7, "vector_string": "CVSS:4.0/AV:N"}}}`))
+	assert.Equal(t, 8.7, score.Value)
+	assert.Equal(t, "CVSS:4.0/AV:N", vector.Value)
+
+	score, vector = advisoryCVSSV4(decodeAdvisory(t, `{"cvss_severities": {"cvss_v3": {"score": 7.5, "vector_string": "CVSS:3.1/x"}, "cvss_v4": {"score": 0.0, "vector_string": null}}}`))
+	assert.Equal(t, llx.NilData, score, "no v4 assessment is null, not a score of 0")
+	assert.Equal(t, llx.NilData, vector)
+
+	score, _ = advisoryCVSSV4(decodeAdvisory(t, `{}`))
+	assert.Equal(t, llx.NilData, score)
+}

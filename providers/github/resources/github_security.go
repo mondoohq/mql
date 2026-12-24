@@ -459,7 +459,7 @@ func (g *mqlGithubOrganization) customRoles() ([]any, error) {
 			"description": llx.StringDataPtr(role.Description),
 			"baseRole":    llx.StringDataPtr(role.BaseRole),
 			"permissions": llx.ArrayData(convert.SliceAnyToInterface[string](role.Permissions), types.String),
-			"source":      llx.StringData(""),
+			"source":      llx.StringDataPtr(role.Source),
 			"createdAt":   llx.TimeDataPtr(githubTimestamp(role.CreatedAt)),
 			"updatedAt":   llx.TimeDataPtr(githubTimestamp(role.UpdatedAt)),
 		})

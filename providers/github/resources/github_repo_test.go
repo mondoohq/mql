@@ -393,6 +393,21 @@ func runtimeWithReplies(t *testing.T, replies map[string]githubReply) *plugin.Ru
 	return runtime
 }
 
+// runtimeOr404 is runtimeWithReplies for code that also looks up accounts: a
+// path without a reply is answered 404, as GitHub does for a bot's profile.
+func runtimeOr404(t *testing.T, replies map[string]githubReply) *plugin.Runtime {
+	t.Helper()
+	return testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		reply, ok := replies[r.URL.Path]
+		if !ok {
+			reply = githubReply{http.StatusNotFound, `{"message":"Not Found"}`}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(reply.status)
+		fmt.Fprint(w, reply.body)
+	})
+}
+
 func setStructuredErrors(t *testing.T, on bool) {
 	t.Helper()
 	features := mql.Features{byte(mql.ResourceContext)}
@@ -678,4 +693,69 @@ func TestFetchSBOM_StorageFailure(t *testing.T) {
 	_, err = fetchSBOM(context.Background(), client, "o", "r", time.Millisecond, time.Minute)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
 	assert.NotContains(t, err.Error(), "SIGNATURE")
+}
+
+func TestDependabotAlertDismissalRequest(t *testing.T) {
+	runtime := runtimeOr404(t, map[string]githubReply{
+		"/api/v3/repos/o/r/dependabot/alerts": {http.StatusOK, `[
+			{"number": 1, "state": "open", "assignees": [{"id": 1, "login": "octocat"}],
+			 "dismissal_request": {"id": 5, "status": "pending", "requester": {"id": 2, "login": "hubot"}, "created_at": "2026-12-01T00:00:00Z"}},
+			{"number": 2, "state": "open", "assignees": null, "dismissal_request": null}]`},
+	})
+	alerts := testServerRepo(runtime).GetDependabotAlerts()
+	require.NoError(t, alerts.Error)
+	require.Len(t, alerts.Data, 2)
+
+	// Synthetic: no target had an alert with a dismissal request.
+	requested := alerts.Data[0].(*mqlGithubDependabotAlert)
+	assert.Equal(t, "pending", requested.DismissalRequestStatus.Data)
+	assert.Equal(t, 2026, requested.DismissalRequestedAt.Data.Year())
+	assert.Equal(t, "hubot", requested.GetDismissalRequestedBy().Data.Login.Data)
+	assert.Len(t, requested.GetAssignees().Data, 1)
+
+	// Measured: alerts on api.github.com, 2026-12-24, have both keys as null.
+	plain := alerts.Data[1].(*mqlGithubDependabotAlert)
+	assert.True(t, plain.DismissalRequestStatus.IsNull())
+	assert.True(t, plain.DismissalRequestedAt.IsNull())
+	assert.True(t, plain.GetDismissalRequestedBy().IsNull())
+	assert.Empty(t, plain.GetAssignees().Data)
+}
+
+func TestCodeScanningAlertPeople(t *testing.T) {
+	runtime := runtimeOr404(t, map[string]githubReply{
+		"/api/v3/repos/o/r/code-scanning/alerts": {http.StatusOK, `[
+			{"number": 1, "state": "dismissed", "dismissal_approved_by": {"id": 1, "login": "octocat"},
+			 "assignees": [{"id": 2, "login": "hubot"}], "linked_pull_requests": [{"id": 70, "number": 7}]},
+			{"number": 2, "state": "dismissed", "dismissal_approved_by": null, "assignees": [], "linked_pull_requests": []}]`},
+		"/api/v3/repos/o/r/pulls/7": {http.StatusOK, `{"id": 70, "number": 7, "title": "fix it", "state": "open"}`},
+	})
+	alerts := testServerRepo(runtime).GetCodeScanningAlerts()
+	require.NoError(t, alerts.Error)
+	require.Len(t, alerts.Data, 2)
+
+	// Synthetic: no target had an approver, an assignee or a linked pull request.
+	approved := alerts.Data[0].(*mqlGithubCodeScanningAlert)
+	assert.Equal(t, "octocat", approved.GetDismissalApprovedBy().Data.Login.Data)
+	assert.Len(t, approved.GetAssignees().Data, 1)
+	linked := approved.GetLinkedMergeRequests()
+	require.NoError(t, linked.Error)
+	require.Len(t, linked.Data, 1)
+	assert.Equal(t, "fix it", linked.Data[0].(*mqlGithubMergeRequest).Title.Data, "read in full, not from the alert's copy")
+
+	// Measured: a dismissed alert on api.github.com, 2026-12-24.
+	plain := alerts.Data[1].(*mqlGithubCodeScanningAlert)
+	assert.True(t, plain.GetDismissalApprovedBy().IsNull())
+	assert.Empty(t, plain.GetAssignees().Data)
+	assert.Empty(t, plain.GetLinkedMergeRequests().Data)
+}
+
+func TestHashAlgorithm(t *testing.T) {
+	// Measured: api.github.com, 2026-12-24.
+	runtime := runtimeOr404(t, map[string]githubReply{"/api/v3/repos/o/r/hash-algorithm": {http.StatusOK, `{"hash_algorithm":"sha1"}`}})
+	assert.Equal(t, "sha1", testServerRepo(runtime).GetHashAlgorithm().Data)
+
+	// Synthetic: a server that does not know the endpoint.
+	got := testServerRepo(runtimeOr404(t, nil)).GetHashAlgorithm()
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
 }

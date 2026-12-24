@@ -84,6 +84,8 @@ func TestOrganizationListsNotReadable(t *testing.T) {
 		{"/invitations", (*mqlGithubOrganization).GetPendingInvitations, `[]`, false},
 		{"/failed_invitations", (*mqlGithubOrganization).GetFailedInvitations, `[]`, false},
 		{"/members", (*mqlGithubOrganization).GetMemberships, `[]`, false},
+		{"/campaigns", (*mqlGithubOrganization).GetCampaigns, `[]`, false},
+		{"/rulesets/rule-suites", (*mqlGithubOrganization).GetRuleSuites, `[]`, false},
 		{"/hooks", (*mqlGithubOrganization).GetWebhooks, `[]`, true},
 		{"/installations", (*mqlGithubOrganization).GetInstallations, `{"total_count":0,"installations":[]}`, true},
 		{"/members", (*mqlGithubOrganization).GetMembers, `[]`, true},
@@ -156,4 +158,32 @@ func TestSecurityManagerTeams(t *testing.T) {
 	org, teams := list(`{"roles": [{"id": 8132, "name": "all_repo_read", "source": "Predefined"}]}`)
 	assert.Empty(t, teams)
 	assert.True(t, org.SecurityManagerTeams.IsNull(), "a missing role is unknown, not an organization without security managers")
+}
+
+func TestAnnouncementBanner(t *testing.T) {
+	read := func(status int, body string) *mqlGithubOrganization {
+		return &mqlGithubOrganization{
+			MqlRuntime: runtimeOr404(t, map[string]githubReply{"/api/v3/orgs/acme/announcement": {status, body}}),
+			Login:      setValue("acme"),
+		}
+	}
+	// Synthetic: shaped after the REST reference; no target had a banner.
+	org := read(http.StatusOK, `{"announcement":"Maintenance","expires_at":"2027-01-01T00:00:00Z","user_dismissible":false}`)
+	assert.Equal(t, "Maintenance", org.GetAnnouncement().Data)
+	assert.Equal(t, 2027, org.GetAnnouncementExpiresAt().Data.Year())
+	assert.False(t, org.GetAnnouncementUserDismissible().IsNull())
+	assert.False(t, org.GetAnnouncementUserDismissible().Data)
+
+	// The 404 was measured on 2026-12-24 for an organization without
+	// Enterprise Cloud. Synthetic: no banner set, and one that never expires.
+	for _, org := range []*mqlGithubOrganization{
+		read(http.StatusNotFound, `{"message":"Not Found"}`),
+		read(http.StatusOK, `{"announcement":null,"expires_at":null,"user_dismissible":false}`),
+	} {
+		require.NoError(t, org.GetAnnouncement().Error)
+		assert.True(t, org.GetAnnouncement().IsNull())
+		assert.True(t, org.GetAnnouncementExpiresAt().IsNull())
+		assert.True(t, org.GetAnnouncementUserDismissible().IsNull())
+	}
+	assert.True(t, read(http.StatusOK, `{"announcement":"Hi","expires_at":null,"user_dismissible":true}`).GetAnnouncementExpiresAt().IsNull())
 }
