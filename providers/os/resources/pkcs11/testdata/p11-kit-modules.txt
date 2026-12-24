@@ -1,0 +1,65 @@
+module: p11-kit-trust
+    path: /usr/lib/x86_64-linux-gnu/pkcs11/p11-kit-trust.so
+    uri: pkcs11:library-description=PKCS%2311%20Kit%20Trust%20Module;library-manufacturer=PKCS%2311%20Kit
+    library-description: PKCS#11 Kit Trust Module
+    library-manufacturer: PKCS#11 Kit
+    library-version: 0.25
+    token: System Trust
+        uri: pkcs11:model=p11-kit-trust;manufacturer=PKCS%2311%20Kit;serial=1;token=System%20Trust
+        manufacturer: PKCS#11 Kit
+        model: p11-kit-trust
+        serial-number: 1
+        hardware-version: 0.25
+        flags:
+              token-initialized
+module: opensc-pkcs11
+    path: /usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so
+    uri: pkcs11:library-description=OpenSC%20smartcard%20framework;library-manufacturer=OpenSC%20Project
+    library-description: OpenSC smartcard framework
+    library-manufacturer: OpenSC Project
+    library-version: 0.26
+module: softhsm2
+    path: /usr/lib/x86_64-linux-gnu/softhsm/libsofthsm2.so
+    uri: pkcs11:library-description=Implementation%20of%20PKCS11;library-manufacturer=SoftHSM
+    library-description: Implementation of PKCS11
+    library-manufacturer: SoftHSM
+    library-version: 2.6
+    token: prod-signing
+        uri: pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=c68bddd98ebbf451;token=prod-signing
+        manufacturer: SoftHSM project
+        model: SoftHSM v2
+        serial-number: c68bddd98ebbf451
+        hardware-version: 2.6
+        firmware-version: 2.6
+        flags:
+              rng
+              login-required
+              user-pin-initialized
+              restore-key-not-needed
+              token-initialized
+    token: legacy
+        uri: pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy
+        manufacturer: SoftHSM project
+        model: SoftHSM v2
+        serial-number: bea5efbd6fc66bac
+        hardware-version: 2.6
+        firmware-version: 2.6
+        flags:
+              rng
+              login-required
+              user-pin-initialized
+              restore-key-not-needed
+              token-initialized
+    token: 
+        uri: pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=;token=
+        manufacturer: SoftHSM project
+        model: SoftHSM v2
+        serial-number: 
+        hardware-version: 2.6
+        firmware-version: 2.6
+        flags:
+              rng
+              login-required
+              restore-key-not-needed
+              so-pin-locked
+              so-pin-to-be-changed

@@ -122,6 +122,7 @@ alias os.unix.umask = umask
 alias os.unix.useradd = useradd
 alias os.unix.wireguard = wireguard
 alias os.unix.zfs = zfs
+alias os.unix.pkcs11 = pkcs11
 alias os.linux.auditd = auditd
 alias os.linux.authselect = authselect
 alias os.linux.cgroups = cgroups
@@ -26821,6 +26822,148 @@ private wireguard.peer @defaults("publicKey endpoint hasPresharedKey") {
   endpoint() string
   // IP ranges the peer may send from and is routed to (e.g., 10.0.0.2/32)
   allowedIps []string
+}
+
+// PKCS#11 modules, tokens and objects of hardware security modules and smart cards
+//
+// PKCS#11 libraries the host registered with p11-kit, as `modules`. Each
+// module leads to its tokens (an HSM partition, a smart card, a software
+// token) and to the keys and certificates on them. The data is read with
+// `p11-kit` and OpenSC's `pkcs11-tool`, which both have to be installed on the
+// host, and without a login to the token, so it covers the objects a token
+// shows publicly. Audit which HSMs a host uses, their firmware, and the type
+// and size of the keys they hold.
+pkcs11 @defaults("modules") {
+  // PKCS#11 libraries registered with p11-kit
+  modules() []pkcs11.module
+}
+
+// PKCS#11 library of a hardware security module, smart card or software token
+//
+// Single PKCS#11 library: its `path`, the Cryptoki version it implements, its
+// manufacturer, description and version, and the `tokens` in its slots. The
+// `path` field selects the library, for example
+// `pkcs11.module("/usr/lib/softhsm/libsofthsm2.so")`, which also reaches a
+// vendor library that is not registered with p11-kit.
+pkcs11.module @defaults("path libraryDescription libraryVersion") {
+  init(path string)
+  // Path of the library file
+  path string
+  // Name the library is registered under in p11-kit
+  //
+  // Empty for a library selected by its path.
+  name string
+  // Version of the PKCS#11 (Cryptoki) standard the library implements
+  cryptokiVersion() string
+  // Manufacturer of the library
+  manufacturer() string
+  // Description of the library
+  libraryDescription() string
+  // Version of the library
+  libraryVersion() string
+  // Tokens in the slots of the library
+  //
+  // A slot without a token is left out. A slot whose token was never
+  // initialized is listed with `initialized` false.
+  tokens() []pkcs11.token
+}
+
+// PKCS#11 token
+//
+// Single token: an HSM partition, a smart card or a software token. Its
+// `label`, manufacturer, `model` and `serial` number, hardware and firmware
+// versions, the `flags` it reports, the allowed PIN length, the `mechanisms`
+// it offers and the `objects` it shows without a login.
+pkcs11.token @defaults("label model serial") {
+  // Id of the slot the token is in, in hexadecimal
+  slotId string
+  // Label of the token
+  label string
+  // Manufacturer of the token
+  manufacturer string
+  // Model of the token
+  model string
+  // Serial number of the token
+  serial string
+  // Hardware version of the token
+  hardwareVersion string
+  // Firmware version of the token
+  firmwareVersion string
+  // Whether the token is initialized
+  initialized bool
+  // Whether the token requires a login to show private objects
+  loginRequired bool
+  // Flags of the token
+  //
+  // As pkcs11-tool prints them, for example `login required`, `rng`,
+  // `token initialized`, `PIN initialized`, `write protected`.
+  flags []string
+  // Shortest PIN the token accepts, in characters
+  pinMinLength int
+  // Longest PIN the token accepts, in characters
+  pinMaxLength int
+  // PKCS#11 URI of the token (RFC 7512)
+  uri string
+  // Mechanisms the token offers
+  //
+  // One entry per mechanism with `name` (for example `AES-GCM`, `DES3-CBC`,
+  // `RSA-PKCS`), `minKeySize` and `maxKeySize` in the mechanism's own unit
+  // (bits for RSA and EC, bytes for AES; 0 when the token states none) and
+  // `flags` (`encrypt`, `sign`, `wrap`, `generate`, ...).
+  mechanisms() []dict
+  // Objects the token shows without a login
+  //
+  // Public keys, certificates and every key that is not marked private. A
+  // private key appears only after a login, which this resource does not do.
+  objects() []pkcs11.object
+}
+
+// PKCS#11 object: a key or a certificate on a token
+//
+// Single object: its `class`, the `keyType` and `keyBits` of a key, the
+// `label` and `objectId` that pair a public key with its private key and
+// certificate, what the key may be used for (`usage`) and how it is
+// protected (`access`).
+pkcs11.object @defaults("class keyType keyBits label") {
+  // Class of the object
+  //
+  // One of `public key`, `private key`, `secret key`, `certificate`, `data`
+  // or `profile`.
+  class string
+  // Algorithm of a key, or the type of a certificate
+  //
+  // As pkcs11-tool names it, for example `RSA`, `EC`, `AES`, `DES3` or
+  // `X.509 cert`.
+  keyType string
+  // Size of a key in bits
+  //
+  // The modulus of an RSA key, the field size of an elliptic curve key, the
+  // length of a secret key. 0 when the token does not state a size.
+  keyBits int
+  // Object identifier of the curve of an elliptic curve key
+  //
+  // For example `1.3.132.0.34` for secp384r1. Empty for other keys.
+  curveOid string
+  // Label of the object (CKA_LABEL)
+  label string
+  // Identifier that pairs the keys and the certificate of one key pair (CKA_ID), in hexadecimal
+  objectId string
+  // Operations the key may be used for
+  //
+  // For example `encrypt`, `decrypt`, `sign`, `verify`, `wrap`, `unwrap`,
+  // `derive`.
+  usage []string
+  // Access attributes of the object
+  //
+  // As pkcs11-tool prints them, for example `sensitive`, `always sensitive`,
+  // `extractable`, `never extractable`, `local`.
+  access []string
+  // Subject of a certificate
+  subject string
+  // Serial number of a certificate, in hexadecimal
+  serialNumber string
+  // PKCS#11 URI of the object (RFC 7512)
+  uri string
 }
 
 // ZFS storage pools and datasets
