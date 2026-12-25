@@ -548,7 +548,7 @@ func discoverAssets(
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryContainerImages || target == DiscoveryAll {
-			list, err = discoverContainerImages(conn, runtime, invConfig, k8s, nsFilter, labelFilters, imgFilter)
+			list, err = discoverContainerImages(conn, runtime, invConfig, clusterId, k8s, nsFilter, labelFilters, imgFilter)
 			if err = skipRefusedDiscovery("pods", err); err != nil {
 				return nil, err
 			}
@@ -1547,11 +1547,21 @@ func discoverNamespaces(
 	return assetList, own, nil
 }
 
-func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, invConfig *inventory.Config, k8s *mqlK8s, nsFilter FilterOpts, labelFilters *LabelSelectorFilters, imgFilter FilterOpts) ([]*inventory.Asset, error) {
+func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, invConfig *inventory.Config, clusterId string, k8s *mqlK8s, nsFilter FilterOpts, labelFilters *LabelSelectorFilters, imgFilter FilterOpts) ([]*inventory.Asset, error) {
 	pods := k8s.GetPods()
 	if pods.Error != nil {
 		return nil, pods.Error
 	}
+
+	// Each image carries an edge to every workload container that runs it.
+	// Without a base platform id no workload id can be built, and the images
+	// are still discovered, without edges.
+	basePlatformId, err := conn.BasePlatformId()
+	if err != nil {
+		log.Debug().Err(err).Msg("k8s> no base platform id, container images get no workload relationships")
+	}
+	lookupOwners := ownerRefsFromLists(k8s)
+	runs := map[string][]*inventory.AssetRelationship{}
 
 	// node architectures are only needed to qualify digest claims, so the node
 	// list is read at most once and only when a digest-bearing image shows up
@@ -1592,6 +1602,13 @@ func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, in
 			}
 		}
 		runningImages = mergeContainerImages(runningImages, podImages)
+
+		if basePlatformId != "" {
+			owner := topLevelOwner(podObj, lookupOwners)
+			for ref, edges := range podImageRuns(podObj, owner, owner.platformID(basePlatformId, clusterId)) {
+				runs[ref] = append(runs[ref], edges...)
+			}
+		}
 	}
 
 	options := map[string]string{}
@@ -1622,6 +1639,9 @@ func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, in
 			asset.Labels = map[string]string{imageTagsLabel: strings.Join(slices.Sorted(maps.Keys(i.tags)), ",")}
 		}
 		addContainerImageClaims(asset, i)
+		for _, edge := range runs[i.resolvedImage] {
+			addRelationship(asset, edge)
+		}
 		assetList = append(assetList, asset)
 	}
 
