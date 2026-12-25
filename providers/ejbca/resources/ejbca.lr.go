@@ -230,14 +230,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ejbca.certificateProfile.keyAlgorithms": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEjbcaCertificateProfile).GetKeyAlgorithms()).ToDataRes(types.Array(types.String))
 	},
-	"ejbca.certificateProfile.keySizes": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlEjbcaCertificateProfile).GetKeySizes()).ToDataRes(types.Array(types.Int))
+	"ejbca.certificateProfile.keySizesBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlEjbcaCertificateProfile).GetKeySizesBits()).ToDataRes(types.Array(types.Int))
 	},
 	"ejbca.certificateProfile.ecCurves": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEjbcaCertificateProfile).GetEcCurves()).ToDataRes(types.Array(types.String))
 	},
 	"ejbca.certificateProfile.certificateAuthorityNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEjbcaCertificateProfile).GetCertificateAuthorityNames()).ToDataRes(types.Array(types.String))
+	},
+	"ejbca.certificateProfile.certificateAuthorities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlEjbcaCertificateProfile).GetCertificateAuthorities()).ToDataRes(types.Array(types.Resource("ejbca.certificateAuthority")))
 	},
 	"ejbca.certificateProfile.keyUsages": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlEjbcaCertificateProfile).GetKeyUsages()).ToDataRes(types.Array(types.String))
@@ -429,8 +432,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlEjbcaCertificateProfile).KeyAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
-	"ejbca.certificateProfile.keySizes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlEjbcaCertificateProfile).KeySizes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+	"ejbca.certificateProfile.keySizesBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlEjbcaCertificateProfile).KeySizesBits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ejbca.certificateProfile.ecCurves": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -439,6 +442,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ejbca.certificateProfile.certificateAuthorityNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlEjbcaCertificateProfile).CertificateAuthorityNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ejbca.certificateProfile.certificateAuthorities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlEjbcaCertificateProfile).CertificateAuthorities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ejbca.certificateProfile.keyUsages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -891,9 +898,10 @@ type mqlEjbcaCertificateProfile struct {
 	Name                      plugin.TValue[string]
 	Validity                  plugin.TValue[string]
 	KeyAlgorithms             plugin.TValue[[]any]
-	KeySizes                  plugin.TValue[[]any]
+	KeySizesBits              plugin.TValue[[]any]
 	EcCurves                  plugin.TValue[[]any]
 	CertificateAuthorityNames plugin.TValue[[]any]
+	CertificateAuthorities    plugin.TValue[[]any]
 	KeyUsages                 plugin.TValue[[]any]
 	ExtendedKeyUsages         plugin.TValue[[]any]
 }
@@ -946,9 +954,9 @@ func (c *mqlEjbcaCertificateProfile) GetKeyAlgorithms() *plugin.TValue[[]any] {
 	})
 }
 
-func (c *mqlEjbcaCertificateProfile) GetKeySizes() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.KeySizes, func() ([]any, error) {
-		return c.keySizes()
+func (c *mqlEjbcaCertificateProfile) GetKeySizesBits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeySizesBits, func() ([]any, error) {
+		return c.keySizesBits()
 	})
 }
 
@@ -961,6 +969,22 @@ func (c *mqlEjbcaCertificateProfile) GetEcCurves() *plugin.TValue[[]any] {
 func (c *mqlEjbcaCertificateProfile) GetCertificateAuthorityNames() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.CertificateAuthorityNames, func() ([]any, error) {
 		return c.certificateAuthorityNames()
+	})
+}
+
+func (c *mqlEjbcaCertificateProfile) GetCertificateAuthorities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateAuthorities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ejbca.certificateProfile", c.__id, "certificateAuthorities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateAuthorities()
 	})
 }
 

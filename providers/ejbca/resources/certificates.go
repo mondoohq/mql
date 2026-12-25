@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -483,7 +484,7 @@ func (p *mqlEjbcaCertificateProfile) keyAlgorithms() ([]any, error) {
 	return stringsAsAny(d.KeyAlgs), nil
 }
 
-func (p *mqlEjbcaCertificateProfile) keySizes() ([]any, error) {
+func (p *mqlEjbcaCertificateProfile) keySizesBits() ([]any, error) {
 	d, err := p.fetchDetail()
 	if err != nil {
 		return nil, err
@@ -509,6 +510,41 @@ func (p *mqlEjbcaCertificateProfile) certificateAuthorityNames() ([]any, error) 
 		return nil, err
 	}
 	return stringsAsAny(d.CAs), nil
+}
+
+// anyCA is the name a profile lists when every CA may issue with it.
+const anyCA = "ANY_CA"
+
+func (p *mqlEjbcaCertificateProfile) certificateAuthorities() ([]any, error) {
+	d, err := p.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	root, err := rootOf(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	cas := root.GetCertificateAuthorities()
+	if cas.Error != nil {
+		return nil, cas.Error
+	}
+	return casNamed(d.CAs, cas.Data), nil
+}
+
+// casNamed returns the CAs of the instance that a profile's CA names select,
+// in the order of the instance's list. A name no listed CA has selects
+// nothing: the roles of the client certificate do not show that CA.
+func casNamed(names []string, cas []any) []any {
+	out := []any{}
+	if slices.Contains(names, anyCA) {
+		return append(out, cas...)
+	}
+	for _, item := range cas {
+		if slices.Contains(names, item.(*mqlEjbcaCertificateAuthority).Name.Data) {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func (p *mqlEjbcaCertificateProfile) keyUsages() ([]any, error) {

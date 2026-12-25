@@ -168,7 +168,7 @@ private ejbca.certificateProfile @defaults("name validity") {
   // Key sizes in bits the profile accepts
   //
   // A profile that accepts 1024 lets a weak RSA key through.
-  keySizes() []int
+  keySizesBits() []int
   // Elliptic curves the profile accepts
   //
   // Curve names, or `ANY_EC_CURVE` for every curve.
@@ -177,6 +177,11 @@ private ejbca.certificateProfile @defaults("name validity") {
   //
   // CA names, or `ANY_CA` for every CA.
   certificateAuthorityNames() []string
+  // CAs that may issue with the profile
+  //
+  // The CAs that `certificateAuthorityNames` names, among the CAs the roles of
+  // the client certificate show. Every such CA for a profile that names `ANY_CA`.
+  certificateAuthorities() []ejbca.certificateAuthority
   // Key usages the profile sets
   //
   // Names of RFC 5280, for example `digitalSignature` and `keyEncipherment`.
