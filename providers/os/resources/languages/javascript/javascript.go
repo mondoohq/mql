@@ -62,10 +62,11 @@ func NewPackageUrl(name string, version string) string {
 // NewPackageUrlWithQualifiers is NewPackageUrl for a package that needs
 // qualifiers to say where it came from, such as a git dependency's vcs_url.
 func NewPackageUrlWithQualifiers(name string, version string, qualifiers packageurl.Qualifiers) string {
+	// The npm purl type keeps the name and scope as npm writes them: both are
+	// case sensitive and the type defines no normalization, so an underscore
+	// stays an underscore (string_decoder and string-decoder are different
+	// packages on the registry).
 	namespace := ""
-	// ensure the name is according to the PURL spec
-	name = strings.ReplaceAll(name, "_", "-")
-
 	components := strings.Split(name, "/")
 	if len(components) > 1 {
 		namespace = components[0]
