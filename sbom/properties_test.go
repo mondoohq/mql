@@ -184,6 +184,29 @@ func TestCycloneDXKeepsPackageSourceThroughRoundTrip(t *testing.T) {
 	assert.Nil(t, busybox.Source)
 }
 
+// Whether a package is a direct dependency survives a CycloneDX round trip,
+// and one whose manifest did not say stays unknown rather than turning into
+// transitive.
+func TestCycloneDXKeepsDirectThroughRoundTrip(t *testing.T) {
+	bom := sampleBom()
+	yes, no := true, false
+	bom.Packages = append(bom.Packages,
+		&Package{Name: "express", Version: "4.21.2", Type: "npm", Purl: "pkg:npm/express@4.21.2", Direct: &yes},
+		&Package{Name: "ms", Version: "2.1.3", Type: "npm", Purl: "pkg:npm/ms@2.1.3", Direct: &no},
+		&Package{Name: "monolog/monolog", Version: "3.5.0", Type: "composer", Purl: "pkg:composer/monolog/monolog@3.5.0"})
+
+	out := roundTrip(t, bom)
+	express := findPkg(t, out, "express")
+	require.NotNil(t, express.Direct)
+	assert.True(t, *express.Direct)
+
+	ms := findPkg(t, out, "ms")
+	require.NotNil(t, ms.Direct, "an explicit false is kept")
+	assert.False(t, *ms.Direct)
+
+	assert.Nil(t, findPkg(t, out, "monolog/monolog").Direct, "absent means unknown, not transitive")
+}
+
 // versionRangeBom holds a manifest declaration with no lockfile, whose version
 // is the floor of its range, a range whose version was resolved, and a package
 // that states neither.

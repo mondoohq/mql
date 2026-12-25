@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/sbom"
 )
 
@@ -59,6 +60,17 @@ func TestCargoTomlExtractor(t *testing.T) {
 
 	assert.NotNil(t, transitive.Find("mockall"))
 	assert.Equal(t, "0.11", transitive.Find("mockall").Version)
+
+	// [dev-dependencies] is development scope; [dependencies] and
+	// [build-dependencies] are production. All of them are declared by the
+	// crate itself.
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("serde").Scope)
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("cc").Scope)
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("criterion").Scope)
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("mockall").Scope)
+	for _, p := range transitive {
+		assert.Equal(t, languages.DirectFlag(true), p.Direct, p.Name)
+	}
 }
 
 // A Cargo.toml states version requirements. Only `=x.y.z` names one release, so

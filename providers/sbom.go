@@ -533,6 +533,13 @@ func recordedInstallDate(date string) *llx.RawData {
 }
 
 func newNpmPackage(pkg *sbom.Package) recording.Resource {
+	// Whether the package is a direct dependency is recorded as the SBOM
+	// stated it. Unset there is null here, typed so a query reads null instead
+	// of an error.
+	direct := &llx.RawData{Type: types.Bool}
+	if pkg.Direct != nil {
+		direct.Value = pkg.GetDirect()
+	}
 	return recording.Resource{
 		Resource: "npm.package",
 		ID:       pkg.Purl,
@@ -579,6 +586,11 @@ func newNpmPackage(pkg *sbom.Package) recording.Resource {
 				Type:  types.String,
 				Value: pkg.License, //nolint:staticcheck // SA1019: every importer fills the scalar with the one license to show, declared else concluded
 			},
+			"scope": {
+				Type:  types.String,
+				Value: pkg.Scope,
+			},
+			"direct": direct,
 		},
 	}
 }

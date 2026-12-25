@@ -342,6 +342,9 @@ func newDotnetPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlDotn
 		"purl":    llx.StringData(pkg.Purl),
 		"cpes":    llx.ArrayData(cpes, types.Resource("cpe")),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -365,6 +368,14 @@ func (r *mqlDotnetPackage) purl() (string, error) {
 	return "", r.populateData()
 }
 
+func (r *mqlDotnetPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlDotnetPackage) direct() (bool, error) {
+	return false, r.populateData()
+}
+
 func (r *mqlDotnetPackage) cpes() ([]any, error) {
 	return nil, r.populateData()
 }
@@ -380,6 +391,8 @@ func (r *mqlDotnetPackage) populateData() error {
 	r.Name = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Version = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Purl = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Scope = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Direct = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Cpes = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Files = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 	return nil

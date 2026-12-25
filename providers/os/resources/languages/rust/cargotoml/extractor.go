@@ -99,10 +99,10 @@ func (ct *cargoToml) Root() *languages.Package {
 func (ct *cargoToml) Direct() languages.Packages {
 	var direct languages.Packages
 	for _, dep := range ct.resolvedDeps {
-		direct = append(direct, makePackage(dep, ct.evidence))
+		direct = append(direct, makePackage(dep, ct.evidence, languages.PackageScopeProd))
 	}
 	for _, dep := range ct.resolvedBuildDeps {
-		direct = append(direct, makePackage(dep, ct.evidence))
+		direct = append(direct, makePackage(dep, ct.evidence, languages.PackageScopeProd))
 	}
 	return direct
 }
@@ -112,13 +112,13 @@ func (ct *cargoToml) Direct() languages.Packages {
 func (ct *cargoToml) Transitive() languages.Packages {
 	var all languages.Packages
 	for _, dep := range ct.resolvedDeps {
-		all = append(all, makePackage(dep, ct.evidence))
+		all = append(all, makePackage(dep, ct.evidence, languages.PackageScopeProd))
 	}
 	for _, dep := range ct.resolvedDevDeps {
-		all = append(all, makePackage(dep, ct.evidence))
+		all = append(all, makePackage(dep, ct.evidence, languages.PackageScopeDev))
 	}
 	for _, dep := range ct.resolvedBuildDeps {
-		all = append(all, makePackage(dep, ct.evidence))
+		all = append(all, makePackage(dep, ct.evidence, languages.PackageScopeProd))
 	}
 	return all
 }
@@ -131,11 +131,18 @@ func (ct *cargoToml) Transitive() languages.Packages {
 // consumer match advisories against a release that is not the one in use. So
 // the requirement is kept in Version for reference, and a purl and CPEs are
 // only generated when the requirement pins one exact release (`=x.y.z`).
-func makePackage(dep resolvedDep, evidence []string) *languages.Package {
+//
+// Every entry is declared by the crate itself, so it is a direct dependency.
+// scope is dev for [dev-dependencies], which only tests, examples and
+// benchmarks are built with, and prod for [dependencies] and
+// [build-dependencies].
+func makePackage(dep resolvedDep, evidence []string, scope string) *languages.Package {
 	pkg := &languages.Package{
 		Name:         dep.Name,
 		Version:      dep.Version,
 		EvidenceList: rust.NewEvidenceList(evidence),
+		Scope:        scope,
+		Direct:       languages.DirectFlag(true),
 	}
 
 	if version, ok := exactVersion(dep.Version); ok {

@@ -17381,6 +17381,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"npm.package.license": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNpmPackage).GetLicense()).ToDataRes(types.String)
 	},
+	"npm.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNpmPackage).GetScope()).ToDataRes(types.String)
+	},
+	"npm.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNpmPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"go.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17413,6 +17419,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"go.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"go.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoPackage).GetScope()).ToDataRes(types.String)
+	},
+	"go.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"java.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaPackages).GetPath()).ToDataRes(types.String)
@@ -17447,6 +17459,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"java.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"java.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaPackage).GetScope()).ToDataRes(types.String)
+	},
+	"java.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"rust.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRustPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17480,6 +17498,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"rust.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRustPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"rust.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRustPackage).GetScope()).ToDataRes(types.String)
+	},
+	"rust.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRustPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"dotnet.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDotnetPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17512,6 +17536,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dotnet.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDotnetPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"dotnet.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDotnetPackage).GetScope()).ToDataRes(types.String)
+	},
+	"dotnet.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDotnetPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"php.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPhpPackages).GetPath()).ToDataRes(types.String)
@@ -17551,6 +17581,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"php.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPhpPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"php.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpPackage).GetScope()).ToDataRes(types.String)
+	},
+	"php.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"githubactions.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubactionsPackages).GetPath()).ToDataRes(types.String)
@@ -17602,6 +17638,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"swift.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSwiftPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"swift.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSwiftPackage).GetScope()).ToDataRes(types.String)
+	},
+	"swift.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSwiftPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"terraform.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPackages).GetPath()).ToDataRes(types.String)
@@ -17828,6 +17870,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ruby.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRubyPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"ruby.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRubyPackage).GetScope()).ToDataRes(types.String)
+	},
+	"ruby.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRubyPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"dart.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDartPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17861,6 +17909,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dart.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDartPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"dart.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDartPackage).GetScope()).ToDataRes(types.String)
+	},
+	"dart.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDartPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"haskell.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaskellPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17884,6 +17938,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"haskell.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHaskellPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"haskell.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaskellPackage).GetScope()).ToDataRes(types.String)
+	},
+	"haskell.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHaskellPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"elixir.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElixirPackages).GetPath()).ToDataRes(types.String)
@@ -17909,6 +17969,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elixir.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElixirPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"elixir.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElixirPackage).GetScope()).ToDataRes(types.String)
+	},
+	"elixir.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElixirPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"erlang.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlErlangPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17932,6 +17998,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"erlang.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlErlangPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"erlang.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlErlangPackage).GetScope()).ToDataRes(types.String)
+	},
+	"erlang.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlErlangPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"prolog.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrologPackages).GetPath()).ToDataRes(types.String)
@@ -17957,6 +18029,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"prolog.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrologPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"prolog.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPrologPackage).GetScope()).ToDataRes(types.String)
+	},
+	"prolog.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPrologPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"conda.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCondaPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -17980,6 +18058,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"conda.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCondaPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"conda.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCondaPackage).GetScope()).ToDataRes(types.String)
+	},
+	"conda.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCondaPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"vcpkg.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVcpkgPackages).GetPath()).ToDataRes(types.String)
@@ -18005,6 +18089,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vcpkg.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVcpkgPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"vcpkg.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVcpkgPackage).GetScope()).ToDataRes(types.String)
+	},
+	"vcpkg.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVcpkgPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"opam.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpamPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -18028,6 +18118,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opam.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpamPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"opam.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpamPackage).GetScope()).ToDataRes(types.String)
+	},
+	"opam.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpamPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"julia.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJuliaPackages).GetPath()).ToDataRes(types.String)
@@ -18053,6 +18149,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"julia.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJuliaPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"julia.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJuliaPackage).GetScope()).ToDataRes(types.String)
+	},
+	"julia.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJuliaPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"r.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -18077,6 +18179,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"r.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlRPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
 	},
+	"r.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRPackage).GetScope()).ToDataRes(types.String)
+	},
+	"r.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlRPackage).GetDirect()).ToDataRes(types.Bool)
+	},
 	"lua.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLuaPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -18100,6 +18208,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"lua.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLuaPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"lua.package.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLuaPackage).GetScope()).ToDataRes(types.String)
+	},
+	"lua.package.direct": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLuaPackage).GetDirect()).ToDataRes(types.Bool)
 	},
 	"macos.computerName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMacos).GetComputerName()).ToDataRes(types.String)
@@ -47136,6 +47250,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNpmPackage).License, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"npm.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNpmPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"npm.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNpmPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"go.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoPackages).__id, ok = v.Value.(string)
 		return
@@ -47186,6 +47308,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"go.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGoPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"go.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"go.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"java.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47240,6 +47370,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJavaPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"java.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"java.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"rust.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRustPackages).__id, ok = v.Value.(string)
 		return
@@ -47292,6 +47430,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRustPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"rust.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRustPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"rust.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRustPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"dotnet.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDotnetPackages).__id, ok = v.Value.(string)
 		return
@@ -47342,6 +47488,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dotnet.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDotnetPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dotnet.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDotnetPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dotnet.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDotnetPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"php.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47402,6 +47556,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"php.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPhpPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"php.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"php.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"githubactions.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47486,6 +47648,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"swift.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSwiftPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"swift.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSwiftPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"swift.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSwiftPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"terraform.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47836,6 +48006,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRubyPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ruby.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRubyPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ruby.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRubyPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"dart.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDartPackages).__id, ok = v.Value.(string)
 		return
@@ -47888,6 +48066,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDartPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"dart.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDartPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dart.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDartPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"haskell.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaskellPackages).__id, ok = v.Value.(string)
 		return
@@ -47926,6 +48112,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"haskell.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaskellPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"haskell.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaskellPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"haskell.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHaskellPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"elixir.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47968,6 +48162,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlElixirPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"elixir.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElixirPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elixir.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElixirPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"erlang.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlErlangPackages).__id, ok = v.Value.(string)
 		return
@@ -48006,6 +48208,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"erlang.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlErlangPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"erlang.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlErlangPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"erlang.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlErlangPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"prolog.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48048,6 +48258,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlPrologPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"prolog.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPrologPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"prolog.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPrologPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"conda.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCondaPackages).__id, ok = v.Value.(string)
 		return
@@ -48086,6 +48304,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"conda.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCondaPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"conda.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCondaPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"conda.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCondaPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vcpkg.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48128,6 +48354,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVcpkgPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vcpkg.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVcpkgPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vcpkg.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVcpkgPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"opam.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpamPackages).__id, ok = v.Value.(string)
 		return
@@ -48166,6 +48400,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opam.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpamPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opam.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpamPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"opam.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpamPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"julia.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48208,6 +48450,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlJuliaPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"julia.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJuliaPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"julia.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJuliaPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"r.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlRPackages).__id, ok = v.Value.(string)
 		return
@@ -48248,6 +48498,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlRPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"r.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"r.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlRPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"lua.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLuaPackages).__id, ok = v.Value.(string)
 		return
@@ -48286,6 +48544,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"lua.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLuaPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"lua.package.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLuaPackage).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"lua.package.direct": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLuaPackage).Direct, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"macos.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -116947,6 +117213,8 @@ type mqlNpmPackage struct {
 	Description plugin.TValue[string]
 	Author      plugin.TValue[string]
 	License     plugin.TValue[string]
+	Scope       plugin.TValue[string]
+	Direct      plugin.TValue[bool]
 }
 
 // createNpmPackage creates a new instance of this resource
@@ -117050,6 +117318,18 @@ func (c *mqlNpmPackage) GetAuthor() *plugin.TValue[string] {
 
 func (c *mqlNpmPackage) GetLicense() *plugin.TValue[string] {
 	return &c.License
+}
+
+func (c *mqlNpmPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlNpmPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
+	})
 }
 
 // mqlGoPackages for the go.packages resource
@@ -117180,6 +117460,8 @@ type mqlGoPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createGoPackage creates a new instance of this resource
@@ -117270,6 +117552,18 @@ func (c *mqlGoPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlGoPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlGoPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -117401,6 +117695,8 @@ type mqlJavaPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createJavaPackage creates a new instance of this resource
@@ -117491,6 +117787,18 @@ func (c *mqlJavaPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlJavaPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlJavaPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -117622,6 +117930,8 @@ type mqlRustPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createRustPackage creates a new instance of this resource
@@ -117712,6 +118022,18 @@ func (c *mqlRustPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlRustPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlRustPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -117843,6 +118165,8 @@ type mqlDotnetPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createDotnetPackage creates a new instance of this resource
@@ -117933,6 +118257,18 @@ func (c *mqlDotnetPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlDotnetPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlDotnetPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -118066,6 +118402,8 @@ type mqlPhpPackage struct {
 	Description plugin.TValue[string]
 	Cpes        plugin.TValue[[]any]
 	Files       plugin.TValue[[]any]
+	Scope       plugin.TValue[string]
+	Direct      plugin.TValue[bool]
 }
 
 // createPhpPackage creates a new instance of this resource
@@ -118168,6 +118506,18 @@ func (c *mqlPhpPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlPhpPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlPhpPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -118435,6 +118785,8 @@ type mqlSwiftPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createSwiftPackage creates a new instance of this resource
@@ -118525,6 +118877,18 @@ func (c *mqlSwiftPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlSwiftPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlSwiftPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -119526,6 +119890,8 @@ type mqlRubyPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createRubyPackage creates a new instance of this resource
@@ -119616,6 +119982,18 @@ func (c *mqlRubyPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlRubyPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlRubyPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -119747,6 +120125,8 @@ type mqlDartPackage struct {
 	Purl    plugin.TValue[string]
 	Cpes    plugin.TValue[[]any]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createDartPackage creates a new instance of this resource
@@ -119837,6 +120217,18 @@ func (c *mqlDartPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlDartPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlDartPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -119933,6 +120325,8 @@ type mqlHaskellPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createHaskellPackage creates a new instance of this resource
@@ -120007,6 +120401,18 @@ func (c *mqlHaskellPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlHaskellPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlHaskellPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120103,6 +120509,8 @@ type mqlElixirPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createElixirPackage creates a new instance of this resource
@@ -120177,6 +120585,18 @@ func (c *mqlElixirPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlElixirPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlElixirPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120273,6 +120693,8 @@ type mqlErlangPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createErlangPackage creates a new instance of this resource
@@ -120347,6 +120769,18 @@ func (c *mqlErlangPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlErlangPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlErlangPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120443,6 +120877,8 @@ type mqlPrologPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createPrologPackage creates a new instance of this resource
@@ -120517,6 +120953,18 @@ func (c *mqlPrologPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlPrologPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlPrologPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120613,6 +121061,8 @@ type mqlCondaPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createCondaPackage creates a new instance of this resource
@@ -120687,6 +121137,18 @@ func (c *mqlCondaPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlCondaPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlCondaPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120783,6 +121245,8 @@ type mqlVcpkgPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createVcpkgPackage creates a new instance of this resource
@@ -120857,6 +121321,18 @@ func (c *mqlVcpkgPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlVcpkgPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlVcpkgPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -120953,6 +121429,8 @@ type mqlOpamPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createOpamPackage creates a new instance of this resource
@@ -121027,6 +121505,18 @@ func (c *mqlOpamPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlOpamPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlOpamPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -121123,6 +121613,8 @@ type mqlJuliaPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createJuliaPackage creates a new instance of this resource
@@ -121197,6 +121689,18 @@ func (c *mqlJuliaPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlJuliaPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlJuliaPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -121293,6 +121797,8 @@ type mqlRPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createRPackage creates a new instance of this resource
@@ -121367,6 +121873,18 @@ func (c *mqlRPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlRPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlRPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 
@@ -121463,6 +121981,8 @@ type mqlLuaPackage struct {
 	Version plugin.TValue[string]
 	Purl    plugin.TValue[string]
 	Files   plugin.TValue[[]any]
+	Scope   plugin.TValue[string]
+	Direct  plugin.TValue[bool]
 }
 
 // createLuaPackage creates a new instance of this resource
@@ -121537,6 +122057,18 @@ func (c *mqlLuaPackage) GetFiles() *plugin.TValue[[]any] {
 		}
 
 		return c.files()
+	})
+}
+
+func (c *mqlLuaPackage) GetScope() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Scope, func() (string, error) {
+		return c.scope()
+	})
+}
+
+func (c *mqlLuaPackage) GetDirect() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Direct, func() (bool, error) {
+		return c.direct()
 	})
 }
 

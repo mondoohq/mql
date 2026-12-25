@@ -66,6 +66,10 @@ func languagePackage(pkg BomPackage, pkgType string) *sbom.Package {
 		// see nothing where a license was reported.
 		License:  pkg.License, //nolint:staticcheck // kept for consumers that have not moved to Licenses
 		Licenses: sbom.DeclaredLicenses(pkg.License),
+		// Scope and Direct are passed through as the manifest stated them. An
+		// empty scope and a nil direct both mean "not stated" and stay that way.
+		Scope:  pkg.Scope,
+		Direct: pkg.Direct,
 	}
 
 	for _, filepath := range pkg.FilePaths {

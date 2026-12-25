@@ -200,6 +200,9 @@ func newElixirPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlElix
 		"version": llx.StringData(pkg.Version),
 		"purl":    llx.StringData(pkg.Purl),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -214,6 +217,8 @@ func (k *mqlElixirPackage) id() (string, error) {
 func (r *mqlElixirPackage) name() (string, error)    { return "", r.populateData() }
 func (r *mqlElixirPackage) version() (string, error) { return "", r.populateData() }
 func (r *mqlElixirPackage) purl() (string, error)    { return "", r.populateData() }
+func (r *mqlElixirPackage) scope() (string, error)   { return "", r.populateData() }
+func (r *mqlElixirPackage) direct() (bool, error)    { return false, r.populateData() }
 func (r *mqlElixirPackage) files() ([]any, error)    { return nil, r.populateData() }
 func (r *mqlElixirPackage) populateData() error {
 	return errors.New("elixir.package can only be created via elixir.packages")

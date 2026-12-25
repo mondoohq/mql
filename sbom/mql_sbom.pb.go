@@ -1560,8 +1560,15 @@ type Package struct {
 	// it were installed, which reports what was fixed after it. Unset means the
 	// version was resolved.
 	VersionIsFloor *bool `protobuf:"varint,40,opt,name=version_is_floor,json=versionIsFloor,proto3,oneof" json:"version_is_floor,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 'direct' says whether the project names the package as a dependency
+	// itself (true) or the package is only present because another package
+	// requires it (false). Unset when the manifest the package was read from
+	// does not say, which is not the same as false: a lockfile that lists every
+	// resolved package in one flat set cannot tell the two apart. Independent of
+	// 'scope': a development dependency of the project is direct too.
+	Direct        *bool `protobuf:"varint,41,opt,name=direct,proto3,oneof" json:"direct,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Package) Reset() {
@@ -1787,6 +1794,13 @@ func (x *Package) GetVersionRange() string {
 func (x *Package) GetVersionIsFloor() bool {
 	if x != nil && x.VersionIsFloor != nil {
 		return *x.VersionIsFloor
+	}
+	return false
+}
+
+func (x *Package) GetDirect() bool {
+	if x != nil && x.Direct != nil {
+		return *x.Direct
 	}
 	return false
 }
@@ -2570,7 +2584,7 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x04cpes\x18\x17 \x03(\tR\x04cpes\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb2\b\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xda\b\n" +
 	"\aPackage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\"\n" +
@@ -2600,9 +2614,11 @@ const file_mql_sbom_proto_rawDesc = "" +
 	"\x06source\x18% \x01(\v2\x1d.mondoo.sbom.v1.PackageSourceR\x06source\x12O\n" +
 	"\x12presence_intervals\x18& \x03(\v2 .mondoo.sbom.v1.PresenceIntervalR\x11presenceIntervals\x12#\n" +
 	"\rversion_range\x18' \x01(\tR\fversionRange\x12-\n" +
-	"\x10version_is_floor\x18( \x01(\bH\x01R\x0eversionIsFloor\x88\x01\x01B\x0e\n" +
+	"\x10version_is_floor\x18( \x01(\bH\x01R\x0eversionIsFloor\x88\x01\x01\x12\x1b\n" +
+	"\x06direct\x18) \x01(\bH\x02R\x06direct\x88\x01\x01B\x0e\n" +
 	"\f_os_providedB\x13\n" +
-	"\x11_version_is_floor\"\xa5\x01\n" +
+	"\x11_version_is_floorB\t\n" +
+	"\a_direct\"\xa5\x01\n" +
 	"\x10IdentityEvidence\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12'\n" +
 	"\x0fconcluded_value\x18\x02 \x01(\tR\x0econcludedValue\x12\x1c\n" +

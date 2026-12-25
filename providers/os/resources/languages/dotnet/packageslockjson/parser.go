@@ -3,6 +3,8 @@
 
 package packageslockjson
 
+import "go.mondoo.com/mql/providers/os/resources/languages"
+
 // packagesLock represents a parsed packages.lock.json file.
 type packagesLock struct {
 	Version      int                                       `json:"version"`
@@ -34,4 +36,19 @@ type packagesLockPackage struct {
 // isDirect returns true if this is a directly referenced package.
 func (p *packagesLockPackage) isDirect() bool {
 	return p.Type == "Direct"
+}
+
+// direct maps NuGet's entry type to whether the project references the package
+// itself. "Direct" is a PackageReference of the project; "Transitive" and
+// "CentralTransitive" (a transitive package whose version central package
+// management pinned) were pulled in by another package. Any other type, such
+// as "Project" for a referenced project, is left unknown.
+func (p *packagesLockPackage) direct() *bool {
+	switch p.Type {
+	case "Direct":
+		return languages.DirectFlag(true)
+	case "Transitive", "CentralTransitive":
+		return languages.DirectFlag(false)
+	}
+	return nil
 }

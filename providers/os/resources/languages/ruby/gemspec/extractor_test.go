@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 )
 
 func TestGemspecExtractor(t *testing.T) {
@@ -42,6 +43,14 @@ func TestGemspecExtractor(t *testing.T) {
 	transitive := info.Transitive()
 	assert.Equal(t, 4, len(transitive))
 	assert.NotNil(t, transitive.Find("minitest"))
+
+	// add_development_dependency is development scope; every declared
+	// dependency is the gem's own.
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("minitest").Scope)
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("train").Scope)
+	for _, p := range transitive {
+		assert.Equal(t, languages.DirectFlag(true), p.Direct, p.Name)
+	}
 
 	// Exact pin "= 2.13.2" — versioned PURL with extracted version
 	mongo := direct.Find("mongo")

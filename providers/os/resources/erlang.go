@@ -200,6 +200,9 @@ func newErlangPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlErla
 		"version": llx.StringData(pkg.Version),
 		"purl":    llx.StringData(pkg.Purl),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -214,6 +217,8 @@ func (k *mqlErlangPackage) id() (string, error) {
 func (r *mqlErlangPackage) name() (string, error)    { return "", r.populateData() }
 func (r *mqlErlangPackage) version() (string, error) { return "", r.populateData() }
 func (r *mqlErlangPackage) purl() (string, error)    { return "", r.populateData() }
+func (r *mqlErlangPackage) scope() (string, error)   { return "", r.populateData() }
+func (r *mqlErlangPackage) direct() (bool, error)    { return false, r.populateData() }
 func (r *mqlErlangPackage) files() ([]any, error)    { return nil, r.populateData() }
 func (r *mqlErlangPackage) populateData() error {
 	return errors.New("erlang.package can only be created via erlang.packages")
