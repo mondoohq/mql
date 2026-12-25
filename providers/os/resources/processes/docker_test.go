@@ -51,7 +51,9 @@ func TestDockerProcsList(t *testing.T) {
 	defer func() {
 		_, err := dClient.ImageRemove(ctx, img, client.ImageRemoveOptions{Force: true})
 		// ignore error, worst case is that the image is not removed but parallel tests may fail otherwise
-		fmt.Printf("failed to cleanup pre-pulled docker image: %v", err)
+		if err != nil {
+			fmt.Printf("failed to cleanup pre-pulled docker image: %v\n", err)
+		}
 	}()
 
 	cfg := &container.Config{
