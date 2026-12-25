@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -231,10 +232,10 @@ func parseMemoryMap(r io.Reader) ([]MemoryRegion, error) {
 			return nil, fmt.Errorf("malformed memory map address %q", cols[0])
 		}
 		endAddr, err := strconv.ParseUint(endHex, 16, 64)
-		if err != nil || endAddr < start {
+		if err != nil || endAddr < start || endAddr-start > math.MaxInt64 {
 			return nil, fmt.Errorf("malformed memory map address %q", cols[0])
 		}
-		offset, err := strconv.ParseUint(cols[2], 16, 64)
+		offset, err := strconv.ParseUint(cols[2], 16, 63) // has to fit an int64
 		if err != nil {
 			return nil, fmt.Errorf("malformed memory map offset %q", cols[2])
 		}

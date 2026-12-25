@@ -210,6 +210,8 @@ func TestParseMemoryMap(t *testing.T) {
 		"no range":          "7f00 r--p 00000000 fe:00 12\n",
 		"end before start":  "7f10-7f00 r--p 00000000 fe:00 12\n",
 		"bad offset":        "7f00-7f10 r--p zz fe:00 12\n",
+		"offset too large":  "7f00-7f10 r--p 8000000000000000 fe:00 12\n",
+		"region too large":  "0-8000000000000000 r--p 00000000 fe:00 12\n",
 		"bad inode":         "7f00-7f10 r--p 00000000 fe:00 x\n",
 		"error from a tool": "cat: can't open '/proc/8/maps': Permission denied\n",
 	} {
