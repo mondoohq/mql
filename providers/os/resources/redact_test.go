@@ -333,8 +333,11 @@ func TestRedactStringGoogleKeyAnywhere(t *testing.T) {
 }
 
 // Synthetic: commands with a secret in the places people put them. Every
-// secret contains "Fixture", so what is left of one is easy to find. FAKE stands
-// for a secret and CURL for the command, as secret scanners report the full text.
+// secret contains "Fixture", so what is left of one is easy to find.
+//
+// Secret scanners report commands with credentials, so some parts are filled in
+// later: FAKE is a secret, LOGIN a user with a secret, MASKED the same after
+// masking, and CURL the command.
 func TestRedactCommandLineSecrets(t *testing.T) {
 	const r = redactedValue
 	for in, want := range map[string]string{
@@ -377,8 +380,8 @@ func TestRedactCommandLineSecrets(t *testing.T) {
 		`mysql -e "CREATE USER a IDENTIFIED BY 'FAKE'"`:      `mysql -e "CREATE USER a IDENTIFIED BY '` + r + `'"`,
 		`psql -c "ALTER ROLE a WITH PASSWORD 'FAKE';"`:       `psql -c "ALTER ROLE a WITH PASSWORD '` + r + `';"`,
 		"ssh host 'mysql -pFAKE -e \"select 1\"'":            "ssh host 'mysql -p" + r + " -e \"select 1\"'",
-		"x=$(CURL -u me:FAKE https://h/)":                    "x=$(CURL -u me:" + r + " https://h/)",
-		"export TOKEN=$(CURL -u me:FAKE https://h/)":         "export TOKEN=$(CURL -u me:" + r + " https://h/)",
+		"x=$(CURL -u LOGIN https://h/)":                      "x=$(CURL -u MASKED https://h/)",
+		"export TOKEN=$(CURL -u LOGIN https://h/)":           "export TOKEN=$(CURL -u MASKED https://h/)",
 		"cat > .env <<EOF\nUSER=me\nDB_PASSWORD=FAKE\nEOF":   "cat > .env <<EOF\nUSER=me\nDB_PASSWORD=" + r + "\nEOF",
 		"second'; mysql -pFAKE":                              "second'; mysql -p" + r,
 		"psql " + credURL("postgres", "me", "FAKE", "db/a"):  "psql " + credURL("postgres", "me", r, "db/a"),
@@ -389,7 +392,7 @@ func TestRedactCommandLineSecrets(t *testing.T) {
 		"Fixture-1!":  r,
 		"Fixture2026": r,
 	} {
-		fill := strings.NewReplacer("FAKE", "Fixture1", "CURL", "curl")
+		fill := strings.NewReplacer("FAKE", "Fixture1", "LOGIN", "me:Fixture1", "MASKED", "me:"+r, "CURL", "curl")
 		in, want = fill.Replace(in), fill.Replace(want)
 		got, masked := redactCommandLine(in)
 		assert.Equal(t, want, got)
