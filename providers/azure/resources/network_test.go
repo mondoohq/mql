@@ -823,3 +823,37 @@ func TestVirtualNetworkKnowsWhetherItsRecordHadPeerings(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, mqlVn.hasPeerings)
 }
+
+// Synthetic: two regions with a flow log each and one that refuses.
+func TestCollectWatcherFlowLogs(t *testing.T) {
+	const nsgA = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/A"
+	str := func(s string) plugin.TValue[string] { return plugin.TValue[string]{Data: s, State: plugin.StateIsSet} }
+	flowLogs := map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog{
+		"/Watchers/East": {TargetResourceId: str(nsgA)},
+		// a flow log that names no target
+		"/Watchers/West": {TargetResourceId: plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}},
+	}
+	list := func(w *mqlAzureSubscriptionNetworkServiceWatcher) ([]any, error) {
+		if flowLog, ok := flowLogs[w.Id.Data]; ok {
+			return []any{flowLog}, nil
+		}
+		return nil, errors.New("refused")
+	}
+	watcher := func(id string) any { return &mqlAzureSubscriptionNetworkServiceWatcher{Id: str(id)} }
+
+	got := collectWatcherFlowLogs([]any{watcher("/Watchers/East"), watcher("/Watchers/West")}, list)
+	require.Len(t, got, 2)
+	assert.Equal(t, []any{flowLogs["/Watchers/East"]}, got["/watchers/east"].flowLogs)
+	assert.Equal(t, []any{flowLogs["/Watchers/West"]}, got["/watchers/west"].flowLogs)
+
+	index, err := indexFlowLogsByTarget(got)
+	require.NoError(t, err)
+	require.Len(t, index, 1)
+	assert.Same(t, flowLogs["/Watchers/East"], index[strings.ToLower(nsgA)])
+
+	got = collectWatcherFlowLogs([]any{watcher("/Watchers/East"), watcher("/Watchers/Denied")}, list)
+	assert.NoError(t, got["/watchers/east"].err, "a refused watcher does not fail the others")
+	assert.Error(t, got["/watchers/denied"].err)
+	_, err = indexFlowLogsByTarget(got)
+	assert.Error(t, err, "a missing region must not read as a target without a flow log")
+}
