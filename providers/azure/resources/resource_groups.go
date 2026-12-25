@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/syncx"
 	"golang.org/x/sync/errgroup"
 
 	azureres "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armresources/v4"
@@ -89,16 +90,18 @@ const (
 // groups. It fails when any group fails.
 func listByResourceGroup[T any](groups []string, list func(group string) ([]T, error)) ([]T, error) {
 	perGroup := make([][]T, len(groups))
+	var panics syncx.Panics
 	var grp errgroup.Group
 	grp.SetLimit(resourceGroupFanOutLimit)
 	for i, group := range groups {
-		grp.Go(func() error {
-			var err error
-			perGroup[i], err = list(group)
+		grp.Go(func() (err error) {
+			panics.Catch(func() { perGroup[i], err = list(group) })
 			return err
 		})
 	}
-	if err := grp.Wait(); err != nil {
+	err := grp.Wait()
+	panics.Rethrow()
+	if err != nil {
 		return nil, err
 	}
 	var res []T

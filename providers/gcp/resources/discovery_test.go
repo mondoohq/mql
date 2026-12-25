@@ -426,3 +426,13 @@ func TestVertexAITargetsAreComplete(t *testing.T) {
 	}
 	assert.ElementsMatch(t, want, vertexAITargets)
 }
+
+// Synthetic: a panic in one step reaches the goroutine that serves the request.
+func TestRunDiscoveryStepsPanicsInTheCaller(t *testing.T) {
+	assert.PanicsWithValue(t, "nil pointer", func() {
+		_, _ = runDiscoverySteps([]discoveryStep{
+			{group: "a", target: "a", run: func() ([]*inventory.Asset, error) { return nil, nil }},
+			{group: "b", target: "b", run: func() ([]*inventory.Asset, error) { panic("nil pointer") }},
+		})
+	})
+}

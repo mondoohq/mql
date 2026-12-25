@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/utils/stringx"
+	"go.mondoo.com/mql/utils/syncx"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/api/cloudresourcemanager/v3"
 )
@@ -283,23 +284,28 @@ func runDiscoverySteps(steps []discoveryStep) ([]*inventory.Asset, error) {
 	}
 
 	results := make([][]*inventory.Asset, len(steps))
+	var panics syncx.Panics
 	var grp errgroup.Group
 	grp.SetLimit(discoveryConcurrency)
 	for _, name := range order {
-		grp.Go(func() error {
-			for _, i := range groups[name] {
-				if err := runDiscoveryStep(steps[i].target, func() error {
-					var err error
-					results[i], err = steps[i].run()
-					return err
-				}); err != nil {
-					return err
+		grp.Go(func() (err error) {
+			panics.Catch(func() {
+				for _, i := range groups[name] {
+					if err = runDiscoveryStep(steps[i].target, func() error {
+						var err error
+						results[i], err = steps[i].run()
+						return err
+					}); err != nil {
+						return
+					}
 				}
-			}
-			return nil
+			})
+			return err
 		})
 	}
-	if err := grp.Wait(); err != nil {
+	err := grp.Wait()
+	panics.Rethrow()
+	if err != nil {
 		return nil, err
 	}
 
