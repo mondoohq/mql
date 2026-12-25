@@ -488,3 +488,54 @@ func TestSpdxIdentityCommentWithoutTechniqueOrScore(t *testing.T) {
 	assert.Equal(t, "mondoo:identity:name: left-pad (confidence 0.8)\n"+
 		"mondoo:identity:version: 1.3.0 by filename from left-pad-1.3.0.tgz", comment)
 }
+
+func TestSpdxWritesOneNuGetPackageForEveryCasingOfItsId(t *testing.T) {
+	// Measured: aspnetcore references one NuGet package as Verify.Xunit in
+	// eng/tools/DependabotDiscovery/DependabotDiscovery.csproj and as
+	// Verify.XUnit in src/Http/Http.Extensions/test/*.csproj; NuGet ids are
+	// case insensitive, so that is one package.
+	bom := &sbom.Sbom{
+		Generator: &sbom.Generator{Name: "test", Version: "1", Vendor: "Mondoo"},
+		Asset:     &sbom.Asset{Name: "solution", Platform: &sbom.Platform{}},
+		Packages: []*sbom.Package{
+			{Name: "app", Version: "1.0.0", Type: "nuget", Purl: "pkg:nuget/App@1.0.0"},
+			{Name: "Verify.Xunit", Version: "31.0.0", Type: "nuget", Purl: "pkg:nuget/Verify.Xunit@31.0.0"},
+			{Name: "Verify.XUnit", Version: "31.0.0", Type: "nuget", Purl: "pkg:nuget/Verify.XUnit@31.0.0"},
+			// Synthetic: npm names are case sensitive, so these stay two packages.
+			{Name: "JSONStream", Version: "1.3.5", Type: "npm", Purl: "pkg:npm/JSONStream@1.3.5"},
+			{Name: "jsonstream", Version: "1.3.5", Type: "npm", Purl: "pkg:npm/jsonstream@1.3.5"},
+		},
+		Dependencies: []*sbom.Dependency{
+			// Synthetic: an edge to each spelling reaches the one package, once.
+			{Ref: "pkg:nuget/App@1.0.0", DependencyRefs: []string{"pkg:nuget/Verify.Xunit@31.0.0", "pkg:nuget/Verify.XUnit@31.0.0"}},
+		},
+	}
+	out := bytes.Buffer{}
+	require.NoError(t, sbom.NewSPDX(sbom.FormatSpdxJSON).Render(&out, bom))
+
+	var doc struct {
+		Packages []struct {
+			Name string `json:"name"`
+		} `json:"packages"`
+		Relationships []struct {
+			From string `json:"spdxElementId"`
+			To   string `json:"relatedSpdxElement"`
+			Type string `json:"relationshipType"`
+		} `json:"relationships"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &doc))
+	var names []string
+	for _, p := range doc.Packages {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"solution", "app", "Verify.Xunit", "JSONStream", "jsonstream"}, names)
+
+	var fromApp []string
+	for _, r := range doc.Relationships {
+		if r.Type == "DEPENDS_ON" && strings.HasPrefix(r.From, "SPDXRef-Package-nuget-app-") {
+			fromApp = append(fromApp, r.To)
+		}
+	}
+	require.Len(t, fromApp, 1)
+	assert.True(t, strings.HasPrefix(fromApp[0], "SPDXRef-Package-nuget-Verify.Xunit-"), fromApp[0])
+}
