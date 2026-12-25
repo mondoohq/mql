@@ -58,17 +58,31 @@ Add `logins`, a list of `login` records, with `failures` for the attempts.
    10000) keeps the newest entries, at most the last 64 MiB of a file are read,
    and `truncated` and `failuresTruncated` are true when older entries were
    left out. `since` limits the list by time.
-8. **Linux only.** macOS, the BSDs, AIX and Solaris use other formats and are
+8. **What was entered as a user name is not reported unless it is an account.**
+   sshd stores the name as entered, and people type their password there by
+   mistake. `failures.userName` is set only for a local account or a user that
+   has logged in before; the second covers directory accounts.
+9. **Warn about an exposed password instead.** `possiblePassword` is true when
+   the entered name is not an account and is either written like a password, or
+   was followed within two minutes by a successful login from the same place
+   and is no misspelling of that user. `nextLogin` is that login, which names
+   the person who should change the password. The value itself is never in a
+   field, an ID, an error or a log message. login(1) records `UNKNOWN` for
+   such a name (measured on debian:12), which is not a password.
+10. **Linux only.** macOS, the BSDs, AIX and Solaris use other formats and are
    `NotApplicable`. So is Windows, whose history is in the Security event log.
 
 ## Security implications
 
-- User names and source addresses of people enter the scan result, when a query
+- Account names and source addresses of people enter the scan result, when a query
   asks for them.
-- **btmp can hold passwords.** A password typed at the user name prompt is
-  recorded as a user name; this is why only root can read the file.
-  `failures.userName` returns what was recorded, and its documentation says so.
-  A query that needs only the accounts can use `failures.where(user != null)`.
+- **btmp can hold passwords in clear text**, entered at the user name prompt by
+  mistake. They are withheld and flagged, as decided above. The flag is a
+  heuristic in both directions: a wrong user name that is no typing error, and
+  is followed by a login, is flagged too, and a password that reads like a name
+  with no login after it is not.
+- Withholding unknown names also hides which names an attacker tries. The
+  attempts, their times and their sources are still reported.
 - Remote users choose the user name, and through DNS the host name. Both are
   length-limited, and invalid UTF-8 is replaced.
 - The database comes from the target, so it is opened with the existing
@@ -116,6 +130,16 @@ A refused btmp would then fail the whole list, or be dropped silently.
 
 `sessions` answers a different question, and checks on it would change meaning
 if past logins appeared.
+
+### Option D - Report every entered name, with a warning in the documentation
+
+Shows which names are guessed, but copies passwords from a file only root can
+read into scan results that more people can read.
+
+### Option E - Replace unknown names with a marker or a hash
+
+A marker says no more than null and `possiblePassword`. A hash of a short,
+human-chosen password can be reversed by guessing.
 
 ## References
 

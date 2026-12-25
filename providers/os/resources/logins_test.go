@@ -66,6 +66,7 @@ func TestLoginsDebian13(t *testing.T) {
 // chosen between the measured times.
 func TestLoginsBounds(t *testing.T) {
 	fs := loginsFixtureFs(t, map[string]string{"/var/log/wtmp": "debian12-wtmp", "/var/log/btmp": "debian12-btmp"})
+	writeMemFSFile(t, fs, "/etc/passwd", []byte(passwdAlice))
 
 	l := newLogins(t, fs, debianPlatform, map[string]*llx.RawData{"max": llx.IntData(1)})
 	list := l.GetList()
@@ -127,4 +128,64 @@ func TestLoginsErrors(t *testing.T) {
 		l := newLogins(t, mem, &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}, nil)
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(l.GetList().Error))
 	})
+}
+
+// passwdAlice is the local account of the fixtures.
+const passwdAlice = "root:x:0:0:root:/root:/bin/bash\nalice:x:1000:1000::/home/alice:/bin/bash\n"
+
+func TestLoginFailurePasswords(t *testing.T) {
+	// Measured: debian:12, 2026-12-25. At the console a password was entered as
+	// the user name, then alice logged in; login(1) recorded "UNKNOWN". Over
+	// SSH "bluebird7" was used as the user name, then alice logged in; sshd
+	// recorded it as entered, twice. The older attempts are those of
+	// debian12-btmp.
+	mem := loginsFixtureFs(t, map[string]string{
+		"/var/log/wtmp": "debian12-mistyped-wtmp",
+		"/var/log/btmp": "debian12-mistyped-btmp",
+	})
+	writeMemFSFile(t, mem, "/etc/passwd", []byte(passwdAlice))
+	failures := newLogins(t, mem, debianPlatform, nil).GetFailures()
+	require.NoError(t, failures.Error)
+
+	type row struct {
+		user, next string
+		password   bool
+	}
+	var got []row
+	for _, x := range failures.Data {
+		f := x.(*mqlLoginFailure)
+		r := row{user: f.UserName.Data}
+		assert.Equal(t, r.user == "", f.UserName.IsNull())
+		possible := f.GetPossiblePassword()
+		require.NoError(t, possible.Error)
+		r.password = possible.Data
+		next := f.GetNextLogin()
+		require.NoError(t, next.Error)
+		if !next.IsNull() {
+			r.next = next.Data.UserName.Data
+		}
+		got = append(got, r)
+		// what was entered must not appear anywhere
+		assert.NotContains(t, f.MqlID(), "bluebird7")
+	}
+	assert.Equal(t, []row{
+		{next: "alice", password: true},  // bluebird7
+		{next: "alice", password: true},  // bluebird7
+		{next: "alice", password: false}, // UNKNOWN
+		{next: "alice", password: true},  // nosuchuser
+		{next: "alice", password: true},  // nosuchuser
+		{user: "alice", next: "alice", password: false},
+	}, got)
+}
+
+// Synthetic: an account without a local entry, as from a directory service, is
+// known from its logins.
+func TestLoginFailureDirectoryAccount(t *testing.T) {
+	mem := loginsFixtureFs(t, map[string]string{"/var/log/wtmp": "debian12-wtmp", "/var/log/btmp": "debian12-btmp"})
+	writeMemFSFile(t, mem, "/etc/passwd", []byte("root:x:0:0:root:/root:/bin/bash\n"))
+	failures := newLogins(t, mem, debianPlatform, nil).GetFailures()
+	require.NoError(t, failures.Error)
+	require.Len(t, failures.Data, 3)
+	assert.Equal(t, "alice", failures.Data[2].(*mqlLoginFailure).UserName.Data)
+	assert.True(t, failures.Data[0].(*mqlLoginFailure).UserName.IsNull())
 }

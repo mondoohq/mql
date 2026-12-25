@@ -1910,16 +1910,33 @@ private login @defaults("userName tty remoteHost loggedInAt loggedOutAt") {
 }
 
 // Recorded failed login attempt
-private loginFailure @defaults("userName tty remoteHost attemptedAt") {
-  // User name as it was entered
+private loginFailure @defaults("userName tty remoteHost attemptedAt possiblePassword") {
+  // Name of the account the attempt was for
   //
-  // Not always an account name: a password typed at the user name prompt is
-  // recorded here too.
+  // Only the name of an account that is known: one with a local account, or
+  // one that has logged in before. Null for anything else, because people type
+  // their password at the user name prompt by mistake and the system records
+  // it. What was entered is then not reported.
   userName string
   // Account the attempt was for
   //
   // Null when userName has no local account.
   user() user
+  // Whether a password may have been entered as the user name
+  //
+  // The system then stores that password in clear text in /var/log/btmp, so it
+  // should be changed. True when the entered name is not a known account and
+  // either is written like a password (for example with spaces, punctuation or
+  // mixed letters and digits), or was followed within two minutes by a
+  // successful login from the same place and is not a misspelling of that
+  // user's name. `nextLogin` then shows whose password it may be. A password
+  // that reads like a name, with no login after it, is not detected.
+  possiblePassword() bool
+  // Next login from the same place within two minutes of the attempt
+  //
+  // From the same remote host, or on the same terminal for a local attempt.
+  // Null when there is none.
+  nextLogin() login
   // Terminal of the attempt, for example `tty1`, or `ssh:notty` for SSH
   tty string
   // Host the attempt came from

@@ -3906,6 +3906,8 @@ login.user 14.78.3
 login.userName 14.78.3
 loginFailure 14.78.3
 loginFailure.attemptedAt 14.78.3
+loginFailure.nextLogin 14.78.3
+loginFailure.possiblePassword 14.78.3
 loginFailure.remoteHost 14.78.3
 loginFailure.tty 14.78.3
 loginFailure.user 14.78.3

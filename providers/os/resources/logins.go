@@ -36,6 +36,7 @@ var wtmpdbPaths = []string{"/var/lib/wtmpdb/wtmp.db", "/var/log/wtmp.db"}
 type mqlLoginsInternal struct {
 	loginsOnce      sync.Once
 	loginsRecords   []loginsession.Login
+	loginsAll       []loginsession.Login // before since and max
 	loginsTruncated bool
 	loginsErr       error
 
@@ -140,7 +141,8 @@ func (l *mqlLogins) readHistory() ([]loginsession.Login, bool, error) {
 			"the system keeps no login history: neither %s nor %s exists", loginsession.WtmpPath, wtmpdbPaths[0]))
 	}
 
-	res, over := l.limit(loginsession.MergeHistory(wtmp, wtmpdb))
+	l.loginsAll = loginsession.MergeHistory(wtmp, wtmpdb)
+	res, over := l.limit(l.loginsAll)
 	return res, truncated || cut || over, nil
 }
 
@@ -277,22 +279,29 @@ func (l *mqlLogins) loginRecordID(kind string, i int) *llx.RawData {
 	return llx.StringData(l.__id + "/" + kind + "/" + strconv.Itoa(i))
 }
 
+// login creates the resource of the i-th login of the whole history. since and
+// max only cut the end of it, so the position is the same in the list.
+func (l *mqlLogins) login(i int) (plugin.Resource, error) {
+	r := l.loginsAll[i]
+	return CreateResource(l.MqlRuntime, "login", map[string]*llx.RawData{
+		"__id":        l.loginRecordID("login", i),
+		"userName":    llx.StringData(r.User),
+		"tty":         optString(r.TTY),
+		"remoteHost":  optString(r.RemoteHost),
+		"loggedInAt":  optTime(r.LoginAt),
+		"loggedOutAt": optTime(r.LogoutAt),
+		"sources":     llx.ArrayData(llx.TArr2Raw(r.Sources), types.String),
+	})
+}
+
 func (l *mqlLogins) list() ([]any, error) {
 	records, _, err := l.history()
 	if err != nil {
 		return nil, err
 	}
 	res := make([]any, 0, len(records))
-	for i, r := range records {
-		o, err := CreateResource(l.MqlRuntime, "login", map[string]*llx.RawData{
-			"__id":        l.loginRecordID("login", i),
-			"userName":    llx.StringData(r.User),
-			"tty":         optString(r.TTY),
-			"remoteHost":  optString(r.RemoteHost),
-			"loggedInAt":  optTime(r.LoginAt),
-			"loggedOutAt": optTime(r.LogoutAt),
-			"sources":     llx.ArrayData(llx.TArr2Raw(r.Sources), types.String),
-		})
+	for i := range records {
+		o, err := l.login(i)
 		if err != nil {
 			return nil, err
 		}
@@ -306,16 +315,32 @@ func (l *mqlLogins) truncated() (bool, error) {
 	return truncated, err
 }
 
+type mqlLoginFailureInternal struct {
+	logins *mqlLogins
+	// record holds what was entered as the user name. It may be a password,
+	// so it is never put in a field, an ID, an error or a log message.
+	record loginsession.Login
+	known  bool
+}
+
 func (l *mqlLogins) failures() ([]any, error) {
 	records, _, err := l.failed()
 	if err != nil {
 		return nil, err
 	}
+	known, err := l.knownAccount()
+	if err != nil {
+		return nil, err
+	}
 	res := make([]any, 0, len(records))
 	for i, r := range records {
+		userName := llx.NilData
+		if known(r.User) {
+			userName = llx.StringData(r.User)
+		}
 		o, err := CreateResource(l.MqlRuntime, "loginFailure", map[string]*llx.RawData{
 			"__id":        l.loginRecordID("failure", i),
-			"userName":    optString(r.User),
+			"userName":    userName,
 			"tty":         optString(r.TTY),
 			"remoteHost":  optString(r.RemoteHost),
 			"attemptedAt": optTime(r.LoginAt),
@@ -323,9 +348,75 @@ func (l *mqlLogins) failures() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, o)
+		f := o.(*mqlLoginFailure)
+		f.logins, f.record, f.known = l, r, known(r.User)
+		res = append(res, f)
 	}
 	return res, nil
+}
+
+// knownAccount returns whether a name is an account: a local one, or one that
+// has logged in, which covers accounts of a directory service.
+func (l *mqlLogins) knownAccount() (func(name string) bool, error) {
+	raw, err := CreateResource(l.MqlRuntime, "users", nil)
+	if err != nil {
+		return nil, err
+	}
+	users := raw.(*mqlUsers)
+	if err := users.refreshCache(nil); err != nil {
+		return nil, err
+	}
+	// Without a login history only local accounts are known, and more names
+	// are withheld.
+	_, _, _ = l.history()
+	seen := map[string]bool{}
+	for _, r := range l.loginsAll {
+		seen[r.User] = true
+	}
+	return func(name string) bool {
+		return name != "" && (users.usersByName[name] != nil || seen[name])
+	}, nil
+}
+
+// next returns the position of the login that followed the attempt, or -1.
+func (f *mqlLoginFailure) next() (int, error) {
+	if _, _, err := f.logins.history(); err != nil {
+		if errors.Is(err, llx.ErrNotFound) {
+			return -1, nil
+		}
+		return -1, err
+	}
+	return loginsession.NextLogin(f.logins.loginsAll, f.record), nil
+}
+
+func (f *mqlLoginFailure) possiblePassword() (bool, error) {
+	if f.known || f.record.User == "" || f.record.User == loginsession.UnknownUser {
+		return false, nil
+	}
+	if loginsession.LooksLikePassword(f.record.User) {
+		return true, nil
+	}
+	i, err := f.next()
+	if err != nil || i < 0 {
+		return false, err
+	}
+	return !loginsession.IsMisspelling(f.record.User, f.logins.loginsAll[i].User), nil
+}
+
+func (f *mqlLoginFailure) nextLogin() (*mqlLogin, error) {
+	i, err := f.next()
+	if err != nil {
+		return nil, err
+	}
+	if i < 0 {
+		f.NextLogin.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	o, err := f.logins.login(i)
+	if err != nil {
+		return nil, err
+	}
+	return o.(*mqlLogin), nil
 }
 
 func (l *mqlLogins) failuresTruncated() (bool, error) {
