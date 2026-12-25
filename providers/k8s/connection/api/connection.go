@@ -100,7 +100,12 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 
 	// Identify the cluster and credential before the helpers below replace a
 	// credential plugin with minted tokens, which differ on every mint.
-	cacheKey := resources.CredentialKey(config, "kubelogin="+strconv.FormatBool(kubelogin))
+	proxyURL := ""
+	if !inCluster {
+		proxyURL = clusterProxyURL(kubeConfig, contextName)
+	}
+	cacheKey := resources.CredentialKey(config,
+		"kubelogin="+strconv.FormatBool(kubelogin), "proxy-url="+proxyURL)
 
 	// Every asset of the scan connects on its own, but to the same cluster as the
 	// same identity. The first connection authenticates and builds the clients,
@@ -197,6 +202,24 @@ func (c *Connection) Runtime() string {
 
 func (c *Connection) InventoryConfig() *inventory.Config {
 	return c.asset.Connections[0]
+}
+
+// clusterProxyURL returns the proxy-url of the cluster that contextName, or the
+// current context without one, selects. It is "" when the kubeconfig sets none or
+// does not have the context or its cluster.
+func clusterProxyURL(kubeConfig *clientcmdapi.Config, contextName string) string {
+	if contextName == "" {
+		contextName = kubeConfig.CurrentContext
+	}
+	kubeContext := kubeConfig.Contexts[contextName]
+	if kubeContext == nil {
+		return ""
+	}
+	cluster := kubeConfig.Clusters[kubeContext.Cluster]
+	if cluster == nil {
+		return ""
+	}
+	return cluster.ProxyURL
 }
 
 func (c *Connection) ClusterName() (string, error) {

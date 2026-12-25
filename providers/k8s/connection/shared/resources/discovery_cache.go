@@ -52,16 +52,21 @@ func (d *DiscoveryCache) Get(key string, newConfig func() (*rest.Config, error))
 	return discovery, nil
 }
 
-// CredentialKey identifies the cluster and the credential of config. Call it
+// CredentialKey identifies the cluster and the credential of config, and how the
+// server is trusted (CA, skipped verification) and reached. Call it
 // on the config as the kubeconfig describes it, before a credential plugin is
 // replaced by a minted token: the plugin's command and arguments name the
-// identity, while each minted token differs. extra carries options that change
-// the identity without showing in the config (the kubelogin flow).
+// identity, while each minted token differs. extra carries what the config does
+// not show: options that change the identity (the kubelogin flow), and the proxy
+// URL, which the config holds only as a function.
 //
 // Secrets are hashed, never kept in the key.
 func CredentialKey(config *rest.Config, extra ...string) string {
 	id := struct {
 		ServerName      string
+		Insecure        bool
+		CAFile          string
+		CAData          []byte
 		Username        string
 		Password        string
 		BearerToken     string
@@ -76,6 +81,9 @@ func CredentialKey(config *rest.Config, extra ...string) string {
 		Extra           []string
 	}{
 		ServerName:      config.ServerName,
+		Insecure:        config.Insecure,
+		CAFile:          config.CAFile,
+		CAData:          config.CAData,
 		Username:        config.Username,
 		Password:        config.Password,
 		BearerToken:     config.BearerToken,

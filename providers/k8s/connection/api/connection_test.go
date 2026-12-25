@@ -23,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
 const twoClusterKubeconfig = `apiVersion: v1
@@ -215,4 +216,60 @@ users:
 	assert.Equal(t, int32(1), tokens.Load(), "one token for all connections")
 	assert.Zero(t, unauthenticated.Load(), "every request carries the token")
 	assert.Equal(t, int32(1), connections.Load(), "one TLS connection for all connections")
+}
+
+// Two contexts for one server and user can differ only in the proxy that leads
+// to it. Each must connect through its own.
+//
+// Synthetic: two fake proxies that answer for an API server that does not exist.
+func TestNewConnectionUsesProxyOfContext(t *testing.T) {
+	proxy := func(requests *atomic.Int32) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "cluster.invalid", r.Host)
+			requests.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"gitVersion":"v1.38.0"}`)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	var viaA, viaB atomic.Int32
+	kubeconfig := filepath.Join(t.TempDir(), "config")
+	require.NoError(t, os.WriteFile(kubeconfig, []byte(`apiVersion: v1
+kind: Config
+current-context: a
+clusters:
+- {name: a, cluster: {server: "http://cluster.invalid", proxy-url: "`+proxy(&viaA)+`"}}
+- {name: b, cluster: {server: "http://cluster.invalid", proxy-url: "`+proxy(&viaB)+`"}}
+contexts:
+- {name: a, context: {cluster: a, user: u}}
+- {name: b, context: {cluster: b, user: u}}
+users: [{name: u, user: {}}]
+`), 0o600))
+	t.Setenv("KUBECONFIG", kubeconfig)
+
+	cache := resources.NewDiscoveryCache()
+	connect := func(contextName string) {
+		asset := &inventory.Asset{Connections: []*inventory.Config{{Options: map[string]string{shared.OPTION_CONTEXT: contextName}}}}
+		_, err := NewConnection(1, asset, cache)
+		require.NoError(t, err)
+	}
+	connect("") // the current context, a
+	first := viaA.Load()
+	assert.Positive(t, first)
+	connect("a")
+	assert.Equal(t, first, viaA.Load(), "the same cluster shares its client")
+	assert.Zero(t, viaB.Load())
+	connect("b")
+	assert.Positive(t, viaB.Load(), "context b goes through its own proxy")
+	assert.Equal(t, first, viaA.Load())
+}
+
+func TestClusterProxyURL(t *testing.T) {
+	cfg := &clientcmdapi.Config{
+		Contexts: map[string]*clientcmdapi.Context{"no-cluster": {Cluster: "gone"}},
+	}
+	assert.Empty(t, clusterProxyURL(cfg, ""), "no current context")
+	assert.Empty(t, clusterProxyURL(cfg, "gone"), "no such context")
+	assert.Empty(t, clusterProxyURL(cfg, "no-cluster"), "no such cluster")
 }
