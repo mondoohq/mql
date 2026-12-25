@@ -47,7 +47,7 @@ func TestRuntimeClose(t *testing.T) {
 	r.Close()
 
 	// Make sure the runtime is closed and the schema is empty
-	assert.True(t, r.isClosed)
+	assert.True(t, r.isClosed.Load())
 }
 
 func TestRuntime_LookupResource(t *testing.T) {
@@ -2056,4 +2056,43 @@ func TestRuntime_WatchAndUpdate_ExtendingProviderReceivesResourceID(t *testing.T
 	}
 	assert.Equal(t, []string{"role-a", "role-b"}, storedIDs,
 		"each instance reaches the extending provider with its own __id")
+}
+
+// Measured: cnspec 14.11.2 with the k8s provider 14.10.0 on kind v0.33.0,
+// 2026-12-19, `--discover ingresses,pods`: the certificates of the Ingress's
+// TLS Secret were asked for through the namespace runtime after it was
+// closed, while the Ingress connected through it was still open.
+func TestProviderCallbacks_GetDataRetainsClosedRuntime(t *testing.T) {
+	k8sPlugin := &RestartableProvider{plugin: newMockPlugin(), connectionGraph: newConnectionGraph()}
+	k8s := &RunningProvider{ID: "k8s", Name: "k8s", Plugin: k8sPlugin}
+	_, err := k8sPlugin.Connect(connectReqFor(2, 0), nil)
+	require.NoError(t, err)
+	_, err = k8sPlugin.Connect(connectReqFor(3, 2), nil)
+	require.NoError(t, err)
+	_, err = k8sPlugin.Disconnect(&plugin.DisconnectReq{Connection: 2})
+	require.NoError(t, err)
+
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{"k8s": k8s},
+		runtimes:    map[string]*Runtime{},
+		schema:      newExtensibleSchema(),
+	}
+	// an empty schema that does not load the installed providers: the
+	// request fails on the unknown resource, after the bookkeeping
+	c.schema.lastRefreshed = LastProviderInstall
+	namespace := &Runtime{
+		coordinator: c,
+		providers:   map[string]*ConnectedProvider{},
+		Provider:    &ConnectedProvider{Instance: k8s, Connection: &plugin.ConnectRes{Id: 2}},
+	}
+	callbacks := &providerCallbacks{runtime: namespace}
+	req := &plugin.DataReq{Resource: "certificates", ResourceId: "pem", Field: "list"}
+
+	_, _ = callbacks.GetData(req)
+	assert.Empty(t, c.retainedRuntimes, "an open runtime is counted as it is")
+
+	namespace.isClosed.Store(true)
+	_, _ = callbacks.GetData(req)
+	require.Len(t, c.retainedRuntimes, 1)
+	assert.Same(t, namespace, c.retainedRuntimes[0].runtime)
 }

@@ -54,7 +54,7 @@ type Runtime struct {
 	coordinator ProvidersCoordinator
 	// providers for with open connections
 	providers map[string]*ConnectedProvider
-	isClosed  bool
+	isClosed  atomic.Bool
 	close     sync.Once
 	// translations is the downgrade catalog, built on first use so a compile
 	// that needs no fallbacks never starts a provider to ask.
@@ -143,8 +143,76 @@ func (r *Runtime) tryShutdown() shutdownResult {
 	return shutdownResult{}
 }
 
+// runtimeRetainer is a coordinator that keeps counting the providers of a
+// closed runtime that is still called back through (see
+// coordinator.retainClosedRuntime).
+type runtimeRetainer interface {
+	retainClosedRuntime(r *Runtime)
+}
+
+// connectionRetainer is a provider plugin that keeps a disconnected connection
+// for the children connected through it (RestartableProvider).
+type connectionRetainer interface {
+	RetainsConnection(id uint32) bool
+}
+
+// retainedByChildren reports whether the main provider of this runtime keeps
+// its connection, which the runtime disconnected, for the children connected
+// through it.
+func (r *Runtime) retainedByChildren() bool {
+	r.mu.Lock()
+	provider := r.Provider
+	r.mu.Unlock()
+	if provider == nil || provider.Instance == nil || provider.Connection == nil {
+		return false
+	}
+	retainer, ok := provider.Instance.Plugin.(connectionRetainer)
+	if !ok {
+		return false
+	}
+	return retainer.RetainsConnection(provider.Connection.Id)
+}
+
+// connectedProviders returns the set of providers the runtime has connected.
+func (r *Runtime) connectedProviders() map[*ConnectedProvider]struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	res := make(map[*ConnectedProvider]struct{}, len(r.providers))
+	for _, provider := range r.providers {
+		res[provider] = struct{}{}
+	}
+	return res
+}
+
+// releaseProvidersExcept disconnects and forgets the providers of a closed
+// runtime that are not in keep. A closed runtime called back through for its
+// children connects the providers they need; once no child is left, these
+// connections are not used anymore. Forgetting them lets the runtime connect
+// afresh if its connection is brought back for a later child.
+func (r *Runtime) releaseProvidersExcept(keep map[*ConnectedProvider]struct{}) {
+	r.mu.Lock()
+	var release []*ConnectedProvider
+	for id, provider := range r.providers {
+		if _, ok := keep[provider]; ok || provider == r.Provider {
+			continue
+		}
+		release = append(release, provider)
+		delete(r.providers, id)
+	}
+	r.mu.Unlock()
+
+	for _, provider := range release {
+		if provider.Connection == nil || provider.Instance == nil || provider.Instance.isCloseOrShutdown() {
+			continue
+		}
+		if _, err := provider.Instance.Plugin.Disconnect(&plugin.DisconnectReq{Connection: provider.Connection.Id}); err != nil {
+			log.Debug().Err(err).Str("provider", provider.Instance.Name).Msg("failed to disconnect a closed runtime's provider")
+		}
+	}
+}
+
 func (r *Runtime) Close() {
-	r.isClosed = true
+	r.isClosed.Store(true)
 	r.close.Do(func() {
 		// Runtimes opened for other assets are owned by this one (ADR 031).
 		r.closeSubRuntimes()
@@ -1257,6 +1325,15 @@ func (p *providerCallbacks) recordedFields(req *plugin.DataReq) (map[string]*llx
 }
 
 func (p *providerCallbacks) GetData(req *plugin.DataReq) (*plugin.DataRes, error) {
+	if p.runtime != nil && p.runtime.isClosed.Load() {
+		// Resources this runtime's connection created are still read by the
+		// children connected through it, and call other providers through
+		// here: the providers this starts for them must not count as idle.
+		if retainer, ok := p.runtime.coordinator.(runtimeRetainer); ok {
+			retainer.retainClosedRuntime(p.runtime)
+		}
+	}
+
 	if req.Field == "" {
 		res, err := p.runtime.CreateResource(req.Resource, req.Args)
 		if err != nil {

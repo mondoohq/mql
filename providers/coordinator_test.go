@@ -165,20 +165,22 @@ func TestUnprocessedProviders_RemoveClosed(t *testing.T) {
 		Plugin: mockPlugin1,
 	}
 
+	closed := &Runtime{
+		providers: map[string]*ConnectedProvider{
+			"provider2": {Instance: p1},
+		},
+		Provider: &ConnectedProvider{
+			Instance:   p1,
+			Connection: &pp.ConnectRes{},
+		},
+	}
+	closed.isClosed.Store(true)
+
 	c := &coordinator{
 		runtimes:    map[string]*Runtime{},
 		runningByID: map[string]*RunningProvider{},
 		unprocessedRuntimes: []*Runtime{
-			{
-				isClosed: true,
-				providers: map[string]*ConnectedProvider{
-					"provider2": {Instance: p1},
-				},
-				Provider: &ConnectedProvider{
-					Instance:   p1,
-					Connection: &pp.ConnectRes{},
-				},
-			},
+			closed,
 			{
 				providers: map[string]*ConnectedProvider{
 					"provider2": {Instance: p1},
@@ -596,7 +598,7 @@ func TestRemoveRuntime_AnotherRuntimeOfTheSameAsset(t *testing.T) {
 		unprocessedRuntimes: []*Runtime{first, second, elsewhere},
 	}
 
-	second.isClosed = true
+	second.isClosed.Store(true)
 	c.RemoveRuntime(second)
 	assert.Same(t, first, c.runtimes["asset"], "the first is still the asset's runtime")
 	assert.Contains(t, c.runningByID, "provider1", "and its provider is still in use")
@@ -604,7 +606,7 @@ func TestRemoveRuntime_AnotherRuntimeOfTheSameAsset(t *testing.T) {
 	// The other way round: the one that is registered goes, the second stays.
 	first, second = runtimeOf(shared, "asset"), runtimeOf(shared, "asset")
 	c.runtimes, c.unprocessedRuntimes = map[string]*Runtime{}, []*Runtime{first, second, elsewhere}
-	first.isClosed = true
+	first.isClosed.Store(true)
 	c.RemoveRuntime(first)
 	assert.Same(t, second, c.runtimes["asset"])
 	assert.Contains(t, c.runningByID, "provider1")
@@ -640,7 +642,7 @@ func TestAddProvider_NotShutDownByConcurrentRemoveRuntime(t *testing.T) {
 	holder := c.newRuntime()
 	holder.AddConnectedProvider(&ConnectedProvider{Instance: running})
 	// Runtime.Close marks the runtime closed before it calls RemoveRuntime.
-	holder.isClosed = true
+	holder.isClosed.Store(true)
 	starting := c.newRuntime()
 
 	removed := make(chan struct{})
@@ -664,4 +666,109 @@ func TestAddProvider_NotShutDownByConcurrentRemoveRuntime(t *testing.T) {
 	assert.Contains(t, starting.ConnectedProviderIDs(), running.ID)
 	assert.False(t, shutDown.Load(), "the provider was shut down while a runtime held it")
 	assert.Contains(t, c.runningByID, running.ID)
+}
+
+// Measured: cnspec 14.11.2 with the k8s provider 14.10.0 on kind v0.33.0,
+// 2026-12-19, `--discover ingresses,pods`: the namespace runtime was closed
+// once its Ingress and Pod children were connected. The Ingress asset then
+// read its TLS certificates through the namespace runtime, which started the
+// network provider; the next Pod runtime to be removed shut the network
+// provider down as idle, and the certificates came back empty.
+func TestRemoveRuntime_KeepsProvidersOfRetainedRuntime(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	k8sPlugin := &RestartableProvider{plugin: newMockPlugin(), connectionGraph: newConnectionGraph()}
+	k8s := &RunningProvider{ID: "k8s", Name: "k8s", Plugin: k8sPlugin}
+
+	var networkShutdown atomic.Bool
+	var networkDisconnects []uint32
+	networkPlugin := NewMockProviderPlugin(ctrl)
+	networkPlugin.EXPECT().Shutdown(gomock.Any()).AnyTimes().DoAndReturn(
+		func(*pp.ShutdownReq) (*pp.ShutdownRes, error) {
+			networkShutdown.Store(true)
+			return &pp.ShutdownRes{}, nil
+		})
+	networkPlugin.EXPECT().Disconnect(gomock.Any()).AnyTimes().DoAndReturn(
+		func(req *pp.DisconnectReq) (*pp.DisconnectRes, error) {
+			networkDisconnects = append(networkDisconnects, req.Connection)
+			return &pp.DisconnectRes{}, nil
+		})
+	network := &RunningProvider{ID: "network", Name: "network", Plugin: networkPlugin}
+
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{"k8s": k8s},
+		runtimes:    map[string]*Runtime{},
+	}
+	assetRuntime := func(conn uint32, platformId string) *Runtime {
+		_, err := k8sPlugin.Connect(connectReqFor(conn, map[bool]uint32{true: 0, false: 2}[conn == 2]), nil)
+		require.NoError(t, err)
+		main := &ConnectedProvider{Instance: k8s, Connection: &pp.ConnectRes{
+			Id:    conn,
+			Asset: &inventory.Asset{PlatformIds: []string{platformId}},
+		}}
+		rt := c.newRuntime()
+		rt.Provider = main
+		rt.AddConnectedProvider(main)
+		return rt
+	}
+	namespace := assetRuntime(2, "namespace")
+	// a provider the namespace runtime had before it was closed; closing it
+	// disconnected that already
+	coreConn := &ConnectedProvider{Instance: &RunningProvider{ID: "core", Name: "core", Plugin: NewMockProviderPlugin(ctrl)}, Connection: &pp.ConnectRes{Id: 1}}
+	namespace.AddConnectedProvider(coreConn)
+	ingress := assetRuntime(3, "ingress")
+	pod := assetRuntime(4, "pod")
+
+	// cnspec closes the namespace runtime once its children are connected
+	_, err := k8sPlugin.Disconnect(&pp.DisconnectReq{Connection: 2})
+	require.NoError(t, err)
+	namespace.isClosed.Store(true)
+	c.RemoveRuntime(namespace)
+
+	// the Ingress's certificates are read through the namespace runtime,
+	// which connects the network provider for them
+	c.retainClosedRuntime(namespace)
+	c.runningByID["network"] = network
+	namespace.AddConnectedProvider(&ConnectedProvider{Instance: network, Connection: &pp.ConnectRes{Id: 5}})
+
+	// a Pod's scan is over
+	_, err = k8sPlugin.Disconnect(&pp.DisconnectReq{Connection: 4})
+	require.NoError(t, err)
+	pod.isClosed.Store(true)
+	c.RemoveRuntime(pod)
+	assert.False(t, networkShutdown.Load(), "the network provider was shut down while the Ingress needed it")
+	assert.Empty(t, networkDisconnects)
+
+	// the Ingress's scan is over, so nothing reads through the namespace
+	// runtime anymore
+	_, err = k8sPlugin.Disconnect(&pp.DisconnectReq{Connection: 3})
+	require.NoError(t, err)
+	ingress.isClosed.Store(true)
+	c.RemoveRuntime(ingress)
+	assert.Equal(t, []uint32{5}, networkDisconnects, "the namespace runtime's network connection is disconnected")
+	assert.True(t, networkShutdown.Load(), "the network provider is idle now")
+	assert.Empty(t, c.retainedRuntimes)
+	assert.NotContains(t, namespace.ConnectedProviderIDs(), "network")
+	assert.Contains(t, namespace.ConnectedProviderIDs(), "core", "a provider from before the close is left alone")
+}
+
+// Synthetic: a closed runtime whose connection no child keeps; no target
+// showed this.
+func TestRetainClosedRuntime_NotKeptByChildren(t *testing.T) {
+	k8sPlugin := &RestartableProvider{plugin: newMockPlugin(), connectionGraph: newConnectionGraph()}
+	k8s := &RunningProvider{ID: "k8s", Name: "k8s", Plugin: k8sPlugin}
+	_, err := k8sPlugin.Connect(connectReqFor(2, 0), nil)
+	require.NoError(t, err)
+	_, err = k8sPlugin.Disconnect(&pp.DisconnectReq{Connection: 2})
+	require.NoError(t, err)
+
+	c := &coordinator{runningByID: map[string]*RunningProvider{}, runtimes: map[string]*Runtime{}}
+	rt := &Runtime{
+		coordinator: c,
+		providers:   map[string]*ConnectedProvider{},
+		Provider:    &ConnectedProvider{Instance: k8s, Connection: &pp.ConnectRes{Id: 2}},
+	}
+	rt.isClosed.Store(true)
+	c.retainClosedRuntime(rt)
+	assert.Empty(t, c.retainedRuntimes)
 }
