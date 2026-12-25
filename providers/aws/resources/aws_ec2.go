@@ -2877,18 +2877,19 @@ func initAwsEc2Volume(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsVolume); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil {
@@ -3276,18 +3277,19 @@ func initAwsEc2Snapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsSnapshot); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil && args["id"] == nil {

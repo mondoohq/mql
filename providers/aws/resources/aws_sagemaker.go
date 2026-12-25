@@ -159,6 +159,13 @@ func initAwsSagemakerEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsSagemakerEndpoint, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Sagemaker(region)
 	ctx := context.Background()
