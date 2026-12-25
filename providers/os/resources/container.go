@@ -4,8 +4,11 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"time"
+	"unicode"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"go.mondoo.com/mql/llx"
@@ -13,21 +16,73 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/tar"
 )
 
+type mqlContainerImageInternal struct {
+	// scanned is set on the image the connection scans. Its configuration is
+	// the only one that has been read.
+	scanned bool
+}
+
 func initContainerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 1 {
 		return args, nil, nil
 	}
 
-	reference := ""
+	tarConn, _ := runtime.Connection.(*tar.Connection)
+	reference := scannedImageReference(tarConn)
+	scanned := tarConn != nil
 	if ref, ok := args["reference"]; ok {
-		reference = ref.Value.(string)
-	} else if tarConn, ok := runtime.Connection.(*tar.Connection); ok {
-		reference = tarConn.Metadata.Labels["docker.io/digests"]
+		given, _ := ref.Value.(string)
+		scanned = scanned && given != "" && given == reference
+		reference = given
 	}
 
-	ref, err := name.ParseReference(reference)
+	var imageArgs map[string]*llx.RawData
+	var err error
+	if reference == "" && scanned && tarConn.LaunchConfig() != nil {
+		// A saved image names no reference it could be pulled by.
+		imageArgs = map[string]*llx.RawData{
+			"__id":           llx.StringData("container.image/scanned"),
+			"reference":      llx.NilData,
+			"name":           llx.NilData,
+			"identifier":     llx.NilData,
+			"identifierType": llx.NilData,
+		}
+	} else if reference == "" {
+		return nil, nil, errors.New("container.image needs a reference, the scanned asset is not a container image")
+	} else if imageArgs, err = containerImageArgs(reference); err != nil {
+		return nil, nil, err
+	}
+
+	r, err := CreateResource(runtime, "container.image", imageArgs)
 	if err != nil {
 		return nil, nil, err
+	}
+	if scanned {
+		r.(*mqlContainerImage).scanned = true
+	}
+	return nil, r, nil
+}
+
+// scannedImageReference is the reference of the image a connection scans, ""
+// when it has none. An image in a local engine lists every digest it was
+// pulled or pushed under, and only its tags when it was built there.
+func scannedImageReference(conn *tar.Connection) string {
+	if conn == nil {
+		return ""
+	}
+	for _, label := range []string{"docker.io/digests", "docker.io/tags"} {
+		if first, _, _ := strings.Cut(conn.Metadata.Labels[label], ","); first != "" {
+			return first
+		}
+	}
+	return ""
+}
+
+// containerImageArgs splits a reference into the fields of container.image.
+func containerImageArgs(reference string) (map[string]*llx.RawData, error) {
+	ref, err := name.ParseReference(reference)
+	if err != nil {
+		return nil, err
 	}
 
 	identifierType := ""
@@ -42,17 +97,12 @@ func initContainerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	// name: "index.docker.io/library/coredns:latest"
 	// identifier: latest
 	// identifierType: tag
-	r, err := CreateResource(runtime, "container.image", map[string]*llx.RawData{
+	return map[string]*llx.RawData{
 		"reference":      llx.StringData(reference),
 		"name":           llx.StringData(ref.Name()),
 		"identifier":     llx.StringData(ref.Identifier()),
 		"identifierType": llx.StringData(identifierType),
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return nil, r, nil
+	}, nil
 }
 
 // id is the reference as given. References that normalize to the same name
@@ -67,12 +117,168 @@ func (k *mqlContainerImage) repository() (*mqlContainerRepository, error) {
 		return nil, k.Name.Error
 	}
 
+	if k.Name.IsNull() {
+		k.Repository.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
 	ref, err := name.ParseReference(k.Name.Data)
 	if err != nil {
 		return nil, err
 	}
 
 	return newLumiContainerRepository(k.MqlRuntime, ref.Context())
+}
+
+// containerImageField reads one field of the image's configuration, or marks it
+// null for an image that is not the one being scanned, whose configuration was
+// not read.
+func containerImageField[T any](k *mqlContainerImage, field *plugin.TValue[T], get func(*tar.ImageConfig) T) (T, error) {
+	var zero T
+	cfg, err := k.imageConfig()
+	if err != nil {
+		return zero, err
+	}
+	if cfg == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return zero, nil
+	}
+	return get(cfg), nil
+}
+
+// imageConfig is the configuration of the scanned image, nil for any other.
+func (k *mqlContainerImage) imageConfig() (*tar.ImageConfig, error) {
+	conn, ok := k.MqlRuntime.Connection.(*tar.Connection)
+	if !ok || !k.scanned {
+		return nil, nil
+	}
+	// An image in a local engine has its configuration read with its content.
+	if err := conn.Fetch(); err != nil {
+		return nil, err
+	}
+	return conn.ImageConfig, nil
+}
+
+func (k *mqlContainerImage) user() (string, error) {
+	return containerImageField(k, &k.User, func(c *tar.ImageConfig) string { return c.User })
+}
+
+func (k *mqlContainerImage) runsAsRoot() (bool, error) {
+	cfg, err := k.imageConfig()
+	if err != nil {
+		return false, err
+	}
+	// Windows has no root account.
+	if cfg == nil || cfg.OS == "windows" {
+		k.RunsAsRoot.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return imageUserIsRoot(cfg.User), nil
+}
+
+func (k *mqlContainerImage) program() (string, error) {
+	program, err := containerImageField(k, &k.Program, imageProgram)
+	if err == nil && program == "" {
+		k.Program.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return program, err
+}
+
+// windowsProgramFiles are the folders with a space in their name that programs
+// are usually installed in.
+var windowsProgramFiles = []string{`c:\program files\`, `c:\program files (x86)\`}
+
+// imageProgram is the program the image starts, without its arguments, which
+// can hold secrets. The first entry can be a whole command line on any system:
+// Windows images store the shell form that way, with or without ArgsEscaped,
+// and CMD ["app --token x"] is a common mistake. It is "" when the program
+// cannot be told from its arguments.
+//
+// A space ends the program, except in the Program Files folders. Looking for
+// the first .exe instead would return the arguments of
+// `powershell -Password x -File C:\run.exe`.
+func imageProgram(c *tar.ImageConfig) string {
+	argv := c.Entrypoint
+	if len(argv) == 0 {
+		argv = c.Cmd
+	}
+	if len(argv) == 0 {
+		return ""
+	}
+	line := strings.TrimLeft(strings.TrimSpace(argv[0]), `"'`)
+
+	start := 0
+	if c.OS == "windows" {
+		for _, dir := range windowsProgramFiles {
+			if len(line) >= len(dir) && strings.EqualFold(line[:len(dir)], dir) {
+				start = len(dir)
+			}
+		}
+	}
+	program := line
+	if i := strings.IndexFunc(line[start:], func(r rune) bool {
+		return unicode.IsSpace(r) || r == '"' || r == '\''
+	}); i >= 0 {
+		program = line[:start+i]
+	}
+
+	switch {
+	case strings.HasPrefix(program, "-"), strings.Contains(program, "="):
+		// An argument, or a variable set in front of the program.
+		return ""
+	case c.OS == "windows" && program != line && strings.Contains(program, `\`) && !hasWindowsProgramExt(program):
+		// Part of a path with a space in it.
+		return ""
+	}
+	return program
+}
+
+func hasWindowsProgramExt(path string) bool {
+	for _, ext := range []string{".exe", ".cmd", ".bat", ".com", ".ps1"} {
+		if strings.HasSuffix(strings.ToLower(path), ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func (k *mqlContainerImage) exposedPorts() ([]any, error) {
+	return containerImageField(k, &k.ExposedPorts, func(c *tar.ImageConfig) []any { return sortedPorts(c.ExposedPorts) })
+}
+
+func (k *mqlContainerImage) hasHealthcheck() (bool, error) {
+	return containerImageField(k, &k.HasHealthcheck, func(c *tar.ImageConfig) bool { return c.HasHealthcheck })
+}
+
+func (k *mqlContainerImage) createdAt() (*time.Time, error) {
+	t, err := containerImageField(k, &k.CreatedAt, func(c *tar.ImageConfig) *time.Time { return c.Created })
+	if err == nil && t == nil {
+		k.CreatedAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, err
+}
+
+// baseImage is the image the builder names as the base. It has an ID of its
+// own: an image rebuilt under the name of its base is not the image scanned.
+func (k *mqlContainerImage) baseImage() (*mqlContainerImage, error) {
+	cfg, err := k.imageConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil || cfg.BaseImageName == "" {
+		k.BaseImage.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args, err := containerImageArgs(cfg.BaseImageName)
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("cannot parse the base image label of the image: %w", err))
+	}
+	args["__id"] = llx.StringData("container.image/base/" + cfg.BaseImageName)
+	r, err := CreateResource(k.MqlRuntime, "container.image", args)
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlContainerImage), nil
 }
 
 func newLumiContainerRepository(runtime *plugin.Runtime, repo name.Repository) (*mqlContainerRepository, error) {

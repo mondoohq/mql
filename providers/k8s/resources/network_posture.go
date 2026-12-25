@@ -30,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	"sigs.k8s.io/yaml"
 )
@@ -735,7 +736,9 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 		internetExposed = false
 		exposureReason = "externalName"
 		confidence = "low"
-	case corev1.ServiceTypeClusterIP:
+	case corev1.ServiceTypeClusterIP, "":
+		// A Service that names no type is a ClusterIP Service. The API server
+		// fills in the default, a manifest does not.
 		if len(addresses) == 0 {
 			return nil
 		}
@@ -1363,13 +1366,36 @@ func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object
 }
 
 func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds ...string) ([]runtime.Object, error) {
-	kt, err := k8sProvider(rt.Connection)
+	out, _, err := listOptionalKinds(rt, list, kinds...)
+	return out, err
+}
+
+// optionalKindVersions lists one optional kind that the cluster may serve under
+// several API versions or groups. Unlike a derivation over several kinds, it
+// has no partial answer when every served version is refused: that refusal is
+// the answer.
+func optionalKindVersions(rt *plugin.Runtime, list resourceListFn, kinds ...string) ([]runtime.Object, error) {
+	out, refusal, err := listOptionalKinds(rt, list, kinds...)
 	if err != nil {
 		return nil, err
 	}
+	if refusal != nil {
+		return nil, refusal
+	}
+	return out, nil
+}
+
+// listOptionalKinds lists the kinds the cluster serves. refusal is set when the
+// API server refused some of them and none could be read.
+func listOptionalKinds(rt *plugin.Runtime, list resourceListFn, kinds ...string) (out []runtime.Object, refusal error, err error) {
+	kt, err := k8sProvider(rt.Connection)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	seen := map[string]struct{}{}
-	out := []runtime.Object{}
+	out = []runtime.Object{}
+	read := false
 	for _, kind := range kinds {
 		result, err := list(kt, kind)
 		if err != nil {
@@ -1382,10 +1408,12 @@ func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds .
 			// the whole derivation.
 			if isListRefusal(err) {
 				log.Warn().Err(err).Str("kind", kind).Msg("no permission to list this Kubernetes kind, leaving it out")
+				refusal = err
 				continue
 			}
-			return nil, err
+			return nil, nil, err
 		}
+		read = true
 		for _, object := range result.Resources {
 			u := asUnstructured(object)
 			key := kind
@@ -1400,7 +1428,10 @@ func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds .
 			out = append(out, object)
 		}
 	}
-	return out, nil
+	if read {
+		refusal = nil
+	}
+	return out, refusal, nil
 }
 
 func optionalResourceNotFound(err error) bool {
@@ -3841,9 +3872,9 @@ func servicePortDicts(ports []corev1.ServicePort) []any {
 		entry := map[string]any{
 			"name":       port.Name,
 			"port":       int64(port.Port),
-			"targetPort": port.TargetPort.String(),
+			"targetPort": serviceTargetPort(port),
 			"nodePort":   int64(port.NodePort),
-			"protocol":   string(port.Protocol),
+			"protocol":   serviceProtocol(port),
 		}
 		if port.AppProtocol != nil {
 			entry["appProtocol"] = *port.AppProtocol
@@ -3877,9 +3908,28 @@ func gatewayPortDicts(gw *gatewayv1.Gateway) []any {
 func serviceProtocols(ports []corev1.ServicePort) []string {
 	out := make([]string, 0, len(ports))
 	for _, port := range ports {
-		out = append(out, string(port.Protocol))
+		out = append(out, serviceProtocol(port))
 	}
 	return sortedUniqueStrings(out)
+}
+
+// serviceProtocol returns the protocol of a Service port, TCP when the port
+// names none. The API server fills in that default, a manifest does not.
+func serviceProtocol(port corev1.ServicePort) string {
+	if port.Protocol == "" {
+		return string(corev1.ProtocolTCP)
+	}
+	return string(port.Protocol)
+}
+
+// serviceTargetPort returns the pod port a Service port forwards to, the
+// Service port itself when none is set. The API server fills in that default, a
+// manifest does not.
+func serviceTargetPort(port corev1.ServicePort) string {
+	if port.TargetPort.Type == intstr.Int && port.TargetPort.IntVal == 0 {
+		return strconv.Itoa(int(port.Port))
+	}
+	return port.TargetPort.String()
 }
 
 func ingressProtocols(ing *networkingv1.Ingress) []string {

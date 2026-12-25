@@ -6,6 +6,7 @@ package connection
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/cockroachdb/errors"
@@ -83,8 +84,23 @@ func (c *DepsDevConnection) Identifier() string {
 	return "//platformid.api.mondoo.app/runtime/depsdev"
 }
 
-// parseGoMod reads and parses a go.mod file, returning direct dependencies.
+// VersionOf returns the version go.mod asks for of a direct dependency, or an
+// empty string for a module it does not list.
+func (c *DepsDevConnection) VersionOf(module string) string {
+	for _, dep := range c.Deps {
+		if dep.Path == module {
+			return dep.Version
+		}
+	}
+	return ""
+}
+
+// parseGoMod reads and parses a go.mod file, or the one in a directory,
+// returning direct dependencies.
 func parseGoMod(path string) ([]Dep, error) {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		path = filepath.Join(path, "go.mod")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

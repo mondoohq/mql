@@ -3406,8 +3406,17 @@ private microsoft.domain @defaults("id") {
   // Whether the domain is verified
   isVerified bool
   // Domain password notification window (days)
+  //
+  // How many days before a password expires its user is told. Null when
+  // Microsoft reports no value for the domain, in which case Microsoft
+  // documents a default of 14 days.
   passwordNotificationWindowInDays int
   // Domain password validity period (days)
+  //
+  // How long a password is valid before it must be changed. A value of
+  // 2147483647 means that passwords never expire. Null when Microsoft reports
+  // no value for the domain, in which case Microsoft documents a default of 90
+  // days.
   passwordValidityPeriodInDays int
   // Services the domain is configured to support
   //

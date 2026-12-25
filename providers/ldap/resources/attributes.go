@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/base64"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +85,30 @@ var secretAttributes = map[string]struct{}{
 	"nsds5replicabootstrapcredentials":     {},
 	"nsmultiplexorcredentials":             {},
 	"nsds5replicabootstrapbindcredentials": {},
+	// The changes the 389 Directory Server retro changelog records (LDIF that
+	// can hold any attribute), and the raw extended operations of the OpenLDAP
+	// access log, such as a password change
+	"changes": {},
+	"reqdata": {},
+}
+
+// auditAttributes hold `<attribute>:<change>` values, or for a compare
+// `<attribute>=<value>`, in the OpenLDAP access log (slapo-accesslog(5)). A
+// value about a secret attribute is password material as well.
+var auditAttributes = map[string]struct{}{
+	"reqmod":       {},
+	"reqold":       {},
+	"reqassertion": {},
+}
+
+// isSecretValue reports whether one value of an attribute that is otherwise
+// safe to read holds password material.
+func isSecretValue(name string, value []byte) bool {
+	if _, ok := auditAttributes[strings.ToLower(name)]; !ok {
+		return false
+	}
+	i := bytes.IndexAny(value, ":=")
+	return i > 0 && isSecretAttribute(string(value[:i]))
 }
 
 // isSecretAttribute reports whether an attribute holds password material.
@@ -111,9 +137,12 @@ func trimAttributes(e *ldap.Entry) []*ldap.EntryAttribute {
 		if isSecretAttribute(a.Name) {
 			continue
 		}
-		values := make([][]byte, len(a.ByteValues))
-		for i, v := range a.ByteValues {
-			values[i] = append([]byte(nil), v...)
+		values := make([][]byte, 0, len(a.ByteValues))
+		for _, v := range a.ByteValues {
+			if isSecretValue(a.Name, v) {
+				continue
+			}
+			values = append(values, append([]byte(nil), v...))
 		}
 		res = append(res, &ldap.EntryAttribute{Name: a.Name, ByteValues: values})
 	}
@@ -303,7 +332,10 @@ func fileTimePtr(v string) *time.Time {
 	if n == nil || *n <= 0 || *n == math.MaxInt64 {
 		return nil
 	}
-	t := time.Unix(0, 0).UTC().Add(time.Duration(*n-windowsEpochDelta) * 100)
+	// Counted in seconds: a time.Duration ends in the year 2262, and accounts
+	// are set to expire later than that.
+	ticks := *n - windowsEpochDelta
+	t := time.Unix(ticks/10_000_000, ticks%10_000_000*100).UTC()
 	return &t
 }
 
@@ -326,7 +358,8 @@ func adIntervalSeconds(v string) *int64 {
 }
 
 // normalizeDN gives a DN a canonical form for comparison: attribute types and
-// values lower case, no spaces around separators. A value that does not parse
+// values lower case, no spaces around separators, separators inside a value
+// escaped, and the parts of a multi-valued RDN sorted. A value that does not parse
 // as a DN is only lower-cased.
 func normalizeDN(dn string) string {
 	parsed, err := ldap.ParseDN(dn)
@@ -356,17 +389,19 @@ func joinRDNs(rdns []*ldap.RelativeDN) string {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		for j, a := range rdn.Attributes {
-			if j > 0 {
-				b.WriteByte('+')
-			}
-			b.WriteString(strings.ToLower(a.Type))
-			b.WriteByte('=')
-			b.WriteString(strings.ToLower(a.Value))
+		parts := make([]string, 0, len(rdn.Attributes))
+		for _, a := range rdn.Attributes {
+			parts = append(parts, strings.ToLower(a.Type)+"="+dnValueEscaper.Replace(strings.ToLower(a.Value)))
 		}
+		sort.Strings(parts)
+		b.WriteString(strings.Join(parts, "+"))
 	}
 	return b.String()
 }
+
+// dnValueEscaper keeps a separator inside an RDN value apart from the
+// separators of the DN: `cn=a\,ou=b` is one RDN, `cn=a,ou=b` is two.
+var dnValueEscaper = strings.NewReplacer(`\`, `\\`, `,`, `\,`, `+`, `\+`)
 
 // memberDN strips the optional unique identifier from a uniqueMember value
 // (RFC 4517 NameAndOptionalUID), such as `uid=a,dc=x#'0101'B`.

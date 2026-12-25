@@ -32,6 +32,8 @@ type mqlLdapUserInternal struct {
 	normDN          string
 	policyDN        string
 	primaryGroupSID string
+	// uids are the uid values after the first.
+	uids []string
 	// ppolicyLockedAt is a timed ppolicy lock, which ends when the policy's
 	// lockout duration has passed.
 	ppolicyLockedAt *time.Time
@@ -61,12 +63,12 @@ func (r *mqlLdap) users() ([]any, error) {
 			"gidNumber":            llx.IntDataPtr(u.GIDNumber),
 			"homeDirectory":        llx.StringData(u.HomeDirectory),
 			"loginShell":           llx.StringData(u.LoginShell),
-			"disabled":             llx.BoolData(u.Disabled),
-			"locked":               llx.BoolData(u.Locked),
+			"disabled":             llx.BoolDataPtr(u.Disabled),
+			"locked":               llx.BoolDataPtr(u.Locked),
 			"lockedAt":             llx.TimeDataPtr(u.LockedAt),
 			"passwordChangedAt":    llx.TimeDataPtr(u.PasswordChangedAt),
 			"passwordExpiresAt":    llx.TimeDataPtr(u.PasswordExpiresAt),
-			"mustChangePassword":   llx.BoolData(u.MustChangePassword),
+			"mustChangePassword":   llx.BoolDataPtr(u.MustChangePassword),
 			"passwordNeverExpires": llx.BoolDataPtr(u.PasswordNeverExpires),
 			"passwordNotRequired":  llx.BoolDataPtr(u.PasswordNotRequired),
 			"accountExpiresAt":     llx.TimeDataPtr(u.AccountExpiresAt),
@@ -85,6 +87,7 @@ func (r *mqlLdap) users() ([]any, error) {
 		user := obj.(*mqlLdapUser)
 		user.normDN = normalizeDN(u.DN)
 		user.policyDN = normalizeDN(u.PolicyDN)
+		user.uids = u.OtherUIDs
 		user.primaryGroupSID = u.PrimaryGroupSID
 		user.ppolicyLockedAt = u.PPolicyLockedAt
 		res = append(res, user)
@@ -170,7 +173,7 @@ func (r *mqlLdapUser) locked() (bool, error) {
 	if err != nil {
 		return true, nil
 	}
-	p, err := pi.effective(r.policyDN)
+	p, err := pi.effective(r.policyDN, r.Dn.Data)
 	if err != nil || p == nil {
 		return true, nil
 	}
@@ -228,9 +231,10 @@ func (r *mqlLdapUser) passwordPolicy() (*mqlLdapPasswordPolicy, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := pi.effective(r.policyDN)
+	p, err := pi.effective(r.policyDN, r.Dn.Data)
 	if err != nil {
-		if pi.refused == nil || !errors.Is(err, pi.refused) || plugin.StructuredErrors() {
+		optIn := (pi.refused != nil && errors.Is(err, pi.refused)) || errors.Is(err, errConfigHidden)
+		if !optIn || plugin.StructuredErrors() {
 			return nil, err
 		}
 		log.Warn().Err(err).Str("user", r.Dn.Data).Msg("ldap> the password policy in effect is unknown")
@@ -534,10 +538,11 @@ type mqlLdapPasswordPolicyInternal struct {
 
 func (r *mqlLdap) passwordPolicies() ([]any, error) {
 	conn := ldapConn(r.MqlRuntime)
-	records, defaultErr, refused, err := readPolicies(conn, r.product())
+	records, defaults, defaultErr, refused, err := readPolicies(conn, r.product())
 	if err != nil {
 		return nil, err
 	}
+	r.policyDefaults = defaults
 	return r.policyList(records, defaultErr, refused)
 }
 
@@ -551,12 +556,17 @@ func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) 
 	}
 	res := make([]any, 0, len(records))
 	for _, p := range records {
+		isDefault := &p.IsDefault
+		if defaultErr != nil && !p.IsDefault && p.Kind == PolicyKindPPolicy {
+			// Any ppolicy entry can be the default the configuration names.
+			isDefault = nil
+		}
 		obj, err := CreateResource(r.MqlRuntime, "ldap.passwordPolicy", map[string]*llx.RawData{
 			"__id":                           llx.StringData(normalizeDN(p.DN)),
 			"dn":                             llx.StringData(p.DN),
 			"name":                           llx.StringData(p.Name),
 			"kind":                           llx.StringData(p.Kind),
-			"isDefault":                      llx.BoolData(p.IsDefault),
+			"isDefault":                      llx.BoolDataPtr(isDefault),
 			"minLength":                      llx.IntDataPtr(p.MinLength),
 			"maxAgeSeconds":                  llx.IntDataPtr(p.MaxAge),
 			"minAgeSeconds":                  llx.IntDataPtr(p.MinAge),
@@ -598,14 +608,20 @@ func refusedPolicies(refused error, field *plugin.TValue[[]any]) ([]any, error) 
 	return nil, nil
 }
 
+// errConfigHidden is why the default policy is unknown on an OpenLDAP server
+// that names a configuration backend and then says it does not exist, which is
+// how slapd answers a bind DN without the disclose right.
+var errConfigHidden = llx.Forbidden(errors.New("the OpenLDAP configuration backend, which names the default password policy, is not readable with these credentials"))
+
 // readPolicies reads every password policy the credentials can see. A
 // refused read of the Active Directory policies fails the list. On other
 // servers refused is why a naming context could not be searched, and the
 // policies of the others are returned. The default policy is marked
 // from the configuration backend, which most bind DNs may not read: a refused
 // read there returns the policies with defaultErr, the reason the default is
-// unknown.
-func readPolicies(conn *connection.LdapConnection, product string) (records []policyRecord, defaultErr, refused, err error) {
+// unknown. defaults is the default policy per database suffix, on servers that
+// keep one for each database.
+func readPolicies(conn *connection.LdapConnection, product string) (records []policyRecord, defaults map[string]string, defaultErr, refused, err error) {
 	root := conn.RootDSE()
 
 	if isActiveDirectory(product) {
@@ -617,19 +633,19 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		// account may read it, so a refusal is an error.
 		heads, err := conn.SearchOptional(domain, ldap.ScopeBaseObject, "(objectClass=domainDNS)", adDomainPolicyAttributes)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, e := range heads {
 			records = append(records, decodeADDomainPolicy(e))
 		}
 		psos, err := conn.Search(domain, ldap.ScopeWholeSubtree, "(objectClass=msDS-PasswordSettings)", adPSOAttributes)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, e := range psos {
 			records = append(records, decodeADPSO(e))
 		}
-		return records, nil, nil, nil
+		return records, nil, nil, nil, nil
 	}
 
 	filter, attributes := ppolicyFilter, ppolicyAttributes
@@ -644,7 +660,7 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		return conn.SearchOptional(base, ldap.ScopeWholeSubtree, filter, attributes)
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for _, e := range entries {
 		switch policyKind(e) {
@@ -663,9 +679,12 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		case err != nil && connection.IsRefusal(err):
 			defaultErr = err
 		case err != nil:
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
-		applyOpenLDAPConfig(records, config)
+		if defaultErr == nil && len(config) == 0 && len(records) > 0 {
+			defaultErr = errConfigHidden
+		}
+		defaults = applyOpenLDAPConfig(records, config)
 	}
 
 	// The 389 Directory Server global policy is the cn=config entry itself.
@@ -675,7 +694,7 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 		case err != nil && connection.IsRefusal(err):
 			defaultErr = err
 		case err != nil:
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, e := range global {
 			p := decode389Policy(e, "global")
@@ -686,7 +705,7 @@ func readPolicies(conn *connection.LdapConnection, product string) (records []po
 	if len(records) == 0 {
 		log.Debug().Msg("no readable password policy")
 	}
-	return records, defaultErr, refused, nil
+	return records, defaults, defaultErr, refused, nil
 }
 
 // searchNamingContexts runs search on every naming context and returns each
@@ -760,7 +779,7 @@ func (r *mqlLdapPasswordPolicy) users() ([]any, error) {
 		user := u.(*mqlLdapUser)
 		// A user whose policy cannot be resolved is in effect for no policy
 		// this list knows.
-		if p, err := pi.effective(user.policyDN); err == nil && p == r {
+		if p, err := pi.effective(user.policyDN, user.Dn.Data); err == nil && p == r {
 			res = append(res, user)
 		}
 	}
@@ -771,6 +790,9 @@ func (r *mqlLdapPasswordPolicy) users() ([]any, error) {
 type policyIndex struct {
 	byDN map[string]*mqlLdapPasswordPolicy
 	def  *mqlLdapPasswordPolicy
+	// defaults is the default policy DN per database suffix. It is nil on a
+	// server with one default for every user.
+	defaults map[string]string
 	// defaultErr says why the default policy is unknown.
 	defaultErr error
 	// refused is why a naming context could not be searched. It may hold the
@@ -789,10 +811,10 @@ func newPolicyIndex(policies []*mqlLdapPasswordPolicy, defaultErr, refused error
 	return pi
 }
 
-// effective returns the policy named by policyDN, or the default policy when
-// policyDN is empty. It returns nil without an error when no default policy
+// effective returns the policy named by policyDN, or when policyDN is empty the
+// default policy for userDN. It returns nil without an error when no default policy
 // exists, and a not-found error when the named policy is not readable.
-func (pi *policyIndex) effective(policyDN string) (*mqlLdapPasswordPolicy, error) {
+func (pi *policyIndex) effective(policyDN, userDN string) (*mqlLdapPasswordPolicy, error) {
 	if policyDN != "" {
 		if p, ok := pi.byDN[policyDN]; ok {
 			return p, nil
@@ -804,6 +826,10 @@ func (pi *policyIndex) effective(policyDN string) (*mqlLdapPasswordPolicy, error
 	}
 	if pi.def == nil && pi.refused != nil {
 		return nil, pi.refused
+	}
+	if len(pi.defaults) > 1 {
+		def, _ := nearestSuffix(pi.defaults, userDN)
+		return pi.byDN[def], nil
 	}
 	return pi.def, nil
 }
@@ -827,6 +853,7 @@ func loadPolicies(runtime *plugin.Runtime) (*policyIndex, error) {
 			list = append(list, p.(*mqlLdapPasswordPolicy))
 		}
 		root.policies = newPolicyIndex(list, root.policyDefaultErr, root.policyRefused)
+		root.policies.defaults = root.policyDefaults
 	}
 	return root.policies, nil
 }
@@ -909,6 +936,14 @@ func buildIndex(users []*mqlLdapUser, groups []*mqlLdapGroup) *directoryIndex {
 			usersByUID[u.Uid.Data] = u
 		}
 	}
+	// A memberUid can name any uid value. The first uid of another user wins.
+	for _, u := range users {
+		for _, uid := range u.uids {
+			if _, ok := usersByUID[uid]; !ok {
+				usersByUID[uid] = u
+			}
+		}
+	}
 	groupsByDN := make(map[string]*mqlLdapGroup, len(groups))
 	for _, g := range groups {
 		groupsByDN[g.normDN] = g
@@ -936,8 +971,14 @@ func buildIndex(users []*mqlLdapUser, groups []*mqlLdapGroup) *directoryIndex {
 			m.users = append(m.users, u)
 			idx.groupsOfUser[u.normDN] = append(idx.groupsOfUser[u.normDN], g)
 		}
+		// One entry can be named by both member and uniqueMember.
+		seenDNs := map[string]struct{}{}
 		for _, raw := range g.memberDNs {
 			dn := normalizeDN(raw)
+			if _, ok := seenDNs[dn]; ok {
+				continue
+			}
+			seenDNs[dn] = struct{}{}
 			if u, ok := usersByDN[dn]; ok {
 				addUser(u)
 			} else if sub, ok := groupsByDN[dn]; ok {

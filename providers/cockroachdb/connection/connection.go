@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -170,19 +171,26 @@ func NewCockroachdbConnection(id uint32, asset *inventory.Asset, conf *inventory
 // applyCertsDir fills the TLS paths a CockroachDB certificate directory
 // provides, without overriding paths given explicitly. A certificate directory
 // means a secure cluster, so the server certificate is verified unless a mode
-// was chosen.
+// was chosen. A user with a password and no certificate in the directory signs
+// in with the password, as with the cockroach client.
 func applyCertsDir(conn *CockroachdbConnection, dir string) {
 	if conn.sslrootcert == "" {
 		conn.sslrootcert = filepath.Join(dir, "ca.crt")
 	}
+	if conn.sslmode == "" {
+		conn.sslmode = "verify-full"
+	}
+	cert := filepath.Join(dir, "client."+conn.user+".crt")
+	if conn.sslcert == "" && conn.sslkey == "" && conn.password != "" {
+		if _, err := os.Stat(cert); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+	}
 	if conn.sslcert == "" {
-		conn.sslcert = filepath.Join(dir, "client."+conn.user+".crt")
+		conn.sslcert = cert
 	}
 	if conn.sslkey == "" {
 		conn.sslkey = filepath.Join(dir, "client."+conn.user+".key")
-	}
-	if conn.sslmode == "" {
-		conn.sslmode = "verify-full"
 	}
 }
 

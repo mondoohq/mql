@@ -7,12 +7,12 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/kballard/go-shellquote"
-	"github.com/moby/moby/client"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/local/statutil"
 	"go.mondoo.com/mql/providers/os/connection/ssh/cat"
@@ -20,7 +20,7 @@ import (
 
 type FS struct {
 	Container    string
-	dockerClient *client.Client
+	dockerClient containerFiles
 	Connection   *ContainerConnection
 	catFS        *cat.Fs
 	runner       cat.CommandRunner
@@ -69,6 +69,35 @@ func (fs *FS) Open(name string) (afero.File, error) {
 	} else {
 		return fs.catFS.Open(name)
 	}
+}
+
+// BoundedWholeRead marks a file system whose OpenLimited bounds a read in size
+// and time, and reads the file whole in memory: the detector of Java servers
+// reads a path from a command line through such a file system only.
+func (fs *FS) BoundedWholeRead() {}
+
+// OpenLimited opens a regular file for a read of at most limit bytes within
+// cat.LimitedReadTimeout, like the cat file system's OpenLimited, whatever the
+// path is swapped for after the open. See openLimitedFile and loadLimited.
+//
+// It never falls back to a command in the container: a path the archive API
+// does not find is NotFound, even where a shell would find it (a tmpfs, or a
+// path through a link into /proc), because a command opens what the archive
+// path closed (a FIFO swapped in blocks it, a device is opened). A path in
+// /proc, /dev or /sys, however it is spelled, is refused.
+func (fs *FS) OpenLimited(name string, limit int64) (afero.File, error) {
+	if limit <= 0 || !path.IsAbs(name) {
+		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrInvalid}
+	}
+	clean := path.Clean(name)
+	if !isDockerClientSupported(clean) {
+		return nil, &os.PathError{Op: "open", Path: name, Err: errors.New("the archive API does not read /proc, /dev or /sys, and no command is run for them")}
+	}
+	f, err := openLimitedFile(fs.dockerClient, clean, limit, fs.Container, fs.catFS)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }
 
 func (fs *FS) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {

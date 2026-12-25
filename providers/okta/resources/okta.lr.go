@@ -20,6 +20,7 @@ const (
 	ResourceOktaOrganization                  string = "okta.organization"
 	ResourceOktaPolicies                      string = "okta.policies"
 	ResourceOktaUser                          string = "okta.user"
+	ResourceOktaAdminUser                     string = "okta.adminUser"
 	ResourceOktaUserAppLink                   string = "okta.user.appLink"
 	ResourceOktaUserGrant                     string = "okta.user.grant"
 	ResourceOktaUserClient                    string = "okta.user.client"
@@ -100,6 +101,10 @@ func init() {
 		"okta.user": {
 			Init:   initOktaUser,
 			Create: createOktaUser,
+		},
+		"okta.adminUser": {
+			// to override args, implement: initOktaAdminUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOktaAdminUser,
 		},
 		"okta.user.appLink": {
 			// to override args, implement: initOktaUserAppLink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -411,6 +416,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"okta.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOkta).GetUsers()).ToDataRes(types.Array(types.Resource("okta.user")))
 	},
+	"okta.adminUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOkta).GetAdminUsers()).ToDataRes(types.Array(types.Resource("okta.adminUser")))
+	},
 	"okta.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOkta).GetGroups()).ToDataRes(types.Array(types.Resource("okta.group")))
 	},
@@ -696,6 +704,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"okta.user.blocks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaUser).GetBlocks()).ToDataRes(types.Array(types.Dict))
 	},
+	"okta.adminUser.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAdminUser).GetId()).ToDataRes(types.String)
+	},
+	"okta.adminUser.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAdminUser).GetRoles()).ToDataRes(types.Array(types.Resource("okta.role")))
+	},
+	"okta.adminUser.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaAdminUser).GetUser()).ToDataRes(types.Resource("okta.user"))
+	},
 	"okta.user.appLink.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaUserAppLink).GetId()).ToDataRes(types.String)
 	},
@@ -869,6 +886,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"okta.api.token.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaApiToken).GetUser()).ToDataRes(types.Resource("okta.user"))
+	},
+	"okta.api.token.networkConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApiToken).GetNetworkConnection()).ToDataRes(types.String)
+	},
+	"okta.api.token.networkInclude": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApiToken).GetNetworkInclude()).ToDataRes(types.Array(types.String))
+	},
+	"okta.api.token.networkExclude": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApiToken).GetNetworkExclude()).ToDataRes(types.Array(types.String))
+	},
+	"okta.api.token.includedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApiToken).GetIncludedNetworks()).ToDataRes(types.Array(types.Resource("okta.network")))
+	},
+	"okta.api.token.excludedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOktaApiToken).GetExcludedNetworks()).ToDataRes(types.Array(types.Resource("okta.network")))
 	},
 	"okta.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOktaRole).GetId()).ToDataRes(types.String)
@@ -2270,6 +2302,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOkta).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"okta.adminUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOkta).AdminUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"okta.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOkta).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2662,6 +2698,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOktaUser).Blocks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"okta.adminUser.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAdminUser).__id, ok = v.Value.(string)
+		return
+	},
+	"okta.adminUser.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAdminUser).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.adminUser.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAdminUser).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.adminUser.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaAdminUser).User, ok = plugin.RawToTValue[*mqlOktaUser](v.Value, v.Error)
+		return
+	},
 	"okta.user.appLink.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaUserAppLink).__id, ok = v.Value.(string)
 		return
@@ -2920,6 +2972,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"okta.api.token.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOktaApiToken).User, ok = plugin.RawToTValue[*mqlOktaUser](v.Value, v.Error)
+		return
+	},
+	"okta.api.token.networkConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApiToken).NetworkConnection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"okta.api.token.networkInclude": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApiToken).NetworkInclude, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.api.token.networkExclude": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApiToken).NetworkExclude, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.api.token.includedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApiToken).IncludedNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"okta.api.token.excludedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOktaApiToken).ExcludedNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"okta.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5000,6 +5072,7 @@ type mqlOkta struct {
 	__id       string
 	// optional: if you define mqlOktaInternal it will be used here
 	Users                   plugin.TValue[[]any]
+	AdminUsers              plugin.TValue[[]any]
 	Groups                  plugin.TValue[[]any]
 	GroupRules              plugin.TValue[[]any]
 	Domains                 plugin.TValue[[]any]
@@ -5082,6 +5155,22 @@ func (c *mqlOkta) GetUsers() *plugin.TValue[[]any] {
 		}
 
 		return c.users()
+	})
+}
+
+func (c *mqlOkta) GetAdminUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdminUsers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta", c.__id, "adminUsers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.adminUsers()
 	})
 }
 
@@ -6326,6 +6415,89 @@ func (c *mqlOktaUser) GetBlocks() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlOktaAdminUser for the okta.adminUser resource
+type mqlOktaAdminUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOktaAdminUserInternal it will be used here
+	Id    plugin.TValue[string]
+	Roles plugin.TValue[[]any]
+	User  plugin.TValue[*mqlOktaUser]
+}
+
+// createOktaAdminUser creates a new instance of this resource
+func createOktaAdminUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOktaAdminUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("okta.adminUser", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOktaAdminUser) MqlName() string {
+	return "okta.adminUser"
+}
+
+func (c *mqlOktaAdminUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOktaAdminUser) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOktaAdminUser) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.adminUser", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+func (c *mqlOktaAdminUser) GetUser() *plugin.TValue[*mqlOktaUser] {
+	return plugin.GetOrCompute[*mqlOktaUser](&c.User, func() (*mqlOktaUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.adminUser", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOktaUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
 // mqlOktaUserAppLink for the okta.user.appLink resource
 type mqlOktaUserAppLink struct {
 	MqlRuntime *plugin.Runtime
@@ -6883,14 +7055,19 @@ type mqlOktaApiToken struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOktaApiTokenInternal
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	ClientName  plugin.TValue[string]
-	Created     plugin.TValue[*time.Time]
-	ExpiresAt   plugin.TValue[*time.Time]
-	LastUpdated plugin.TValue[*time.Time]
-	TokenWindow plugin.TValue[string]
-	User        plugin.TValue[*mqlOktaUser]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	ClientName        plugin.TValue[string]
+	Created           plugin.TValue[*time.Time]
+	ExpiresAt         plugin.TValue[*time.Time]
+	LastUpdated       plugin.TValue[*time.Time]
+	TokenWindow       plugin.TValue[string]
+	User              plugin.TValue[*mqlOktaUser]
+	NetworkConnection plugin.TValue[string]
+	NetworkInclude    plugin.TValue[[]any]
+	NetworkExclude    plugin.TValue[[]any]
+	IncludedNetworks  plugin.TValue[[]any]
+	ExcludedNetworks  plugin.TValue[[]any]
 }
 
 // createOktaApiToken creates a new instance of this resource
@@ -6971,6 +7148,50 @@ func (c *mqlOktaApiToken) GetUser() *plugin.TValue[*mqlOktaUser] {
 		}
 
 		return c.user()
+	})
+}
+
+func (c *mqlOktaApiToken) GetNetworkConnection() *plugin.TValue[string] {
+	return &c.NetworkConnection
+}
+
+func (c *mqlOktaApiToken) GetNetworkInclude() *plugin.TValue[[]any] {
+	return &c.NetworkInclude
+}
+
+func (c *mqlOktaApiToken) GetNetworkExclude() *plugin.TValue[[]any] {
+	return &c.NetworkExclude
+}
+
+func (c *mqlOktaApiToken) GetIncludedNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IncludedNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.api.token", c.__id, "includedNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.includedNetworks()
+	})
+}
+
+func (c *mqlOktaApiToken) GetExcludedNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExcludedNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("okta.api.token", c.__id, "excludedNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.excludedNetworks()
 	})
 }
 

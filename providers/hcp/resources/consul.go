@@ -39,12 +39,13 @@ func listMqlHcpConsulClusters(runtime *plugin.Runtime, orgID, projectID string) 
 		params.PaginationNextPageToken = nextToken
 		resp, err := client.List(params, nil)
 		if err != nil {
-			// HCP Consul is not enabled for every organization; degrade to no
-			// clusters rather than failing the whole scan.
-			if isServiceUnavailable(err) {
+			// HCP Consul is not enabled for every organization, but the API
+			// answers a refusal the same way. Only without structured errors
+			// does either one read as no clusters.
+			if !plugin.StructuredErrors() && isServiceUnavailable(err) {
 				return out, nil
 			}
-			return nil, err
+			return nil, classifyServiceError(err)
 		}
 		if resp.Payload == nil {
 			break

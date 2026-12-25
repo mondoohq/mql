@@ -4,21 +4,26 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/activedirectory/connection"
 	"go.mondoo.com/mql/types"
 )
 
 // durationToDays converts an AD duration value (negative 100ns intervals) to days.
 // A value of 0 means "none" / no limit (e.g., maxPasswordAge = 0 → passwords never expire).
+// The directory stores "never" as the minimum int64, which has no positive
+// counterpart, so it is 0 as well.
 func durationToDays(raw int64) int64 {
-	if raw == 0 {
+	if raw == 0 || raw == math.MinInt64 {
 		return 0
 	}
 	ticks := raw
@@ -30,9 +35,10 @@ func durationToDays(raw int64) int64 {
 }
 
 // durationToMinutes converts an AD duration value (negative 100ns intervals) to minutes.
-// A value of 0 means "until admin unlocks" for lockoutDuration.
+// A value of 0 means "until admin unlocks" for lockoutDuration. The directory
+// stores that as the minimum int64.
 func durationToMinutes(raw int64) int64 {
-	if raw == 0 {
+	if raw == 0 || raw == math.MinInt64 {
 		return 0
 	}
 	ticks := raw
@@ -132,6 +138,17 @@ func (a *mqlActivedirectoryFineGrainedPasswordPolicy) id() (string, error) {
 	return a.DistinguishedName.Data, nil
 }
 
+// hasUnreadableObject reports whether a search that asked for objectClass,
+// which every object has, returned an entry without it.
+func hasUnreadableObject(entries []*ldap.Entry) bool {
+	for _, entry := range entries {
+		if len(entry.GetEqualFoldAttributeValues("objectClass")) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *mqlActivedirectory) fineGrainedPasswordPolicies() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.ActiveDirectoryConnection)
 	baseDN := conn.BaseDN()
@@ -166,6 +183,25 @@ func (a *mqlActivedirectory) fineGrainedPasswordPolicies() ([]any, error) {
 			return []any{}, nil
 		}
 		return nil, fmt.Errorf("failed to query fine-grained password policies: %w", err)
+	}
+
+	if len(result) == 0 && plugin.StructuredErrors() {
+		// An account that may not read the policies still sees that they exist:
+		// the objects are listed, without an objectClass for the filter to match.
+		objects, err := connection.PagedSearch(conn.LDAPConn(), ldap.NewSearchRequest(
+			searchBase,
+			ldap.ScopeSingleLevel,
+			ldap.NeverDerefAliases, 0, 0, false,
+			"(objectClass=*)",
+			[]string{"objectClass"},
+			nil,
+		))
+		if err != nil {
+			return nil, fmt.Errorf("failed to query fine-grained password policies: %w", err)
+		}
+		if hasUnreadableObject(objects) {
+			return nil, llx.Forbidden(errors.New("the fine-grained password policies are not readable with these credentials"))
+		}
 	}
 
 	res := make([]any, 0, len(result))

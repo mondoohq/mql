@@ -4,10 +4,15 @@
 package resources
 
 import (
+	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/oci/connection"
@@ -477,4 +482,93 @@ func TestDiscoveryTargetsCarryTags(t *testing.T) {
 			t.Errorf("target %s: %T carries no freeform and defined tags", target.Target, res)
 		}
 	}
+}
+
+func namedAssets(names ...string) []*inventory.Asset {
+	res := make([]*inventory.Asset, 0, len(names))
+	for _, name := range names {
+		res = append(res, &inventory.Asset{Name: name})
+	}
+	return res
+}
+
+func assetNames(assets []*inventory.Asset) []string {
+	res := make([]string, 0, len(assets))
+	for _, a := range assets {
+		res = append(res, a.Name)
+	}
+	return res
+}
+
+// Synthetic: targets of different services overlap, and the assets keep the
+// order of the targets although the first one finishes last.
+func TestRunDiscoveryTargetsInParallel(t *testing.T) {
+	bucketsListed := make(chan struct{})
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryTenancy, DiscoverySecurityLists, DiscoveryBuckets},
+		func(target string) ([]*inventory.Asset, error) {
+			switch target {
+			case DiscoverySecurityLists:
+				select {
+				case <-bucketsListed:
+				case <-time.After(10 * time.Second):
+					return nil, errors.New("the buckets were not listed at the same time")
+				}
+			case DiscoveryBuckets:
+				close(bucketsListed)
+			}
+			return namedAssets(target+"/1", target+"/2"), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"tenancy/1", "tenancy/2",
+		"network-securitylists/1", "network-securitylists/2",
+		"objectstorage-buckets/1", "objectstorage-buckets/2",
+	}, assetNames(assets))
+}
+
+// Synthetic: users and policies are fields of the one oci.identity resource.
+func TestRunDiscoveryTargetsKeepsAServiceSerial(t *testing.T) {
+	var identity sync.Mutex
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryPolicies, DiscoveryBuckets, DiscoveryUsers},
+		func(target string) ([]*inventory.Asset, error) {
+			if target != DiscoveryBuckets {
+				if !identity.TryLock() {
+					return nil, errors.New("two identity targets ran at the same time")
+				}
+				defer identity.Unlock()
+				time.Sleep(20 * time.Millisecond)
+			}
+			return namedAssets(target), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{DiscoveryPolicies, DiscoveryBuckets, DiscoveryUsers}, assetNames(assets))
+}
+
+// Synthetic: a failing target keeps the assets of the others, and only the
+// failure of every target is an error.
+func TestRunDiscoveryTargetsErrors(t *testing.T) {
+	denied := errors.New("denied")
+	assets, err := runDiscoveryTargets(
+		[]string{DiscoveryUsers, DiscoveryPolicies, DiscoveryBuckets},
+		func(target string) ([]*inventory.Asset, error) {
+			if target == DiscoveryUsers {
+				return nil, denied
+			}
+			return namedAssets(target), nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, []string{DiscoveryPolicies, DiscoveryBuckets}, assetNames(assets))
+
+	_, err = runDiscoveryTargets(
+		[]string{DiscoveryUsers, DiscoveryBuckets},
+		func(string) ([]*inventory.Asset, error) { return nil, denied })
+	require.ErrorIs(t, err, denied)
+	assert.ErrorContains(t, err, DiscoveryUsers)
+	assert.ErrorContains(t, err, DiscoveryBuckets)
+
+	assets, err = runDiscoveryTargets(nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, assets)
 }

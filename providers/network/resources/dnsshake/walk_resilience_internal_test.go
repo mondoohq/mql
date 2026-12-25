@@ -253,3 +253,42 @@ func TestQueryDnsTypeWithFailoverReturnsTheFailure(t *testing.T) {
 	require.True(t, lookupFailed(records))
 	assert.NotEmpty(t, records["NS"].ErrorMessage)
 }
+
+// A nameserver that refuses the query, or fails, is passed over for the next
+// one. When all refuse, the refusal is what is reported.
+func TestQueryAuthoritativeFailover(t *testing.T) {
+	serve := func(bind string, port string, rcode int) string {
+		pc, err := net.ListenPacket("udp", net.JoinHostPort(bind, port))
+		if err != nil {
+			t.Skipf("cannot listen on a second loopback address: %v", err)
+		}
+		srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+			m := new(dns.Msg)
+			m.SetRcode(r, rcode)
+			if rcode == dns.RcodeSuccess {
+				m.Answer = append(m.Answer, &dns.A{
+					Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 300},
+					A:   net.IPv4(192, 0, 2, 1),
+				})
+			}
+			_ = w.WriteMsg(m)
+		})}
+		go func() { _ = srv.ActivateAndServe() }()
+		t.Cleanup(func() { _ = srv.Shutdown() })
+		_, p, err := net.SplitHostPort(pc.LocalAddr().String())
+		require.NoError(t, err)
+		return p
+	}
+
+	port := serve("127.0.0.1", "0", dns.RcodeRefused)
+	serve("::1", port, dns.RcodeSuccess)
+	c := &DnsClient{fqdn: "example.test", config: &dns.ClientConfig{Port: port}}
+
+	records, err := c.queryDnsTypeWithFailover([]string{"127.0.0.1", "::1"}, 1, false, "A")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"192.0.2.1"}, records["A"].RData)
+
+	records, err = c.queryDnsTypeWithFailover([]string{"127.0.0.1"}, 1, false, "A")
+	require.NoError(t, err)
+	assert.Equal(t, "REFUSED", records["A"].RCode)
+}

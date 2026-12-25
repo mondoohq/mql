@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.22.0",
-  "generated_at": "2026-12-21T22:34:50-08:00",
+  "version": "14.23.1",
+  "generated_at": "2026-12-24T14:03:02-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",

@@ -458,3 +458,48 @@ func TestDecodeProjectSecuritySettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, settings)
 }
+
+func TestDeployKeySharedByProjects(t *testing.T) {
+	// Measured: GitLab CE 19.7.0, 2026-12-23. Deploy key 1 may push to project
+	// 34 and only read project 35.
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `[{"id": 1, "title": "shared key", "can_push": %t}]`, r.URL.Path == "/api/v4/projects/34/deploy_keys")
+	}))
+	canPush := map[int64]bool{}
+	for _, id := range []int64{35, 34} {
+		p := &mqlGitlabProject{MqlRuntime: runtime, Id: plugin.TValue[int64]{Data: id, State: plugin.StateIsSet}}
+		keys, err := p.deployKeys()
+		require.NoError(t, err)
+		require.Len(t, keys, 1)
+		key := keys[0].(*mqlGitlabProjectDeployKey)
+		assert.Equal(t, id, key.projectID)
+		canPush[id] = key.CanPush.Data
+	}
+	assert.Equal(t, map[int64]bool{34: true, 35: false}, canPush)
+}
+
+func TestLabelsAskForCounts(t *testing.T) {
+	// Measured: GitLab CE 19.7.0, 2026-12-23. The counts are only in the
+	// response to with_counts=true.
+	runtime := newTestGroupRuntime(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("with_counts") != "true" {
+			fmt.Fprint(w, `[{"id": 1, "name": "l000"}]`)
+			return
+		}
+		fmt.Fprint(w, `[{"id": 1, "name": "l000", "open_issues_count": 3, "open_merge_requests_count": 1}]`)
+	}))
+	id := plugin.TValue[int64]{Data: 34, State: plugin.StateIsSet}
+
+	labels, err := (&mqlGitlabProject{MqlRuntime: runtime, Id: id}).labels()
+	require.NoError(t, err)
+	require.Len(t, labels, 1)
+	assert.EqualValues(t, 3, labels[0].(*mqlGitlabProjectLabel).OpenIssuesCount.Data)
+	assert.EqualValues(t, 1, labels[0].(*mqlGitlabProjectLabel).OpenMergeRequestsCount.Data)
+
+	labels, err = (&mqlGitlabGroup{MqlRuntime: runtime, Id: id}).labels()
+	require.NoError(t, err)
+	require.Len(t, labels, 1)
+	assert.EqualValues(t, 3, labels[0].(*mqlGitlabGroupLabel).OpenIssuesCount.Data)
+}

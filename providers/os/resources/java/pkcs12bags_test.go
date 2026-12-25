@@ -152,6 +152,10 @@ func TestParsePKCS12AttachesTheChainToItsKey(t *testing.T) {
 
 	assert.True(t, got["rootca"].Trusted)
 	assert.Equal(t, []string{normalizeFingerprint(root)}, fingerprints(got["rootca"].Certs))
+	assert.Nil(t, got["rootca"].KeyCert, "a trusted entry holds no private key")
+	// the leaf, not the root that ends the chain, carries the key's public half
+	require.NotNil(t, got["server"].KeyCert)
+	assert.Equal(t, normalizeFingerprint(server), fingerprint(got["server"].KeyCert))
 
 	assert.False(t, got["server"].Trusted)
 	assert.Equal(t, []string{normalizeFingerprint(server), normalizeFingerprint(root)}, fingerprints(got["server"].Certs))

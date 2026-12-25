@@ -50,7 +50,7 @@ yugabyte.ycql.serverCertificates 14.1.1
 yugabyte.ycql.tlsEnabled 14.0.0
 yugabyte.ysql 14.0.0
 yugabyte.ysql.authenticationEnabled 14.0.0
-yugabyte.ysql.customHbaRulesConfigured 14.2.3
+yugabyte.ysql.customHbaRulesConfigured 14.2.4
 yugabyte.ysql.database 14.0.0
 yugabyte.ysql.database.allowConnections 14.0.0
 yugabyte.ysql.database.connectionLimit 14.0.0

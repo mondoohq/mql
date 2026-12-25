@@ -133,9 +133,9 @@ func TestCheckBundleURL(t *testing.T) {
 		u, err := url.Parse(raw)
 		require.NoError(t, err, raw)
 		if ok {
-			assert.NoError(t, checkBundleURL(u), raw)
+			assert.NoError(t, checkPresignedURL(u), raw)
 		} else {
-			assert.Error(t, checkBundleURL(u), raw)
+			assert.Error(t, checkPresignedURL(u), raw)
 		}
 	}
 }

@@ -106,6 +106,19 @@ mikrotik.interface.l2tpServer.useIpsec 13.0.11
 mikrotik.interface.lastLinkDownTime 13.0.0
 mikrotik.interface.lastLinkUpTime 13.0.0
 mikrotik.interface.linkDowns 13.0.0
+mikrotik.interface.list 14.4.5
+mikrotik.interface.list.builtin 14.4.5
+mikrotik.interface.list.comment 14.4.5
+mikrotik.interface.list.dynamic 14.4.5
+mikrotik.interface.list.excludedLists 14.4.5
+mikrotik.interface.list.includedLists 14.4.5
+mikrotik.interface.list.member 14.4.5
+mikrotik.interface.list.member.comment 14.4.5
+mikrotik.interface.list.member.disabled 14.4.5
+mikrotik.interface.list.member.dynamic 14.4.5
+mikrotik.interface.list.member.interface 14.4.5
+mikrotik.interface.list.members 14.4.5
+mikrotik.interface.list.name 14.4.5
 mikrotik.interface.macAddress 13.0.0
 mikrotik.interface.maxL2mtu 13.0.0
 mikrotik.interface.mtu 13.0.0
@@ -214,6 +227,7 @@ mikrotik.interface.wireguard.peer.publicKey 14.4.1
 mikrotik.interface.wireguard.peers 14.4.1
 mikrotik.interface.wireguard.publicKey 14.4.1
 mikrotik.interface.wireguard.running 14.4.1
+mikrotik.interfaceLists 14.4.5
 mikrotik.interfaces 13.0.0
 mikrotik.ip.address 13.0.0
 mikrotik.ip.address.actualInterface 13.0.0

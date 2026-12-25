@@ -5,8 +5,11 @@ package connection
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +175,32 @@ func TestFetchRegionsFromRegionalTableCancellation(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("regional table ignored cancellation")
 			}
+		})
+	}
+}
+
+// A service that a region does not have answers with a host name that does not
+// exist. Synthetic errors, in the shape the HTTP client reports them.
+func TestRetryPolicy(t *testing.T) {
+	dial := func(err error) error {
+		return &url.Error{Op: "Post", URL: "https://qbusiness.us-west-1.amazonaws.com/", Err: &net.OpError{Op: "dial", Err: err}}
+	}
+	for _, tc := range []struct {
+		name  string
+		resp  *http.Response
+		err   error
+		retry bool
+	}{
+		{"the host does not exist", nil, dial(&net.DNSError{Err: "no such host", IsNotFound: true}), false},
+		{"the name server failed", nil, dial(&net.DNSError{Err: "server misbehaving", IsTemporary: true}), true},
+		{"the connection was refused", nil, dial(errors.New("connection refused")), true},
+		{"throttled", &http.Response{StatusCode: http.StatusTooManyRequests}, nil, true},
+		{"server error", &http.Response{StatusCode: http.StatusBadGateway}, nil, true},
+		{"success", &http.Response{StatusCode: http.StatusOK}, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			retry, _ := retryPolicy(context.Background(), tc.resp, tc.err)
+			require.Equal(t, tc.retry, retry)
 		})
 	}
 }

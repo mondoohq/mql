@@ -35,9 +35,10 @@ func initDepsdevPackage(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return nil, nil, errors.New("missing required argument 'name'")
 	}
 
-	// Set currentVersion to empty string if not provided (e.g. when querying a single package)
+	// The version go.mod asks for, or empty for a package it does not list
 	if _, ok := args["currentVersion"]; !ok {
-		args["currentVersion"] = llx.StringData("")
+		name, _ := args["name"].Value.(string)
+		args["currentVersion"] = llx.StringData(runtime.Connection.(*connection.DepsDevConnection).VersionOf(name))
 	}
 
 	return args, nil, nil
@@ -66,9 +67,6 @@ func (r *mqlDepsdevPackage) fetchPackageInfo() error {
 		return err
 	}
 
-	// Build version resources and find latest
-	var latestTime time.Time
-	var latestVer string
 	var versionResources []any
 
 	for _, v := range pkg.Versions {
@@ -90,11 +88,6 @@ func (r *mqlDepsdevPackage) fetchPackageInfo() error {
 		mqlVr := vr.(*mqlDepsdevPackageVersion)
 		mqlVr.packageName = r.Name.Data
 		versionResources = append(versionResources, vr)
-
-		if publishedAt.After(latestTime) {
-			latestTime = publishedAt
-			latestVer = v.VersionKey.Version
-		}
 	}
 
 	if versionResources == nil {
@@ -102,9 +95,9 @@ func (r *mqlDepsdevPackage) fetchPackageInfo() error {
 	}
 	r.Versions = plugin.TValue[[]any]{Data: versionResources, State: plugin.StateIsSet}
 
-	if latestVer != "" {
-		r.LatestVersion = plugin.TValue[string]{Data: latestVer, State: plugin.StateIsSet}
-		r.LatestPublished = plugin.TValue[*time.Time]{Data: &latestTime, State: plugin.StateIsSet}
+	if latest := latestRelease(pkg.Versions); latest != nil {
+		r.LatestVersion = plugin.TValue[string]{Data: latest.VersionKey.Version, State: plugin.StateIsSet}
+		r.LatestPublished = plugin.TValue[*time.Time]{Data: &latest.PublishedAt, State: plugin.StateIsSet}
 	} else {
 		r.LatestVersion = plugin.TValue[string]{Data: "", State: plugin.StateIsSet | plugin.StateIsNull}
 		r.LatestPublished = plugin.TValue[*time.Time]{Data: nil, State: plugin.StateIsSet | plugin.StateIsNull}
@@ -112,6 +105,25 @@ func (r *mqlDepsdevPackage) fetchPackageInfo() error {
 
 	r.fetched.Store(true)
 	return nil
+}
+
+// latestRelease returns the version deps.dev marks as the default, which is the
+// one `go get` resolves to: the highest release, or the newest commit of a
+// module without one. Publication time alone does not tell, because deps.dev
+// also lists every commit something depends on as a version, so a module with
+// no release in years can have one from this week.
+func latestRelease(versions []depsDevVersionSummary) *depsDevVersionSummary {
+	var newest *depsDevVersionSummary
+	for i := range versions {
+		v := &versions[i]
+		if v.IsDefault {
+			return v
+		}
+		if newest == nil || v.PublishedAt.After(newest.PublishedAt) {
+			newest = v
+		}
+	}
+	return newest
 }
 
 func (r *mqlDepsdevPackage) versions() ([]any, error) {
@@ -129,29 +141,29 @@ func (r *mqlDepsdevPackage) latestPublished() (*time.Time, error) {
 func (r *mqlDepsdevPackage) project() (*mqlDepsdevProject, error) {
 	conn := r.MqlRuntime.Connection.(*connection.DepsDevConnection)
 
-	// We need a version to look up the related project.
-	// Use the latest version if available, otherwise the current version from go.mod.
-	version := r.CurrentVersion.Data
-	if r.LatestVersion.State == plugin.StateIsSet && r.LatestVersion.Data != "" {
-		version = r.LatestVersion.Data
-	}
-
-	if version == "" {
-		// Trigger fetch to get the latest version
-		if err := r.fetchPackageInfo(); err != nil {
+	// deps.dev relates projects to a version. go.mod can ask for one it does not
+	// know, such as a version that a replace directive substitutes, so the
+	// latest version answers for that and for a package go.mod does not list.
+	var ver *depsDevVersionResponse
+	var err error
+	if r.CurrentVersion.Data != "" {
+		ver, err = fetchVersion(conn.HttpClient, r.Name.Data, r.CurrentVersion.Data)
+		if err != nil && !errors.Is(err, llx.ErrNotFound) {
 			return nil, err
 		}
-		version = r.LatestVersion.Data
 	}
-
-	if version == "" {
-		r.Project.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-
-	ver, err := fetchVersion(conn.HttpClient, r.Name.Data, version)
-	if err != nil {
-		return nil, err
+	if ver == nil {
+		latest := r.GetLatestVersion()
+		if latest.Error != nil {
+			return nil, latest.Error
+		}
+		if latest.Data == "" {
+			r.Project.State = plugin.StateIsNull | plugin.StateIsSet
+			return nil, nil
+		}
+		if ver, err = fetchVersion(conn.HttpClient, r.Name.Data, latest.Data); err != nil {
+			return nil, err
+		}
 	}
 
 	// Prefer the source repository relation; fall back to the first related

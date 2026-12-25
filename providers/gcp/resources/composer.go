@@ -67,8 +67,8 @@ func (g *mqlGcpProjectComposerService) environments() ([]any, error) {
 		return nil, err
 	}
 
-	var res []any
-	for _, region := range regions.Items {
+	return fanOutAll(regions.Items, func(region *compute.Region) ([]any, error) {
+		var res []any
 		parent := fmt.Sprintf("projects/%s/locations/%s", projectId, region.Name)
 		req := svc.Projects.Locations.Environments.List(parent)
 		if err := req.Pages(ctx, func(page *composer.ListEnvironmentsResponse) error {
@@ -130,15 +130,14 @@ func (g *mqlGcpProjectComposerService) environments() ([]any, error) {
 				// project with a dozen environments reported none.
 				log.Debug().Str("project", projectId).Str("region", region.Name).
 					Msg("cloud composer not available in region, skipping")
-				continue
+				return res, nil
 			}
 			// Surface transient or server-side errors instead of silently
 			// dropping this region's environments from the result set.
 			return nil, err
 		}
-	}
-
-	return res, nil
+		return res, nil
+	})
 }
 
 type mqlGcpProjectComposerServiceEnvironmentInternal struct {

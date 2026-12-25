@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -61,6 +64,13 @@ func backupArgs(serverID, backend string, b *connection.Backup) map[string]*llx.
 	}
 }
 
+// isNotImplemented reports whether the server answered that it cannot list
+// backups. Older releases, 1.29 among them, answer 500 "not implemented".
+func isNotImplemented(err error) bool {
+	ae, ok := errors.AsType[*connection.APIError](err)
+	return ok && ae.StatusCode == http.StatusInternalServerError && strings.Contains(ae.Body, "not implemented")
+}
+
 // backups lists the backups of every enabled backup backend. A backend this
 // credential may not read is skipped, so the backups of the others still
 // report.
@@ -78,6 +88,9 @@ func (r *mqlWeaviateInstance) backups() ([]any, error) {
 			if isForbidden(err) {
 				log.Debug().Err(err).Str("backend", backend).Msg("weaviate> cannot list backups of backend")
 				continue
+			}
+			if isNotImplemented(err) {
+				return nil, llx.NotApplicable(fmt.Errorf("this Weaviate version cannot list the backups of backend %q: %w", backend, err))
 			}
 			return nil, err
 		}

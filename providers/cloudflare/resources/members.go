@@ -112,7 +112,7 @@ func (c *mqlCloudflareAccount) fetchMembers() ([]accountMember, error) {
 func (c *mqlCloudflareAccount) members() ([]any, error) {
 	members, err := c.fetchMembers()
 	if err != nil {
-		return degradedList(err)
+		return unreadList(err, &c.Members, accountSettingsReadPermission)
 	}
 
 	results := []any{}

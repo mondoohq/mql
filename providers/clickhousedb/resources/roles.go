@@ -8,9 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-
-	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/clickhousedb/connection"
 )
 
 // mqlClickhousedbInstanceInternal caches system.role_grants, read once for
@@ -125,10 +122,7 @@ func heldRoles(inst *mqlClickhousedbInstance, name string, forUser bool) ([]any,
 	}
 	users, roles, err := inst.roleGrants()
 	if err != nil {
-		if connection.IsPermissionError(err) && !plugin.StructuredErrors() {
-			return []any{}, nil
-		}
-		return nil, err
+		return refusedList(err, "SELECT ON system.role_grants")
 	}
 	m := roles
 	if forUser {

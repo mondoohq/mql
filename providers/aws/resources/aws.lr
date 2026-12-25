@@ -2612,7 +2612,8 @@ private aws.kms.key @defaults("id region aliases description") {
   // Null when the key policy withholds kms:GetKeyRotationStatus, which
   // AWS-managed keys such as alias/aws/acm do even for an account
   // administrator. Null means the rotation state could not be read, not that
-  // rotation is off.
+  // rotation is off. False for a key in a custom key store (CloudHSM or
+  // external), which KMS cannot rotate.
   keyRotationEnabled() bool
   // Raw key metadata as returned by the KMS DescribeKey API
   //
@@ -2689,7 +2690,10 @@ private aws.kms.key @defaults("id region aliases description") {
   origin() string
   // Identifier of the current key material version backing the key
   currentKeyMaterialId() string
-  // CloudHSM cluster hosting the key's material (null unless the key origin is AWS_CLOUDHSM)
+  // CloudHSM cluster hosting the key's material
+  //
+  // Null unless the key origin is AWS_CLOUDHSM, and null when the cluster no
+  // longer exists.
   cloudHsmCluster() aws.cloudhsm.cluster
   // Custom key store that hosts the key's material (null when AWS-managed)
   customKeyStore() aws.kms.customKeyStore
@@ -25322,6 +25326,19 @@ private aws.ec2.networkinterface @defaults("id privateIpAddress macAddress") {
   effectiveIngress() []aws.network.effectiveIngress
   // Whether this is an IPv6 only network interface
   ipv6Native bool
+  // IPv6 addresses assigned to the network interface
+  //
+  // Empty when the interface has none. A VPC assigns IPv6 addresses from
+  // globally unique ranges or from private ranges (such as `fd00::/8`), so an
+  // address alone does not mean the interface is reachable from the internet.
+  // Prefixes delegated to the interface are not included.
+  ipv6Addresses []string
+  // Whether inbound internet traffic to an interface with IPv6 addresses is dropped
+  //
+  // When true, the interface is reachable from peered VPCs and networks connected
+  // through a transit gateway, but not from the internet, and no Elastic IP can be
+  // assigned to it. Null when AWS does not report the setting.
+  internetGatewayTrafficDenied bool
   // MAC address of the network interface
   macAddress string
   // Private DNS name of the network interface (IPv4)

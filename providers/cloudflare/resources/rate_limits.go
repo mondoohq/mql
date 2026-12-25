@@ -4,9 +4,13 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
+	cloudflare "github.com/cloudflare/cloudflare-go/v7"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 	"go.mondoo.com/mql/types"
@@ -65,7 +69,13 @@ func (c *mqlCloudflareZone) rateLimitRules() ([]any, error) {
 		}
 		uri := fmt.Sprintf("zones/%s/rate_limits?page=%d&per_page=100", c.Id.Data, page)
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
-			return degradedList(err)
+			// Cloudflare retired this API, and answers 410 for every zone. That
+			// says nothing about the limits a zone has.
+			var apiErr *cloudflare.Error
+			if plugin.StructuredErrors() && errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusGone {
+				return nil, llx.Gone(err)
+			}
+			return unreadList(err, &c.RateLimitRules)
 		}
 
 		for i := range env.Result {

@@ -134,6 +134,16 @@ func (v *mqlVsphereHost) hostInfo() (*mo.HostSystem, error) {
 	return v.host, nil
 }
 
+// vmCount counts the virtual machines registered on the host. vSphere models a
+// template as a virtual machine, so templates count too.
+func (v *mqlVsphereHost) vmCount() (int64, error) {
+	info, err := v.hostInfo()
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(info.Vm)), nil
+}
+
 // cryptoKey returns the host key that encrypts the host's core dumps; null
 // when the host has no host key.
 func (v *mqlVsphereHost) cryptoKey() (*mqlVsphereEncryptionKey, error) {

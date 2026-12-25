@@ -35,7 +35,7 @@ func TestInitTlsSetsStartTls(t *testing.T) {
 	assert.Equal(t, "smtp", args["startTls"].Value)
 
 	// Synthetic: a query names the protocol of a mail or directory port.
-	for _, protocol := range []string{"imap", "pop3", "ldap"} {
+	for _, protocol := range []string{"imap", "pop3", "ldap", "ftp", "xmpp", "xmpp-server", "postgres"} {
 		args, _, err = initTls(nil, map[string]*llx.RawData{
 			"socket":   llx.StringData("placeholder"),
 			"startTls": llx.StringData(protocol),
@@ -47,9 +47,9 @@ func TestInitTlsSetsStartTls(t *testing.T) {
 	// Synthetic: a protocol without an upgrade is refused before any dial.
 	_, _, err = initTls(nil, map[string]*llx.RawData{
 		"socket":   llx.StringData("placeholder"),
-		"startTls": llx.StringData("ftp"),
+		"startTls": llx.StringData("mysql"),
 	})
-	require.ErrorContains(t, err, "startTls must be one of")
+	require.ErrorContains(t, err, "startTls must be one of: smtp, imap, pop3, ldap, ftp, xmpp, xmpp-server, postgres")
 }
 
 func testSocket(address string, port int) *mqlSocket {
@@ -74,7 +74,7 @@ func testTls(socket *mqlSocket, startTls string) *mqlTls {
 
 // The Go handshake behind negotiatedGroup and the certificate collection both
 // run after the upgrade, for each protocol. Server lines: Measured, Dovecot
-// 2.4.2 and OpenLDAP 2.6.10 (see starttlstest).
+// 2.4.2, OpenLDAP 2.6.10, vsftpd 3.0.5 and PostgreSQL 17.12 (see starttlstest).
 func TestTls_NegotiatedGroupAndCertificatesBehindStartTLS(t *testing.T) {
 	cases := []struct {
 		protocol string
@@ -83,6 +83,8 @@ func TestTls_NegotiatedGroupAndCertificatesBehindStartTLS(t *testing.T) {
 		{starttls.IMAP, starttlstest.DovecotIMAP},
 		{starttls.POP3, starttlstest.DovecotPOP3},
 		{starttls.LDAP, starttlstest.OpenLDAP},
+		{starttls.FTP, starttlstest.VsftpdFTP},
+		{starttls.Postgres, starttlstest.PostgreSQL},
 	}
 	for _, tc := range cases {
 		t.Run(tc.protocol, func(t *testing.T) {
@@ -104,6 +106,45 @@ func TestTls_NegotiatedGroupAndCertificatesBehindStartTLS(t *testing.T) {
 			assert.Equal(t, "X25519MLKEM768", group)
 		})
 	}
+}
+
+// An XMPP stream is opened for the domain name of the resource, which is what
+// the server answers for: the fake Prosody only goes on when the stream
+// header names xmpp.lab.test. Server lines: Measured, Prosody 13.0.1.
+func TestTls_XMPPOpensTheStreamForTheDomainName(t *testing.T) {
+	cases := []struct {
+		protocol string
+		script   starttlstest.Script
+	}{
+		{starttls.XMPP, starttlstest.ProsodyXMPP},
+		{starttls.XMPPServer, starttlstest.ProsodyXMPPServer},
+	}
+	for _, tc := range cases {
+		t.Run(tc.protocol, func(t *testing.T) {
+			conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "xmpp.lab.test")}}
+			srv := starttlstest.New(t, tc.script, conf)
+			socket := testSocket("127.0.0.1", srv.Port())
+			res := testTls(socket, tc.protocol)
+			res.DomainName.Data = "xmpp.lab.test"
+
+			group, err := res.negotiatedGroup(socket, "xmpp.lab.test")
+			require.NoError(t, err)
+			assert.Equal(t, "X25519MLKEM768", group)
+		})
+	}
+}
+
+// The name an upgrade addresses the server by: the domain name, else the
+// socket's host unless that is an IP address.
+func TestTls_UpgradeServerName(t *testing.T) {
+	res := testTls(testSocket("192.0.2.10", 5222), starttls.XMPP)
+	assert.Equal(t, "", res.upgradeServerName())
+
+	res = testTls(testSocket("xmpp.example.com", 5222), starttls.XMPP)
+	assert.Equal(t, "xmpp.example.com", res.upgradeServerName())
+
+	res.DomainName.Data = "example.com"
+	assert.Equal(t, "example.com", res.upgradeServerName())
 }
 
 // Synthetic: an endpoint that speaks TLS from the first byte gets a
@@ -248,4 +289,24 @@ func TestExplainRefusedHandshake(t *testing.T) {
 		dialErr := handshakeError(t, addr)
 		assert.Equal(t, dialErr, explainRefusedHandshake(dialErr, true))
 	})
+}
+
+// Synthetic: every form a tls or smtp target can take.
+func TestSplitTarget(t *testing.T) {
+	for target, want := range map[string][2]string{
+		"example.com":             {"example.com", ""},
+		"example.com:8443":        {"example.com", "8443"},
+		"tcp://10.0.0.1:443":      {"10.0.0.1", "443"},
+		"2001:db8::1":             {"2001:db8::1", ""},
+		"[2001:db8::1]":           {"2001:db8::1", ""},
+		"tcp://[2001:db8::1]:465": {"2001:db8::1", "465"},
+	} {
+		address, port, ok := splitTarget(target)
+		assert.True(t, ok, target)
+		assert.Equal(t, want, [2]string{address, port}, target)
+	}
+	for _, target := range []string{"", "[2001:db8::1", "[2001:db8::1]443", "[example]:443"} {
+		_, _, ok := splitTarget(target)
+		assert.False(t, ok, target)
+	}
 }

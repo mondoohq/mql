@@ -119,3 +119,9 @@ func TestFirefoxPoliciesMacPreferencesMalformed(t *testing.T) {
 	})
 	assert.Error(t, ff.GetConfigured().Error)
 }
+
+func TestFirefoxRegistryChildNamesQuery(t *testing.T) {
+	// Synthetic: PowerShell reads a typographic quote as a single quote too.
+	assert.Contains(t, firefoxRegistryChildNamesQuery("HKLM\\Mozilla\\it's l\u2019outil"),
+		"('Registry::' + 'HKLM\\Mozilla\\it''s l\u2019\u2019outil')")
+}

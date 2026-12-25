@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "hcp",
 	ID:      "go.mondoo.com/mql/providers/hcp",
-	Version: "14.1.0",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -48,10 +48,11 @@ Examples:
   cnspec shell hcp --workload-identity-provider iam/project/<project-id>/service-principal/<name>/workload-identity-provider/<name> --identity-token-file /path/to/token
   cnspec shell hcp --org-id <org-id> --client-id <id> --client-secret <secret>
   cnspec shell hcp --project-id <project-id> --client-id <id> --client-secret <secret>
+  cnspec shell hcp --geography eu --client-id <id> --client-secret <secret>
 
 Notes:
   Set HCP_CLIENT_ID, HCP_CLIENT_SECRET, HCP_CRED_FILE, HCP_ORGANIZATION_ID,
-  or HCP_PROJECT_ID to omit the matching flags.
+  HCP_PROJECT_ID, or HCP_GEOGRAPHY to omit the matching flags.
 `,
 			Discovery: []string{
 				connection.DiscoveryAuto,
@@ -105,6 +106,12 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HCP project id for a single-project connect",
+				},
+				{
+					Long:    connection.OptionGeography,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "HCP geography to connect to: us (default) or eu; defaults to HCP_GEOGRAPHY",
 				},
 			},
 		},

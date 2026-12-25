@@ -5,9 +5,11 @@ package resources
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -38,10 +40,11 @@ func roleRows(runtime *plugin.Runtime) ([]roleRow, error) {
 		list := []roleRow{}
 		for rows.Next() {
 			var row roleRow
-			if err := rows.Scan(&row.name, &row.canLogin, &row.isAdmin, &row.validUntil, &row.memberOf); err != nil {
+			var validUntil pgtype.Timestamptz
+			if err := rows.Scan(&row.name, &row.canLogin, &row.isAdmin, &validUntil, &row.memberOf); err != nil {
 				return nil, err
 			}
-			row.validUntil = utc(row.validUntil)
+			row.validUntil = roleValidUntil(validUntil)
 			list = append(list, row)
 		}
 		return list, rows.Err()
@@ -50,6 +53,19 @@ func roleRows(runtime *plugin.Runtime) ([]roleRow, error) {
 		return nil, err
 	}
 	return v.([]roleRow), nil
+}
+
+// roleValidUntil returns when a role's password stops being valid, or nil when
+// it never does: the role has no VALID UNTIL option, or VALID UNTIL 'infinity'.
+func roleValidUntil(v pgtype.Timestamptz) *time.Time {
+	if !v.Valid || v.InfinityModifier == pgtype.Infinity {
+		return nil
+	}
+	if v.InfinityModifier == pgtype.NegativeInfinity {
+		never := llx.NeverPastTime
+		return &never
+	}
+	return utc(&v.Time)
 }
 
 func roleArgs(row roleRow) map[string]*llx.RawData {
@@ -322,11 +338,21 @@ func (r *mqlCockroachdbRole) defaultSessionVariables() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	for k, v := range defaults[allRoles] {
-		out[k] = v
-	}
-	for k, v := range defaults[r.Name.Data] {
+	for k, v := range effectiveDefaults(defaults, r.Name.Data) {
 		out[k] = v
 	}
 	return out, nil
+}
+
+// effectiveDefaults returns the defaults a role's sessions start with: those
+// set for every role, overridden by its own. CockroachDB applies no defaults
+// to root and the internal node user, not even those of ALTER ROLE ALL.
+func effectiveDefaults(defaults map[string]map[string]string, role string) map[string]string {
+	out := map[string]string{}
+	if role == "root" || role == "node" {
+		return out
+	}
+	maps.Copy(out, defaults[allRoles])
+	maps.Copy(out, defaults[role])
+	return out
 }

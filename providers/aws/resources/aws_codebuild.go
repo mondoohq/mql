@@ -124,14 +124,20 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("name and region required to fetch codebuild project")
 	}
 
-	// This resource keys its __id on the name alone, so that is the probe key.
-	if cached := cachedArg(runtime, ResourceAwsCodebuildProject, args, "name"); cached != nil {
-		return args, cached, nil
-	}
-
 	name := args["name"].Value.(string)
 	region := args["region"].Value.(string)
 	conn := runtime.Connection.(*connection.AwsConnection)
+
+	projectArn := arn.ARN{
+		Partition: kmsPartitionForRegion(region),
+		Service:   "codebuild",
+		Region:    region,
+		AccountID: conn.AccountId(),
+		Resource:  "project/" + name,
+	}
+	if cached := cachedByArn(runtime, ResourceAwsCodebuildProject, projectArn.String()); cached != nil {
+		return args, cached, nil
+	}
 
 	svc := conn.Codebuild(region)
 	ctx := context.Background()

@@ -293,6 +293,10 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 		return nil, err
 	}
 	defer c.closeSession(session)
+	if err := ctx.Err(); err != nil {
+		// the deadline passed while the session opened: do not start the command
+		return nil, err
+	}
 
 	// start ssh call
 	session.Stdout = res.Stdout
@@ -302,7 +306,7 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		c.closeSession(session)
+		c.interruptSession(session)
 		if err := output.Error(); err != nil {
 			return nil, err
 		}
@@ -333,6 +337,19 @@ func (c *Connection) runRawCommandContext(parent context.Context, command string
 // newSessionContext also bounds waiting for the server to acknowledge a new
 // SSH channel. Closing the transport is required when no channel exists yet.
 func (c *Connection) newSessionContext(ctx context.Context) (*ssh.Session, error) {
+	if shared.RunOnlyCancel(ctx) {
+		// The caller's deadline is for the command, not for opening the
+		// session: giving up on a slow open closes the client, which every
+		// other command of the connection shares. Open under the normal
+		// command budget; a caller whose deadline passed meanwhile ends the
+		// command it never started.
+		budget, cancel, err := shared.CommandContext(context.WithoutCancel(ctx))
+		if err != nil {
+			return nil, err
+		}
+		defer cancel()
+		ctx = budget
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -363,6 +380,26 @@ func (c *Connection) newSessionContext(ctx context.Context) (*ssh.Session, error
 		_ = client.Close()
 		return nil, ctx.Err()
 	}
+}
+
+// interruptSession asks the server to end the command of a session, then closes
+// the session. Closing alone does not end the command: without a terminal
+// nothing sends it a hangup, so it keeps running on the target with no reader.
+// The request is best effort: OpenSSH accepts it from 7.9 on, refuses it for a
+// forced command, and OpenSSH for Windows ignores it. With sudo it reaches sudo
+// and the shell sudo started, which pass it on only if the command replaced that
+// shell (exec). What ends a command for certain is a limit on the target itself,
+// such as the timeout command a bounded cat read runs under. Only
+// runRawCommandContext sends it; streamed commands (command_stream.go) just close
+// their session.
+func (c *Connection) interruptSession(session *ssh.Session) {
+	done := make(chan struct{})
+	go func() { _ = session.Signal(ssh.SIGTERM); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(100 * time.Millisecond):
+	}
+	c.closeSession(session)
 }
 
 // A stalled peer can also stop reading channel-close messages. Escalate to

@@ -46,6 +46,8 @@ func rightTypeLabel(ace aceEntry) string {
 		return "WriteDACL"
 	case ace.mask&rightGenericWrite != 0, writesAllProperties(ace):
 		return "GenericWrite"
+	case grantsAllExtendedRights(ace):
+		return "AllExtendedRights"
 	default:
 		return fmt.Sprintf("0x%08x", ace.mask)
 	}
@@ -175,16 +177,11 @@ func scanTargetACL(conn *connection.ActiveDirectoryConnection, target criticalTa
 			switch ace.objectGUID {
 			case guidDSReplicationGetChanges, guidDSReplicationGetChangesAll, guidForceChangePassword:
 				dangerous = true
-			case "": // Empty objectGUID = All Extended Rights (includes replication)
-				if ace.mask&rightDSControlAccess != 0 {
-					dangerous = true
-				}
 			}
-			if !dangerous && hasDangerousACE(ace) {
-				dangerous = true
-			}
-		case 0x00: // Basic ACE
-			dangerous = hasDangerousACE(ace)
+		}
+		// All extended rights include directory replication (DCSync).
+		if hasDangerousACE(ace) || grantsAllExtendedRights(ace) {
+			dangerous = true
 		}
 
 		if !dangerous {

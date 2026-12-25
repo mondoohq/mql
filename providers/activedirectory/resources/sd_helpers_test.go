@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/binary"
+	"slices"
 	"testing"
 
 	"go.mondoo.com/mql/providers/activedirectory/connection"
@@ -436,6 +437,26 @@ func TestExtractEnrollmentPermissions(t *testing.T) {
 			wantLowPriv: false,
 		},
 		{
+			// Measured: a template on a Samba 4.22.10 AD DC, 2026-12-22,
+			// (OA;;CR;;;AU): every extended right, enrollment included.
+			name: "object ACE without a GUID = all extended rights",
+			sd: parsedSD{aces: []aceEntry{
+				{aceType: 0x05, mask: 0x100, sid: "S-1-5-11"},
+			}},
+			wantSIDs:    1,
+			wantLowPriv: true,
+		},
+		{
+			// Measured: same DC. Enroll and AutoEnroll are two ACEs.
+			name: "enroll and auto-enroll for one principal",
+			sd: parsedSD{aces: []aceEntry{
+				{aceType: 0x05, mask: 0x100, sid: "S-1-1-0", objectGUID: guidCertificateEnrollment},
+				{aceType: 0x05, mask: 0x100, sid: "S-1-1-0", objectGUID: guidAutoEnroll},
+			}},
+			wantSIDs:    1,
+			wantLowPriv: true,
+		},
+		{
 			name:        "empty SD",
 			sd:          parsedSD{},
 			wantSIDs:    0,
@@ -585,5 +606,22 @@ func TestHasDangerousACE(t *testing.T) {
 				t.Errorf("hasDangerousACE(%+v) = %v, want %v", tt.ace, got, tt.want)
 			}
 		})
+	}
+}
+
+// Measured: ACEs on the AIA and OID containers of a Samba 4.22.10 AD DC,
+// 2026-12-22: one principal with two write ACEs, and a write granted by an
+// object ACE that names no property.
+func TestLowPrivDangerousSIDs(t *testing.T) {
+	got := lowPrivDangerousSIDs(parsedSD{aces: []aceEntry{
+		{aceType: 0x00, mask: rightWriteDACL, sid: "S-1-5-11"},
+		{aceType: 0x00, mask: rightWriteOwner, sid: "S-1-5-11"},
+		{aceType: 0x05, mask: rightWriteProperty, sid: "S-1-1-0"},
+		// Synthetic: narrower or administrative grants.
+		{aceType: 0x05, mask: rightWriteProperty, sid: "S-1-5-7", objectGUID: guidAutoEnroll},
+		{aceType: 0x00, mask: rightFullControl, sid: "S-1-5-18"},
+	}})
+	if want := []string{"S-1-5-11", "S-1-1-0"}; !slices.Equal(got, want) {
+		t.Errorf("lowPrivDangerousSIDs = %v, want %v", got, want)
 	}
 }

@@ -117,10 +117,185 @@ var rsyslogBlockKeywords = map[string]bool{
 // `keyword(...)` block from the rsyslogBlockKeywords set. The returned
 // lines carry the source line number of the *opening* token so audits
 // can point at the directive head, not its closing paren.
+//
+// An `if` expression may span lines too; rsyslog reads it up to its `then`.
+// The lines after an `if` without one are joined to it as far as the line
+// with the `then`. Without any, the lines stay as they are.
 func coalesceRsyslogLines(sourceFile, content string) []rsyslogLine {
-	return coalesceParenBlocks(sourceFile, content, func(line string) bool {
+	lines := coalesceParenBlocks(sourceFile, content, func(line string) bool {
 		return hasBlockKeyword(line) || hasEmbeddedAction(line)
 	})
+	out := make([]rsyslogLine, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
+		if _, open := splitRsyslogStatements(l.text); open {
+			for j, text := i+1, l.text; j < len(lines); j++ {
+				text += " " + lines[j].text
+				if _, open := splitRsyslogStatements(text); !open {
+					l.text = text
+					i = j
+					break
+				}
+			}
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// rsyslogObject matches the start of a `keyword(...)` statement.
+var rsyslogObject = regexp.MustCompile(`(?i)^[a-z_]+\s*\(`)
+
+// rsyslogForeachDo matches the `do` that ends the head of a foreach.
+var rsyslogForeachDo = regexp.MustCompile(`(?i)\)\s*do\b`)
+
+// splitRsyslogStatements splits a logical line into its statements the way
+// rsyslog's lexer (grammar/lexer.l) tokenizes them, because RainerScript does
+// not need a new line between statements: `ruleset(name="r") { action(...) stop
+// }` is five of them. `if ... then`, `else`, `{` and `}` are statements of
+// their own here. A selector stays together with its target, and `&` with its
+// action. A legacy action (`/var/log/x`, `@host`, `|pipe`, `:omusrmsg:*`) and
+// a `$Directive` run to the end of the line, a `}` included.
+//
+// open reports that the line ends inside the expression of an `if`.
+func splitRsyslogStatements(text string) (parts []string, open bool) {
+	rest := strings.TrimSpace(text)
+	for rest != "" {
+		n := rsyslogStatementLen(rest)
+		if n < 0 {
+			return append(parts, rest), true
+		}
+		if part := strings.TrimSpace(rest[:n]); part != ";" {
+			parts = append(parts, part)
+		}
+		rest = strings.TrimSpace(rest[n:])
+	}
+	return parts, false
+}
+
+// rsyslogStatementLen returns the length of the statement s starts with, or -1
+// for an `if` without its `then`.
+func rsyslogStatementLen(s string) int {
+	switch s[0] {
+	case '{', '}', ';', '~':
+		return 1
+	case '$', '/', '-', '|', '@', '?', '^', '>':
+		return len(s)
+	case '&':
+		n := 1 + leadingRsyslogSpace(s[1:])
+		return n + rsyslogTargetLen(s[n:])
+	case ':':
+		if m := rsyslogPropertyFilter.FindStringSubmatchIndex(s); m != nil {
+			return m[6]
+		}
+		return len(s)
+	}
+	word := 0
+	for word < len(s) && !isRsyslogSpace(s[word]) && strings.IndexByte("{}(;", s[word]) < 0 {
+		word++
+	}
+	switch strings.ToLower(s[:word]) {
+	case "if":
+		_, rest, ok := splitRsyslogIf(s)
+		if !ok {
+			return -1
+		}
+		return len(s) - len(rest)
+	case "else", "stop", "continue":
+		return word
+	case "call":
+		n := word + leadingRsyslogSpace(s[word:])
+		for n < len(s) && (isRsyslogWordByte(s[n])) {
+			n++
+		}
+		return n
+	case "set", "unset", "reset", "call_indirect":
+		if i := strings.IndexByte(blankQuoted(s), ';'); i >= 0 {
+			return i + 1
+		}
+		return len(s)
+	case "foreach":
+		if m := rsyslogForeachDo.FindStringIndex(blankQuoted(s)); m != nil {
+			return m[1]
+		}
+		return len(s)
+	}
+
+	if rsyslogObject.MatchString(s) {
+		return rsyslogParenEnd(s)
+	}
+
+	// A selector and its target.
+	m := rsyslogSelector.FindStringSubmatchIndex(s)
+	if m == nil {
+		return len(s)
+	}
+	return m[4] + rsyslogTargetLen(s[m[4]:])
+}
+
+// rsyslogTargetLen returns the length of the action after a selector or `&`:
+// an `action(...)` object, `stop`, `~`, a whole `{ ... }` block, the `{` of a
+// block that goes on past this line, or a legacy action up to the end of the
+// line.
+func rsyslogTargetLen(s string) int {
+	switch {
+	case s == "":
+		return 0
+	case s[0] == '{':
+		if n := rsyslogBraceEnd(s); n > 0 {
+			return n
+		}
+		return 1
+	case s[0] == '~':
+		return 1
+	case rsyslogObject.MatchString(s):
+		return rsyslogParenEnd(s)
+	case len(s) >= 4 && strings.EqualFold(s[:4], "stop") && (len(s) == 4 || !isRsyslogWordByte(s[4])):
+		return 4
+	}
+	return len(s)
+}
+
+// rsyslogParenEnd returns the offset just after the parenthesis that closes
+// the first one in s, or len(s) when it is never closed.
+func rsyslogParenEnd(s string) int {
+	depth := 0
+	for i, c := range []byte(blankQuoted(s)) {
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth <= 0 {
+				return i + 1
+			}
+		}
+	}
+	return len(s)
+}
+
+// rsyslogBraceEnd returns the offset just after the brace that closes the one
+// s starts with, or 0 when it is not in s.
+func rsyslogBraceEnd(s string) int {
+	depth := 0
+	for i, c := range []byte(blankQuoted(s)) {
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return 0
+}
+
+func leadingRsyslogSpace(s string) int {
+	n := 0
+	for n < len(s) && isRsyslogSpace(s[n]) {
+		n++
+	}
+	return n
 }
 
 // rsyslogEmbeddedAction matches an `action(` that follows a filter rather
@@ -327,7 +502,7 @@ var rsyslogActionStmt = regexp.MustCompile(`^action\s*\((.*)\)\s*$`)
 // `/* */` comments. The expression is returned normalized by
 // normalizeRsyslogExpr.
 func splitRsyslogIf(line string) (cond, rest string, ok bool) {
-	if len(line) < 3 || !strings.EqualFold(line[:2], "if") || (line[2] != '(' && !isRsyslogSpace(line[2])) {
+	if !isRsyslogIf(line) {
 		return "", "", false
 	}
 	expr := line[2:]
@@ -358,6 +533,11 @@ func splitRsyslogIf(line string) (cond, rest string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+// isRsyslogIf reports whether the line starts with the `if` keyword.
+func isRsyslogIf(line string) bool {
+	return len(line) >= 3 && strings.EqualFold(line[:2], "if") && (line[2] == '(' || isRsyslogSpace(line[2]))
 }
 
 // isRsyslogThen reports whether the `then` keyword starts at s[i]. Like a
@@ -459,9 +639,8 @@ var rsyslogPropertyFilter = regexp.MustCompile(`^:([A-Za-z0-9_$!.\-]+)\s*,\s*(!?
 // runs for the same filter as the statement above it.
 var rsyslogContinuation = regexp.MustCompile(`^&\s*(.*)$`)
 
-// rsyslogRulesetStmt matches a coalesced `ruleset(...)` declaration and
-// whatever follows it on the same line (usually the opening `{`).
-var rsyslogRulesetStmt = regexp.MustCompile(`^ruleset\s*\((.*)\)\s*(.*)$`)
+// rsyslogRulesetStmt matches a coalesced `ruleset(...)` declaration.
+var rsyslogRulesetStmt = regexp.MustCompile(`^ruleset\s*\((.*)\)$`)
 
 // rsyslogUDPServerRun matches imudp's legacy `$UDPServerRun <port>`.
 var rsyslogUDPServerRun = regexp.MustCompile(`(?i)^\$UDPServerRun\s+(\d+)\s*$`)
@@ -534,6 +713,8 @@ var rsyslogLegacyGlobalKeys = map[string]string{
 type rsyslogBlock struct {
 	condition string
 	ruleset   string
+	// otherwise is the condition of an `else` after the block.
+	otherwise string
 }
 
 // rsyslogParser carries the state rsyslog applies to later statements while
@@ -560,9 +741,13 @@ type rsyslogParser struct {
 	bindRuleset      map[string]string
 	udpServerAddress string
 	blocks           []rsyslogBlock
-	// pendingBlock is opened by the next `{` line, for a `ruleset(...)` or
-	// `if ... then` whose brace sits on the following line.
-	pendingBlock  *rsyslogBlock
+	// pendingBlock is the scope of the next statement, set by a
+	// `ruleset(...)`, `if ... then`, `else` or property filter. A `{` opens it
+	// as a block, any other statement is the only one in it.
+	pendingBlock *rsyslogBlock
+	// elseCondition is the condition of an `else` at this point, from the
+	// `if` branch that ended last.
+	elseCondition string
 	lastCondition string
 
 	// include, when set, is called for every include directive with the
@@ -607,15 +792,18 @@ func parseRsyslogFile(sourceFile, content string) []rsyslogEntry {
 // p.include so the included files are read at the point of their include.
 func (p *rsyslogParser) parseFile(sourceFile, content string) {
 	for _, l := range coalesceRsyslogLines(sourceFile, content) {
-		if p.include != nil {
-			if patterns := parseRsyslogIncludes(l.text); len(patterns) > 0 {
-				for _, pattern := range patterns {
-					p.include(pattern, sourceFile)
+		parts, _ := splitRsyslogStatements(l.text)
+		for _, part := range parts {
+			if p.include != nil {
+				if patterns := parseRsyslogIncludes(part); len(patterns) > 0 {
+					for _, pattern := range patterns {
+						p.include(pattern, sourceFile)
+					}
+					continue
 				}
-				continue
 			}
+			p.out = append(p.out, p.statement(rsyslogLine{text: part, sourceFile: l.sourceFile, sourceLine: l.sourceLine})...)
 		}
-		p.out = append(p.out, p.statement(l)...)
 	}
 }
 
@@ -654,25 +842,41 @@ func (p *rsyslogParser) withBlockConditions(own string) string {
 	return "(" + strings.Join(parts, ") and (") + ")"
 }
 
-// statement classifies a single (already coalesced) logical line and emits
-// zero or more typed entries. Most lines emit exactly one entry; legacy
+// statement classifies a single statement (see splitRsyslogStatements) and
+// emits zero or more typed entries. Most emit exactly one entry; legacy
 // multi-selector rules ("*.info;mail.none /path") fan out to one entry per
 // selector so each `facility.severity → target` pair is independently
 // queryable.
 func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 	line := l.text
 
-	// Block structure first: a closing brace may carry an `else` branch.
-	if strings.HasPrefix(line, "}") {
-		return p.closeBlock(l)
-	}
-	if strings.HasPrefix(line, "{") {
+	switch {
+	case line == "}":
+		p.closeBlock()
+		return nil
+	case line == "{":
 		b := rsyslogBlock{}
 		if p.pendingBlock != nil {
 			b = *p.pendingBlock
 			p.pendingBlock = nil
 		}
-		return p.openBlock(l, b, strings.TrimSpace(line[1:]))
+		p.blocks = append(p.blocks, b)
+		return nil
+	case strings.EqualFold(line, "else"):
+		p.pendingBlock = &rsyslogBlock{condition: p.elseCondition}
+		return nil
+	}
+	if cond, _, ok := splitRsyslogIf(line); ok {
+		p.ifThen(cond)
+		return nil
+	}
+	if p.pendingBlock != nil {
+		// `if ... then <statement>` without braces
+		p.blocks = append(p.blocks, *p.pendingBlock)
+		p.pendingBlock = nil
+		entries := p.statement(l)
+		p.closeBlock()
+		return entries
 	}
 
 	// Legacy $ModLoad first — cheapest and most common.
@@ -719,7 +923,7 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 	}
 
 	if m := rsyslogRulesetStmt.FindStringSubmatch(line); m != nil {
-		return p.rulesetDecl(l, parseKVArgs(m[1]), strings.TrimSpace(m[2]))
+		return p.rulesetDecl(l, parseKVArgs(m[1]))
 	}
 
 	// Modern keyword(...) statements: module / input / action / global.
@@ -744,15 +948,11 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 		}
 	}
 
-	// Filters without a selector: the action is surfaced, but there is no
+	// A filter without a selector: its action is surfaced, but there is no
 	// facility/severity rule to attach it to.
-	if cond, rest, ok := splitRsyslogIf(line); ok {
-		return p.ifThen(l, cond, rest)
-	}
-	if m := rsyslogPropertyFilter.FindStringSubmatch(line); m != nil {
-		cond := strings.TrimSpace(strings.TrimSuffix(line, m[3]))
-		p.lastCondition = p.withBlockConditions(cond)
-		return p.actionsFor(l, m[3], p.lastCondition)
+	if rsyslogPropertyFilter.MatchString(line) {
+		p.pendingBlock = &rsyslogBlock{condition: line}
+		return nil
 	}
 	if m := rsyslogContinuation.FindStringSubmatch(line); m != nil {
 		return p.actionsFor(l, m[1], p.lastCondition)
@@ -783,6 +983,22 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 		// The selector is the rule's own filter; enclosing `if` blocks
 		// still narrow what reaches it.
 		p.lastCondition = p.withBlockConditions("")
+		if inner, ok := strings.CutPrefix(target, "{"); ok {
+			// A block of several statements. No rule carries the selector for
+			// its actions, so it is their condition.
+			inner, whole := strings.CutSuffix(inner, "}")
+			parts, _ := splitRsyslogStatements(inner)
+			if !whole || len(parts) > 1 {
+				p.blocks = append(p.blocks, rsyslogBlock{condition: selectorList})
+				for _, part := range parts {
+					rules = append(rules, p.statement(rsyslogLine{text: part, sourceFile: l.sourceFile, sourceLine: l.sourceLine})...)
+				}
+				if whole {
+					p.closeBlock()
+				}
+				return rules
+			}
+		}
 		actions := p.actionsFor(l, target, p.lastCondition)
 		if len(actions) > 0 {
 			// The action follows the rules in the returned list.
@@ -803,64 +1019,26 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 	return nil
 }
 
-// openBlock pushes a `{` scope. Text after the brace on the same line is
-// parsed as a statement inside the block.
-func (p *rsyslogParser) openBlock(l rsyslogLine, b rsyslogBlock, rest string) []rsyslogEntry {
-	p.blocks = append(p.blocks, b)
-	if rest == "" {
-		return nil
-	}
-	return p.statement(rsyslogLine{text: rest, sourceFile: l.sourceFile, sourceLine: l.sourceLine})
-}
-
-// closeBlock pops the innermost `{` scope. `} else {`, `} else if ... then`,
-// and `} else <action>` continue with the opposite branch.
-func (p *rsyslogParser) closeBlock(l rsyslogLine) []rsyslogEntry {
-	var closed rsyslogBlock
+// closeBlock pops the innermost scope.
+func (p *rsyslogParser) closeBlock() {
 	if n := len(p.blocks); n > 0 {
-		closed = p.blocks[n-1]
+		p.elseCondition = p.blocks[n-1].otherwise
 		p.blocks = p.blocks[:n-1]
 	}
-	rest := strings.TrimSpace(strings.TrimPrefix(l.text, "}"))
-	if !strings.HasPrefix(rest, "else") {
-		if rest == "" {
-			return nil
-		}
-		return p.statement(rsyslogLine{text: rest, sourceFile: l.sourceFile, sourceLine: l.sourceLine})
-	}
-
-	rest = strings.TrimSpace(strings.TrimPrefix(rest, "else"))
-	elseCond := ""
-	if closed.condition != "" {
-		elseCond = "not (" + closed.condition + ")"
-	}
-	if cond, then, ok := splitRsyslogIf(rest); ok {
-		return p.ifThen(l, joinRsyslogConditions(elseCond, cond), then)
-	}
-	switch {
-	case strings.HasPrefix(rest, "{"):
-		return p.openBlock(l, rsyslogBlock{condition: elseCond}, strings.TrimSpace(rest[1:]))
-	case rest == "":
-		p.pendingBlock = &rsyslogBlock{condition: elseCond}
-		return nil
-	default:
-		p.lastCondition = p.withBlockConditions(elseCond)
-		return p.actionsFor(l, rest, p.lastCondition)
-	}
 }
 
-// ifThen handles `if <cond> then <rest>`: an action on the same line, a
-// block opening on this line or the next, or a one-line `{ ... }` block.
-func (p *rsyslogParser) ifThen(l rsyslogLine, cond, rest string) []rsyslogEntry {
-	if rest == "" {
-		p.pendingBlock = &rsyslogBlock{condition: cond}
-		return nil
+// ifThen puts the next statement under a condition. After an `else` or another
+// `if ... then`, that branch's condition applies as well, to the statement and
+// to the `else` that may follow it.
+func (p *rsyslogParser) ifThen(cond string) {
+	outer := ""
+	if p.pendingBlock != nil {
+		outer = p.pendingBlock.condition
 	}
-	if strings.HasPrefix(rest, "{") && !strings.HasSuffix(rest, "}") {
-		return p.openBlock(l, rsyslogBlock{condition: cond}, strings.TrimSpace(rest[1:]))
+	p.pendingBlock = &rsyslogBlock{
+		condition: joinRsyslogConditions(outer, cond),
+		otherwise: joinRsyslogConditions(outer, "not ("+cond+")"),
 	}
-	p.lastCondition = p.withBlockConditions(cond)
-	return p.actionsFor(l, rest, p.lastCondition)
 }
 
 func joinRsyslogConditions(a, b string) string {
@@ -873,25 +1051,18 @@ func joinRsyslogConditions(a, b string) string {
 	return "(" + a + ") and (" + b + ")"
 }
 
-// rulesetDecl records a `ruleset(name="...")` declaration and opens its
-// block when the brace is on the same line.
-func (p *rsyslogParser) rulesetDecl(l rsyslogLine, params map[string]any, rest string) []rsyslogEntry {
+// rulesetDecl records a `ruleset(name="...")` declaration and makes it the
+// scope of the block that follows.
+func (p *rsyslogParser) rulesetDecl(l rsyslogLine, params map[string]any) []rsyslogEntry {
 	name, _ := params["name"].(string)
-	decl := rsyslogEntry{
+	p.pendingBlock = &rsyslogBlock{ruleset: name}
+	return []rsyslogEntry{{
 		kind:       rsyslogKindRuleset,
 		sourceFile: l.sourceFile,
 		sourceLine: l.sourceLine,
 		ruleset:    name,
 		parameters: copyParamsWithout(params, "name"),
-	}
-	b := rsyslogBlock{ruleset: name}
-	switch {
-	case strings.HasPrefix(rest, "{"):
-		return append([]rsyslogEntry{decl}, p.openBlock(l, b, strings.TrimSpace(rest[1:]))...)
-	case rest == "":
-		p.pendingBlock = &b
-	}
-	return []rsyslogEntry{decl}
+	}}
 }
 
 // legacyDirective records the `$Directive value` lines that change how later

@@ -113,8 +113,8 @@ func listAcrossAgentLocations(kind string, locations []string, fn func(location 
 	res := []any{}
 	var firstErr error
 	failed := 0
-	for _, location := range locations {
-		items, err := fn(location)
+	for i, r := range fanOut(locations, fn) {
+		location, items, err := locations[i], r.items, r.err
 		if err != nil {
 			failed++
 			if firstErr == nil {

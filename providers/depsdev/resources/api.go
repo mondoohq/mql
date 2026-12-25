@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // errNotGitHubProject marks a project identifier that is not a github.com
@@ -101,6 +103,21 @@ type depsDevScorecardCheck struct {
 	} `json:"documentation"`
 }
 
+// statusError classifies a response other than 200 by its status.
+func statusError(resp *http.Response, err error) error {
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return llx.NotFound(err)
+	case resp.StatusCode == http.StatusTooManyRequests,
+		// GitHub answers 403 to a client that used up its rate limit.
+		resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0":
+		return llx.TooManyRequests(err)
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return llx.Unavailable(err)
+	}
+	return err
+}
+
 // fetchPackage retrieves package info (all versions) from deps.dev.
 // GET /v3/systems/go/packages/{package}
 func fetchPackage(client *http.Client, modulePath string) (*depsDevPackageResponse, error) {
@@ -114,7 +131,7 @@ func fetchPackage(client *http.Client, modulePath string) (*depsDevPackageRespon
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("deps.dev API returned %d for package %s: %s", resp.StatusCode, modulePath, string(body))
+		return nil, statusError(resp, fmt.Errorf("deps.dev API returned %d for package %s: %s", resp.StatusCode, modulePath, string(body)))
 	}
 
 	var result depsDevPackageResponse
@@ -139,7 +156,7 @@ func fetchVersion(client *http.Client, modulePath, version string) (*depsDevVers
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("deps.dev API returned %d for version %s@%s: %s", resp.StatusCode, modulePath, version, string(body))
+		return nil, statusError(resp, fmt.Errorf("deps.dev API returned %d for version %s@%s: %s", resp.StatusCode, modulePath, version, string(body)))
 	}
 
 	var result depsDevVersionResponse
@@ -163,7 +180,7 @@ func fetchProject(client *http.Client, projectID string) (*depsDevProjectRespons
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("deps.dev API returned %d for project %s: %s", resp.StatusCode, projectID, string(body))
+		return nil, statusError(resp, fmt.Errorf("deps.dev API returned %d for project %s: %s", resp.StatusCode, projectID, string(body)))
 	}
 
 	var result depsDevProjectResponse
@@ -218,7 +235,7 @@ func fetchGitHubRepo(client *http.Client, projectID string) (*githubRepoResponse
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("GitHub API returned %d for %s: %s", resp.StatusCode, ownerRepo, string(body))
+		return nil, statusError(resp, fmt.Errorf("GitHub API returned %d for %s: %s", resp.StatusCode, ownerRepo, string(body)))
 	}
 
 	var result githubRepoResponse

@@ -122,8 +122,15 @@ func newMqlOktaAssignedRole(runtime *plugin.Runtime, inner *okta.ListGroupAssign
 // "group", or "client" and principalID is the account, group, or OAuth client
 // the assignment was read from, which becomes the assignment's principal
 // back-reference and the key its scope targets are looked up under.
+//
+// The principal is part of the cache key because the assignment id alone does
+// not identify an assignment: for a standard role that can be scoped, Okta
+// derives the id from the role type, so every APP_ADMIN has the same one. Keyed
+// on that id, all of them would report the dates, the assignment type and the
+// principal of a single account.
 func newMqlOktaRole(runtime *plugin.Runtime, role *okta.Role, principalType, principalID string) (*mqlOktaRole, error) {
 	r, err := CreateResource(runtime, "okta.role", map[string]*llx.RawData{
+		"__id":           llx.StringData("okta.role/" + principalType + "/" + principalID + "/" + oktaStr(role.Id)),
 		"id":             llx.StringData(oktaStr(role.Id)),
 		"assignmentType": llx.StringData(oktaStr(role.AssignmentType)),
 		"created":        llx.TimeDataPtr(role.Created),

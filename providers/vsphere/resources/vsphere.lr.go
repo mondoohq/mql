@@ -1245,6 +1245,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.host.datastores": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetDatastores()).ToDataRes(types.Array(types.Resource("vsphere.datastore")))
 	},
+	"vsphere.host.vmCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetVmCount()).ToDataRes(types.Int)
+	},
 	"vsphere.host.bootInfo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetBootInfo()).ToDataRes(types.Resource("vsphere.host.bootInfo"))
 	},
@@ -3936,6 +3939,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.host.datastores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereHost).Datastores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.vmCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).VmCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"vsphere.host.bootInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8989,6 +8996,7 @@ type mqlVsphereHost struct {
 	IscsiAdapters               plugin.TValue[[]any]
 	Cluster                     plugin.TValue[*mqlVsphereCluster]
 	Datastores                  plugin.TValue[[]any]
+	VmCount                     plugin.TValue[int64]
 	BootInfo                    plugin.TValue[*mqlVsphereHostBootInfo]
 	SystemInfo                  plugin.TValue[*mqlVsphereHostSystemInfo]
 	DnsConfig                   plugin.TValue[*mqlVsphereHostDnsConfig]
@@ -9453,6 +9461,12 @@ func (c *mqlVsphereHost) GetDatastores() *plugin.TValue[[]any] {
 		}
 
 		return c.datastores()
+	})
+}
+
+func (c *mqlVsphereHost) GetVmCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.VmCount, func() (int64, error) {
+		return c.vmCount()
 	})
 }
 

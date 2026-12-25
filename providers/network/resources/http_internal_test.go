@@ -257,6 +257,12 @@ func TestParseSetCookieDirectives(t *testing.T) {
 		assert.Equal(t, llx.NilData, name)
 		assert.Equal(t, llx.NilData, value)
 	})
+
+	// Synthetic: a trailing semicolon after the last attribute.
+	t.Run("a trailing semicolon adds no attribute", func(t *testing.T) {
+		_, _, params := parseSetCookieDirectives("a=1; HttpOnly;")
+		assert.Equal(t, map[string]any{"httponly": ""}, params.Value)
+	})
 }
 
 func TestHttpHeaderSetCookie(t *testing.T) {
@@ -352,6 +358,13 @@ func TestParseCspDirectives(t *testing.T) {
 	t.Run("normalizes directive names, keeps values as sent", func(t *testing.T) {
 		m := parseCspDirectives([]any{"Default-Src 'self'; SCRIPT-SRC https://CDN.example.com"})
 		assert.Equal(t, map[string]any{"default-src": "'self'", "script-src": "https://CDN.example.com"}, m)
+	})
+
+	// Synthetic: a trailing semicolon and a repeated directive, both common in
+	// hand-written policies.
+	t.Run("a trailing semicolon adds no directive, the first of a repeated one counts", func(t *testing.T) {
+		m := parseCspDirectives([]any{"default-src 'self'; script-src 'none'; script-src *;"})
+		assert.Equal(t, map[string]any{"default-src": "'self'", "script-src": "'none'"}, m)
 	})
 }
 

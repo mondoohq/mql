@@ -382,3 +382,65 @@ func TestCertificateAlgorithmsSynthetic(t *testing.T) {
 		})
 	}
 }
+
+// Measured: OpenSSL 4.1.1, 2026-12-24, on the certificates in
+// testdata/certificates:
+// `openssl x509 -in <file> -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum`.
+// Fails if the digest is taken over anything but the subjectPublicKeyInfo
+// bytes of the certificate (the whole certificate, the bare key bits, a
+// re-encoding of the parsed key, which crypto/x509 cannot produce for ML-KEM,
+// SLH-DSA, Ed448 or X25519 keys), or is not lowercase hex.
+func TestCertificateSpkiSha256(t *testing.T) {
+	for _, tc := range []struct {
+		file string
+		want string
+	}{
+		{"ec-p256.pem", "0992e156863a8da0820a01c56bc59a71305855a80c38c278342b339afa95472e"},
+		{"ed25519.pem", "ee165d65d0f01136edbcb05ee5c2c0c72cd3f582803ff1e0db4d1f0e9ec762f3"},
+		{"ed448.pem", "29fb4dbac4c89d67f56a3555ddf7d15053ee4c4e2ef7fb9eea63e72187b778e4"},
+		{"x25519.pem", "4b7d489a4811e75c14056e34c74f4e9fde216b8d2ae63822768505341b553fc3"},
+		{"mldsa65.pem", "2932ae8cb688b83e6d9ce4b8702d077828e03845126998df890ce5cb48ebc69e"},
+		{"mlkem768.pem", "b9a4e8c892b17c6b2a6610c97f605a507d11b548d21a91b0b762b3cdd3c8c9af"},
+		{"slhdsa-sha2-128s.pem", "5b719391489cf52c6b017c0678634f63fec6efd49d50b37af4864983601fb82f"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			c := &mqlCertificate{
+				Pem: plugin.TValue[string]{Data: readTestFile(t, "./testdata/certificates/"+tc.file), State: plugin.StateIsSet},
+			}
+			// the accessor fills the field the runtime reads
+			_, err := c.spkiSha256()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, c.SpkiSha256.Data)
+			assert.Zero(t, c.SpkiSha256.State&plugin.StateIsNull)
+		})
+	}
+}
+
+// Synthetic (generated): a renewed certificate that keeps its key has the
+// same value, a certificate for another key does not, although the
+// certificates' own fingerprints all differ.
+func TestCertificateSpkiSha256IdentifiesTheKey(t *testing.T) {
+	issue := func(key *ecdsa.PrivateKey, serial int64) *x509.Certificate {
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: "www.example.com"},
+			NotBefore:    time.Unix(0, 0),
+			NotAfter:     time.Unix(1<<31-1, 0),
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		require.NoError(t, err)
+		cert, err := x509.ParseCertificate(der)
+		require.NoError(t, err)
+		return cert
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	first, renewed, other := issue(key, 1), issue(key, 2), issue(otherKey, 3)
+	assert.NotEqual(t, certificates.Fingerprints(first)["sha256"], certificates.Fingerprints(renewed)["sha256"])
+	assert.Equal(t, certificates.SPKISha256(first), certificates.SPKISha256(renewed))
+	assert.NotEqual(t, certificates.SPKISha256(first), certificates.SPKISha256(other))
+	assert.NotEqual(t, certificates.Fingerprints(first)["sha256"], certificates.SPKISha256(first))
+}

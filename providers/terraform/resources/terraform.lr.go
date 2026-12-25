@@ -222,6 +222,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.modules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraform).GetModules()).ToDataRes(types.Array(types.Resource("terraform.module")))
 	},
+	"terraform.lockFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraform).GetLockFiles()).ToDataRes(types.Array(types.Resource("terraform.lockFile")))
+	},
 	"terraform.blocks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraform).GetBlocks()).ToDataRes(types.Array(types.Resource("terraform.block")))
 	},
@@ -629,6 +632,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.modules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraform).Modules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.lockFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraform).LockFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"terraform.blocks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1263,6 +1270,7 @@ type mqlTerraform struct {
 	Files       plugin.TValue[[]any]
 	Tfvars      plugin.TValue[any]
 	Modules     plugin.TValue[[]any]
+	LockFiles   plugin.TValue[[]any]
 	Blocks      plugin.TValue[[]any]
 	Providers   plugin.TValue[[]any]
 	Datasources plugin.TValue[[]any]
@@ -1337,6 +1345,22 @@ func (c *mqlTerraform) GetModules() *plugin.TValue[[]any] {
 		}
 
 		return c.modules()
+	})
+}
+
+func (c *mqlTerraform) GetLockFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LockFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("terraform", c.__id, "lockFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lockFiles()
 	})
 }
 
@@ -2133,12 +2157,7 @@ func createTerraformLockFileProvider(runtime *plugin.Runtime, args map[string]*l
 		return res, err
 	}
 
-	if res.__id == "" {
-		res.__id, err = res.id()
-		if err != nil {
-			return nil, err
-		}
-	}
+	// to override __id implement: id() (string, error)
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("terraform.lockFile.provider", res.__id)

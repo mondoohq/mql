@@ -13,12 +13,14 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	corev1 "k8s.io/api/core/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -207,4 +209,31 @@ func TestListRefusal(t *testing.T) {
 	_, err = d.GetKindResources(context.Background(), podsApiResource(), "", true)
 	require.NoError(t, err)
 	assert.NoError(t, d.ListRefusal(podsApiResource()), "a later list that succeeds clears the refusal")
+}
+
+// Connections name an in-cluster scan after the first node. The nodes are read
+// once for all of them, and only the first one.
+func TestFirstNodeName(t *testing.T) {
+	client := kubefake.NewClientset()
+	fail := true
+	var limits []int64
+	client.PrependReactor("list", "nodes", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		limits = append(limits, a.(k8stesting.ListActionImpl).ListOptions.Limit)
+		if fail {
+			return true, nil, errors.New("etcdserver: request timed out")
+		}
+		return true, &corev1.NodeList{Items: []corev1.Node{{Name: "node-a"}}}, nil
+	})
+	d := &Discovery{Clientset: client}
+
+	_, err := d.FirstNodeName(context.Background())
+	require.Error(t, err)
+
+	fail = false
+	for range 3 {
+		name, err := d.FirstNodeName(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, "node-a", name)
+	}
+	assert.Equal(t, []int64{1, 1}, limits, "a failure is retried, a name is kept")
 }

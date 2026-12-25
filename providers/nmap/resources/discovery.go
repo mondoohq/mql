@@ -6,6 +6,7 @@ package resources
 import (
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -42,7 +43,16 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 		if err != nil {
 			return nil, err
 		}
-		hosts := targetResource.(*mqlNmapNetwork).GetHosts().Data
+		target := targetResource.(*mqlNmapNetwork)
+		found := target.GetHosts()
+		if found.Error != nil {
+			log.Error().Err(found.Error).Str("network", network).Msg("nmap> could not scan the network")
+			continue
+		}
+		hosts := found.Data
+		if len(hosts) == 0 {
+			log.Warn().Str("network", network).Any("warnings", target.Warnings.Data).Msg("nmap> found no hosts on the network")
+		}
 		for i := range hosts {
 			entry := hosts[i]
 			host := entry.(*mqlNmapHost)

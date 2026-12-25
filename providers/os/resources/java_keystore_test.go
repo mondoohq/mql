@@ -21,7 +21,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/java"
 )
 
 func selfSignedDER(t *testing.T, serial *big.Int) []byte {
@@ -455,4 +457,52 @@ func TestJavaTruststoresWindowsLayouts(t *testing.T) {
 // error.
 func TestJavaTruststoresWindowsNone(t *testing.T) {
 	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t), nil))
+}
+
+// Measured: OpenJDK keytool and OpenSSL 4.1.1, 2026-12-24, on
+// java/testdata/keystore.jks and java/testdata/keytool-key-chain.p12:
+// `keytool -exportcert -rfc -alias server -keystore <store> -storepass changeit |
+// openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum`.
+// The JKS store is read here without its password. Fails if a private key
+// entry is identified by another certificate of its chain, or a trusted
+// certificate entry is given a key.
+func TestJavaKeystoreEntrySpkiSha256(t *testing.T) {
+	for _, tc := range []struct {
+		file, password, want string
+	}{
+		{"java/testdata/keystore.jks", "", "c9c1ad1db8183b3028c88f3cd9fd8268f19f246224e2848a355b1e3102434b16"},
+		{"java/testdata/keytool-key-chain.p12", "changeit", "ac534e0388fb28b3f2cf64a85b03d9a0fcbb7f99f8bb21cc4786186010032e43"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			data, err := os.ReadFile(tc.file)
+			require.NoError(t, err)
+			ks, err := java.Parse(data, tc.password)
+			require.NoError(t, err)
+
+			keys := 0
+			for _, entry := range ks.Entries {
+				mqlEntry := &mqlJavaKeystoreEntry{}
+				mqlEntry.keyCert = entry.KeyCert
+				got, err := mqlEntry.spkiSha256()
+				require.NoError(t, err)
+				if entry.Trusted {
+					assert.NotZero(t, mqlEntry.SpkiSha256.State&plugin.StateIsNull, "alias %q", entry.Alias)
+					assert.Empty(t, got)
+					continue
+				}
+				keys++
+				assert.Equal(t, "server", entry.Alias)
+				assert.Equal(t, tc.want, got)
+			}
+			assert.Equal(t, 1, keys)
+		})
+	}
+}
+
+// Synthetic: a certificate that does not parse identifies no key.
+func TestKeyCertSPKISha256Unparsable(t *testing.T) {
+	_, ok := keyCertSPKISha256([]byte{0x30, 0x03, 0x02, 0x01, 0x01})
+	assert.False(t, ok)
+	_, ok = keyCertSPKISha256(nil)
+	assert.False(t, ok)
 }

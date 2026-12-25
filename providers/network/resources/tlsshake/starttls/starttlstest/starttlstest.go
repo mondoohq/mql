@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 // Package starttlstest provides in-process servers that replay the cleartext
-// exchange of a mail or directory server and then speak TLS on the same
-// connection. Tests of the upgrade and of the code that dials through it use
-// it instead of a real server.
+// exchange of a mail, directory, file transfer, chat or database server and
+// then speak TLS on the same connection. Tests of the upgrade and of the code
+// that dials through it use it instead of a real server.
 package starttlstest
 
 import (
@@ -134,6 +134,118 @@ var (
 	SambaAD = Script{
 		{LDAPStartTLSRequest, "\x30\x24\x02\x01\x01\x78\x1f\x0a\x01\x00\x04\x00\x04\x00\x8a\x161.3.6.1.4.1.1466.20037"},
 	}
+
+	// Measured: Windows Server 2022 Datacenter Active Directory domain
+	// controller with a server certificate, port 389, 2026-12-23, read with a
+	// plain socket. The same ExtendedResponse as Samba's, but the envelope
+	// and the ExtendedResponse write their lengths in the four-octet long
+	// form (0x84) while the elements inside use the short form (46 bytes).
+	WindowsAD = Script{
+		{LDAPStartTLSRequest, "\x30\x84\x00\x00\x00\x28\x02\x01\x01\x78\x84\x00\x00\x00\x1f" +
+			"\x0a\x01\x00\x04\x00\x04\x00\x8a\x161.3.6.1.4.1.1466.20037"},
+	}
+
+	// Measured: the same domain controller before it had a server
+	// certificate. resultCode 52 (unavailable) with a diagnostic message
+	// that ends in a NUL byte, and the responseName (131 bytes).
+	WindowsADWithoutCertificate = Script{
+		{LDAPStartTLSRequest, "\x30\x84\x00\x00\x00\x7d\x02\x01\x01\x78\x84\x00\x00\x00\x74" +
+			"\x0a\x01\x34\x04\x00\x04\x55" +
+			"00000000: LdapErr: DSID-0C091718, comment: Error initializing SSL/TLS, data 0, v4f7c\x00" +
+			"\x8a\x161.3.6.1.4.1.1466.20037"},
+	}
+)
+
+// The exchanges below were recorded on 2026-12-23 with a plain socket from
+// servers installed from Debian trixie packages (OpenSSL 3.5), each in its
+// default configuration plus a certificate, and again with TLS switched off.
+var (
+	// Measured: vsftpd 3.0.5 with ssl_enable=YES, port 21.
+	VsftpdFTP = Script{
+		{"", "220 (vsFTPd 3.0.5)\r\n"},
+		{"AUTH TLS\r\n", "234 Proceed with negotiation.\r\n"},
+	}
+
+	// Measured: vsftpd 3.0.5 with ssl_enable=NO. It answers AUTH like any
+	// command before a login.
+	VsftpdFTPWithoutTLS = Script{
+		{"", "220 (vsFTPd 3.0.5)\r\n"},
+		{"AUTH TLS\r\n", "530 Please login with USER and PASS.\r\n"},
+	}
+
+	// Measured: ProFTPD 1.3.8c with mod_tls and a DisplayConnect file of two
+	// lines. The greeting is a multi-line reply whose second line carries no
+	// code. 192.168.215.3 is the server's own address.
+	ProFTPD = Script{
+		{"", "220-Welcome to the lab\r\n Second line of the banner\r\n220 ProFTPD Server (Debian) [::ffff:192.168.215.3]\r\n"},
+		{"AUTH TLS\r\n", "234 AUTH TLS successful\r\n"},
+	}
+
+	// Measured: ProFTPD 1.3.8c as packaged, mod_tls not loaded.
+	ProFTPDWithoutTLS = Script{
+		{"", "220 ProFTPD Server (Debian) [::ffff:192.168.215.3]\r\n"},
+		{"AUTH TLS\r\n", "500 AUTH not understood\r\n"},
+	}
+
+	// Measured: Prosody 13.0.1, client-to-server port 5222, stream opened
+	// for the host it serves.
+	ProsodyXMPP = Script{
+		{XMPPClientHeader, "<?xml version='1.0'?><stream:stream version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='xmpp.lab.test' xml:lang='en' id='3c4a7644-2ba2-4cff-89b9-5eea156270b4'>" +
+			"<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls><limits xmlns='urn:xmpp:stream-limits:0'><max-bytes>10000</max-bytes><idle-seconds>840</idle-seconds></limits></stream:features>"},
+		{XMPPStartTLS, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"},
+	}
+
+	// Measured: Prosody 13.0.1, server-to-server port 5269, stream opened
+	// without a "from".
+	ProsodyXMPPServer = Script{
+		{XMPPServerHeader, "<?xml version='1.0'?><stream:stream version='1.0' xmlns:stream='http://etherx.jabber.org/streams' xmlns='jabber:server' id='93bb64ec-a588-4916-bed4-9d3f3b9057e4' xml:lang='en' xmlns:db='jabber:server:dialback' from='xmpp.lab.test' to=''>" +
+			"<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls><dialback xmlns='urn:xmpp:features:dialback'/><limits xmlns='urn:xmpp:stream-limits:0'><idle-seconds>840</idle-seconds></limits></stream:features>"},
+		{XMPPStartTLS, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"},
+	}
+
+	// Measured: Prosody 13.0.1, port 5222, stream opened for the IP address
+	// 127.0.0.1, which is not a host it serves. It ends the stream and closes
+	// the connection. Serve with NewClosing.
+	ProsodyXMPPUnknownHost = Script{
+		{XMPPAddressHeader, "<?xml version='1.0'?><stream:stream version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='127.0.0.1' xml:lang='en' id='6e046c1d-49fa-4930-acb7-540db794876e'>" +
+			"<stream:error><host-unknown xmlns='urn:ietf:params:xml:ns:xmpp-streams'/><text xmlns='urn:ietf:params:xml:ns:xmpp-streams'>This server does not serve 127.0.0.1</text></stream:error></stream:stream>"},
+	}
+
+	// Measured: Prosody 13.0.1 with its module "tls" disabled, port 5222.
+	// With no TLS it has no feature to offer a client, and ends the stream
+	// with an error instead of an empty feature list. Serve with NewClosing.
+	ProsodyXMPPWithoutTLS = Script{
+		{XMPPClientHeader, "<?xml version='1.0'?><stream:stream xml:lang='en' from='xmpp.lab.test' id='086d8746-d63e-4173-8a6a-d824f8edb286' version='1.0' xmlns:stream='http://etherx.jabber.org/streams' xmlns='jabber:client'>" +
+			"<stream:error><undefined-condition xmlns='urn:ietf:params:xml:ns:xmpp-streams'/><text xmlns='urn:ietf:params:xml:ns:xmpp-streams'>No stream features to proceed with</text></stream:error></stream:stream>"},
+	}
+
+	// Measured: Prosody 13.0.1 with its module "tls" disabled, port 5269.
+	// The features list dialback and no starttls. Asked anyway, the server
+	// answers with the stream error unsupported-stanza-type.
+	ProsodyXMPPServerWithoutTLS = Script{
+		{XMPPServerHeader, "<?xml version='1.0'?><stream:stream xml:lang='en' from='xmpp.lab.test' id='4d00bc7b-e1b6-42d0-b7db-5d94bd5457ba' to='' xmlns:stream='http://etherx.jabber.org/streams' version='1.0' xmlns:db='jabber:server:dialback' xmlns='jabber:server'>" +
+			"<stream:features><dialback xmlns='urn:xmpp:features:dialback'/><limits xmlns='urn:xmpp:stream-limits:0'><idle-seconds>840</idle-seconds></limits></stream:features>"},
+	}
+
+	// Measured: PostgreSQL 17.12 with ssl = on, port 5432.
+	PostgreSQL = Script{{PostgresSSLRequest, "S"}}
+
+	// Measured: PostgreSQL 17.12 with ssl = off.
+	PostgreSQLWithoutTLS = Script{{PostgresSSLRequest, "N"}}
+)
+
+const (
+	// XMPPClientHeader is the stream header package starttls sends for a
+	// client-to-server stream to xmpp.lab.test, XMPPServerHeader the one for
+	// a server-to-server stream, and XMPPAddressHeader the one a client
+	// stream gets when no server name is known and the server is 127.0.0.1.
+	XMPPClientHeader  = "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' to='xmpp.lab.test' version='1.0'>"
+	XMPPServerHeader  = "<?xml version='1.0'?><stream:stream xmlns='jabber:server' xmlns:stream='http://etherx.jabber.org/streams' to='xmpp.lab.test' version='1.0'>"
+	XMPPAddressHeader = "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' to='127.0.0.1' version='1.0'>"
+	// XMPPStartTLS is the STARTTLS command of RFC 6120 section 5.4.2.1.
+	XMPPStartTLS = "<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"
+	// PostgresSSLRequest is the 8-byte SSLRequest: length 8, code 80877103.
+	PostgresSSLRequest = "\x00\x00\x00\x08\x04\xd2\x16\x2f"
 )
 
 // LDAPStartTLSRequest is the 31-byte StartTLS extended request with message

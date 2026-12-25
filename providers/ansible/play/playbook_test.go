@@ -175,7 +175,7 @@ func TestPlaybookDecoding(t *testing.T) {
 		require.Equal(t, 2, len(p.Tasks))
 
 		privileged := p.Tasks[0]
-		assert.Equal(t, Flag{Value: true}, privileged.Become)
+		assert.Equal(t, Flag{Value: true, Set: true}, privileged.Become)
 		assert.Equal(t, "root", privileged.BecomeUser)
 		assert.Equal(t, "sudo", privileged.BecomeMethod)
 		assert.Equal(t, "-H -S -n", privileged.BecomeFlags)
@@ -312,15 +312,18 @@ func TestTolerantKeywordShapes(t *testing.T) {
 - command: d
   become: "{{ needs_root }}"
 - command: e
+- command: f
+  become:
 `))
 		require.NoError(t, err)
-		assert.Equal(t, Flag{Value: true}, tasks[0].Become)
-		assert.Equal(t, Flag{Value: false}, tasks[1].Become)
-		assert.Equal(t, Flag{Value: true}, tasks[2].Become)
-		assert.Equal(t, Flag{Expr: "{{ needs_root }}"}, tasks[3].Become)
+		assert.Equal(t, Flag{Value: true, Set: true}, tasks[0].Become)
+		assert.Equal(t, Flag{Value: false, Set: true}, tasks[1].Become)
+		assert.Equal(t, Flag{Value: true, Set: true}, tasks[2].Become)
+		assert.Equal(t, Flag{Expr: "{{ needs_root }}", Set: true}, tasks[3].Become)
 		assert.False(t, tasks[3].Become.Known())
+		assert.Equal(t, Flag{}, tasks[4].Become)
 		assert.True(t, tasks[4].Become.Known())
-		assert.False(t, tasks[4].Become.Value)
+		assert.Equal(t, Flag{}, tasks[5].Become, "a keyword without a value sets nothing")
 	})
 
 	t.Run("include_tasks with a file mapping", func(t *testing.T) {
@@ -389,9 +392,9 @@ func TestDecodePlaybookMixedShapes(t *testing.T) {
 
 	p := pb[0]
 	assert.Equal(t, []any{"web", "db"}, p.Hosts)
-	assert.Equal(t, Flag{Expr: "{{ use_sudo }}"}, p.Become)
-	assert.Equal(t, Flag{Value: true}, p.AnyErrorsFatal)
-	assert.Equal(t, Flag{Value: true}, p.IgnoreUnreachable)
+	assert.Equal(t, Flag{Expr: "{{ use_sudo }}", Set: true}, p.Become)
+	assert.Equal(t, Flag{Value: true, Set: true}, p.AnyErrorsFatal)
+	assert.Equal(t, Flag{Value: true, Set: true}, p.IgnoreUnreachable)
 	assert.Equal(t, TagList{"deploy"}, p.Tags)
 	assert.Equal(t, StringList{"vars/main.yml"}, p.VarsFiles)
 	assert.Equal(t, StringList{"community.general"}, p.Collections)

@@ -29,6 +29,8 @@ ansible @root {
 ansible.play @defaults("name") {
   // Play name displayed during execution
   name string
+  // Line of the playbook file the play starts on
+  line int
   // Target hosts or host groups
   //
   // The `hosts:` pattern selecting which inventory hosts the play runs against.
@@ -41,8 +43,15 @@ ansible.play @defaults("name") {
   //
   // Reads Ansible's boolean spellings (`yes`, `on`, `1`). Null when the value
   // is a Jinja2 template (for example `"{{ needs_root }}"`), which is only
-  // resolved at run time.
+  // resolved at run time. False when the play does not set it, which
+  // `becomeDeclared` tells apart from `become: false`.
   become bool
+  // Whether the play sets `become` itself
+  //
+  // True for `become: false` and for a template too. When false, `ansible.cfg`,
+  // an inventory variable or the `--become` flag decides whether the play
+  // escalates.
+  becomeDeclared bool
   // User to become (e.g., root)
   becomeUser string
   // Become method
@@ -141,6 +150,11 @@ ansible.play @defaults("name") {
 ansible.task @defaults("name"){
   // Task name displayed during execution
   name string
+  // Line the task starts on, in the file that defines it
+  //
+  // The file is the playbook, or for a task reached through `importedTasks` or
+  // a role the task file it was read from.
+  line int
   // Module and arguments to execute
   //
   // The raw action mapping as written in the task, keyed by the module name
@@ -170,8 +184,14 @@ ansible.task @defaults("name"){
   //
   // Reads Ansible's boolean spellings (`yes`, `on`, `1`). Null when the value
   // is a Jinja2 template (for example `"{{ needs_root }}"`), which is only
-  // resolved at run time.
+  // resolved at run time. False when the task does not set it, which
+  // `becomeDeclared` tells apart from `become: false`.
   become bool
+  // Whether the task sets `become` itself
+  //
+  // True for `become: false` and for a template too. When false, the task takes
+  // the setting of the block or play around it.
+  becomeDeclared bool
   // User to become for the task (e.g., root)
   becomeUser string
   // Privilege escalation method for the task

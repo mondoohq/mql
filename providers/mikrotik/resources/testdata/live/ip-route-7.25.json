@@ -1,0 +1,83 @@
+[
+  {
+    ".id": "*80000004",
+    "disabled": "true",
+    "dst-address": "10.22.0.0/16",
+    "gateway": "10.10.0.253",
+    "inactive": "false",
+    "static": "true"
+  },
+  {
+    ".id": "*80000005",
+    "active": "true",
+    "dhcp": "true",
+    "distance": "1",
+    "dst-address": "0.0.0.0/0",
+    "dynamic": "true",
+    "gateway": "10.0.2.2",
+    "immediate-gw": "10.0.2.2%ether1",
+    "inactive": "false",
+    "routing-table": "main",
+    "scope": "30",
+    "target-scope": "10",
+    "vrf-interface": "ether1"
+  },
+  {
+    ".id": "*20147080",
+    "active": "true",
+    "connect": "true",
+    "distance": "0",
+    "dst-address": "10.0.2.0/24",
+    "dynamic": "true",
+    "gateway": "ether1",
+    "immediate-gw": "ether1",
+    "inactive": "false",
+    "local-address": "10.0.2.15%ether1",
+    "routing-table": "main",
+    "scope": "10",
+    "target-scope": "5"
+  },
+  {
+    ".id": "*80000003",
+    "active": "true",
+    "blackhole": "",
+    "comment": "bh",
+    "distance": "1",
+    "dst-address": "10.21.0.0/16",
+    "dynamic": "false",
+    "immediate-gw": "",
+    "inactive": "false",
+    "routing-table": "main",
+    "static": "true"
+  },
+  {
+    ".id": "*80000006",
+    "active": "true",
+    "comment": "e1",
+    "distance": "1",
+    "dst-address": "10.30.0.0/16",
+    "dynamic": "false",
+    "ecmp": "true",
+    "gateway": "10.10.0.251",
+    "immediate-gw": "10.10.0.251%vlan10",
+    "inactive": "false",
+    "routing-table": "main",
+    "scope": "30",
+    "static": "true",
+    "target-scope": "10"
+  },
+  {
+    ".id": "*80000008",
+    "comment": "unreach",
+    "distance": "1",
+    "dst-address": "10.31.0.0/16",
+    "dynamic": "false",
+    "gateway": "172.31.0.1",
+    "immediate-gw": "",
+    "inactive": "true",
+    "routing-table": "main",
+    "scope": "30",
+    "static": "true",
+    "target-scope": "10"
+  }
+]

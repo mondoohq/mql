@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 )
 
 // ErrUnknownFormat is returned for a document no decoder recognizes.
@@ -42,6 +44,24 @@ func DefaultMultiDecoder() MultiDecoder {
 		NewSPDX3(),
 		New(FormatJson),
 	)
+}
+
+// ParseFormats lists the formats DecoderForFormat accepts, for help and error
+// text.
+var ParseFormats = []string{FormatCycloneDxJSON, FormatCycloneDxXML, FormatSpdxJSON, FormatSpdxTagValue, FormatSpdx3JSON, FormatJson}
+
+// DecoderForFormat returns the decoder for a named SBOM format. An empty name
+// means auto-detect and returns DefaultMultiDecoder. A format that can only be
+// rendered, not parsed (the table output), is rejected like an unknown one.
+func DecoderForFormat(name string) (Decoder, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return DefaultMultiDecoder(), nil
+	}
+	if slices.Contains(ParseFormats, name) {
+		return New(name), nil
+	}
+	return nil, fmt.Errorf("unsupported SBOM format %q, use one of: %s", name, strings.Join(ParseFormats, ", "))
 }
 
 func NewMultiDecoder(decoders ...Decoder) MultiDecoder {

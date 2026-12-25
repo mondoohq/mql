@@ -4,7 +4,7 @@
 package connection
 
 import (
-	"os"
+	"context"
 	"sync"
 
 	"github.com/cockroachdb/errors"
@@ -12,12 +12,14 @@ import (
 	"github.com/dropbox/dropbox-sdk-go-unofficial/v6/dropbox/team"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 // Flag Options
 const (
-	OPTION_TOKEN = "token"
+	OPTION_TOKEN         = "token"
+	OPTION_REFRESH_TOKEN = "refresh-token"
+	OPTION_APP_KEY       = "app-key"
+	OPTION_APP_SECRET    = "app-secret"
 )
 
 // DROPBOX_TEAM_TOKEN_VAR is the environment variable that carries the
@@ -72,21 +74,18 @@ func NewDropboxConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		asset:      asset,
 	}
 
-	// if a secret was provided, it always overrides the env variable since it has precedence
-	token := os.Getenv(DROPBOX_TEAM_TOKEN_VAR)
-	for _, cred := range conf.Credentials {
-		if cred.Type == vault.CredentialType_password {
-			token = string(cred.Secret)
-		}
-	}
-	if token == "" {
-		return nil, errors.New("a valid Dropbox Business team access token is required (set " +
-			DROPBOX_TEAM_TOKEN_VAR + " or use --token)")
+	auth, err := resolveAuth(conf)
+	if err != nil {
+		return nil, err
 	}
 
 	config := dropboxsdk.Config{
-		Token:    token,
 		LogLevel: dropboxsdk.LogOff,
+	}
+	if auth.refreshToken != "" {
+		config.TokenSource = newRefreshTokenSource(context.Background(), DropboxTokenURL, auth)
+	} else {
+		config.Token = auth.accessToken
 	}
 	conn.client = team.New(config)
 
@@ -112,7 +111,7 @@ func (c *DropboxConnection) Client() team.Client {
 func (c *DropboxConnection) Verify() error {
 	info, err := c.client.GetInfo()
 	if err != nil {
-		return errors.Wrap(err, "failed to verify Dropbox Business team access token")
+		return errors.Wrap(err, "failed to verify Dropbox Business team credentials")
 	}
 	c.teamID = info.TeamId
 	c.teamName = info.Name

@@ -4,10 +4,17 @@
 package resources
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	security "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/security/armsecurity"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -257,4 +264,73 @@ func TestDefenderForAIServicesWithoutExtensions(t *testing.T) {
 	exts, err := res.extensions()
 	require.NoError(t, err)
 	assert.Empty(t, exts)
+}
+
+// Synthetic: the records have the shape of ARM's pricing API. On a subscription
+// with 14 Standard plans, 4 of them with extensions, every list record was equal
+// to its Get.
+func TestDefenderPricings(t *testing.T) {
+	const cspm = `{"name":"CloudPosture","properties":{"pricingTier":"Standard","extensions":[{"name":"AgentlessVmScanning","isEnabled":"True"}]}}`
+
+	setup := func(t *testing.T, listStatus int, listBody string) (*arm.ClientOptions, *[]string) {
+		var calls []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, plan, _ := strings.Cut(r.URL.Path, "/pricings")
+			calls = append(calls, "GET"+plan)
+			switch plan {
+			case "":
+				w.WriteHeader(listStatus)
+				_, _ = w.Write([]byte(listBody))
+			case "/Api":
+				_, _ = w.Write([]byte(`{"name":"Api","properties":{"pricingTier":"Free"}}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return &arm.ClientOptions{ClientOptions: policy.ClientOptions{
+			Cloud: cloud.Configuration{Services: map[cloud.ServiceName]cloud.ServiceConfiguration{
+				cloud.ResourceManager: {Endpoint: srv.URL, Audience: "https://management.azure.com"},
+			}},
+			Transport:                       srv.Client(),
+			Retry:                           policy.RetryOptions{MaxRetries: -1},
+			InsecureAllowCredentialWithHTTP: true,
+		}}, &calls
+	}
+
+	t.Run("one list answers for every plan", func(t *testing.T) {
+		opts, calls := setup(t, http.StatusOK, `{"value":[null,`+cspm+`,{"name":"KeyVaults","properties":{"pricingTier":"Free"}}]}`)
+		var p defenderPricings
+		posture, err := p.get(context.Background(), staticToken{}, opts, "s", "CloudPosture")
+		require.NoError(t, err)
+		assert.Equal(t, security.PricingTierStandard, *posture.PricingTier)
+		require.Len(t, posture.Extensions, 1)
+		assert.Equal(t, "AgentlessVmScanning", *posture.Extensions[0].Name)
+		vaults, err := p.get(context.Background(), staticToken{}, opts, "s", "KeyVaults")
+		require.NoError(t, err)
+		assert.Equal(t, security.PricingTierFree, *vaults.PricingTier)
+		assert.Equal(t, []string{"GET"}, *calls)
+	})
+
+	t.Run("a plan missing from the list is read on its own", func(t *testing.T) {
+		opts, calls := setup(t, http.StatusOK, `{"value":[`+cspm+`]}`)
+		var p defenderPricings
+		api, err := p.get(context.Background(), staticToken{}, opts, "s", "Api")
+		require.NoError(t, err)
+		assert.Equal(t, security.PricingTierFree, *api.PricingTier)
+		_, err = p.get(context.Background(), staticToken{}, opts, "s", "Retired")
+		require.Error(t, err)
+		assert.Equal(t, []string{"GET", "GET/Api", "GET/Retired"}, *calls)
+	})
+
+	t.Run("a refused list falls back to the plan, and is not repeated", func(t *testing.T) {
+		opts, calls := setup(t, http.StatusForbidden, `{}`)
+		var p defenderPricings
+		for range 2 {
+			_, err := p.get(context.Background(), staticToken{}, opts, "s", "Api")
+			require.NoError(t, err)
+		}
+		assert.Equal(t, []string{"GET", "GET/Api", "GET/Api"}, *calls)
+	})
 }

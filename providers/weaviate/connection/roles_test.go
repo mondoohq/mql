@@ -168,3 +168,24 @@ func TestGroupRoles(t *testing.T) {
 	require.Len(t, roles, 2)
 	require.Equal(t, "tenantA", *roles[0].Permissions[1].Tenants.Tenant)
 }
+
+// Measured: Weaviate 1.29.0, 2026-12-23, for the shape of the answer, which
+// names users and groups in one list.
+func TestRoleMembersReadOnce(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		assert.Equal(t, "/v1/authz/roles/custom/users", r.URL.Path)
+		_, _ = w.Write([]byte(`["low-user","group:eng/platform"]`))
+	}))
+	defer srv.Close()
+
+	c := testServerConnection(t, srv, "")
+	for range 2 {
+		members, err := c.RoleMembers(t.Context(), "custom")
+		require.NoError(t, err)
+		require.Equal(t, []string{"low-user"}, members.Users)
+		require.Equal(t, []string{"eng/platform"}, members.Groups)
+	}
+	require.Equal(t, int32(1), calls.Load())
+}

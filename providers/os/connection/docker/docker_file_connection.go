@@ -123,6 +123,12 @@ func NewDockerfileConnection(_ uint32,
 		asset.Name = "Dockerfile " + filename
 	}
 
+	// Labels only: the platform ID stays the one above, so a Dockerfile that
+	// was scanned before remains the same asset.
+	if gc, found := plugin.ReadGitCheckout(absSrc); found {
+		gc.SetLabels(asset)
+	}
+
 	conn := &DockerfileConnection{
 		LocalConnection: localConn,
 		// here we must use the absolute path of the Dockerfile so

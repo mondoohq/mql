@@ -34,7 +34,7 @@ func initTerraformLockFile(runtime *plugin.Runtime, args map[string]*llx.RawData
 		return args, nil, nil
 	}
 
-	providers, err := lockedProviderResources(runtime, lf)
+	providers, err := lockedProviderResources(runtime, lf, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -45,10 +45,51 @@ func initTerraformLockFile(runtime *plugin.Runtime, args map[string]*llx.RawData
 	return args, nil, nil
 }
 
-func lockedProviderResources(runtime *plugin.Runtime, lf *connection.LockFile) ([]any, error) {
+// lockFiles lists the lock file of each configuration folder. One that exists
+// but cannot be read is still listed, with the error on its providers, so it
+// neither hides the others nor passes for a folder without a lock file.
+func (t *mqlTerraform) lockFiles() ([]any, error) {
+	conn := t.MqlRuntime.Connection.(*connection.Connection)
+	found := conn.LockFiles()
+	if found == nil {
+		t.LockFiles.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	res := make([]any, 0, len(found))
+	for _, f := range found {
+		path := conn.RepositoryPath(f.Path)
+		args := map[string]*llx.RawData{
+			"__id": llx.StringData("terraform.lockFile/" + path),
+			"path": llx.StringData(path),
+		}
+		if f.Err == nil {
+			providers, err := lockedProviderResources(t.MqlRuntime, f.File, path)
+			if err != nil {
+				return nil, err
+			}
+			args["providers"] = llx.ArrayData(providers, types.Resource("terraform.lockFile.provider"))
+		}
+		r, err := CreateResource(t.MqlRuntime, "terraform.lockFile", args)
+		if err != nil {
+			return nil, err
+		}
+		if f.Err != nil {
+			r.(*mqlTerraformLockFile).Providers = plugin.TValue[[]any]{Error: f.Err, State: plugin.StateIsSet}
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// lockedProviderResources creates the entries of a lock file. path is part of
+// their IDs, since two folders can lock the same provider at different
+// versions. It is empty for the root module's lock file, whose entries
+// requiredProvider.locked shares.
+func lockedProviderResources(runtime *plugin.Runtime, lf *connection.LockFile, path string) ([]any, error) {
 	res := make([]any, 0, len(lf.Providers))
 	for i := range lf.Providers {
-		r, err := newLockedProvider(runtime, &lf.Providers[i])
+		r, err := newLockedProvider(runtime, &lf.Providers[i], path)
 		if err != nil {
 			return nil, err
 		}
@@ -57,8 +98,13 @@ func lockedProviderResources(runtime *plugin.Runtime, lf *connection.LockFile) (
 	return res, nil
 }
 
-func newLockedProvider(runtime *plugin.Runtime, p *connection.LockedProvider) (*mqlTerraformLockFileProvider, error) {
+func newLockedProvider(runtime *plugin.Runtime, p *connection.LockedProvider, path string) (*mqlTerraformLockFileProvider, error) {
+	id := "terraform.lockFile.provider/" + p.Source
+	if path != "" {
+		id = "terraform.lockFile.provider/" + path + "/" + p.Source
+	}
 	r, err := CreateResource(runtime, "terraform.lockFile.provider", map[string]*llx.RawData{
+		"__id":        llx.StringData(id),
 		"source":      llx.StringData(p.Source),
 		"version":     llx.StringData(p.Version),
 		"constraints": llx.StringDataPtr(p.Constraints),
@@ -68,11 +114,6 @@ func newLockedProvider(runtime *plugin.Runtime, p *connection.LockedProvider) (*
 		return nil, err
 	}
 	return r.(*mqlTerraformLockFileProvider), nil
-}
-
-// A lock file has one block per provider source, so the source is unique.
-func (t *mqlTerraformLockFileProvider) id() (string, error) {
-	return "terraform.lockFile.provider/" + t.Source.Data, nil
 }
 
 func (r *mqlTerraformSettingsRequiredProvider) locked() (*mqlTerraformLockFileProvider, error) {
@@ -86,5 +127,5 @@ func (r *mqlTerraformSettingsRequiredProvider) locked() (*mqlTerraformLockFilePr
 		r.Locked.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return newLockedProvider(r.MqlRuntime, p)
+	return newLockedProvider(r.MqlRuntime, p, "")
 }

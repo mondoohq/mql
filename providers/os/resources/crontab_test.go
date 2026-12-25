@@ -561,6 +561,12 @@ func TestCrontabDebianSyntaxErrorIgnoresFile(t *testing.T) {
 	assert.Equal(t, []string{"/usr/bin/touch /var/tmp/g04cron/okname"}, crontabCommands(t, c))
 	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
 
+	// Measured: cron 3.0pl1-200ubuntu1 on Ubuntu 26.04.1 arm64, 2026-12-23, where
+	// char is unsigned, loads a cron.d file with a "-*/10" line.
+	c = newCrontabOnMemFs(t, []string{"ubuntu", "debian", "linux", "unix", "os"}, files, nil)
+	c.MqlRuntime.Connection.(shared.Connection).Asset().Platform.Arch = "aarch64"
+	assert.Len(t, crontabCommands(t, c), 7)
+
 	c = newCrontabOnMemFs(t, []string{"centos", "redhat", "linux", "unix", "os"}, files, nil)
 	assert.Len(t, crontabCommands(t, c), 7)
 	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))

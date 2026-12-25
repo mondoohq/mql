@@ -6,8 +6,7 @@ package resources
 import (
 	"fmt"
 
-	"github.com/google/go-github/v93/github"
-	"github.com/rs/zerolog/log"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -72,7 +71,7 @@ func (g *mqlGithubOrganization) secrets() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListOrgSecrets(conn.Context(), orgLogin, opts)
 		if err != nil {
-			return handleActionsListErr(err, "organization secrets")
+			return unreadList(err, &g.Secrets, "organization secrets", orgLogin)
 		}
 		all = append(all, page.Secrets...)
 		if resp.NextPage == 0 {
@@ -121,7 +120,7 @@ func (g *mqlGithubOrganization) variables() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListOrgVariables(conn.Context(), orgLogin, opts)
 		if err != nil {
-			return handleActionsListErr(err, "organization variables")
+			return unreadList(err, &g.Variables, "organization variables", orgLogin)
 		}
 		all = append(all, page.Variables...)
 		if resp.NextPage == 0 {
@@ -173,7 +172,7 @@ func (g *mqlGithubRepository) secrets() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListRepoSecrets(conn.Context(), owner, repo, opts)
 		if err != nil {
-			return handleActionsListErr(err, "repository secrets")
+			return unreadList(err, &g.Secrets, "repository secrets", owner+"/"+repo)
 		}
 		all = append(all, page.Secrets...)
 		if resp.NextPage == 0 {
@@ -219,7 +218,7 @@ func (g *mqlGithubRepository) variables() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListRepoVariables(conn.Context(), owner, repo, opts)
 		if err != nil {
-			return handleActionsListErr(err, "repository variables")
+			return unreadList(err, &g.Variables, "repository variables", owner+"/"+repo)
 		}
 		all = append(all, page.Variables...)
 		if resp.NextPage == 0 {
@@ -273,7 +272,7 @@ func (g *mqlGithubEnvironment) secrets() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListEnvSecrets(conn.Context(), owner, repo, envName, opts)
 		if err != nil {
-			return handleActionsListErr(err, "environment secrets")
+			return unreadList(err, &g.Secrets, "environment secrets", owner+"/"+repo+"/"+envName)
 		}
 		all = append(all, page.Secrets...)
 		if resp.NextPage == 0 {
@@ -326,7 +325,7 @@ func (g *mqlGithubEnvironment) variables() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListEnvVariables(conn.Context(), owner, repo, envName, opts)
 		if err != nil {
-			return handleActionsListErr(err, "environment variables")
+			return unreadList(err, &g.Variables, "environment variables", owner+"/"+repo+"/"+envName)
 		}
 		all = append(all, page.Variables...)
 		if resp.NextPage == 0 {
@@ -386,7 +385,7 @@ func (g *mqlGithubActionsSecret) selectedRepositories() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListSelectedReposForOrgSecret(conn.Context(), g.orgLogin, g.Name.Data, opts)
 		if err != nil {
-			return handleActionsListErr(err, "selected repositories for secret")
+			return unreadList(err, &g.SelectedRepositories, "selected repositories for secret", g.orgLogin)
 		}
 		all = append(all, page.Repositories...)
 		if resp.NextPage == 0 {
@@ -423,7 +422,7 @@ func (g *mqlGithubActionsVariable) selectedRepositories() ([]any, error) {
 	for {
 		page, resp, err := conn.Client().Actions.ListSelectedReposForOrgVariable(conn.Context(), g.orgLogin, g.Name.Data, opts)
 		if err != nil {
-			return handleActionsListErr(err, "selected repositories for variable")
+			return unreadList(err, &g.SelectedRepositories, "selected repositories for variable", g.orgLogin)
 		}
 		all = append(all, page.Repositories...)
 		if resp.NextPage == 0 {
@@ -485,16 +484,4 @@ func reposToMql(runtime *plugin.Runtime, repos []*github.Repository) ([]any, err
 		res = append(res, repo)
 	}
 	return res, nil
-}
-
-// handleActionsListErr maps inaccessible GitHub Actions endpoints (404/403) to nil
-// results so a query against an unauthorized scope (no admin:org / admin:repo)
-// doesn't fail the whole run. Uses the typed *github.ErrorResponse via the shared
-// isAccessDeniedOrNotFound helper rather than fragile string matching.
-func handleActionsListErr(err error, what string) ([]any, error) {
-	if isAccessDeniedOrNotFound(err) {
-		log.Debug().Str("scope", what).Err(err).Msg("not accessible with current credentials")
-		return nil, nil
-	}
-	return nil, err
 }

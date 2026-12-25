@@ -123,6 +123,8 @@ weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
   // Vectorizer module, for example "none" or "text2vec-openai"
   vectorizer string
   // Names of the modules configured on the collection
+  //
+  // Includes the vectorizer modules of named vectors.
   modules []string
   // Whether multi-tenancy is enabled
   //
@@ -161,8 +163,10 @@ weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
   //
   // Only modules whose configuration names an endpoint appear, for example
   // moduleEndpoints["generative-openai"] == "https://llm.internal.example".
-  // The server can store a module's default endpoint here as well. Credentials
-  // and query strings in a URL are left out.
+  // The server can store a module's default endpoint here as well. Includes the
+  // vectorizers of named vectors. When two vectors point one module at
+  // different endpoints, the first vector in name order is reported.
+  // Credentials and query strings in a URL are left out.
   moduleEndpoints map[string]string
   // Vectorizer module of each named vector, keyed by vector name
   //
@@ -231,20 +235,26 @@ weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
 weaviate.collection.tenant @defaults("name activityStatus") {
   // Tenant name
   name string
-  // Tenant activity status, for example "ACTIVE", "INACTIVE", or "OFFLOADED"
+  // Tenant activity status
+  //
+  // One of ACTIVE, INACTIVE, OFFLOADED, OFFLOADING, or ONLOADING. The older
+  // names HOT, COLD, FROZEN, FREEZING, and UNFREEZING are reported as these.
   activityStatus string
 }
 
 // Weaviate role
 //
 // A role in role-based access control and the permissions it grants. The
-// built-in root and viewer roles are marked with isBuiltin. The name field
+// server's built-in roles are marked with isBuiltin. The name field
 // selects the role, for example
 // weaviate.instance.roles.where(name == "viewer").
 weaviate.role @defaults("name isBuiltin") {
   // Role name
   name string
-  // Whether this is a built-in, immutable role (root or viewer)
+  // Whether this is a built-in, immutable role
+  //
+  // The built-in roles are root, admin, viewer, read-only, and
+  // operator_metadata_reader.
   isBuiltin bool
   // Permissions granted by the role
   permissions() []weaviate.role.permission

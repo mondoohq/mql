@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The account is the only asset this provider hands out (ADR 031).
 	Root:    "inwx",
 	ID:      "go.mondoo.com/mql/providers/inwx",
-	Version: "14.0.2",
+	Version: "14.0.3",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -56,11 +56,12 @@ Notes:
 					Option:  plugin.FlagOption_Password,
 				},
 				{
-					Long:    connection.OptionSharedSecret,
-					Type:    plugin.FlagType_String,
-					Default: "",
-					Desc:    "Shared secret of the account's two-factor authenticator, for accounts with two-factor authentication (env: INWX_SHARED_SECRET)",
-					Option:  plugin.FlagOption_Password,
+					Long:        connection.OptionSharedSecret,
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "Shared secret of the account's two-factor authenticator, for accounts with two-factor authentication (env: INWX_SHARED_SECRET)",
+					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
 				},
 				{
 					Long:    connection.OptionOTE,

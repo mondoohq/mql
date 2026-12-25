@@ -44,8 +44,21 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		Options: map[string]string{},
 	}
 
-	if v, ok := flags[connection.OPTION_TOKEN]; ok && len(v.Value) != 0 {
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", string(v.Value)))
+	// Secrets travel as password credentials tagged by their User field, never
+	// as options: options are part of the asset's connection config. The
+	// shapes are documented in connection/auth.go.
+	secrets := []struct{ flag, tag string }{
+		{connection.OPTION_TOKEN, connection.CredentialAccessToken},
+		{connection.OPTION_REFRESH_TOKEN, connection.CredentialRefreshToken},
+		{connection.OPTION_APP_SECRET, connection.CredentialAppSecret},
+	}
+	for _, s := range secrets {
+		if v, ok := flags[s.flag]; ok && len(v.Value) != 0 {
+			conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(s.tag, string(v.Value)))
+		}
+	}
+	if v, ok := flags[connection.OPTION_APP_KEY]; ok && len(v.Value) != 0 {
+		conf.Options[connection.OPTION_APP_KEY] = string(v.Value)
 	}
 
 	return &plugin.ParseCLIRes{

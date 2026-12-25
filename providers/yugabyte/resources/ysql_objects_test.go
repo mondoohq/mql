@@ -12,3 +12,11 @@ func TestRelationKind(t *testing.T) {
 		}
 	}
 }
+
+func TestObjectIDSeparatesSchemaAndName(t *testing.T) {
+	// Measured: YugabyteDB 2026.1.3.3, 2026-12-23, table "b.c" of schema "a" and
+	// table "c" of schema "a.b".
+	if a, b := objectID("yugabyte.ysql.table", "a", "b.c"), objectID("yugabyte.ysql.table", "a.b", "c"); a == b {
+		t.Errorf("both tables have the id %q", a)
+	}
+}

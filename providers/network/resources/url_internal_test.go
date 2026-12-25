@@ -123,3 +123,20 @@ func TestUrlStringRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: IPv6 literals; the port used to be cut at the first colon, which
+// failed the whole URL.
+func TestUrlIPv6Host(t *testing.T) {
+	for _, raw := range []string{"https://[2001:db8::1]:8443/a?b=c", "https://[2001:db8::1]/a"} {
+		t.Run(raw, func(t *testing.T) {
+			args := parseRawURL(t, raw)
+			assert.Equal(t, "2001:db8::1", args["host"].Value)
+
+			res := &mqlUrl{}
+			require.NoError(t, SetAllData(res, args))
+			got, err := res.string()
+			require.NoError(t, err)
+			assert.Equal(t, raw, got)
+		})
+	}
+}

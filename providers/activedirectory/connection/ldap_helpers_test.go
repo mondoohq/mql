@@ -102,6 +102,13 @@ func TestFileTimeToTime(t *testing.T) {
 			ft:   132391584000000000,
 			want: time.Date(2020, 7, 14, 0, 0, 0, 0, time.UTC),
 		},
+		{
+			// Measured: accountExpires on a Samba 4.22.10 AD DC, 2026-12-22,
+			// past the range of int64 nanoseconds.
+			name: "2999-01-01 00:00:00 UTC",
+			ft:   441166176000000000,
+			want: time.Date(2999, 1, 1, 0, 0, 0, 0, time.UTC),
+		},
 	}
 
 	for _, tt := range tests {
@@ -168,7 +175,8 @@ func TestFunctionalLevelName(t *testing.T) {
 		{"0", "2000"},
 		{"2", "2003"},
 		{"7", "2016"},
-		{"99", "99"}, // unknown returns verbatim
+		{"10", "2025"}, // Synthetic: no Windows Server 2025 DC was available.
+		{"99", "99"},   // unknown returns verbatim
 		{"", ""},
 	}
 

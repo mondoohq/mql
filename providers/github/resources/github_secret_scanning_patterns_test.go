@@ -5,9 +5,10 @@ package resources
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -49,4 +50,21 @@ func TestSecretScanningCustomPatternIDIsScoped(t *testing.T) {
 	other := secretScanningCustomPatternID(scopeRepository, "o", "s", 5)
 	assert.NotEqual(t, org, repo)
 	assert.NotEqual(t, repo, other)
+}
+
+// Synthetic: the listing pages by the cursor in the Link header, not by page
+// number.
+func TestSecretScanningCustomPatternsFollowsCursor(t *testing.T) {
+	runtime := testServerRuntime(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("after") == "" {
+			w.Header().Set("Link", `<https://api.github.com/x?after=CURSOR>; rel="next"`)
+			_, _ = w.Write([]byte(`[{"id": 1, "name": "first"}]`))
+			return
+		}
+		assert.Equal(t, "CURSOR", r.URL.Query().Get("after"))
+		_, _ = w.Write([]byte(`[{"id": 2, "name": "second"}]`))
+	})
+	patterns, err := testServerRepo(runtime).secretScanningCustomPatterns()
+	require.NoError(t, err)
+	assert.Len(t, patterns, 2)
 }

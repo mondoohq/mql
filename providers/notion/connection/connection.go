@@ -4,9 +4,16 @@
 package connection
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/cockroachdb/errors"
 	"github.com/jomei/notionapi"
@@ -26,9 +33,21 @@ const (
 const NOTION_TOKEN_VAR = "NOTION_TOKEN"
 
 // notionAPIVersion pins the Notion-Version header. The community SDK sends
-// it on every request once configured here; bump it deliberately, since a
-// version bump can change response shapes.
-const notionAPIVersion = "2022-06-28"
+// it on every request once configured here, and Request sends it on the raw
+// calls; bump it deliberately, since a version bump can change response
+// shapes.
+//
+// 2025-09-03 is the first version under which search returns the data
+// sources of multi-source databases. Under 2022-06-28 a database that holds
+// more than one data source disappears from search, so a scan misses it.
+const notionAPIVersion = "2025-09-03"
+
+// notionAPIBaseURL is the root of Notion's REST API, used by Request.
+const notionAPIBaseURL = "https://api.notion.com/v1"
+
+// notionMaxRetries bounds how often Request retries a 429, matching the
+// community SDK's default.
+const notionMaxRetries = 3
 
 // Platforms is the static catalog of platforms this provider emits. The build
 // exports it into dist/notion.json so the CLI and generated docs can
@@ -44,6 +63,12 @@ type NotionConnection struct {
 	asset   *inventory.Asset
 	client  *notionapi.Client
 	botUser *notionapi.User // captured during Verify(), backs notion.bot
+
+	// token, httpClient and baseURL back Request, for the endpoints whose
+	// 2025-09-03 shapes the community SDK cannot decode.
+	token      string
+	httpClient *http.Client
+	baseURL    string
 }
 
 func NewNotionConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*NotionConnection, error) {
@@ -69,6 +94,9 @@ func NewNotionConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 
 	conn.client = notionapi.NewClient(notionapi.Token(token),
 		notionapi.WithVersion(notionAPIVersion))
+	conn.token = token
+	conn.httpClient = http.DefaultClient
+	conn.baseURL = notionAPIBaseURL
 
 	return conn, nil
 }
@@ -117,4 +145,77 @@ func (c *NotionConnection) Verify() error {
 	}
 	c.botUser = me
 	return nil
+}
+
+// Request sends one call to Notion's REST API with the connection's token
+// and pinned Notion-Version, and decodes a 200 answer into out. path is
+// relative to /v1, for example "search". A non-200 answer is returned as a
+// *notionapi.Error, the same type the community SDK returns, so callers
+// classify both alike. A 429 is retried after its Retry-After delay, up to
+// notionMaxRetries times.
+func (c *NotionConnection) Request(ctx context.Context, method, path string, body, out any) error {
+	var payload []byte
+	if body != nil {
+		var err error
+		payload, err = json.Marshal(body)
+		if err != nil {
+			return err
+		}
+	}
+	url := strings.TrimSuffix(c.baseURL, "/") + "/" + strings.TrimPrefix(path, "/")
+
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Notion-Version", notionAPIVersion)
+		req.Header.Set("Content-Type", "application/json")
+
+		res, err := c.httpClient.Do(req)
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			return err
+		}
+
+		if res.StatusCode == http.StatusTooManyRequests && attempt < notionMaxRetries {
+			wait, err := strconv.Atoi(res.Header.Get("Retry-After"))
+			if err != nil || wait < 0 {
+				wait = 1
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(wait) * time.Second):
+			}
+			continue
+		}
+		if res.StatusCode != http.StatusOK {
+			return decodeNotionError(res.StatusCode, data)
+		}
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal(data, out)
+	}
+}
+
+// decodeNotionError turns a non-200 answer into a *notionapi.Error. Notion
+// answers errors with {"object":"error","status":...,"code":...,"message":...};
+// a body that is not that shape (a proxy's HTML page) still yields an error
+// that carries the HTTP status.
+func decodeNotionError(status int, data []byte) error {
+	apiErr := &notionapi.Error{}
+	if err := json.Unmarshal(data, apiErr); err != nil || apiErr.Object != notionapi.ObjectTypeError {
+		apiErr = &notionapi.Error{Status: status, Message: fmt.Sprintf("notion answered HTTP %d", status)}
+	}
+	if apiErr.Status == 0 {
+		apiErr.Status = status
+	}
+	return apiErr
 }

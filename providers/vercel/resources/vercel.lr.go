@@ -24,6 +24,7 @@ const (
 	ResourceVercelTeamPendingInvite             string = "vercel.team.pendingInvite"
 	ResourceVercelTeamSharedEnvironmentVariable string = "vercel.team.sharedEnvironmentVariable"
 	ResourceVercelProject                       string = "vercel.project"
+	ResourceVercelProjectProductionDeployment   string = "vercel.project.productionDeployment"
 	ResourceVercelProjectConnectConfiguration   string = "vercel.project.connectConfiguration"
 	ResourceVercelProjectMember                 string = "vercel.project.member"
 	ResourceVercelProjectEnvironmentVariable    string = "vercel.project.environmentVariable"
@@ -86,6 +87,10 @@ func init() {
 		"vercel.project": {
 			Init:   initVercelProject,
 			Create: createVercelProject,
+		},
+		"vercel.project.productionDeployment": {
+			// to override args, implement: initVercelProjectProductionDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVercelProjectProductionDeployment,
 		},
 		"vercel.project.connectConfiguration": {
 			// to override args, implement: initVercelProjectConnectConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -828,6 +833,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vercel.project.deployments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetDeployments()).ToDataRes(types.Array(types.Resource("vercel.deployment")))
 	},
+	"vercel.project.productionDeployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetProductionDeployment()).ToDataRes(types.Resource("vercel.project.productionDeployment"))
+	},
 	"vercel.project.aliases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetAliases()).ToDataRes(types.Array(types.Resource("vercel.alias")))
 	},
@@ -837,6 +845,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vercel.project.firewall": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetFirewall()).ToDataRes(types.Resource("vercel.firewall"))
 	},
+	"vercel.project.firewallConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProject).GetFirewallConfigured()).ToDataRes(types.Bool)
+	},
 	"vercel.project.checks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetChecks()).ToDataRes(types.Array(types.Resource("vercel.project.check")))
 	},
@@ -845,6 +856,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vercel.project.members": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProject).GetMembers()).ToDataRes(types.Array(types.Resource("vercel.project.member")))
+	},
+	"vercel.project.productionDeployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProjectProductionDeployment).GetId()).ToDataRes(types.String)
+	},
+	"vercel.project.productionDeployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProjectProductionDeployment).GetState()).ToDataRes(types.String)
+	},
+	"vercel.project.productionDeployment.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProjectProductionDeployment).GetUrl()).ToDataRes(types.String)
+	},
+	"vercel.project.productionDeployment.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProjectProductionDeployment).GetAliases()).ToDataRes(types.Array(types.String))
+	},
+	"vercel.project.productionDeployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVercelProjectProductionDeployment).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"vercel.project.connectConfiguration.connectConfigurationId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVercelProjectConnectConfiguration).GetConnectConfigurationId()).ToDataRes(types.String)
@@ -2322,6 +2348,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVercelProject).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vercel.project.productionDeployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).ProductionDeployment, ok = plugin.RawToTValue[*mqlVercelProjectProductionDeployment](v.Value, v.Error)
+		return
+	},
 	"vercel.project.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVercelProject).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2334,6 +2364,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVercelProject).Firewall, ok = plugin.RawToTValue[*mqlVercelFirewall](v.Value, v.Error)
 		return
 	},
+	"vercel.project.firewallConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProject).FirewallConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"vercel.project.checks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVercelProject).Checks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2344,6 +2378,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vercel.project.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVercelProject).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vercel.project.productionDeployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"vercel.project.productionDeployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vercel.project.productionDeployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vercel.project.productionDeployment.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vercel.project.productionDeployment.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vercel.project.productionDeployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVercelProjectProductionDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"vercel.project.connectConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4548,9 +4606,11 @@ type mqlVercelProject struct {
 	ConnectConfigurations                plugin.TValue[[]any]
 	EnvironmentVariables                 plugin.TValue[[]any]
 	Deployments                          plugin.TValue[[]any]
+	ProductionDeployment                 plugin.TValue[*mqlVercelProjectProductionDeployment]
 	Aliases                              plugin.TValue[[]any]
 	Domains                              plugin.TValue[[]any]
 	Firewall                             plugin.TValue[*mqlVercelFirewall]
+	FirewallConfigured                   plugin.TValue[bool]
 	Checks                               plugin.TValue[[]any]
 	Stores                               plugin.TValue[[]any]
 	Members                              plugin.TValue[[]any]
@@ -4945,6 +5005,22 @@ func (c *mqlVercelProject) GetDeployments() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlVercelProject) GetProductionDeployment() *plugin.TValue[*mqlVercelProjectProductionDeployment] {
+	return plugin.GetOrCompute[*mqlVercelProjectProductionDeployment](&c.ProductionDeployment, func() (*mqlVercelProjectProductionDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vercel.project", c.__id, "productionDeployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVercelProjectProductionDeployment), nil
+			}
+		}
+
+		return c.productionDeployment()
+	})
+}
+
 func (c *mqlVercelProject) GetAliases() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Aliases, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -4990,6 +5066,12 @@ func (c *mqlVercelProject) GetFirewall() *plugin.TValue[*mqlVercelFirewall] {
 		}
 
 		return c.firewall()
+	})
+}
+
+func (c *mqlVercelProject) GetFirewallConfigured() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FirewallConfigured, func() (bool, error) {
+		return c.firewallConfigured()
 	})
 }
 
@@ -5039,6 +5121,70 @@ func (c *mqlVercelProject) GetMembers() *plugin.TValue[[]any] {
 
 		return c.members()
 	})
+}
+
+// mqlVercelProjectProductionDeployment for the vercel.project.productionDeployment resource
+type mqlVercelProjectProductionDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVercelProjectProductionDeploymentInternal it will be used here
+	Id        plugin.TValue[string]
+	State     plugin.TValue[string]
+	Url       plugin.TValue[string]
+	Aliases   plugin.TValue[[]any]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createVercelProjectProductionDeployment creates a new instance of this resource
+func createVercelProjectProductionDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVercelProjectProductionDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vercel.project.productionDeployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVercelProjectProductionDeployment) MqlName() string {
+	return "vercel.project.productionDeployment"
+}
+
+func (c *mqlVercelProjectProductionDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVercelProjectProductionDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlVercelProjectProductionDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlVercelProjectProductionDeployment) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlVercelProjectProductionDeployment) GetAliases() *plugin.TValue[[]any] {
+	return &c.Aliases
+}
+
+func (c *mqlVercelProjectProductionDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlVercelProjectConnectConfiguration for the vercel.project.connectConfiguration resource

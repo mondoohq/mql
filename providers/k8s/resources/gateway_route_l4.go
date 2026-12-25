@@ -58,7 +58,7 @@ func (k *mqlK8s) udpRoutes() ([]any, error) {
 
 func gatewayRouteResources(k *mqlK8s, kinds []string, resourceName string) ([]any, error) {
 	rt := k.MqlRuntime
-	objects, err := optionalListedK8sResources(rt, k.listKind, kinds...)
+	objects, err := optionalKindVersions(rt, k.listKind, kinds...)
 	if err != nil {
 		return nil, err
 	}

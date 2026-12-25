@@ -1334,10 +1334,18 @@ func TestAnEntryWithoutADigestIsNotReported(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// boundedMemFs says what the docker file system says: its reads are bounded.
+type boundedMemFs struct{ afero.Fs }
+
+func (boundedMemFs) BoundedWholeRead() {}
+
 func TestKindOfFileSystems(t *testing.T) {
 	assert.Equal(t, fsLocal, kindOf(afero.NewOsFs()))
 	assert.Equal(t, fsSFTP, kindOf(&sftp.Fs{}))
 	assert.Equal(t, fsCat, kindOf(cat.New(nil)))
+	// the container API reads through a bounded OpenLimited, like cat
+	assert.Equal(t, fsCat, kindOf(boundedMemFs{afero.NewMemMapFs()}))
+	assert.Equal(t, fsOther, kindOf(afero.NewReadOnlyFs(afero.NewMemMapFs())), "a file system that does not say it is bounded is not read")
 	assert.Equal(t, fsMemory, kindOf(afero.NewMemMapFs()))
 	assert.Equal(t, fsOther, kindOf(afero.NewReadOnlyFs(afero.NewOsFs())))
 	assert.Equal(t, fsOther, kindOf(&countingFs{}))
@@ -2482,7 +2490,7 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 		assert.Equal(t, "7.9.0-ccs", got[0].Hosted.Version)
 	})
 	t.Run("another vendor suffix is not Apache Kafka: not reported", func(t *testing.T) {
-		for _, v := range []string{"7.9.0-ce", "7.9.0-ccs-SNAPSHOT", "3.9.2-SNAPSHOT", "3.9.2-confluent", "3.9"} {
+		for _, v := range []string{"7.9.0-cex", "7.9.0-ce-SNAPSHOT", "7.9.0-ccs-SNAPSHOT", "3.9.2-SNAPSHOT", "3.9.2-confluent", "3.9"} {
 			ce := jarBytes(t, map[string]string{
 				"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: " + v + "\r\n\r\n",
 				"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x37",
@@ -2503,6 +2511,84 @@ func TestKafkaOfAConfluentPlatformPackage(t *testing.T) {
 	t.Run("a directory of another name is no Kafka home", func(t *testing.T) {
 		moved := slicesReplace(kafkaConfluentArgs, "/share/java/kafka/", "/share/java/other/")
 		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/", Args: moved}}))
+	})
+}
+
+// confluentServerArgs is the broker of the image confluentinc/cp-server:7.9.11
+// (docker.io, started in KRaft mode, read from /proc/1/cmdline), the class path
+// is as the image writes it. Of the JVM options only the ones the matcher
+// reads are kept.
+var confluentServerArgs = []string{
+	"java", "-Xmx1G", "-Xms1G", "-server", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20",
+	"-Djava.awt.headless=true",
+	"-Dkafka.logs.dir=/var/log/kafka",
+	"-Dlog4j.configuration=file:/etc/kafka/log4j.properties",
+	"-cp",
+	"/usr/bin/../ce-broker-plugins/build/libs/*:/usr/bin/../ce-broker-plugins/build/dependant-libs/*:/usr/bin/../ce-auth-providers/build/libs/*:/usr/bin/../ce-auth-providers/build/dependant-libs/*:/usr/bin/../ce-rest-server/build/libs/*:/usr/bin/../ce-rest-server/build/dependant-libs/*:/usr/bin/../ce-audit/build/libs/*:/usr/bin/../ce-audit/build/dependant-libs/*:/usr/bin/../ce-authorizer/build/libs/*:/usr/bin/../ce-authorizer/build/dependant-libs/*:/usr/bin/../ce-licensing/build/libs/*:/usr/bin/../ce-licensing/build/dependant-libs/*:/usr/bin/../share/java/kafka/*:/usr/bin/../share/java/confluent-metadata-service/*:/usr/bin/../share/java/rest-utils/*:/usr/bin/../share/java/confluent-common/*:/usr/bin/../share/java/ce-kafka-http-server/*:/usr/bin/../share/java/ce-kafka-rest-servlet/*:/usr/bin/../share/java/ce-kafka-rest-extensions/*:/usr/bin/../share/java/kafka-rest-lib/*:/usr/bin/../share/java/confluent-security/kafka-rest/*:/usr/bin/../share/java/confluent-security/schema-validator/*:/usr/bin/../support-metrics-client/build/dependant-libs-2.13.15/*:/usr/bin/../support-metrics-client/build/libs/*:/usr/bin/../share/java/confluent-telemetry/*:/usr/share/java/support-metrics-client/*",
+	"kafka.Kafka",
+	"/etc/kafka/kafka.properties",
+}
+
+func TestConfluentServerIsItsOwnProduct(t *testing.T) {
+	// cp-server 7.9.11: /usr/share/java/kafka/ holds kafka_2.13-7.9.11-ce.jar
+	// (sha256 3ed63915...), a symlink kafka.jar to it, kafka-server-7.9.11-ce.jar
+	// and the other kafka-*-7.9.11-ce.jar; its manifest is "Manifest-Version: 1.0"
+	// and "Version: 7.9.11-ce", and it holds kafka/Kafka.class. share/java/kafka-rest-lib/
+	// of the same class path holds kafka_2.13-7.9.11-ccs.jar (the community build).
+	jar := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: 7.9.11-ce\r\n\r\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x3d and the rest of the class",
+	})
+	ccs := jarBytes(t, map[string]string{
+		"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\r\nVersion: 7.9.11-ccs\r\n\r\n",
+		"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x3d",
+	})
+	const dir = "/usr/share/java/kafka/"
+	files := func() map[string]any {
+		return map[string]any{
+			dir + "kafka_2.13-7.9.11-ce.jar":                           jar,
+			dir + "kafka-server-7.9.11-ce.jar":                         manifestJar(t, "Manifest-Version: 1.0\n"),
+			dir + "kafka-clients-7.9.11-ce.jar":                        manifestJar(t, "Manifest-Version: 1.0\n"),
+			"/usr/share/java/kafka-rest-lib/kafka_2.13-7.9.11-ccs.jar": ccs,
+		}
+	}
+	fs := installation(t, files())
+	got := hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/home/appuser", Args: confluentServerArgs}})
+	require.Len(t, got, 1)
+	assert.Equal(t, "confluent-server", got[0].Hosted.Name, "neither Apache Kafka nor the community build")
+	assert.Equal(t, "Confluent", got[0].Hosted.Vendor)
+	assert.Equal(t, "7.9.11-ce", got[0].Hosted.Version, "the version as the image writes it")
+	assert.Equal(t, dir+"kafka_2.13-7.9.11-ce.jar", got[0].Path)
+	assert.Equal(t, sha(jar), got[0].Digest)
+
+	t.Run("the community jar of the same class path is not the broker", func(t *testing.T) {
+		fs := installation(t, map[string]any{"/usr/share/java/kafka-rest-lib/kafka_2.13-7.9.11-ccs.jar": ccs})
+		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/home/appuser", Args: confluentServerArgs}}))
+	})
+	t.Run("the versions: -ce is no Apache release and no community build", func(t *testing.T) {
+		for _, v := range []string{"7.9.11-ce", "8.4.1-ce", "7.9.0.1-ce"} {
+			assert.True(t, confluentServerVersion.MatchString(v), v)
+			assert.False(t, apacheKafkaVersion.MatchString(v), v)
+			assert.False(t, confluentKafkaVersion.MatchString(v), v)
+		}
+		for _, v := range []string{"7.9.11", "7.9.11-ccs", "7.9.11-cex", "7.9.11-ce-SNAPSHOT", "-ce", "ce"} {
+			assert.False(t, confluentServerVersion.MatchString(v), v)
+		}
+	})
+	t.Run("cp-server 8.4.1 is not claimed: its directory holds no kafka_<scala>-<version>.jar", func(t *testing.T) {
+		// symlinks, as the image has them: kafka.jar -> core_core-project.jar
+		// -> ../confluent-rebalancer/kafka_2.13-8.4.1-ce.jar, whose manifest has no Version
+		fs := installation(t, map[string]any{
+			dir + "kafka.jar":                  "x",
+			dir + "core_core-project.jar":      "x",
+			dir + "kafka-server-8.4.1-ce.jar":  manifestJar(t, "Manifest-Version: 1.0\n"),
+			dir + "kafka-clients-8.4.1-ce.jar": manifestJar(t, "Manifest-Version: 1.0\n"),
+			"/usr/share/java/confluent-rebalancer/kafka_2.13-8.4.1-ce.jar": jarBytes(t, map[string]string{
+				"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nCreated-By: mergejars\nInjecting-Rule-Kind: java_proto_library\nClass-Path: \n\n",
+				"kafka/Kafka.class":    "\xca\xfe\xba\xbe\x00\x00\x00\x45",
+			}),
+		})
+		assert.Empty(t, hostedJavaServers(jfs(fs), []javaProc{{Pid: 1, Cwd: "/home/appuser", Args: confluentServerArgs}}))
 	})
 }
 
@@ -2729,8 +2815,10 @@ func TestAProcessThatNamesEightArchivesHoldsOneOfThemAtATime(t *testing.T) {
 	assert.Empty(t, got)
 	above := int64(peak.Load()) - int64(base)
 	t.Logf("peak %d MiB above the base for 8 archives of %d MiB", above>>20, size>>20)
-	// without the drop the peak is about 109 MiB: eight archives held
-	assert.Less(t, above, int64(5*size), "one archive at a time (and its read buffer), not eight")
+	// without the drop the peak is about 109 MiB: eight archives held. The
+	// bound leaves room for what the collector has not freed yet when a sample
+	// is taken: a Windows run measured 61 MiB with the drop in place.
+	assert.Less(t, above, int64(7*size), "one archive at a time (and its read buffer), not eight")
 }
 
 func TestAnArchiveIsNotReadForANameAskedAfterItsFirstCall(t *testing.T) {

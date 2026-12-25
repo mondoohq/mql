@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1194,4 +1196,64 @@ func TestDiscoverStagedSingleNamespaceEmitsNamespace(t *testing.T) {
 			assert.ElementsMatch(t, wantWorkloads, got)
 		})
 	}
+}
+
+// barrierListConnection holds every list until want of them are in flight, and
+// records the kinds listed.
+type barrierListConnection struct {
+	*namespaceDiscoveryConnection
+	want int
+
+	mu       sync.Mutex
+	kinds    []string
+	released chan struct{}
+}
+
+func (c *barrierListConnection) Resources(kind string, name string, namespace string) (*shared.ResourceResult, error) {
+	c.mu.Lock()
+	c.kinds = append(c.kinds, kind)
+	if len(c.kinds) == c.want {
+		close(c.released)
+	}
+	c.mu.Unlock()
+	select {
+	case <-c.released:
+	case <-time.After(5 * time.Second):
+		return nil, fmt.Errorf("the list of %s waited for the lists before it", kind)
+	}
+	return c.namespaceDiscoveryConnection.Resources(kind, name, namespace)
+}
+
+func TestDiscoverAssetsListsKindsInParallel(t *testing.T) {
+	// Synthetic: a fake cluster with one pod.
+	conn := &barrierListConnection{
+		namespaceDiscoveryConnection: inheritanceTestConn(nil, []string{DiscoveryAuto},
+			newTestPod("team-a", "web", "uid-web", nil)),
+		want:     10,
+		released: make(chan struct{}),
+	}
+
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 1)
+	assert.Equal(t, "team-a/web", inv.Spec.Assets[0].Name)
+	assert.Len(t, conn.kinds, 10, "each kind is listed once")
+}
+
+func TestDiscoverAssetsListsOnlyFilteredKinds(t *testing.T) {
+	// Synthetic: a resource filter that names one pod.
+	conn := &barrierListConnection{
+		namespaceDiscoveryConnection: inheritanceTestConn(
+			map[string]string{"k8s-resources": "pod:team-a:web"}, []string{DiscoveryAuto},
+			newTestPod("team-a", "web", "uid-web", nil),
+			newTestPod("team-a", "db", "uid-db", nil)),
+		want:     1,
+		released: make(chan struct{}),
+	}
+
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	require.Len(t, inv.Spec.Assets, 1)
+	assert.Equal(t, "team-a/web", inv.Spec.Assets[0].Name)
+	assert.Equal(t, []string{gvkString(corev1.SchemeGroupVersion.WithKind("pods"))}, conn.kinds)
 }

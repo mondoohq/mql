@@ -37,13 +37,51 @@ func TestParseCLI(t *testing.T) {
 		})
 		require.NoError(t, err)
 		conf := res.Asset.Connections[0]
-		require.Len(t, conf.Credentials, 1)
+		// Synthetic: all flags set.
+		require.Len(t, conf.Credentials, 2)
 		assert.Equal(t, vault.CredentialType_password, conf.Credentials[0].Type)
 		assert.Equal(t, "the-user", conf.Credentials[0].User)
 		assert.Equal(t, pass, string(conf.Credentials[0].Secret))
-		assert.Equal(t, secret, conf.Options[connection.OptionSharedSecret])
-		assert.Equal(t, "true", conf.Options[connection.OptionOTE])
+		assert.Equal(t, vault.CredentialType_password, conf.Credentials[1].Type)
+		assert.Equal(t, connection.CredentialSharedSecret, conf.Credentials[1].User)
+		assert.Equal(t, secret, string(conf.Credentials[1].Secret))
+		// The shared secret is never an option.
+		assert.Equal(t, map[string]string{connection.OptionOTE: "true"}, conf.Options)
+		got := connection.GetCredentials(conf)
+		assert.Equal(t, "the-user", got.User)
+		assert.Equal(t, pass, got.Password)
+		assert.Equal(t, secret, got.SharedSecret)
 		assert.Equal(t, connection.OTEBaseURL, connection.BaseURL(conf))
+	})
+
+	t.Run("shared secret without login flags", func(t *testing.T) {
+		// Synthetic: login from the environment, shared secret from the flag.
+		b := make([]byte, 6)
+		_, err := rand.Read(b)
+		require.NoError(t, err)
+		secret := "SECRET" + hex.EncodeToString(b)
+		res, err := s.ParseCLI(&plugin.ParseCLIReq{
+			Connector: "inwx",
+			Flags:     map[string]*llx.Primitive{connection.OptionSharedSecret: llx.StringPrimitive(secret)},
+		})
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		require.Len(t, conf.Credentials, 1)
+		assert.Equal(t, connection.CredentialSharedSecret, conf.Credentials[0].User)
+		assert.Equal(t, secret, string(conf.Credentials[0].Secret))
+		assert.Equal(t, map[string]string{}, conf.Options)
+	})
+
+	t.Run("empty shared secret flag adds no credential", func(t *testing.T) {
+		// Synthetic: the flag default is an empty string.
+		res, err := s.ParseCLI(&plugin.ParseCLIReq{
+			Connector: "inwx",
+			Flags:     map[string]*llx.Primitive{connection.OptionSharedSecret: llx.StringPrimitive("")},
+		})
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Empty(t, conf.Credentials)
+		assert.Equal(t, map[string]string{}, conf.Options)
 	})
 
 	t.Run("no flags leaves credentials to the environment", func(t *testing.T) {

@@ -22,6 +22,7 @@ const (
 	ResourceAzuredevopsRepository                string = "azuredevops.repository"
 	ResourceAzuredevopsBranch                    string = "azuredevops.branch"
 	ResourceAzuredevopsBranchProtection          string = "azuredevops.branchProtection"
+	ResourceAzuredevopsPrivilegedIdentity        string = "azuredevops.privilegedIdentity"
 	ResourceAzuredevopsPolicy                    string = "azuredevops.policy"
 	ResourceAzuredevopsAdvancedSecurity          string = "azuredevops.advancedSecurity"
 	ResourceAzuredevopsAlert                     string = "azuredevops.alert"
@@ -58,6 +59,10 @@ func init() {
 		"azuredevops.branchProtection": {
 			// to override args, implement: initAzuredevopsBranchProtection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzuredevopsBranchProtection,
+		},
+		"azuredevops.privilegedIdentity": {
+			// to override args, implement: initAzuredevopsPrivilegedIdentity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzuredevopsPrivilegedIdentity,
 		},
 		"azuredevops.policy": {
 			// to override args, implement: initAzuredevopsPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -203,6 +208,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azuredevops.project.environments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsProject).GetEnvironments()).ToDataRes(types.Array(types.Resource("azuredevops.environment")))
 	},
+	"azuredevops.project.pipelineJobScopeLimitedToProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsProject).GetPipelineJobScopeLimitedToProject()).ToDataRes(types.Bool)
+	},
+	"azuredevops.project.releaseJobScopeLimitedToProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsProject).GetReleaseJobScopeLimitedToProject()).ToDataRes(types.Bool)
+	},
+	"azuredevops.project.pipelineRepositoryAccessLimited": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsProject).GetPipelineRepositoryAccessLimited()).ToDataRes(types.Bool)
+	},
 	"azuredevops.repository.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsRepository).GetId()).ToDataRes(types.String)
 	},
@@ -296,6 +310,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azuredevops.branchProtection.requiredPullRequestReviewsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsBranchProtection).GetRequiredPullRequestReviewsEnabled()).ToDataRes(types.Bool)
 	},
+	"azuredevops.branchProtection.pullRequestRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsBranchProtection).GetPullRequestRequired()).ToDataRes(types.Bool)
+	},
 	"azuredevops.branchProtection.requiredApprovingReviewCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsBranchProtection).GetRequiredApprovingReviewCount()).ToDataRes(types.Int)
 	},
@@ -311,6 +328,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azuredevops.branchProtection.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsBranchProtection).GetPolicies()).ToDataRes(types.Array(types.Resource("azuredevops.policy")))
 	},
+	"azuredevops.branchProtection.privilegedIdentities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsBranchProtection).GetPrivilegedIdentities()).ToDataRes(types.Array(types.Resource("azuredevops.privilegedIdentity")))
+	},
 	"azuredevops.branchProtection.allowForcePushesEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsBranchProtection).GetAllowForcePushesEnabled()).ToDataRes(types.Bool)
 	},
@@ -319,6 +339,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azuredevops.branchProtection.blockCreations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsBranchProtection).GetBlockCreations()).ToDataRes(types.Bool)
+	},
+	"azuredevops.privilegedIdentity.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsPrivilegedIdentity).GetName()).ToDataRes(types.String)
+	},
+	"azuredevops.privilegedIdentity.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsPrivilegedIdentity).GetType()).ToDataRes(types.String)
+	},
+	"azuredevops.privilegedIdentity.bypassesPoliciesOnPush": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsPrivilegedIdentity).GetBypassesPoliciesOnPush()).ToDataRes(types.Bool)
+	},
+	"azuredevops.privilegedIdentity.bypassesPoliciesOnPullRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsPrivilegedIdentity).GetBypassesPoliciesOnPullRequest()).ToDataRes(types.Bool)
+	},
+	"azuredevops.privilegedIdentity.canForcePush": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsPrivilegedIdentity).GetCanForcePush()).ToDataRes(types.Bool)
 	},
 	"azuredevops.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsPolicy).GetId()).ToDataRes(types.Int)
@@ -346,6 +381,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azuredevops.advancedSecurity.enablementLastChangedDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsAdvancedSecurity).GetEnablementLastChangedDate()).ToDataRes(types.Time)
+	},
+	"azuredevops.advancedSecurity.secretProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsAdvancedSecurity).GetSecretProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"azuredevops.advancedSecurity.secretPushProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsAdvancedSecurity).GetSecretPushProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"azuredevops.advancedSecurity.codeSecurityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzuredevopsAdvancedSecurity).GetCodeSecurityEnabled()).ToDataRes(types.Bool)
 	},
 	"azuredevops.advancedSecurity.alerts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzuredevopsAdvancedSecurity).GetAlerts()).ToDataRes(types.Array(types.Resource("azuredevops.alert")))
@@ -533,6 +577,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzuredevopsProject).Environments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azuredevops.project.pipelineJobScopeLimitedToProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsProject).PipelineJobScopeLimitedToProject, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.project.releaseJobScopeLimitedToProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsProject).ReleaseJobScopeLimitedToProject, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.project.pipelineRepositoryAccessLimited": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsProject).PipelineRepositoryAccessLimited, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azuredevops.repository.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzuredevopsRepository).__id, ok = v.Value.(string)
 		return
@@ -669,6 +725,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzuredevopsBranchProtection).RequiredPullRequestReviewsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"azuredevops.branchProtection.pullRequestRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsBranchProtection).PullRequestRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azuredevops.branchProtection.requiredApprovingReviewCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzuredevopsBranchProtection).RequiredApprovingReviewCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -689,6 +749,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzuredevopsBranchProtection).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azuredevops.branchProtection.privilegedIdentities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsBranchProtection).PrivilegedIdentities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azuredevops.branchProtection.allowForcePushesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzuredevopsBranchProtection).AllowForcePushesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -699,6 +763,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azuredevops.branchProtection.blockCreations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzuredevopsBranchProtection).BlockCreations, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.privilegedIdentity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).__id, ok = v.Value.(string)
+		return
+	},
+	"azuredevops.privilegedIdentity.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azuredevops.privilegedIdentity.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azuredevops.privilegedIdentity.bypassesPoliciesOnPush": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).BypassesPoliciesOnPush, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.privilegedIdentity.bypassesPoliciesOnPullRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).BypassesPoliciesOnPullRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.privilegedIdentity.canForcePush": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsPrivilegedIdentity).CanForcePush, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azuredevops.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -743,6 +831,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azuredevops.advancedSecurity.enablementLastChangedDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzuredevopsAdvancedSecurity).EnablementLastChangedDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azuredevops.advancedSecurity.secretProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsAdvancedSecurity).SecretProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.advancedSecurity.secretPushProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsAdvancedSecurity).SecretPushProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azuredevops.advancedSecurity.codeSecurityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzuredevopsAdvancedSecurity).CodeSecurityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azuredevops.advancedSecurity.alerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1074,15 +1174,18 @@ type mqlAzuredevopsProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAzuredevopsProjectInternal it will be used here
-	Id             plugin.TValue[string]
-	Name           plugin.TValue[string]
-	Description    plugin.TValue[string]
-	State          plugin.TValue[string]
-	Visibility     plugin.TValue[string]
-	Url            plugin.TValue[string]
-	LastUpdateTime plugin.TValue[*time.Time]
-	Repositories   plugin.TValue[[]any]
-	Environments   plugin.TValue[[]any]
+	Id                               plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	Description                      plugin.TValue[string]
+	State                            plugin.TValue[string]
+	Visibility                       plugin.TValue[string]
+	Url                              plugin.TValue[string]
+	LastUpdateTime                   plugin.TValue[*time.Time]
+	Repositories                     plugin.TValue[[]any]
+	Environments                     plugin.TValue[[]any]
+	PipelineJobScopeLimitedToProject plugin.TValue[bool]
+	ReleaseJobScopeLimitedToProject  plugin.TValue[bool]
+	PipelineRepositoryAccessLimited  plugin.TValue[bool]
 }
 
 // createAzuredevopsProject creates a new instance of this resource
@@ -1179,6 +1282,24 @@ func (c *mqlAzuredevopsProject) GetEnvironments() *plugin.TValue[[]any] {
 		}
 
 		return c.environments()
+	})
+}
+
+func (c *mqlAzuredevopsProject) GetPipelineJobScopeLimitedToProject() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PipelineJobScopeLimitedToProject, func() (bool, error) {
+		return c.pipelineJobScopeLimitedToProject()
+	})
+}
+
+func (c *mqlAzuredevopsProject) GetReleaseJobScopeLimitedToProject() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReleaseJobScopeLimitedToProject, func() (bool, error) {
+		return c.releaseJobScopeLimitedToProject()
+	})
+}
+
+func (c *mqlAzuredevopsProject) GetPipelineRepositoryAccessLimited() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PipelineRepositoryAccessLimited, func() (bool, error) {
+		return c.pipelineRepositoryAccessLimited()
 	})
 }
 
@@ -1539,11 +1660,13 @@ type mqlAzuredevopsBranchProtection struct {
 	mqlAzuredevopsBranchProtectionInternal
 	RefName                               plugin.TValue[string]
 	RequiredPullRequestReviewsEnabled     plugin.TValue[bool]
+	PullRequestRequired                   plugin.TValue[bool]
 	RequiredApprovingReviewCount          plugin.TValue[int64]
 	RequireCodeOwnerReviews               plugin.TValue[bool]
 	RequiredConversationResolutionEnabled plugin.TValue[bool]
 	RequiredStatusChecksEnabled           plugin.TValue[bool]
 	Policies                              plugin.TValue[[]any]
+	PrivilegedIdentities                  plugin.TValue[[]any]
 	AllowForcePushesEnabled               plugin.TValue[bool]
 	EnforceAdminsEnabled                  plugin.TValue[bool]
 	BlockCreations                        plugin.TValue[bool]
@@ -1589,6 +1712,10 @@ func (c *mqlAzuredevopsBranchProtection) GetRequiredPullRequestReviewsEnabled() 
 	return &c.RequiredPullRequestReviewsEnabled
 }
 
+func (c *mqlAzuredevopsBranchProtection) GetPullRequestRequired() *plugin.TValue[bool] {
+	return &c.PullRequestRequired
+}
+
 func (c *mqlAzuredevopsBranchProtection) GetRequiredApprovingReviewCount() *plugin.TValue[int64] {
 	return &c.RequiredApprovingReviewCount
 }
@@ -1609,6 +1736,22 @@ func (c *mqlAzuredevopsBranchProtection) GetPolicies() *plugin.TValue[[]any] {
 	return &c.Policies
 }
 
+func (c *mqlAzuredevopsBranchProtection) GetPrivilegedIdentities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivilegedIdentities, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azuredevops.branchProtection", c.__id, "privilegedIdentities")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privilegedIdentities()
+	})
+}
+
 func (c *mqlAzuredevopsBranchProtection) GetAllowForcePushesEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AllowForcePushesEnabled, func() (bool, error) {
 		return c.allowForcePushesEnabled()
@@ -1625,6 +1768,70 @@ func (c *mqlAzuredevopsBranchProtection) GetBlockCreations() *plugin.TValue[bool
 	return plugin.GetOrCompute[bool](&c.BlockCreations, func() (bool, error) {
 		return c.blockCreations()
 	})
+}
+
+// mqlAzuredevopsPrivilegedIdentity for the azuredevops.privilegedIdentity resource
+type mqlAzuredevopsPrivilegedIdentity struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzuredevopsPrivilegedIdentityInternal it will be used here
+	Name                          plugin.TValue[string]
+	Type                          plugin.TValue[string]
+	BypassesPoliciesOnPush        plugin.TValue[bool]
+	BypassesPoliciesOnPullRequest plugin.TValue[bool]
+	CanForcePush                  plugin.TValue[bool]
+}
+
+// createAzuredevopsPrivilegedIdentity creates a new instance of this resource
+func createAzuredevopsPrivilegedIdentity(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzuredevopsPrivilegedIdentity{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azuredevops.privilegedIdentity", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) MqlName() string {
+	return "azuredevops.privilegedIdentity"
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) GetBypassesPoliciesOnPush() *plugin.TValue[bool] {
+	return &c.BypassesPoliciesOnPush
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) GetBypassesPoliciesOnPullRequest() *plugin.TValue[bool] {
+	return &c.BypassesPoliciesOnPullRequest
+}
+
+func (c *mqlAzuredevopsPrivilegedIdentity) GetCanForcePush() *plugin.TValue[bool] {
+	return &c.CanForcePush
 }
 
 // mqlAzuredevopsPolicy for the azuredevops.policy resource
@@ -1706,9 +1913,12 @@ type mqlAzuredevopsAdvancedSecurity struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzuredevopsAdvancedSecurityInternal
-	Enabled                   plugin.TValue[bool]
-	EnablementLastChangedDate plugin.TValue[*time.Time]
-	Alerts                    plugin.TValue[[]any]
+	Enabled                     plugin.TValue[bool]
+	EnablementLastChangedDate   plugin.TValue[*time.Time]
+	SecretProtectionEnabled     plugin.TValue[bool]
+	SecretPushProtectionEnabled plugin.TValue[bool]
+	CodeSecurityEnabled         plugin.TValue[bool]
+	Alerts                      plugin.TValue[[]any]
 }
 
 // createAzuredevopsAdvancedSecurity creates a new instance of this resource
@@ -1749,6 +1959,24 @@ func (c *mqlAzuredevopsAdvancedSecurity) GetEnabled() *plugin.TValue[bool] {
 
 func (c *mqlAzuredevopsAdvancedSecurity) GetEnablementLastChangedDate() *plugin.TValue[*time.Time] {
 	return &c.EnablementLastChangedDate
+}
+
+func (c *mqlAzuredevopsAdvancedSecurity) GetSecretProtectionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecretProtectionEnabled, func() (bool, error) {
+		return c.secretProtectionEnabled()
+	})
+}
+
+func (c *mqlAzuredevopsAdvancedSecurity) GetSecretPushProtectionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecretPushProtectionEnabled, func() (bool, error) {
+		return c.secretPushProtectionEnabled()
+	})
+}
+
+func (c *mqlAzuredevopsAdvancedSecurity) GetCodeSecurityEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CodeSecurityEnabled, func() (bool, error) {
+		return c.codeSecurityEnabled()
+	})
 }
 
 func (c *mqlAzuredevopsAdvancedSecurity) GetAlerts() *plugin.TValue[[]any] {

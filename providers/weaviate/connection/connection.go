@@ -50,6 +50,9 @@ type WeaviateConnection struct {
 	roles       []*Role
 	rolesByName map[string]*Role
 	rolesErr    error
+
+	roleMembersLock sync.Mutex
+	roleMembers     map[string]*RoleMembers
 }
 
 func NewWeaviateConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*WeaviateConnection, error) {

@@ -64,8 +64,10 @@ func TestFirewallTablesAgreeOnAbsentAttributes(t *testing.T) {
 			args := firewallRuleArgs(prefix, row)
 			assert.Equal(t, prefix+"*1", args["__id"].Value)
 			assert.Equal(t, "input", args["chain"].Value)
-			absentMeansNull(t, args, "log", "dynamic", "invalid", "bytes", "packets")
-			// RouterOS omits `disabled` on a rule that was never disabled.
+			absentMeansNull(t, args, "dynamic", "invalid", "bytes", "packets")
+			// RouterOS omits `disabled` on a rule that was never disabled, and
+			// `log` on one that never logged.
+			assert.Equal(t, false, args["log"].Value)
 			assert.Equal(t, false, args["disabled"].Value)
 		})
 	}

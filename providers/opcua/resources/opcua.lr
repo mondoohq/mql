@@ -20,6 +20,8 @@ opcua @root {
   // Root node
   root() opcua.node
   // List of all nodes
+  //
+  // Every node reachable from the root node, each listed once.
   nodes() []opcua.node
   // Endpoints the server advertises
   //
@@ -164,15 +166,18 @@ private opcua.node @defaults("id name") {
   namespace() opcua.namespace
   // Node class
   //
-  // Kind of node in the address space. One of Object, Variable, Method,
-  // ObjectType, VariableType, ReferenceType, DataType, or View.
+  // Kind of node in the address space. One of NodeClassObject,
+  // NodeClassVariable, NodeClassMethod, NodeClassObjectType,
+  // NodeClassVariableType, NodeClassReferenceType, NodeClassDataType, or
+  // NodeClassView.
   class string
   // Node description
   description string
   // Whether the value is writable
   //
   // True when the node's access level grants CurrentWrite, meaning clients
-  // may change the node's current value.
+  // may change the node's current value. Null when the server does not let
+  // this session read the access level.
   writeable bool
   // Data type
   //
@@ -182,16 +187,24 @@ private opcua.node @defaults("id name") {
   // data-type node identifier instead.
   dataType string
   // Minimum value
+  //
+  // Low end of the range the node's EURange property gives. Null when it has none.
   min string
   // Maximum value
+  //
+  // High end of the range the node's EURange property gives. Null when it has none.
   max string
   // Node unit
+  //
+  // Display name of the unit the node's EngineeringUnits property gives, for
+  // example °C. Null when it has none.
   unit string
   // Access level
   //
   // Permissions granted on the node's current and historical value,
-  // rendered as the set of enabled bits (for example CurrentRead,
-  // CurrentWrite, HistoryRead, HistoryWrite).
+  // rendered as the enabled bits joined with "|", for example
+  // "AccessLevelTypeCurrentRead|AccessLevelTypeCurrentWrite", or
+  // AccessLevelTypeNone. Null when the server does not let this session read it.
   accessLevel string
   // Property nodes attached to this node through HasProperty references
   properties() []opcua.node

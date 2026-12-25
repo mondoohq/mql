@@ -266,7 +266,8 @@ ldap.user @defaults("uid name disabled") {
   //
   // The ACCOUNTDISABLE flag of userAccountControl on Active Directory,
   // nsAccountLock on 389 Directory Server, and a pwdAccountLockedTime of
-  // 000001010000Z (locked until an administrator unlocks it) on OpenLDAP.
+  // 000001010000Z (locked until an administrator unlocks it) on OpenLDAP. Null
+  // when an Active Directory account's userAccountControl is not readable.
   disabled bool
   // Whether the account is locked out
   //
@@ -426,7 +427,8 @@ ldap.passwordPolicy @defaults("name kind minLength maxAgeSeconds lockoutEnabled"
   //
   // The ppolicy default (olcPPolicyDefault), the 389 Directory Server global
   // policy, or the Active Directory domain policy. It applies to every user
-  // without a more specific policy.
+  // without a more specific policy, on OpenLDAP to those of the database that
+  // names it. Null for a ppolicy policy when cn=config is not readable.
   isDefault bool
   // Minimum password length
   //

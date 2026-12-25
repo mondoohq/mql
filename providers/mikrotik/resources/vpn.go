@@ -112,6 +112,16 @@ type mqlMikrotikInterfaceSstpServerInternal struct {
 	cacheCertificate string
 }
 
+// sstpPfs reports whether the SSTP server offers perfect forward secrecy.
+// Besides `yes` and `no`, RouterOS takes `required`, which refuses a client
+// that does not support it.
+func sstpPfs(row map[string]string) *llx.RawData {
+	if row["pfs"] == "required" {
+		return llx.BoolData(true)
+	}
+	return boolField(row, "pfs")
+}
+
 func sstpServerArgs(row map[string]string) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":                    llx.StringData("mikrotik.interface.sstpServer"),
@@ -121,7 +131,7 @@ func sstpServerArgs(row map[string]string) map[string]*llx.RawData {
 		"authentication":          listField(row, "authentication"),
 		"tlsVersion":              llx.StringData(row["tls-version"]),
 		"forceAes":                boolField(row, "force-aes"),
-		"pfs":                     boolField(row, "pfs"),
+		"pfs":                     sstpPfs(row),
 		"maxMtu":                  intField(row, "max-mtu"),
 		"maxMru":                  intField(row, "max-mru"),
 		"mrru":                    llx.StringData(row["mrru"]),

@@ -4,8 +4,6 @@
 package resources
 
 import (
-	"errors"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -77,31 +75,4 @@ func TestActionsVariableID(t *testing.T) {
 			assert.Equal(t, tc.want, actionsVariableID(tc.scope, tc.owner, tc.repo, tc.env, tc.vari))
 		})
 	}
-}
-
-func TestHandleActionsListErr(t *testing.T) {
-	t.Run("access denied is swallowed", func(t *testing.T) {
-		res, err := handleActionsListErr(ghErrorResponse(http.StatusForbidden), "org secrets")
-		assert.NoError(t, err)
-		assert.Nil(t, res)
-	})
-
-	t.Run("not found is swallowed", func(t *testing.T) {
-		res, err := handleActionsListErr(ghErrorResponse(http.StatusNotFound), "org secrets")
-		assert.NoError(t, err)
-		assert.Nil(t, res)
-	})
-
-	t.Run("real error is propagated", func(t *testing.T) {
-		boom := errors.New("rate limited")
-		res, err := handleActionsListErr(boom, "org secrets")
-		assert.ErrorIs(t, err, boom)
-		assert.Nil(t, res)
-	})
-
-	t.Run("server error is propagated", func(t *testing.T) {
-		res, err := handleActionsListErr(ghErrorResponse(http.StatusInternalServerError), "org secrets")
-		assert.Error(t, err)
-		assert.Nil(t, res)
-	})
 }

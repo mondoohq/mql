@@ -216,19 +216,18 @@ func (k *mqlK8sSecret) immutable() (bool, error) {
 	return k.obj.Immutable != nil && *k.obj.Immutable, nil
 }
 
-// secretValue returns the value of a key from data, or from stringData,
-// which a manifest may use instead.
+// secretValue returns the value of a key from stringData, which a manifest may
+// use instead of data, or from data. The API server writes stringData over the
+// same key in data.
 func (k *mqlK8sSecret) secretValue(key string) ([]byte, bool) {
 	if k.obj == nil {
 		return nil, false
 	}
-	if v, ok := k.obj.Data[key]; ok {
-		return v, true
-	}
 	if v, ok := k.obj.StringData[key]; ok {
 		return []byte(v), true
 	}
-	return nil, false
+	v, ok := k.obj.Data[key]
+	return v, ok
 }
 
 func (k *mqlK8sSecret) caCertificates() ([]any, error) {

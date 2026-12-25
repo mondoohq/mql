@@ -190,6 +190,86 @@ func TestGetCredentials(t *testing.T) {
 	})
 }
 
+func TestGetCredentialsSharedSecret(t *testing.T) {
+	// Generated per run, so no credential-shaped literal is committed.
+	user := testSecret(t, "user")
+	sharedSecretCred := func(secret string) *vault.Credential {
+		return vault.NewPasswordCredential(CredentialSharedSecret, secret)
+	}
+
+	t.Run("credential wins over the old option and the environment", func(t *testing.T) {
+		// Synthetic: all three sources set.
+		clearEnv(t)
+		credSecret, optSecret, envSecret := testSecret(t, "cred"), testSecret(t, "opt"), testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		pass := testSecret(t, "pass")
+		conf := &inventory.Config{
+			Credentials: []*vault.Credential{
+				vault.NewPasswordCredential(user, pass),
+				sharedSecretCred(credSecret),
+			},
+			Options: map[string]string{OptionSharedSecret: optSecret},
+		}
+		c := GetCredentials(conf)
+		assert.Equal(t, credSecret, c.SharedSecret)
+		// The shared-secret credential is not the login.
+		assert.Equal(t, user, c.User)
+		assert.Equal(t, pass, c.Password)
+	})
+
+	t.Run("credential before the login credential does not replace the login", func(t *testing.T) {
+		// Synthetic: credential order from a hosted job is not fixed.
+		clearEnv(t)
+		credSecret, pass := testSecret(t, "cred"), testSecret(t, "pass")
+		c := GetCredentials(&inventory.Config{Credentials: []*vault.Credential{
+			sharedSecretCred(credSecret),
+			vault.NewPasswordCredential(user, pass),
+		}})
+		assert.Equal(t, user, c.User)
+		assert.Equal(t, pass, c.Password)
+		assert.Equal(t, credSecret, c.SharedSecret)
+	})
+
+	t.Run("old option of an older inventory wins over the environment", func(t *testing.T) {
+		// Synthetic: inventory written before the shared secret was a credential.
+		clearEnv(t)
+		optSecret, envSecret := testSecret(t, "opt"), testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		c := GetCredentials(&inventory.Config{Options: map[string]string{OptionSharedSecret: optSecret}})
+		assert.Equal(t, optSecret, c.SharedSecret)
+	})
+
+	t.Run("environment when neither credential nor option", func(t *testing.T) {
+		// Synthetic.
+		clearEnv(t)
+		envSecret := testSecret(t, "env")
+		t.Setenv(EnvSharedSecret, envSecret)
+		c := GetCredentials(&inventory.Config{})
+		assert.Equal(t, envSecret, c.SharedSecret)
+	})
+
+	t.Run("nil and empty credentials are ignored", func(t *testing.T) {
+		// Synthetic: an empty shared-secret credential must not wipe the option,
+		// and must not become the login.
+		clearEnv(t)
+		optSecret := testSecret(t, "opt")
+		c := GetCredentials(&inventory.Config{
+			Credentials: []*vault.Credential{nil, sharedSecretCred("")},
+			Options:     map[string]string{OptionSharedSecret: optSecret},
+		})
+		assert.Equal(t, optSecret, c.SharedSecret)
+		assert.Empty(t, c.User)
+		assert.Empty(t, c.Password)
+	})
+
+	t.Run("no shared secret anywhere", func(t *testing.T) {
+		// Synthetic: account without two-factor authentication.
+		clearEnv(t)
+		c := GetCredentials(&inventory.Config{Credentials: []*vault.Credential{vault.NewPasswordCredential(user, testSecret(t, "pass"))}})
+		assert.Empty(t, c.SharedSecret)
+	})
+}
+
 func TestBaseURL(t *testing.T) {
 	clearEnv(t)
 	assert.Equal(t, ProductionBaseURL, BaseURL(&inventory.Config{}))

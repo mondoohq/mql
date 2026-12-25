@@ -39,6 +39,7 @@ type teamRecord struct {
 	Saml                               *samlRecord        `json:"saml"`
 	EmailDomain                        *string            `json:"emailDomain"`
 	InviteCode                         string             `json:"inviteCode"`
+	Membership                         *teamMembership    `json:"membership"`
 	DpAccessRequestsMode               *string            `json:"dpAccessRequestsMode"`
 	RequireVerifiedCommits             *bool              `json:"requireVerifiedCommits"`
 	DisableRepositoryDispatchEvents    *bool              `json:"disableRepositoryDispatchEvents"`
@@ -196,7 +197,7 @@ func newVercelTeam(runtime *plugin.Runtime, rec *teamRecord) (*mqlVercelTeam, er
 		"directorySyncConnectedAt":           llx.TimeDataPtr(dirConnectedAt),
 		"directoryLastSyncedAt":              llx.TimeDataPtr(dirLastSynced),
 		"emailDomain":                        llx.StringDataPtr(rec.EmailDomain),
-		"inviteCodeConfigured":               llx.BoolData(rec.InviteCode != ""),
+		"inviteCodeConfigured":               llx.BoolDataPtr(inviteCodeConfigured(rec)),
 		"dpAccessRequestsMode":               llx.StringDataPtr(rec.DpAccessRequestsMode),
 		"requireVerifiedCommits":             llx.BoolData(rec.RequireVerifiedCommits != nil && *rec.RequireVerifiedCommits),
 		"disableRepositoryDispatchEvents":    llx.BoolData(rec.DisableRepositoryDispatchEvents != nil && *rec.DisableRepositoryDispatchEvents),
@@ -234,6 +235,21 @@ func newVercelTeam(runtime *plugin.Runtime, rec *teamRecord) (*mqlVercelTeam, er
 	team := res.(*mqlVercelTeam)
 	team.cacheOrgRootTeamID = rec.OrgRootTeamID
 	return team, nil
+}
+
+// teamMembership is how the token's user belongs to the team.
+type teamMembership struct {
+	Role string `json:"role"`
+}
+
+// inviteCodeConfigured reports whether the team has an invite code. Vercel
+// sends the code to owners only, so a missing one means none only to an owner.
+func inviteCodeConfigured(rec *teamRecord) *bool {
+	configured := rec.InviteCode != ""
+	if !configured && (rec.Membership == nil || rec.Membership.Role != "OWNER") {
+		return nil
+	}
+	return &configured
 }
 
 // billingPlan returns the subscribed plan, or an empty string when the billing

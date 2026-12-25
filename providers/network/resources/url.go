@@ -38,14 +38,15 @@ func initUrl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 			args["password"] = llx.StringData(pass)
 		}
 
-		host := strings.SplitN(u.Host, ":", 2)
-		if host[0] != "" || args["host"] == nil {
-			args["host"] = llx.StringData(host[0])
+		// Hostname and Port take an IPv6 literal such as [::1]:8443 apart.
+		host := u.Hostname()
+		if host != "" || args["host"] == nil {
+			args["host"] = llx.StringData(host)
 		}
 
 		var port int
-		if len(host) != 1 {
-			port, err = strconv.Atoi(host[1])
+		if rawPort := u.Port(); rawPort != "" {
+			port, err = strconv.Atoi(rawPort)
 			if err != nil {
 				return nil, nil, errors.New("invalid port for url: " + s)
 			}
@@ -107,6 +108,9 @@ func (x *mqlUrl) string() (string, error) {
 	}
 
 	host := x.Host.Data
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // an IPv6 address
+	}
 	isStandardPort := x.Port.Data == 80 && x.Scheme.Data == "http" || x.Port.Data == 443 && x.Scheme.Data == "https"
 	if x.Port.Data != 0 && !isStandardPort {
 		host += ":" + strconv.Itoa(int(x.Port.Data))

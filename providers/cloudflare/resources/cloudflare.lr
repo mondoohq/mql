@@ -26,7 +26,8 @@ cloudflare @root {
 	// Cloudflare API tokens are user-scoped, so this reads the tokens of
 	// the user the connecting token authenticates as. It requires a
 	// token with user-level access (the User API Tokens Read permission);
-	// an account-scoped token cannot list them and this returns empty.
+	// an account-scoped token cannot list them. Null, or an error, when the
+	// token may not read them.
 	// Account-owned tokens are listed separately, through
 	// `cloudflare.account.apiTokens`.
 	apiTokens() []cloudflare.apiToken
@@ -121,8 +122,12 @@ private cloudflare.zone @defaults("name account.name") @root {
 
 	// DNSSEC configuration for the zone
 	dnssec() cloudflare.zone.dnssec
-	// Rate-limit rules (legacy rate-limiting product)
-	rateLimitRules() []cloudflare.zone.rateLimitRule
+	// Rate-limit rules of the previous rate-limiting product
+	//
+	// Deprecated in favor of wafRules, which lists the current rate limits with
+	// the rulesetPhase `http_ratelimit`. Cloudflare retired the API behind this
+	// field in June 2025, so it is null for every zone.
+	rateLimitRules() @maturity("deprecated") @replaced_by("cloudflare.zone.wafRules") []cloudflare.zone.rateLimitRule
 	// WAF rules (managed and custom rulesets, expanded into individual rules)
 	wafRules() []cloudflare.zone.wafRule
 	// Email routing configuration (SPF/DKIM/DMARC awareness)
@@ -430,6 +435,8 @@ private cloudflare.zone.certificatePack @defaults("id status") {
 // whether traffic is proxied through Cloudflare or served DNS-only.
 private cloudflare.dns {
 	// List all DNS records
+	//
+	// Null when the token may not read them, which needs DNS Read.
 	records() []cloudflare.dns.record
 }
 
@@ -530,6 +537,8 @@ private cloudflare.account @defaults("name") @root {
 	// assigned `roles`, and whether each has two-factor authentication
 	// enabled (`twoFactorAuthenticationEnabled`), for access and MFA
 	// reviews.
+	//
+	// Null when the token may not read them, which needs Account Settings Read.
 	members() []cloudflare.account.member
 
 	// Recent audit log entries for the account (most recent first; first page only)
@@ -578,6 +587,8 @@ private cloudflare.account @defaults("name") @root {
 	// Cloudflared tunnels defined for the account, each with its status,
 	// tunnel type, and active `connections`, for auditing outbound
 	// connectivity into private networks.
+	//
+	// Null when the token may not read them, which needs Cloudflare Tunnel Read.
 	tunnels() []cloudflare.tunnel
 
 	// Tunnel routes
@@ -585,6 +596,8 @@ private cloudflare.account @defaults("name") @root {
 	// Private-network routes (CIDRs) advertised through the account's
 	// tunnels, each naming its target `tunnelId` and optional virtual
 	// network.
+	//
+	// Null when the token may not read them, which needs Cloudflare Tunnel Read.
 	tunnelRoutes() []cloudflare.tunnel.route
 
 	// Tunnel virtual networks
@@ -592,6 +605,8 @@ private cloudflare.account @defaults("name") @root {
 	// Virtual networks that segment overlapping private IP ranges across
 	// the account's tunnel routes, each with its name and whether it is the
 	// default network.
+	//
+	// Null when the token may not read them, which needs Cloudflare Tunnel Read.
 	tunnelVirtualNetworks() []cloudflare.tunnel.virtualNetwork
 
 	// Turnstile widgets
@@ -619,6 +634,8 @@ private cloudflare.account @defaults("name") @root {
 	// restricting where it may be used (`ipIn`, `ipNotIn`), when it was last
 	// used (`lastUsedOn`), and the grants that define its reach (`policies`).
 	// Token secrets are never returned by the API and are not exposed.
+	//
+	// Null when the token may not read them, which needs Account API Tokens Read.
 	apiTokens() []cloudflare.apiToken
 
 	// Account-wide IP Access rules
@@ -1197,11 +1214,14 @@ private cloudflare.d1.database @defaults("name") {
 // whether over the managed r2.dev subdomain or a custom domain.
 private cloudflare.r2 @defaults("buckets") {
 	// R2 buckets in the account
+	//
+	// Empty when the account has not turned R2 on. Null when the token may not
+	// read them, which needs Workers R2 Storage Read.
 	buckets() []cloudflare.r2.bucket
 	// R2 Data Catalogs in the account
 	//
 	// The Apache Iceberg catalogs enabled on the account's buckets, each with
-	// the URI clients connect to.
+	// the URI clients connect to. Null when the token may not read them.
 	dataCatalogs() []cloudflare.r2.dataCatalog
 }
 
@@ -1265,8 +1285,8 @@ private cloudflare.r2.bucket {
   //
   // Domains in the account's own zones that serve the bucket's objects, each
   // with its enabled flag, ownership and certificate status, and minimum TLS
-  // version. Empty when the bucket has no custom domain, and also when the
-  // token cannot read the list, so check isPublic for the exposure question.
+  // version. Empty when the bucket has no custom domain, and null when the
+  // token cannot read the list.
   customDomains() []cloudflare.r2.bucket.customDomain
   // Whether the bucket is reachable from the internet
   //
@@ -3122,6 +3142,8 @@ private cloudflare.tunnel @defaults("name status") {
 	// Time the tunnel was deleted
 	deletedAt time
 	// Active connections for this tunnel
+	//
+	// Null when they could not be read.
 	connections []cloudflare.tunnel.connection
 	// Ingress rules and origin connection settings for the tunnel
 	//
@@ -3966,8 +3988,11 @@ private cloudflare.zone.dnssec @defaults("status algorithm") {
 	modifiedOn time
 }
 
-// Cloudflare zone rate-limit rule (legacy rate-limiting product)
-private cloudflare.zone.rateLimitRule @defaults("id action.mode threshold") {
+// Cloudflare zone rate-limit rule of the previous rate-limiting product
+//
+// Deprecated in favor of cloudflare.zone.wafRule. Cloudflare retired the API
+// these rules came from.
+private cloudflare.zone.rateLimitRule @defaults("id action.mode threshold") @maturity("deprecated") {
 	// Rule identifier
 	id string
 	// Rule description

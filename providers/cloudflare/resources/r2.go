@@ -4,6 +4,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -88,6 +89,25 @@ func (c *mqlCloudflareR2Bucket) id() (string, error) {
 // bucket list response doesn't surface the pagination cursor, so we call the
 // endpoint directly via the client's generic Get and follow
 // `result_info.cursor` to walk every page.
+// r2NotEnabledCode is the 403 of an account that has not turned R2 on ("Please
+// enable R2 through the Cloudflare Dashboard").
+const r2NotEnabledCode = 10042
+
+// unreadR2List is unreadList for the lists of R2, which an account has to turn
+// on. An account without R2 has nothing in it, so that answer is an empty list.
+// The API answers it with a 403, as it does a token that may not read R2.
+func unreadR2List(err error, field *plugin.TValue[[]any], permissions ...string) ([]any, error) {
+	var apiErr *cloudflare.Error
+	if errors.As(err, &apiErr) {
+		for _, e := range apiErr.Errors {
+			if e.Code == r2NotEnabledCode {
+				return []any{}, nil
+			}
+		}
+	}
+	return unreadList(err, field, permissions...)
+}
+
 func (c *mqlCloudflareR2) buckets() ([]any, error) {
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
@@ -120,10 +140,7 @@ func (c *mqlCloudflareR2) buckets() ([]any, error) {
 			} `json:"result_info"`
 		}
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
-			// R2 is a gated add-on; an account without it returns 403
-			// ("Please enable R2 through the Cloudflare Dashboard"). Degrade
-			// to empty like the other add-on-gated list accessors.
-			return degradedList(err)
+			return unreadR2List(err, &c.Buckets, "Workers R2 Storage Read")
 		}
 
 		for i := range env.Result.Buckets {
@@ -267,7 +284,8 @@ func (c *mqlCloudflareR2Bucket) customDomains() ([]any, error) {
 		return nil, err
 	}
 	if !available {
-		return []any{}, nil
+		c.CustomDomains.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
 	}
 
 	result := make([]any, 0, len(domains))
@@ -359,7 +377,7 @@ func (c *mqlCloudflareR2) dataCatalogs() ([]any, error) {
 		AccountID: cloudflare.F(accountID),
 	})
 	if err != nil {
-		return degradedList(err)
+		return unreadR2List(err, &c.DataCatalogs)
 	}
 
 	result := make([]any, 0, len(resp.Warehouses))

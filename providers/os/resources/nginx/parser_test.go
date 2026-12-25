@@ -832,21 +832,23 @@ func TestParseLocationWithRegexModifiers(t *testing.T) {
 }
 
 func TestParseBackslashEscapesInUnquotedText(t *testing.T) {
-	// In unquoted text, `\` followed by a delimiter character IS consumed
-	// as an escape. Any other `\X` sequence is preserved literally — this
-	// is what makes regexes like `\.php` round-trip.
-	t.Run("escaped semicolon survives as literal ;", func(t *testing.T) {
+	// In unquoted text, `\` before a delimiter keeps the delimiter from ending
+	// the word, and stays in the value. Only `\"`, `\'`, `\\`, `\t`, `\r` and
+	// `\n` lose it.
+	// Measured: nginx 1.28.3, Ubuntu 26.04.1 arm64, 2026-12-23. The response to
+	// `add_header X-A foo\;bar;` carried `X-A: foo\;bar`.
+	t.Run("escaped semicolon does not end the directive", func(t *testing.T) {
 		directives, err := Parse(`weird a\;b;`)
 		require.NoError(t, err)
 		require.Len(t, directives, 1)
-		assert.Equal(t, []string{"a;b"}, directives[0].Args)
+		assert.Equal(t, []string{`a\;b`}, directives[0].Args)
 	})
 
-	t.Run("escaped brace survives as literal {", func(t *testing.T) {
+	t.Run("escaped brace does not open a block", func(t *testing.T) {
 		directives, err := Parse(`weird a\{b;`)
 		require.NoError(t, err)
 		require.Len(t, directives, 1)
-		assert.Equal(t, []string{"a{b"}, directives[0].Args)
+		assert.Equal(t, []string{`a\{b`}, directives[0].Args)
 	})
 
 	t.Run("backslash in regex preserved", func(t *testing.T) {
@@ -862,6 +864,64 @@ func TestParseBackslashEscapesInUnquotedText(t *testing.T) {
 		require.Len(t, directives, 1)
 		assert.Equal(t, []string{`foo\bar`}, directives[0].Args)
 	})
+}
+
+// Measured: nginx 1.28.3, Ubuntu 26.04.1 arm64, 2026-12-23. nginx -t accepts
+// every directive; /login answered `Location: https://a.example/#/login`, the
+// proxy_pass location used the variable, and `return 200 "a#b;{}"` and
+// `return 200 'it\'s'` sent `a#b;{}` and `it's`. The server names match with
+// the regex as written.
+func TestParseTokensLikeNginx(t *testing.T) {
+	directives, err := Parse(`
+server_name ~^(?<n>\d+)\.ex$ "~^(?<m>\d{1,3})\.ex$" c"d;
+proxy_pass http://${up}:80/x#y;
+return 301 https://a.example/#/login; # comment
+return 200 "a#b;{}";
+return 200 'it\'s';
+`)
+	require.NoError(t, err)
+	var args [][]string
+	for _, d := range directives {
+		args = append(args, d.Args)
+	}
+	assert.Equal(t, [][]string{
+		{`~^(?<n>\d+)\.ex$`, `~^(?<m>\d{1,3})\.ex$`, `c"d`},
+		{"http://${up}:80/x#y"},
+		{"301", "https://a.example/#/login"},
+		{"200", "a#b;{}"},
+		{"200", "it's"},
+	}, args)
+
+	// Synthetic: the control character escapes of ngx_conf_read_token; no
+	// target showed these.
+	directives, err = Parse(`log_format a "x\ty" b\nc;`)
+	require.NoError(t, err)
+	require.Len(t, directives, 1)
+	assert.Equal(t, []string{"a", "x\ty", "b\nc"}, directives[0].Args)
+}
+
+// Synthetic: OpenResty's Lua blocks, whose body follows Lua's rules for braces,
+// strings and comments; no target showed these.
+func TestParseLuaBlocks(t *testing.T) {
+	for name, body := range map[string]string{
+		"brace after a word":    `ngx.say("hi")}`,
+		"table":                 "local t = {a=1}\n}",
+		"braces in strings":     `ngx.say("}", '{', "\"}", [[ } ]], [=[ ]] } ]=]) }`,
+		"braces in comments":    "-- it's }\n--[[ { \n } ]] return\n}",
+		"minus is not a remark": "local x = 1 - 2\n}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			directives, err := Parse("location /a { set_by_lua_block $r {" + body + " }\nlocation /b { return 200; }")
+			require.NoError(t, err)
+			require.Len(t, directives, 2)
+			require.Len(t, directives[0].Block, 1)
+			assert.Equal(t, "set_by_lua_block", directives[0].Block[0].Name)
+			assert.Equal(t, []string{"$r"}, directives[0].Block[0].Args)
+			assert.Empty(t, directives[0].Block[0].Block)
+			assert.Equal(t, []string{"/b"}, directives[1].Args)
+			assert.Equal(t, 2+strings.Count(body, "\n"), directives[1].Line)
+		})
+	}
 }
 
 func TestParseMultiLineDirective(t *testing.T) {

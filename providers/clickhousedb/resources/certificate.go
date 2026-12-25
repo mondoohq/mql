@@ -78,7 +78,7 @@ func certificateFromRow(columns []string, values []any) (certificateRow, error) 
 			c.defaultLocation = n != 0
 		}
 		if err != nil {
-			return c, err
+			return c, fmt.Errorf("system.certificates: %w", err)
 		}
 	}
 	return c, nil
@@ -93,7 +93,7 @@ func nullableString(column string, v any) (*string, error) {
 	case *string:
 		return t, nil
 	default:
-		return nil, fmt.Errorf("system.certificates: unexpected type %T for column %s", v, column)
+		return nil, fmt.Errorf("unexpected type %T for column %s", v, column)
 	}
 }
 
@@ -113,7 +113,7 @@ func intValue(column string, v any) (int64, error) {
 		}
 		return 0, nil
 	default:
-		return 0, fmt.Errorf("system.certificates: unexpected type %T for column %s", v, column)
+		return 0, fmt.Errorf("unexpected type %T for column %s", v, column)
 	}
 }
 
@@ -124,7 +124,7 @@ func nullableASN1Time(column string, v any) (*time.Time, error) {
 	}
 	t, err := parseASN1Time(*s)
 	if err != nil {
-		return nil, llx.MalformedData(fmt.Errorf("system.certificates: column %s: %w", column, err))
+		return nil, llx.MalformedData(fmt.Errorf("column %s: %w", column, err))
 	}
 	return &t, nil
 }

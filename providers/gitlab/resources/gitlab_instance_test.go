@@ -43,6 +43,13 @@ func TestInstanceSettingsPolicyDecodesEveryTag(t *testing.T) {
 	// Values are deliberately distinct so a tag copied onto the wrong field
 	// fails rather than coincidentally matching its neighbour.
 	payload := []byte(`{
+		"password_number_required": true,
+		"password_symbol_required": true,
+		"password_uppercase_required": true,
+		"password_lowercase_required": true,
+		"enforce_pat_expiration": true,
+		"enforce_ssh_key_expiration": true,
+		"git_two_factor_session_expiry": 120,
 		"require_personal_access_token_expiry": true,
 		"max_personal_access_token_lifetime": 30,
 		"service_access_tokens_expiration_enforced": true,
@@ -74,6 +81,20 @@ func TestInstanceSettingsPolicyDecodesEveryTag(t *testing.T) {
 	policy := &instanceSettingsPolicy{}
 	require.NoError(t, json.Unmarshal(payload, policy))
 
+	require.NotNil(t, policy.PasswordNumberRequired)
+	assert.True(t, *policy.PasswordNumberRequired)
+	require.NotNil(t, policy.PasswordSymbolRequired)
+	assert.True(t, *policy.PasswordSymbolRequired)
+	require.NotNil(t, policy.PasswordUppercaseRequired)
+	assert.True(t, *policy.PasswordUppercaseRequired)
+	require.NotNil(t, policy.PasswordLowercaseRequired)
+	assert.True(t, *policy.PasswordLowercaseRequired)
+	require.NotNil(t, policy.EnforcePATExpiration)
+	assert.True(t, *policy.EnforcePATExpiration)
+	require.NotNil(t, policy.EnforceSSHKeyExpiration)
+	assert.True(t, *policy.EnforceSSHKeyExpiration)
+	require.NotNil(t, policy.GitTwoFactorSessionExpiry)
+	assert.EqualValues(t, 120, *policy.GitTwoFactorSessionExpiry)
 	require.NotNil(t, policy.RequirePersonalAccessTokenExpiry)
 	assert.True(t, *policy.RequirePersonalAccessTokenExpiry)
 	require.NotNil(t, policy.MaxPersonalAccessTokenLifetime)
@@ -148,6 +169,19 @@ func TestInstanceSettingsPolicyKeepsUnreportedSettingsNull(t *testing.T) {
 		assert.Nil(t, policy.RSAKeyRestriction)
 		assert.Nil(t, policy.MaxLoginAttempts)
 		assert.Nil(t, policy.MaxPersonalAccessTokenLifetime)
+	})
+
+	t.Run("paid settings on Community Edition", func(t *testing.T) {
+		// Measured: GitLab CE 19.7.0, 2026-12-23. The response has 574 settings,
+		// these are not among them, and passwordAuthenticationEnabledForGit is.
+		args := map[string]*llx.RawData{}
+		policy := &instanceSettingsPolicy{}
+		require.NoError(t, json.Unmarshal([]byte(`{"password_authentication_enabled_for_git": true}`), policy))
+		setInstanceSettingsPolicyArgs(args, policy)
+		for _, field := range []string{"passwordNumberRequired", "passwordSymbolRequired", "passwordUppercaseRequired", "passwordLowercaseRequired", "enforcePatExpiration", "enforceSshKeyExpiration", "gitTwoFactorSessionExpiry"} {
+			require.Contains(t, args, field)
+			assert.Nil(t, args[field].Value, field)
+		}
 	})
 
 	t.Run("attribute explicitly null", func(t *testing.T) {

@@ -98,6 +98,11 @@ func ParseContent(filePath string, content string) (globalConfig map[string]stri
 				}
 				// include and tabooext only steer which files are read; file
 				// discovery handles them.
+				if isFlagKeyword(key) {
+					globalConfig[key] = ""
+					p.rest = text[len(key):]
+					continue
+				}
 				if key != "include" && key != "tabooext" {
 					globalConfig[key] = value
 				}
@@ -198,6 +203,11 @@ func (p *parser) block() (map[string]string, bool) {
 				if !p.skipScript() {
 					return nil, false
 				}
+				continue
+			}
+			if isFlagKeyword(key) {
+				conf[key] = ""
+				p.rest = text[len(key):]
 				continue
 			}
 			conf[key] = value
@@ -325,6 +335,26 @@ func leadingWord(s string) string {
 func isScriptKeyword(key string) bool {
 	switch key {
 	case "prerotate", "postrotate", "firstaction", "lastaction", "preremove":
+		return true
+	}
+	return false
+}
+
+// isFlagKeyword reports whether a directive takes no argument. readConfigFile
+// (logrotate 3.22, config.c) reads on right after it, so another directive or
+// the '}' that closes the block may follow on the same line, as in
+// `/var/log/x { daily missingok }`. Every other directive takes the rest of
+// its line.
+func isFlagKeyword(key string) bool {
+	switch key {
+	case "compress", "nocompress", "delaycompress", "nodelaycompress",
+		"shred", "noshred", "allowhardlink", "noallowhardlink",
+		"sharedscripts", "nosharedscripts", "copytruncate", "nocopytruncate",
+		"renamecopy", "norenamecopy", "copy", "nocopy", "ifempty", "notifempty",
+		"dateext", "nodateext", "dateyesterday", "datehourago", "noolddir",
+		"mailfirst", "maillast", "nomail", "nocreate", "nocreateolddir",
+		"hourly", "daily", "monthly", "yearly",
+		"missingok", "nomissingok", "ignoreduplicates":
 		return true
 	}
 	return false

@@ -43,6 +43,9 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 	if forestDN != "" && forestDN != domainDN {
 		partitions = append(partitions, forestDN)
 	}
+	// Zones that replicate to every domain controller of the domain, the
+	// Windows 2000 compatible scope, are in the domain partition itself.
+	partitions = append(partitions, "CN=System,"+conn.BaseDN())
 
 	attrs := []string{"name", "distinguishedName", "dNSProperty"}
 
@@ -91,8 +94,8 @@ func (a *mqlActivedirectory) dnsZones() ([]any, error) {
 				"name":              llx.StringData(name),
 				"distinguishedName": llx.StringData(dn),
 				"zoneType":          llx.StringData(zoneType),
-				"dynamicUpdate":     llx.BoolData(dynamicUpdate),
-				"secureOnly":        llx.BoolData(secureOnly),
+				"dynamicUpdate":     llx.BoolDataPtr(dynamicUpdate),
+				"secureOnly":        llx.BoolDataPtr(secureOnly),
 			})
 		if err != nil {
 			return nil, err

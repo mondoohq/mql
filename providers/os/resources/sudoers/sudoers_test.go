@@ -340,26 +340,6 @@ func TestSplitCommands_WithQuotedComma(t *testing.T) {
 	}, result)
 }
 
-func TestSplitAndTrim_BasicSplit(t *testing.T) {
-	result := sudoers.SplitAndTrim("john, jane, bob", ",")
-	assert.Equal(t, []string{"john", "jane", "bob"}, result)
-}
-
-func TestSplitAndTrim_WithExtraSpaces(t *testing.T) {
-	result := sudoers.SplitAndTrim("  john  ,  jane  ,  bob  ", ",")
-	assert.Equal(t, []string{"john", "jane", "bob"}, result)
-}
-
-func TestSplitAndTrim_EmptyString(t *testing.T) {
-	result := sudoers.SplitAndTrim("", ",")
-	assert.Empty(t, result)
-}
-
-func TestSplitAndTrim_SingleItem(t *testing.T) {
-	result := sudoers.SplitAndTrim("john", ",")
-	assert.Equal(t, []string{"john"}, result)
-}
-
 func TestIncludeRegex_AtInclude(t *testing.T) {
 	tests := []struct {
 		line     string
@@ -1028,9 +1008,40 @@ dave ALL = (root:adm) /bin/x : h2 = SETENV : /bin/y : h3=sha256:47DEQpj8HBSa+/TI
 	// with the hosts ALL and h2.
 	specs = sudoers.ParseUserSpecs("f", `"%dom users:x\"y" ALL = /bin/a : h2 = /bin/b`+"\n")
 	require.Len(t, specs, 2)
-	assert.Equal(t, []string{`"%dom users:x\"y"`}, specs[0].Users)
+	assert.Equal(t, []string{`%dom users:x"y`}, specs[0].Users)
 	assert.Equal(t, []string{"ALL"}, specs[0].Hosts)
 	assert.Equal(t, []string{"/bin/a"}, specs[0].Commands)
 	assert.Equal(t, []string{"h2"}, specs[1].Hosts)
 	assert.Equal(t, []string{"/bin/b"}, specs[1].Commands)
+}
+
+// Measured: cvtsudoers of sudo 1.9 (sudo.ws) on Ubuntu 26.04.1 arm64,
+// 2026-12-23. `cvtsudoers -f json` on these lines lists the names expected
+// here; it reports the type prefix (`%`, `%:`, `!`) as a separate attribute.
+// Cmnd_Alias members and commands stay as written in the file.
+func TestQuotedAndEscapedNames(t *testing.T) {
+	const content = `User_Alias UA = "a b", dom\ y, "c,d", e\,f, !"g h", "q\"r", "w\x"
+Runas_Alias RA = "r a", op\ x
+Host_Alias HA = "h 1", h2
+Cmnd_Alias CA = /bin/ls a\,b, /bin/cat\ z
+"%domain admins", %dom\ x, "%:non unix", \x41bc, "u,v" ALL = ("run as", o\ p : "g r") NOPASSWD: /bin/ls a\,b, CA
+`
+	members := map[string][]string{}
+	for _, a := range sudoers.ParseAliases("/etc/sudoers", content) {
+		members[a.Name] = a.Members
+	}
+	assert.Equal(t, map[string][]string{
+		"UA": {"a b", "dom y", "c,d", "e,f", "!g h", `q"r`, `w\x`},
+		"RA": {"r a", "op x"},
+		"HA": {"h 1", "h2"},
+		"CA": {`/bin/ls a\,b`, `/bin/cat\ z`},
+	}, members)
+
+	specs := sudoers.ParseUserSpecs("/etc/sudoers", content)
+	require.Len(t, specs, 1)
+	assert.Equal(t, []string{"%domain admins", "%dom x", "%:non unix", "Abc", "u,v"}, specs[0].Users)
+	assert.Equal(t, []string{"ALL"}, specs[0].Hosts)
+	assert.Equal(t, []string{"run as", "o p"}, specs[0].RunasUsers)
+	assert.Equal(t, []string{"g r"}, specs[0].RunasGroups)
+	assert.Equal(t, []string{`/bin/ls a\,b`, "CA"}, specs[0].Commands)
 }

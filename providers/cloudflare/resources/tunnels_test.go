@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestTunnels(t *testing.T) {
@@ -309,4 +311,37 @@ func TestTunnelConfiguration_warpConnectorIsNullWithoutACall(t *testing.T) {
 	assert.Nil(t, cfg)
 	assert.True(t, warp.Configuration.IsNull())
 	assert.False(t, called, "a WARP connector has no configurations endpoint to call")
+}
+
+// Synthetic: the generic refusal of the API.
+func TestTunnelListsRefused(t *testing.T) {
+	lists := func(t *testing.T) []*plugin.TValue[[]any] {
+		env := setupTestEnv(t)
+		acc := createTestAccount(t, env)
+		for _, path := range []string{"cfd_tunnel", "teamnet/routes", "teamnet/virtual_networks"} {
+			env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/%s", testAccountID, path), refuse(http.StatusForbidden))
+		}
+		return []*plugin.TValue[[]any]{acc.GetTunnels(), acc.GetTunnelRoutes(), acc.GetTunnelVirtualNetworks()}
+	}
+	for _, list := range lists(t) {
+		require.NoError(t, list.Error)
+		assert.True(t, list.IsNull())
+	}
+	enableStructuredErrors(t)
+	for _, list := range lists(t) {
+		assert.ErrorIs(t, list.Error, llx.ErrForbidden)
+	}
+}
+
+// Synthetic: a tunnel list that can be read with connections that cannot.
+func TestTunnelConnectionsRefusedAreNull(t *testing.T) {
+	env := setupTestEnv(t)
+	acc := createTestAccount(t, env)
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/cfd_tunnel", testAccountID), pagedFixture("tunnels"))
+	env.Mux.HandleFunc(fmt.Sprintf("/accounts/%s/cfd_tunnel/{tunnelID}/connections", testAccountID), refuse(http.StatusForbidden))
+
+	tunnels, err := acc.tunnels()
+	require.NoError(t, err)
+	require.NotEmpty(t, tunnels)
+	assert.True(t, tunnels[0].(*mqlCloudflareTunnel).Connections.IsNull())
 }

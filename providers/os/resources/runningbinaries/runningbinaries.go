@@ -55,12 +55,19 @@ type PEVersionInfo struct {
 	FileDescription string
 }
 
+// ErrCannotRunCommands is the cause of the not-applicable error List returns
+// for a connection that cannot run commands. Callers that keep the older
+// empty list for it match it with errors.Is.
+var ErrCannotRunCommands = errors.New("running binaries need a running system, and this connection cannot run commands")
+
 // List returns the executables of the asset's running processes, one entry
 // per file. A connection that cannot run commands (a container image, a
-// disk snapshot) reaches no running system, so it has no running binaries.
+// disk snapshot) reaches no running system: List returns a not-applicable
+// error wrapping ErrCannotRunCommands, so that "the scan could not look" is
+// told apart from "no process runs".
 func List(conn shared.Connection) ([]Binary, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		return []Binary{}, nil
+		return nil, llx.NotApplicable(ErrCannotRunCommands)
 	}
 	asset := conn.Asset()
 	if asset == nil || asset.Platform == nil {

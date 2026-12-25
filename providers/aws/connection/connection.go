@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -122,6 +123,7 @@ func NewAwsConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 	retryClient := retryablehttp.NewClient()
 	retryClient.RetryMax = 2                    // reduced from 5 to avoid long delays on unreachable regions
 	retryClient.RetryWaitMax = 10 * time.Second // cap at 10s instead of 30s
+	retryClient.CheckRetry = retryPolicy
 	retryClient.Logger = zerologadapter.New(log.Logger)
 	c.awsConfigOptions = append(c.awsConfigOptions, config.WithHTTPClient(retryClient.StandardClient()))
 
@@ -144,6 +146,17 @@ func NewAwsConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 	c.opts.CredentialFingerprint = credentialFingerprint(conf.GetCredentials())
 	c.Filters = DiscoveryFiltersFromOpts(conf.Discover.GetFilter())
 	return c, nil
+}
+
+// retryPolicy is the default policy, except that a host name that does not exist
+// is not looked up again. That is how a service that a region does not have
+// answers, and the AWS SDK does not retry it either. Retrying it cost 3 seconds
+// per service and region.
+func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, error) {
+	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok && dnsErr.IsNotFound {
+		return false, err
+	}
+	return retryablehttp.DefaultRetryPolicy(ctx, resp, err)
 }
 
 func (c *AwsConnection) Hash() uint64 {

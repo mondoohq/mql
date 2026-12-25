@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -383,19 +384,69 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	}}
 
 	targets := getDiscoveryTargets(conn.Conf)
+	if len(targets) > 1 {
+		// Nearly every target starts by reading the subscribed regions, a field
+		// of the shared oci resource. Read it here so that the parallel targets
+		// find it cached instead of computing it at the same time. An error is
+		// cached as well, and each target that needs the regions reports it.
+		if _, err := ociRegionsFor(runtime); err != nil {
+			log.Debug().Err(err).Msg("oci discovery: could not list the subscribed regions")
+		}
+	}
+
+	assets, err := runDiscoveryTargets(targets, func(target string) ([]*inventory.Asset, error) {
+		return discover(runtime, conn, target)
+	})
+	if err != nil {
+		return nil, err
+	}
+	in.Spec.Assets = append(in.Spec.Assets, assets...)
+
+	return in, nil
+}
+
+// runDiscoveryTargets lists the services in parallel and returns the assets in
+// the order of targets.
+//
+// Targets of one service run one after the other. They read fields of the same
+// service resource, which two goroutines must not create or compute at once.
+// It also leaves the number of parallel requests to any one service as it was,
+// and OCI throttles per service.
+func runDiscoveryTargets(targets []string, discover func(target string) ([]*inventory.Asset, error)) ([]*inventory.Asset, error) {
+	groups := map[string][]int{}
+	for i, target := range targets {
+		service := target
+		if t, ok := ociDiscoveryTargetsByName[target]; ok {
+			service = t.Service
+		}
+		groups[service] = append(groups[service], i)
+	}
+
+	assets := make([][]*inventory.Asset, len(targets))
+	errs := make([]error, len(targets))
+	var wg sync.WaitGroup
+	for _, group := range groups {
+		wg.Go(func() {
+			for _, i := range group {
+				assets[i], errs[i] = discover(targets[i])
+			}
+		})
+	}
+	wg.Wait()
+
 	var (
+		res          []*inventory.Asset
 		discoveryErr error
 		succeeded    int
 	)
-	for _, target := range targets {
-		list, err := discover(runtime, conn, target)
-		if err != nil {
+	for i, target := range targets {
+		if err := errs[i]; err != nil {
 			log.Error().Err(err).Str("target", target).Msg("error during OCI discovery")
 			discoveryErr = errors.Join(discoveryErr, fmt.Errorf("%s: %w", target, err))
 			continue
 		}
 		succeeded++
-		in.Spec.Assets = append(in.Spec.Assets, list...)
+		res = append(res, assets[i]...)
 	}
 
 	// One failing target among several is a partial result worth keeping, but
@@ -405,8 +456,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 	if succeeded == 0 && discoveryErr != nil {
 		return nil, discoveryErr
 	}
-
-	return in, nil
+	return res, nil
 }
 
 // getDiscoveryTargets resolves aliases (`auto`, `all`) to concrete target

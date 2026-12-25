@@ -37,6 +37,52 @@ func TestRenderGrant(t *testing.T) {
 	}
 }
 
+// Measured: system.grants rows of ClickHouse 26.12.3.7, 2026-12-23, read with
+// the clickhouse client; want is what SHOW GRANTS prints for the same grant,
+// except that SHOW GRANTS quotes names.
+func TestGrantFromRow(t *testing.T) {
+	columns := []string{
+		"user_name", "role_name", "access_type", "access_object", "database", "table", "column",
+		"is_partial_revoke", "grant_option", "is_wildcard", "is_obsolete",
+	}
+	s := func(v string) *string { return &v }
+	var null *string
+	role := s("r3")
+	no, yes := uint8(0), uint8(1)
+	for _, c := range []struct {
+		want   string
+		values []any
+	}{
+		{"ALTER USER ON u_np", []any{null, role, "ALTER USER", "u_np", null, null, null, no, no, no, no}},
+		{"TABLE ENGINE ON S3", []any{null, role, "TABLE ENGINE", "S3", null, null, null, no, no, no, no}},
+		{"SELECT ON app*.*", []any{null, role, "SELECT", "", s("app"), null, null, no, no, yes, no}},
+		{"INSERT ON app.t*", []any{null, role, "INSERT", "", s("app"), s("t"), null, no, no, yes, no}},
+		{"REVOKE SELECT ON app.sec*", []any{null, role, "SELECT", "", s("app"), s("sec"), null, yes, no, yes, no}},
+		{"SELECT ON app.t(a)", []any{null, role, "SELECT", "", s("app"), s("t"), s("a"), no, no, no, no}},
+		{"SELECT ON *.*", []any{null, role, "SELECT", "", null, null, null, no, no, no, no}},
+	} {
+		g, err := grantFromRow(columns, c.values)
+		if err != nil {
+			t.Errorf("%s: %v", c.want, err)
+			continue
+		}
+		if got := renderGrant(g.accessType, g.scope(), g.partialRevoke, g.grantOption); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+
+	// Synthetic: a release without access_object and is_wildcard.
+	g, err := grantFromRow(
+		[]string{"access_type", "database", "table", "column", "is_partial_revoke", "grant_option"},
+		[]any{"SELECT", s("app"), null, null, no, yes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := g.scope(); got != "app.*" || !g.grantOption {
+		t.Errorf("older release: scope %q, grant option %v; want app.*, true", got, g.grantOption)
+	}
+}
+
 func TestFailedPort(t *testing.T) {
 	// Synthetic: the refusal of a getServerPort call.
 	denied := &proto.Exception{Code: 497, Name: "DB::Exception", Message: "Not enough privileges"}

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
 	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func allowList(ips ...string) settings.IpAccessListInfo {
@@ -113,6 +114,33 @@ func TestWorkspacePublicAccess(t *testing.T) {
 			public, known := workspacePublicAccess(tt.cloud, tt.pasID, tt.pas)
 			assert.Equal(t, tt.wantKnown, known)
 			assert.Equal(t, tt.wantPublic, public)
+		})
+	}
+}
+
+// Synthetic: how a workspace's reported cloud and AWS region decide whether its
+// public access can be told.
+func TestWorkspacePublicNetworkAccessCloud(t *testing.T) {
+	tests := []struct {
+		name      string
+		cloud     string
+		awsRegion string
+		wantKnown bool
+	}{
+		{"cloud reported", "aws", "us-east-1", true},
+		{"blank cloud with an AWS region", "", "us-east-1", true},
+		{"blank cloud and no AWS region", "", "", false},
+		{"azure", "azure", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ws := &mqlDatabricksWorkspace{}
+			ws.Cloud.Data = tt.cloud
+			ws.AwsRegion.Data = tt.awsRegion
+			public, err := ws.publicNetworkAccess()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantKnown, public)
+			assert.Equal(t, !tt.wantKnown, ws.PublicNetworkAccess.IsNull())
 		})
 	}
 }
