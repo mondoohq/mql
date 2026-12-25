@@ -307,6 +307,7 @@ use (
    ./mql/providers/doppler
    ./mql/providers/dropbox
    ./mql/providers/duo
+   ./mql/providers/ejbca
    ./mql/providers/elasticsearch
    ./mql/providers/env0
    ./mql/providers/exoscale

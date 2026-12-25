@@ -255,6 +255,7 @@ PROVIDERS := \
 	doppler \
 	dropbox \
 	duo \
+	ejbca \
 	elasticsearch \
 	env0 \
 	exoscale \
