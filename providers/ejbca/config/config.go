@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The instance is the one kind of asset this provider hands out (ADR 031).
 	Root:    "ejbca",
 	ID:      "go.mondoo.com/mql/providers/ejbca",
-	Version: "14.0.0",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042). The network
 	// provider builds the parsed certificates.
 	Requires: []plugin.ProviderDep{
