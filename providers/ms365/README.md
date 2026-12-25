@@ -84,6 +84,9 @@ FTL could not find an asset that we can connect to
 This is a catch all so start with double check your application permissions, for example does the application have Global Reader?
 
 
+For the Exchange Online resources, the application needs the `Exchange.ManageAsApp` permission and a Microsoft Entra role. Global Reader is enough to read them, [spoof intelligence](https://learn.microsoft.com/en-us/defender-office-365/anti-spoofing-spoof-intelligence#what-do-you-need-to-know-before-you-begin) and the [Tenant Allow/Block List](https://learn.microsoft.com/en-us/defender-office-365/tenant-allow-block-list-email-spoof-configure#what-do-you-need-to-know-before-you-begin) included.
+
+
 ### Unknown digest
 ```
 pkcs12: unknown digest algorithm: 2.16.840.1.101.3.4.2.1"
