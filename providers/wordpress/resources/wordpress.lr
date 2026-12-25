@@ -1,0 +1,99 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/wordpress"
+option go_package = "go.mondoo.com/mql/providers/wordpress/resources"
+option root = "wordpress"
+
+// WordPress site
+//
+// A WordPress installation: its home URL, core version and whether it runs
+// as a multisite network, plus its configuration, settings, PHP runtime and
+// user summary. Only counts and booleans are exposed, never user logins,
+// emails or secret values.
+wordpress @defaults("url version") @root {
+  // Home URL of the site
+  url string
+  // WordPress core version, e.g. 6.7.1
+  version string
+  // Whether the installation is a multisite network
+  multisite bool
+  // Constants and globals defined in wp-config.php
+  config() wordpress.config
+  // Site options and plugin and theme state
+  settings() wordpress.settings
+  // PHP runtime the site runs on
+  php() wordpress.php
+  // Summary of the site's users
+  users() wordpress.users
+}
+
+// WordPress wp-config.php configuration
+private wordpress.config @defaults("debug disallowFileEdit") {
+  // Whether WP_DEBUG is enabled
+  debug bool
+  // Whether debug output is displayed: true when WP_DEBUG is on and WP_DEBUG_DISPLAY is not set to false
+  debugDisplay bool
+  // Whether WP_DEBUG_LOG is truthy
+  debugLog bool
+  // Whether SCRIPT_DEBUG is enabled
+  scriptDebug bool
+  // Whether DISALLOW_FILE_EDIT is enabled, which turns off the plugin and theme file editor
+  disallowFileEdit bool
+  // Whether DISALLOW_FILE_MODS is enabled, which blocks plugin and theme installs and updates
+  disallowFileMods bool
+  // Whether FORCE_SSL_ADMIN is enabled
+  forceSslAdmin bool
+  // Whether all 8 authentication keys and salts are set, non-empty, not the placeholder phrase, and pairwise distinct
+  authKeysSet bool
+  // Database table prefix ($table_prefix)
+  tablePrefix string
+  // WP_AUTO_UPDATE_CORE as a string: true, false, minor, beta, rc, development or branch-development; minor when undefined
+  autoUpdateCore string
+  // Environment type, as returned by wp_get_environment_type()
+  environmentType string
+}
+
+// WordPress site settings
+private wordpress.settings @defaults("usersCanRegister defaultRole") {
+  // The siteurl option
+  siteUrl string
+  // The home option
+  homeUrl string
+  // Whether anyone can register an account
+  usersCanRegister bool
+  // Role given to newly registered users
+  defaultRole string
+  // Whether XML-RPC is enabled (the xmlrpc_enabled filter)
+  xmlrpcEnabled bool
+  // Whether application passwords are available
+  applicationPasswordsEnabled bool
+  // Number of active plugins that do not update automatically
+  pluginsWithoutAutoUpdate int
+  // Number of installed plugins that are inactive
+  inactivePlugins int
+  // Number of installed themes other than the active theme and its parent
+  inactiveThemes int
+}
+
+// PHP runtime of a WordPress site
+private wordpress.php @defaults("version") {
+  // PHP version (PHP_VERSION)
+  version string
+  // Whether the display_errors ini setting is truthy
+  displayErrors bool
+  // Whether the expose_php ini setting is enabled
+  exposePhp bool
+  // Whether the allow_url_include ini setting is enabled
+  allowUrlInclude bool
+}
+
+// Summary of a WordPress site's users
+private wordpress.users @defaults("administrators") {
+  // Number of users with the administrator role (super admins on multisite)
+  administrators int
+  // Whether a user with the login "admin" exists
+  adminLoginExists bool
+}

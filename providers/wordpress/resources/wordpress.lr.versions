@@ -1,0 +1,37 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+
+wordpress 14.0.0
+wordpress.config 14.0.0
+wordpress.config.authKeysSet 14.0.0
+wordpress.config.autoUpdateCore 14.0.0
+wordpress.config.debug 14.0.0
+wordpress.config.debugDisplay 14.0.0
+wordpress.config.debugLog 14.0.0
+wordpress.config.disallowFileEdit 14.0.0
+wordpress.config.disallowFileMods 14.0.0
+wordpress.config.environmentType 14.0.0
+wordpress.config.forceSslAdmin 14.0.0
+wordpress.config.scriptDebug 14.0.0
+wordpress.config.tablePrefix 14.0.0
+wordpress.multisite 14.0.0
+wordpress.php 14.0.0
+wordpress.php.allowUrlInclude 14.0.0
+wordpress.php.displayErrors 14.0.0
+wordpress.php.exposePhp 14.0.0
+wordpress.php.version 14.0.0
+wordpress.settings 14.0.0
+wordpress.settings.applicationPasswordsEnabled 14.0.0
+wordpress.settings.defaultRole 14.0.0
+wordpress.settings.homeUrl 14.0.0
+wordpress.settings.inactivePlugins 14.0.0
+wordpress.settings.inactiveThemes 14.0.0
+wordpress.settings.pluginsWithoutAutoUpdate 14.0.0
+wordpress.settings.siteUrl 14.0.0
+wordpress.settings.usersCanRegister 14.0.0
+wordpress.settings.xmlrpcEnabled 14.0.0
+wordpress.url 14.0.0
+wordpress.users 14.0.0
+wordpress.users.adminLoginExists 14.0.0
+wordpress.users.administrators 14.0.0
+wordpress.version 14.0.0
