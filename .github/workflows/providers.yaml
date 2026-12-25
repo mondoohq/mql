@@ -334,6 +334,19 @@ jobs:
           echo "Access token prefix: ${PREFIX}..."
           echo "TSIGN_ACCESS_TOKEN=$TSIGN_ACCESS_TOKEN" >> $GITHUB_OUTPUT
 
+      # cosign signs the checksums in each provider archive with the identity of
+      # this workflow (id-token: write). mql checks that identity, so renaming
+      # this file needs a change in providers/signature.go.
+      - name: Install cosign
+        env:
+          COSIGN_VERSION: v2.6.1
+          COSIGN_SHA256: 064954c5d8c7e3b28188eee5b1727b31c411550bc5fefd41aa672d3c761d103a
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cosign"
+
       - name: "Build dependencies"
         run: |
           make providers/proto
@@ -349,6 +362,7 @@ jobs:
           TSIGN_ACCOUNT_NAME: ${{ vars.TSIGN_ACCOUNT_NAME }}
           TSIGN_CERT_PROFILE_NAME: ${{ github.event.inputs.use-test-cert == 'true' && vars.TSIGN_TEST_CERT_PROFILE_NAME || vars.TSIGN_CERT_PROFILE_NAME }}
           TSIGN_ACCESS_TOKEN: ${{ steps.get_token.outputs.TSIGN_ACCESS_TOKEN }}
+          COSIGN: ${{ runner.temp }}/cosign
           MAX_PARALLEL: ${{ needs.scoping.outputs.arch_parallel }}
           PROVIDER_XZ_LEVEL: ${{ needs.scoping.outputs.compression_level }}
 

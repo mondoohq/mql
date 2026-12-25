@@ -1176,6 +1176,13 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 			binName = providerName + ".exe"
 		}
 
+		// A schema-only package has nothing to run and no signature.
+		if binName != "" {
+			if err = checkProviderSignature(tmpdir, providerName, binName, providerName+".json", providerName+".resources.json"); err != nil {
+				return nil, err
+			}
+		}
+
 		dstPath := filepath.Join(conf.Dst, providerName)
 		if err = os.MkdirAll(dstPath, 0o755); err != nil {
 			return nil, err
@@ -1207,6 +1214,22 @@ func InstallIO(reader io.ReadCloser, conf InstallConf) ([]*Provider, error) {
 			return os.Rename(srcMeta+".resources.json", dstMeta+".resources.json")
 		}, maxInstallConfRetries); err != nil {
 			return nil, err
+		}
+
+		// The signature belongs to exactly these files, so one that is left
+		// from another version goes away.
+		for _, suffix := range []string{checksumsSuffix, signatureSuffix} {
+			if _, ok := files[providerName+suffix]; !ok {
+				if err = os.Remove(dstMeta + suffix); err != nil && !os.IsNotExist(err) {
+					return nil, err
+				}
+				continue
+			}
+			if err = osRetry(func() error {
+				return os.Rename(srcMeta+suffix, dstMeta+suffix)
+			}, maxInstallConfRetries); err != nil {
+				return nil, err
+			}
 		}
 
 		// Flush the directory entries so the renames above are durable;

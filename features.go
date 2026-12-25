@@ -163,9 +163,14 @@ const (
 	// status: new
 	WindowsPathPermissions Feature = 30
 
+	// Install and start only providers that Mondoo's release workflow signed. A provider archive carries the checksums of its files and a Sigstore signature of these checksums; both are checked before the files are installed and again before the provider is started, on every system and without a network connection. Providers without a signature are refused, which includes the ones you build yourself and versions released before providers were signed. Builtin providers are part of the binary and not affected.
+	// start:  v14.x
+	// status: new
+	SignedProvidersOnly Feature = 31
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 31
+	MAX_FEATURES byte = 32
 )
 
 var FeaturesValue = map[string]Feature{
@@ -199,6 +204,7 @@ var FeaturesValue = map[string]Feature{
 	"PolicyFiltersV2":              PolicyFiltersV2,
 	"VMExecutor":                   VMExecutor,
 	"WindowsPathPermissions":       WindowsPathPermissions,
+	"SignedProvidersOnly":          SignedProvidersOnly,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -229,4 +235,5 @@ var AvailableFeatures = Features{
 	byte(PolicyFiltersV2),
 	byte(VMExecutor),
 	byte(WindowsPathPermissions),
+	byte(SignedProvidersOnly),
 }
