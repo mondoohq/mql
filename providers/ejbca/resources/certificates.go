@@ -540,7 +540,8 @@ func casNamed(names []string, cas []any) []any {
 		return append(out, cas...)
 	}
 	for _, item := range cas {
-		if slices.Contains(names, item.(*mqlEjbcaCertificateAuthority).Name.Data) {
+		ca, ok := item.(*mqlEjbcaCertificateAuthority)
+		if ok && slices.Contains(names, ca.Name.Data) {
 			out = append(out, item)
 		}
 	}
