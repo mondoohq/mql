@@ -369,6 +369,9 @@ func TestEcsExecEncryptionNeedsADestination(t *testing.T) {
 }
 
 func TestEcsTaskSetIds(t *testing.T) {
+	// Synthetic: made-up IDs in the form `ecs-svc/<digits>` that DescribeServices
+	// returned for the one task set measured in eu-west-3 on 2026-12-25; entries
+	// without an ID were not seen on a target.
 	t.Run("a service without task sets yields no IDs", func(t *testing.T) {
 		assert.Empty(t, ecsTaskSetIds(nil))
 	})

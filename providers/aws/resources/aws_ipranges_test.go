@@ -14,6 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Synthetic: three entries in the shape of ip-ranges.amazonaws.com/ip-ranges.json
+// and one prefix that does not parse. 52.47.0.0/16 is the range the live check
+// of 2026-12-25 matched: a record to 52.47.0.10 was returned by awsAddresses.
 const awsIpRangesSample = `{
   "syncToken": "1",
   "prefixes": [
@@ -42,6 +45,7 @@ func TestFetchAwsIpRanges(t *testing.T) {
 }
 
 func TestFetchAwsIpRangesErrors(t *testing.T) {
+	// Synthetic: answers the endpoint never gave; no target showed this.
 	t.Run("http status", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -69,6 +73,11 @@ func TestFetchAwsIpRangesErrors(t *testing.T) {
 }
 
 func TestAddressesInPrefixes(t *testing.T) {
+	// Measured: an AWS account, 2026-12-25. A records to an address inside
+	// 52.47.0.0/16, to 8.8.8.8 and to a 10.0.0.0/8 address: awsAddresses
+	// returned only the first.
+	// Synthetic: the IPv6 values, the neighbouring /16, the host name and the
+	// empty value; no AAAA record was measured.
 	prefixes := []netip.Prefix{
 		netip.MustParsePrefix("52.47.0.0/16"),
 		netip.MustParsePrefix("2a05:d000::/25"),
