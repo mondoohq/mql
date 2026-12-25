@@ -293,7 +293,7 @@ func (a *mqlAwsEc2) getNetworkInterfaces(conn *connection.AwsConnection) []*jobp
 			for paginator.HasMorePages() {
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
-					if Is400AccessDeniedError(err) {
+					if !plugin.StructuredErrors() && Is400AccessDeniedError(err) {
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
