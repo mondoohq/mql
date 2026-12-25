@@ -79,6 +79,7 @@ Examples:
 					Long:        "ask-api-key",
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
+					Option:      plugin.FlagOption_AskInput,
 					Desc:        "Prompt for the API key",
 					ConfigEntry: "-",
 				},
