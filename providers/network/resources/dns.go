@@ -706,7 +706,11 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		return nil, nil
 	}
 
-	tags := parseDMARC(dmarcTxt)
+	return newDmarcRecord(d.MqlRuntime, "dns.dmarc/"+dmarcFqdn, dmarcTxt)
+}
+
+func newDmarcRecord(runtime *plugin.Runtime, id string, txt string) (*mqlDnsDmarcRecord, error) {
+	tags := parseDMARC(txt)
 
 	percentage := int64(100) // DMARC defaults pct to 100 when the tag is absent
 	if pct, ok := tags["pct"]; ok {
@@ -715,17 +719,20 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		}
 	}
 
-	res, err := CreateResource(d.MqlRuntime, "dns.dmarcRecord", map[string]*llx.RawData{
-		"__id":                llx.StringData("dns.dmarc/" + dmarcFqdn),
-		"dnsTxt":              llx.StringData(dmarcTxt),
-		"version":             llx.StringData(tags["v"]),
-		"policy":              llx.StringData(tags["p"]),
-		"subdomainPolicy":     llx.StringData(tags["sp"]),
-		"aggregateReportUris": llx.ArrayData(dmarcUris(tags["rua"]), types.String),
-		"forensicReportUris":  llx.ArrayData(dmarcUris(tags["ruf"]), types.String),
-		"percentage":          llx.IntData(percentage),
-		"spfAlignment":        llx.StringData(tags["aspf"]),
-		"dkimAlignment":       llx.StringData(tags["adkim"]),
+	res, err := CreateResource(runtime, "dns.dmarcRecord", map[string]*llx.RawData{
+		"__id":                       llx.StringData(id),
+		"dnsTxt":                     llx.StringData(txt),
+		"version":                    llx.StringData(tags["v"]),
+		"policy":                     llx.StringData(tags["p"]),
+		"subdomainPolicy":            llx.StringData(tags["sp"]),
+		"nonexistentSubdomainPolicy": llx.StringData(tags["np"]),
+		"testModeEnabled":            llx.BoolData(strings.EqualFold(tags["t"], "y")),
+		"publicSuffixDomain":         llx.StringData(tags["psd"]),
+		"aggregateReportUris":        llx.ArrayData(dmarcUris(tags["rua"]), types.String),
+		"forensicReportUris":         llx.ArrayData(dmarcUris(tags["ruf"]), types.String),
+		"percentage":                 llx.IntData(percentage),
+		"spfAlignment":               llx.StringData(tags["aspf"]),
+		"dkimAlignment":              llx.StringData(tags["adkim"]),
 	})
 	if err != nil {
 		return nil, err

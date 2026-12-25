@@ -51,6 +51,7 @@ const (
 	ResourceDnsRrsigRecord               string = "dns.rrsigRecord"
 	ResourceDnsDnssecValidationResult    string = "dns.dnssecValidationResult"
 	ResourceDnsSpfRecord                 string = "dns.spfRecord"
+	ResourceDnsEffectiveDmarcPolicy      string = "dns.effectiveDmarcPolicy"
 	ResourceDnsDmarcRecord               string = "dns.dmarcRecord"
 	ResourceDnsMtaStsRecord              string = "dns.mtaStsRecord"
 	ResourceDnsMtaStsPolicyFile          string = "dns.mtaStsPolicyFile"
@@ -202,6 +203,10 @@ func init() {
 		"dns.spfRecord": {
 			// to override args, implement: initDnsSpfRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDnsSpfRecord,
+		},
+		"dns.effectiveDmarcPolicy": {
+			// to override args, implement: initDnsEffectiveDmarcPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDnsEffectiveDmarcPolicy,
 		},
 		"dns.dmarcRecord": {
 			// to override args, implement: initDnsDmarcRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -916,6 +921,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.dmarc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetDmarc()).ToDataRes(types.Resource("dns.dmarcRecord"))
 	},
+	"dns.effectiveDmarc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDns).GetEffectiveDmarc()).ToDataRes(types.Resource("dns.effectiveDmarcPolicy"))
+	},
 	"dns.mtaSts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDns).GetMtaSts()).ToDataRes(types.Resource("dns.mtaStsRecord"))
 	},
@@ -1153,6 +1161,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dns.spfRecord.allQualifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsSpfRecord).GetAllQualifier()).ToDataRes(types.String)
 	},
+	"dns.effectiveDmarcPolicy.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEffectiveDmarcPolicy).GetDomain()).ToDataRes(types.String)
+	},
+	"dns.effectiveDmarcPolicy.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEffectiveDmarcPolicy).GetPolicy()).ToDataRes(types.String)
+	},
+	"dns.effectiveDmarcPolicy.record": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsEffectiveDmarcPolicy).GetRecord()).ToDataRes(types.Resource("dns.dmarcRecord"))
+	},
 	"dns.dmarcRecord.dnsTxt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDmarcRecord).GetDnsTxt()).ToDataRes(types.String)
 	},
@@ -1164,6 +1181,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dns.dmarcRecord.subdomainPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDmarcRecord).GetSubdomainPolicy()).ToDataRes(types.String)
+	},
+	"dns.dmarcRecord.nonexistentSubdomainPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsDmarcRecord).GetNonexistentSubdomainPolicy()).ToDataRes(types.String)
+	},
+	"dns.dmarcRecord.testModeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsDmarcRecord).GetTestModeEnabled()).ToDataRes(types.Bool)
+	},
+	"dns.dmarcRecord.publicSuffixDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDnsDmarcRecord).GetPublicSuffixDomain()).ToDataRes(types.String)
 	},
 	"dns.dmarcRecord.aggregateReportUris": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDnsDmarcRecord).GetAggregateReportUris()).ToDataRes(types.Array(types.String))
@@ -2207,6 +2233,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDns).Dmarc, ok = plugin.RawToTValue[*mqlDnsDmarcRecord](v.Value, v.Error)
 		return
 	},
+	"dns.effectiveDmarc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDns).EffectiveDmarc, ok = plugin.RawToTValue[*mqlDnsEffectiveDmarcPolicy](v.Value, v.Error)
+		return
+	},
 	"dns.mtaSts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDns).MtaSts, ok = plugin.RawToTValue[*mqlDnsMtaStsRecord](v.Value, v.Error)
 		return
@@ -2559,6 +2589,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDnsSpfRecord).AllQualifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"dns.effectiveDmarcPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEffectiveDmarcPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"dns.effectiveDmarcPolicy.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEffectiveDmarcPolicy).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.effectiveDmarcPolicy.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEffectiveDmarcPolicy).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.effectiveDmarcPolicy.record": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsEffectiveDmarcPolicy).Record, ok = plugin.RawToTValue[*mqlDnsDmarcRecord](v.Value, v.Error)
+		return
+	},
 	"dns.dmarcRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsDmarcRecord).__id, ok = v.Value.(string)
 		return
@@ -2577,6 +2623,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dns.dmarcRecord.subdomainPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDnsDmarcRecord).SubdomainPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.dmarcRecord.nonexistentSubdomainPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsDmarcRecord).NonexistentSubdomainPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dns.dmarcRecord.testModeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsDmarcRecord).TestModeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"dns.dmarcRecord.publicSuffixDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDnsDmarcRecord).PublicSuffixDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"dns.dmarcRecord.aggregateReportUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5291,6 +5349,7 @@ type mqlDns struct {
 	Spf                  plugin.TValue[[]any]
 	EchConfigs           plugin.TValue[[]any]
 	Dmarc                plugin.TValue[*mqlDnsDmarcRecord]
+	EffectiveDmarc       plugin.TValue[*mqlDnsEffectiveDmarcPolicy]
 	MtaSts               plugin.TValue[*mqlDnsMtaStsRecord]
 	TlsReporting         plugin.TValue[*mqlDnsTlsReportingRecord]
 	Reverse              plugin.TValue[[]any]
@@ -5562,6 +5621,22 @@ func (c *mqlDns) GetDmarc() *plugin.TValue[*mqlDnsDmarcRecord] {
 		}
 
 		return c.dmarc()
+	})
+}
+
+func (c *mqlDns) GetEffectiveDmarc() *plugin.TValue[*mqlDnsEffectiveDmarcPolicy] {
+	return plugin.GetOrCompute[*mqlDnsEffectiveDmarcPolicy](&c.EffectiveDmarc, func() (*mqlDnsEffectiveDmarcPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dns", c.__id, "effectiveDmarc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDnsEffectiveDmarcPolicy), nil
+			}
+		}
+
+		return c.effectiveDmarc()
 	})
 }
 
@@ -6387,20 +6462,77 @@ func (c *mqlDnsSpfRecord) GetAllQualifier() *plugin.TValue[string] {
 	return &c.AllQualifier
 }
 
+// mqlDnsEffectiveDmarcPolicy for the dns.effectiveDmarcPolicy resource
+type mqlDnsEffectiveDmarcPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDnsEffectiveDmarcPolicyInternal it will be used here
+	Domain plugin.TValue[string]
+	Policy plugin.TValue[string]
+	Record plugin.TValue[*mqlDnsDmarcRecord]
+}
+
+// createDnsEffectiveDmarcPolicy creates a new instance of this resource
+func createDnsEffectiveDmarcPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDnsEffectiveDmarcPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dns.effectiveDmarcPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDnsEffectiveDmarcPolicy) MqlName() string {
+	return "dns.effectiveDmarcPolicy"
+}
+
+func (c *mqlDnsEffectiveDmarcPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDnsEffectiveDmarcPolicy) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlDnsEffectiveDmarcPolicy) GetPolicy() *plugin.TValue[string] {
+	return &c.Policy
+}
+
+func (c *mqlDnsEffectiveDmarcPolicy) GetRecord() *plugin.TValue[*mqlDnsDmarcRecord] {
+	return &c.Record
+}
+
 // mqlDnsDmarcRecord for the dns.dmarcRecord resource
 type mqlDnsDmarcRecord struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDnsDmarcRecordInternal it will be used here
-	DnsTxt              plugin.TValue[string]
-	Version             plugin.TValue[string]
-	Policy              plugin.TValue[string]
-	SubdomainPolicy     plugin.TValue[string]
-	AggregateReportUris plugin.TValue[[]any]
-	ForensicReportUris  plugin.TValue[[]any]
-	Percentage          plugin.TValue[int64]
-	SpfAlignment        plugin.TValue[string]
-	DkimAlignment       plugin.TValue[string]
+	DnsTxt                     plugin.TValue[string]
+	Version                    plugin.TValue[string]
+	Policy                     plugin.TValue[string]
+	SubdomainPolicy            plugin.TValue[string]
+	NonexistentSubdomainPolicy plugin.TValue[string]
+	TestModeEnabled            plugin.TValue[bool]
+	PublicSuffixDomain         plugin.TValue[string]
+	AggregateReportUris        plugin.TValue[[]any]
+	ForensicReportUris         plugin.TValue[[]any]
+	Percentage                 plugin.TValue[int64]
+	SpfAlignment               plugin.TValue[string]
+	DkimAlignment              plugin.TValue[string]
 }
 
 // createDnsDmarcRecord creates a new instance of this resource
@@ -6449,6 +6581,18 @@ func (c *mqlDnsDmarcRecord) GetPolicy() *plugin.TValue[string] {
 
 func (c *mqlDnsDmarcRecord) GetSubdomainPolicy() *plugin.TValue[string] {
 	return &c.SubdomainPolicy
+}
+
+func (c *mqlDnsDmarcRecord) GetNonexistentSubdomainPolicy() *plugin.TValue[string] {
+	return &c.NonexistentSubdomainPolicy
+}
+
+func (c *mqlDnsDmarcRecord) GetTestModeEnabled() *plugin.TValue[bool] {
+	return &c.TestModeEnabled
+}
+
+func (c *mqlDnsDmarcRecord) GetPublicSuffixDomain() *plugin.TValue[string] {
+	return &c.PublicSuffixDomain
 }
 
 func (c *mqlDnsDmarcRecord) GetAggregateReportUris() *plugin.TValue[[]any] {

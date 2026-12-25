@@ -60,10 +60,13 @@ dns.dmarcRecord.aggregateReportUris 13.1.1
 dns.dmarcRecord.dkimAlignment 13.1.1
 dns.dmarcRecord.dnsTxt 13.1.1
 dns.dmarcRecord.forensicReportUris 13.1.1
+dns.dmarcRecord.nonexistentSubdomainPolicy 14.7.1
 dns.dmarcRecord.percentage 13.1.1
 dns.dmarcRecord.policy 13.1.1
+dns.dmarcRecord.publicSuffixDomain 14.7.1
 dns.dmarcRecord.spfAlignment 13.1.1
 dns.dmarcRecord.subdomainPolicy 13.1.1
+dns.dmarcRecord.testModeEnabled 14.7.1
 dns.dmarcRecord.version 13.1.1
 dns.dnssec 13.1.1
 dns.dnssecConfig 13.2.1
@@ -123,6 +126,11 @@ dns.echConfig.maximumNameLength 14.3.3
 dns.echConfig.publicName 14.3.3
 dns.echConfig.version 14.3.3
 dns.echConfigs 14.3.3
+dns.effectiveDmarc 14.7.1
+dns.effectiveDmarcPolicy 14.7.1
+dns.effectiveDmarcPolicy.domain 14.7.1
+dns.effectiveDmarcPolicy.policy 14.7.1
+dns.effectiveDmarcPolicy.record 14.7.1
 dns.fqdn 9.0.1
 dns.mtaSts 14.5.3
 dns.mtaStsPolicyFile 14.5.3

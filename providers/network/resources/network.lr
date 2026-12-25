@@ -961,7 +961,18 @@ dns @defaults("fqdn") @global {
   // publishes no ECH configuration.
   echConfigs(params) []dns.echConfig
   // Parsed DMARC record published at the domain's _dmarc subdomain
+  //
+  // Null when the name has no record of its own. `effectiveDmarc` also looks
+  // for the record of a parent domain.
   dmarc() dns.dmarcRecord
+  // DMARC policy that applies to mail from this name (RFC 9989)
+  //
+  // The name's own record decides if there is one. Otherwise it is the record
+  // of the organizational domain, or of the public suffix above it, found with
+  // the DNS tree walk of RFC 9989. A name with more than one record counts as a
+  // name without one. Null when no DMARC policy applies. Fails when a lookup
+  // the answer depends on went unanswered.
+  effectiveDmarc() dns.effectiveDmarcPolicy
   // MTA-STS record published at the domain's _mta-sts subdomain
   //
   // Announces that other mail servers must use verified TLS when they deliver
@@ -1407,12 +1418,37 @@ private dns.spfRecord @defaults("dnsTxt allQualifier") {
   allQualifier string
 }
 
-// DMARC policy record (RFC 7489)
+// DMARC policy that applies to a name (RFC 9989)
+//
+// The policy receivers apply to failing mail from one name, and the `domain`
+// whose DMARC record sets it, which can be a parent of the name. Reachable as
+// `dns(fqdn: "mail.example.com").effectiveDmarc`, for example
+// `dns(fqdn: "mail.example.com").effectiveDmarc.policy == "reject"`.
+private dns.effectiveDmarcPolicy @defaults("policy domain") {
+  // Domain that publishes the record, the name itself or one of its parents
+  domain string
+  // Policy for this name
+  //
+  // One of `none`, `quarantine`, or `reject`. It is the `p=` tag for a name
+  // with its own record. With the record of a parent it is the `sp=` tag, or
+  // the `np=` tag when the name does not exist in DNS (a query for it answers
+  // NXDOMAIN). A missing `np=` falls back to `sp=`, and a missing `sp=` to
+  // `p=`. It is `none` when one of these tags is not valid but the record asks
+  // for aggregate reports.
+  //
+  // Test mode is not applied here: with `record.testModeEnabled`, receivers
+  // act one level below this policy.
+  policy string
+  // Record the policy was read from
+  record dns.dmarcRecord
+}
+
+// DMARC policy record (RFC 9989)
 //
 // Parsed DMARC record from a domain's `_dmarc` TXT record: the policy
-// applied to failing mail, the subdomain policy, the aggregate and forensic
-// report destinations, the percentage of mail the policy covers, and the
-// SPF/DKIM identifier alignment modes. Reachable as
+// applied to failing mail, the policies for subdomains, test mode, the
+// aggregate and forensic report destinations, and the SPF/DKIM identifier
+// alignment modes. Reachable as
 // `dns(fqdn: "example.com").dmarc`, which resolves the `_dmarc` subdomain
 // itself.
 private dns.dmarcRecord @defaults("policy") {
@@ -1426,13 +1462,27 @@ private dns.dmarcRecord @defaults("policy") {
   policy string
   // Policy applied to subdomains (the `sp=` tag); empty when not set
   subdomainPolicy string
+  // Policy applied to subdomains that do not exist in DNS (the `np=` tag); empty when not set
+  nonexistentSubdomainPolicy string
+  // Whether the domain only tests its policy (`t=y`)
+  //
+  // Receivers then act one level below the published policy: `reject` is
+  // handled as `quarantine`, and `quarantine` as `none`.
+  testModeEnabled bool
+  // Whether the domain is a public suffix (the `psd=` tag); empty when not set
+  //
+  // `y` for a public suffix such as a top-level domain, `n` for an
+  // organizational domain, `u` for unknown, which is also the meaning of a
+  // missing tag.
+  publicSuffixDomain string
   // Aggregate report destination URIs (the `rua=` tag)
   aggregateReportUris []string
   // Forensic report destination URIs (the `ruf=` tag)
   forensicReportUris []string
   // Percentage of failing mail the policy is applied to (the `pct=` tag)
   //
-  // Defaults to 100 when the tag is absent.
+  // Defaults to 100 when the tag is absent. RFC 9989 removed the tag, so
+  // receivers that follow it apply the policy to all failing mail.
   percentage int
   // SPF identifier alignment mode (the `aspf=` tag): `r` relaxed or `s` strict
   spfAlignment string
