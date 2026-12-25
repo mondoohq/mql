@@ -343,3 +343,10 @@ func TestRawDataJson_controlCharacters(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: 0xc2 without a continuation byte, which encoding/json never writes.
+// Only 0xc2 followed by 0x80 to 0x9f is a C1 control character.
+func TestEscapeControlJSON_loneLeadByte(t *testing.T) {
+	assert.Equal(t, "\"\xc2a\"", string(escapeControlJSON([]byte("\"\xc2a\""))))
+	assert.Equal(t, `"\u0080"`, string(escapeControlJSON([]byte("\"\xc2\x80\""))))
+}

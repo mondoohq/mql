@@ -81,7 +81,7 @@ func escapeControlJSON(b []byte) []byte {
 		switch {
 		case b[i] == 0x7f:
 			res = append(res, `\u007f`...)
-		case b[i] == 0xc2 && i+1 < len(b) && b[i+1] <= 0x9f:
+		case b[i] == 0xc2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9f:
 			i++
 			res = fmt.Appendf(res, `\u%04x`, b[i])
 		default:
