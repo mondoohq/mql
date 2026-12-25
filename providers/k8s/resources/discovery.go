@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	"go.mondoo.com/mql/utils/stringx"
+	"go.mondoo.com/mql/utils/syncx"
 	admissionv1 "k8s.io/api/admission/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -610,13 +611,15 @@ func (w discoveredWorkload) selected(targets []string, resFilters *ResourceFilte
 // Every goroutine fills a different field of k8s, which is what makes this
 // safe: a field must not be computed by two goroutines at once.
 func prefetchDiscoveryLists(k8s *mqlK8s, targets []string, resFilters *ResourceFilters) {
+	var panics syncx.Panics
 	var wg sync.WaitGroup
 	for _, w := range discoveredWorkloads {
 		if w.selected(targets, resFilters) {
-			wg.Go(func() { w.list(k8s) })
+			wg.Go(func() { panics.Catch(func() { w.list(k8s) }) })
 		}
 	}
 	wg.Wait()
+	panics.Rethrow()
 }
 
 // skipRefusedDiscovery keeps one kind the scan may not list from failing the

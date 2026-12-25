@@ -144,3 +144,16 @@ func TestFanOutLocationsWhenEveryLocationRefuses(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{"item-c"}, res)
 }
+
+// A panic has to reach the goroutine that serves the request, the only one the
+// plugin recovers in.
+func TestFanOutPanicsInTheCaller(t *testing.T) {
+	assert.PanicsWithValue(t, "nil pointer", func() {
+		fanOut([]int{0, 1, 2}, func(i int) ([]any, error) {
+			if i == 1 {
+				panic("nil pointer")
+			}
+			return nil, nil
+		})
+	})
+}
