@@ -22,7 +22,9 @@ import (
 )
 
 func TestDockerProcsList(t *testing.T) {
-	img := "docker.io/nginx:stable"
+	// The tests in connection/docker run at the same time and remove nginx:stable
+	// when they are done, so this test needs an image of its own.
+	img := "docker.io/nginx:mainline"
 	ctx := context.Background()
 	dClient, err := docker.GetDockerClient()
 	assert.NoError(t, err)
