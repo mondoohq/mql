@@ -109,6 +109,7 @@ type podmanInspectEntry struct {
 	} `json:"State"`
 	Config struct {
 		User        string                  `json:"User"`
+		Env         []string                `json:"Env"`
 		Healthcheck *container.HealthConfig `json:"Healthcheck"`
 	} `json:"Config"`
 	HostConfig struct {

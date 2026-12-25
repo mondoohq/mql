@@ -37,6 +37,8 @@ type mqlProcessInternal struct {
 	commandLine *string
 	// commandSecret is set when a secret was masked in the command line
 	commandSecret bool
+
+	environ maskedEnvironment
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

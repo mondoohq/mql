@@ -12777,6 +12777,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"docker.container.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetUser()).ToDataRes(types.String)
 	},
+	"docker.container.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetEnvironment()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"docker.container.environmentSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetEnvironmentSecrets()).ToDataRes(types.Array(types.String))
+	},
 	"docker.container.networkMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetNetworkMode()).ToDataRes(types.String)
 	},
@@ -14018,6 +14024,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"podman.container.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPodmanContainer).GetUser()).ToDataRes(types.String)
+	},
+	"podman.container.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPodmanContainer).GetEnvironment()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"podman.container.environmentSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPodmanContainer).GetEnvironmentSecrets()).ToDataRes(types.Array(types.String))
 	},
 	"podman.container.networkMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPodmanContainer).GetNetworkMode()).ToDataRes(types.String)
@@ -15293,6 +15305,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"process.possibleSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetPossibleSecret()).ToDataRes(types.Bool)
+	},
+	"process.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetEnvironment()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"process.environmentSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetEnvironmentSecrets()).ToDataRes(types.Array(types.String))
 	},
 	"process.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetUser()).ToDataRes(types.Resource("user"))
@@ -40281,6 +40299,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDockerContainer).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"docker.container.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).Environment, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.environmentSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).EnvironmentSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"docker.container.networkMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerContainer).NetworkMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -42063,6 +42089,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"podman.container.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPodmanContainer).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"podman.container.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPodmanContainer).Environment, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"podman.container.environmentSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPodmanContainer).EnvironmentSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"podman.container.networkMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43967,6 +44001,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.possibleSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).PossibleSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"process.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).Environment, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"process.environmentSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).EnvironmentSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"process.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97366,6 +97408,8 @@ type mqlDockerContainer struct {
 	NoNewPrivileges     plugin.TValue[bool]
 	ReadOnlyRootfs      plugin.TValue[bool]
 	User                plugin.TValue[string]
+	Environment         plugin.TValue[map[string]any]
+	EnvironmentSecrets  plugin.TValue[[]any]
 	NetworkMode         plugin.TValue[string]
 	PidMode             plugin.TValue[string]
 	IpcMode             plugin.TValue[string]
@@ -97545,6 +97589,18 @@ func (c *mqlDockerContainer) GetReadOnlyRootfs() *plugin.TValue[bool] {
 func (c *mqlDockerContainer) GetUser() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.User, func() (string, error) {
 		return c.user()
+	})
+}
+
+func (c *mqlDockerContainer) GetEnvironment() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Environment, func() (map[string]any, error) {
+		return c.environment()
+	})
+}
+
+func (c *mqlDockerContainer) GetEnvironmentSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentSecrets, func() ([]any, error) {
+		return c.environmentSecrets()
 	})
 }
 
@@ -101763,6 +101819,8 @@ type mqlPodmanContainer struct {
 	SecurityOptions       plugin.TValue[[]any]
 	ReadOnlyRootfs        plugin.TValue[bool]
 	User                  plugin.TValue[string]
+	Environment           plugin.TValue[map[string]any]
+	EnvironmentSecrets    plugin.TValue[[]any]
 	NetworkMode           plugin.TValue[string]
 	PidMode               plugin.TValue[string]
 	UsernsMode            plugin.TValue[string]
@@ -101958,6 +102016,18 @@ func (c *mqlPodmanContainer) GetReadOnlyRootfs() *plugin.TValue[bool] {
 func (c *mqlPodmanContainer) GetUser() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.User, func() (string, error) {
 		return c.user()
+	})
+}
+
+func (c *mqlPodmanContainer) GetEnvironment() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Environment, func() (map[string]any, error) {
+		return c.environment()
+	})
+}
+
+func (c *mqlPodmanContainer) GetEnvironmentSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentSecrets, func() ([]any, error) {
+		return c.environmentSecrets()
 	})
 }
 
@@ -106967,14 +107037,16 @@ type mqlProcess struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlProcessInternal
-	Pid            plugin.TValue[int64]
-	State          plugin.TValue[string]
-	Executable     plugin.TValue[string]
-	Command        plugin.TValue[string]
-	PossibleSecret plugin.TValue[bool]
-	User           plugin.TValue[*mqlUser]
-	Flags          plugin.TValue[map[string]any]
-	SelinuxContext plugin.TValue[*mqlSelinuxContext]
+	Pid                plugin.TValue[int64]
+	State              plugin.TValue[string]
+	Executable         plugin.TValue[string]
+	Command            plugin.TValue[string]
+	PossibleSecret     plugin.TValue[bool]
+	Environment        plugin.TValue[map[string]any]
+	EnvironmentSecrets plugin.TValue[[]any]
+	User               plugin.TValue[*mqlUser]
+	Flags              plugin.TValue[map[string]any]
+	SelinuxContext     plugin.TValue[*mqlSelinuxContext]
 }
 
 // createProcess creates a new instance of this resource
@@ -107039,6 +107111,18 @@ func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 func (c *mqlProcess) GetPossibleSecret() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.PossibleSecret, func() (bool, error) {
 		return c.possibleSecret()
+	})
+}
+
+func (c *mqlProcess) GetEnvironment() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Environment, func() (map[string]any, error) {
+		return c.environment()
+	})
+}
+
+func (c *mqlProcess) GetEnvironmentSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentSecrets, func() ([]any, error) {
+		return c.environmentSecrets()
 	})
 }
 
