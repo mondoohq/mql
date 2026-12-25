@@ -236,6 +236,7 @@ PROVIDERS := \
 	azure \
 	azuredevops \
 	bicep \
+	bitbucket \
 	bitwarden \
 	buildkite \
 	cassandra \
@@ -426,6 +427,7 @@ TEST_PROVIDERS := \
 	azure \
 	azuredevops \
 	bicep \
+	bitbucket \
 	cloudflare \
 	cloudformation \
 	depsdev \
