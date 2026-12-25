@@ -23287,6 +23287,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"pkcs11.token.mechanisms": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPkcs11Token).GetMechanisms()).ToDataRes(types.Array(types.Dict))
 	},
+	"pkcs11.token.pinProvided": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetPinProvided()).ToDataRes(types.Bool)
+	},
 	"pkcs11.token.objects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPkcs11Token).GetObjects()).ToDataRes(types.Array(types.Resource("pkcs11.object")))
 	},
@@ -56140,6 +56143,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"pkcs11.token.mechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPkcs11Token).Mechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.pinProvided": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).PinProvided, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"pkcs11.token.objects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -141989,6 +141996,7 @@ type mqlPkcs11Token struct {
 	PinMaxLength    plugin.TValue[int64]
 	Uri             plugin.TValue[string]
 	Mechanisms      plugin.TValue[[]any]
+	PinProvided     plugin.TValue[bool]
 	Objects         plugin.TValue[[]any]
 }
 
@@ -142079,6 +142087,12 @@ func (c *mqlPkcs11Token) GetUri() *plugin.TValue[string] {
 func (c *mqlPkcs11Token) GetMechanisms() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Mechanisms, func() ([]any, error) {
 		return c.mechanisms()
+	})
+}
+
+func (c *mqlPkcs11Token) GetPinProvided() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PinProvided, func() (bool, error) {
+		return c.pinProvided()
 	})
 }
 

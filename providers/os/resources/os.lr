@@ -26846,9 +26846,11 @@ private wireguard.peer @defaults("publicKey endpoint hasPresharedKey") {
 // module leads to its tokens (an HSM partition, a smart card, a software
 // token) and to the keys and certificates on them. The data is read with
 // `p11-kit` and OpenSC's `pkcs11-tool`, which both have to be installed on the
-// host, and without a login to the token, so it covers the objects a token
-// shows publicly. Audit which HSMs a host uses, their firmware, and the type
-// and size of the keys they hold.
+// host. Without a login it covers the objects a token shows publicly; a
+// token whose PIN the host provides in an environment variable (see
+// `pinProvided` on the token) also shows its private and secret keys.
+// Audit which HSMs a host uses, their firmware, and the type and size of
+// the keys they hold.
 pkcs11 @defaults("modules") {
   // PKCS#11 libraries registered with p11-kit
   modules() []pkcs11.module
@@ -26889,7 +26891,7 @@ pkcs11.module @defaults("path libraryDescription libraryVersion") {
 // Single token: an HSM partition, a smart card or a software token. Its
 // `label`, manufacturer, `model` and `serial` number, hardware and firmware
 // versions, the `flags` it reports, the allowed PIN length, the `mechanisms`
-// it offers and the `objects` it shows without a login.
+// it offers and the `objects` on it.
 pkcs11.token @defaults("label model serial") {
   // Id of the slot the token is in, in hexadecimal
   slotId string
@@ -26927,10 +26929,20 @@ pkcs11.token @defaults("label model serial") {
   // (bits for RSA and EC, bytes for AES; both absent when the token states
   // no range) and `flags` (`encrypt`, `sign`, `wrap`, `generate`, ...).
   mechanisms() []dict
-  // Objects the token shows without a login
+  // Whether the host provides the user PIN of the token
   //
-  // Public keys, certificates and every key that is not marked private. A
-  // private key appears only after a login, which this resource does not do.
+  // True when the host has the environment variable for the user PIN. Its
+  // name is `MONDOO_PKCS11_PIN_` followed by the serial number in upper case.
+  pinProvided() bool
+  // Objects on the token
+  //
+  // Without a login: public keys, certificates and every key that is not
+  // marked private. When `pinProvided` is true, the objects are read after
+  // a login as the user, and private and secret keys appear too. The PIN
+  // stays on the host: it is read from the environment by pkcs11-tool, and a
+  // PIN is only ever tried on the token whose serial number names it. A PIN
+  // the token refuses is an error, and each such attempt counts against the
+  // token's limit of wrong PINs.
   objects() []pkcs11.object
 }
 

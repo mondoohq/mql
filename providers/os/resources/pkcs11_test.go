@@ -195,3 +195,71 @@ func TestPkcs11ModulePathIsNotPassedToTheShellUnchecked(t *testing.T) {
 		assert.ErrorContains(t, tokens.Error, "characters that are not supported", path)
 	}
 }
+
+const (
+	legacyPinTest  = `test -n "${MONDOO_PKCS11_PIN_BEA5EFBD6FC66BAC}"`
+	legacyLoggedIn = "pkcs11-tool --module '" + softhsmLib + "' --slot 0x6fc66bac --login --pin env:MONDOO_PKCS11_PIN_BEA5EFBD6FC66BAC -O"
+)
+
+func pkcs11Tokens(t *testing.T, rt *plugin.Runtime) (prod, legacy *mqlPkcs11Token) {
+	t.Helper()
+	tokens := pkcs11ModuleByName(t, rt, "softhsm2").GetTokens()
+	require.NoError(t, tokens.Error)
+	require.Len(t, tokens.Data, 3)
+	return tokens.Data[0].(*mqlPkcs11Token), tokens.Data[1].(*mqlPkcs11Token)
+}
+
+func TestPkcs11LoginWithThePinOfTheHost(t *testing.T) {
+	// Measured: the SoftHSM container with the variable of the `legacy`
+	// token set to its user PIN. The mock has no output for that token
+	// without a login, and none for the `prod` token with one, so a login
+	// on the wrong token or a missing one fails the test.
+	commands := softhsmCommands(t)
+	commands[legacyPinTest] = &mock.Command{}
+	commands[legacyLoggedIn] = &mock.Command{Stdout: pkcs11Fixture(t, "softhsm-objects-legacy-login.txt")}
+	prod, legacy := pkcs11Tokens(t, pkcs11Runtime(t, commands))
+
+	assert.True(t, legacy.GetPinProvided().Data)
+	objects := legacy.GetObjects()
+	require.NoError(t, objects.Error)
+	require.Len(t, objects.Data, 4)
+	private := objects.Data[1].(*mqlPkcs11Object)
+	assert.Equal(t, "private key", private.GetClass().Data)
+	assert.Equal(t, "old-key", private.GetLabel().Data)
+
+	// The other token has no variable: it is read without a login.
+	assert.False(t, prod.GetPinProvided().Data)
+	objects = prod.GetObjects()
+	require.NoError(t, objects.Error)
+	assert.Len(t, objects.Data, 4)
+}
+
+func TestPkcs11LoginWithAWrongPin(t *testing.T) {
+	// Measured: the same container with a wrong PIN in the variable.
+	commands := softhsmCommands(t)
+	commands[legacyPinTest] = &mock.Command{}
+	commands[legacyLoggedIn] = &mock.Command{
+		Stderr:     "error: PKCS11 function C_Login failed: rv = CKR_PIN_INCORRECT (0xa0)\nAborting.\n",
+		ExitStatus: 1,
+	}
+	_, legacy := pkcs11Tokens(t, pkcs11Runtime(t, commands))
+
+	assert.True(t, legacy.GetPinProvided().Data)
+	objects := legacy.GetObjects()
+	require.Error(t, objects.Error)
+	assert.ErrorIs(t, objects.Error, llx.ErrUnauthenticated)
+	assert.ErrorContains(t, objects.Error, "CKR_PIN_INCORRECT")
+}
+
+func TestPkcs11WithoutAPinVariable(t *testing.T) {
+	// Measured: the container with no variable set, where `test -n` exits
+	// with 1.
+	commands := softhsmCommands(t)
+	commands[legacyPinTest] = &mock.Command{ExitStatus: 1}
+	prod, legacy := pkcs11Tokens(t, pkcs11Runtime(t, commands))
+	assert.False(t, legacy.GetPinProvided().Data)
+	assert.False(t, prod.GetPinProvided().Data)
+	objects := prod.GetObjects()
+	require.NoError(t, objects.Error)
+	assert.Len(t, objects.Data, 4)
+}

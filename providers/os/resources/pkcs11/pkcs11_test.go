@@ -43,6 +43,27 @@ func TestIsNoSlots(t *testing.T) {
 	assert.False(t, IsNoSlots(""))
 }
 
+func TestIsPinRejected(t *testing.T) {
+	// Measured: `pkcs11-tool --login --pin env:<variable with a wrong PIN> -O`
+	// against a SoftHSM 2.6.1 token, stderr.
+	assert.True(t, IsPinRejected("error: PKCS11 function C_Login failed: rv = CKR_PIN_INCORRECT (0xa0)\nAborting.\n"))
+	// Synthetic: a locked PIN, spelled as PKCS#11 names it; no target showed this.
+	assert.True(t, IsPinRejected("error: PKCS11 function C_Login failed: rv = CKR_PIN_LOCKED (0xa4)\nAborting.\n"))
+	// Measured: reading a sensitive attribute, which the tool only warns about.
+	assert.False(t, IsPinRejected("warning: PKCS11 function C_GetAttributeValue(VALUE) failed: rv = CKR_ATTRIBUTE_SENSITIVE (0x11)\n"))
+	assert.False(t, IsPinRejected(""))
+}
+
+func TestPinVariable(t *testing.T) {
+	// Measured: the serial number of a SoftHSM 2.6.1 token.
+	assert.Equal(t, "MONDOO_PKCS11_PIN_3C6847ABB52E516D", PinVariable("3c6847abb52e516d"))
+	// Synthetic: a serial with characters a variable name cannot have, and a
+	// token without a serial; no target showed these.
+	assert.Equal(t, "MONDOO_PKCS11_PIN_AB_12_3", PinVariable(" ab-12/3 "))
+	assert.Empty(t, PinVariable(""))
+	assert.Empty(t, PinVariable("   "))
+}
+
 func TestParseInfo(t *testing.T) {
 	assert.Equal(t, Info{
 		CryptokiVersion:    "2.40",
