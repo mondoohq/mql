@@ -115,6 +115,10 @@ func TestManagerWindows(t *testing.T) {
 	assert.Equal(t, `C:\Users\chris`, usr.Home)
 	assert.Equal(t, "chris", usr.Name)
 	assert.Equal(t, "", usr.Shell)
+	assert.True(t, usr.Enabled)
+	assert.False(t, usr.EnabledUnknown)
+	require.NotNil(t, usr.Local)
+	assert.True(t, *usr.Local)
 
 	// Accounts without a profile registry entry must surface as empty home,
 	// not as a fabricated C:\Users\<Name>. Downstream filters (vscode, firefox)
@@ -130,7 +134,12 @@ func TestManagerWindows(t *testing.T) {
 	assert.NotNil(t, jane, "domain user from ProfileList should appear in users.list")
 	assert.Equal(t, "jane.doe", jane.Name)
 	assert.Equal(t, `C:\Users\jane.doe`, jane.Home)
-	assert.True(t, jane.Enabled)
+	// Its AD state is not read: enabled is unknown, not true, and it is not
+	// one of the machine's own accounts.
+	assert.True(t, jane.EnabledUnknown)
+	assert.False(t, jane.Enabled)
+	require.NotNil(t, jane.Local)
+	assert.False(t, *jane.Local)
 
 	assert.Equal(t, 8, len(userList))
 }
