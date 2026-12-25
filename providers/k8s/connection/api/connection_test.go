@@ -4,13 +4,25 @@
 package api
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 )
 
 const twoClusterKubeconfig = `apiVersion: v1
@@ -114,4 +126,93 @@ func TestAPIServerEndpoint(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// writeGKECredentials writes a service account key whose tokens tokenURL
+// mints, and returns its path.
+func writeGKECredentials(t *testing.T, tokenURL string) string {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	raw, err := json.Marshal(map[string]string{
+		"type":           "service_account",
+		"client_email":   "scanner@example.com",
+		"private_key_id": "1",
+		"private_key":    string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
+		"token_uri":      tokenURL,
+	})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	return path
+}
+
+// Each asset of a scan makes its own connection. They share one authenticated
+// client, so the token is minted once and every request carries it.
+//
+// Synthetic: a fake API server and token endpoint, no GKE cluster.
+func TestNewConnectionAuthenticatesOncePerCluster(t *testing.T) {
+	var tokens, unauthenticated, connections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/token" {
+			fmt.Fprintf(w, `{"access_token":"tok-%d","token_type":"Bearer","expires_in":3600}`, tokens.Add(1))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer tok-1" {
+			unauthenticated.Add(1)
+		}
+		switch r.URL.Path {
+		case "/version":
+			fmt.Fprint(w, `{"gitVersion":"v1.38.0"}`)
+		case "/api/v1/namespaces":
+			fmt.Fprint(w, `{"kind":"NamespaceList","apiVersion":"v1","items":[{"metadata":{"name":"team-a"}}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	// client-go drops the credentials of a kubeconfig for a plain http server.
+	srv.StartTLS()
+	defer srv.Close()
+	// The token endpoint is reached with the system's certificates.
+	tokenSrv := httptest.NewServer(srv.Config.Handler)
+	defer tokenSrv.Close()
+
+	kubeconfig := filepath.Join(t.TempDir(), "config")
+	require.NoError(t, os.WriteFile(kubeconfig, []byte(`apiVersion: v1
+kind: Config
+current-context: gke
+clusters: [{name: gke-cluster, cluster: {server: "`+srv.URL+`", insecure-skip-tls-verify: true}}]
+contexts: [{name: gke, context: {cluster: gke-cluster, user: gke}}]
+users:
+- name: gke
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1
+      command: gke-gcloud-auth-plugin
+      interactiveMode: Never
+`), 0o600))
+	t.Setenv("KUBECONFIG", kubeconfig)
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", writeGKECredentials(t, tokenSrv.URL+"/token"))
+
+	cache := resources.NewDiscoveryCache()
+	for i := range 3 {
+		asset := &inventory.Asset{Connections: []*inventory.Config{{Options: map[string]string{}}}}
+		conn, err := NewConnection(uint32(i), asset, cache)
+		require.NoError(t, err)
+		nss, err := conn.Namespaces()
+		require.NoError(t, err)
+		require.Len(t, nss, 1)
+		assert.Equal(t, "K8s Cluster gke-cluster", conn.Name())
+	}
+	assert.Equal(t, int32(1), tokens.Load(), "one token for all connections")
+	assert.Zero(t, unauthenticated.Load(), "every request carries the token")
+	assert.Equal(t, int32(1), connections.Load(), "one TLS connection for all connections")
 }
