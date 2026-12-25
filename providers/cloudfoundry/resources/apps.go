@@ -301,7 +301,7 @@ func (r *mqlCloudfoundry) allProcesses() ([]*mqlCloudfoundryProcess, error) {
 			"__id":            llx.StringData("cloudfoundry.process/" + rec.GUID),
 			"id":              llx.StringData(rec.GUID),
 			"type":            llx.StringData(rec.Type),
-			"instances":       llx.IntData(rec.Instances),
+			"instanceCount":   llx.IntData(rec.Instances),
 			"memoryMb":        llx.IntData(rec.MemoryInMB),
 			"diskMb":          llx.IntData(rec.DiskInMB),
 			"healthCheckType": llx.StringData(rec.HealthCheck.Type),
@@ -608,4 +608,45 @@ func (b *mqlCloudfoundryServiceBinding) serviceInstance() (*mqlCloudfoundryServi
 	}
 	b.ServiceInstance.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+func (a *mqlCloudfoundryApp) stack() (*mqlCloudfoundryStack, error) {
+	s, err := stackNamed(a.MqlRuntime, &a.StackName)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		a.Stack.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return s, nil
+}
+
+func (a *mqlCloudfoundryApp) buildpacks() ([]any, error) {
+	if len(a.BuildpackNames.Data) == 0 {
+		return []any{}, nil
+	}
+	root, err := rootOf(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	all, err := resourcesOf[*mqlCloudfoundryBuildpack](root.GetBuildpacks())
+	if err != nil {
+		return nil, err
+	}
+	stack := ""
+	if a.StackName.State&plugin.StateIsNull == 0 {
+		stack = a.StackName.Data
+	}
+	return buildpacksNamed(a.BuildpackNames.Data, stack, all), nil
+}
+
+func (d *mqlCloudfoundryDroplet) stack() (*mqlCloudfoundryStack, error) {
+	s, err := stackNamed(d.MqlRuntime, &d.StackName)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		d.Stack.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return s, nil
 }

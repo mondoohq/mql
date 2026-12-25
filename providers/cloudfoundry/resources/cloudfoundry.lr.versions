@@ -6,6 +6,7 @@ cloudfoundry.apiVersion 14.0.0
 cloudfoundry.app 14.0.0
 cloudfoundry.app.annotations 14.0.0
 cloudfoundry.app.buildpackNames 14.0.0
+cloudfoundry.app.buildpacks 14.0.0
 cloudfoundry.app.createdAt 14.0.0
 cloudfoundry.app.droplet 14.0.0
 cloudfoundry.app.environmentVariableNames 14.0.0
@@ -18,6 +19,7 @@ cloudfoundry.app.routes 14.0.0
 cloudfoundry.app.serviceBindings 14.0.0
 cloudfoundry.app.space 14.0.0
 cloudfoundry.app.sshEnabled 14.0.0
+cloudfoundry.app.stack 14.0.0
 cloudfoundry.app.stackName 14.0.0
 cloudfoundry.app.state 14.0.0
 cloudfoundry.app.updatedAt 14.0.0
@@ -31,6 +33,7 @@ cloudfoundry.buildpack.id 14.0.0
 cloudfoundry.buildpack.locked 14.0.0
 cloudfoundry.buildpack.name 14.0.0
 cloudfoundry.buildpack.position 14.0.0
+cloudfoundry.buildpack.stack 14.0.0
 cloudfoundry.buildpack.stackName 14.0.0
 cloudfoundry.buildpack.updatedAt 14.0.0
 cloudfoundry.buildpacks 14.0.0
@@ -49,6 +52,7 @@ cloudfoundry.droplet.buildpacks 14.0.0
 cloudfoundry.droplet.createdAt 14.0.0
 cloudfoundry.droplet.id 14.0.0
 cloudfoundry.droplet.image 14.0.0
+cloudfoundry.droplet.stack 14.0.0
 cloudfoundry.droplet.stackName 14.0.0
 cloudfoundry.droplet.state 14.0.0
 cloudfoundry.featureFlag 14.0.0
@@ -74,7 +78,7 @@ cloudfoundry.process.createdAt 14.0.0
 cloudfoundry.process.diskMb 14.0.0
 cloudfoundry.process.healthCheckType 14.0.0
 cloudfoundry.process.id 14.0.0
-cloudfoundry.process.instances 14.0.0
+cloudfoundry.process.instanceCount 14.0.0
 cloudfoundry.process.memoryMb 14.0.0
 cloudfoundry.process.type 14.0.0
 cloudfoundry.process.updatedAt 14.0.0

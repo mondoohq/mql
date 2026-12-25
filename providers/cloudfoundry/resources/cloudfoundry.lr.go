@@ -299,8 +299,14 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudfoundry.app.buildpackNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryApp).GetBuildpackNames()).ToDataRes(types.Array(types.String))
 	},
+	"cloudfoundry.app.buildpacks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryApp).GetBuildpacks()).ToDataRes(types.Array(types.Resource("cloudfoundry.buildpack")))
+	},
 	"cloudfoundry.app.stackName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryApp).GetStackName()).ToDataRes(types.String)
+	},
+	"cloudfoundry.app.stack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryApp).GetStack()).ToDataRes(types.Resource("cloudfoundry.stack"))
 	},
 	"cloudfoundry.app.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryApp).GetCreatedAt()).ToDataRes(types.Time)
@@ -341,8 +347,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudfoundry.process.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryProcess).GetType()).ToDataRes(types.String)
 	},
-	"cloudfoundry.process.instances": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlCloudfoundryProcess).GetInstances()).ToDataRes(types.Int)
+	"cloudfoundry.process.instanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryProcess).GetInstanceCount()).ToDataRes(types.Int)
 	},
 	"cloudfoundry.process.memoryMb": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryProcess).GetMemoryMb()).ToDataRes(types.Int)
@@ -373,6 +379,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudfoundry.droplet.stackName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryDroplet).GetStackName()).ToDataRes(types.String)
+	},
+	"cloudfoundry.droplet.stack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryDroplet).GetStack()).ToDataRes(types.Resource("cloudfoundry.stack"))
 	},
 	"cloudfoundry.droplet.buildpacks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryDroplet).GetBuildpacks()).ToDataRes(types.Array(types.Dict))
@@ -493,6 +502,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cloudfoundry.buildpack.stackName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryBuildpack).GetStackName()).ToDataRes(types.String)
+	},
+	"cloudfoundry.buildpack.stack": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryBuildpack).GetStack()).ToDataRes(types.Resource("cloudfoundry.stack"))
 	},
 	"cloudfoundry.buildpack.filename": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryBuildpack).GetFilename()).ToDataRes(types.String)
@@ -792,8 +804,16 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudfoundryApp).BuildpackNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"cloudfoundry.app.buildpacks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryApp).Buildpacks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"cloudfoundry.app.stackName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudfoundryApp).StackName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudfoundry.app.stack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryApp).Stack, ok = plugin.RawToTValue[*mqlCloudfoundryStack](v.Value, v.Error)
 		return
 	},
 	"cloudfoundry.app.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -852,8 +872,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCloudfoundryProcess).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"cloudfoundry.process.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlCloudfoundryProcess).Instances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+	"cloudfoundry.process.instanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryProcess).InstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cloudfoundry.process.memoryMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -898,6 +918,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudfoundry.droplet.stackName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudfoundryDroplet).StackName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudfoundry.droplet.stack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryDroplet).Stack, ok = plugin.RawToTValue[*mqlCloudfoundryStack](v.Value, v.Error)
 		return
 	},
 	"cloudfoundry.droplet.buildpacks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1078,6 +1102,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudfoundry.buildpack.stackName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudfoundryBuildpack).StackName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cloudfoundry.buildpack.stack": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryBuildpack).Stack, ok = plugin.RawToTValue[*mqlCloudfoundryStack](v.Value, v.Error)
 		return
 	},
 	"cloudfoundry.buildpack.filename": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1825,7 +1853,9 @@ type mqlCloudfoundryApp struct {
 	State                    plugin.TValue[string]
 	LifecycleType            plugin.TValue[string]
 	BuildpackNames           plugin.TValue[[]any]
+	Buildpacks               plugin.TValue[[]any]
 	StackName                plugin.TValue[string]
+	Stack                    plugin.TValue[*mqlCloudfoundryStack]
 	CreatedAt                plugin.TValue[*time.Time]
 	UpdatedAt                plugin.TValue[*time.Time]
 	Labels                   plugin.TValue[map[string]any]
@@ -1891,8 +1921,40 @@ func (c *mqlCloudfoundryApp) GetBuildpackNames() *plugin.TValue[[]any] {
 	return &c.BuildpackNames
 }
 
+func (c *mqlCloudfoundryApp) GetBuildpacks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Buildpacks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudfoundry.app", c.__id, "buildpacks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.buildpacks()
+	})
+}
+
 func (c *mqlCloudfoundryApp) GetStackName() *plugin.TValue[string] {
 	return &c.StackName
+}
+
+func (c *mqlCloudfoundryApp) GetStack() *plugin.TValue[*mqlCloudfoundryStack] {
+	return plugin.GetOrCompute[*mqlCloudfoundryStack](&c.Stack, func() (*mqlCloudfoundryStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudfoundry.app", c.__id, "stack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudfoundryStack), nil
+			}
+		}
+
+		return c.stack()
+	})
 }
 
 func (c *mqlCloudfoundryApp) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -2010,7 +2072,7 @@ type mqlCloudfoundryProcess struct {
 	mqlCloudfoundryProcessInternal
 	Id              plugin.TValue[string]
 	Type            plugin.TValue[string]
-	Instances       plugin.TValue[int64]
+	InstanceCount   plugin.TValue[int64]
 	MemoryMb        plugin.TValue[int64]
 	DiskMb          plugin.TValue[int64]
 	HealthCheckType plugin.TValue[string]
@@ -2059,8 +2121,8 @@ func (c *mqlCloudfoundryProcess) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
 
-func (c *mqlCloudfoundryProcess) GetInstances() *plugin.TValue[int64] {
-	return &c.Instances
+func (c *mqlCloudfoundryProcess) GetInstanceCount() *plugin.TValue[int64] {
+	return &c.InstanceCount
 }
 
 func (c *mqlCloudfoundryProcess) GetMemoryMb() *plugin.TValue[int64] {
@@ -2108,6 +2170,7 @@ type mqlCloudfoundryDroplet struct {
 	State      plugin.TValue[string]
 	Image      plugin.TValue[string]
 	StackName  plugin.TValue[string]
+	Stack      plugin.TValue[*mqlCloudfoundryStack]
 	Buildpacks plugin.TValue[[]any]
 	CreatedAt  plugin.TValue[*time.Time]
 }
@@ -2158,6 +2221,22 @@ func (c *mqlCloudfoundryDroplet) GetImage() *plugin.TValue[string] {
 
 func (c *mqlCloudfoundryDroplet) GetStackName() *plugin.TValue[string] {
 	return &c.StackName
+}
+
+func (c *mqlCloudfoundryDroplet) GetStack() *plugin.TValue[*mqlCloudfoundryStack] {
+	return plugin.GetOrCompute[*mqlCloudfoundryStack](&c.Stack, func() (*mqlCloudfoundryStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudfoundry.droplet", c.__id, "stack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudfoundryStack), nil
+			}
+		}
+
+		return c.stack()
+	})
 }
 
 func (c *mqlCloudfoundryDroplet) GetBuildpacks() *plugin.TValue[[]any] {
@@ -2603,6 +2682,7 @@ type mqlCloudfoundryBuildpack struct {
 	Id        plugin.TValue[string]
 	Name      plugin.TValue[string]
 	StackName plugin.TValue[string]
+	Stack     plugin.TValue[*mqlCloudfoundryStack]
 	Filename  plugin.TValue[string]
 	Position  plugin.TValue[int64]
 	Enabled   plugin.TValue[bool]
@@ -2653,6 +2733,22 @@ func (c *mqlCloudfoundryBuildpack) GetName() *plugin.TValue[string] {
 
 func (c *mqlCloudfoundryBuildpack) GetStackName() *plugin.TValue[string] {
 	return &c.StackName
+}
+
+func (c *mqlCloudfoundryBuildpack) GetStack() *plugin.TValue[*mqlCloudfoundryStack] {
+	return plugin.GetOrCompute[*mqlCloudfoundryStack](&c.Stack, func() (*mqlCloudfoundryStack, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("cloudfoundry.buildpack", c.__id, "stack")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlCloudfoundryStack), nil
+			}
+		}
+
+		return c.stack()
+	})
 }
 
 func (c *mqlCloudfoundryBuildpack) GetFilename() *plugin.TValue[string] {

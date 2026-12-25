@@ -80,7 +80,7 @@ mql run cloudfoundry https://api.sys.example.com -c "cloudfoundry.apps { name st
 Buildpacks and stacks that apps were built with:
 
 ```shell
-mql run cloudfoundry https://api.sys.example.com -c "cloudfoundry.apps { name droplet { stackName buildpacks image } }"
+mql run cloudfoundry https://api.sys.example.com -c "cloudfoundry.apps { name droplet { stack { name } buildpacks image } }"
 ```
 
 Started apps that can be reached over SSH:

@@ -32,6 +32,10 @@ func TestApps(t *testing.T) {
 	assert.Empty(t, web.BuildpackNames.Data)
 	// A docker app asks for no stack.
 	assert.True(t, web.StackName.State&plugin.StateIsNull != 0)
+	stack := web.GetStack()
+	require.NoError(t, stack.Error)
+	assert.Nil(t, stack.Data)
+	assert.Empty(t, web.GetBuildpacks().Data)
 	assert.Equal(t, "STOPPED", api.State.Data)
 
 	space := web.GetSpace()
@@ -43,7 +47,7 @@ func TestApps(t *testing.T) {
 	require.Len(t, procs.Data, 1)
 	p := procs.Data[0].(*mqlCloudfoundryProcess)
 	assert.Equal(t, "web", p.Type.Data)
-	assert.Equal(t, int64(2), p.Instances.Data)
+	assert.Equal(t, int64(2), p.InstanceCount.Data)
 	assert.Equal(t, int64(128), p.MemoryMb.Data)
 	assert.Equal(t, int64(1024), p.DiskMb.Data)
 	assert.Equal(t, "port", p.HealthCheckType.Data)

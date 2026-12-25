@@ -829,3 +829,55 @@ func (x *mqlCloudfoundryRole) space() (*mqlCloudfoundrySpace, error) {
 	}
 	return space, nil
 }
+
+// stackNamed returns the stack of the foundation with the given name, or nil
+// when the name is unset or the foundation has no such stack.
+func stackNamed(runtime *plugin.Runtime, name *plugin.TValue[string]) (*mqlCloudfoundryStack, error) {
+	if name.State&plugin.StateIsNull != 0 || name.Data == "" {
+		return nil, nil
+	}
+	root, err := rootOf(runtime)
+	if err != nil {
+		return nil, err
+	}
+	stacks, err := resourcesOf[*mqlCloudfoundryStack](root.GetStacks())
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range stacks {
+		if s.Name.Data == name.Data {
+			return s, nil
+		}
+	}
+	return nil, nil
+}
+
+func (b *mqlCloudfoundryBuildpack) stack() (*mqlCloudfoundryStack, error) {
+	s, err := stackNamed(b.MqlRuntime, &b.StackName)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		b.Stack.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return s, nil
+}
+
+// buildpacksNamed returns the buildpacks that the names select, in the order
+// of the names. A buildpack exists once per stack, so a stack narrows the
+// choice; an empty stack, or a buildpack that names none, matches by name.
+func buildpacksNamed(names []any, stack string, all []*mqlCloudfoundryBuildpack) []any {
+	out := []any{}
+	for _, n := range names {
+		for _, b := range all {
+			if b.Name.Data != n {
+				continue
+			}
+			noStack := b.StackName.State&plugin.StateIsNull != 0 || b.StackName.Data == ""
+			if stack == "" || noStack || b.StackName.Data == stack {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
