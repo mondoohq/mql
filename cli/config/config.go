@@ -141,6 +141,9 @@ func InitViperConfig() {
 		}
 	}
 
+	// accept the camelCase spelling of the service account keys
+	normalizeCredentialKeys()
+
 	// by default it uses console output, for production we may want to set it to json output
 	if viper.GetString("log.format") == "json" {
 		logger.UseJSONLogging(logger.LogOutputWriter)
