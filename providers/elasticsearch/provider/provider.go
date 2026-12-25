@@ -63,7 +63,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		}
 	}
 	if v := flagString("api-key"); v != "" {
-		conf.Options[connection.OptionAPIKey] = v
+		conf.Credentials = append(conf.Credentials, &vault.Credential{
+			Type:   vault.CredentialType_bearer,
+			Secret: []byte(v),
+		})
 	}
 	if x, ok := flags["tls-insecure"]; ok && x.RawData().Value == true {
 		conf.Options["tls-insecure"] = "true"
