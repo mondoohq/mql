@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,15 +129,7 @@ func (s *mqlSession) user() (*mqlUser, error) {
 func readSessions(runtime *plugin.Runtime, conn shared.Connection) ([]loginsession.Session, error) {
 	pf := conn.Asset().Platform
 	if pf.IsFamily("windows") {
-		out, ok, err := runSessionCommand(runtime, "query user")
-		if err != nil {
-			return nil, err
-		}
-		// `query user` exits 1 when there is no session at all.
-		if !ok {
-			return []loginsession.Session{}, nil
-		}
-		return loginsession.ParseQueryUser(out), nil
+		return queryUserSessions(runtime)
 	}
 
 	// Hosts without utmp (Ubuntu 26.04 and later, whose uutils `who` reads
@@ -175,6 +168,73 @@ func readSessions(runtime *plugin.Runtime, conn shared.Connection) ([]loginsessi
 		}
 		return loginsession.CgroupSessionID(string(data))
 	}), nil
+}
+
+// queryUserSessions reads the sessions of a Windows host.
+func queryUserSessions(runtime *plugin.Runtime) ([]loginsession.Session, error) {
+	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
+		"command": llx.StringData("query user"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, exit.Error
+	}
+	stdout := cmd.GetStdout()
+	if stdout.Error != nil {
+		return nil, stdout.Error
+	}
+	// stderr only tells a failure from "nobody is logged on" on a non-zero exit
+	if exit.Data == 0 {
+		return loginsession.ParseQueryUser(stdout.Data), nil
+	}
+	stderr := cmd.GetStderr()
+	if stderr.Error != nil {
+		return nil, stderr.Error
+	}
+	if err := queryUserError(exit.Data, stdout.Data, stderr.Data); err != nil {
+		return nil, err
+	}
+	return []loginsession.Session{}, nil
+}
+
+// queryUserNoSessions reports whether `query user` said that nobody is logged
+// on. It exits 1 for that, the same code it uses for a failure, so the message
+// tells the two apart: "No User exists for *" in English. The message is
+// translated on other display languages, but it is always one line that
+// echoes the `*` the command queried for as a word of its own, which an error
+// message does not.
+func queryUserNoSessions(exit int64, stdout, stderr string) bool {
+	if exit != 1 || strings.TrimSpace(stdout) != "" {
+		return false
+	}
+	msg := strings.TrimSpace(stderr)
+	if strings.HasPrefix(msg, "No User exists for ") {
+		return true
+	}
+	if msg == "" || strings.ContainsAny(msg, "\r\n") {
+		return false
+	}
+	return slices.Contains(strings.Fields(msg), "*")
+}
+
+// queryUserError returns the error of a `query user` that exited non-zero, or
+// nil when it said nobody is logged on. query.exe is missing on some editions
+// (cmd.exe exits 9009), and reporting every user as logged out there would
+// read as a measured answer.
+func queryUserError(exit int64, stdout, stderr string) error {
+	if queryUserNoSessions(exit, stdout, stderr) {
+		return nil
+	}
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		msg = strings.TrimSpace(stdout)
+	}
+	return errors.New("cannot list logged-in users, query user exited with " +
+		strconv.FormatInt(exit, 10) + ": " + msg)
 }
 
 // whoSessions reads utmp through `who -u`, or plain `who` where -u is not
