@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -170,7 +171,9 @@ func TestStageFallsBackToChunkedCommandsOnAReadOnlyFilesystem(t *testing.T) {
 			"staging command %d is %d chars, which is over the very ceiling "+
 				"staging exists to avoid", i, len(cmd))
 	}
-	assert.Contains(t, conn.commands[0], "Remove-Item")
+	assert.Contains(t, conn.commands[0], "New-Item")
+	assert.NotContains(t, conn.commands[0], "Remove-Item",
+		"the per-run path is never cleared first: anything there is not ours")
 	assert.Contains(t, conn.commands[len(conn.commands)-1], "FromBase64String")
 	assert.Contains(t, staged.Command, staged.Path)
 
@@ -244,12 +247,71 @@ func TestStagedWindowsPathMatchesStage(t *testing.T) {
 	assert.Equal(t, staged.Path, powershell.StagedWindowsPath("iis", script))
 	assert.Equal(t, staged.Command,
 		powershell.StagedCommand(powershell.StagedWindowsPath("iis", script)))
+	assert.Equal(t, staged.Key, staged.Command)
 }
 
-// The staging directory is writable by every local user and the file name is
-// derived from the script, so the path can be occupied before a scan starts.
-// Staging must create its own file rather than write through one that is
-// already there.
+// Synthetic: two scans on one host staging the same script at the same time.
+// With one content-addressed path they shared a file: the second Stage
+// replaced the first one's file, and the first Remove deleted the file the
+// second was about to run, so powershell.exe printed its banner and `users`
+// failed with "invalid character 'W'". Each run has to get a file of its own,
+// and removing one must leave the other's in place.
+func TestConcurrentStagesOfOneScriptDoNotShareAFile(t *testing.T) {
+	fs := &countingFs{Fs: afero.NewMemMapFs()}
+	script := "ConvertTo-Json @{ a = 1 }\n"
+	first := &fakeConn{
+		connType: shared.Type_Local, platform: windowsPlatform(),
+		fs: fs, caps: shared.Capability_RunCommand | shared.Capability_File,
+	}
+	second := &fakeConn{
+		connType: shared.Type_Local, platform: windowsPlatform(),
+		fs: fs, caps: shared.Capability_RunCommand | shared.Capability_File,
+	}
+
+	a, err := powershell.Stage(first, "users", script)
+	require.NoError(t, err)
+	b, err := powershell.Stage(second, "users", script)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, a.Path, b.Path, "two runs staged the same script to one file")
+	assert.NotEqual(t, a.Command, b.Command)
+	assert.Equal(t, a.Key, b.Key, "the recording key must not depend on the run")
+	assert.Zero(t, fs.removes, "staging deleted a file")
+
+	a.Remove()
+	body, err := afero.ReadFile(fs, b.Path)
+	require.NoError(t, err, "removing one run's script deleted the other's")
+	assert.Equal(t, utf8Statement+script, string(body))
+
+	b.Remove()
+	left, err := afero.Exists(fs, b.Path)
+	require.NoError(t, err)
+	assert.False(t, left)
+}
+
+// Synthetic: the live name is the content-addressed name plus a random
+// suffix, and the key is the content-addressed command, which is what a test
+// or a recording derives with StagedWindowsPath.
+func TestLiveStagedNameIsKeyPlusRandomSuffix(t *testing.T) {
+	script := "ConvertTo-Json @{ a = 1 }\n"
+	conn := &fakeConn{
+		connType: shared.Type_Local, platform: windowsPlatform(),
+		fs: afero.NewMemMapFs(), caps: shared.Capability_RunCommand | shared.Capability_File,
+	}
+	staged, err := powershell.Stage(conn, "users", script)
+	require.NoError(t, err)
+
+	keyPath := powershell.StagedWindowsPath("users", script)
+	assert.Equal(t, powershell.StagedCommand(keyPath), staged.Key)
+	assert.Regexp(t, `^`+regexp.QuoteMeta(strings.TrimSuffix(keyPath, ".ps1"))+`-[0-9a-f]{16}\.ps1$`, staged.Path)
+	assert.Equal(t, powershell.StagedCommand(staged.Path), staged.Command)
+}
+
+// The staging directory is writable by every local user and the
+// content-addressed name is derived from the script, so that path can be
+// occupied before a scan starts. Staging must neither write through nor
+// delete a file that is already there, and the per-run suffix keeps it out of
+// the way entirely.
 func TestStageWillNotWriteThroughAnExistingFile(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	script := "ConvertTo-Json @{ a = 1 }\n"
@@ -262,8 +324,9 @@ func TestStageWillNotWriteThroughAnExistingFile(t *testing.T) {
 		fs: undeletableFs{fs}, caps: shared.Capability_File,
 	}
 
-	_, err := powershell.Stage(conn, "iis", script)
-	require.Error(t, err)
+	staged, err := powershell.Stage(conn, "iis", script)
+	require.NoError(t, err)
+	assert.NotEqual(t, path, staged.Path)
 
 	body, readErr := afero.ReadFile(fs, path)
 	require.NoError(t, readErr)
@@ -350,28 +413,25 @@ func TestStageDoesNotDeleteAPathThatIsFree(t *testing.T) {
 	assert.Equal(t, utf8Statement+script, string(body))
 }
 
-// A scan that died between the write and the run leaves its file behind. The
-// next one has to clear it rather than degrade to the chunked write, and what
-// it runs has to be its own script and not the leftover.
-func TestStageClearsALeftoverFromAnInterruptedScan(t *testing.T) {
-	fs := &countingFs{Fs: afero.NewMemMapFs()}
-	script := "ConvertTo-Json @{ a = 1 }\n"
-	path := powershell.StagedWindowsPath("iis", script)
-	require.NoError(t, afero.WriteFile(fs, path, []byte("leftover"), 0o600))
-
+// Synthetic: a file at the run's path that staging did not create is a
+// failure, never something to delete. Deleting it was how one scan pulled
+// another's script out from under it.
+func TestStageDoesNotDeleteAFileInTheWay(t *testing.T) {
+	fs := &countingFs{Fs: occupiedFs{afero.NewMemMapFs()}}
 	conn := &fakeConn{
 		connType: shared.Type_SSH, platform: windowsPlatform(),
-		fs: fs, caps: shared.Capability_RunCommand | shared.Capability_File,
+		fs: fs, caps: shared.Capability_File,
 	}
-	staged, err := powershell.Stage(conn, "iis", script)
-	require.NoError(t, err)
-	assert.Equal(t, 1, fs.removes, "the leftover has to be cleared exactly once")
-	assert.Empty(t, conn.commands,
-		"clearing a leftover must not cost the chunked write's round trips")
+	_, err := powershell.Stage(conn, "iis", "ConvertTo-Json @{ a = 1 }\n")
+	require.Error(t, err)
+	assert.Zero(t, fs.removes, "staging deleted a file it did not create")
+}
 
-	body, err := afero.ReadFile(fs, staged.Path)
-	require.NoError(t, err)
-	assert.Equal(t, utf8Statement+script, string(body))
+// occupiedFs answers every exclusive create as if the path were taken.
+type occupiedFs struct{ afero.Fs }
+
+func (occupiedFs) OpenFile(name string, _ int, _ os.FileMode) (afero.File, error) {
+	return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrExist}
 }
 
 // The chunked path has no filesystem to remove through, so its cleanup is still
