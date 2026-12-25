@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -213,8 +214,64 @@ func WithStaticToken(t azcore.TokenCredential) TokenResolverFn {
 
 func WithCliCredentials(opts *azidentity.AzureCLICredentialOptions) TokenResolverFn {
 	return func() (azcore.TokenCredential, error) {
-		return azidentity.NewAzureCLICredential(opts)
+		cred, err := azidentity.NewAzureCLICredential(opts)
+		if err != nil {
+			return nil, err
+		}
+		return &cachedCliCredential{inner: cred}, nil
 	}
+}
+
+// cliTokenExpiryMargin is how long before its expiry a cached CLI token is no
+// longer handed out. It matches the point at which the SDK's own clients ask
+// for a new one.
+const cliTokenExpiryMargin = 5 * time.Minute
+
+// cachedCliCredential keeps the tokens the Azure CLI returned until they are
+// about to expire.
+//
+// Every other credential in azidentity caches its tokens; the CLI one runs `az`
+// for each request, one at a time. SDK clients only remember the token for
+// themselves, and a scan builds a client for nearly every call it makes, so
+// signing in took longer than the calls did.
+type cachedCliCredential struct {
+	inner azcore.TokenCredential
+
+	// held while `az` runs, so clients that start together share one token
+	mu     sync.Mutex
+	tokens map[cliTokenKey]azcore.AccessToken
+}
+
+// cliTokenKey holds the parts of a token request that change what `az` is
+// asked for.
+type cliTokenKey struct {
+	scopes string
+	tenant string
+}
+
+func (c *cachedCliCredential) GetToken(ctx context.Context, opts policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	// Claims come with a challenge, which means that the service has refused the
+	// token we hold.
+	if opts.Claims != "" {
+		return c.inner.GetToken(ctx, opts)
+	}
+
+	key := cliTokenKey{scopes: strings.Join(opts.Scopes, " "), tenant: opts.TenantID}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if tk, ok := c.tokens[key]; ok && time.Until(tk.ExpiresOn) > cliTokenExpiryMargin {
+		return tk, nil
+	}
+
+	tk, err := c.inner.GetToken(ctx, opts)
+	if err != nil {
+		return azcore.AccessToken{}, err
+	}
+	if c.tokens == nil {
+		c.tokens = map[cliTokenKey]azcore.AccessToken{}
+	}
+	c.tokens[key] = tk
+	return tk, nil
 }
 
 // withSubscriptionCliCredentials is WithCliCredentials for a credential bound
@@ -226,7 +283,7 @@ func WithCliCredentials(opts *azidentity.AzureCLICredentialOptions) TokenResolve
 // request's tenant is dropped.
 func withSubscriptionCliCredentials(opts *azidentity.AzureCLICredentialOptions) TokenResolverFn {
 	return func() (azcore.TokenCredential, error) {
-		cred, err := azidentity.NewAzureCLICredential(opts)
+		cred, err := WithCliCredentials(opts)()
 		if err != nil {
 			return nil, err
 		}
