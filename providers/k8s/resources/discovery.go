@@ -47,6 +47,7 @@ const (
 	DiscoveryGateways         = "gateways"
 	DiscoveryNamespaces       = "namespaces"
 	DiscoveryServices         = "services"
+	DiscoveryKyverno          = "kyverno"
 	// DiscoveryNodes is not part of auto: a node is the cluster's
 	// infrastructure, not a workload, so it is scanned only when asked for by
 	// name or with all.
@@ -135,8 +136,16 @@ func Discover(runtime *plugin.Runtime, features mql.Features) (*inventory.Invent
 	var err error
 	// Check for staged discovery toggle
 	if _, ok := invConfig.Options[plugin.OptionStagedDiscovery]; ok {
-		// If a namespace is already set, we're in stage 2 (workload discovery
-		// for that namespace). Otherwise it's stage 1 (cluster + namespaces).
+		// A connection emitted by the cluster stage carries OPTION_NAMESPACE_STAGE
+		// and one concrete namespace: that is stage 2 (workload discovery for the
+		// namespace). Anything else is stage 1.
+		// Kyverno discovery in stage 1 stays in the cluster stage even when a
+		// namespace filter is set: discoverNamespaceStage emits workload assets
+		// only, while Kyverno needs the scannable namespace assets
+		// discoverClusterStage emits. The namespace assets drop the kyverno target,
+		// so stage 2 normally has it absent; routing stage 2 to the namespace stage
+		// unconditionally keeps a manually supplied kyverno target from re-entering
+		// the cluster stage and re-emitting the same namespace assets.
 		if nsName, ok := namespaceStageName(invConfig); ok {
 			in, err = discoverNamespaceStage(runtime, conn, invConfig, features, nsName)
 		} else {
@@ -224,6 +233,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 	// the platform IDs for the assets based on the namespace.
 	// cluster is the cluster asset when the inventory holds it.
 	var cluster *inventory.Asset
+	discoverKyverno := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryKyverno)
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -233,7 +243,12 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
-			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
+			discoverCluster := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty()
+			// A kyverno-only discovery still emits the cluster root so the
+			// cluster-scoped Kyverno assets (and the namespaces carrying them) have
+			// a parent; its connection uses WithoutDiscovery() and does not scan
+			// the cluster's workloads itself.
+			if discoverCluster || discoverKyverno {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
 			}
@@ -269,9 +284,20 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 		verdicts = imageLabelVerdicts(imagesByNs, nsOwnLabels, inheritKeys)
 	}
 
-	if resFilters.IsEmpty() && stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll) {
-		relateToCluster(cluster, nss)
-		in.Spec.Assets = append(in.Spec.Assets, nss...)
+	kyvernoNamespaceDiscovery := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryKyverno) && (len(nsFilter.include) > 0 || len(nsFilter.exclude) > 0 || labelFilters.HasNamespaceSelector())
+	if resFilters.IsEmpty() {
+		if kyvernoNamespaceDiscovery {
+			for _, ns := range nss {
+				nsConfig := invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))
+				nsConfig.Options[shared.OPTION_NAMESPACE] = ns.Name
+				ns.Connections = []*inventory.Config{nsConfig}
+			}
+		}
+
+		if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll) || kyvernoNamespaceDiscovery {
+			relateToCluster(cluster, nss)
+			in.Spec.Assets = append(in.Spec.Assets, nss...)
+		}
 	}
 
 	// Discover the assets for each namespace and use the namespace platform ID as root
@@ -332,6 +358,7 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// the platform IDs for the assets based on the namespace.
 	// cluster is the cluster asset when the inventory holds it.
 	var cluster *inventory.Asset
+	discoverKyverno := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryKyverno)
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -341,13 +368,28 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
 			}
-			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
+			discoverCluster := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty()
+			// A kyverno-only discovery still emits the cluster root so the
+			// cluster-scoped Kyverno assets (and the namespaces carrying them) have
+			// a parent; its connection uses WithoutDiscovery() and does not scan
+			// the cluster's workloads itself.
+			if discoverCluster || discoverKyverno {
 				in.Spec.Assets = append(in.Spec.Assets, root)
 				cluster = root
 			}
 		} else {
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
 		}
+	}
+
+	// Kyverno-only discovery without namespace or label filters needs nothing
+	// beyond the cluster root, so namespace discovery, inherited labels and image
+	// filters below are skipped. Any target that needs them (e.g. container
+	// images with inherited labels) lands in namespaceTargets and disables this
+	// early return.
+	namespaceTargets := discoveryTargetsWithout(invConfig.Discover.Targets, DiscoveryKyverno)
+	if discoverKyverno && len(namespaceTargets) == 0 && len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
+		return in, nil
 	}
 
 	// Nodes belong to no namespace, so stage 1 emits them; no namespace
@@ -396,8 +438,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// IDs → skip" logic in AssetExplorer/scanner prevents them from being
 	// scanned or added to the progress bar. They are still emitted so that
 	// AssetExplorer connects to them (triggering stage 2 workload discovery).
+	kyvernoNamespaceDiscovery := stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryKyverno) && (len(nsFilter.include) > 0 || len(nsFilter.exclude) > 0 || labelFilters.HasNamespaceSelector())
 	nsIsScannable := stringx.ContainsAnyOf(invConfig.Discover.Targets,
-		DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll)
+		DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll) || kyvernoNamespaceDiscovery
 	if nsIsScannable {
 		relateToCluster(cluster, nss)
 	}
@@ -414,6 +457,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 		// left on the config would only keep the connection from scoping its
 		// requests to the namespace.
 		delete(nsConfig.Options, shared.OPTION_NAMESPACE_EXCLUDE)
+		if discoverKyverno {
+			nsConfig.Discover.Targets = namespaceTargets
+		}
 		if verdicts != nil {
 			nsConfig.Options[shared.OPTION_INHERIT_NAMESPACE_LABELS_VERDICTS] = encodeImageLabelVerdicts(verdictsForImages(verdicts, imagesByNs[ns.Name]))
 		}
@@ -2154,6 +2200,16 @@ func namespaceStageName(cfg *inventory.Config) (string, bool) {
 		return "", false
 	}
 	return namespaces[0], true
+}
+
+func discoveryTargetsWithout(targets []string, excluded string) []string {
+	res := make([]string, 0, len(targets))
+	for _, target := range targets {
+		if target != excluded {
+			res = append(res, target)
+		}
+	}
+	return res
 }
 
 func assetName(ns, name string) string {
