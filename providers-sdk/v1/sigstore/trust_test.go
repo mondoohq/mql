@@ -278,11 +278,13 @@ func TestDefaultCacheDir_WithoutEnvironment(t *testing.T) {
 	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
 		t.Setenv(name, "")
 	}
-	u, err := user.Current()
-	if err != nil {
-		t.Skip("the user database does not name a home directory")
-	}
 	dir, err := defaultCacheDir()
+	u, uerr := user.Current()
+	if uerr != nil || !filepath.IsAbs(u.HomeDir) {
+		// the user database names no home directory either
+		require.ErrorContains(t, err, "set TrustOptions.CacheDir")
+		return
+	}
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(u.HomeDir, ".cache", "mondoo", "sigstore"), dir)
 }
