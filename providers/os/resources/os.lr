@@ -14818,7 +14818,22 @@ process @defaults("executable pid state") {
   // executable files of running processes are in `runningBinaries`.
   executable() string
   // Full command used to run this process
+  //
+  // Secrets in the arguments are replaced with `<redacted>`: the values of
+  // options, variables and headers that are named like a secret, passwords in
+  // URLs, password options of common tools (`mysql -p`), and tokens of a known
+  // shape. A secret that none of these describes is shown, for example a
+  // password that is a plain argument of a script. Where the process list comes
+  // from `ps` (over SSH, and on systems other than Linux), only the first word
+  // of a secret with spaces is masked.
   command() string
+  // Whether the command line has a secret that was masked in `command`
+  //
+  // Every user of the system can usually read the command lines of all
+  // processes, so change such a secret and pass it in a file or on standard
+  // input instead. `processes.where(possibleSecret)` finds these processes.
+  // False when a secret was not recognized.
+  possibleSecret() bool
   // User the process runs as
   //
   // The account with the effective user ID of the process. Null when no
@@ -14831,6 +14846,7 @@ process @defaults("executable pid state") {
   // not itself a flag. On Linux and Unix, flag names keep their case, so `-D`
   // and `-d` are different flags. On Windows, `/name` switches are flags too,
   // and flag names are lowercased. Positional arguments are not included.
+  // Secrets are masked as in `command`.
   flags() map[string]string
   // SELinux security context the process runs in
   //

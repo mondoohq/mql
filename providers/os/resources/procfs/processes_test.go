@@ -139,3 +139,11 @@ func TestParseProcessStatus_EffectiveUid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, processStatus.EffectiveUid)
 }
+
+func TestParseProcessArgv(t *testing.T) {
+	// Synthetic: an argument with a space and an empty argument.
+	assert.Equal(t, []string{"app", "two words", "", "-v"}, ParseProcessArgv([]byte("app\x00two words\x00\x00-v\x00")))
+	// Synthetic: a process that replaced its arguments with a title.
+	assert.Equal(t, []string{"nginx: master process"}, ParseProcessArgv([]byte("nginx: master process")))
+	assert.Nil(t, ParseProcessArgv(nil))
+}

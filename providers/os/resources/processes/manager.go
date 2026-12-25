@@ -13,8 +13,11 @@ import (
 )
 
 type OSProcess struct {
-	Pid        int64
-	Command    string
+	Pid     int64
+	Command string
+	// Argv is the command line split where the kernel separates it, nil when
+	// the manager only has the space-joined Command
+	Argv       []string
 	Executable string
 	State      string
 	// Uid is the effective user ID, nil where the manager does not read it

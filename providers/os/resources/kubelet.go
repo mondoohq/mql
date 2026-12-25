@@ -1,3 +1,6 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
 // copyright: 2019, Dominik Richter and Christoph Hartmann
 // author: Dominik Richter
 // author: Christoph Hartmann
@@ -691,11 +694,11 @@ func newBinaryProbe(runtime *plugin.Runtime, proc *mqlProcess) kubeletBinaryProb
 			if proc == nil {
 				return ""
 			}
-			command := proc.GetCommand()
-			if command.Error != nil {
+			command, err := proc.rawCommand()
+			if err != nil {
 				return ""
 			}
-			fields := strings.Fields(command.Data)
+			fields := strings.Fields(command)
 			if len(fields) == 0 {
 				return ""
 			}
@@ -831,13 +834,13 @@ func kubeletProcessAllowed(runtime *plugin.Runtime, proc *mqlProcess) bool {
 		return true
 	}
 	pid := proc.GetPid()
-	command := proc.GetCommand()
-	if pid.Error != nil || command.Error != nil {
+	command, err := proc.rawCommand()
+	if pid.Error != nil || err != nil {
 		return false
 	}
 	out, ok := runCommandQuiet(runtime, kubeletProcSnapshotCommand(pid.Data)+
 		" && tr '\\0' ' ' < /proc/"+strconv.FormatInt(pid.Data, 10)+"/cmdline")
-	return ok && kubeletAdmissionSnapshotAllowed(out, command.Data)
+	return ok && kubeletAdmissionSnapshotAllowed(out, command)
 }
 
 // kubeletAdmissionSnapshotAllowed decides kubeletProcessAllowed on a
@@ -866,11 +869,11 @@ func kubeletFlags(runtime *plugin.Runtime, proc *mqlProcess) (map[string]any, er
 	}
 	switch processKubeletHost(proc) {
 	case kubeletInK3s:
-		command := proc.GetCommand()
-		if command.Error != nil {
-			return nil, command.Error
+		command, err := proc.rawCommand()
+		if err != nil {
+			return nil, err
 		}
-		return k3sKubeletFlags(command.Data, readKubeletFile(runtime, k3sConfigFile)), nil
+		return k3sKubeletFlags(command, readKubeletFile(runtime, k3sConfigFile)), nil
 	case kubeletInKubelite:
 		flags := proc.GetFlags()
 		if flags.Error != nil {
