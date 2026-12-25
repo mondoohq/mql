@@ -46,17 +46,24 @@ func (query dnsQuery) answered(name string, recordType string) (rdata []string, 
 	if !ok {
 		return nil, true, nil // a success without records of the type
 	}
+	if err := unansweredLookup(name, recordType, rec); err != nil {
+		return nil, false, err
+	}
+	return rec.RData, rec.RCode == dns.RcodeToString[dns.RcodeSuccess], nil
+}
+
+// unansweredLookup returns an Unavailable error unless the lookup of a record
+// type got an answer: a success, or NXDOMAIN for a name that does not exist.
+func unansweredLookup(name string, recordType string, rec dnsshake.DnsRecord) error {
 	reason := rec.ErrorMessage
 	if reason == "" {
 		switch rec.RCode {
-		case dns.RcodeToString[dns.RcodeSuccess]:
-			return rec.RData, true, nil
-		case dns.RcodeToString[dns.RcodeNameError]:
-			return nil, false, nil
+		case dns.RcodeToString[dns.RcodeSuccess], dns.RcodeToString[dns.RcodeNameError]:
+			return nil
 		}
 		reason = "the resolver answered " + rec.RCode
 	}
-	return nil, false, llx.Unavailable(errors.New("cannot read the " + recordType + " records of " + name + ": " + reason))
+	return llx.Unavailable(errors.New("cannot read the " + recordType + " records of " + name + ": " + reason))
 }
 
 // dmarcRecordAt returns the DMARC record of a domain, or an empty string. More

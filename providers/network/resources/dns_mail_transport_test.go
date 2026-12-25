@@ -25,8 +25,12 @@ func TestTxtLookupFailure(t *testing.T) {
 	assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
 	assert.ErrorContains(t, err, "_dmarc.example.com: read udp: i/o timeout")
 
-	err = lookup(dnsshake.DnsRecord{RCode: "SERVFAIL"})
-	assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+	// a refusal says nothing about the records, so it must not read as "none"
+	for _, rcode := range []string{"SERVFAIL", "REFUSED", "NOTIMP", "FORMERR"} {
+		err = lookup(dnsshake.DnsRecord{RCode: rcode})
+		assert.ErrorIs(t, err, llx.ErrTargetUnavailable, rcode)
+		assert.ErrorContains(t, err, "the resolver answered "+rcode)
+	}
 
 	assert.NoError(t, lookup(dnsshake.DnsRecord{RCode: "NXDOMAIN"}), "a missing name was answered")
 	assert.NoError(t, lookup(dnsshake.DnsRecord{RCode: "NOERROR"}))

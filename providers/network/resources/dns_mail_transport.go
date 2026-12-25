@@ -43,14 +43,7 @@ func txtLookupFailure(name string, records map[string]dnsshake.DnsRecord) error 
 	if !ok {
 		return nil
 	}
-	reason := rec.ErrorMessage
-	if reason == "" && rec.RCode == dns.RcodeToString[dns.RcodeServerFailure] {
-		reason = "the resolver answered SERVFAIL"
-	}
-	if reason == "" {
-		return nil
-	}
-	return llx.Unavailable(errors.New("cannot read the TXT records of " + name + ": " + reason))
+	return unansweredLookup(name, "TXT", rec)
 }
 
 // queryTxt returns the TXT records of name. A name without any is an empty

@@ -681,15 +681,6 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 		return nil, err
 	}
 
-	// See lookupFailed: a policy that could not be read is not a missing one.
-	if params, err := convert.JsonToDict(records); err != nil {
-		return nil, err
-	} else if record, ok := params["TXT"].(map[string]any); ok {
-		if err := d.lookupFailed(record, "TXT"); err != nil {
-			return nil, err
-		}
-	}
-
 	var dmarcTxt string
 	if rec, ok := records["TXT"]; ok && rec.RCode == dns.RcodeToString[dns.RcodeSuccess] {
 		for _, entry := range rec.RData {
