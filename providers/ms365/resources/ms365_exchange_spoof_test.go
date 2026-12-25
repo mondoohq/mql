@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -130,6 +131,11 @@ func TestFetchExchangeSpoofedSendersErrors(t *testing.T) {
 			assert.Nil(t, senders)
 			assert.Equal(t, want, llx.KindOf(err))
 			assert.Contains(t, err.Error(), "Get-SpoofIntelligenceInsight")
+			if status == http.StatusForbidden {
+				classified, ok := errors.AsType[*llx.Error](err)
+				require.True(t, ok)
+				assert.Equal(t, []string{"Exchange.ManageAsApp"}, classified.Permissions)
+			}
 		})
 	}
 

@@ -19,6 +19,10 @@ import (
 const (
 	cmdletSpoofIntelligenceInsight       = "Get-SpoofIntelligenceInsight"
 	cmdletTenantAllowBlockListSpoofItems = "Get-TenantAllowBlockListSpoofItems"
+
+	// exchangeAppPermission lets an application call the Exchange admin API.
+	// The application needs a Microsoft Entra role too, such as Global Reader.
+	exchangeAppPermission = "Exchange.ManageAsApp"
 )
 
 // ExchangeSpoofedSender is a row of Get-SpoofIntelligenceInsight or of
@@ -80,7 +84,7 @@ func classifyExchangeError(err error) error {
 	case httpErr.StatusCode == http.StatusUnauthorized:
 		return llx.Unauthenticated(err)
 	case httpErr.StatusCode == http.StatusForbidden:
-		return llx.Forbidden(err)
+		return llx.Forbidden(err, llx.WithPermissions(exchangeAppPermission))
 	case httpErr.StatusCode == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case exchangeErrorIsTransient(err):
