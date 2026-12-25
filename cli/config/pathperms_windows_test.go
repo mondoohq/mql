@@ -62,11 +62,13 @@ func TestCheckPaths(t *testing.T) {
 			sddl string
 			ok   bool
 		}{
-			"only administrators": {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", true},
-			"users read":          {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", true},
-			"users modify":        {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)", false},
-			"everyone":            {"D:P(A;OICI;FA;;;WD)", false},
-			"users in subfolders": {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;FA;;;BU)", true},
+			"only administrators":             {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", true},
+			"users read":                      {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", true},
+			"users modify":                    {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)", false},
+			"everyone":                        {"D:P(A;OICI;FA;;;WD)", false},
+			"administrators with a condition": {"D:P(A;OICI;FA;;;SY)(XA;OICI;FA;;;BA;(Member_of{SID(BA)}))", true},
+			"users with a condition":          {"D:P(A;OICI;FA;;;SY)(XA;OICI;FA;;;BU;(Member_of{SID(BA)}))", false},
+			"users in subfolders":             {"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;FA;;;BU)", true},
 		} {
 			t.Run(name, func(t *testing.T) {
 				setAccess(t, dir, test.sddl)

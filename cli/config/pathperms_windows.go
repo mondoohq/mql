@@ -30,6 +30,14 @@ func pathChangeableBy(path string) (string, string, error) {
 	return sid, accountName(sid), nil
 }
 
+// The types of conditional entries. They start like the ones without a
+// condition, which follows the SID. The condition is not evaluated: an entry
+// that may allow access counts as one that does.
+const (
+	accessAllowedCallbackACEType = 0x9
+	accessDeniedCallbackACEType  = 0xA
+)
+
 func readPathAccess(path string) (pathAccess, error) {
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
@@ -56,13 +64,13 @@ func readPathAccess(path string) (pathAccess, error) {
 			return pathAccess{}, err
 		}
 		switch ace.Header.AceType {
-		case windows.ACCESS_ALLOWED_ACE_TYPE:
+		case windows.ACCESS_ALLOWED_ACE_TYPE, accessAllowedCallbackACEType:
 			access.allow = append(access.allow, accessEntry{
 				sid:         (*windows.SID)(unsafe.Pointer(&ace.SidStart)).String(),
 				mask:        uint32(ace.Mask),
 				inheritOnly: ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0,
 			})
-		case windows.ACCESS_DENIED_ACE_TYPE:
+		case windows.ACCESS_DENIED_ACE_TYPE, accessDeniedCallbackACEType:
 			// It can only take rights away.
 		default:
 			return pathAccess{}, errors.Newf("unsupported type %d of an access list entry", ace.Header.AceType)
