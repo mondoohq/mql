@@ -148,8 +148,8 @@ jobs:
   # affected by any change, and go-auto-approve depends on it.
   go-test:
     if: ${{ !github.event.pull_request.draft }} # skip on draft PRs (runs on ready_for_review / push to main)
-    runs-on:
-      group: arc-runners
+    # Pull requests from other repositories run on GitHub-hosted runners.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('{"group":"arc-runners"}') }}
     timeout-minutes: 120
     steps:
       - name: Checkout code
@@ -185,8 +185,8 @@ jobs:
     name: Provider tests (shard ${{ matrix.shard }})
     needs: detect-changed-providers
     if: ${{ needs.detect-changed-providers.outputs.has-providers == 'true' }}
-    runs-on:
-      group: arc-runners
+    # Pull requests from other repositories run on GitHub-hosted runners.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('{"group":"arc-runners"}') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -256,8 +256,8 @@ jobs:
 
   go-test-integration:
     if: ${{ !github.event.pull_request.draft }} # skip on draft PRs (runs on ready_for_review / push to main)
-    runs-on:
-      group: arc-runners
+    # Pull requests from other repositories run on GitHub-hosted runners.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON('{"group":"arc-runners"}') }}
     timeout-minutes: 120
     steps:
       - name: Checkout code
