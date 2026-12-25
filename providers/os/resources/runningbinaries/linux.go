@@ -94,6 +94,9 @@ func listLinux(conn shared.Connection) ([]Binary, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The JVMs among them are the JVMs of the Java servers they run, each of
+	// which is an entry of its own. What cannot be read of them is no gap.
+	bins = append(bins, javaServerBinaries(conn, bins)...)
 	return bins, unreadableError(unreadablePids(out))
 }
 

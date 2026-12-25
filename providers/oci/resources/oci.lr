@@ -1482,16 +1482,17 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
   // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
-  // True also when no NSG is attached (OCI's default open posture). For compute,
-  // the subnet's internet-ingress policy is applied only to internetReachable,
-  // not here.
+  // Null when no NSG is attached, since the subnet's security lists alone then
+  // decide. An instance is true when the groups of any of its VNICs admit the
+  // internet, and otherwise null when one of its VNICs has no group. For
+  // compute, the subnet's internet-ingress policy is applied only to
+  // internetReachable, not here.
   securityGroupAllowsIngress bool
   // Whether the subnet's security list admits inbound traffic from the internet
   //
   // The ingress rules of all the subnet's security lists are judged together
   // per protocol and destination port, as for `securityGroupAllowsIngress`.
-  // True also when no security list is resolvable, matching the network
-  // security group default. OCI evaluates the union of security list and NSG
+  // True also when no security list is resolvable. OCI evaluates the union of security list and NSG
   // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
   // Whether the subnet routes a default route to an enabled internet gateway
@@ -2440,8 +2441,10 @@ private oci.network.securityList @defaults("name") {
   //
   // The rules covering a port whose source CIDR blocks, taken together, admit
   // the internet (`0.0.0.0/0`, `::/0`, or ranges as wide). ICMP rules do not
-  // count. The list is judged on its own: a subnet that uses several security
-  // lists can open a port between them, which the subnet's exposure reports.
+  // count, and neither does a rule whose source is only private address space
+  // (such as `10.0.0.0/8`). The list is judged on its own: a subnet that uses
+  // several security lists can open a port between them, which the subnet's
+  // exposure reports.
   internetIngressRules() []oci.network.securityRule
   // Whether this security list admits inbound traffic from the internet
   //
@@ -3540,7 +3543,11 @@ private oci.objectStorage.bucket {
   region oci.region
   // OCID of the principal that created the bucket
   createdBy() string
-  // User that created the bucket, when the creating principal is an IAM user
+  // User that created the bucket
+  //
+  // Null when the bucket was created by a principal that is not an IAM user,
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Public access type (NoPublicAccess, ObjectRead, ObjectReadWithoutList)
   publicAccessType() string
@@ -8213,7 +8220,8 @@ private oci.oke.cluster @defaults("name") {
   // User that created the cluster
   //
   // Null when the cluster was created by a principal that is not an IAM user,
-  // for example an instance principal or a federated identity.
+  // for example an instance principal or a federated identity, and when the
+  // user is no longer in the tenancy.
   createdByUser() oci.identity.user
   // Last time the cluster was updated
   timeUpdated time
@@ -8221,7 +8229,8 @@ private oci.oke.cluster @defaults("name") {
   //
   // Null when the cluster was never updated after creation, or when the
   // updating principal is not an IAM user, for example an instance principal
-  // or a federated identity.
+  // or a federated identity. Null also when the user is no longer in the
+  // tenancy.
   updatedByUser() oci.identity.user
   // Expiry of the cluster's own credentials
   //
@@ -10016,7 +10025,7 @@ private oci.apigateway.deployment @defaults("name pathPrefix") {
   corsAllowedOrigins() []string
   // Whether CORS requests may include credentials
   corsAllowCredentials() bool
-  // Maximum number of requests per second allowed (0 if rate limiting is not configured)
+  // Maximum number of requests per second allowed (null if rate limiting is not configured)
   rateLimitPerSecond() int
   // Rate limiting grouping key (e.g., CLIENT_IP); empty when not configured
   rateLimitKey() string
@@ -12148,7 +12157,9 @@ private oci.ai.agents.tool @defaults("name toolType state") {
 // configuration), `models` and `modelVersionSets` are the model catalog,
 // `modelDeployments` are the models served as HTTP endpoints (with their
 // endpoint URL and logging configuration), and `jobs` and `pipelines`
-// are the batch and orchestration workloads.
+// are the batch and orchestration workloads. `schedules` are the recurring
+// triggers that start those workloads unattended, and `jobRuns` and
+// `pipelineRuns` are their recent executions.
 oci.ai.dataScience {
   // Data Science projects
   projects() []oci.ai.dataScience.project
@@ -12164,6 +12175,18 @@ oci.ai.dataScience {
   jobs() []oci.ai.dataScience.job
   // Pipelines
   pipelines() []oci.ai.dataScience.pipeline
+  // Schedules that start jobs, pipelines, and ML application triggers
+  schedules() []oci.ai.dataScience.schedule
+  // Most recent job runs
+  //
+  // At most the 100 most recently created runs of each region and
+  // compartment. Older runs are left out.
+  jobRuns() []oci.ai.dataScience.jobRun
+  // Most recent pipeline runs
+  //
+  // At most the 100 most recently accepted runs of each region and
+  // compartment. Older runs are left out.
+  pipelineRuns() []oci.ai.dataScience.pipelineRun
   // Private endpoints that place notebook sessions and model deployments in a customer subnet
   privateEndpoints() []oci.ai.dataScience.privateEndpoint
 }
@@ -12538,6 +12561,186 @@ private oci.ai.dataScience.pipeline @defaults("name state") {
   created time
   // Last update time
   timeUpdated time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
+// Oracle Cloud Infrastructure (OCI) Data Science schedule
+//
+// Recurring trigger that starts Data Science work without anyone acting.
+// Select a schedule by its OCID, for example
+// `oci.ai.dataScience.schedule(id: "ocid1.datascienceschedule.oc1...")`.
+// The schedule reports who created it, when it fires (a cron expression, an
+// interval, or an iCalendar recurrence), what it starts, and when it last ran
+// and runs next. The parameters, environment variables, and commands passed to
+// the started work are not included.
+private oci.ai.dataScience.schedule @defaults("name state triggerType") {
+  init(id? string)
+  // Schedule OCID
+  id string
+  // Schedule display name
+  name string
+  // Description of the schedule
+  description() string
+  // Compartment containing the schedule
+  compartment() oci.compartment
+  // Project the schedule belongs to
+  project() oci.ai.dataScience.project
+  // OCID of the principal that created the schedule
+  //
+  // This is the creator. The API reports no identity that the started work
+  // runs as.
+  createdBy string
+  // IAM user that created the schedule
+  //
+  // Null when the schedule was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., CREATING, ACTIVE, INACTIVE, UPDATING, DELETING, DELETED, FAILED)
+  state string
+  // Detail message describing the current lifecycle state
+  lifecycleDetails() string
+  // Kind of trigger that fires the schedule
+  //
+  // One of CRON, INTERVAL, or ICAL. A kind this provider does not know is
+  // reported as the API names it. Null when the API reports no trigger.
+  triggerType string
+  // Cron expression of a CRON trigger, null for other kinds
+  cronExpression string
+  // Number of frequency units between two runs of an INTERVAL trigger
+  //
+  // Counted in the unit intervalFrequency names. Null for other kinds.
+  interval int
+  // Unit of the interval, HOURLY or DAILY, null for other kinds
+  intervalFrequency string
+  // Recurrence rule of an ICAL trigger, null for other kinds
+  //
+  // An RFC 5545 rule.
+  icalRecurrence string
+  // When the trigger starts to apply
+  //
+  // Null when none is set, in which case the trigger applies from the creation
+  // of the schedule.
+  triggerStartsAt time
+  // When the trigger stops, null when the schedule never expires
+  triggerEndsAt time
+  // Kind of work the schedule starts
+  //
+  // One of CREATE_JOB_RUN, CREATE_PIPELINE_RUN, or
+  // INVOKE_ML_APPLICATION_PROVIDER_TRIGGER. A kind this provider does not know
+  // is reported as the API names it. Null when the API reports no action.
+  actionType() string
+  // OCID of the job, pipeline, or ML application instance view acted on
+  //
+  // Still names a target that was deleted. Null when the kind of action is not
+  // known.
+  targetId() string
+  // Job the schedule runs
+  //
+  // Null when the schedule starts another kind of work, and when the job is not
+  // among the jobs that can be listed, for example because it was deleted.
+  job() oci.ai.dataScience.job
+  // Pipeline the schedule runs
+  //
+  // Null when the schedule starts another kind of work, and when the pipeline
+  // is not among the pipelines that can be listed, for example because it was
+  // deleted.
+  pipeline() oci.ai.dataScience.pipeline
+  // When the schedule last ran, null when it has not run
+  lastRunAt() time
+  // What the last run did, null when the schedule has not run
+  lastRunDetails() string
+  // When the schedule runs next, null when no further run is planned
+  nextRunAt() time
+  // Creation time
+  created time
+  // Last update time
+  timeUpdated time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
+// Oracle Cloud Infrastructure (OCI) Data Science job run
+//
+// One execution of a Data Science job: who created it, which job it ran,
+// and when it was accepted, started, and finished. Parameters, environment
+// variables, and log output are not included.
+private oci.ai.dataScience.jobRun @defaults("name state startedAt") {
+  // Job run OCID
+  id string
+  // Job run display name
+  name string
+  // Compartment containing the job run
+  compartment() oci.compartment
+  // Project the job run belongs to
+  project() oci.ai.dataScience.project
+  // Job the run executes
+  //
+  // Null when the job is not among the jobs that can be listed, for
+  // example because it was deleted after the run.
+  job() oci.ai.dataScience.job
+  // OCID of the principal that created the job run
+  createdBy string
+  // IAM user that created the job run
+  //
+  // Null when the job run was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., ACCEPTED, IN_PROGRESS, FAILED, SUCCEEDED, CANCELING, CANCELED, DELETED, NEEDS_ATTENTION)
+  state string
+  // When the run was accepted
+  acceptedAt time
+  // When the run started, null when it has not started
+  startedAt time
+  // When the run finished, null when it has not finished
+  finishedAt time
+  // Free-form tags for resource management
+  freeformTags map[string]string
+  // Defined tags for governance and cost tracking
+  definedTags map[string]map[string]string
+}
+
+// Oracle Cloud Infrastructure (OCI) Data Science pipeline run
+//
+// One execution of a Data Science pipeline: who created it, which pipeline it ran,
+// and when it was accepted, started, and finished. Parameters, environment
+// variables, and log output are not included.
+private oci.ai.dataScience.pipelineRun @defaults("name state startedAt") {
+  // Pipeline run OCID
+  id string
+  // Pipeline run display name
+  name string
+  // Compartment containing the pipeline run
+  compartment() oci.compartment
+  // Project the pipeline run belongs to
+  project() oci.ai.dataScience.project
+  // Pipeline the run executes
+  //
+  // Null when the pipeline is not among the pipelines that can be listed, for
+  // example because it was deleted after the run.
+  pipeline() oci.ai.dataScience.pipeline
+  // OCID of the principal that created the pipeline run
+  createdBy string
+  // IAM user that created the pipeline run
+  //
+  // Null when the pipeline run was created by a principal that is not an IAM user,
+  // for example a resource principal, and when the user is no longer in the
+  // tenancy.
+  createdByUser() oci.identity.user
+  // Lifecycle state (e.g., ACCEPTED, IN_PROGRESS, FAILED, SUCCEEDED, CANCELING, CANCELED, DELETED)
+  state string
+  // When the run was accepted
+  acceptedAt time
+  // When the run started, null when it has not started
+  startedAt time
+  // When the run finished, null when it has not finished
+  finishedAt time
   // Free-form tags for resource management
   freeformTags map[string]string
   // Defined tags for governance and cost tracking

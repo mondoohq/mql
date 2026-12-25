@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,10 +23,40 @@ import (
 	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/providers/network/resources/certificates"
 	"go.mondoo.com/mql/providers/network/resources/tlsshake"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/types"
 )
 
 var reTarget = regexp.MustCompile(`([^/:]+?)(:\d+)?$`)
+
+// splitTarget takes a target such as example.com:443, tcp://10.0.0.1:443 or
+// [2001:db8::1]:443 apart. port is empty when the target names none, and ok is
+// false when the target names no address. The scheme is dropped: every TLS
+// connection here is made over TCP, so it carries nothing the caller needs.
+func splitTarget(target string) (address, port string, ok bool) {
+	if _, rest, found := strings.Cut(target, "://"); found {
+		target = rest
+	}
+	if net.ParseIP(target) != nil {
+		return target, "", true
+	}
+	if strings.HasPrefix(target, "[") {
+		host, rest, found := strings.Cut(target[1:], "]")
+		if !found || net.ParseIP(host) == nil {
+			return "", "", false
+		}
+		if rest == "" {
+			return host, "", true
+		}
+		port, found = strings.CutPrefix(rest, ":")
+		return host, port, found && port != ""
+	}
+	m := reTarget.FindStringSubmatch(target)
+	if len(m) == 0 {
+		return "", "", false
+	}
+	return m[1], strings.TrimPrefix(m[2], ":"), true
+}
 
 var rexUrlDomain = regexp.MustCompile(regex.UrlDomain)
 
@@ -52,9 +83,11 @@ func connTlsPort(conn *connection.HostConnection) int64 {
 
 func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	// a connection is implicit TLS unless its creator names the protocol that
-	// upgrades it (smtp.tls does)
-	if _, ok := args["startTls"]; !ok {
+	// upgrades it (smtp.tls does, and so can a query: tls("host:143", startTls: "imap"))
+	if v, ok := args["startTls"]; !ok {
 		args["startTls"] = llx.StringData("")
+	} else if protocol, _ := v.Value.(string); !starttls.Valid(protocol) {
+		return nil, nil, errors.New("startTls must be one of: " + strings.Join(starttls.Protocols, ", "))
 	}
 
 	// if the socket is set already, we have nothing else to do
@@ -66,23 +99,22 @@ func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]
 	port := connTlsPort(conn)
 
 	if target, ok := args["target"]; ok {
-		m := reTarget.FindStringSubmatch(target.Value.(string))
-		if len(m) == 0 {
+		address, targetPort, ok := splitTarget(target.Value.(string))
+		if !ok {
 			return nil, nil, errors.New("target must be provided in the form of: tcp://target:port, udp://target:port, or target:port (defaults to tcp)")
 		}
 
 		proto := "tcp"
 		// If the port is set as part of the target string, try to parse it
 		// from here.
-		if len(m[2]) != 0 {
-			rawPort, err := strconv.ParseUint(m[2][1:], 10, 64)
+		if targetPort != "" {
+			rawPort, err := strconv.ParseUint(targetPort, 10, 64)
 			if err != nil {
-				return nil, nil, errors.New("failed to parse port: " + m[2])
+				return nil, nil, errors.New("failed to parse port: " + targetPort)
 			}
 			port = int64(rawPort)
 		}
 
-		address := m[1]
 		domainName := ""
 		if rexUrlDomain.MatchString(address) {
 			domainName = address
@@ -319,20 +351,7 @@ func (s *mqlTls) versions(params any) ([]any, error) {
 		return nil, nil
 	}
 
-	raw, ok := paramsM["versions"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "versions"), nil
 }
 
 func (s *mqlTls) ciphers(params any) ([]any, error) {
@@ -343,20 +362,7 @@ func (s *mqlTls) ciphers(params any) ([]any, error) {
 		return []any{}, nil
 	}
 
-	raw, ok := paramsM["ciphers"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "ciphers"), nil
 }
 
 func (s *mqlTls) cipherSuites(params any) ([]any, error) {
@@ -414,20 +420,7 @@ func (s *mqlTls) extensions(params any) ([]any, error) {
 		return []any{}, nil
 	}
 
-	raw, ok := paramsM["extensions"]
-	if !ok {
-		return []any{}, nil
-	}
-
-	data := raw.(map[string]any)
-	res := []any{}
-	for k, v := range data {
-		if v.(bool) {
-			res = append(res, k)
-		}
-	}
-
-	return res, nil
+	return acceptedNames(paramsM, "extensions"), nil
 }
 
 // gatherTlsCertificates returns the certificates the server presents with SNI
@@ -456,7 +449,7 @@ func gatherTlsCertificates(proto, host, port, domainName string, upgrade func(ne
 	// Get the ConnectionState where we can find x509.Certificate(s)
 	sniCerts = conn.ConnectionState().PeerCertificates
 	for _, sniCert := range sniCerts {
-		isSNIcert[sniCert.SerialNumber.String()] = struct{}{}
+		isSNIcert[string(sniCert.Raw)] = struct{}{}
 	}
 
 	nonSniCerts = []*x509.Certificate{}
@@ -470,7 +463,7 @@ func gatherTlsCertificates(proto, host, port, domainName string, upgrade func(ne
 		return sniCerts, nil, err, nil
 	}
 	for _, nonSniCert := range potentialNonSniCerts {
-		if _, ok := isSNIcert[nonSniCert.SerialNumber.String()]; !ok {
+		if _, ok := isSNIcert[string(nonSniCert.Raw)]; !ok {
 			nonSniCerts = append(nonSniCerts, nonSniCert)
 		}
 	}
@@ -543,14 +536,24 @@ func dialTLSClient(proto, addr string, conf *tls.Config, upgrade func(net.Conn) 
 // upgrade is the exchange that precedes every handshake on this connection,
 // nil when the endpoint speaks TLS from the first byte.
 func (s *mqlTls) upgrade() (func(net.Conn) error, error) {
-	switch s.StartTls.Data {
-	case "":
-		return nil, nil
-	case "smtp":
-		return smtpStartTLS, nil
-	default:
-		return nil, errors.New("unsupported startTls protocol: " + s.StartTls.Data)
+	return starttls.UpgradeWith(s.StartTls.Data, starttls.Options{ServerName: s.upgradeServerName()})
+}
+
+// upgradeServerName is the name an upgrade addresses the server by, which
+// XMPP needs for its stream header: the domain name under test, else the
+// host the socket names when that is not an IP address. Empty leaves the
+// choice to the upgrade.
+func (s *mqlTls) upgradeServerName() string {
+	if s.DomainName.Data != "" {
+		return s.DomainName.Data
 	}
+	if s.Socket.Data == nil {
+		return ""
+	}
+	if host := s.Socket.Data.Address.Data; net.ParseIP(host) == nil {
+		return host
+	}
+	return ""
 }
 
 // explainRefusedHandshake adds the likely cause to a handshake_failure alert

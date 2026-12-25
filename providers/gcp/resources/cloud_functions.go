@@ -22,8 +22,6 @@ import (
 	"go.mondoo.com/mql/llx"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 func (g *mqlGcpProject) cloudFunctions() ([]any, error) {
@@ -351,21 +349,13 @@ func (g *mqlGcpProjectCloudFunction) iamPolicy() ([]any, error) {
 	resourcePath := fmt.Sprintf("projects/%s/locations/%s/functions/%s", projectId, location, name)
 	policy, err := cloudFuncSvc.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: resourcePath, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			log.Warn().Str("project", projectId).Str("function", name).Err(err).Msg("could not retrieve cloud function IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read cloud function IAM policy", "cloudfunctions.functions.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, resourcePath, policy.Bindings)
 }
 
 func (g *mqlGcpProjectCloudFunction) allowsUnauthenticated() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.AllowsUnauthenticated, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectCloudFunction) serviceAccount() (*mqlGcpProjectIamServiceServiceAccount, error) {

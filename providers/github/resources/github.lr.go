@@ -36,6 +36,7 @@ const (
 	ResourceGithubRepositoryFineGrainedPermission     string = "github.repositoryFineGrainedPermission"
 	ResourceGithubOrganizationCustomProperty          string = "github.organization.customProperty"
 	ResourceGithubOrganizationCopilot                 string = "github.organization.copilot"
+	ResourceGithubOrganizationCopilotSpace            string = "github.organization.copilotSpace"
 	ResourceGithubOrganizationCopilotSeat             string = "github.organization.copilot.seat"
 	ResourceGithubUser                                string = "github.user"
 	ResourceGithubTeam                                string = "github.team"
@@ -65,6 +66,8 @@ const (
 	ResourceGithubAttestation                         string = "github.attestation"
 	ResourceGithubWebhook                             string = "github.webhook"
 	ResourceGithubWorkflow                            string = "github.workflow"
+	ResourceGithubWorkflowSchedule                    string = "github.workflow.schedule"
+	ResourceGithubWorkflowRun                         string = "github.workflow.run"
 	ResourceGithubBranch                              string = "github.branch"
 	ResourceGithubBranchRules                         string = "github.branchRules"
 	ResourceGithubBranchprotection                    string = "github.branchprotection"
@@ -110,6 +113,15 @@ const (
 	ResourceGithubRepositoryInvitation                string = "github.repository.invitation"
 	ResourceGithubTeamExternalGroup                   string = "github.team.externalGroup"
 	ResourceGithubTeamIdpGroup                        string = "github.team.idpGroup"
+	ResourceGithubRuleSuite                           string = "github.ruleSuite"
+	ResourceGithubRuleEvaluation                      string = "github.ruleEvaluation"
+	ResourceGithubCampaign                            string = "github.campaign"
+	ResourceGithubConcurrencyGroup                    string = "github.concurrencyGroup"
+	ResourceGithubConcurrencyGroupMember              string = "github.concurrencyGroupMember"
+	ResourceGithubCopilotSpaceCollaborator            string = "github.copilotSpaceCollaborator"
+	ResourceGithubCopilotSpaceResource                string = "github.copilotSpaceResource"
+	ResourceGithubIssueArtifact                       string = "github.issueArtifact"
+	ResourceGithubMergeRequestArtifact                string = "github.mergeRequestArtifact"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -195,6 +207,10 @@ func init() {
 		"github.organization.copilot": {
 			Init:   initGithubOrganizationCopilot,
 			Create: createGithubOrganizationCopilot,
+		},
+		"github.organization.copilotSpace": {
+			// to override args, implement: initGithubOrganizationCopilotSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubOrganizationCopilotSpace,
 		},
 		"github.organization.copilot.seat": {
 			// to override args, implement: initGithubOrganizationCopilotSeat(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -311,6 +327,14 @@ func init() {
 		"github.workflow": {
 			// to override args, implement: initGithubWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGithubWorkflow,
+		},
+		"github.workflow.schedule": {
+			// to override args, implement: initGithubWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubWorkflowSchedule,
+		},
+		"github.workflow.run": {
+			// to override args, implement: initGithubWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubWorkflowRun,
 		},
 		"github.branch": {
 			// to override args, implement: initGithubBranch(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -491,6 +515,42 @@ func init() {
 		"github.team.idpGroup": {
 			// to override args, implement: initGithubTeamIdpGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGithubTeamIdpGroup,
+		},
+		"github.ruleSuite": {
+			// to override args, implement: initGithubRuleSuite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubRuleSuite,
+		},
+		"github.ruleEvaluation": {
+			// to override args, implement: initGithubRuleEvaluation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubRuleEvaluation,
+		},
+		"github.campaign": {
+			// to override args, implement: initGithubCampaign(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubCampaign,
+		},
+		"github.concurrencyGroup": {
+			// to override args, implement: initGithubConcurrencyGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubConcurrencyGroup,
+		},
+		"github.concurrencyGroupMember": {
+			// to override args, implement: initGithubConcurrencyGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubConcurrencyGroupMember,
+		},
+		"github.copilotSpaceCollaborator": {
+			// to override args, implement: initGithubCopilotSpaceCollaborator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubCopilotSpaceCollaborator,
+		},
+		"github.copilotSpaceResource": {
+			// to override args, implement: initGithubCopilotSpaceResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubCopilotSpaceResource,
+		},
+		"github.issueArtifact": {
+			// to override args, implement: initGithubIssueArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubIssueArtifact,
+		},
+		"github.mergeRequestArtifact": {
+			// to override args, implement: initGithubMergeRequestArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGithubMergeRequestArtifact,
 		},
 	}
 }
@@ -845,6 +905,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.organization.copilot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetCopilot()).ToDataRes(types.Resource("github.organization.copilot"))
 	},
+	"github.organization.copilotSpaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetCopilotSpaces()).ToDataRes(types.Array(types.Resource("github.organization.copilotSpace")))
+	},
 	"github.organization.memberships": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetMemberships()).ToDataRes(types.Array(types.Resource("github.organization.membership")))
 	},
@@ -859,6 +922,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.organization.rulesets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetRulesets()).ToDataRes(types.Array(types.Resource("github.repositoryRuleset")))
+	},
+	"github.organization.ruleSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetRuleSuites()).ToDataRes(types.Array(types.Resource("github.ruleSuite")))
+	},
+	"github.organization.campaigns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetCampaigns()).ToDataRes(types.Array(types.Resource("github.campaign")))
+	},
+	"github.organization.announcement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetAnnouncement()).ToDataRes(types.String)
+	},
+	"github.organization.announcementExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetAnnouncementExpiresAt()).ToDataRes(types.Time)
+	},
+	"github.organization.announcementUserDismissible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganization).GetAnnouncementUserDismissible()).ToDataRes(types.Bool)
 	},
 	"github.organization.oidcSubjectClaimKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganization).GetOidcSubjectClaimKeys()).ToDataRes(types.Array(types.String))
@@ -1270,6 +1348,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.organization.copilot.seats": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationCopilot).GetSeats()).ToDataRes(types.Array(types.Resource("github.organization.copilot.seat")))
+	},
+	"github.organization.copilot.codingAgentEnabledRepositories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilot).GetCodingAgentEnabledRepositories()).ToDataRes(types.String)
+	},
+	"github.organization.copilot.codingAgentSelectedRepositories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilot).GetCodingAgentSelectedRepositories()).ToDataRes(types.Array(types.Resource("github.repository")))
+	},
+	"github.organization.copilotSpace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetId()).ToDataRes(types.Int)
+	},
+	"github.organization.copilotSpace.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.organization.copilotSpace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetName()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetDescription()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.baseRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetBaseRole()).ToDataRes(types.String)
+	},
+	"github.organization.copilotSpace.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetCreatedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.organization.copilotSpace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.organization.copilotSpace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"github.organization.copilotSpace.collaborators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetCollaborators()).ToDataRes(types.Array(types.Resource("github.copilotSpaceCollaborator")))
+	},
+	"github.organization.copilotSpace.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubOrganizationCopilotSpace).GetResources()).ToDataRes(types.Array(types.Resource("github.copilotSpaceResource")))
 	},
 	"github.organization.copilot.seat.assigneeLogin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationCopilotSeat).GetAssigneeLogin()).ToDataRes(types.String)
@@ -1748,6 +1862,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.repository.rulesets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepository).GetRulesets()).ToDataRes(types.Array(types.Resource("github.repositoryRuleset")))
 	},
+	"github.repository.ruleSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepository).GetRuleSuites()).ToDataRes(types.Array(types.Resource("github.ruleSuite")))
+	},
+	"github.repository.hashAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepository).GetHashAlgorithm()).ToDataRes(types.String)
+	},
+	"github.repository.concurrencyGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepository).GetConcurrencyGroups()).ToDataRes(types.Array(types.Resource("github.concurrencyGroup")))
+	},
 	"github.repository.actionsSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepository).GetActionsSettings()).ToDataRes(types.Resource("github.repositoryActionsSettings"))
 	},
@@ -2141,6 +2264,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.repositoryActionsSettings.artifactRetentionMaxDays": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepositoryActionsSettings).GetArtifactRetentionMaxDays()).ToDataRes(types.Int)
 	},
+	"github.repositoryActionsSettings.cacheRetentionMaxDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepositoryActionsSettings).GetCacheRetentionMaxDays()).ToDataRes(types.Int)
+	},
+	"github.repositoryActionsSettings.cacheSizeMaxGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepositoryActionsSettings).GetCacheSizeMaxGb()).ToDataRes(types.Int)
+	},
 	"github.organizationActionsSettings.enabledRepositories": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubOrganizationActionsSettings).GetEnabledRepositories()).ToDataRes(types.String)
 	},
@@ -2369,6 +2498,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.workflow.triggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetTriggers()).ToDataRes(types.Array(types.String))
 	},
+	"github.workflow.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflow).GetSchedules()).ToDataRes(types.Array(types.Resource("github.workflow.schedule")))
+	},
+	"github.workflow.lastScheduledRun": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflow).GetLastScheduledRun()).ToDataRes(types.Resource("github.workflow.run"))
+	},
 	"github.workflow.tokenPermissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetTokenPermissions()).ToDataRes(types.Dict)
 	},
@@ -2381,11 +2516,47 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.workflow.unpinnedActionRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubWorkflow).GetUnpinnedActionRefs()).ToDataRes(types.Array(types.String))
 	},
+	"github.workflow.schedule.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowSchedule).GetCronExpression()).ToDataRes(types.String)
+	},
+	"github.workflow.schedule.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowSchedule).GetTimezone()).ToDataRes(types.String)
+	},
+	"github.workflow.run.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetId()).ToDataRes(types.Int)
+	},
+	"github.workflow.run.event": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetEvent()).ToDataRes(types.String)
+	},
+	"github.workflow.run.attempt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetAttempt()).ToDataRes(types.Int)
+	},
+	"github.workflow.run.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetStatus()).ToDataRes(types.String)
+	},
+	"github.workflow.run.conclusion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetConclusion()).ToDataRes(types.String)
+	},
+	"github.workflow.run.actor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetActor()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.workflow.run.triggeringActor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetTriggeringActor()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.workflow.run.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.workflow.run.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubWorkflowRun).GetStartedAt()).ToDataRes(types.Time)
+	},
 	"github.branch.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetName()).ToDataRes(types.String)
 	},
 	"github.branch.isProtected": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetIsProtected()).ToDataRes(types.Bool)
+	},
+	"github.branch.classicProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranch).GetClassicProtectionEnabled()).ToDataRes(types.Bool)
 	},
 	"github.branch.headCommit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranch).GetHeadCommit()).ToDataRes(types.Resource("github.commit"))
@@ -2458,6 +2629,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.branchRules.rulesetIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranchRules).GetRulesetIds()).ToDataRes(types.Array(types.Int))
+	},
+	"github.branchRules.requireExtraApprovalForUnattributedChanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetRequireExtraApprovalForUnattributedChanges()).ToDataRes(types.Bool)
+	},
+	"github.branchRules.requiresCodeQuality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetRequiresCodeQuality()).ToDataRes(types.Bool)
+	},
+	"github.branchRules.codeQualitySeverity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetCodeQualitySeverity()).ToDataRes(types.String)
+	},
+	"github.branchRules.requiresCodeCoverage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetRequiresCodeCoverage()).ToDataRes(types.Bool)
+	},
+	"github.branchRules.minimumCodeCoverage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetMinimumCodeCoverage()).ToDataRes(types.Float)
+	},
+	"github.branchRules.maximumCodeCoverageDrop": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetMaximumCodeCoverageDrop()).ToDataRes(types.Float)
+	},
+	"github.branchRules.requiresLicenseComplianceScanning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubBranchRules).GetRequiresLicenseComplianceScanning()).ToDataRes(types.Bool)
 	},
 	"github.branchprotection.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubBranchprotection).GetId()).ToDataRes(types.String)
@@ -2657,6 +2849,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.mergeRequest.mergeCommitSha": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubMergeRequest).GetMergeCommitSha()).ToDataRes(types.String)
 	},
+	"github.mergeRequest.artifacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequest).GetArtifacts()).ToDataRes(types.Array(types.Resource("github.mergeRequestArtifact")))
+	},
 	"github.review.url": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubReview).GetUrl()).ToDataRes(types.String)
 	},
@@ -2837,6 +3032,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.issue.milestone": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubIssue).GetMilestone()).ToDataRes(types.Resource("github.milestone"))
 	},
+	"github.issue.artifacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssue).GetArtifacts()).ToDataRes(types.Array(types.Resource("github.issueArtifact")))
+	},
 	"github.dependabotAlert.number": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubDependabotAlert).GetNumber()).ToDataRes(types.Int)
 	},
@@ -2884,6 +3082,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.dependabotAlert.dismissedComment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubDependabotAlert).GetDismissedComment()).ToDataRes(types.String)
+	},
+	"github.dependabotAlert.assignees": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDependabotAlert).GetAssignees()).ToDataRes(types.Array(types.Resource("github.user")))
+	},
+	"github.dependabotAlert.dismissalRequestStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDependabotAlert).GetDismissalRequestStatus()).ToDataRes(types.String)
+	},
+	"github.dependabotAlert.dismissalRequestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDependabotAlert).GetDismissalRequestedAt()).ToDataRes(types.Time)
+	},
+	"github.dependabotAlert.dismissalRequestedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubDependabotAlert).GetDismissalRequestedBy()).ToDataRes(types.Resource("github.user"))
 	},
 	"github.secretScanningAlert.number": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubSecretScanningAlert).GetNumber()).ToDataRes(types.Int)
@@ -3025,6 +3235,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.codeScanningAlert.mostRecentInstance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubCodeScanningAlert).GetMostRecentInstance()).ToDataRes(types.Dict)
+	},
+	"github.codeScanningAlert.dismissalApprovedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCodeScanningAlert).GetDismissalApprovedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.codeScanningAlert.assignees": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCodeScanningAlert).GetAssignees()).ToDataRes(types.Array(types.Resource("github.user")))
+	},
+	"github.codeScanningAlert.linkedMergeRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCodeScanningAlert).GetLinkedMergeRequests()).ToDataRes(types.Array(types.Resource("github.mergeRequest")))
 	},
 	"github.auditLogEntry.documentId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubAuditLogEntry).GetDocumentId()).ToDataRes(types.String)
@@ -3695,6 +3914,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"github.repositorySecurityAdvisory.cvssVector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepositorySecurityAdvisory).GetCvssVector()).ToDataRes(types.String)
 	},
+	"github.repositorySecurityAdvisory.cvssV4Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepositorySecurityAdvisory).GetCvssV4Score()).ToDataRes(types.Float)
+	},
+	"github.repositorySecurityAdvisory.cvssV4Vector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRepositorySecurityAdvisory).GetCvssV4Vector()).ToDataRes(types.String)
+	},
 	"github.repositorySecurityAdvisory.cweIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubRepositorySecurityAdvisory).GetCweIds()).ToDataRes(types.Array(types.String))
 	},
@@ -3985,6 +4210,225 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"github.team.idpGroup.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubTeamIdpGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetId()).ToDataRes(types.Int)
+	},
+	"github.ruleSuite.actor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetActor()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.ruleSuite.repository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetRepository()).ToDataRes(types.Resource("github.repository"))
+	},
+	"github.ruleSuite.ref": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetRef()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.beforeSha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetBeforeSha()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.afterSha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetAfterSha()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.pushedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetPushedAt()).ToDataRes(types.Time)
+	},
+	"github.ruleSuite.result": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetResult()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.evaluationResult": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetEvaluationResult()).ToDataRes(types.String)
+	},
+	"github.ruleSuite.ruleEvaluations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleSuite).GetRuleEvaluations()).ToDataRes(types.Array(types.Resource("github.ruleEvaluation")))
+	},
+	"github.ruleEvaluation.ruleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetRuleType()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.result": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetResult()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.enforcement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetEnforcement()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.details": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetDetails()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetSourceType()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.sourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetSourceName()).ToDataRes(types.String)
+	},
+	"github.ruleEvaluation.ruleset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubRuleEvaluation).GetRuleset()).ToDataRes(types.Resource("github.repositoryRuleset"))
+	},
+	"github.campaign.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.campaign.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetName()).ToDataRes(types.String)
+	},
+	"github.campaign.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetDescription()).ToDataRes(types.String)
+	},
+	"github.campaign.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetState()).ToDataRes(types.String)
+	},
+	"github.campaign.contactLink": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetContactLink()).ToDataRes(types.String)
+	},
+	"github.campaign.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.campaign.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"github.campaign.publishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetPublishedAt()).ToDataRes(types.Time)
+	},
+	"github.campaign.endsAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetEndsAt()).ToDataRes(types.Time)
+	},
+	"github.campaign.closedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetClosedAt()).ToDataRes(types.Time)
+	},
+	"github.campaign.openAlertCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetOpenAlertCount()).ToDataRes(types.Int)
+	},
+	"github.campaign.closedAlertCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetClosedAlertCount()).ToDataRes(types.Int)
+	},
+	"github.campaign.inProgressAlertCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetInProgressAlertCount()).ToDataRes(types.Int)
+	},
+	"github.campaign.managers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetManagers()).ToDataRes(types.Array(types.Resource("github.user")))
+	},
+	"github.campaign.teamManagers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCampaign).GetTeamManagers()).ToDataRes(types.Array(types.Resource("github.team")))
+	},
+	"github.concurrencyGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroup).GetName()).ToDataRes(types.String)
+	},
+	"github.concurrencyGroup.lastAcquiredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroup).GetLastAcquiredAt()).ToDataRes(types.Time)
+	},
+	"github.concurrencyGroup.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroup).GetMembers()).ToDataRes(types.Array(types.Resource("github.concurrencyGroupMember")))
+	},
+	"github.concurrencyGroupMember.runName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroupMember).GetRunName()).ToDataRes(types.String)
+	},
+	"github.concurrencyGroupMember.jobName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroupMember).GetJobName()).ToDataRes(types.String)
+	},
+	"github.concurrencyGroupMember.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroupMember).GetStatus()).ToDataRes(types.String)
+	},
+	"github.concurrencyGroupMember.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroupMember).GetPosition()).ToDataRes(types.Int)
+	},
+	"github.concurrencyGroupMember.run": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubConcurrencyGroupMember).GetRun()).ToDataRes(types.Resource("github.workflow.run"))
+	},
+	"github.copilotSpaceCollaborator.actorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceCollaborator).GetActorType()).ToDataRes(types.String)
+	},
+	"github.copilotSpaceCollaborator.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceCollaborator).GetRole()).ToDataRes(types.String)
+	},
+	"github.copilotSpaceCollaborator.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceCollaborator).GetUser()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.copilotSpaceCollaborator.team": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceCollaborator).GetTeam()).ToDataRes(types.Resource("github.team"))
+	},
+	"github.copilotSpaceResource.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetId()).ToDataRes(types.Int)
+	},
+	"github.copilotSpaceResource.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetResourceType()).ToDataRes(types.String)
+	},
+	"github.copilotSpaceResource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetName()).ToDataRes(types.String)
+	},
+	"github.copilotSpaceResource.filePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetFilePath()).ToDataRes(types.String)
+	},
+	"github.copilotSpaceResource.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.copilotSpaceResource.repository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetRepository()).ToDataRes(types.Resource("github.repository"))
+	},
+	"github.copilotSpaceResource.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.copilotSpaceResource.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubCopilotSpaceResource).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"github.issueArtifact.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetId()).ToDataRes(types.Int)
+	},
+	"github.issueArtifact.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.issueArtifact.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetType()).ToDataRes(types.String)
+	},
+	"github.issueArtifact.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetName()).ToDataRes(types.String)
+	},
+	"github.issueArtifact.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetDescription()).ToDataRes(types.String)
+	},
+	"github.issueArtifact.body": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetBody()).ToDataRes(types.String)
+	},
+	"github.issueArtifact.htmlUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetHtmlUrl()).ToDataRes(types.String)
+	},
+	"github.issueArtifact.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.issueArtifact.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"github.issueArtifact.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetCreatedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.issueArtifact.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubIssueArtifact).GetUpdatedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.mergeRequestArtifact.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetId()).ToDataRes(types.Int)
+	},
+	"github.mergeRequestArtifact.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetNumber()).ToDataRes(types.Int)
+	},
+	"github.mergeRequestArtifact.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetType()).ToDataRes(types.String)
+	},
+	"github.mergeRequestArtifact.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetName()).ToDataRes(types.String)
+	},
+	"github.mergeRequestArtifact.body": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetBody()).ToDataRes(types.String)
+	},
+	"github.mergeRequestArtifact.commitSha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetCommitSha()).ToDataRes(types.String)
+	},
+	"github.mergeRequestArtifact.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"github.mergeRequestArtifact.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"github.mergeRequestArtifact.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetCreatedBy()).ToDataRes(types.Resource("github.user"))
+	},
+	"github.mergeRequestArtifact.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGithubMergeRequestArtifact).GetUpdatedBy()).ToDataRes(types.Resource("github.user"))
 	},
 }
 
@@ -4394,6 +4838,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubOrganization).Copilot, ok = plugin.RawToTValue[*mqlGithubOrganizationCopilot](v.Value, v.Error)
 		return
 	},
+	"github.organization.copilotSpaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).CopilotSpaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.organization.memberships": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganization).Memberships, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -4412,6 +4860,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.organization.rulesets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganization).Rulesets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.ruleSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).RuleSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.campaigns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).Campaigns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.announcement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).Announcement, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.announcementExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).AnnouncementExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.organization.announcementUserDismissible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganization).AnnouncementUserDismissible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"github.organization.oidcSubjectClaimKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5020,6 +5488,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.organization.copilot.seats": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganizationCopilot).Seats, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilot.codingAgentEnabledRepositories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilot).CodingAgentEnabledRepositories, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilot.codingAgentSelectedRepositories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilot).CodingAgentSelectedRepositories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).__id, ok = v.Value.(string)
+		return
+	},
+	"github.organization.copilotSpace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.baseRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).BaseRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).CreatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.collaborators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Collaborators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.organization.copilotSpace.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubOrganizationCopilotSpace).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"github.organization.copilot.seat.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5694,6 +6214,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubRepository).Rulesets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"github.repository.ruleSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepository).RuleSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.repository.hashAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepository).HashAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.repository.concurrencyGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepository).ConcurrencyGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.repository.actionsSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubRepository).ActionsSettings, ok = plugin.RawToTValue[*mqlGithubRepositoryActionsSettings](v.Value, v.Error)
 		return
@@ -6270,6 +6802,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubRepositoryActionsSettings).ArtifactRetentionMaxDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"github.repositoryActionsSettings.cacheRetentionMaxDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepositoryActionsSettings).CacheRetentionMaxDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.repositoryActionsSettings.cacheSizeMaxGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepositoryActionsSettings).CacheSizeMaxGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"github.organizationActionsSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubOrganizationActionsSettings).__id, ok = v.Value.(string)
 		return
@@ -6602,6 +7142,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubWorkflow).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"github.workflow.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflow).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.workflow.lastScheduledRun": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflow).LastScheduledRun, ok = plugin.RawToTValue[*mqlGithubWorkflowRun](v.Value, v.Error)
+		return
+	},
 	"github.workflow.tokenPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubWorkflow).TokenPermissions, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -6618,6 +7166,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubWorkflow).UnpinnedActionRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"github.workflow.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"github.workflow.schedule.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.schedule.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowSchedule).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).__id, ok = v.Value.(string)
+		return
+	},
+	"github.workflow.run.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.event": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Event, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.attempt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Attempt, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.conclusion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Conclusion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.actor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).Actor, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.triggeringActor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).TriggeringActor, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.workflow.run.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubWorkflowRun).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"github.branch.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubBranch).__id, ok = v.Value.(string)
 		return
@@ -6628,6 +7228,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.branch.isProtected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubBranch).IsProtected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"github.branch.classicProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranch).ClassicProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"github.branch.headCommit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6728,6 +7332,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.branchRules.rulesetIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubBranchRules).RulesetIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.requireExtraApprovalForUnattributedChanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).RequireExtraApprovalForUnattributedChanges, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.requiresCodeQuality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).RequiresCodeQuality, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.codeQualitySeverity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).CodeQualitySeverity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.requiresCodeCoverage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).RequiresCodeCoverage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.minimumCodeCoverage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).MinimumCodeCoverage, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.maximumCodeCoverageDrop": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).MaximumCodeCoverageDrop, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"github.branchRules.requiresLicenseComplianceScanning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubBranchRules).RequiresLicenseComplianceScanning, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"github.branchprotection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7006,6 +7638,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubMergeRequest).MergeCommitSha, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"github.mergeRequest.artifacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequest).Artifacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.review.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubReview).__id, ok = v.Value.(string)
 		return
@@ -7270,6 +7906,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubIssue).Milestone, ok = plugin.RawToTValue[*mqlGithubMilestone](v.Value, v.Error)
 		return
 	},
+	"github.issue.artifacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssue).Artifacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"github.dependabotAlert.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubDependabotAlert).__id, ok = v.Value.(string)
 		return
@@ -7336,6 +7976,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.dependabotAlert.dismissedComment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubDependabotAlert).DismissedComment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.dependabotAlert.assignees": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDependabotAlert).Assignees, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.dependabotAlert.dismissalRequestStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDependabotAlert).DismissalRequestStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.dependabotAlert.dismissalRequestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDependabotAlert).DismissalRequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.dependabotAlert.dismissalRequestedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubDependabotAlert).DismissalRequestedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
 		return
 	},
 	"github.secretScanningAlert.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7532,6 +8188,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"github.codeScanningAlert.mostRecentInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubCodeScanningAlert).MostRecentInstance, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"github.codeScanningAlert.dismissalApprovedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCodeScanningAlert).DismissalApprovedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.codeScanningAlert.assignees": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCodeScanningAlert).Assignees, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.codeScanningAlert.linkedMergeRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCodeScanningAlert).LinkedMergeRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"github.auditLogEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8518,6 +9186,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubRepositorySecurityAdvisory).CvssVector, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"github.repositorySecurityAdvisory.cvssV4Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepositorySecurityAdvisory).CvssV4Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"github.repositorySecurityAdvisory.cvssV4Vector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRepositorySecurityAdvisory).CvssV4Vector, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"github.repositorySecurityAdvisory.cweIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGithubRepositorySecurityAdvisory).CweIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -8938,6 +9614,334 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGithubTeamIdpGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"github.ruleSuite.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).__id, ok = v.Value.(string)
+		return
+	},
+	"github.ruleSuite.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.actor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).Actor, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).Repository, ok = plugin.RawToTValue[*mqlGithubRepository](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.ref": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).Ref, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.beforeSha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).BeforeSha, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.afterSha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).AfterSha, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.pushedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).PushedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.result": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).Result, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.evaluationResult": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).EvaluationResult, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleSuite.ruleEvaluations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleSuite).RuleEvaluations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).__id, ok = v.Value.(string)
+		return
+	},
+	"github.ruleEvaluation.ruleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).RuleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.result": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).Result, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.enforcement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).Enforcement, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.details": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).Details, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.sourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).SourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.ruleEvaluation.ruleset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubRuleEvaluation).Ruleset, ok = plugin.RawToTValue[*mqlGithubRepositoryRuleset](v.Value, v.Error)
+		return
+	},
+	"github.campaign.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).__id, ok = v.Value.(string)
+		return
+	},
+	"github.campaign.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.campaign.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.campaign.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.campaign.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.campaign.contactLink": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).ContactLink, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.campaign.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.campaign.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.campaign.publishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).PublishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.campaign.endsAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).EndsAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.campaign.closedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).ClosedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.campaign.openAlertCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).OpenAlertCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.campaign.closedAlertCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).ClosedAlertCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.campaign.inProgressAlertCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).InProgressAlertCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.campaign.managers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).Managers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.campaign.teamManagers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCampaign).TeamManagers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"github.concurrencyGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroup.lastAcquiredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroup).LastAcquiredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroup.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroupMember.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).__id, ok = v.Value.(string)
+		return
+	},
+	"github.concurrencyGroupMember.runName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).RunName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroupMember.jobName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).JobName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroupMember.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroupMember.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.concurrencyGroupMember.run": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubConcurrencyGroupMember).Run, ok = plugin.RawToTValue[*mqlGithubWorkflowRun](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceCollaborator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceCollaborator).__id, ok = v.Value.(string)
+		return
+	},
+	"github.copilotSpaceCollaborator.actorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceCollaborator).ActorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceCollaborator.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceCollaborator).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceCollaborator.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceCollaborator).User, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceCollaborator.team": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceCollaborator).Team, ok = plugin.RawToTValue[*mqlGithubTeam](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).__id, ok = v.Value.(string)
+		return
+	},
+	"github.copilotSpaceResource.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.filePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).FilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).Repository, ok = plugin.RawToTValue[*mqlGithubRepository](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.copilotSpaceResource.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubCopilotSpaceResource).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).__id, ok = v.Value.(string)
+		return
+	},
+	"github.issueArtifact.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.body": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).Body, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.htmlUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).HtmlUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).CreatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.issueArtifact.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubIssueArtifact).UpdatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).__id, ok = v.Value.(string)
+		return
+	},
+	"github.mergeRequestArtifact.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.body": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).Body, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.commitSha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).CommitSha, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).CreatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
+	"github.mergeRequestArtifact.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGithubMergeRequestArtifact).UpdatedBy, ok = plugin.RawToTValue[*mqlGithubUser](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -9310,11 +10314,17 @@ type mqlGithubOrganization struct {
 	Secrets                                        plugin.TValue[[]any]
 	Variables                                      plugin.TValue[[]any]
 	Copilot                                        plugin.TValue[*mqlGithubOrganizationCopilot]
+	CopilotSpaces                                  plugin.TValue[[]any]
 	Memberships                                    plugin.TValue[[]any]
 	PendingInvitations                             plugin.TValue[[]any]
 	FailedInvitations                              plugin.TValue[[]any]
 	RunnerGroups                                   plugin.TValue[[]any]
 	Rulesets                                       plugin.TValue[[]any]
+	RuleSuites                                     plugin.TValue[[]any]
+	Campaigns                                      plugin.TValue[[]any]
+	Announcement                                   plugin.TValue[string]
+	AnnouncementExpiresAt                          plugin.TValue[*time.Time]
+	AnnouncementUserDismissible                    plugin.TValue[bool]
 	OidcSubjectClaimKeys                           plugin.TValue[[]any]
 	SecurityManagerTeams                           plugin.TValue[[]any]
 	DependabotSecrets                              plugin.TValue[[]any]
@@ -9946,6 +10956,22 @@ func (c *mqlGithubOrganization) GetCopilot() *plugin.TValue[*mqlGithubOrganizati
 	})
 }
 
+func (c *mqlGithubOrganization) GetCopilotSpaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CopilotSpaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization", c.__id, "copilotSpaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.copilotSpaces()
+	})
+}
+
 func (c *mqlGithubOrganization) GetMemberships() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Memberships, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -10023,6 +11049,56 @@ func (c *mqlGithubOrganization) GetRulesets() *plugin.TValue[[]any] {
 		}
 
 		return c.rulesets()
+	})
+}
+
+func (c *mqlGithubOrganization) GetRuleSuites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RuleSuites, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization", c.__id, "ruleSuites")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ruleSuites()
+	})
+}
+
+func (c *mqlGithubOrganization) GetCampaigns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Campaigns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization", c.__id, "campaigns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.campaigns()
+	})
+}
+
+func (c *mqlGithubOrganization) GetAnnouncement() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Announcement, func() (string, error) {
+		return c.announcement()
+	})
+}
+
+func (c *mqlGithubOrganization) GetAnnouncementExpiresAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.AnnouncementExpiresAt, func() (*time.Time, error) {
+		return c.announcementExpiresAt()
+	})
+}
+
+func (c *mqlGithubOrganization) GetAnnouncementUserDismissible() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AnnouncementUserDismissible, func() (bool, error) {
+		return c.announcementUserDismissible()
 	})
 }
 
@@ -11530,22 +12606,24 @@ func (c *mqlGithubOrganizationCustomProperty) GetValuesEditableBy() *plugin.TVal
 type mqlGithubOrganizationCopilot struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGithubOrganizationCopilotInternal it will be used here
-	SeatManagementSetting    plugin.TValue[string]
-	PublicCodeSuggestions    plugin.TValue[string]
-	CopilotChat              plugin.TValue[string]
-	IdeChat                  plugin.TValue[string]
-	PlatformChat             plugin.TValue[string]
-	Cli                      plugin.TValue[string]
-	PlanType                 plugin.TValue[string]
-	SeatsTotal               plugin.TValue[int64]
-	SeatsAddedThisCycle      plugin.TValue[int64]
-	SeatsPendingCancellation plugin.TValue[int64]
-	SeatsPendingInvitation   plugin.TValue[int64]
-	SeatsActiveThisCycle     plugin.TValue[int64]
-	SeatsInactiveThisCycle   plugin.TValue[int64]
-	ContentExclusion         plugin.TValue[any]
-	Seats                    plugin.TValue[[]any]
+	mqlGithubOrganizationCopilotInternal
+	SeatManagementSetting           plugin.TValue[string]
+	PublicCodeSuggestions           plugin.TValue[string]
+	CopilotChat                     plugin.TValue[string]
+	IdeChat                         plugin.TValue[string]
+	PlatformChat                    plugin.TValue[string]
+	Cli                             plugin.TValue[string]
+	PlanType                        plugin.TValue[string]
+	SeatsTotal                      plugin.TValue[int64]
+	SeatsAddedThisCycle             plugin.TValue[int64]
+	SeatsPendingCancellation        plugin.TValue[int64]
+	SeatsPendingInvitation          plugin.TValue[int64]
+	SeatsActiveThisCycle            plugin.TValue[int64]
+	SeatsInactiveThisCycle          plugin.TValue[int64]
+	ContentExclusion                plugin.TValue[any]
+	Seats                           plugin.TValue[[]any]
+	CodingAgentEnabledRepositories  plugin.TValue[string]
+	CodingAgentSelectedRepositories plugin.TValue[[]any]
 }
 
 // createGithubOrganizationCopilot creates a new instance of this resource
@@ -11656,6 +12734,153 @@ func (c *mqlGithubOrganizationCopilot) GetSeats() *plugin.TValue[[]any] {
 		}
 
 		return c.seats()
+	})
+}
+
+func (c *mqlGithubOrganizationCopilot) GetCodingAgentEnabledRepositories() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CodingAgentEnabledRepositories, func() (string, error) {
+		return c.codingAgentEnabledRepositories()
+	})
+}
+
+func (c *mqlGithubOrganizationCopilot) GetCodingAgentSelectedRepositories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CodingAgentSelectedRepositories, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.copilot", c.__id, "codingAgentSelectedRepositories")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.codingAgentSelectedRepositories()
+	})
+}
+
+// mqlGithubOrganizationCopilotSpace for the github.organization.copilotSpace resource
+type mqlGithubOrganizationCopilotSpace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubOrganizationCopilotSpaceInternal
+	Id            plugin.TValue[int64]
+	Number        plugin.TValue[int64]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	BaseRole      plugin.TValue[string]
+	CreatedBy     plugin.TValue[*mqlGithubUser]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Collaborators plugin.TValue[[]any]
+	Resources     plugin.TValue[[]any]
+}
+
+// createGithubOrganizationCopilotSpace creates a new instance of this resource
+func createGithubOrganizationCopilotSpace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubOrganizationCopilotSpace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.organization.copilotSpace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) MqlName() string {
+	return "github.organization.copilotSpace"
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetBaseRole() *plugin.TValue[string] {
+	return &c.BaseRole
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetCreatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.CreatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.copilotSpace", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetCollaborators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Collaborators, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.copilotSpace", c.__id, "collaborators")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.collaborators()
+	})
+}
+
+func (c *mqlGithubOrganizationCopilotSpace) GetResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Resources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.organization.copilotSpace", c.__id, "resources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resources()
 	})
 }
 
@@ -12699,6 +13924,9 @@ type mqlGithubRepository struct {
 	PrivateVulnerabilityReportingEnabled plugin.TValue[bool]
 	WebCommitSignoffRequired             plugin.TValue[bool]
 	Rulesets                             plugin.TValue[[]any]
+	RuleSuites                           plugin.TValue[[]any]
+	HashAlgorithm                        plugin.TValue[string]
+	ConcurrencyGroups                    plugin.TValue[[]any]
 	ActionsSettings                      plugin.TValue[*mqlGithubRepositoryActionsSettings]
 	DeployKeys                           plugin.TValue[[]any]
 	Codeowners                           plugin.TValue[*mqlGithubRepositoryCodeowners]
@@ -13467,6 +14695,44 @@ func (c *mqlGithubRepository) GetRulesets() *plugin.TValue[[]any] {
 		}
 
 		return c.rulesets()
+	})
+}
+
+func (c *mqlGithubRepository) GetRuleSuites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RuleSuites, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.repository", c.__id, "ruleSuites")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ruleSuites()
+	})
+}
+
+func (c *mqlGithubRepository) GetHashAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.HashAlgorithm, func() (string, error) {
+		return c.hashAlgorithm()
+	})
+}
+
+func (c *mqlGithubRepository) GetConcurrencyGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConcurrencyGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.repository", c.__id, "concurrencyGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.concurrencyGroups()
 	})
 }
 
@@ -14812,6 +16078,8 @@ type mqlGithubRepositoryActionsSettings struct {
 	ForkPrRequireApproval        plugin.TValue[bool]
 	ArtifactRetentionDays        plugin.TValue[int64]
 	ArtifactRetentionMaxDays     plugin.TValue[int64]
+	CacheRetentionMaxDays        plugin.TValue[int64]
+	CacheSizeMaxGb               plugin.TValue[int64]
 }
 
 // createGithubRepositoryActionsSettings creates a new instance of this resource
@@ -14934,6 +16202,18 @@ func (c *mqlGithubRepositoryActionsSettings) GetArtifactRetentionDays() *plugin.
 func (c *mqlGithubRepositoryActionsSettings) GetArtifactRetentionMaxDays() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.ArtifactRetentionMaxDays, func() (int64, error) {
 		return c.artifactRetentionMaxDays()
+	})
+}
+
+func (c *mqlGithubRepositoryActionsSettings) GetCacheRetentionMaxDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CacheRetentionMaxDays, func() (int64, error) {
+		return c.cacheRetentionMaxDays()
+	})
+}
+
+func (c *mqlGithubRepositoryActionsSettings) GetCacheSizeMaxGb() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CacheSizeMaxGb, func() (int64, error) {
+		return c.cacheSizeMaxGb()
 	})
 }
 
@@ -15622,6 +16902,8 @@ type mqlGithubWorkflow struct {
 	File               plugin.TValue[*mqlGithubFile]
 	Configuration      plugin.TValue[any]
 	Triggers           plugin.TValue[[]any]
+	Schedules          plugin.TValue[[]any]
+	LastScheduledRun   plugin.TValue[*mqlGithubWorkflowRun]
 	TokenPermissions   plugin.TValue[any]
 	RunsOnLabels       plugin.TValue[[]any]
 	ActionRefs         plugin.TValue[[]any]
@@ -15717,6 +16999,38 @@ func (c *mqlGithubWorkflow) GetTriggers() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlGithubWorkflow) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlGithubWorkflow) GetLastScheduledRun() *plugin.TValue[*mqlGithubWorkflowRun] {
+	return plugin.GetOrCompute[*mqlGithubWorkflowRun](&c.LastScheduledRun, func() (*mqlGithubWorkflowRun, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow", c.__id, "lastScheduledRun")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubWorkflowRun), nil
+			}
+		}
+
+		return c.lastScheduledRun()
+	})
+}
+
 func (c *mqlGithubWorkflow) GetTokenPermissions() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.TokenPermissions, func() (any, error) {
 		return c.tokenPermissions()
@@ -15741,20 +17055,178 @@ func (c *mqlGithubWorkflow) GetUnpinnedActionRefs() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlGithubWorkflowSchedule for the github.workflow.schedule resource
+type mqlGithubWorkflowSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGithubWorkflowScheduleInternal it will be used here
+	CronExpression plugin.TValue[string]
+	Timezone       plugin.TValue[string]
+}
+
+// createGithubWorkflowSchedule creates a new instance of this resource
+func createGithubWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubWorkflowSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.workflow.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubWorkflowSchedule) MqlName() string {
+	return "github.workflow.schedule"
+}
+
+func (c *mqlGithubWorkflowSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubWorkflowSchedule) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlGithubWorkflowSchedule) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+// mqlGithubWorkflowRun for the github.workflow.run resource
+type mqlGithubWorkflowRun struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubWorkflowRunInternal
+	Id              plugin.TValue[int64]
+	Event           plugin.TValue[string]
+	Attempt         plugin.TValue[int64]
+	Status          plugin.TValue[string]
+	Conclusion      plugin.TValue[string]
+	Actor           plugin.TValue[*mqlGithubUser]
+	TriggeringActor plugin.TValue[*mqlGithubUser]
+	CreatedAt       plugin.TValue[*time.Time]
+	StartedAt       plugin.TValue[*time.Time]
+}
+
+// createGithubWorkflowRun creates a new instance of this resource
+func createGithubWorkflowRun(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubWorkflowRun{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.workflow.run", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubWorkflowRun) MqlName() string {
+	return "github.workflow.run"
+}
+
+func (c *mqlGithubWorkflowRun) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubWorkflowRun) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubWorkflowRun) GetEvent() *plugin.TValue[string] {
+	return &c.Event
+}
+
+func (c *mqlGithubWorkflowRun) GetAttempt() *plugin.TValue[int64] {
+	return &c.Attempt
+}
+
+func (c *mqlGithubWorkflowRun) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlGithubWorkflowRun) GetConclusion() *plugin.TValue[string] {
+	return &c.Conclusion
+}
+
+func (c *mqlGithubWorkflowRun) GetActor() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.Actor, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow.run", c.__id, "actor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.actor()
+	})
+}
+
+func (c *mqlGithubWorkflowRun) GetTriggeringActor() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.TriggeringActor, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.workflow.run", c.__id, "triggeringActor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.triggeringActor()
+	})
+}
+
+func (c *mqlGithubWorkflowRun) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubWorkflowRun) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
 // mqlGithubBranch for the github.branch resource
 type mqlGithubBranch struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGithubBranchInternal it will be used here
-	Name            plugin.TValue[string]
-	IsProtected     plugin.TValue[bool]
-	HeadCommit      plugin.TValue[*mqlGithubCommit]
-	HeadCommitSha   plugin.TValue[string]
-	ProtectionRules plugin.TValue[*mqlGithubBranchprotection]
-	Rules           plugin.TValue[*mqlGithubBranchRules]
-	RepoName        plugin.TValue[string]
-	Owner           plugin.TValue[*mqlGithubUser]
-	IsDefault       plugin.TValue[bool]
+	Name                     plugin.TValue[string]
+	IsProtected              plugin.TValue[bool]
+	ClassicProtectionEnabled plugin.TValue[bool]
+	HeadCommit               plugin.TValue[*mqlGithubCommit]
+	HeadCommitSha            plugin.TValue[string]
+	ProtectionRules          plugin.TValue[*mqlGithubBranchprotection]
+	Rules                    plugin.TValue[*mqlGithubBranchRules]
+	RepoName                 plugin.TValue[string]
+	Owner                    plugin.TValue[*mqlGithubUser]
+	IsDefault                plugin.TValue[bool]
 }
 
 // createGithubBranch creates a new instance of this resource
@@ -15800,6 +17272,12 @@ func (c *mqlGithubBranch) GetName() *plugin.TValue[string] {
 
 func (c *mqlGithubBranch) GetIsProtected() *plugin.TValue[bool] {
 	return &c.IsProtected
+}
+
+func (c *mqlGithubBranch) GetClassicProtectionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClassicProtectionEnabled, func() (bool, error) {
+		return c.classicProtectionEnabled()
+	})
 }
 
 func (c *mqlGithubBranch) GetHeadCommit() *plugin.TValue[*mqlGithubCommit] {
@@ -15871,23 +17349,30 @@ type mqlGithubBranchRules struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGithubBranchRulesInternal it will be used here
-	RequiresPullRequest            plugin.TValue[bool]
-	RequiredApprovingReviewCount   plugin.TValue[int64]
-	RequireCodeOwnerReview         plugin.TValue[bool]
-	DismissStaleReviewsOnPush      plugin.TValue[bool]
-	RequireLastPushApproval        plugin.TValue[bool]
-	RequiredReviewThreadResolution plugin.TValue[bool]
-	RequiresStatusChecks           plugin.TValue[bool]
-	RequiredStatusChecks           plugin.TValue[[]any]
-	RequiresSignatures             plugin.TValue[bool]
-	RequiresLinearHistory          plugin.TValue[bool]
-	BlocksForcePushes              plugin.TValue[bool]
-	BlocksDeletions                plugin.TValue[bool]
-	RestrictsUpdates               plugin.TValue[bool]
-	RequiresDeployments            plugin.TValue[bool]
-	RequiresCodeScanning           plugin.TValue[bool]
-	RequiresMergeQueue             plugin.TValue[bool]
-	RulesetIds                     plugin.TValue[[]any]
+	RequiresPullRequest                        plugin.TValue[bool]
+	RequiredApprovingReviewCount               plugin.TValue[int64]
+	RequireCodeOwnerReview                     plugin.TValue[bool]
+	DismissStaleReviewsOnPush                  plugin.TValue[bool]
+	RequireLastPushApproval                    plugin.TValue[bool]
+	RequiredReviewThreadResolution             plugin.TValue[bool]
+	RequiresStatusChecks                       plugin.TValue[bool]
+	RequiredStatusChecks                       plugin.TValue[[]any]
+	RequiresSignatures                         plugin.TValue[bool]
+	RequiresLinearHistory                      plugin.TValue[bool]
+	BlocksForcePushes                          plugin.TValue[bool]
+	BlocksDeletions                            plugin.TValue[bool]
+	RestrictsUpdates                           plugin.TValue[bool]
+	RequiresDeployments                        plugin.TValue[bool]
+	RequiresCodeScanning                       plugin.TValue[bool]
+	RequiresMergeQueue                         plugin.TValue[bool]
+	RulesetIds                                 plugin.TValue[[]any]
+	RequireExtraApprovalForUnattributedChanges plugin.TValue[bool]
+	RequiresCodeQuality                        plugin.TValue[bool]
+	CodeQualitySeverity                        plugin.TValue[string]
+	RequiresCodeCoverage                       plugin.TValue[bool]
+	MinimumCodeCoverage                        plugin.TValue[float64]
+	MaximumCodeCoverageDrop                    plugin.TValue[float64]
+	RequiresLicenseComplianceScanning          plugin.TValue[bool]
 }
 
 // createGithubBranchRules creates a new instance of this resource
@@ -15988,6 +17473,34 @@ func (c *mqlGithubBranchRules) GetRequiresMergeQueue() *plugin.TValue[bool] {
 
 func (c *mqlGithubBranchRules) GetRulesetIds() *plugin.TValue[[]any] {
 	return &c.RulesetIds
+}
+
+func (c *mqlGithubBranchRules) GetRequireExtraApprovalForUnattributedChanges() *plugin.TValue[bool] {
+	return &c.RequireExtraApprovalForUnattributedChanges
+}
+
+func (c *mqlGithubBranchRules) GetRequiresCodeQuality() *plugin.TValue[bool] {
+	return &c.RequiresCodeQuality
+}
+
+func (c *mqlGithubBranchRules) GetCodeQualitySeverity() *plugin.TValue[string] {
+	return &c.CodeQualitySeverity
+}
+
+func (c *mqlGithubBranchRules) GetRequiresCodeCoverage() *plugin.TValue[bool] {
+	return &c.RequiresCodeCoverage
+}
+
+func (c *mqlGithubBranchRules) GetMinimumCodeCoverage() *plugin.TValue[float64] {
+	return &c.MinimumCodeCoverage
+}
+
+func (c *mqlGithubBranchRules) GetMaximumCodeCoverageDrop() *plugin.TValue[float64] {
+	return &c.MaximumCodeCoverageDrop
+}
+
+func (c *mqlGithubBranchRules) GetRequiresLicenseComplianceScanning() *plugin.TValue[bool] {
+	return &c.RequiresLicenseComplianceScanning
 }
 
 // mqlGithubBranchprotection for the github.branchprotection resource
@@ -16293,6 +17806,7 @@ type mqlGithubMergeRequest struct {
 	HeadRepository     plugin.TValue[*mqlGithubRepository]
 	RequestedTeams     plugin.TValue[[]any]
 	MergeCommitSha     plugin.TValue[string]
+	Artifacts          plugin.TValue[[]any]
 }
 
 // createGithubMergeRequest creates a new instance of this resource
@@ -16474,6 +17988,22 @@ func (c *mqlGithubMergeRequest) GetRequestedTeams() *plugin.TValue[[]any] {
 
 func (c *mqlGithubMergeRequest) GetMergeCommitSha() *plugin.TValue[string] {
 	return &c.MergeCommitSha
+}
+
+func (c *mqlGithubMergeRequest) GetArtifacts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Artifacts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.mergeRequest", c.__id, "artifacts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.artifacts()
+	})
 }
 
 // mqlGithubReview for the github.review resource
@@ -16934,7 +18464,7 @@ func (c *mqlGithubMilestone) GetDueOn() *plugin.TValue[*time.Time] {
 type mqlGithubIssue struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGithubIssueInternal it will be used here
+	mqlGithubIssueInternal
 	Id        plugin.TValue[int64]
 	Number    plugin.TValue[int64]
 	Title     plugin.TValue[string]
@@ -16951,6 +18481,7 @@ type mqlGithubIssue struct {
 	Draft     plugin.TValue[bool]
 	Locked    plugin.TValue[bool]
 	Milestone plugin.TValue[*mqlGithubMilestone]
+	Artifacts plugin.TValue[[]any]
 }
 
 // createGithubIssue creates a new instance of this resource
@@ -17054,27 +18585,47 @@ func (c *mqlGithubIssue) GetMilestone() *plugin.TValue[*mqlGithubMilestone] {
 	return &c.Milestone
 }
 
+func (c *mqlGithubIssue) GetArtifacts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Artifacts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.issue", c.__id, "artifacts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.artifacts()
+	})
+}
+
 // mqlGithubDependabotAlert for the github.dependabotAlert resource
 type mqlGithubDependabotAlert struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGithubDependabotAlertInternal it will be used here
-	Number                plugin.TValue[int64]
-	State                 plugin.TValue[string]
-	Severity              plugin.TValue[string]
-	Dependency            plugin.TValue[any]
-	SecurityAdvisory      plugin.TValue[any]
-	SecurityVulnerability plugin.TValue[any]
-	Url                   plugin.TValue[string]
-	HtmlUrl               plugin.TValue[string]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
-	DismissedAt           plugin.TValue[*time.Time]
-	FixedAt               plugin.TValue[*time.Time]
-	AutoDismissedAt       plugin.TValue[*time.Time]
-	DismissedBy           plugin.TValue[*mqlGithubUser]
-	DismissedReason       plugin.TValue[string]
-	DismissedComment      plugin.TValue[string]
+	mqlGithubDependabotAlertInternal
+	Number                 plugin.TValue[int64]
+	State                  plugin.TValue[string]
+	Severity               plugin.TValue[string]
+	Dependency             plugin.TValue[any]
+	SecurityAdvisory       plugin.TValue[any]
+	SecurityVulnerability  plugin.TValue[any]
+	Url                    plugin.TValue[string]
+	HtmlUrl                plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	DismissedAt            plugin.TValue[*time.Time]
+	FixedAt                plugin.TValue[*time.Time]
+	AutoDismissedAt        plugin.TValue[*time.Time]
+	DismissedBy            plugin.TValue[*mqlGithubUser]
+	DismissedReason        plugin.TValue[string]
+	DismissedComment       plugin.TValue[string]
+	Assignees              plugin.TValue[[]any]
+	DismissalRequestStatus plugin.TValue[string]
+	DismissalRequestedAt   plugin.TValue[*time.Time]
+	DismissalRequestedBy   plugin.TValue[*mqlGithubUser]
 }
 
 // createGithubDependabotAlert creates a new instance of this resource
@@ -17176,6 +18727,46 @@ func (c *mqlGithubDependabotAlert) GetDismissedReason() *plugin.TValue[string] {
 
 func (c *mqlGithubDependabotAlert) GetDismissedComment() *plugin.TValue[string] {
 	return &c.DismissedComment
+}
+
+func (c *mqlGithubDependabotAlert) GetAssignees() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assignees, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.dependabotAlert", c.__id, "assignees")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignees()
+	})
+}
+
+func (c *mqlGithubDependabotAlert) GetDismissalRequestStatus() *plugin.TValue[string] {
+	return &c.DismissalRequestStatus
+}
+
+func (c *mqlGithubDependabotAlert) GetDismissalRequestedAt() *plugin.TValue[*time.Time] {
+	return &c.DismissalRequestedAt
+}
+
+func (c *mqlGithubDependabotAlert) GetDismissalRequestedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.DismissalRequestedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.dependabotAlert", c.__id, "dismissalRequestedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.dismissalRequestedBy()
+	})
 }
 
 // mqlGithubSecretScanningAlert for the github.secretScanningAlert resource
@@ -17383,23 +18974,26 @@ func (c *mqlGithubSecretScanningAlert) GetHasMoreLocations() *plugin.TValue[bool
 type mqlGithubCodeScanningAlert struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGithubCodeScanningAlertInternal it will be used here
-	Number             plugin.TValue[int64]
-	State              plugin.TValue[string]
-	Rule               plugin.TValue[any]
-	Tool               plugin.TValue[any]
-	Url                plugin.TValue[string]
-	HtmlUrl            plugin.TValue[string]
-	CreatedAt          plugin.TValue[*time.Time]
-	UpdatedAt          plugin.TValue[*time.Time]
-	FixedAt            plugin.TValue[*time.Time]
-	ClosedAt           plugin.TValue[*time.Time]
-	ClosedBy           plugin.TValue[*mqlGithubUser]
-	DismissedAt        plugin.TValue[*time.Time]
-	DismissedBy        plugin.TValue[*mqlGithubUser]
-	DismissedReason    plugin.TValue[string]
-	DismissedComment   plugin.TValue[string]
-	MostRecentInstance plugin.TValue[any]
+	mqlGithubCodeScanningAlertInternal
+	Number              plugin.TValue[int64]
+	State               plugin.TValue[string]
+	Rule                plugin.TValue[any]
+	Tool                plugin.TValue[any]
+	Url                 plugin.TValue[string]
+	HtmlUrl             plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	FixedAt             plugin.TValue[*time.Time]
+	ClosedAt            plugin.TValue[*time.Time]
+	ClosedBy            plugin.TValue[*mqlGithubUser]
+	DismissedAt         plugin.TValue[*time.Time]
+	DismissedBy         plugin.TValue[*mqlGithubUser]
+	DismissedReason     plugin.TValue[string]
+	DismissedComment    plugin.TValue[string]
+	MostRecentInstance  plugin.TValue[any]
+	DismissalApprovedBy plugin.TValue[*mqlGithubUser]
+	Assignees           plugin.TValue[[]any]
+	LinkedMergeRequests plugin.TValue[[]any]
 }
 
 // createGithubCodeScanningAlert creates a new instance of this resource
@@ -17501,6 +19095,54 @@ func (c *mqlGithubCodeScanningAlert) GetDismissedComment() *plugin.TValue[string
 
 func (c *mqlGithubCodeScanningAlert) GetMostRecentInstance() *plugin.TValue[any] {
 	return &c.MostRecentInstance
+}
+
+func (c *mqlGithubCodeScanningAlert) GetDismissalApprovedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.DismissalApprovedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.codeScanningAlert", c.__id, "dismissalApprovedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.dismissalApprovedBy()
+	})
+}
+
+func (c *mqlGithubCodeScanningAlert) GetAssignees() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assignees, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.codeScanningAlert", c.__id, "assignees")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assignees()
+	})
+}
+
+func (c *mqlGithubCodeScanningAlert) GetLinkedMergeRequests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LinkedMergeRequests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.codeScanningAlert", c.__id, "linkedMergeRequests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.linkedMergeRequests()
+	})
 }
 
 // mqlGithubAuditLogEntry for the github.auditLogEntry resource
@@ -19741,6 +21383,8 @@ type mqlGithubRepositorySecurityAdvisory struct {
 	Severity           plugin.TValue[string]
 	CvssScore          plugin.TValue[float64]
 	CvssVector         plugin.TValue[string]
+	CvssV4Score        plugin.TValue[float64]
+	CvssV4Vector       plugin.TValue[string]
 	CweIds             plugin.TValue[[]any]
 	CreatedAt          plugin.TValue[*time.Time]
 	UpdatedAt          plugin.TValue[*time.Time]
@@ -19821,6 +21465,14 @@ func (c *mqlGithubRepositorySecurityAdvisory) GetCvssScore() *plugin.TValue[floa
 
 func (c *mqlGithubRepositorySecurityAdvisory) GetCvssVector() *plugin.TValue[string] {
 	return &c.CvssVector
+}
+
+func (c *mqlGithubRepositorySecurityAdvisory) GetCvssV4Score() *plugin.TValue[float64] {
+	return &c.CvssV4Score
+}
+
+func (c *mqlGithubRepositorySecurityAdvisory) GetCvssV4Vector() *plugin.TValue[string] {
+	return &c.CvssV4Vector
 }
 
 func (c *mqlGithubRepositorySecurityAdvisory) GetCweIds() *plugin.TValue[[]any] {
@@ -20803,4 +22455,902 @@ func (c *mqlGithubTeamIdpGroup) GetName() *plugin.TValue[string] {
 
 func (c *mqlGithubTeamIdpGroup) GetDescription() *plugin.TValue[string] {
 	return &c.Description
+}
+
+// mqlGithubRuleSuite for the github.ruleSuite resource
+type mqlGithubRuleSuite struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubRuleSuiteInternal
+	Id               plugin.TValue[int64]
+	Actor            plugin.TValue[*mqlGithubUser]
+	Repository       plugin.TValue[*mqlGithubRepository]
+	Ref              plugin.TValue[string]
+	BeforeSha        plugin.TValue[string]
+	AfterSha         plugin.TValue[string]
+	PushedAt         plugin.TValue[*time.Time]
+	Result           plugin.TValue[string]
+	EvaluationResult plugin.TValue[string]
+	RuleEvaluations  plugin.TValue[[]any]
+}
+
+// createGithubRuleSuite creates a new instance of this resource
+func createGithubRuleSuite(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubRuleSuite{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.ruleSuite", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubRuleSuite) MqlName() string {
+	return "github.ruleSuite"
+}
+
+func (c *mqlGithubRuleSuite) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubRuleSuite) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubRuleSuite) GetActor() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.Actor, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.ruleSuite", c.__id, "actor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.actor()
+	})
+}
+
+func (c *mqlGithubRuleSuite) GetRepository() *plugin.TValue[*mqlGithubRepository] {
+	return plugin.GetOrCompute[*mqlGithubRepository](&c.Repository, func() (*mqlGithubRepository, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.ruleSuite", c.__id, "repository")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubRepository), nil
+			}
+		}
+
+		return c.repository()
+	})
+}
+
+func (c *mqlGithubRuleSuite) GetRef() *plugin.TValue[string] {
+	return &c.Ref
+}
+
+func (c *mqlGithubRuleSuite) GetBeforeSha() *plugin.TValue[string] {
+	return &c.BeforeSha
+}
+
+func (c *mqlGithubRuleSuite) GetAfterSha() *plugin.TValue[string] {
+	return &c.AfterSha
+}
+
+func (c *mqlGithubRuleSuite) GetPushedAt() *plugin.TValue[*time.Time] {
+	return &c.PushedAt
+}
+
+func (c *mqlGithubRuleSuite) GetResult() *plugin.TValue[string] {
+	return &c.Result
+}
+
+func (c *mqlGithubRuleSuite) GetEvaluationResult() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EvaluationResult, func() (string, error) {
+		return c.evaluationResult()
+	})
+}
+
+func (c *mqlGithubRuleSuite) GetRuleEvaluations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RuleEvaluations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.ruleSuite", c.__id, "ruleEvaluations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ruleEvaluations()
+	})
+}
+
+// mqlGithubRuleEvaluation for the github.ruleEvaluation resource
+type mqlGithubRuleEvaluation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubRuleEvaluationInternal
+	RuleType    plugin.TValue[string]
+	Result      plugin.TValue[string]
+	Enforcement plugin.TValue[string]
+	Details     plugin.TValue[string]
+	SourceType  plugin.TValue[string]
+	SourceName  plugin.TValue[string]
+	Ruleset     plugin.TValue[*mqlGithubRepositoryRuleset]
+}
+
+// createGithubRuleEvaluation creates a new instance of this resource
+func createGithubRuleEvaluation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubRuleEvaluation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.ruleEvaluation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubRuleEvaluation) MqlName() string {
+	return "github.ruleEvaluation"
+}
+
+func (c *mqlGithubRuleEvaluation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubRuleEvaluation) GetRuleType() *plugin.TValue[string] {
+	return &c.RuleType
+}
+
+func (c *mqlGithubRuleEvaluation) GetResult() *plugin.TValue[string] {
+	return &c.Result
+}
+
+func (c *mqlGithubRuleEvaluation) GetEnforcement() *plugin.TValue[string] {
+	return &c.Enforcement
+}
+
+func (c *mqlGithubRuleEvaluation) GetDetails() *plugin.TValue[string] {
+	return &c.Details
+}
+
+func (c *mqlGithubRuleEvaluation) GetSourceType() *plugin.TValue[string] {
+	return &c.SourceType
+}
+
+func (c *mqlGithubRuleEvaluation) GetSourceName() *plugin.TValue[string] {
+	return &c.SourceName
+}
+
+func (c *mqlGithubRuleEvaluation) GetRuleset() *plugin.TValue[*mqlGithubRepositoryRuleset] {
+	return plugin.GetOrCompute[*mqlGithubRepositoryRuleset](&c.Ruleset, func() (*mqlGithubRepositoryRuleset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.ruleEvaluation", c.__id, "ruleset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubRepositoryRuleset), nil
+			}
+		}
+
+		return c.ruleset()
+	})
+}
+
+// mqlGithubCampaign for the github.campaign resource
+type mqlGithubCampaign struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubCampaignInternal
+	Number               plugin.TValue[int64]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	State                plugin.TValue[string]
+	ContactLink          plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	PublishedAt          plugin.TValue[*time.Time]
+	EndsAt               plugin.TValue[*time.Time]
+	ClosedAt             plugin.TValue[*time.Time]
+	OpenAlertCount       plugin.TValue[int64]
+	ClosedAlertCount     plugin.TValue[int64]
+	InProgressAlertCount plugin.TValue[int64]
+	Managers             plugin.TValue[[]any]
+	TeamManagers         plugin.TValue[[]any]
+}
+
+// createGithubCampaign creates a new instance of this resource
+func createGithubCampaign(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubCampaign{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.campaign", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubCampaign) MqlName() string {
+	return "github.campaign"
+}
+
+func (c *mqlGithubCampaign) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubCampaign) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubCampaign) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubCampaign) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGithubCampaign) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGithubCampaign) GetContactLink() *plugin.TValue[string] {
+	return &c.ContactLink
+}
+
+func (c *mqlGithubCampaign) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubCampaign) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGithubCampaign) GetPublishedAt() *plugin.TValue[*time.Time] {
+	return &c.PublishedAt
+}
+
+func (c *mqlGithubCampaign) GetEndsAt() *plugin.TValue[*time.Time] {
+	return &c.EndsAt
+}
+
+func (c *mqlGithubCampaign) GetClosedAt() *plugin.TValue[*time.Time] {
+	return &c.ClosedAt
+}
+
+func (c *mqlGithubCampaign) GetOpenAlertCount() *plugin.TValue[int64] {
+	return &c.OpenAlertCount
+}
+
+func (c *mqlGithubCampaign) GetClosedAlertCount() *plugin.TValue[int64] {
+	return &c.ClosedAlertCount
+}
+
+func (c *mqlGithubCampaign) GetInProgressAlertCount() *plugin.TValue[int64] {
+	return &c.InProgressAlertCount
+}
+
+func (c *mqlGithubCampaign) GetManagers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Managers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.campaign", c.__id, "managers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managers()
+	})
+}
+
+func (c *mqlGithubCampaign) GetTeamManagers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TeamManagers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.campaign", c.__id, "teamManagers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.teamManagers()
+	})
+}
+
+// mqlGithubConcurrencyGroup for the github.concurrencyGroup resource
+type mqlGithubConcurrencyGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubConcurrencyGroupInternal
+	Name           plugin.TValue[string]
+	LastAcquiredAt plugin.TValue[*time.Time]
+	Members        plugin.TValue[[]any]
+}
+
+// createGithubConcurrencyGroup creates a new instance of this resource
+func createGithubConcurrencyGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubConcurrencyGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.concurrencyGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubConcurrencyGroup) MqlName() string {
+	return "github.concurrencyGroup"
+}
+
+func (c *mqlGithubConcurrencyGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubConcurrencyGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubConcurrencyGroup) GetLastAcquiredAt() *plugin.TValue[*time.Time] {
+	return &c.LastAcquiredAt
+}
+
+func (c *mqlGithubConcurrencyGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.concurrencyGroup", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlGithubConcurrencyGroupMember for the github.concurrencyGroupMember resource
+type mqlGithubConcurrencyGroupMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubConcurrencyGroupMemberInternal
+	RunName  plugin.TValue[string]
+	JobName  plugin.TValue[string]
+	Status   plugin.TValue[string]
+	Position plugin.TValue[int64]
+	Run      plugin.TValue[*mqlGithubWorkflowRun]
+}
+
+// createGithubConcurrencyGroupMember creates a new instance of this resource
+func createGithubConcurrencyGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubConcurrencyGroupMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.concurrencyGroupMember", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubConcurrencyGroupMember) MqlName() string {
+	return "github.concurrencyGroupMember"
+}
+
+func (c *mqlGithubConcurrencyGroupMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubConcurrencyGroupMember) GetRunName() *plugin.TValue[string] {
+	return &c.RunName
+}
+
+func (c *mqlGithubConcurrencyGroupMember) GetJobName() *plugin.TValue[string] {
+	return &c.JobName
+}
+
+func (c *mqlGithubConcurrencyGroupMember) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlGithubConcurrencyGroupMember) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlGithubConcurrencyGroupMember) GetRun() *plugin.TValue[*mqlGithubWorkflowRun] {
+	return plugin.GetOrCompute[*mqlGithubWorkflowRun](&c.Run, func() (*mqlGithubWorkflowRun, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.concurrencyGroupMember", c.__id, "run")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubWorkflowRun), nil
+			}
+		}
+
+		return c.run()
+	})
+}
+
+// mqlGithubCopilotSpaceCollaborator for the github.copilotSpaceCollaborator resource
+type mqlGithubCopilotSpaceCollaborator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubCopilotSpaceCollaboratorInternal
+	ActorType plugin.TValue[string]
+	Role      plugin.TValue[string]
+	User      plugin.TValue[*mqlGithubUser]
+	Team      plugin.TValue[*mqlGithubTeam]
+}
+
+// createGithubCopilotSpaceCollaborator creates a new instance of this resource
+func createGithubCopilotSpaceCollaborator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubCopilotSpaceCollaborator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.copilotSpaceCollaborator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) MqlName() string {
+	return "github.copilotSpaceCollaborator"
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) GetActorType() *plugin.TValue[string] {
+	return &c.ActorType
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) GetUser() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.User, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.copilotSpaceCollaborator", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlGithubCopilotSpaceCollaborator) GetTeam() *plugin.TValue[*mqlGithubTeam] {
+	return plugin.GetOrCompute[*mqlGithubTeam](&c.Team, func() (*mqlGithubTeam, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.copilotSpaceCollaborator", c.__id, "team")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubTeam), nil
+			}
+		}
+
+		return c.team()
+	})
+}
+
+// mqlGithubCopilotSpaceResource for the github.copilotSpaceResource resource
+type mqlGithubCopilotSpaceResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubCopilotSpaceResourceInternal
+	Id           plugin.TValue[int64]
+	ResourceType plugin.TValue[string]
+	Name         plugin.TValue[string]
+	FilePath     plugin.TValue[string]
+	Number       plugin.TValue[int64]
+	Repository   plugin.TValue[*mqlGithubRepository]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+}
+
+// createGithubCopilotSpaceResource creates a new instance of this resource
+func createGithubCopilotSpaceResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubCopilotSpaceResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.copilotSpaceResource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubCopilotSpaceResource) MqlName() string {
+	return "github.copilotSpaceResource"
+}
+
+func (c *mqlGithubCopilotSpaceResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetFilePath() *plugin.TValue[string] {
+	return &c.FilePath
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetRepository() *plugin.TValue[*mqlGithubRepository] {
+	return plugin.GetOrCompute[*mqlGithubRepository](&c.Repository, func() (*mqlGithubRepository, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.copilotSpaceResource", c.__id, "repository")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubRepository), nil
+			}
+		}
+
+		return c.repository()
+	})
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubCopilotSpaceResource) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGithubIssueArtifact for the github.issueArtifact resource
+type mqlGithubIssueArtifact struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubIssueArtifactInternal
+	Id          plugin.TValue[int64]
+	Number      plugin.TValue[int64]
+	Type        plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Body        plugin.TValue[string]
+	HtmlUrl     plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	CreatedBy   plugin.TValue[*mqlGithubUser]
+	UpdatedBy   plugin.TValue[*mqlGithubUser]
+}
+
+// createGithubIssueArtifact creates a new instance of this resource
+func createGithubIssueArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubIssueArtifact{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.issueArtifact", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubIssueArtifact) MqlName() string {
+	return "github.issueArtifact"
+}
+
+func (c *mqlGithubIssueArtifact) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubIssueArtifact) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubIssueArtifact) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubIssueArtifact) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGithubIssueArtifact) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubIssueArtifact) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGithubIssueArtifact) GetBody() *plugin.TValue[string] {
+	return &c.Body
+}
+
+func (c *mqlGithubIssueArtifact) GetHtmlUrl() *plugin.TValue[string] {
+	return &c.HtmlUrl
+}
+
+func (c *mqlGithubIssueArtifact) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubIssueArtifact) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGithubIssueArtifact) GetCreatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.CreatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.issueArtifact", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlGithubIssueArtifact) GetUpdatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.UpdatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.issueArtifact", c.__id, "updatedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.updatedBy()
+	})
+}
+
+// mqlGithubMergeRequestArtifact for the github.mergeRequestArtifact resource
+type mqlGithubMergeRequestArtifact struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGithubMergeRequestArtifactInternal
+	Id        plugin.TValue[int64]
+	Number    plugin.TValue[int64]
+	Type      plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Body      plugin.TValue[string]
+	CommitSha plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+	CreatedBy plugin.TValue[*mqlGithubUser]
+	UpdatedBy plugin.TValue[*mqlGithubUser]
+}
+
+// createGithubMergeRequestArtifact creates a new instance of this resource
+func createGithubMergeRequestArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGithubMergeRequestArtifact{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("github.mergeRequestArtifact", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGithubMergeRequestArtifact) MqlName() string {
+	return "github.mergeRequestArtifact"
+}
+
+func (c *mqlGithubMergeRequestArtifact) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetBody() *plugin.TValue[string] {
+	return &c.Body
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetCommitSha() *plugin.TValue[string] {
+	return &c.CommitSha
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetCreatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.CreatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.mergeRequestArtifact", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlGithubMergeRequestArtifact) GetUpdatedBy() *plugin.TValue[*mqlGithubUser] {
+	return plugin.GetOrCompute[*mqlGithubUser](&c.UpdatedBy, func() (*mqlGithubUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("github.mergeRequestArtifact", c.__id, "updatedBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGithubUser), nil
+			}
+		}
+
+		return c.updatedBy()
+	})
 }

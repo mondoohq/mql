@@ -74,7 +74,7 @@ func (a *mqlActivedirectory) trusts() ([]any, error) {
 				"aesEncryption":           llx.BoolData(aesEncryption),
 				"rc4Encryption":           llx.BoolData(rc4Encryption),
 				"tgtDelegation":           llx.BoolData(tgtDelegation),
-				"whenCreated":             llx.TimeData(whenCreated),
+				"whenCreated":             timeData(whenCreated),
 				"isAzureADTrust":          llx.BoolData(isAzureADTrust),
 				"isTransitive":            llx.BoolData(isTransitive),
 				"trustAttributes":         llx.IntData(trustAttrs),

@@ -5,12 +5,15 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/athena"
 	athena_types "github.com/aws/aws-sdk-go-v2/service/athena/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestAthenaBucketFromS3Location(t *testing.T) {
@@ -111,4 +114,111 @@ func TestAthenaCatalogHasNoTags(t *testing.T) {
 	assert.False(t, athenaCatalogHasNoTags(athenaAPIErr("InvalidRequestException", "invalid ARN")))
 	// Synthetic: a transport error is not an API answer.
 	assert.False(t, athenaCatalogHasNoTags(errors.New("dial tcp: connection refused")))
+}
+
+func TestAthenaWorkgroupManagedQueryResults(t *testing.T) {
+	read := func(cfg *athena_types.WorkGroupConfiguration) *mqlAwsAthenaWorkgroup {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*athena.GetWorkGroupInput); ok {
+				return &athena.GetWorkGroupOutput{WorkGroup: &athena_types.WorkGroup{Name: aws.String("analytics"), Configuration: cfg}}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		wg := &mqlAwsAthenaWorkgroup{MqlRuntime: rt}
+		wg.Name = plugin.TValue[string]{Data: "analytics", State: plugin.StateIsSet}
+		wg.Region = plugin.TValue[string]{Data: "us-east-1", State: plugin.StateIsSet}
+		return wg
+	}
+
+	// Synthetic: the states of the managed query results configuration.
+	for _, tc := range []struct {
+		name       string
+		cfg        *athena_types.WorkGroupConfiguration
+		want, null bool
+		wantKey    string
+	}{
+		{name: "no configuration returned", null: true},
+		{name: "not configured", cfg: &athena_types.WorkGroupConfiguration{}},
+		{name: "off", cfg: &athena_types.WorkGroupConfiguration{ManagedQueryResultsConfiguration: &athena_types.ManagedQueryResultsConfiguration{}}},
+		{name: "on", cfg: &athena_types.WorkGroupConfiguration{ManagedQueryResultsConfiguration: &athena_types.ManagedQueryResultsConfiguration{Enabled: true}}, want: true},
+		{
+			name: "on with a key", want: true, wantKey: "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555",
+			cfg: &athena_types.WorkGroupConfiguration{ManagedQueryResultsConfiguration: &athena_types.ManagedQueryResultsConfiguration{
+				Enabled: true,
+				EncryptionConfiguration: &athena_types.ManagedQueryResultsEncryptionConfiguration{
+					KmsKey: aws.String("arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"),
+				},
+			}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wg := read(tc.cfg)
+			got := wg.GetManagedQueryResultsEnabled()
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.null, got.IsNull())
+			assert.Equal(t, tc.want, got.Data)
+			key := wg.GetManagedQueryResultsKmsKey()
+			require.NoError(t, key.Error)
+			if tc.wantKey == "" {
+				assert.True(t, key.IsNull())
+				return
+			}
+			require.NotNil(t, key.Data)
+			assert.Equal(t, tc.wantKey, key.Data.Arn.Data)
+		})
+	}
+}
+
+func TestAthenaWorkgroupIdentityCenterAndAccessGrants(t *testing.T) {
+	const (
+		instanceArn = "arn:aws:sso:::instance/ssoins-1234567890abcdef"
+		appArn      = "arn:aws:sso::123456789012:application/ssoins-1234567890abcdef/apl-abcdef1234567890"
+	)
+	read := func(answer func(params any) (any, error)) *mqlAwsAthenaWorkgroup {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return &mqlAwsAthenaWorkgroup{MqlRuntime: rt, Name: setString("analytics"), Region: setString("us-east-1")}
+	}
+	describe := func(wg *athena_types.WorkGroup) func(params any) (any, error) {
+		return func(any) (any, error) { return &athena.GetWorkGroupOutput{WorkGroup: wg}, nil }
+	}
+
+	// Synthetic: a workgroup with both features on.
+	wg := read(describe(&athena_types.WorkGroup{
+		IdentityCenterApplicationArn: aws.String(appArn),
+		Configuration: &athena_types.WorkGroupConfiguration{
+			IdentityCenterConfiguration: &athena_types.IdentityCenterConfiguration{
+				EnableIdentityCenter: aws.Bool(true), IdentityCenterInstanceArn: aws.String(instanceArn),
+			},
+			QueryResultsS3AccessGrantsConfiguration: &athena_types.QueryResultsS3AccessGrantsConfiguration{EnableS3AccessGrants: aws.Bool(true)},
+		},
+	}))
+	assert.True(t, wg.GetIdentityCenterEnabled().Data)
+	assert.Equal(t, instanceArn, wg.GetIdentityCenterInstanceArn().Data)
+	assert.Equal(t, appArn, wg.GetIdentityCenterApplicationArn().Data)
+	assert.True(t, wg.GetResultS3AccessGrantsEnabled().Data)
+
+	// Synthetic: both features explicitly off.
+	wg = read(describe(&athena_types.WorkGroup{Configuration: &athena_types.WorkGroupConfiguration{
+		IdentityCenterConfiguration:             &athena_types.IdentityCenterConfiguration{EnableIdentityCenter: aws.Bool(false)},
+		QueryResultsS3AccessGrantsConfiguration: &athena_types.QueryResultsS3AccessGrantsConfiguration{EnableS3AccessGrants: aws.Bool(false)},
+	}}))
+	assert.False(t, wg.GetIdentityCenterEnabled().IsNull())
+	assert.False(t, wg.GetIdentityCenterEnabled().Data)
+	assert.False(t, wg.GetResultS3AccessGrantsEnabled().IsNull())
+	assert.False(t, wg.GetResultS3AccessGrantsEnabled().Data)
+
+	// Synthetic: a workgroup that reports neither.
+	wg = read(describe(&athena_types.WorkGroup{Configuration: &athena_types.WorkGroupConfiguration{}}))
+	assert.True(t, wg.GetIdentityCenterEnabled().IsNull())
+	assert.True(t, wg.GetIdentityCenterInstanceArn().IsNull())
+	assert.True(t, wg.GetIdentityCenterApplicationArn().IsNull())
+	assert.True(t, wg.GetResultS3AccessGrantsEnabled().IsNull())
+
+	// Synthetic: GetWorkGroup is refused.
+	testRefusedRead(t, "athena:GetWorkGroup", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+		wg := &mqlAwsAthenaWorkgroup{MqlRuntime: rt, Name: setString("analytics"), Region: setString("us-east-1")}
+		return wg.GetIdentityCenterEnabled()
+	})
 }

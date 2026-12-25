@@ -19,6 +19,15 @@ or **Overall/SystemRead**, and `jenkins.credentials` needs
 permissions. Without them, those fields fail with an error that names the
 missing permission; they never come back as an empty or shortened list.
 
+The security realm, authorization strategy, `permissionGrants`, markup
+formatter and API token settings of `jenkins.security` are read from the
+configuration export of the
+[Configuration as Code](https://plugins.jenkins.io/configuration-as-code/)
+plugin. They need that plugin on the controller and a user with
+**Overall/Administer** or **Overall/SystemRead**; without the plugin they fail
+as not applicable. `anonymousReadAllowed` sends one request without
+credentials to the controller.
+
 ## Authentication
 
 Authentication uses a Jenkins username paired with a per-user API token

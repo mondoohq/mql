@@ -744,6 +744,17 @@ func TestIsVpcEndpointNotFoundError(t *testing.T) {
 	assert.False(t, isVpcEndpointNotFoundError(fmt.Errorf("dial tcp: connection refused")))
 }
 
+func TestBlockPublicAccessData(t *testing.T) {
+	// Measured: motoserver/moto (mock AWS API), 2026-12-21. DescribeVpcs has no
+	// BlockPublicAccessStates.
+	assert.Same(t, llx.NilData, blockPublicAccessData(nil))
+	// Synthetic: follows the ec2 BlockPublicAccessStates model.
+	assert.Same(t, llx.NilData, blockPublicAccessData(&ec2types.BlockPublicAccessStates{}))
+	assert.Equal(t, "block-ingress", blockPublicAccessData(&ec2types.BlockPublicAccessStates{
+		InternetGatewayBlockMode: ec2types.BlockPublicAccessModeBlockIngress,
+	}).Value)
+}
+
 // Synthetic: DescribeSubnets omits NetworkFirewallConnectivityType for a
 // subnet in a VPC without an internet gateway firewall; that reads as null.
 func TestSubnetFirewallConnectivityData(t *testing.T) {

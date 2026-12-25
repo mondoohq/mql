@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -43,6 +45,27 @@ func (g *mqlGithubWorkflow) triggers() ([]any, error) {
 		return nil, err
 	}
 	return convert.SliceAnyToInterface(workflowTriggers(config)), nil
+}
+
+func (g *mqlGithubWorkflow) schedules() ([]any, error) {
+	config, err := g.workflowConfig()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for i, s := range workflowSchedules(config) {
+		r, err := CreateResource(g.MqlRuntime, "github.workflow.schedule", map[string]*llx.RawData{
+			// A file may hold the same entry twice, so the position is the key.
+			"__id":           llx.StringData(fmt.Sprintf("%s/schedule/%d", g.__id, i)),
+			"cronExpression": llx.StringData(s.cronExpression),
+			"timezone":       llx.StringDataPtr(s.timezone),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 func (g *mqlGithubWorkflow) tokenPermissions() (any, error) {
@@ -119,6 +142,44 @@ func workflowTriggers(config map[string]any) []string {
 		return sortedUnique(keysOf(on))
 	}
 	return []string{}
+}
+
+type workflowSchedule struct {
+	cronExpression string
+	// timezone is nil when the entry sets none.
+	timezone *string
+}
+
+// workflowSchedules returns the entries of the workflow's `schedule` trigger in
+// file order. Only the map form of the trigger block can hold a schedule, as a
+// list of objects with a `cron` key. Entries without a cron expression are
+// skipped, since GitHub rejects them.
+func workflowSchedules(config map[string]any) []workflowSchedule {
+	on, ok := workflowTriggerBlock(config).(map[string]any)
+	if !ok {
+		return nil
+	}
+	entries, ok := on["schedule"].([]any)
+	if !ok {
+		return nil
+	}
+	res := []workflowSchedule{}
+	for _, item := range entries {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		cron, _ := entry["cron"].(string)
+		if cron == "" {
+			continue
+		}
+		s := workflowSchedule{cronExpression: cron}
+		if tz, _ := entry["timezone"].(string); tz != "" {
+			s.timezone = &tz
+		}
+		res = append(res, s)
+	}
+	return res
 }
 
 // workflowTokenPermissions returns the workflow's top-level `permissions`

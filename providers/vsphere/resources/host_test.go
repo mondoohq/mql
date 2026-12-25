@@ -217,3 +217,66 @@ func TestHostCertificateX509CertificateNullWithoutPem(t *testing.T) {
 		assert.True(t, r.X509Certificate.IsNull())
 	}
 }
+
+// Synthetic: hosts before vSphere 8.0.3 do not report UEFI Secure Boot, and a
+// host without a firewall configuration has no default policy.
+func TestHostHardeningArgsUnreported(t *testing.T) {
+	_, incoming, outgoing, secureBoot := hostHardeningArgs(&mo.HostSystem{
+		Config:     &types.HostConfigInfo{},
+		Capability: &types.HostCapability{},
+	})
+	assert.Nil(t, incoming)
+	assert.Nil(t, outgoing)
+	assert.Nil(t, secureBoot)
+}
+
+// Synthetic: two keys of the same edition carry the same name.
+func TestLicenseResourceId(t *testing.T) {
+	a := licenseResourceId("AAAAA-00000-00000-00000-00001", "vSphere 8 Enterprise Plus")
+	b := licenseResourceId("AAAAA-00000-00000-00000-00002", "vSphere 8 Enterprise Plus")
+	assert.NotEqual(t, a, b)
+	assert.NotContains(t, a, "AAAAA")
+}
+
+// Synthetic (vcsim): a simulator host read with resourceclient.HostInfo, the
+// call discovery makes, before and after one of its machines becomes a template.
+func TestHostVmCount_Simulator(t *testing.T) {
+	simulator.Test(func(ctx context.Context, c *vim25.Client) {
+		finder := find.NewFinder(c, true)
+		dc, err := finder.DefaultDatacenter(ctx)
+		require.NoError(t, err)
+		finder.SetDatacenter(dc)
+		vms, err := finder.VirtualMachineList(ctx, "*")
+		require.NoError(t, err)
+		require.NotEmpty(t, vms)
+		host, err := vms[0].HostSystem(ctx)
+		require.NoError(t, err)
+
+		count := func() int64 {
+			info, err := resourceclient.HostInfo(ctx, host)
+			require.NoError(t, err)
+			h := &mqlVsphereHost{}
+			h.setHost(info)
+			n, err := h.vmCount()
+			require.NoError(t, err)
+			return n
+		}
+		before := count()
+		require.Positive(t, before)
+
+		task, err := vms[0].PowerOff(ctx)
+		require.NoError(t, err)
+		require.NoError(t, task.Wait(ctx))
+		require.NoError(t, vms[0].MarkAsTemplate(ctx))
+		assert.Equal(t, before, count(), "a template stays registered on its host")
+	})
+}
+
+// Synthetic: a host with no virtual machines counts zero.
+func TestHostVmCountEmpty(t *testing.T) {
+	h := &mqlVsphereHost{}
+	h.setHost(&mo.HostSystem{})
+	n, err := h.vmCount()
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}

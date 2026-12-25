@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 
+	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/id"
 	"github.com/gopcua/opcua/ua"
 	"go.mondoo.com/mql/providers/opcua/connection"
@@ -20,59 +21,41 @@ func (o *mqlOpcua) root() (*mqlOpcuaNode, error) {
 	client := conn.Client()
 
 	ctx := context.Background()
-	n := client.Node(ua.NewNumericNodeID(0, id.RootFolder))
-	ndef, err := fetchNodeInfo(ctx, n)
+	ndef, err := fetchNodeInfo(ctx, client, ua.NewNumericNodeID(0, id.RootFolder))
 	if err != nil {
 		return nil, err
 	}
 	return newMqlOpcuaNodeResource(o.MqlRuntime, ndef)
 }
 
-func resolve(ctx context.Context, meta *nodeMeta) ([]*nodeMeta, error) {
+// resolve returns every node reachable from meta, each once. References can form
+// cycles and several nodes can refer to the same one, so seen holds the IDs of
+// the nodes already visited.
+func resolve(ctx context.Context, client *opcua.Client, meta *nodeMeta, seen map[string]struct{}) ([]*nodeMeta, error) {
 	nodeList := []*nodeMeta{}
+	for _, refs := range [][]*nodeRef{meta.Organizes, meta.Properties, meta.Components} {
+		for _, ref := range refs {
+			key := ref.id.String()
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
 
-	for i := range meta.Organizes {
-		child := meta.Organizes[i]
-		nInfoChild, err := fetchNodeInfo(ctx, child)
-		if err != nil {
-			return nil, err
+			child, err := fetchReferencedNode(ctx, client, ref)
+			if err != nil {
+				return nil, err
+			}
+			if child == nil {
+				continue
+			}
+			nodeList = append(nodeList, child)
+			resolved, err := resolve(ctx, client, child, seen)
+			if err != nil {
+				return nil, err
+			}
+			nodeList = append(nodeList, resolved...)
 		}
-		nodeList = append(nodeList, nInfoChild)
-		resolved, err := resolve(ctx, nInfoChild)
-		if err != nil {
-			return nil, err
-		}
-		nodeList = append(nodeList, resolved...)
 	}
-
-	for i := range meta.Properties {
-		child := meta.Properties[i]
-		nInfoChild, err := fetchNodeInfo(ctx, child)
-		if err != nil {
-			return nil, err
-		}
-		nodeList = append(nodeList, nInfoChild)
-		resolved, err := resolve(ctx, nInfoChild)
-		if err != nil {
-			return nil, err
-		}
-		nodeList = append(nodeList, resolved...)
-	}
-
-	for i := range meta.Components {
-		child := meta.Components[i]
-		nInfoChild, err := fetchNodeInfo(ctx, child)
-		if err != nil {
-			return nil, err
-		}
-		nodeList = append(nodeList, nInfoChild)
-		resolved, err := resolve(ctx, nInfoChild)
-		if err != nil {
-			return nil, err
-		}
-		nodeList = append(nodeList, resolved...)
-	}
-
 	return nodeList, nil
 }
 
@@ -81,15 +64,14 @@ func (o *mqlOpcua) nodes() ([]any, error) {
 	client := conn.Client()
 
 	ctx := context.Background()
-	n := client.Node(ua.NewNumericNodeID(0, id.RootFolder))
 
 	nodeList := []*nodeMeta{}
-	nInfo, err := fetchNodeInfo(ctx, n)
+	nInfo, err := fetchNodeInfo(ctx, client, ua.NewNumericNodeID(0, id.RootFolder))
 	if err != nil {
 		return nil, err
 	}
 	nodeList = append(nodeList, nInfo)
-	resolved, err := resolve(ctx, nInfo)
+	resolved, err := resolve(ctx, client, nInfo, map[string]struct{}{nInfo.NodeID.String(): {}})
 	if err != nil {
 		return nil, err
 	}

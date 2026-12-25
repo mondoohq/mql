@@ -40,8 +40,9 @@ func tlsCert(t *testing.T, commonName string, serial int64) tls.Certificate {
 // A server that presents one certificate for SNI "localhost" and another to
 // clients without SNI: nonSniCertificates is the second (#11130).
 func TestGatherTlsCertificatesWithoutSNI(t *testing.T) {
+	// Both have serial number 1, as certificates of two private CAs often do.
 	sni := tlsCert(t, "sni.example", 1)
-	def := tlsCert(t, "default.example", 2)
+	def := tlsCert(t, "default.example", 1)
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			if hello.ServerName == "localhost" {

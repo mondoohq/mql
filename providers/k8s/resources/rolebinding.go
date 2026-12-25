@@ -41,7 +41,7 @@ func (k *mqlK8s) rolebindings() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.rbac.rolebinding", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -183,7 +183,7 @@ func (k *mqlK8sRbacRolebinding) referencedRules() ([]rbacv1.PolicyRule, error) {
 		return nil, cr.Error
 	}
 	if cr.Data == nil {
-		return nil, nil
+		return unlistedClusterRoleRules(k.MqlRuntime, k.obj.RoleRef), nil
 	}
 	return cr.Data.grantedRules()
 }
@@ -210,7 +210,7 @@ func (k *mqlK8sRbacRolebinding) allowsPrivilegeEscalation() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sRbacRolebinding) canReadSecrets() (bool, error) {

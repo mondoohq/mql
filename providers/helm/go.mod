@@ -10,7 +10,7 @@ require (
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 	gopkg.in/yaml.v3 v3.0.1
 	helm.sh/helm/v3 v3.22.2
 	sigs.k8s.io/yaml v1.6.0
@@ -104,7 +104,7 @@ require (
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/skeema/knownhosts v1.3.3 // indirect
 	github.com/spf13/afero v1.16.1 // indirect
-	github.com/spf13/cast v1.10.0 // indirect
+	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect

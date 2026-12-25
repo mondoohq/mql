@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -69,6 +70,15 @@ func isNotFound(err error) bool {
 	return false
 }
 
+// isMissingEndpoint reports whether the server does not serve the requested
+// endpoint at all, which is how a release older than the endpoint answers. The
+// other 404s of the API are about the object the request names.
+func isMissingEndpoint(err error) bool {
+	ce, ok := errors.AsType[*connection.APIError](err)
+	return ok && ce.StatusCode == 404 &&
+		strings.Contains(ce.Body, `"path /`) && strings.Contains(ce.Body, "was not found")
+}
+
 // nonZeroTime returns a pointer to t, or nil when the server reported no time
 // at all. The API sends an absent timestamp as the zero time, so without this
 // a key that has never been used reports January of year 1 instead of null.
@@ -82,10 +92,11 @@ func nonZeroTime(t time.Time) *time.Time {
 // builtinRoles is the set of Weaviate-provided, predefined role names. These
 // ship with the server and are not created by an administrator.
 var builtinRoles = map[string]struct{}{
-	"root":      {},
-	"admin":     {},
-	"viewer":    {},
-	"read-only": {},
+	"root":                     {},
+	"admin":                    {},
+	"viewer":                   {},
+	"read-only":                {},
+	"operator_metadata_reader": {},
 }
 
 // moduleNames returns the sorted keys of a Weaviate module-config object, which
@@ -135,11 +146,11 @@ func groupResourceID(serverID, groupType, groupID string) string {
 
 // --- shared role builder ----------------------------------------------------
 
-// hasPermissions reports whether a role carries any permission at all. The user
-// listing names its roles and nothing more, so this separates a role read in
-// full from a bare reference to one.
+// hasPermissions reports whether a role was read with its permissions, which can
+// be an empty list. The user listing names its roles and nothing more, so this
+// separates a role read in full from a bare reference to one.
 func hasPermissions(role *connection.Role) bool {
-	return role != nil && len(role.Permissions) > 0
+	return role != nil && role.Permissions != nil
 }
 
 // newWeaviateRole creates a role resource, caching the source role so its

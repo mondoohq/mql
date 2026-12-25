@@ -53,6 +53,7 @@ tfe.organization.teamTokens 14.0.0
 tfe.organization.teams 14.0.0
 tfe.organization.token 14.0.0
 tfe.organization.twoFactorConformant 14.0.0
+tfe.organization.twoFactorRequired 14.1.1
 tfe.organization.userTokensEnabled 14.0.0
 tfe.organization.variableSets 14.0.0
 tfe.organization.workspaces 14.0.0

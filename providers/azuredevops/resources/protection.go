@@ -93,6 +93,7 @@ func (b *mqlAzuredevopsBranch) protectionRules() (*mqlAzuredevopsBranchProtectio
 		"requireCodeOwnerReviews":               llx.BoolData(sum.codeOwners),
 		"requiredConversationResolutionEnabled": llx.BoolData(sum.commentsResolve),
 		"requiredStatusChecksEnabled":           llx.BoolData(sum.statusChecks),
+		"pullRequestRequired":                   llx.BoolData(len(enforced) > 0),
 		"policies":                              llx.ArrayData(policies, types.Resource("azuredevops.policy")),
 	})
 	if err != nil {

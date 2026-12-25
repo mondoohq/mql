@@ -254,10 +254,6 @@ func (o *mqlOciApigateway) deployments() ([]any, error) {
 			for i := range items {
 				d := items[i]
 
-				if conn.Filters.IsFilteredOutByTags(d.FreeformTags, d.DefinedTags) {
-					continue
-				}
-
 				var created, updated *time.Time
 				if d.TimeCreated != nil {
 					created = &d.TimeCreated.Time
@@ -510,16 +506,13 @@ func flattenCors(rp *apigateway.ApiSpecificationRequestPolicies) (bool, []any) {
 }
 
 // flattenRateLimiting returns the configured requests-per-second and rate
-// key. nil-safe; missing config yields (0, "").
-func flattenRateLimiting(rp *apigateway.ApiSpecificationRequestPolicies) (int64, string) {
+// key. nil-safe; missing config yields (nil, ""), since a rate of 0 would read
+// as a limit that admits nothing.
+func flattenRateLimiting(rp *apigateway.ApiSpecificationRequestPolicies) (*int, string) {
 	if rp == nil || rp.RateLimiting == nil {
-		return 0, ""
+		return nil, ""
 	}
-	var rate int64
-	if rp.RateLimiting.RateInRequestsPerSecond != nil {
-		rate = int64(*rp.RateLimiting.RateInRequestsPerSecond)
-	}
-	return rate, string(rp.RateLimiting.RateKey)
+	return rp.RateLimiting.RateInRequestsPerSecond, string(rp.RateLimiting.RateKey)
 }
 
 // hasDynamicAuthentication reports whether request-level dynamic
@@ -605,7 +598,11 @@ func (o *mqlOciApigatewayDeployment) rateLimitPerSecond() (int64, error) {
 		return 0, err
 	}
 	rate, _ := flattenRateLimiting(rp)
-	return rate, nil
+	if rate == nil {
+		o.RateLimitPerSecond.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*rate), nil
 }
 
 func (o *mqlOciApigatewayDeployment) rateLimitKey() (string, error) {

@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "launchdarkly",
 	ID:      "go.mondoo.com/mql/providers/launchdarkly",
-	Version: "14.0.1",
+	Version: "14.0.2",
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root: "launchdarkly",
 	// Every root carries `asset`, which core owns (ADR 042).

@@ -96,6 +96,8 @@ const (
 	ResourceMicrosoftConditionalAccessPolicyConditionsPlatforms                                          string = "microsoft.conditionalAccess.policy.conditions.platforms"
 	ResourceMicrosoftConditionalAccessPolicyConditionsApplications                                       string = "microsoft.conditionalAccess.policy.conditions.applications"
 	ResourceMicrosoftConditionalAccessPolicyConditionsUsers                                              string = "microsoft.conditionalAccess.policy.conditions.users"
+	ResourceMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers                              string = "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"
+	ResourceMicrosoftConditionalAccessPolicyConditionsDevices                                            string = "microsoft.conditionalAccess.policy.conditions.devices"
 	ResourceMicrosoftConditionalAccessPolicyConditionsLocations                                          string = "microsoft.conditionalAccess.policy.conditions.locations"
 	ResourceMicrosoftConditionalAccessPolicyGrantControls                                                string = "microsoft.conditionalAccess.policy.grantControls"
 	ResourceMicrosoftConditionalAccessPolicySessionControls                                              string = "microsoft.conditionalAccess.policy.sessionControls"
@@ -262,7 +264,9 @@ const (
 	ResourceMs365ExchangeonlineTransportRuleEntry                                                        string = "ms365.exchangeonline.transportRuleEntry"
 	ResourceMs365ExchangeonlineAntiPhishPolicyEntry                                                      string = "ms365.exchangeonline.antiPhishPolicyEntry"
 	ResourceMs365ExchangeonlineSafeLinksPolicyEntry                                                      string = "ms365.exchangeonline.safeLinksPolicyEntry"
+	ResourceMs365ExchangeonlineSafeLinksRule                                                             string = "ms365.exchangeonline.safeLinksRule"
 	ResourceMs365ExchangeonlineSafeAttachmentPolicyEntry                                                 string = "ms365.exchangeonline.safeAttachmentPolicyEntry"
+	ResourceMs365ExchangeonlineSafeAttachmentRule                                                        string = "ms365.exchangeonline.safeAttachmentRule"
 	ResourceMs365ExchangeonlineMalwareFilterPolicyEntry                                                  string = "ms365.exchangeonline.malwareFilterPolicyEntry"
 	ResourceMs365ExchangeonlineHostedContentFilterPolicyEntry                                            string = "ms365.exchangeonline.hostedContentFilterPolicyEntry"
 	ResourceMs365ExchangeonlineHostedOutboundSpamFilterPolicyEntry                                       string = "ms365.exchangeonline.hostedOutboundSpamFilterPolicyEntry"
@@ -600,6 +604,14 @@ func init() {
 		"microsoft.conditionalAccess.policy.conditions.users": {
 			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMicrosoftConditionalAccessPolicyConditionsUsers,
+		},
+		"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers": {
+			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers,
+		},
+		"microsoft.conditionalAccess.policy.conditions.devices": {
+			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsDevices(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMicrosoftConditionalAccessPolicyConditionsDevices,
 		},
 		"microsoft.conditionalAccess.policy.conditions.locations": {
 			// to override args, implement: initMicrosoftConditionalAccessPolicyConditionsLocations(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1265,9 +1277,17 @@ func init() {
 			// to override args, implement: initMs365ExchangeonlineSafeLinksPolicyEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMs365ExchangeonlineSafeLinksPolicyEntry,
 		},
+		"ms365.exchangeonline.safeLinksRule": {
+			// to override args, implement: initMs365ExchangeonlineSafeLinksRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMs365ExchangeonlineSafeLinksRule,
+		},
 		"ms365.exchangeonline.safeAttachmentPolicyEntry": {
 			// to override args, implement: initMs365ExchangeonlineSafeAttachmentPolicyEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMs365ExchangeonlineSafeAttachmentPolicyEntry,
+		},
+		"ms365.exchangeonline.safeAttachmentRule": {
+			// to override args, implement: initMs365ExchangeonlineSafeAttachmentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMs365ExchangeonlineSafeAttachmentRule,
 		},
 		"ms365.exchangeonline.malwareFilterPolicyEntry": {
 			// to override args, implement: initMs365ExchangeonlineMalwareFilterPolicyEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3086,6 +3106,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.conditionalAccess.policy.conditions.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.users"))
 	},
+	"microsoft.conditionalAccess.policy.conditions.devices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetDevices()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.devices"))
+	},
 	"microsoft.conditionalAccess.policy.conditions.insiderRiskLevels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditions).GetInsiderRiskLevels()).ToDataRes(types.String)
 	},
@@ -3199,6 +3222,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.conditionalAccess.policy.conditions.users.excludeRolesRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetExcludeRolesRefs()).ToDataRes(types.Array(types.Resource("microsoft.rolemanagement.roledefinition")))
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.includeGuestsOrExternalUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetIncludeGuestsOrExternalUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"))
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.excludeGuestsOrExternalUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).GetExcludeGuestsOrExternalUsers()).ToDataRes(types.Resource("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"))
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.guestOrExternalUserTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetGuestOrExternalUserTypes()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantsMembershipKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetExternalTenantsMembershipKind()).ToDataRes(types.String)
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GetExternalTenantIds()).ToDataRes(types.Array(types.String))
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).GetDeviceFilterMode()).ToDataRes(types.String)
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterRule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).GetDeviceFilterRule()).ToDataRes(types.String)
 	},
 	"microsoft.conditionalAccess.policy.conditions.locations.includeLocations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftConditionalAccessPolicyConditionsLocations).GetIncludeLocations()).ToDataRes(types.Array(types.String))
@@ -3385,6 +3429,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.user.directoryRoleEligibilities": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUser).GetDirectoryRoleEligibilities()).ToDataRes(types.Array(types.Resource("microsoft.identityAndAccess.roleEligibilityScheduleInstance")))
+	},
+	"microsoft.user.agentIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetAgentIdentity()).ToDataRes(types.Resource("microsoft.serviceprincipal"))
+	},
+	"microsoft.user.sponsors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetSponsors()).ToDataRes(types.Array(types.Resource("microsoft.user")))
+	},
+	"microsoft.user.sponsorGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftUser).GetSponsorGroups()).ToDataRes(types.Array(types.Resource("microsoft.group")))
 	},
 	"microsoft.user.authenticationRequirements.perUserMfaState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftUserAuthenticationRequirements).GetPerUserMfaState()).ToDataRes(types.String)
@@ -4312,6 +4365,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetTermsOfServiceUrl()).ToDataRes(types.String)
+	},
+	"microsoft.serviceprincipal.isAgentIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetIsAgentIdentity()).ToDataRes(types.Bool)
+	},
+	"microsoft.serviceprincipal.agentIdentityCreatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetAgentIdentityCreatedAt()).ToDataRes(types.Time)
+	},
+	"microsoft.serviceprincipal.agentIdentityBlueprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftServiceprincipal).GetAgentIdentityBlueprint()).ToDataRes(types.Resource("microsoft.serviceprincipal"))
 	},
 	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftServiceprincipal).GetLifecyclePolicyComplianceState()).ToDataRes(types.String)
@@ -7226,6 +7288,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.exchangeonline.protectionPolicyRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365Exchangeonline).GetProtectionPolicyRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.protectionPolicyRule")))
 	},
+	"ms365.exchangeonline.safeLinksRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365Exchangeonline).GetSafeLinksRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.safeLinksRule")))
+	},
+	"ms365.exchangeonline.safeAttachmentRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365Exchangeonline).GetSafeAttachmentRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.safeAttachmentRule")))
+	},
 	"ms365.exchangeonline.protectionPolicyRule.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineProtectionPolicyRule).GetIdentity()).ToDataRes(types.String)
 	},
@@ -7405,6 +7473,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageToCustomizedAddressEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetReportChatMessageToCustomizedAddressEnabled()).ToDataRes(types.Bool)
+	},
+	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetReportChatMessageAddresses()).ToDataRes(types.Array(types.String))
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.enableReportToMicrosoft": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).GetEnableReportToMicrosoft()).ToDataRes(types.Bool)
@@ -7669,6 +7740,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ms365.teams.clientConfig.allowScopedPeopleSearchandAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365TeamsClientConfig).GetAllowScopedPeopleSearchandAccess()).ToDataRes(types.Bool)
+	},
+	"ms365.teams.clientConfig.allowedChannelEmailSenderDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365TeamsClientConfig).GetAllowedChannelEmailSenderDomains()).ToDataRes(types.Array(types.String))
 	},
 	"ms365.teams.tenantFederationConfig.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365TeamsTenantFederationConfig).GetIdentity()).ToDataRes(types.String)
@@ -8030,6 +8104,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ms365.exchangeonline.safeLinksPolicyEntry.disableUrlRewrite": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).GetDisableUrlRewrite()).ToDataRes(types.Bool)
 	},
+	"ms365.exchangeonline.safeLinksPolicyEntry.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).GetRule()).ToDataRes(types.Resource("ms365.exchangeonline.safeLinksRule"))
+	},
+	"ms365.exchangeonline.safeLinksRule.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetIdentity()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeLinksRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetName()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeLinksRule.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetState()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeLinksRule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.safeLinksRule.safeLinksPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetSafeLinksPolicy()).ToDataRes(types.Resource("ms365.exchangeonline.safeLinksPolicyEntry"))
+	},
+	"ms365.exchangeonline.safeLinksRule.sentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.sentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.recipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfSentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetExceptIfSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfSentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetExceptIfSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfRecipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetExceptIfRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeLinksRule.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetComment()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeLinksRule.whenChanged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeLinksRule).GetWhenChanged()).ToDataRes(types.Time)
+	},
 	"ms365.exchangeonline.safeAttachmentPolicyEntry.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).GetIdentity()).ToDataRes(types.String)
 	},
@@ -8050,6 +8166,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ms365.exchangeonline.safeAttachmentPolicyEntry.quarantineTag": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).GetQuarantineTag()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeAttachmentPolicyEntry.rule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).GetRule()).ToDataRes(types.Resource("ms365.exchangeonline.safeAttachmentRule"))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetIdentity()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeAttachmentRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetName()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeAttachmentRule.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetState()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeAttachmentRule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.safeAttachmentRule.safeAttachmentPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetSafeAttachmentPolicy()).ToDataRes(types.Resource("ms365.exchangeonline.safeAttachmentPolicyEntry"))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.sentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.sentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.recipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfSentTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetExceptIfSentTo()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfSentToMemberOf": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetExceptIfSentToMemberOf()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfRecipientDomainIs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetExceptIfRecipientDomainIs()).ToDataRes(types.Array(types.String))
+	},
+	"ms365.exchangeonline.safeAttachmentRule.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetComment()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.safeAttachmentRule.whenChanged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSafeAttachmentRule).GetWhenChanged()).ToDataRes(types.Time)
 	},
 	"ms365.exchangeonline.malwareFilterPolicyEntry.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineMalwareFilterPolicyEntry).GetIdentity()).ToDataRes(types.String)
@@ -11063,6 +11221,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMicrosoftConditionalAccessPolicyConditions).Users, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers](v.Value, v.Error)
 		return
 	},
+	"microsoft.conditionalAccess.policy.conditions.devices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditions).Devices, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices](v.Value, v.Error)
+		return
+	},
 	"microsoft.conditionalAccess.policy.conditions.insiderRiskLevels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftConditionalAccessPolicyConditions).InsiderRiskLevels, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -11253,6 +11415,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.conditionalAccess.policy.conditions.users.excludeRolesRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).ExcludeRolesRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.includeGuestsOrExternalUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).IncludeGuestsOrExternalUsers, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.users.excludeGuestsOrExternalUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsUsers).ExcludeGuestsOrExternalUsers, ok = plugin.RawToTValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.guestOrExternalUserTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).GuestOrExternalUserTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantsMembershipKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).ExternalTenantsMembershipKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers.externalTenantIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers).ExternalTenantIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).__id, ok = v.Value.(string)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).DeviceFilterMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.conditionalAccess.policy.conditions.devices.deviceFilterRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftConditionalAccessPolicyConditionsDevices).DeviceFilterRule, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"microsoft.conditionalAccess.policy.conditions.locations.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11525,6 +11723,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.user.directoryRoleEligibilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftUser).DirectoryRoleEligibilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.agentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).AgentIdentity, ok = plugin.RawToTValue[*mqlMicrosoftServiceprincipal](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.sponsors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).Sponsors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"microsoft.user.sponsorGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftUser).SponsorGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"microsoft.user.authenticationRequirements.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12869,6 +13079,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.serviceprincipal.termsOfServiceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftServiceprincipal).TermsOfServiceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.isAgentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).IsAgentIdentity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.agentIdentityCreatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).AgentIdentityCreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.serviceprincipal.agentIdentityBlueprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftServiceprincipal).AgentIdentityBlueprint, ok = plugin.RawToTValue[*mqlMicrosoftServiceprincipal](v.Value, v.Error)
 		return
 	},
 	"microsoft.serviceprincipal.lifecyclePolicyComplianceState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17183,6 +17405,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMs365Exchangeonline).ProtectionPolicyRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ms365.exchangeonline.safeLinksRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365Exchangeonline).SafeLinksRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365Exchangeonline).SafeAttachmentRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ms365.exchangeonline.protectionPolicyRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineProtectionPolicyRule).__id, ok = v.Value.(string)
 		return
@@ -17449,6 +17679,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageToCustomizedAddressEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).ReportChatMessageToCustomizedAddressEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.reportSubmissionPolicy.reportChatMessageAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineReportSubmissionPolicy).ReportChatMessageAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ms365.exchangeonline.reportSubmissionPolicy.enableReportToMicrosoft": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17837,6 +18071,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.teams.clientConfig.allowScopedPeopleSearchandAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365TeamsClientConfig).AllowScopedPeopleSearchandAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ms365.teams.clientConfig.allowedChannelEmailSenderDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365TeamsClientConfig).AllowedChannelEmailSenderDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ms365.teams.tenantFederationConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18359,6 +18597,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).DisableUrlRewrite, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"ms365.exchangeonline.safeLinksPolicyEntry.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).Rule, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineSafeLinksRule](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).Identity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.safeLinksPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).SafeLinksPolicy, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineSafeLinksPolicyEntry](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.sentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).SentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.sentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).SentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.recipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).RecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfSentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).ExceptIfSentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfSentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).ExceptIfSentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.exceptIfRecipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).ExceptIfRecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeLinksRule.whenChanged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeLinksRule).WhenChanged, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"ms365.exchangeonline.safeAttachmentPolicyEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).__id, ok = v.Value.(string)
 		return
@@ -18389,6 +18687,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.exchangeonline.safeAttachmentPolicyEntry.quarantineTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).QuarantineTag, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentPolicyEntry.rule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).Rule, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineSafeAttachmentRule](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).Identity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.safeAttachmentPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).SafeAttachmentPolicy, ok = plugin.RawToTValue[*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.sentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).SentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.sentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).SentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.recipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).RecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfSentTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).ExceptIfSentTo, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfSentToMemberOf": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).ExceptIfSentToMemberOf, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.exceptIfRecipientDomainIs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).ExceptIfRecipientDomainIs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.safeAttachmentRule.whenChanged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSafeAttachmentRule).WhenChanged, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ms365.exchangeonline.malwareFilterPolicyEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -25993,6 +26351,7 @@ type mqlMicrosoftConditionalAccessPolicyConditions struct {
 	SignInRiskLevels           plugin.TValue[[]any]
 	UserRiskLevels             plugin.TValue[[]any]
 	Users                      plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers]
+	Devices                    plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices]
 	InsiderRiskLevels          plugin.TValue[string]
 }
 
@@ -26075,6 +26434,10 @@ func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetUserRiskLevels() *plu
 
 func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsUsers] {
 	return &c.Users
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetDevices() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsDevices] {
+	return &c.Devices
 }
 
 func (c *mqlMicrosoftConditionalAccessPolicyConditions) GetInsiderRiskLevels() *plugin.TValue[string] {
@@ -26618,14 +26981,16 @@ type mqlMicrosoftConditionalAccessPolicyConditionsUsers struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlMicrosoftConditionalAccessPolicyConditionsUsersInternal
-	IncludeUsers      plugin.TValue[[]any]
-	ExcludeUsers      plugin.TValue[[]any]
-	IncludeUsersRefs  plugin.TValue[[]any]
-	ExcludeUsersRefs  plugin.TValue[[]any]
-	IncludeGroupsRefs plugin.TValue[[]any]
-	ExcludeGroupsRefs plugin.TValue[[]any]
-	IncludeRolesRefs  plugin.TValue[[]any]
-	ExcludeRolesRefs  plugin.TValue[[]any]
+	IncludeUsers                 plugin.TValue[[]any]
+	ExcludeUsers                 plugin.TValue[[]any]
+	IncludeUsersRefs             plugin.TValue[[]any]
+	ExcludeUsersRefs             plugin.TValue[[]any]
+	IncludeGroupsRefs            plugin.TValue[[]any]
+	ExcludeGroupsRefs            plugin.TValue[[]any]
+	IncludeRolesRefs             plugin.TValue[[]any]
+	ExcludeRolesRefs             plugin.TValue[[]any]
+	IncludeGuestsOrExternalUsers plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers]
+	ExcludeGuestsOrExternalUsers plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers]
 }
 
 // createMicrosoftConditionalAccessPolicyConditionsUsers creates a new instance of this resource
@@ -26762,6 +27127,117 @@ func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetExcludeRolesRefs
 
 		return c.excludeRolesRefs()
 	})
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetIncludeGuestsOrExternalUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers] {
+	return &c.IncludeGuestsOrExternalUsers
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsUsers) GetExcludeGuestsOrExternalUsers() *plugin.TValue[*mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers] {
+	return &c.ExcludeGuestsOrExternalUsers
+}
+
+// mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers for the microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers resource
+type mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsersInternal it will be used here
+	GuestOrExternalUserTypes      plugin.TValue[[]any]
+	ExternalTenantsMembershipKind plugin.TValue[string]
+	ExternalTenantIds             plugin.TValue[[]any]
+}
+
+// createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers creates a new instance of this resource
+func createMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) MqlName() string {
+	return "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers"
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetGuestOrExternalUserTypes() *plugin.TValue[[]any] {
+	return &c.GuestOrExternalUserTypes
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetExternalTenantsMembershipKind() *plugin.TValue[string] {
+	return &c.ExternalTenantsMembershipKind
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsGuestsOrExternalUsers) GetExternalTenantIds() *plugin.TValue[[]any] {
+	return &c.ExternalTenantIds
+}
+
+// mqlMicrosoftConditionalAccessPolicyConditionsDevices for the microsoft.conditionalAccess.policy.conditions.devices resource
+type mqlMicrosoftConditionalAccessPolicyConditionsDevices struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMicrosoftConditionalAccessPolicyConditionsDevicesInternal it will be used here
+	DeviceFilterMode plugin.TValue[string]
+	DeviceFilterRule plugin.TValue[string]
+}
+
+// createMicrosoftConditionalAccessPolicyConditionsDevices creates a new instance of this resource
+func createMicrosoftConditionalAccessPolicyConditionsDevices(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMicrosoftConditionalAccessPolicyConditionsDevices{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("microsoft.conditionalAccess.policy.conditions.devices", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) MqlName() string {
+	return "microsoft.conditionalAccess.policy.conditions.devices"
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) GetDeviceFilterMode() *plugin.TValue[string] {
+	return &c.DeviceFilterMode
+}
+
+func (c *mqlMicrosoftConditionalAccessPolicyConditionsDevices) GetDeviceFilterRule() *plugin.TValue[string] {
+	return &c.DeviceFilterRule
 }
 
 // mqlMicrosoftConditionalAccessPolicyConditionsLocations for the microsoft.conditionalAccess.policy.conditions.locations resource
@@ -27105,7 +27581,7 @@ func (c *mqlMicrosoftConditionalAccessCountryNamedLocation) GetLookupMethod() *p
 type mqlMicrosoftUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftUserInternal it will be used here
+	mqlMicrosoftUserInternal
 	Id                         plugin.TValue[string]
 	AccountEnabled             plugin.TValue[bool]
 	IsAdministrator            plugin.TValue[bool]
@@ -27144,6 +27620,9 @@ type mqlMicrosoftUser struct {
 	TransitiveMemberOf         plugin.TValue[[]any]
 	DirectoryRoleAssignments   plugin.TValue[[]any]
 	DirectoryRoleEligibilities plugin.TValue[[]any]
+	AgentIdentity              plugin.TValue[*mqlMicrosoftServiceprincipal]
+	Sponsors                   plugin.TValue[[]any]
+	SponsorGroups              plugin.TValue[[]any]
 }
 
 // createMicrosoftUser creates a new instance of this resource
@@ -27447,6 +27926,54 @@ func (c *mqlMicrosoftUser) GetDirectoryRoleEligibilities() *plugin.TValue[[]any]
 		}
 
 		return c.directoryRoleEligibilities()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetAgentIdentity() *plugin.TValue[*mqlMicrosoftServiceprincipal] {
+	return plugin.GetOrCompute[*mqlMicrosoftServiceprincipal](&c.AgentIdentity, func() (*mqlMicrosoftServiceprincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "agentIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftServiceprincipal), nil
+			}
+		}
+
+		return c.agentIdentity()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetSponsors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sponsors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "sponsors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sponsors()
+	})
+}
+
+func (c *mqlMicrosoftUser) GetSponsorGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SponsorGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.user", c.__id, "sponsorGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sponsorGroups()
 	})
 }
 
@@ -30453,6 +30980,9 @@ type mqlMicrosoftServiceprincipal struct {
 	Enabled                                            plugin.TValue[bool]
 	HomepageUrl                                        plugin.TValue[string]
 	TermsOfServiceUrl                                  plugin.TValue[string]
+	IsAgentIdentity                                    plugin.TValue[bool]
+	AgentIdentityCreatedAt                             plugin.TValue[*time.Time]
+	AgentIdentityBlueprint                             plugin.TValue[*mqlMicrosoftServiceprincipal]
 	LifecyclePolicyComplianceState                     plugin.TValue[string]
 	LifecyclePolicyComplianceStateReason               plugin.TValue[string]
 	LifecyclePolicyComplianceStateLastModifiedDateTime plugin.TValue[*time.Time]
@@ -30575,6 +31105,32 @@ func (c *mqlMicrosoftServiceprincipal) GetHomepageUrl() *plugin.TValue[string] {
 
 func (c *mqlMicrosoftServiceprincipal) GetTermsOfServiceUrl() *plugin.TValue[string] {
 	return &c.TermsOfServiceUrl
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetIsAgentIdentity() *plugin.TValue[bool] {
+	return &c.IsAgentIdentity
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetAgentIdentityCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.AgentIdentityCreatedAt, func() (*time.Time, error) {
+		return c.agentIdentityCreatedAt()
+	})
+}
+
+func (c *mqlMicrosoftServiceprincipal) GetAgentIdentityBlueprint() *plugin.TValue[*mqlMicrosoftServiceprincipal] {
+	return plugin.GetOrCompute[*mqlMicrosoftServiceprincipal](&c.AgentIdentityBlueprint, func() (*mqlMicrosoftServiceprincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.serviceprincipal", c.__id, "agentIdentityBlueprint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMicrosoftServiceprincipal), nil
+			}
+		}
+
+		return c.agentIdentityBlueprint()
+	})
 }
 
 func (c *mqlMicrosoftServiceprincipal) GetLifecyclePolicyComplianceState() *plugin.TValue[string] {
@@ -41390,6 +41946,8 @@ type mqlMs365Exchangeonline struct {
 	MailboxAuditBypassAssociation    plugin.TValue[[]any]
 	PriorityAccountProtectionEnabled plugin.TValue[bool]
 	ProtectionPolicyRules            plugin.TValue[[]any]
+	SafeLinksRules                   plugin.TValue[[]any]
+	SafeAttachmentRules              plugin.TValue[[]any]
 }
 
 // createMs365Exchangeonline creates a new instance of this resource
@@ -41948,6 +42506,38 @@ func (c *mqlMs365Exchangeonline) GetProtectionPolicyRules() *plugin.TValue[[]any
 	})
 }
 
+func (c *mqlMs365Exchangeonline) GetSafeLinksRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SafeLinksRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline", c.__id, "safeLinksRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.safeLinksRules()
+	})
+}
+
+func (c *mqlMs365Exchangeonline) GetSafeAttachmentRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SafeAttachmentRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline", c.__id, "safeAttachmentRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.safeAttachmentRules()
+	})
+}
+
 // mqlMs365ExchangeonlineProtectionPolicyRule for the ms365.exchangeonline.protectionPolicyRule resource
 type mqlMs365ExchangeonlineProtectionPolicyRule struct {
 	MqlRuntime *plugin.Runtime
@@ -42491,6 +43081,7 @@ type mqlMs365ExchangeonlineReportSubmissionPolicy struct {
 	ReportPhishAddresses                        plugin.TValue[[]any]
 	ReportChatMessageEnabled                    plugin.TValue[bool]
 	ReportChatMessageToCustomizedAddressEnabled plugin.TValue[bool]
+	ReportChatMessageAddresses                  plugin.TValue[[]any]
 	EnableReportToMicrosoft                     plugin.TValue[bool]
 	PreSubmitMessageEnabled                     plugin.TValue[bool]
 	PostSubmitMessageEnabled                    plugin.TValue[bool]
@@ -42567,6 +43158,10 @@ func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageEnabl
 
 func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageToCustomizedAddressEnabled() *plugin.TValue[bool] {
 	return &c.ReportChatMessageToCustomizedAddressEnabled
+}
+
+func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetReportChatMessageAddresses() *plugin.TValue[[]any] {
+	return &c.ReportChatMessageAddresses
 }
 
 func (c *mqlMs365ExchangeonlineReportSubmissionPolicy) GetEnableReportToMicrosoft() *plugin.TValue[bool] {
@@ -43385,6 +43980,7 @@ type mqlMs365TeamsClientConfig struct {
 	ContentPin                       plugin.TValue[string]
 	AllowResourceAccountSendMessage  plugin.TValue[bool]
 	AllowScopedPeopleSearchandAccess plugin.TValue[bool]
+	AllowedChannelEmailSenderDomains plugin.TValue[[]any]
 }
 
 // createMs365TeamsClientConfig creates a new instance of this resource
@@ -43465,6 +44061,10 @@ func (c *mqlMs365TeamsClientConfig) GetAllowResourceAccountSendMessage() *plugin
 
 func (c *mqlMs365TeamsClientConfig) GetAllowScopedPeopleSearchandAccess() *plugin.TValue[bool] {
 	return &c.AllowScopedPeopleSearchandAccess
+}
+
+func (c *mqlMs365TeamsClientConfig) GetAllowedChannelEmailSenderDomains() *plugin.TValue[[]any] {
+	return &c.AllowedChannelEmailSenderDomains
 }
 
 // mqlMs365TeamsTenantFederationConfig for the ms365.teams.tenantFederationConfig resource
@@ -44425,7 +45025,7 @@ func (c *mqlMs365ExchangeonlineAntiPhishPolicyEntry) GetMailboxIntelligenceProte
 type mqlMs365ExchangeonlineSafeLinksPolicyEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMs365ExchangeonlineSafeLinksPolicyEntryInternal it will be used here
+	mqlMs365ExchangeonlineSafeLinksPolicyEntryInternal
 	Identity                 plugin.TValue[string]
 	Name                     plugin.TValue[string]
 	EnableSafeLinksForEmail  plugin.TValue[bool]
@@ -44437,6 +45037,7 @@ type mqlMs365ExchangeonlineSafeLinksPolicyEntry struct {
 	EnableForInternalSenders plugin.TValue[bool]
 	DeliverMessageAfterScan  plugin.TValue[bool]
 	DisableUrlRewrite        plugin.TValue[bool]
+	Rule                     plugin.TValue[*mqlMs365ExchangeonlineSafeLinksRule]
 }
 
 // createMs365ExchangeonlineSafeLinksPolicyEntry creates a new instance of this resource
@@ -44515,11 +45116,143 @@ func (c *mqlMs365ExchangeonlineSafeLinksPolicyEntry) GetDisableUrlRewrite() *plu
 	return &c.DisableUrlRewrite
 }
 
+func (c *mqlMs365ExchangeonlineSafeLinksPolicyEntry) GetRule() *plugin.TValue[*mqlMs365ExchangeonlineSafeLinksRule] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineSafeLinksRule](&c.Rule, func() (*mqlMs365ExchangeonlineSafeLinksRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.safeLinksPolicyEntry", c.__id, "rule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineSafeLinksRule), nil
+			}
+		}
+
+		return c.rule()
+	})
+}
+
+// mqlMs365ExchangeonlineSafeLinksRule for the ms365.exchangeonline.safeLinksRule resource
+type mqlMs365ExchangeonlineSafeLinksRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMs365ExchangeonlineSafeLinksRuleInternal
+	Identity                  plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Priority                  plugin.TValue[int64]
+	SafeLinksPolicy           plugin.TValue[*mqlMs365ExchangeonlineSafeLinksPolicyEntry]
+	SentTo                    plugin.TValue[[]any]
+	SentToMemberOf            plugin.TValue[[]any]
+	RecipientDomainIs         plugin.TValue[[]any]
+	ExceptIfSentTo            plugin.TValue[[]any]
+	ExceptIfSentToMemberOf    plugin.TValue[[]any]
+	ExceptIfRecipientDomainIs plugin.TValue[[]any]
+	Comment                   plugin.TValue[string]
+	WhenChanged               plugin.TValue[*time.Time]
+}
+
+// createMs365ExchangeonlineSafeLinksRule creates a new instance of this resource
+func createMs365ExchangeonlineSafeLinksRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMs365ExchangeonlineSafeLinksRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ms365.exchangeonline.safeLinksRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) MqlName() string {
+	return "ms365.exchangeonline.safeLinksRule"
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetIdentity() *plugin.TValue[string] {
+	return &c.Identity
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetSafeLinksPolicy() *plugin.TValue[*mqlMs365ExchangeonlineSafeLinksPolicyEntry] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineSafeLinksPolicyEntry](&c.SafeLinksPolicy, func() (*mqlMs365ExchangeonlineSafeLinksPolicyEntry, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.safeLinksRule", c.__id, "safeLinksPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry), nil
+			}
+		}
+
+		return c.safeLinksPolicy()
+	})
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetSentTo() *plugin.TValue[[]any] {
+	return &c.SentTo
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.SentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.RecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetExceptIfSentTo() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentTo
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetExceptIfSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetExceptIfRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.ExceptIfRecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMs365ExchangeonlineSafeLinksRule) GetWhenChanged() *plugin.TValue[*time.Time] {
+	return &c.WhenChanged
+}
+
 // mqlMs365ExchangeonlineSafeAttachmentPolicyEntry for the ms365.exchangeonline.safeAttachmentPolicyEntry resource
 type mqlMs365ExchangeonlineSafeAttachmentPolicyEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMs365ExchangeonlineSafeAttachmentPolicyEntryInternal it will be used here
+	mqlMs365ExchangeonlineSafeAttachmentPolicyEntryInternal
 	Identity        plugin.TValue[string]
 	Name            plugin.TValue[string]
 	Enable          plugin.TValue[bool]
@@ -44527,6 +45260,7 @@ type mqlMs365ExchangeonlineSafeAttachmentPolicyEntry struct {
 	Redirect        plugin.TValue[bool]
 	RedirectAddress plugin.TValue[string]
 	QuarantineTag   plugin.TValue[string]
+	Rule            plugin.TValue[*mqlMs365ExchangeonlineSafeAttachmentRule]
 }
 
 // createMs365ExchangeonlineSafeAttachmentPolicyEntry creates a new instance of this resource
@@ -44587,6 +45321,138 @@ func (c *mqlMs365ExchangeonlineSafeAttachmentPolicyEntry) GetRedirectAddress() *
 
 func (c *mqlMs365ExchangeonlineSafeAttachmentPolicyEntry) GetQuarantineTag() *plugin.TValue[string] {
 	return &c.QuarantineTag
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentPolicyEntry) GetRule() *plugin.TValue[*mqlMs365ExchangeonlineSafeAttachmentRule] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineSafeAttachmentRule](&c.Rule, func() (*mqlMs365ExchangeonlineSafeAttachmentRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.safeAttachmentPolicyEntry", c.__id, "rule")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineSafeAttachmentRule), nil
+			}
+		}
+
+		return c.rule()
+	})
+}
+
+// mqlMs365ExchangeonlineSafeAttachmentRule for the ms365.exchangeonline.safeAttachmentRule resource
+type mqlMs365ExchangeonlineSafeAttachmentRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMs365ExchangeonlineSafeAttachmentRuleInternal
+	Identity                  plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	State                     plugin.TValue[string]
+	Priority                  plugin.TValue[int64]
+	SafeAttachmentPolicy      plugin.TValue[*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry]
+	SentTo                    plugin.TValue[[]any]
+	SentToMemberOf            plugin.TValue[[]any]
+	RecipientDomainIs         plugin.TValue[[]any]
+	ExceptIfSentTo            plugin.TValue[[]any]
+	ExceptIfSentToMemberOf    plugin.TValue[[]any]
+	ExceptIfRecipientDomainIs plugin.TValue[[]any]
+	Comment                   plugin.TValue[string]
+	WhenChanged               plugin.TValue[*time.Time]
+}
+
+// createMs365ExchangeonlineSafeAttachmentRule creates a new instance of this resource
+func createMs365ExchangeonlineSafeAttachmentRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMs365ExchangeonlineSafeAttachmentRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ms365.exchangeonline.safeAttachmentRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) MqlName() string {
+	return "ms365.exchangeonline.safeAttachmentRule"
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetIdentity() *plugin.TValue[string] {
+	return &c.Identity
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetSafeAttachmentPolicy() *plugin.TValue[*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry] {
+	return plugin.GetOrCompute[*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry](&c.SafeAttachmentPolicy, func() (*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline.safeAttachmentRule", c.__id, "safeAttachmentPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry), nil
+			}
+		}
+
+		return c.safeAttachmentPolicy()
+	})
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetSentTo() *plugin.TValue[[]any] {
+	return &c.SentTo
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.SentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.RecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetExceptIfSentTo() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentTo
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetExceptIfSentToMemberOf() *plugin.TValue[[]any] {
+	return &c.ExceptIfSentToMemberOf
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetExceptIfRecipientDomainIs() *plugin.TValue[[]any] {
+	return &c.ExceptIfRecipientDomainIs
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMs365ExchangeonlineSafeAttachmentRule) GetWhenChanged() *plugin.TValue[*time.Time] {
+	return &c.WhenChanged
 }
 
 // mqlMs365ExchangeonlineMalwareFilterPolicyEntry for the ms365.exchangeonline.malwareFilterPolicyEntry resource

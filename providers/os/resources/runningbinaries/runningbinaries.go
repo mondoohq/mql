@@ -28,6 +28,17 @@ type Binary struct {
 	// than with an installed package (Windows: under %SystemRoot%; macOS: on
 	// the system volume or under System Integrity Protection).
 	System bool
+	// Hosted is set for a Java application server that a JVM runs, whose Path
+	// is the server's launcher archive. It is what the server identifies as,
+	// read from its installation when the command lines were read, instead of
+	// from the file at Path.
+	Hosted *Identity
+	// Digest is the lower-case hex SHA-256 of the file at Path of a hosted
+	// entry, taken from the bytes the entry was proven from, through the handle
+	// that read them. A hosted entry is never hashed again by its path: the file
+	// there may have been swapped for a link, a FIFO or a file the scan could
+	// not have read as the server's own.
+	Digest string
 	// VersionInfo is the Windows version resource of the file. Nil on Linux.
 	VersionInfo *PEVersionInfo
 }
@@ -44,12 +55,19 @@ type PEVersionInfo struct {
 	FileDescription string
 }
 
+// ErrCannotRunCommands is the cause of the not-applicable error List returns
+// for a connection that cannot run commands. Callers that keep the older
+// empty list for it match it with errors.Is.
+var ErrCannotRunCommands = errors.New("running binaries need a running system, and this connection cannot run commands")
+
 // List returns the executables of the asset's running processes, one entry
 // per file. A connection that cannot run commands (a container image, a
-// disk snapshot) reaches no running system, so it has no running binaries.
+// disk snapshot) reaches no running system: List returns a not-applicable
+// error wrapping ErrCannotRunCommands, so that "the scan could not look" is
+// told apart from "no process runs".
 func List(conn shared.Connection) ([]Binary, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		return []Binary{}, nil
+		return nil, llx.NotApplicable(ErrCannotRunCommands)
 	}
 	asset := conn.Asset()
 	if asset == nil || asset.Platform == nil {

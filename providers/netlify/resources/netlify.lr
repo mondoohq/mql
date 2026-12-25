@@ -814,7 +814,9 @@ private netlify.site.devServer @defaults("branch state") {
 // codebase through a path no person authored, so `prUrl`, `prState`, and
 // `prNumber` are worth reconciling against what the repository's review rules
 // require. Use `state` to find the ones still running and `branch` and
-// `resultBranch` for the branches it read from and wrote to.
+// `resultBranch` for the branches it read from and wrote to. The person who
+// started the run is in `createdBy`, and `sessions` gives the agent and model
+// that did the work.
 private netlify.site.agentRunner @defaults("title state prState") {
   // Unique agent runner identifier
   id string
@@ -844,6 +846,72 @@ private netlify.site.agentRunner @defaults("title state prState") {
   doneAt time
   // Site the run works on
   site() netlify.site
+  // Member who started the run
+  //
+  // Null when Netlify recorded no user for the run, or when that user has since
+  // left the account. createdByName and createdByEmail still attribute the run
+  // in the second case.
+  createdBy() netlify.account.member
+  // Name of the person who started the run
+  //
+  // Recorded on the run itself, so it outlives the person's membership. Null
+  // when Netlify recorded no user.
+  createdByName string
+  // Email address of the person who started the run
+  //
+  // Recorded on the run itself, so it outlives the person's membership. Null
+  // when Netlify recorded no user.
+  createdByEmail string
+  // Sessions of the run, newest first
+  //
+  // A run starts with one session, and every follow-up request adds another.
+  // Narrowed to the most recent 100 sessions.
+  sessions() []netlify.site.agentRunner.session
+}
+
+// Session of a Netlify agent runner
+//
+// One turn of an agent run, with the agent and model that did the work, what it
+// cost, and who asked for it. A follow-up can be sent by someone other than the
+// person who started the run, so `createdBy` is worth reading per session. The
+// prompt, the agent's answer, and the changes it wrote are not exposed.
+private netlify.site.agentRunner.session @defaults("agent model state") {
+  // Unique session identifier
+  id string
+  // Lifecycle state of the session
+  //
+  // One of new, running, await_input, interrupted, error, done, or cancelled.
+  state string
+  // Agent that ran the session, for example claude or codex
+  agent string
+  // Model the agent used
+  //
+  // Null when Netlify does not report one.
+  model string
+  // Netlify credits the session used
+  //
+  // Null when no usage has been reported for the session.
+  creditsUsed float
+  // Time the session was created
+  createdAt time
+  // Time the session was last updated
+  updatedAt time
+  // Time the session finished, or null when it is still going
+  doneAt time
+  // Member who started the session
+  //
+  // Null when Netlify recorded no user for the session, or when that user has
+  // since left the account. createdByName and createdByEmail still attribute
+  // the session in the second case.
+  createdBy() netlify.account.member
+  // Name of the person who started the session
+  //
+  // Null when Netlify recorded no user.
+  createdByName string
+  // Email address of the person who started the session
+  //
+  // Null when Netlify recorded no user.
+  createdByEmail string
 }
 
 // Netlify DNS Zone

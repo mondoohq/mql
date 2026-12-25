@@ -61,6 +61,7 @@ ansible.inventory.hosts 13.1.2
 ansible.play 10.0.0
 ansible.play.anyErrorsFatal 10.0.0
 ansible.play.become 10.0.0
+ansible.play.becomeDeclared 14.3.3
 ansible.play.becomeFlags 10.0.0
 ansible.play.becomeMethod 10.0.0
 ansible.play.becomeUser 10.0.0
@@ -72,6 +73,7 @@ ansible.play.hosts 10.0.0
 ansible.play.ignoreUnreachable 10.0.0
 ansible.play.importPlaybook 14.2.1
 ansible.play.importedPlaybook 14.2.1
+ansible.play.line 14.3.3
 ansible.play.maxFailPercentage 10.0.0
 ansible.play.name 10.0.0
 ansible.play.postTasks 13.0.13
@@ -158,6 +160,7 @@ ansible.task 10.0.0
 ansible.task.action 10.0.0
 ansible.task.always 13.0.13
 ansible.task.become 13.0.14
+ansible.task.becomeDeclared 14.3.3
 ansible.task.becomeFlags 13.0.14
 ansible.task.becomeMethod 13.0.14
 ansible.task.becomeUser 13.0.14
@@ -173,6 +176,7 @@ ansible.task.importedPlaybook 13.1.2
 ansible.task.importedTasks 13.1.2
 ansible.task.includePlaybook 10.0.0
 ansible.task.includeTasks 10.0.0
+ansible.task.line 14.3.3
 ansible.task.loop 13.0.13
 ansible.task.loopControl 13.0.13
 ansible.task.module 13.1.2

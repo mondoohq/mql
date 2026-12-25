@@ -118,12 +118,39 @@ func (a *mqlActivedirectory) lapsEnabled() (bool, error) {
 		[]string{"lDAPDisplayName"},
 		nil,
 	))
-	if err != nil {
-		// Schema query may fail on restricted permissions; treat as not enabled.
-		return false, nil
-	}
+	return lapsEnabledResult(result, err, &a.LapsEnabled)
+}
 
-	return len(result) > 0, nil
+// lapsEnabledResult interprets the search for the LAPS schema attributes. A
+// failed search says nothing about LAPS, so it is never "not enabled".
+func lapsEnabledResult(attributes []*ldap.Entry, err error, field *plugin.TValue[bool]) (bool, error) {
+	if err != nil {
+		return refusedRead(fmt.Errorf("failed to query the schema for LAPS: %w", err), field)
+	}
+	return len(attributes) > 0, nil
+}
+
+// refusedRead is the return path of a field whose LDAP search failed. When the
+// account may not read the object, the field is null, or the classified error
+// when structured errors are on. Active Directory answers "no such object" for
+// an object the account may not see. Any other failure is returned as is.
+func refusedRead[T any](err error, field *plugin.TValue[T]) (T, error) {
+	var zero T
+	var classified error
+	switch {
+	case ldap.IsErrorWithCode(err, ldap.LDAPResultInsufficientAccessRights):
+		classified = llx.Forbidden(err)
+	case ldap.IsErrorWithCode(err, ldap.LDAPResultNoSuchObject):
+		classified = llx.NotFound(err)
+	default:
+		return zero, err
+	}
+	if plugin.StructuredErrors() {
+		return zero, classified
+	}
+	log.Warn().Err(err).Msg("activedirectory> the account may not read this setting")
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
 }
 
 func (a *mqlActivedirectory) schemaVersion() (int64, error) {
@@ -201,18 +228,23 @@ func (a *mqlActivedirectory) recycleBinEnabled() (bool, error) {
 		[]string{"msDS-EnabledFeature"},
 		nil,
 	))
-	if err != nil {
-		// Permission denied or container missing; treat as not enabled.
-		return false, nil
-	}
+	return recycleBinEnabledResult(result, err, &a.RecycleBinEnabled)
+}
 
-	if len(result) == 0 {
-		return false, nil
+// recycleBinEnabledResult interprets the read of the Partitions container,
+// which every forest has. A failed read, or one that returns no container, says
+// nothing about the Recycle Bin.
+func recycleBinEnabledResult(containers []*ldap.Entry, err error, field *plugin.TValue[bool]) (bool, error) {
+	if err == nil && len(containers) == 0 {
+		err = ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("the Partitions container was not returned"))
+	}
+	if err != nil {
+		return refusedRead(fmt.Errorf("failed to read the enabled optional features: %w", err), field)
 	}
 
 	// msDS-EnabledFeature is multi-valued. Each value is a DN.
 	// The Recycle Bin feature DN contains "CN=Recycle Bin Feature".
-	for _, v := range result[0].GetAttributeValues("msDS-EnabledFeature") {
+	for _, v := range containers[0].GetAttributeValues("msDS-EnabledFeature") {
 		if strings.Contains(v, "CN=Recycle Bin Feature") {
 			return true, nil
 		}

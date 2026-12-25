@@ -71,6 +71,7 @@ const (
 	ResourceSnowflakeFileFormat                string = "snowflake.fileFormat"
 	ResourceSnowflakeAlert                     string = "snowflake.alert"
 	ResourceSnowflakeStreamlit                 string = "snowflake.streamlit"
+	ResourceSnowflakeNotebook                  string = "snowflake.notebook"
 	ResourceSnowflakeExternalVolume            string = "snowflake.externalVolume"
 	ResourceSnowflakeApplicationRole           string = "snowflake.applicationRole"
 	ResourceSnowflakeOrganizationAccount       string = "snowflake.organizationAccount"
@@ -299,6 +300,10 @@ func init() {
 		"snowflake.streamlit": {
 			// to override args, implement: initSnowflakeStreamlit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSnowflakeStreamlit,
+		},
+		"snowflake.notebook": {
+			// to override args, implement: initSnowflakeNotebook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSnowflakeNotebook,
 		},
 		"snowflake.externalVolume": {
 			// to override args, implement: initSnowflakeExternalVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -568,6 +573,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"snowflake.account.streamlits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeAccount).GetStreamlits()).ToDataRes(types.Array(types.Resource("snowflake.streamlit")))
+	},
+	"snowflake.account.notebooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeAccount).GetNotebooks()).ToDataRes(types.Array(types.Resource("snowflake.notebook")))
 	},
 	"snowflake.account.externalVolumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeAccount).GetExternalVolumes()).ToDataRes(types.Array(types.Resource("snowflake.externalVolume")))
@@ -1144,6 +1152,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"snowflake.database.streamlits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeDatabase).GetStreamlits()).ToDataRes(types.Array(types.Resource("snowflake.streamlit")))
+	},
+	"snowflake.database.notebooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeDatabase).GetNotebooks()).ToDataRes(types.Array(types.Resource("snowflake.notebook")))
 	},
 	"snowflake.warehouse.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeWarehouse).GetName()).ToDataRes(types.String)
@@ -2093,6 +2104,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"snowflake.task.comment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeTask).GetComment()).ToDataRes(types.String)
 	},
+	"snowflake.task.executeAsUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetExecuteAsUser()).ToDataRes(types.Resource("snowflake.user"))
+	},
+	"snowflake.task.executeAsUserName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetExecuteAsUserName()).ToDataRes(types.String)
+	},
+	"snowflake.task.errorIntegration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetErrorIntegration()).ToDataRes(types.Resource("snowflake.notificationIntegration"))
+	},
+	"snowflake.task.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"snowflake.task.lastSuspendedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetLastSuspendedAt()).ToDataRes(types.Time)
+	},
+	"snowflake.task.lastSuspendedReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeTask).GetLastSuspendedReason()).ToDataRes(types.String)
+	},
 	"snowflake.function.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeFunction).GetName()).ToDataRes(types.String)
 	},
@@ -2897,6 +2926,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"snowflake.streamlit.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeStreamlit).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"snowflake.notebook.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetName()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.databaseName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetDatabaseName()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.schemaName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetSchemaName()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetDatabase()).ToDataRes(types.Resource("snowflake.database"))
+	},
+	"snowflake.notebook.schema": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetSchema()).ToDataRes(types.Resource("snowflake.schema"))
+	},
+	"snowflake.notebook.ownerRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetOwnerRole()).ToDataRes(types.Resource("snowflake.role"))
+	},
+	"snowflake.notebook.ownerRoleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetOwnerRoleType()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.queryWarehouse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetQueryWarehouse()).ToDataRes(types.Resource("snowflake.warehouse"))
+	},
+	"snowflake.notebook.codeWarehouse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetCodeWarehouse()).ToDataRes(types.Resource("snowflake.warehouse"))
+	},
+	"snowflake.notebook.mainFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetMainFile()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.urlId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetUrlId()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetComment()).ToDataRes(types.String)
+	},
+	"snowflake.notebook.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeNotebook).GetCreatedAt()).ToDataRes(types.Time)
+	},
 	"snowflake.externalVolume.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeExternalVolume).GetName()).ToDataRes(types.String)
 	},
@@ -3241,6 +3309,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"snowflake.account.streamlits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeAccount).Streamlits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"snowflake.account.notebooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeAccount).Notebooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"snowflake.account.externalVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4045,6 +4117,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"snowflake.database.streamlits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeDatabase).Streamlits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"snowflake.database.notebooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeDatabase).Notebooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"snowflake.warehouse.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5403,6 +5479,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSnowflakeTask).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"snowflake.task.executeAsUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).ExecuteAsUser, ok = plugin.RawToTValue[*mqlSnowflakeUser](v.Value, v.Error)
+		return
+	},
+	"snowflake.task.executeAsUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).ExecuteAsUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.task.errorIntegration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).ErrorIntegration, ok = plugin.RawToTValue[*mqlSnowflakeNotificationIntegration](v.Value, v.Error)
+		return
+	},
+	"snowflake.task.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"snowflake.task.lastSuspendedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).LastSuspendedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"snowflake.task.lastSuspendedReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeTask).LastSuspendedReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"snowflake.function.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeFunction).__id, ok = v.Value.(string)
 		return
@@ -6559,6 +6659,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSnowflakeStreamlit).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"snowflake.notebook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).__id, ok = v.Value.(string)
+		return
+	},
+	"snowflake.notebook.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.databaseName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).DatabaseName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.schemaName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).SchemaName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).Database, ok = plugin.RawToTValue[*mqlSnowflakeDatabase](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.schema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).Schema, ok = plugin.RawToTValue[*mqlSnowflakeSchema](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.ownerRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).OwnerRole, ok = plugin.RawToTValue[*mqlSnowflakeRole](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.ownerRoleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).OwnerRoleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.queryWarehouse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).QueryWarehouse, ok = plugin.RawToTValue[*mqlSnowflakeWarehouse](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.codeWarehouse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).CodeWarehouse, ok = plugin.RawToTValue[*mqlSnowflakeWarehouse](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.mainFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).MainFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.urlId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).UrlId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.notebook.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeNotebook).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"snowflake.externalVolume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeExternalVolume).__id, ok = v.Value.(string)
 		return
@@ -6816,6 +6972,7 @@ type mqlSnowflakeAccount struct {
 	FileFormats                                   plugin.TValue[[]any]
 	Alerts                                        plugin.TValue[[]any]
 	Streamlits                                    plugin.TValue[[]any]
+	Notebooks                                     plugin.TValue[[]any]
 	ExternalVolumes                               plugin.TValue[[]any]
 	OrganizationAccounts                          plugin.TValue[[]any]
 	AuthenticationPolicy                          plugin.TValue[*mqlSnowflakeAuthenticationPolicy]
@@ -7733,6 +7890,22 @@ func (c *mqlSnowflakeAccount) GetStreamlits() *plugin.TValue[[]any] {
 		}
 
 		return c.streamlits()
+	})
+}
+
+func (c *mqlSnowflakeAccount) GetNotebooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Notebooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.account", c.__id, "notebooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notebooks()
 	})
 }
 
@@ -9392,6 +9565,7 @@ type mqlSnowflakeDatabase struct {
 	FileFormats       plugin.TValue[[]any]
 	Alerts            plugin.TValue[[]any]
 	Streamlits        plugin.TValue[[]any]
+	Notebooks         plugin.TValue[[]any]
 }
 
 // createSnowflakeDatabase creates a new instance of this resource
@@ -9787,6 +9961,22 @@ func (c *mqlSnowflakeDatabase) GetStreamlits() *plugin.TValue[[]any] {
 		}
 
 		return c.streamlits()
+	})
+}
+
+func (c *mqlSnowflakeDatabase) GetNotebooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Notebooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.database", c.__id, "notebooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notebooks()
 	})
 }
 
@@ -12649,6 +12839,12 @@ type mqlSnowflakeTask struct {
 	AllowOverlappingExecution plugin.TValue[bool]
 	Predecessors              plugin.TValue[[]any]
 	Comment                   plugin.TValue[string]
+	ExecuteAsUser             plugin.TValue[*mqlSnowflakeUser]
+	ExecuteAsUserName         plugin.TValue[string]
+	ErrorIntegration          plugin.TValue[*mqlSnowflakeNotificationIntegration]
+	CreatedAt                 plugin.TValue[*time.Time]
+	LastSuspendedAt           plugin.TValue[*time.Time]
+	LastSuspendedReason       plugin.TValue[string]
 }
 
 // createSnowflakeTask creates a new instance of this resource
@@ -12769,6 +12965,54 @@ func (c *mqlSnowflakeTask) GetPredecessors() *plugin.TValue[[]any] {
 
 func (c *mqlSnowflakeTask) GetComment() *plugin.TValue[string] {
 	return &c.Comment
+}
+
+func (c *mqlSnowflakeTask) GetExecuteAsUser() *plugin.TValue[*mqlSnowflakeUser] {
+	return plugin.GetOrCompute[*mqlSnowflakeUser](&c.ExecuteAsUser, func() (*mqlSnowflakeUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.task", c.__id, "executeAsUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeUser), nil
+			}
+		}
+
+		return c.executeAsUser()
+	})
+}
+
+func (c *mqlSnowflakeTask) GetExecuteAsUserName() *plugin.TValue[string] {
+	return &c.ExecuteAsUserName
+}
+
+func (c *mqlSnowflakeTask) GetErrorIntegration() *plugin.TValue[*mqlSnowflakeNotificationIntegration] {
+	return plugin.GetOrCompute[*mqlSnowflakeNotificationIntegration](&c.ErrorIntegration, func() (*mqlSnowflakeNotificationIntegration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.task", c.__id, "errorIntegration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeNotificationIntegration), nil
+			}
+		}
+
+		return c.errorIntegration()
+	})
+}
+
+func (c *mqlSnowflakeTask) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlSnowflakeTask) GetLastSuspendedAt() *plugin.TValue[*time.Time] {
+	return &c.LastSuspendedAt
+}
+
+func (c *mqlSnowflakeTask) GetLastSuspendedReason() *plugin.TValue[string] {
+	return &c.LastSuspendedReason
 }
 
 // mqlSnowflakeFunction for the snowflake.function resource
@@ -15725,6 +15969,172 @@ func (c *mqlSnowflakeStreamlit) GetComment() *plugin.TValue[string] {
 }
 
 func (c *mqlSnowflakeStreamlit) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlSnowflakeNotebook for the snowflake.notebook resource
+type mqlSnowflakeNotebook struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSnowflakeNotebookInternal
+	Name           plugin.TValue[string]
+	DatabaseName   plugin.TValue[string]
+	SchemaName     plugin.TValue[string]
+	Database       plugin.TValue[*mqlSnowflakeDatabase]
+	Schema         plugin.TValue[*mqlSnowflakeSchema]
+	OwnerRole      plugin.TValue[*mqlSnowflakeRole]
+	OwnerRoleType  plugin.TValue[string]
+	QueryWarehouse plugin.TValue[*mqlSnowflakeWarehouse]
+	CodeWarehouse  plugin.TValue[*mqlSnowflakeWarehouse]
+	MainFile       plugin.TValue[string]
+	UrlId          plugin.TValue[string]
+	Comment        plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+}
+
+// createSnowflakeNotebook creates a new instance of this resource
+func createSnowflakeNotebook(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSnowflakeNotebook{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("snowflake.notebook", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSnowflakeNotebook) MqlName() string {
+	return "snowflake.notebook"
+}
+
+func (c *mqlSnowflakeNotebook) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSnowflakeNotebook) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSnowflakeNotebook) GetDatabaseName() *plugin.TValue[string] {
+	return &c.DatabaseName
+}
+
+func (c *mqlSnowflakeNotebook) GetSchemaName() *plugin.TValue[string] {
+	return &c.SchemaName
+}
+
+func (c *mqlSnowflakeNotebook) GetDatabase() *plugin.TValue[*mqlSnowflakeDatabase] {
+	return plugin.GetOrCompute[*mqlSnowflakeDatabase](&c.Database, func() (*mqlSnowflakeDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.notebook", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetSchema() *plugin.TValue[*mqlSnowflakeSchema] {
+	return plugin.GetOrCompute[*mqlSnowflakeSchema](&c.Schema, func() (*mqlSnowflakeSchema, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.notebook", c.__id, "schema")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeSchema), nil
+			}
+		}
+
+		return c.schema()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetOwnerRole() *plugin.TValue[*mqlSnowflakeRole] {
+	return plugin.GetOrCompute[*mqlSnowflakeRole](&c.OwnerRole, func() (*mqlSnowflakeRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.notebook", c.__id, "ownerRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeRole), nil
+			}
+		}
+
+		return c.ownerRole()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetOwnerRoleType() *plugin.TValue[string] {
+	return &c.OwnerRoleType
+}
+
+func (c *mqlSnowflakeNotebook) GetQueryWarehouse() *plugin.TValue[*mqlSnowflakeWarehouse] {
+	return plugin.GetOrCompute[*mqlSnowflakeWarehouse](&c.QueryWarehouse, func() (*mqlSnowflakeWarehouse, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.notebook", c.__id, "queryWarehouse")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeWarehouse), nil
+			}
+		}
+
+		return c.queryWarehouse()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetCodeWarehouse() *plugin.TValue[*mqlSnowflakeWarehouse] {
+	return plugin.GetOrCompute[*mqlSnowflakeWarehouse](&c.CodeWarehouse, func() (*mqlSnowflakeWarehouse, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.notebook", c.__id, "codeWarehouse")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSnowflakeWarehouse), nil
+			}
+		}
+
+		return c.codeWarehouse()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetMainFile() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MainFile, func() (string, error) {
+		return c.mainFile()
+	})
+}
+
+func (c *mqlSnowflakeNotebook) GetUrlId() *plugin.TValue[string] {
+	return &c.UrlId
+}
+
+func (c *mqlSnowflakeNotebook) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlSnowflakeNotebook) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 

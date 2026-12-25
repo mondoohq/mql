@@ -45,9 +45,24 @@ type agentDebugConfig struct {
 	ACLTokenReplication    bool                `json:"ACLTokenReplication"`
 	ACLResolverSettings    aclResolverSettings `json:"ACLResolverSettings"`
 	ConnectEnabled         bool                `json:"ConnectEnabled"`
-	AutoEncryptTLS         bool                `json:"AutoEncryptTLS"`
-	AutoEncryptAllowTLS    bool                `json:"AutoEncryptAllowTLS"`
-	VersionMetadata        string              `json:"VersionMetadata"`
+	// DefaultIntentionPolicy is empty when the agent does not set it, and on
+	// releases before 1.17, which have no such setting.
+	DefaultIntentionPolicy string `json:"DefaultIntentionPolicy"`
+
+	// HTTPAddrs and HTTPSAddrs are nil when the agent does not report them, and
+	// empty when the listener is off.
+	HTTPAddrs                []string `json:"HTTPAddrs"`
+	HTTPSAddrs               []string `json:"HTTPSAddrs"`
+	EnableRemoteScriptChecks *bool    `json:"EnableRemoteScriptChecks"`
+	UIConfig                 *struct {
+		Enabled *bool `json:"Enabled"`
+	} `json:"UIConfig"`
+	// EnableUI is where Consul before 1.9 reports UIConfig.Enabled.
+	EnableUI *bool `json:"EnableUI"`
+
+	AutoEncryptTLS      bool   `json:"AutoEncryptTLS"`
+	AutoEncryptAllowTLS bool   `json:"AutoEncryptAllowTLS"`
+	VersionMetadata     string `json:"VersionMetadata"`
 
 	// EncryptKey is the configured gossip key. The agent redacts it to
 	// "hidden" whether or not one is set, so it says nothing about whether the
@@ -121,6 +136,15 @@ func decodeAgentSelf(raw map[string]map[string]any) (*agentSelf, error) {
 		return nil, err
 	}
 	return &self, nil
+}
+
+// uiEnabled reports whether the agent serves the web UI, nil when it does not
+// say.
+func (c *agentDebugConfig) uiEnabled() *bool {
+	if c.UIConfig != nil {
+		return c.UIConfig.Enabled
+	}
+	return c.EnableUI
 }
 
 // aclEnabled reports whether the ACL system is switched on. Consul 1.12

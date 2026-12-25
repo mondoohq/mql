@@ -29,6 +29,17 @@ type Job struct {
 	CreatedBy JobAccount        `json:"createdBy"`
 	Initiator *JobInitiator     `json:"initiator"`
 	Status    JobStatus         `json:"status"`
+	HFToken   *JobToken         `json:"hfToken"`
+}
+
+// JobToken describes the Hugging Face access token a job holds. It is absent
+// on a job without one. The token value is never part of it; settingsUrl, a
+// link to the token's settings page, is not decoded.
+type JobToken struct {
+	OwnerName string `json:"ownerName"`
+	OrgName   string `json:"orgName"`
+	TokenRole string `json:"tokenRole"`
+	TokenID   string `json:"tokenId"`
 }
 
 // JobAccount is the user or organization a job belongs to, or the user who
@@ -106,6 +117,9 @@ type ScheduledJob struct {
 	Status      ScheduledJobStatus `json:"status"`
 	Owner       JobAccount         `json:"owner"`
 	JobSpec     JobSpec            `json:"jobSpec"`
+	// Initiator is the user or organization that set up the schedule.
+	Initiator     *JobAccount `json:"initiator"`
+	SuspendReason string      `json:"suspendReason"`
 }
 
 // ScheduledJobStatus names the last job the schedule started and when it
@@ -130,4 +144,5 @@ type JobSpec struct {
 	Labels      map[string]string `json:"labels"`
 	Secrets     JobSecretNames    `json:"secrets"`
 	Expose      *JobExpose        `json:"expose"`
+	HFToken     *JobToken         `json:"hfToken"`
 }

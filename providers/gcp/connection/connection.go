@@ -5,7 +5,6 @@ package connection
 
 import (
 	"errors"
-	"sync"
 
 	"github.com/mitchellh/hashstructure/v2"
 	"github.com/rs/zerolog/log"
@@ -42,12 +41,11 @@ type GcpConnection struct {
 
 	opts gcpConnectionOptions
 
-	// clientCache and credsCache memoize the HTTP client / credentials per
-	// sorted scope set so that the per-asset auth stack (credential parse,
-	// token source, HTTP transport) is built once rather than on every API
-	// call. Keyed by scopeCacheKey.
-	clientCache sync.Map
-	credsCache  sync.Map
+	// ownAuth holds what this connection built itself. A child asset that
+	// authenticates as its parent does uses the parent's cache through
+	// sharedAuth instead. Read both through auth().
+	ownAuth    authCache
+	sharedAuth *authCache
 }
 
 type gcpConnectionOptions struct {

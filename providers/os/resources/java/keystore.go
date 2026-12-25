@@ -88,6 +88,12 @@ type Entry struct {
 	// Certs holds DER-encoded certificates. A trusted entry has exactly one; a
 	// private-key entry carries its chain, which may be empty.
 	Certs [][]byte
+	// KeyCert is the DER-encoded certificate issued for the entry's private
+	// key, whose subject public key is the key's public half: the first of
+	// Certs for a private-key entry. Nil for a trusted entry, for a
+	// private-key entry with no chain, and for a chain certificate the last
+	// PKCS#12 fallback lists as an entry of its own.
+	KeyCert []byte
 }
 
 // Keystore is a parsed store.
@@ -258,6 +264,10 @@ func readJKSEntry(r *reader, version uint32) (Entry, error) {
 			}
 			entry.Certs = append(entry.Certs, der)
 		}
+		// Java stores the chain with the key's own certificate first.
+		if len(entry.Certs) > 0 {
+			entry.KeyCert = entry.Certs[0]
+		}
 
 	default:
 		return entry, fmt.Errorf("unknown entry tag %d", tag)
@@ -397,7 +407,7 @@ func readPKCS12(data []byte, password string) ([]Entry, error) {
 	}
 	entries := make([]Entry, 0, len(cas)+1)
 	if leaf != nil {
-		entries = append(entries, Entry{Certs: [][]byte{leaf.Raw}})
+		entries = append(entries, Entry{Certs: [][]byte{leaf.Raw}, KeyCert: leaf.Raw})
 	}
 	for _, ca := range cas {
 		// These belong to the key's chain, not to the trust anchors, which is
@@ -445,14 +455,20 @@ func pkcs12EntriesFromPEM(data []byte, password string) ([]Entry, error) {
 			continue
 		}
 		_, belongsToAKey := keyIDs[block.Headers["localKeyId"]]
-		entries = append(entries, Entry{
+		entry := Entry{
 			// friendlyName is where keytool records the alias. A store written
 			// by something else may not set one, which is why the resource does
 			// not identify an entry by its alias alone.
 			Alias:   block.Headers["friendlyName"],
 			Trusted: !belongsToAKey,
 			Certs:   [][]byte{block.Bytes},
-		})
+		}
+		if belongsToAKey {
+			// the certificate that shares a key's localKeyId is the one
+			// issued for that key
+			entry.KeyCert = block.Bytes
+		}
+		entries = append(entries, entry)
 	}
 	return entries, nil
 }

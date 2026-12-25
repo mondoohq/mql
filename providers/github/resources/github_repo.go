@@ -5,17 +5,19 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger"
@@ -36,37 +38,46 @@ const (
 	saCodeSecurity
 )
 
-func saEnabled(sa *github.SecurityAndAnalysis, field saField) bool {
+// saEnabled reports one feature of the security_and_analysis block, or nil when
+// GitHub does not state it. GitHub leaves the whole block out for a token
+// without admin access and in some listings, and leaves single features out
+// where they do not apply, so an absent status is unknown and never "off".
+func saEnabled(sa *github.SecurityAndAnalysis, field saField) *bool {
 	if sa == nil {
-		return false
+		return nil
 	}
+	var status *string
 	switch field {
 	case saAdvancedSecurity:
 		if sa.AdvancedSecurity != nil {
-			return sa.AdvancedSecurity.GetStatus() == "enabled"
+			status = sa.AdvancedSecurity.Status
 		}
 	case saSecretScanning:
 		if sa.SecretScanning != nil {
-			return sa.SecretScanning.GetStatus() == "enabled"
+			status = sa.SecretScanning.Status
 		}
 	case saSecretScanningPushProtection:
 		if sa.SecretScanningPushProtection != nil {
-			return sa.SecretScanningPushProtection.GetStatus() == "enabled"
+			status = sa.SecretScanningPushProtection.Status
 		}
 	case saDependabotSecurityUpdates:
 		if sa.DependabotSecurityUpdates != nil {
-			return sa.DependabotSecurityUpdates.GetStatus() == "enabled"
+			status = sa.DependabotSecurityUpdates.Status
 		}
 	case saSecretScanningValidityChecks:
 		if sa.SecretScanningValidityChecks != nil {
-			return sa.SecretScanningValidityChecks.GetStatus() == "enabled"
+			status = sa.SecretScanningValidityChecks.Status
 		}
 	case saCodeSecurity:
 		if sa.CodeSecurity != nil {
-			return sa.CodeSecurity.GetStatus() == "enabled"
+			status = sa.CodeSecurity.Status
 		}
 	}
-	return false
+	if status == nil {
+		return nil
+	}
+	enabled := *status == "enabled"
+	return &enabled
 }
 
 func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*mqlGithubRepository, error) {
@@ -105,9 +116,9 @@ func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*
 		"disabled":                            llx.BoolDataPtr(repo.Disabled),
 		"private":                             llx.BoolDataPtr(repo.Private),
 		"isFork":                              llx.BoolDataPtr(repo.Fork),
-		"watchersCount":                       llx.IntData(int64(repo.GetWatchersCount())),
+		"watchersCount":                       llx.IntData(int64(repo.GetStargazersCount())),
 		"forksCount":                          llx.IntData(int64(repo.GetForksCount())),
-		"openIssuesCount":                     llx.IntData(int64(repo.GetOpenIssues())),
+		"openIssuesCount":                     llx.IntData(int64(repo.GetOpenIssuesCount())),
 		"stargazersCount":                     llx.IntData(int64(repo.GetStargazersCount())),
 		"visibility":                          llx.StringDataPtr(repo.Visibility),
 		"allowAutoMerge":                      llx.BoolDataPtr(repo.AllowAutoMerge),
@@ -119,7 +130,7 @@ func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*
 		"hasProjects":                         llx.BoolData(repo.GetHasProjects()),
 		"hasWiki":                             llx.BoolData(repo.GetHasWiki()),
 		"hasPages":                            llx.BoolData(repo.GetHasPages()),
-		"hasDownloads":                        llx.BoolData(repo.GetHasDownloads()),
+		"hasDownloads":                        llx.BoolDataPtr(repo.HasDownloads),
 		"hasDiscussions":                      llx.BoolData(repo.GetHasDiscussions()),
 		"hasPullRequests":                     llx.BoolData(repo.GetHasPullRequests()),
 		"pullRequestCreationPolicy":           llx.StringDataPtr(repo.PullRequestCreationPolicy),
@@ -130,12 +141,12 @@ func newMqlGithubRepository(runtime *plugin.Runtime, repo *github.Repository) (*
 		"owner":                               ownerData,
 		"customProperties":                    llx.DictData(repo.CustomProperties),
 		"webCommitSignoffRequired":            llx.BoolDataPtr(repo.WebCommitSignoffRequired),
-		"advancedSecurityEnabled":             llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saAdvancedSecurity)),
-		"secretScanningEnabled":               llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saSecretScanning)),
-		"secretScanningPushProtectionEnabled": llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saSecretScanningPushProtection)),
-		"dependabotSecurityUpdatesEnabled":    llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saDependabotSecurityUpdates)),
-		"secretScanningValidityChecksEnabled": llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saSecretScanningValidityChecks)),
-		"codeSecurityEnabled":                 llx.BoolData(saEnabled(repo.SecurityAndAnalysis, saCodeSecurity)),
+		"advancedSecurityEnabled":             llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saAdvancedSecurity)),
+		"secretScanningEnabled":               llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saSecretScanning)),
+		"secretScanningPushProtectionEnabled": llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saSecretScanningPushProtection)),
+		"dependabotSecurityUpdatesEnabled":    llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saDependabotSecurityUpdates)),
+		"secretScanningValidityChecksEnabled": llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saSecretScanningValidityChecks)),
+		"codeSecurityEnabled":                 llx.BoolDataPtr(saEnabled(repo.SecurityAndAnalysis, saCodeSecurity)),
 	})
 	if err != nil {
 		return nil, err
@@ -439,135 +450,128 @@ func (g *mqlGithubRepository) getMergeRequests(state string) ([]any, error) {
 		listOpts.Page = resp.NextPage
 	}
 
-	// Requested teams belong to the repository's organization, resolved once
-	// on the first pull request that names one.
-	var teamOrg *llx.RawData
-
 	res := []any{}
-	for i := range allPulls {
-		pr := allPulls[i]
-
-		labels, err := convert.JsonToDictSlice(pr.Labels)
-		if err != nil {
-			return nil, err
-		}
-		ownerData := llx.NilData
-		if pr.User != nil {
-			ownerRes, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.User.ID),
-				"login": llx.StringDataPtr(pr.User.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			ownerData = llx.ResourceData(ownerRes, "github.user")
-		}
-
-		assigneesRes := []any{}
-		for i := range pr.Assignees {
-			assignee, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.Assignees[i].ID),
-				"login": llx.StringDataPtr(pr.Assignees[i].Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			assigneesRes = append(assigneesRes, assignee)
-		}
-
-		var milestone plugin.Resource
-		if pr.Milestone != nil {
-			m, err := newMqlGithubMilestone(g.MqlRuntime, pr.Milestone)
-			if err != nil {
-				return nil, err
-			}
-			milestone = m
-		}
-
-		requestedReviewers := make([]any, 0, len(pr.RequestedReviewers))
-		for _, reviewer := range pr.RequestedReviewers {
-			r, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(reviewer.ID),
-				"login": llx.StringDataPtr(reviewer.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			requestedReviewers = append(requestedReviewers, r)
-		}
-
-		headRepository := llx.NilData
-		if head := pr.GetHead(); head != nil && head.Repo != nil && head.Repo.ID != nil {
-			r, err := newMqlGithubRepository(g.MqlRuntime, head.Repo)
-			if err != nil {
-				return nil, err
-			}
-			headRepository = llx.ResourceData(r, "github.repository")
-		}
-
-		requestedTeams := make([]any, 0, len(pr.RequestedTeams))
-		if len(pr.RequestedTeams) > 0 {
-			if teamOrg == nil {
-				teamOrg = organizationResource(g.MqlRuntime, ownerLogin)
-			}
-			for _, team := range pr.RequestedTeams {
-				if team == nil || team.ID == nil {
-					continue
-				}
-				t, err := newMqlGithubTeam(g.MqlRuntime, team, teamOrg, false)
-				if err != nil {
-					return nil, err
-				}
-				requestedTeams = append(requestedTeams, t)
-			}
-		}
-
-		var mergedBy any
-		if pr.MergedBy != nil {
-			r, err := NewResource(g.MqlRuntime, "github.user", map[string]*llx.RawData{
-				"id":    llx.IntDataPtr(pr.MergedBy.ID),
-				"login": llx.StringDataPtr(pr.MergedBy.Login),
-			})
-			if err != nil {
-				return nil, err
-			}
-			mergedBy = r
-		}
-
-		args := map[string]*llx.RawData{
-			"id":                 llx.IntDataPtr(pr.ID),
-			"repoOwnerLogin":     llx.StringData(ownerLogin),
-			"number":             llx.IntData(int64(pr.GetNumber())),
-			"state":              llx.StringDataPtr(pr.State),
-			"labels":             llx.ArrayData(labels, types.Any),
-			"createdAt":          llx.TimeDataPtr(githubTimestamp(pr.CreatedAt)),
-			"updatedAt":          llx.TimeDataPtr(githubTimestamp(pr.UpdatedAt)),
-			"closedAt":           llx.TimeDataPtr(githubTimestamp(pr.ClosedAt)),
-			"title":              llx.StringDataPtr(pr.Title),
-			"owner":              ownerData,
-			"assignees":          llx.ArrayData(assigneesRes, types.Any),
-			"requestedReviewers": llx.ArrayData(requestedReviewers, types.Resource("github.user")),
-			"repoName":           llx.StringData(repoName),
-			"milestone":          llx.ResourceData(milestone, "github.milestone"),
-			"merged":             llx.BoolDataPtr(pr.Merged),
-			"mergedAt":           llx.TimeDataPtr(githubTimestamp(pr.MergedAt)),
-			"mergedBy":           llx.AnyData(mergedBy),
-			"authorAssociation":  llx.StringDataPtr(pr.AuthorAssociation),
-			"draft":              llx.BoolDataPtr(pr.Draft),
-			"headRepository":     headRepository,
-			"requestedTeams":     llx.ArrayData(requestedTeams, types.Resource("github.team")),
-			"mergeCommitSha":     llx.StringDataPtr(pr.MergeCommitSHA),
-		}
-		maps.Copy(args, pullRequestStackFields(pr))
-
-		r, err := CreateResource(g.MqlRuntime, "github.mergeRequest", args)
+	for _, pr := range allPulls {
+		r, err := newMqlGithubMergeRequest(g.MqlRuntime, ownerLogin, repoName, pr)
 		if err != nil {
 			return nil, err
 		}
 		res = append(res, r)
 	}
-
 	return res, nil
+}
+
+func newMqlGithubMergeRequest(runtime *plugin.Runtime, ownerLogin, repoName string, pr *github.PullRequest) (*mqlGithubMergeRequest, error) {
+	labels, err := convert.JsonToDictSlice(pr.Labels)
+	if err != nil {
+		return nil, err
+	}
+	ownerData := llx.NilData
+	if pr.User != nil {
+		ownerRes, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.User.ID),
+			"login": llx.StringDataPtr(pr.User.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		ownerData = llx.ResourceData(ownerRes, "github.user")
+	}
+
+	assigneesRes := []any{}
+	for i := range pr.Assignees {
+		assignee, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.Assignees[i].ID),
+			"login": llx.StringDataPtr(pr.Assignees[i].Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		assigneesRes = append(assigneesRes, assignee)
+	}
+
+	var milestone plugin.Resource
+	if pr.Milestone != nil {
+		m, err := newMqlGithubMilestone(runtime, pr.Milestone)
+		if err != nil {
+			return nil, err
+		}
+		milestone = m
+	}
+
+	requestedReviewers := make([]any, 0, len(pr.RequestedReviewers))
+	for _, reviewer := range pr.RequestedReviewers {
+		r, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(reviewer.ID),
+			"login": llx.StringDataPtr(reviewer.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		requestedReviewers = append(requestedReviewers, r)
+	}
+
+	headRepository := llx.NilData
+	if head := pr.GetHead(); head != nil && head.Repo != nil && head.Repo.ID != nil {
+		r, err := newMqlGithubRepository(runtime, head.Repo)
+		if err != nil {
+			return nil, err
+		}
+		headRepository = llx.ResourceData(r, "github.repository")
+	}
+
+	requestedTeams, err := githubTeamRefs(runtime, ownerLogin, pr.RequestedTeams)
+	if err != nil {
+		return nil, err
+	}
+
+	var mergedBy any
+	if pr.MergedBy != nil {
+		r, err := NewResource(runtime, "github.user", map[string]*llx.RawData{
+			"id":    llx.IntDataPtr(pr.MergedBy.ID),
+			"login": llx.StringDataPtr(pr.MergedBy.Login),
+		})
+		if err != nil {
+			return nil, err
+		}
+		mergedBy = r
+	}
+
+	// The deprecation covers Events API payloads only. Pull requests come from
+	// the REST endpoints here, which keep the field.
+	authorAssociation := pr.AuthorAssociation //nolint:staticcheck
+
+	args := map[string]*llx.RawData{
+		"id":                 llx.IntDataPtr(pr.ID),
+		"repoOwnerLogin":     llx.StringData(ownerLogin),
+		"number":             llx.IntData(int64(pr.GetNumber())),
+		"state":              llx.StringDataPtr(pr.State),
+		"labels":             llx.ArrayData(labels, types.Any),
+		"createdAt":          llx.TimeDataPtr(githubTimestamp(pr.CreatedAt)),
+		"updatedAt":          llx.TimeDataPtr(githubTimestamp(pr.UpdatedAt)),
+		"closedAt":           llx.TimeDataPtr(githubTimestamp(pr.ClosedAt)),
+		"title":              llx.StringDataPtr(pr.Title),
+		"owner":              ownerData,
+		"assignees":          llx.ArrayData(assigneesRes, types.Any),
+		"requestedReviewers": llx.ArrayData(requestedReviewers, types.Resource("github.user")),
+		"repoName":           llx.StringData(repoName),
+		"milestone":          llx.ResourceData(milestone, "github.milestone"),
+		"merged":             llx.BoolDataPtr(pr.Merged),
+		"mergedAt":           llx.TimeDataPtr(githubTimestamp(pr.MergedAt)),
+		"mergedBy":           llx.AnyData(mergedBy),
+		"authorAssociation":  llx.StringDataPtr(authorAssociation),
+		"draft":              llx.BoolDataPtr(pr.Draft),
+		"headRepository":     headRepository,
+		"requestedTeams":     llx.ArrayData(requestedTeams, types.Resource("github.team")),
+		"mergeCommitSha":     llx.StringDataPtr(pr.MergeCommitSHA),
+	}
+	maps.Copy(args, pullRequestStackFields(pr))
+
+	r, err := CreateResource(runtime, "github.mergeRequest", args)
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlGithubMergeRequest), nil
 }
 
 func (g *mqlGithubRepository) allMergeRequests() ([]any, error) {
@@ -727,6 +731,105 @@ type githubRequiredPullRequestReviews struct {
 	BypassPullRequestAllowances  *githubBypassAllowances      `json:"bypassPullRequestAllowances"`
 }
 
+// classifyBranchProtectionErr decides what a failed read of a branch's classic
+// protection rules means. A nil return means the caller reports null.
+//
+// GitHub says "Branch not protected" for a branch without classic protection,
+// which includes one that only rulesets protect: there are no rules to report.
+// A token without admin access gets a plain 404 instead, whether or not the
+// branch has rules, so that one is a refusal.
+func classifyBranchProtectionErr(err error, ownerLogin, repoName, branchName string) error {
+	switch {
+	case errors.Is(err, github.ErrBranchNotProtected):
+		return nil
+	case githubResponseStatus(err) == http.StatusNotFound:
+		if plugin.StructuredErrors() {
+			return llx.Forbidden(err, llx.WithPermissions("administration:read"))
+		}
+		log.Warn().Err(err).Str("owner", ownerLogin).Str("repo", repoName).Str("branch", branchName).
+			Msg("the branch protection rules are not readable with this token; reporting them as unknown")
+		return nil
+	case githubForbidden(err) && plugin.StructuredErrors():
+		return llx.Forbidden(err, llx.WithPermissions("administration:read"))
+	}
+	return err
+}
+
+// classicProtectionEnabledRaw reads whether a classic protection rule applies to
+// a branch. The branch record states it to every token that can read the
+// repository, unlike the rules themselves. The SDK does not decode the
+// attribute, and nil means the record does not carry it.
+func classicProtectionEnabledRaw(ctx context.Context, client *github.Client, ownerLogin, repoName, branchName string) (*bool, error) {
+	req, err := client.NewRequest(ctx, http.MethodGet,
+		fmt.Sprintf("repos/%v/%v/branches/%v", ownerLogin, repoName, url.PathEscape(branchName)), nil)
+	if err != nil {
+		return nil, err
+	}
+	var branch struct {
+		Protection *struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"protection"`
+	}
+	if _, err := client.Do(req, &branch); err != nil {
+		return nil, err
+	}
+	if branch.Protection == nil {
+		return nil, nil
+	}
+	return branch.Protection.Enabled, nil
+}
+
+func (g *mqlGithubBranch) classicProtectionEnabled() (bool, error) {
+	if g.IsProtected.Error != nil {
+		return false, g.IsProtected.Error
+	}
+	if !g.IsProtected.Data {
+		return false, nil
+	}
+	if g.RepoName.Error != nil {
+		return false, g.RepoName.Error
+	}
+	if g.Name.Error != nil {
+		return false, g.Name.Error
+	}
+	if g.Owner.Error != nil {
+		return false, g.Owner.Error
+	}
+	owner := g.Owner.Data
+	if owner == nil {
+		return allowlistBool(nil, &g.ClassicProtectionEnabled)
+	}
+	if owner.Login.Error != nil {
+		return false, owner.Login.Error
+	}
+
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	enabled, err := classicProtectionEnabledRaw(conn.Context(), conn.Client(), owner.Login.Data, g.RepoName.Data, g.Name.Data)
+	if err != nil {
+		if err := classifyReadErr(err, "classic branch protection", owner.Login.Data+"/"+g.RepoName.Data); err != nil {
+			return false, err
+		}
+	}
+	return allowlistBool(enabled, &g.ClassicProtectionEnabled)
+}
+
+// requiredStatusChecksDict converts the required status checks to a dict. The
+// SDK type drops an empty `contexts` or `checks` list when it is marshaled, so
+// a list that GitHub reports as empty is put back: it is not an absent one.
+func requiredStatusChecksDict(rsc *github.RequiredStatusChecks) (map[string]any, error) {
+	res, err := convert.JsonToDict(rsc)
+	if err != nil || rsc == nil {
+		return res, err
+	}
+	if rsc.Contexts != nil && len(rsc.Contexts) == 0 {
+		res["contexts"] = []any{}
+	}
+	if rsc.Checks != nil && len(rsc.Checks) == 0 {
+		res["checks"] = []any{}
+	}
+	return res, nil
+}
+
 func (g *mqlGithubBranch) protectionRules() (*mqlGithubBranchprotection, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 	var err error
@@ -768,16 +871,14 @@ func (g *mqlGithubBranch) protectionRules() (*mqlGithubBranchprotection, error) 
 
 	branchProtection, _, err := conn.Client().Repositories.GetBranchProtection(conn.Context(), ownerName, repoName, branchName)
 	if err != nil {
-		// NOTE it is possible that the branch does not have any protection rules, therefore we don't return an error
-		if strings.Contains(err.Error(), "Not Found") {
-			g.ProtectionRules.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
+		if err := classifyBranchProtectionErr(err, ownerName, repoName, branchName); err != nil {
+			return nil, err
 		}
-		// TODO: figure out if the client has the permission to fetch the protection rules
-		return nil, err
+		g.ProtectionRules.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 
-	rsc, err := convert.JsonToDict(branchProtection.RequiredStatusChecks)
+	rsc, err := requiredStatusChecksDict(branchProtection.RequiredStatusChecks)
 	if err != nil {
 		return nil, err
 	}
@@ -2138,6 +2239,9 @@ func (g *mqlGithubRepository) getIssues(state string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlIssue := r.(*mqlGithubIssue)
+		mqlIssue.cacheOwner = ownerLogin
+		mqlIssue.cacheRepo = repoName
 		res = append(res, r)
 	}
 	return res, nil
@@ -2539,6 +2643,71 @@ func listDependabotAlertsRaw(ctx context.Context, client *github.Client, ownerLo
 	return allAlerts, nil
 }
 
+type mqlGithubDependabotAlertInternal struct {
+	cacheAlert *github.DependabotAlert
+}
+
+func (g *mqlGithubDependabotAlert) assignees() ([]any, error) {
+	return githubUserRefs(g.MqlRuntime, g.cacheAlert.Assignees)
+}
+
+func (g *mqlGithubDependabotAlert) dismissalRequestedBy() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheAlert.GetDismissalRequest().GetRequester(), &g.DismissalRequestedBy)
+}
+
+type mqlGithubCodeScanningAlertInternal struct {
+	cacheOwner string
+	cacheRepo  string
+	cacheAlert *github.Alert
+}
+
+func (g *mqlGithubCodeScanningAlert) dismissalApprovedBy() (*mqlGithubUser, error) {
+	return embeddedUser(g.MqlRuntime, g.cacheAlert.GetDismissalApprovedBy(), &g.DismissalApprovedBy)
+}
+
+func (g *mqlGithubCodeScanningAlert) assignees() ([]any, error) {
+	return githubUserRefs(g.MqlRuntime, g.cacheAlert.Assignees)
+}
+
+// linkedMergeRequests reads each pull request on its own. The alert carries a
+// reduced copy, and a pull request built from it would be cached and reported
+// everywhere else with most of its fields missing.
+func (g *mqlGithubCodeScanningAlert) linkedMergeRequests() ([]any, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	res := make([]any, 0, len(g.cacheAlert.LinkedPullRequests))
+	for _, linked := range g.cacheAlert.LinkedPullRequests {
+		if linked.GetNumber() == 0 {
+			continue
+		}
+		pr, _, err := conn.Client().PullRequests.Get(conn.Context(), g.cacheOwner, g.cacheRepo, linked.GetNumber())
+		if err != nil {
+			return unreadList(err, &g.LinkedMergeRequests, "pull requests linked to a code scanning alert", g.cacheOwner+"/"+g.cacheRepo)
+		}
+		r, err := newMqlGithubMergeRequest(g.MqlRuntime, g.cacheOwner, g.cacheRepo, pr)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (g *mqlGithubRepository) hashAlgorithm() (string, error) {
+	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
+	owner, repo, err := repoOwnerAndName(g)
+	if err != nil {
+		return "", err
+	}
+	res, _, err := conn.Client().Repositories.GetHashAlgorithm(conn.Context(), owner, repo)
+	if err != nil {
+		if err := classifyReadErr(err, "hash algorithm", owner+"/"+repo); err != nil {
+			return "", err
+		}
+		return optionalString(nil, &g.HashAlgorithm)
+	}
+	return optionalString(&res.HashAlgorithm, &g.HashAlgorithm)
+}
+
 func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 	ownerLogin, repoName, err := repoOwnerAndName(g)
@@ -2588,6 +2757,11 @@ func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 			return nil, err
 		}
 
+		dismissalRequest := alert.DismissalRequest
+		if dismissalRequest == nil {
+			dismissalRequest = &github.DependabotAlertDismissalRequest{}
+		}
+
 		mqlAlert, err := CreateResource(g.MqlRuntime, "github.dependabotAlert", map[string]*llx.RawData{
 			"__id":                  llx.StringData(alertID("github.dependabotAlert", ownerLogin, repoName, int64(alert.GetNumber()))),
 			"number":                llx.IntData(int64(alert.GetNumber())),
@@ -2606,10 +2780,14 @@ func (g *mqlGithubRepository) dependabotAlerts() ([]any, error) {
 			"dismissedBy":           llx.AnyData(dismissedBy),
 			"dismissedReason":       llx.StringData(alert.GetDismissedReason()),
 			"dismissedComment":      llx.StringData(alert.GetDismissedComment()),
+
+			"dismissalRequestStatus": llx.StringDataPtr(dismissalRequest.Status),
+			"dismissalRequestedAt":   llx.TimeDataPtr(githubTime(dismissalRequest.CreatedAt)),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlAlert.(*mqlGithubDependabotAlert).cacheAlert = alert
 		res = append(res, mqlAlert)
 	}
 
@@ -2951,10 +3129,86 @@ func (g *mqlGithubRepository) codeScanningAlerts() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		cached := mqlAlert.(*mqlGithubCodeScanningAlert)
+		cached.cacheOwner = ownerLogin
+		cached.cacheRepo = repoName
+		cached.cacheAlert = alert
 		res = append(res, mqlAlert)
 	}
 
 	return res, nil
+}
+
+const (
+	// sbomPollInterval is the first wait between two reads of an SBOM report
+	// that GitHub is still generating. It doubles up to sbomPollMaxInterval.
+	sbomPollInterval    = 2 * time.Second
+	sbomPollMaxInterval = 15 * time.Second
+	// sbomPollTimeout bounds the wait for one repository's report.
+	sbomPollTimeout = 3 * time.Minute
+	// maxSBOMSize bounds a downloaded report. A large monorepo's report is tens
+	// of megabytes.
+	maxSBOMSize = 256 << 20
+)
+
+// fetchSBOM asks GitHub to generate the SPDX report of a repository, waits for
+// it and downloads it. It returns an Unavailable error when the report is not
+// ready within timeout.
+func fetchSBOM(ctx context.Context, client *github.Client, owner, repo string, interval, timeout time.Duration) (*github.SBOMInfo, error) {
+	generation, _, err := client.DependencyGraph.GenerateSBOM(ctx, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	reportURL, err := url.Parse(generation.GetSBOMURL())
+	if err != nil {
+		return nil, err
+	}
+	reportID := path.Base(reportURL.Path)
+	if reportURL.Path == "" || reportID == "/" {
+		return nil, llx.MalformedData(fmt.Errorf("GitHub returned no SBOM report URL for %s/%s", owner, repo))
+	}
+
+	deadline := time.Now().Add(timeout)
+	for {
+		// Without a client for the redirect, FetchSBOM returns the pre-signed
+		// download URL.
+		_, downloadURL, _, err := client.DependencyGraph.FetchSBOM(ctx, owner, repo, reportID, nil)
+		if err == nil {
+			data, err := downloadPresigned(ctx, "SBOM report", downloadURL, maxSBOMSize)
+			if err != nil {
+				return nil, err
+			}
+			var info *github.SBOMInfo
+			if err := json.Unmarshal(data, &info); err != nil {
+				return nil, llx.MalformedData(err)
+			}
+			return info, nil
+		}
+		var pending *github.AcceptedError
+		if !errors.As(err, &pending) {
+			return nil, err
+		}
+		if time.Now().Add(interval).After(deadline) {
+			return nil, llx.Unavailable(fmt.Errorf("GitHub did not finish the SBOM report of %s/%s within %s", owner, repo, timeout))
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		interval = min(interval*2, sbomPollMaxInterval)
+	}
+}
+
+// fetchSBOMSync reads the SPDX report from the synchronous export, which
+// GitHub.com may turn off since its sunset date, 2026-11-13. Only GitHub
+// Enterprise Server needs it.
+func fetchSBOMSync(ctx context.Context, client *github.Client, owner, repo string) (*github.SBOMInfo, error) {
+	sbom, _, err := client.DependencyGraph.GetSBOM(ctx, owner, repo) //nolint:staticcheck // SA1019: see above
+	if err != nil {
+		return nil, err
+	}
+	return sbom.GetSBOM(), nil
 }
 
 func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
@@ -2965,7 +3219,14 @@ func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
 		return nil, err
 	}
 
-	result, _, err := conn.Client().DependencyGraph.GetSBOM(conn.Context(), ownerLogin, repoName)
+	info, err := fetchSBOM(conn.Context(), conn.Client(), ownerLogin, repoName, sbomPollInterval, sbomPollTimeout)
+	if githubResponseStatus(err) == http.StatusNotFound {
+		// A GitHub Enterprise Server release without the asynchronous reports
+		// answers 404 and still has the synchronous export.
+		if enterprise, verErr := conn.IsEnterpriseServer(); verErr == nil && enterprise {
+			info, err = fetchSBOMSync(conn.Context(), conn.Client(), ownerLogin, repoName)
+		}
+	}
 	if err != nil {
 		// The dependency graph is not enabled on every repository, and reading
 		// it needs its own permission; both are a valid empty state.
@@ -2976,11 +3237,10 @@ func (g *mqlGithubRepository) spdxSbom() (*mqlGithubRepositorySbom, error) {
 		}
 		return nil, err
 	}
-	if result == nil || result.SBOM == nil {
+	if info == nil {
 		g.SpdxSbom.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	info := result.SBOM
 
 	var createdAt *time.Time
 	if info.CreationInfo != nil && info.CreationInfo.Created != nil {
@@ -3166,57 +3426,70 @@ func githubResponseStatus(err error) int {
 	return 0
 }
 
+// vulnerabilityAlertsEnabledRaw reads whether Dependabot alerts are on, or nil
+// when the token may not know.
+//
+// GitHub answers 204 for enabled and 404 for disabled, but it also answers 404
+// to a token without admin access. Only the message tells the two apart:
+// "Vulnerability alerts are disabled." against a plain "Not Found". The SDK
+// reports every 404 as disabled, so the request is made here.
+func vulnerabilityAlertsEnabledRaw(ctx context.Context, client *github.Client, ownerLogin, repoName string) (*bool, error) {
+	req, err := client.NewRequest(ctx, http.MethodGet,
+		fmt.Sprintf("repos/%v/%v/vulnerability-alerts", ownerLogin, repoName), nil)
+	if err != nil {
+		return nil, err
+	}
+	_, err = client.Do(req, nil)
+	if err == nil {
+		return new(true), nil
+	}
+
+	var ghErr *github.ErrorResponse
+	notFound := githubResponseStatus(err) == http.StatusNotFound
+	if notFound && errors.As(err, &ghErr) && strings.Contains(strings.ToLower(ghErr.Message), "disabled") {
+		return new(false), nil
+	}
+	if !notFound && !githubForbidden(err) {
+		return nil, err
+	}
+	if plugin.StructuredErrors() {
+		return nil, llx.Forbidden(err, llx.WithPermissions("administration:read"))
+	}
+	log.Warn().Err(err).Str("owner", ownerLogin).Str("repo", repoName).
+		Msg("the Dependabot alerts setting is not readable with this token; reporting it as unknown")
+	return nil, nil
+}
+
 func (g *mqlGithubRepository) vulnerabilityAlertsEnabled() (bool, error) {
 	conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
 	ownerLogin, repoName, err := repoOwnerAndName(g)
 	if err != nil {
 		return false, err
 	}
-	enabled, _, err := conn.Client().Repositories.GetVulnerabilityAlerts(conn.Context(), ownerLogin, repoName)
+	enabled, err := vulnerabilityAlertsEnabledRaw(conn.Context(), conn.Client(), ownerLogin, repoName)
 	if err != nil {
-		switch githubResponseStatus(err) {
-		case http.StatusNotFound:
-			// Feature does not apply to this repo (e.g., archived repos
-			// where the setting is disabled at the org level). Surface
-			// as `false` cleanly.
-			return false, nil
-		case http.StatusForbidden:
-			// Caller lacks permission to read the setting. Returning
-			// `false` would falsely report "alerts disabled", so we log
-			// a warning to surface the unreliable result and still
-			// return false so the rest of the audit row renders.
-			log.Warn().Err(err).Str("owner", ownerLogin).Str("repo", repoName).
-				Msg("permission denied reading vulnerability-alerts setting; reporting as disabled")
-			return false, nil
-		}
 		return false, err
 	}
-	return enabled, nil
+	return allowlistBool(enabled, &g.VulnerabilityAlertsEnabled)
 }
 
-func privateVulnerabilityReportingEnabledRaw(ctx context.Context, client *github.Client, ownerLogin, repoName string) (bool, error) {
+// privateVulnerabilityReportingEnabledRaw reads whether private vulnerability
+// reporting is on, or nil when GitHub does not say.
+func privateVulnerabilityReportingEnabledRaw(ctx context.Context, client *github.Client, ownerLogin, repoName string) (*bool, error) {
 	enabled, _, err := client.Repositories.IsPrivateReportingEnabled(ctx, ownerLogin, repoName)
-	if err != nil {
-		switch githubResponseStatus(err) {
-		case http.StatusNotFound:
-			return false, nil
-		case http.StatusUnprocessableEntity:
-			// GitHub answers 422 "Repository must be public and not archived"
-			// for every private or archived repository. The setting genuinely
-			// cannot be on for those, so this is a normal answer, not a
-			// failure: letting it escape fails the entire repository listing
-			// this field was read from.
-			log.Debug().Str("owner", ownerLogin).Str("repo", repoName).
-				Msg("private vulnerability reporting is unavailable for this repository (private or archived)")
-			return false, nil
-		case http.StatusForbidden:
-			log.Warn().Err(err).Str("owner", ownerLogin).Str("repo", repoName).
-				Msg("permission denied reading private-vulnerability-reporting setting; reporting as disabled")
-			return false, nil
-		}
-		return false, err
+	if err == nil {
+		return &enabled, nil
 	}
-	return enabled, nil
+	if githubResponseStatus(err) == http.StatusUnprocessableEntity {
+		// GitHub answers 422 "Repository must be public and not archived" for
+		// every private or archived repository. The setting genuinely cannot be
+		// on for those, so this is a normal answer, not a failure: letting it
+		// escape fails the entire repository listing this field was read from.
+		log.Debug().Str("owner", ownerLogin).Str("repo", repoName).
+			Msg("private vulnerability reporting is unavailable for this repository (private or archived)")
+		return new(false), nil
+	}
+	return nil, classifyReadErr(err, "private vulnerability reporting", ownerLogin+"/"+repoName)
 }
 
 func (g *mqlGithubRepository) privateVulnerabilityReportingEnabled() (bool, error) {
@@ -3225,5 +3498,9 @@ func (g *mqlGithubRepository) privateVulnerabilityReportingEnabled() (bool, erro
 	if err != nil {
 		return false, err
 	}
-	return privateVulnerabilityReportingEnabledRaw(conn.Context(), conn.Client(), ownerLogin, repoName)
+	enabled, err := privateVulnerabilityReportingEnabledRaw(conn.Context(), conn.Client(), ownerLogin, repoName)
+	if err != nil {
+		return false, err
+	}
+	return allowlistBool(enabled, &g.PrivateVulnerabilityReportingEnabled)
 }

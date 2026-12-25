@@ -102,6 +102,8 @@ type dockerfileStageEval struct {
 	vars *dockerfileVars
 	// runsAsRoot is the stage's effective user resolution
 	runsAsRoot bool
+	// hasUser is whether the stage, or one it is built from, sets USER
+	hasUser bool
 	// shell is how the stage's shell-form commands are tokenized
 	shell shellSyntax
 }
@@ -175,6 +177,8 @@ type stageEval struct {
 	// parentRunsAsRoot is the effective user resolution of the stage this one
 	// is built FROM; true for an external image, whose USER is not visible
 	parentRunsAsRoot bool
+	// parentHasUser is whether the stage this one is built FROM sets a user
+	parentHasUser bool
 	// shell is how shell-form commands are tokenized at this point
 	shell shellSyntax
 }
@@ -196,16 +200,17 @@ func (e *dockerfileEval) startStage(stage instructions.Stage) (*stageEval, strin
 		s.shell = parent.shell
 		s.vars = parent.vars.clone()
 		s.parentRunsAsRoot = parent.runsAsRoot
+		s.parentHasUser = parent.hasUser
 	}
 	return s, baseName, platform
 }
 
 // finishStage records the stage for later stages built FROM it.
-func (e *dockerfileEval) finishStage(stage instructions.Stage, s *stageEval, runsAsRoot bool) {
+func (e *dockerfileEval) finishStage(stage instructions.Stage, s *stageEval, runsAsRoot, hasUser bool) {
 	if stage.Name == "" {
 		return
 	}
-	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, shell: s.shell}
+	e.stages[strings.ToLower(stage.Name)] = &dockerfileStageEval{vars: s.vars, runsAsRoot: runsAsRoot, hasUser: hasUser, shell: s.shell}
 }
 
 // env applies an ENV pair and returns its value as the build sets it.

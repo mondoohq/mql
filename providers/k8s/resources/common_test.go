@@ -5,6 +5,10 @@ package resources
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -318,4 +322,221 @@ func TestInitNamespacedResourceLookup(t *testing.T) {
 		"name": llx.StringData("does-not-exist"),
 	})
 	assert.ErrorIs(t, err, ErrResourceNotFound)
+}
+
+// Two files of one manifest folder may declare the same object, once per
+// environment. Each keeps its own settings, containers and source.
+func TestSameNameObjectsInSeveralFiles(t *testing.T) {
+	const deployment = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: %d
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/web:%s
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: ClusterIP
+  externalIPs: ["%s"]
+`
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "dev.yaml"), fmt.Appendf(nil, deployment, 1, "dev", "10.0.0.1"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "prod.yaml"), fmt.Appendf(nil, deployment, 3, "prod", "8.8.4.4"), 0o600))
+	runtime := manifestRuntime(t, manifest.WithManifestFile(dir))
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+
+	deployments := root.GetDeployments()
+	require.NoError(t, deployments.Error)
+	require.Len(t, deployments.Data, 2)
+	for i, want := range []struct {
+		env      string
+		replicas int64
+		exposed  bool
+	}{{"dev", 1, false}, {"prod", 3, true}} {
+		d := deployments.Data[i].(*mqlK8sDeployment)
+		assert.Equal(t, "deployment:default:web@"+want.env+".yaml", d.Id.Data)
+		assert.Equal(t, want.replicas, d.GetDesiredReplicas().Data)
+		containers := d.GetContainers()
+		require.NoError(t, containers.Error)
+		require.Len(t, containers.Data, 1)
+		assert.Equal(t, "registry.example.com/web:"+want.env, containers.Data[0].(*mqlK8sContainer).ImageName.Data)
+		assert.Equal(t, filepath.Join(dir, want.env+".yaml"), d.GetContext().Data.Path.Data)
+
+		exposures := root.GetServices().Data[i].(*mqlK8sService).GetNetworkExposures()
+		require.NoError(t, exposures.Error)
+		require.Len(t, exposures.Data, 1)
+		assert.Equal(t, want.exposed, exposures.Data[0].(*mqlK8sNetworkExposure).InternetExposed.Data)
+	}
+}
+
+// Synthetic: two environments in one folder that declare the same names with
+// different settings. Whatever is derived from an object, and the way back to
+// the object, stays within its environment.
+func TestDerivedResourcesOfSameNameObjects(t *testing.T) {
+	const environment = `apiVersion: v1
+kind: Node
+metadata: {name: node-ENV}
+status:
+  addresses: [{type: ExternalIP, address: ADDRESS}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  labels: {env: ENV}
+  annotations: {k8s.v1.cni.cncf.io/networks: storage}
+spec:
+  nodeName: node-ENV
+  containers:
+    - name: web
+      image: registry.example.com/web:ENV
+      ports: [{containerPort: 80, hostPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web}
+spec:
+  selector: {matchLabels: {env: ENV}}
+  template:
+    metadata: {labels: {env: ENV}}
+    spec: {containers: [{name: web, image: "registry.example.com/web:ENV"}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web}
+spec:
+  selector: {env: ENV}
+  externalIPs: [ADDRESS]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: backend-ENV}
+spec:
+  selector: {env: ENV}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web}
+spec:
+  podSelector: {matchLabels: {env: ENV}}
+  policyTypes: [POLICYTYPE]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: web}
+spec:
+  hostnames: [ENV.example.com]
+  parentRefs: [{name: edge}]
+  rules:
+    - backendRefs: [{name: backend-ENV, port: 80}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: reader-ENV}
+rules: [{apiGroups: [""], resources: [secrets], verbs: [get]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: web}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: reader-ENV}
+subjects: [{kind: User, name: jane}]
+`
+	envs := []string{"dev", "prod"}
+	addresses := []string{"8.8.8.8", "8.8.4.4"}
+	dir := t.TempDir()
+	for i, env := range envs {
+		content := strings.NewReplacer("ENV", env, "ADDRESS", addresses[i], "POLICYTYPE", []string{"Ingress", "Egress"}[i]).Replace(environment)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, env+".yaml"), []byte(content), 0o600))
+	}
+	runtime := manifestRuntime(t, manifest.WithManifestFile(dir))
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+
+	exposuresOf := func(t *testing.T, list *plugin.TValue[[]any], kind string) []*mqlK8sNetworkExposure {
+		t.Helper()
+		require.NoError(t, list.Error)
+		return itemsNamed(list.Data, func(e *mqlK8sNetworkExposure) bool { return e.SourceKind.Data == kind })
+	}
+	coverages := root.GetNetworkPolicyCoverages()
+	require.NoError(t, coverages.Error)
+	coveragesNamed := func(prefix string) []*mqlK8sNetworkPolicyCoverage {
+		return itemsNamed(coverages.Data, func(c *mqlK8sNetworkPolicyCoverage) bool { return strings.HasPrefix(c.MqlID(), prefix) })
+	}
+	pods := root.GetPods()
+	require.NoError(t, pods.Error)
+	require.Len(t, pods.Data, 2)
+
+	for i, env := range envs {
+		t.Run(env, func(t *testing.T) {
+			pod := pods.Data[i].(*mqlK8sPod)
+			suffix := "@" + env + ".yaml"
+
+			coverage := pod.GetNetworkPolicyCoverage()
+			require.NoError(t, coverage.Error)
+			require.NotNil(t, coverage.Data)
+			assert.Equal(t, "primary-interface:default:web"+suffix, coverage.Data.MqlID())
+			assert.Equal(t, env == "dev", coverage.Data.DefaultDenyIngress.Data)
+			assert.Equal(t, env == "prod", coverage.Data.DefaultDenyEgress.Data)
+			assert.Same(t, pod, coverage.Data.GetPod().Data)
+
+			secondary := coveragesNamed("secondary-interface:")
+			require.Len(t, secondary, 2)
+			assert.True(t, strings.HasSuffix(secondary[i].MqlID(), suffix), secondary[i].MqlID())
+			assert.Same(t, pod, secondary[i].GetPod().Data)
+
+			policy := root.GetNetworkPolicies().Data[i].(*mqlK8sNetworkpolicy)
+			assert.Equal(t, []any{policy}, pod.GetNetworkPolicies().Data)
+			assert.Equal(t, []any{policy}, policy.GetCoverage().Data.GetNetworkPolicies().Data)
+
+			hostPort := exposuresOf(t, pod.GetExposures(), "Pod")
+			require.Len(t, hostPort, 1)
+			assert.Equal(t, []any{addresses[i]}, hostPort[0].Addresses.Data)
+			assert.Same(t, pod, hostPort[0].GetPod().Data)
+			nodes := hostPort[0].GetNodes()
+			require.NoError(t, nodes.Error)
+			require.Len(t, nodes.Data, 1)
+			assert.Equal(t, "node-"+env, nodes.Data[0].(*mqlK8sNode).Name.Data)
+
+			deployment := root.GetDeployments().Data[i].(*mqlK8sDeployment)
+			services := exposuresOf(t, deployment.GetExposures(), "Service")
+			web := []*mqlK8sNetworkExposure{}
+			for _, e := range services {
+				if e.Name.Data == "web" {
+					web = append(web, e)
+				}
+			}
+			require.Len(t, web, 1)
+			assert.Equal(t, []any{addresses[i]}, web[0].Addresses.Data)
+			assert.Same(t, root.GetServices().Data[2*i], web[0].GetService().Data)
+			assert.Equal(t, []any{pod}, web[0].GetPods().Data)
+
+			routes := exposuresOf(t, root.GetNetworkExposures(), "HTTPRoute")
+			require.Len(t, routes, 2)
+			assert.Equal(t, []any{env + ".example.com"}, routes[i].Addresses.Data)
+			assert.Equal(t, []any{pod}, routes[i].GetPods().Data)
+			assert.Same(t, root.GetHttpRoutes().Data[i], routes[i].GetHttpRoute().Data)
+		})
+	}
+
+	whoCan, err := NewResource(runtime, "k8s.rbac.whoCan", map[string]*llx.RawData{
+		"verb": llx.StringData("get"), "resource": llx.StringData("secrets"), "namespace": llx.StringData("default"),
+	})
+	require.NoError(t, err)
+	grants := whoCan.(*mqlK8sRbacWhoCan).GetGrants()
+	require.NoError(t, grants.Error)
+	require.Len(t, grants.Data, 2)
+	for i := range envs {
+		assert.Same(t, root.GetRolebindings().Data[i], grants.Data[i].(*mqlK8sRbacWhoCanGrant).RoleBinding.Data)
+	}
 }

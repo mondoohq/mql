@@ -54,6 +54,13 @@ func TestPresenceField(t *testing.T) {
 	assert.Equal(t, false, presenceField(row, "password").Value)
 	assert.Equal(t, false, presenceField(row, "key").Value)
 	assert.Nil(t, presenceField(row, "absent").Value)
+
+	// Measured: RouterOS 7.25.3 CHR, 2026-12-23. A user without the sensitive
+	// policy reads this for a WireGuard peer with a preshared key and for one
+	// without.
+	masked := map[string]string{"preshared-key": "*****"}
+	assert.Nil(t, presenceField(masked, "preshared-key").Value)
+	assert.NoError(t, presenceField(masked, "preshared-key").Error)
 }
 
 func TestFirewallRuleArgs(t *testing.T) {
@@ -183,13 +190,13 @@ func TestFirewallRuleDisabledAbsent(t *testing.T) {
 	for _, row := range rows {
 		_, has := row["disabled"]
 		require.False(t, has, "fixture row %s carries disabled", row[".id"])
-		assert.Equal(t, false, firewallRuleDisabled(row).Value, row[".id"])
+		assert.Equal(t, false, flagField(row, "disabled").Value, row[".id"])
 	}
 
-	assert.Equal(t, true, firewallRuleDisabled(map[string]string{".id": "*1", "disabled": "true"}).Value)
-	assert.Equal(t, false, firewallRuleDisabled(map[string]string{".id": "*1", "disabled": "false"}).Value)
+	assert.Equal(t, true, flagField(map[string]string{".id": "*1", "disabled": "true"}, "disabled").Value)
+	assert.Equal(t, false, flagField(map[string]string{".id": "*1", "disabled": "false"}, "disabled").Value)
 	// not read from a device: stays null
-	assert.Nil(t, firewallRuleDisabled(map[string]string{}).Value)
+	assert.Nil(t, flagField(map[string]string{}, "disabled").Value)
 }
 
 // TestFirewallMatchers covers the rows captured from rules that use every

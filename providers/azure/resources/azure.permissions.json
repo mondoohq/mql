@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.23.0",
-  "generated_at": "2026-12-11T15:14:01-08:00",
+  "version": "14.26.1",
+  "generated_at": "2026-12-23T23:22:19+01:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -190,10 +190,12 @@
     "Microsoft.MachineLearningServices/workspaces/computes/read",
     "Microsoft.MachineLearningServices/workspaces/connections/read",
     "Microsoft.MachineLearningServices/workspaces/datastores/read",
+    "Microsoft.MachineLearningServices/workspaces/jobs/read",
     "Microsoft.MachineLearningServices/workspaces/models/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/deployments/read",
     "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/read",
     "Microsoft.MachineLearningServices/workspaces/read",
+    "Microsoft.MachineLearningServices/workspaces/schedules/read",
     "Microsoft.MachineLearningServices/workspaces/serverlessEndpoints/read",
     "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
     "Microsoft.ManagedIdentity/userAssignedIdentities/read",
@@ -1050,7 +1052,7 @@
     {
       "permission": "Microsoft.DBforMySQL/flexibleServers/read",
       "service": "Microsoft.DBforMySQL",
-      "action": "NewListPager",
+      "action": "Get",
       "source_file": "mysql.go"
     },
     {
@@ -1534,6 +1536,12 @@
       "source_file": "machinelearning_data.go"
     },
     {
+      "permission": "Microsoft.MachineLearningServices/workspaces/jobs/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListPager",
+      "source_file": "machinelearning_jobs.go"
+    },
+    {
       "permission": "Microsoft.MachineLearningServices/workspaces/models/read",
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListPager",
@@ -1556,6 +1564,12 @@
       "service": "Microsoft.MachineLearningServices",
       "action": "NewListBySubscriptionPager",
       "source_file": "machinelearning.go"
+    },
+    {
+      "permission": "Microsoft.MachineLearningServices/workspaces/schedules/read",
+      "service": "Microsoft.MachineLearningServices",
+      "action": "NewListPager",
+      "source_file": "machinelearning_jobs.go"
     },
     {
       "permission": "Microsoft.MachineLearningServices/workspaces/serverlessEndpoints/read",

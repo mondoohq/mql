@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -79,6 +80,10 @@ type privilegedMemberships struct {
 	// them, by lower-case DN. Protected Users is not one of them: it grants
 	// no privilege.
 	PrivilegedGroups map[string]bool
+	// nestedGroupFields maps the SID of every group nested in one of the
+	// well-known groups to the fields of the groups that hold it. An account
+	// whose primary group is a nested group is a member as well.
+	nestedGroupFields map[string][]string
 }
 
 // ---------------------------------------------------------------------------
@@ -251,11 +256,14 @@ func markPrivileged(pm *privilegedMemberships, field, dn string) {
 	}
 }
 
-// markPrivilegedGroups records a privileged group and every group nested in
-// it (LDAP_MATCHING_RULE_IN_CHAIN), by lower-case DN. A failed search is
-// logged: the group itself is still recorded.
+// markPrivilegedGroups records a well-known group and every group nested in
+// it (LDAP_MATCHING_RULE_IN_CHAIN): in PrivilegedGroups when the group grants
+// privilege, and the nested ones by SID in nestedGroupFields. A failed search
+// is logged: the group itself is still recorded.
 func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privilegedMemberships, pg privilegedGroupDef, groupDN string) {
-	pm.PrivilegedGroups[strings.ToLower(groupDN)] = true
+	if pg.grantsPrivilege() {
+		pm.PrivilegedGroups[strings.ToLower(groupDN)] = true
+	}
 
 	filter := fmt.Sprintf("(&(objectClass=group)(memberOf:1.2.840.113556.1.4.1941:=%s))", ldap.EscapeFilter(groupDN))
 	searchBases := []string{conn.BaseDN()}
@@ -268,7 +276,7 @@ func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privil
 			ldap.ScopeWholeSubtree,
 			ldap.NeverDerefAliases, 0, 0, false,
 			filter,
-			[]string{"distinguishedName"},
+			[]string{"distinguishedName", "objectSid"},
 			nil,
 		))
 		if err != nil {
@@ -276,7 +284,12 @@ func markPrivilegedGroups(conn *connection.ActiveDirectoryConnection, pm *privil
 			continue
 		}
 		for _, entry := range entries {
-			pm.PrivilegedGroups[strings.ToLower(entry.DN)] = true
+			if pg.grantsPrivilege() {
+				pm.PrivilegedGroups[strings.ToLower(entry.DN)] = true
+			}
+			if sid, err := connection.DecodeSID(connection.GetBinaryAttr(entry, "objectSid")); err == nil && sid != "" {
+				pm.nestedGroupFields[sid] = append(pm.nestedGroupFields[sid], ridToField[pg.RID])
+			}
 		}
 	}
 }
@@ -328,20 +341,15 @@ func primaryGroupSIDForAccount(objectSID string, primaryGroupID int64) string {
 	return domainSID + "-" + strconv.FormatInt(primaryGroupID, 10)
 }
 
-// primaryGroupCandidateRIDs returns the privileged RIDs that can appear as an
-// account's primaryGroupID. BUILTIN groups (S-1-5-32-*) are domain-local
-// groups on the machine and can never be a primary group, so they are skipped.
-func primaryGroupCandidateRIDs() []string {
-	rids := make([]string, 0, len(privilegedGroups))
-	seen := make(map[string]bool, len(privilegedGroups))
-	for _, pg := range privilegedGroups {
-		if pg.Base == "builtin" || seen[pg.RID] {
-			continue
-		}
-		seen[pg.RID] = true
-		rids = append(rids, pg.RID)
+// primaryGroupCandidateRIDs returns the RIDs of the indexed groups, each once
+// and sorted. These are the primaryGroupID values worth searching for.
+func primaryGroupCandidateRIDs(sidToFields map[string][]string) []string {
+	rids := make([]string, 0, len(sidToFields))
+	for sid := range sidToFields {
+		rids = append(rids, sid[strings.LastIndexByte(sid, '-')+1:])
 	}
-	return rids
+	slices.Sort(rids)
+	return slices.Compact(rids)
 }
 
 // primaryGroupSearchFilter builds the LDAP filter that selects every account
@@ -358,11 +366,18 @@ func primaryGroupSearchFilter(rids []string) string {
 	return fmt.Sprintf("(&%s(|%s))", userObjectFilter, strings.Join(parts, ""))
 }
 
-// privilegedGroupSIDIndex maps the SID of every privileged group that can be a
-// primary group to the privilegedMemberships field it feeds. Groups that only
-// contribute to AllPrivileged map to "".
-func privilegedGroupSIDIndex(conn *connection.ActiveDirectoryConnection) (map[string]string, error) {
-	index := make(map[string]string, len(privilegedGroups))
+// privilegedGroupSIDIndex maps the SID of every group that can be a primary
+// group and leads to a well-known group, by being it or by being nested in it,
+// to the privilegedMemberships fields it feeds. Groups that only contribute to
+// AllPrivileged map to "".
+func privilegedGroupSIDIndex(conn *connection.ActiveDirectoryConnection, nestedGroupFields map[string][]string) (map[string][]string, error) {
+	index := make(map[string][]string, len(privilegedGroups)+len(nestedGroupFields))
+	for sid, fields := range nestedGroupFields {
+		// BUILTIN groups are domain-local and can never be a primary group.
+		if domainSIDFromObjectSID(sid) != "" {
+			index[sid] = append(index[sid], fields...)
+		}
+	}
 	for _, pg := range privilegedGroups {
 		if pg.Base == "builtin" {
 			continue
@@ -376,15 +391,30 @@ func privilegedGroupSIDIndex(conn *connection.ActiveDirectoryConnection) (map[st
 		if strings.HasPrefix(sidStr, "-") {
 			continue
 		}
-		index[sidStr] = ridToField[pg.RID]
+		index[sidStr] = append(index[sidStr], ridToField[pg.RID])
 	}
 	return index, nil
 }
 
-// fetchPrimaryGroupRecords reads every account whose primaryGroupID names a
-// privileged group, across all domain naming contexts the connection knows.
-func fetchPrimaryGroupRecords(conn *connection.ActiveDirectoryConnection) ([]primaryGroupRecord, error) {
-	filter := primaryGroupSearchFilter(primaryGroupCandidateRIDs())
+// primaryGroupLookupBatchSize bounds the terms of one search filter.
+const primaryGroupLookupBatchSize = 200
+
+// fetchPrimaryGroupRecords reads every account whose primaryGroupID is one of
+// the RIDs, across all domain naming contexts the connection knows.
+func fetchPrimaryGroupRecords(conn *connection.ActiveDirectoryConnection, rids []string) ([]primaryGroupRecord, error) {
+	var records []primaryGroupRecord
+	for batch := range slices.Chunk(rids, primaryGroupLookupBatchSize) {
+		found, err := fetchPrimaryGroupRecordBatch(conn, batch)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, found...)
+	}
+	return records, nil
+}
+
+func fetchPrimaryGroupRecordBatch(conn *connection.ActiveDirectoryConnection, rids []string) ([]primaryGroupRecord, error) {
+	filter := primaryGroupSearchFilter(rids)
 	if filter == "" {
 		return nil, nil
 	}
@@ -442,9 +472,9 @@ func fetchPrimaryGroupRecords(conn *connection.ActiveDirectoryConnection) ([]pri
 }
 
 // applyPrimaryGroupMemberships folds primary group membership into the
-// privileged sets. sidToField maps a privileged group SID to the
-// privilegedMemberships field it feeds.
-func applyPrimaryGroupMemberships(pm *privilegedMemberships, sidToField map[string]string, records []primaryGroupRecord) {
+// privileged sets. sidToFields maps a group SID to the privilegedMemberships
+// fields it feeds.
+func applyPrimaryGroupMemberships(pm *privilegedMemberships, sidToFields map[string][]string, records []primaryGroupRecord) {
 	for _, rec := range records {
 		if rec.dn == "" {
 			continue
@@ -455,19 +485,16 @@ func applyPrimaryGroupMemberships(pm *privilegedMemberships, sidToField map[stri
 			continue
 		}
 
-		field, ok := sidToField[groupSID]
-		if !ok {
-			continue
+		for _, field := range sidToFields[groupSID] {
+			markPrivileged(pm, field, rec.dn)
 		}
-
-		markPrivileged(pm, field, rec.dn)
 	}
 }
 
 // addPrimaryGroupMemberships resolves and folds primary group membership into
 // the already-populated privileged sets.
 func addPrimaryGroupMemberships(conn *connection.ActiveDirectoryConnection, pm *privilegedMemberships) error {
-	index, err := privilegedGroupSIDIndex(conn)
+	index, err := privilegedGroupSIDIndex(conn, pm.nestedGroupFields)
 	if err != nil {
 		return err
 	}
@@ -475,7 +502,7 @@ func addPrimaryGroupMemberships(conn *connection.ActiveDirectoryConnection, pm *
 		return nil
 	}
 
-	records, err := fetchPrimaryGroupRecords(conn)
+	records, err := fetchPrimaryGroupRecords(conn, primaryGroupCandidateRIDs(index))
 	if err != nil {
 		return err
 	}
@@ -501,6 +528,8 @@ func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (
 			ProtectedUsers:   make(map[string]bool),
 			AllPrivileged:    make(map[string]bool),
 			PrivilegedGroups: make(map[string]bool),
+
+			nestedGroupFields: make(map[string][]string),
 		}
 
 		for _, pg := range privilegedGroups {
@@ -513,9 +542,7 @@ func buildPrivilegedMembershipSets(conn *connection.ActiveDirectoryConnection) (
 			if !ok {
 				continue
 			}
-			if pg.grantsPrivilege() {
-				markPrivilegedGroups(conn, pm, pg, groupDN)
-			}
+			markPrivilegedGroups(conn, pm, pg, groupDN)
 
 			// Recursive membership via LDAP_MATCHING_RULE_IN_CHAIN.
 			filter := fmt.Sprintf(

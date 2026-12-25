@@ -34,6 +34,7 @@ func (r *mqlIpmiSolConfig) load() (*client.SOLConfig, error) {
 
 	conn := r.MqlRuntime.Connection.(*connection.IpmiConnection)
 	r.cfg, r.err = conn.Client().SOLConfig(client.ChannelSelf)
+	r.err = classifyCompletionCode(r.err)
 	r.done = true
 	return r.cfg, r.err
 }

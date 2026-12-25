@@ -113,6 +113,62 @@ func TestWorkflowTokenPermissions(t *testing.T) {
 	})
 }
 
+func TestWorkflowSchedules(t *testing.T) {
+	newYork := "America/New_York"
+	tests := []struct {
+		name     string
+		source   string
+		expected []workflowSchedule
+	}{
+		{
+			// Synthetic: the example in GitHub's workflow syntax reference, plus
+			// an entry without a time zone.
+			name: "cron with and without a time zone, under the folded key",
+			source: `
+on:
+  push:
+  schedule:
+    - cron: '30 5 * * 1-5'
+      timezone: "America/New_York"
+    - cron: "*/15 * * * *"
+`,
+			expected: []workflowSchedule{
+				{cronExpression: "30 5 * * 1-5", timezone: &newYork},
+				{cronExpression: "*/15 * * * *"},
+			},
+		},
+		{
+			// Synthetic: a quoted trigger key is not folded to true.
+			name:     "quoted key",
+			source:   "\"on\":\n  schedule:\n    - cron: '0 0 * * *'\n",
+			expected: []workflowSchedule{{cronExpression: "0 0 * * *"}},
+		},
+		// Synthetic: trigger blocks that cannot hold a schedule.
+		{name: "string", source: "on: schedule"},
+		{name: "list", source: "on: [push, schedule]"},
+		{name: "map without a schedule", source: "on:\n  push:\n"},
+		{name: "no trigger block", source: "name: build"},
+		// Synthetic: malformed schedules, which GitHub rejects.
+		{name: "schedule without a value", source: "on:\n  schedule:\n"},
+		{name: "schedule that is a map", source: "on:\n  schedule:\n    cron: '0 0 * * *'\n"},
+		{
+			name:     "entries that are not cron objects are skipped",
+			source:   "on:\n  schedule:\n    - '0 0 * * *'\n    - cron: 5\n    - timezone: UTC\n    - cron: '1 1 * * *'\n",
+			expected: []workflowSchedule{{cronExpression: "1 1 * * *"}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := workflowSchedules(parseWorkflow(t, test.source))
+			if len(test.expected) == 0 {
+				assert.Empty(t, got)
+				return
+			}
+			assert.Equal(t, test.expected, got)
+		})
+	}
+}
+
 func TestWorkflowRunsOnLabels(t *testing.T) {
 	tests := []struct {
 		name     string

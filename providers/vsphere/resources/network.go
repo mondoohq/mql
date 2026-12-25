@@ -223,8 +223,10 @@ func (v *mqlVsphereVswitchDvs) defaultPortSecurityPolicy() (*mqlVsphereVswitchSe
 	return buildDvsSecurityPolicy(v.MqlRuntime, v.Moid.Data+"/policy/defaultSecurity", v.cacheDefaultSecurityPolicy)
 }
 
+// id is the managed object ID: switch names are only unique within a
+// datacenter. Switches observed from a host set their own __id.
 func (v *mqlVsphereVswitchDvs) id() (string, error) {
-	return v.Name.Data, v.Name.Error
+	return v.Moid.Data, v.Moid.Error
 }
 
 func (v *mqlVsphereVswitchDvs) vspanSessions() ([]any, error) {
@@ -292,6 +294,8 @@ func (v *mqlVsphereVswitchDvs) uplinks() ([]any, error) {
 	return findHostAdapter(v.parentResource, uplinkNames)
 }
 
+// id is the managed object ID: port group names are only unique within a
+// datacenter.
 func (v *mqlVsphereVswitchPortgroup) id() (string, error) {
-	return v.Name.Data, v.Name.Error
+	return v.Moid.Data, v.Moid.Error
 }

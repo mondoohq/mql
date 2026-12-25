@@ -78,6 +78,22 @@ func TestClassifyCipher(t *testing.T) {
 			},
 		},
 		{
+			name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8",
+			want: cipherInfo{
+				keyExchange: "ECDHE", authentication: "ECDSA",
+				encryption: "AES_128_CCM_8", mac: "SHA256",
+				forwardSecrecy: true, aead: true,
+			},
+		},
+		{
+			name: "TLS_DH_anon_EXPORT_WITH_RC4_40_MD5",
+			want: cipherInfo{
+				keyExchange: "DH", authentication: "anon",
+				encryption: "RC4_40", mac: "MD5",
+				export: true, anonymous: true,
+			},
+		},
+		{
 			name: "SSL_RSA_WITH_RC4_128_MD5",
 			want: cipherInfo{
 				keyExchange: "RSA", authentication: "RSA",

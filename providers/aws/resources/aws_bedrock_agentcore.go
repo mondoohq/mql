@@ -1047,6 +1047,13 @@ func initAwsBedrockAgentCoreRuntime(runtime *plugin.Runtime, args map[string]*ll
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockAgentCoreRuntime, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.BedrockAgentCoreControl(region)
 	detail, err := svc.GetAgentRuntime(context.Background(), &bedrockagentcorecontrol.GetAgentRuntimeInput{AgentRuntimeId: &runtimeId})
@@ -1167,15 +1174,30 @@ func (a *mqlAwsBedrockAgentCoreRuntime) authorizerType() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if detail == nil || detail.AuthorizerConfiguration == nil {
-		return "", nil
+	authorizer := agentRuntimeAuthorizerType(detail)
+	if authorizer == "" {
+		a.AuthorizerType.State = plugin.StateIsSet | plugin.StateIsNull
 	}
-	// AuthorizerConfiguration is a union; a custom JWT authorizer is the only
-	// inbound authorizer type currently expressible on a runtime.
-	if _, ok := detail.AuthorizerConfiguration.(*bacctypes.AuthorizerConfigurationMemberCustomJWTAuthorizer); ok {
-		return "CUSTOM_JWT", nil
+	return authorizer, nil
+}
+
+// agentRuntimeAuthorizerType names the inbound authorizer of a runtime.
+// AuthorizerConfiguration is a union whose only member is a custom JWT
+// authorizer, and a runtime without one authorizes callers with IAM SigV4. It
+// is empty when the runtime was not read or uses an authorizer this version
+// does not know.
+func agentRuntimeAuthorizerType(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) string {
+	if detail == nil {
+		return ""
 	}
-	return "", nil
+	switch detail.AuthorizerConfiguration.(type) {
+	case nil:
+		return "AWS_IAM"
+	case *bacctypes.AuthorizerConfigurationMemberCustomJWTAuthorizer:
+		return "CUSTOM_JWT"
+	default:
+		return ""
+	}
 }
 
 func (a *mqlAwsBedrockAgentCoreRuntime) platformVersion() (string, error) {

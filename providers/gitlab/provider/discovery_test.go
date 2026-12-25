@@ -160,6 +160,17 @@ func TestWantsInstance(t *testing.T) {
 	assert.False(t, wantsInstance([]string{DiscoveryGroup, DiscoveryProject}, whole))
 }
 
+func TestExpandTargets(t *testing.T) {
+	// Synthetic: target lists as the CLI passes them.
+	everything := []string{
+		"auto", "groups", "projects", "terraform", "k8s-manifests",
+		"cloudformation", "dockerfiles", "bicep", "helm", "kustomize",
+	}
+	assert.Equal(t, everything, expandTargets([]string{"all"}))
+	assert.Equal(t, append(everything, "instance"), expandTargets([]string{"groups", "all", "instance"}))
+	assert.Equal(t, []string{"projects"}, expandTargets([]string{"projects"}))
+}
+
 func TestDiscoverInstance(t *testing.T) {
 	s := Init()
 

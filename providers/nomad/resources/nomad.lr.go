@@ -246,6 +246,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nomad.agent.aclTokenMaxExpirationTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNomadAgent).GetAclTokenMaxExpirationTtlSeconds()).ToDataRes(types.Int)
 	},
+	"nomad.agent.httpAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNomadAgent).GetHttpAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"nomad.agent.tlsHttpEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNomadAgent).GetTlsHttpEnabled()).ToDataRes(types.Bool)
 	},
@@ -854,6 +857,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nomad.agent.aclTokenMaxExpirationTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNomadAgent).AclTokenMaxExpirationTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nomad.agent.httpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNomadAgent).HttpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"nomad.agent.tlsHttpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1849,6 +1856,7 @@ type mqlNomadAgent struct {
 	AclTokenTtlSeconds              plugin.TValue[int64]
 	AclTokenMinExpirationTtlSeconds plugin.TValue[int64]
 	AclTokenMaxExpirationTtlSeconds plugin.TValue[int64]
+	HttpAddresses                   plugin.TValue[[]any]
 	TlsHttpEnabled                  plugin.TValue[bool]
 	TlsRpcEnabled                   plugin.TValue[bool]
 	TlsVerifyServerHostname         plugin.TValue[bool]
@@ -1945,6 +1953,10 @@ func (c *mqlNomadAgent) GetAclTokenMinExpirationTtlSeconds() *plugin.TValue[int6
 
 func (c *mqlNomadAgent) GetAclTokenMaxExpirationTtlSeconds() *plugin.TValue[int64] {
 	return &c.AclTokenMaxExpirationTtlSeconds
+}
+
+func (c *mqlNomadAgent) GetHttpAddresses() *plugin.TValue[[]any] {
+	return &c.HttpAddresses
 }
 
 func (c *mqlNomadAgent) GetTlsHttpEnabled() *plugin.TValue[bool] {
@@ -2503,7 +2515,12 @@ func createNomadAclAuthMethod(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return res, err
 	}
 
-	// to override __id implement: id() (string, error)
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if runtime.HasRecording {
 		args, err = runtime.ResourceFromRecording("nomad.aclAuthMethod", res.__id)

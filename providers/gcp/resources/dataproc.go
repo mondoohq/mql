@@ -20,7 +20,6 @@ import (
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/compute/v1"
 	dataproc "google.golang.org/api/dataproc/v1"
-	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
@@ -147,6 +146,20 @@ func (g *mqlGcpProjectDataprocService) regions() ([]any, error) {
 	return regionNames, nil
 }
 
+// dataprocClusterMissingInstanceNames reports whether a cluster from
+// clusters.list has worker groups with instances but no instance names.
+func dataprocClusterMissingInstanceNames(c *dataproc.Cluster) bool {
+	if c == nil || c.Config == nil {
+		return false
+	}
+	for _, igc := range []*dataproc.InstanceGroupConfig{c.Config.WorkerConfig, c.Config.SecondaryWorkerConfig} {
+		if igc != nil && igc.NumInstances > 0 && len(igc.InstanceNames) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (g *mqlGcpProjectDataprocService) clusters() ([]any, error) {
 	if g.Enabled.Error != nil {
 		return nil, g.Enabled.Error
@@ -193,6 +206,19 @@ func (g *mqlGcpProjectDataprocService) clusters() ([]any, error) {
 				// share -- a data race, and misattributed error logs.
 				var err error
 				for _, c := range clusters.Clusters {
+					// clusters.list leaves out the worker instance names;
+					// clusters.get returns them.
+					if dataprocClusterMissingInstanceNames(c) {
+						full, getErr := dataprocSvc.Projects.Regions.Clusters.Get(projectId, regionName, c.ClusterName).Context(ctx).Do()
+						// A failed get degrades to the listed cluster, which is
+						// complete except for the names, rather than failing
+						// every cluster in the region.
+						if getErr != nil {
+							log.Warn().Err(getErr).Str("cluster", c.ClusterName).Msg("gcp> could not get dataproc cluster, worker instance names are missing")
+						} else if full != nil && full.Config != nil {
+							c = full
+						}
+					}
 					var mqlConfig plugin.Resource
 					if c.Config != nil {
 						var mqlAutoscalingCfg map[string]any
@@ -804,11 +830,7 @@ func (g *mqlGcpProjectDataprocServiceCluster) iamPolicy() ([]any, error) {
 		Options: &dataproc.GetPolicyOptions{RequestedPolicyVersion: 3},
 	}).Do()
 	if err != nil {
-		if gerr, ok := err.(*googleapi.Error); ok && gerr.Code == 403 {
-			log.Warn().Str("cluster", resource).Msg("not authorized to retrieve dataproc cluster iam policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Dataproc cluster IAM policy", "dataproc.clusters.getIamPolicy")
 	}
 
 	return dataprocBindingsToMql(g.MqlRuntime, resource, policy.Bindings)

@@ -29,6 +29,8 @@ type LinuxProcessStatus struct {
 	State      string `json:"state"`
 	Tgid       int64  `json:"tgid"` // thread group ID
 	Ngid       int64  `json:"ngid"` // NUMA group ID (0 if none)
+	// EffectiveUid is nil when the status has no Uid line
+	EffectiveUid *int64 `json:"effectiveUid,omitempty"`
 }
 
 // The key ends at the first colon: a Name such as "kworker/0:0H" holds
@@ -77,6 +79,16 @@ func ParseProcessStatus(input io.Reader) (*LinuxProcessStatus, error) {
 				continue
 			}
 		case "Uid": // Real, effective, saved set, and  file system UIDs
+			ids := strings.Fields(value)
+			if len(ids) < 2 {
+				continue
+			}
+			uid, err := strconv.ParseInt(ids[1], 10, 64)
+			if err != nil {
+				log.Warn().Err(err).Str("key", key).Msg("process> could not parse value")
+				continue
+			}
+			lps.EffectiveUid = &uid
 
 		case "Gid": // Real, effective, saved set, and  file system GIDs
 

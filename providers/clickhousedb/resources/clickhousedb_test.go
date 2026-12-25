@@ -79,3 +79,11 @@ func TestRefusedListPassesOtherErrorsThrough(t *testing.T) {
 		}
 	}
 }
+
+// Measured: ClickHouse 26.12.3.7 lists the user dupe twice after it was created
+// with SQL and then added to an XML users file.
+func TestEntityIDSeparatesStorages(t *testing.T) {
+	if a, b := entityID("s", "user", "users_xml", "dupe"), entityID("s", "user", "local_directory", "dupe"); a == b {
+		t.Errorf("users of the same name in two storages share the id %q", a)
+	}
+}

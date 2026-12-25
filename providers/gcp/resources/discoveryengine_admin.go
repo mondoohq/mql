@@ -24,6 +24,7 @@ import (
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
+	"google.golang.org/genproto/googleapis/type/datetime"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -899,6 +900,32 @@ type discoveryEngineConnectorPosture struct {
 	refreshInterval            *int64
 	incrementalRefreshInterval *int64
 	identityRefreshInterval    *int64
+	syncTimeOfDay              *string
+	syncTimeZone               *string
+	identitySyncTimeOfDay      *string
+	identitySyncTimeZone       *string
+}
+
+// discoveryEngineSyncTime returns the time of day (HH:MM) and time zone of a
+// sync schedule. The API documents only those parts of the date, so the rest is
+// not read. Both are nil when no time is set, and the zone is nil when the
+// schedule names none.
+func discoveryEngineSyncTime(dt *datetime.DateTime) (timeOfDay, timeZone *string) {
+	if dt == nil {
+		return nil, nil
+	}
+	timeOfDay = new(fmt.Sprintf("%02d:%02d", dt.GetHours(), dt.GetMinutes()))
+	if id := dt.GetTimeZone().GetId(); id != "" {
+		timeZone = &id
+	} else if offset := dt.GetUtcOffset(); offset != nil {
+		minutes := offset.GetSeconds() / 60
+		sign := "+"
+		if minutes < 0 {
+			sign, minutes = "-", -minutes
+		}
+		timeZone = new(fmt.Sprintf("UTC%s%02d:%02d", sign, minutes/60, minutes%60))
+	}
+	return timeOfDay, timeZone
 }
 
 func discoveryEngineConnectorPostureOf(dc *discoveryenginepb.DataConnector) discoveryEngineConnectorPosture {
@@ -950,6 +977,12 @@ func discoveryEngineConnectorPostureOf(dc *discoveryenginepb.DataConnector) disc
 	p.refreshInterval = durationSecondsPtr(dc.GetRefreshInterval())
 	p.incrementalRefreshInterval = durationSecondsPtr(dc.GetIncrementalRefreshInterval())
 	p.identityRefreshInterval = durationSecondsPtr(dc.GetIdentityScheduleConfig().GetRefreshInterval())
+	p.syncTimeOfDay, p.syncTimeZone = discoveryEngineSyncTime(dc.GetNextSyncTime())
+	p.identitySyncTimeOfDay, p.identitySyncTimeZone = discoveryEngineSyncTime(dc.GetIdentityScheduleConfig().GetNextSyncTime())
+	if p.identitySyncTimeOfDay != nil && p.identitySyncTimeZone == nil {
+		// The API documents the identity sync time as UTC.
+		p.identitySyncTimeZone = new("UTC")
+	}
 	return p
 }
 
@@ -988,6 +1021,10 @@ func newMqlDiscoveryEngineDataConnector(runtime *plugin.Runtime, scopeProjectId 
 		"autoRunDisabled":                  llx.BoolData(dc.GetAutoRunDisabled()),
 		"hybridIngestionDisabled":          llx.BoolData(dc.GetHybridIngestionDisabled()),
 		"identityRefreshInterval":          llx.IntDataPtr(p.identityRefreshInterval),
+		"syncTimeOfDay":                    llx.StringDataPtr(p.syncTimeOfDay),
+		"syncTimeZone":                     llx.StringDataPtr(p.syncTimeZone),
+		"identitySyncTimeOfDay":            llx.StringDataPtr(p.identitySyncTimeOfDay),
+		"identitySyncTimeZone":             llx.StringDataPtr(p.identitySyncTimeZone),
 		"aclEnabled":                       llx.BoolData(dc.GetAclEnabled()),
 		"vpcscEnabled":                     llx.BoolData(dc.GetVpcscEnabled()),
 		"staticIpEnabled":                  llx.BoolData(dc.GetStaticIpEnabled()),
@@ -1131,6 +1168,9 @@ func initGcpProjectDiscoveryEngineServiceDataConnector(runtime *plugin.Runtime, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectDiscoveryEngineServiceDataConnector, name); cached != nil {
+		return nil, cached, nil
+	}
 	ctx := context.Background()
 	opts, err := discoveryEngineClientOptions(runtime, discoveryEngineLocationFromName(name))
 	if err != nil {
@@ -1255,15 +1295,7 @@ func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) iamPolicy() ([]any, e
 // public is null when the IAM policy was not read: an unread policy must not
 // read as "not public".
 func (g *mqlGcpProjectDiscoveryEngineServiceDataConnector) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) dataConnector() (*mqlGcpProjectDiscoveryEngineServiceDataConnector, error) {
@@ -1361,15 +1393,7 @@ func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) iamPolicy() ([]any, error
 // public is null when the IAM policy was not read: an unread policy must not
 // read as "not public".
 func (a *mqlGcpProjectDiscoveryEngineServiceDataStore) public() (bool, error) {
-	bindings := a.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	if bindings.Data == nil {
-		a.Public.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&a.Public, a.GetIamPolicy())
 }
 
 // inScope reports whether the data store's own name is in the scanned

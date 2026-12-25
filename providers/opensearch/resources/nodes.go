@@ -14,11 +14,11 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// pathNodesInfo lists every node with its base info. The process metric is
-// the smallest section the API returns besides the base info, and
-// filter_path keeps only the fields read here, so sections whose SDK types do
+// pathNodesInfo lists every node with its base info and the addresses of its
+// REST API. The process metric is the smallest section the API returns besides
+// the base info, and filter_path keeps only the fields read here, so sections whose SDK types do
 // not match what a cluster sends are never decoded.
-const pathNodesInfo = "/_nodes/process?filter_path=_nodes,nodes.*.name,nodes.*.host,nodes.*.ip,nodes.*.roles,nodes.*.version"
+const pathNodesInfo = "/_nodes/process,http?filter_path=_nodes,nodes.*.name,nodes.*.host,nodes.*.ip,nodes.*.roles,nodes.*.version,nodes.*.http"
 
 // pathNodesIndexingPressure reads the indexing pressure statistics of every
 // node.
@@ -59,14 +59,23 @@ func nodeArgs(id string, n opensearchapi.NodesInfoNode) map[string]*llx.RawData 
 	for _, role := range n.Roles {
 		roles = append(roles, string(role))
 	}
-	return map[string]*llx.RawData{
-		"id":      llx.StringData(id),
-		"name":    llx.StringData(n.Name),
-		"host":    llx.StringDataPtr(n.Host),
-		"ip":      llx.StringDataPtr(n.IP),
-		"roles":   llx.ArrayData(roles, types.String),
-		"version": llx.StringData(n.Version),
+	args := map[string]*llx.RawData{
+		"id":                 llx.StringData(id),
+		"name":               llx.StringData(n.Name),
+		"host":               llx.StringDataPtr(n.Host),
+		"ip":                 llx.StringDataPtr(n.IP),
+		"roles":              llx.ArrayData(roles, types.String),
+		"version":            llx.StringData(n.Version),
+		"httpBoundAddresses": llx.NilData,
+		"httpPublishAddress": llx.NilData,
 	}
+	if n.HTTP != nil {
+		args["httpBoundAddresses"] = llx.ArrayData(toStringSlice(n.HTTP.BoundAddress), types.String)
+		if n.HTTP.PublishAddress != "" {
+			args["httpPublishAddress"] = llx.StringData(n.HTTP.PublishAddress)
+		}
+	}
+	return args
 }
 
 func logFailedNodes(base opensearchapi.NodesRespBase, api string) {

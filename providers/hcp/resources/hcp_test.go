@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -73,22 +72,4 @@ func TestToDict(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "datadog", out["name"])
 	assert.Equal(t, float64(3), out["count"])
-}
-
-type codeErr struct{ code int }
-
-func (e codeErr) Error() string { return "boom" }
-func (e codeErr) Code() int     { return e.code }
-
-func TestIsServiceUnavailable(t *testing.T) {
-	// A product that is not entitled surfaces as a 404, a 403, or an
-	// unparseable gateway error; all three must degrade rather than fail.
-	assert.True(t, isServiceUnavailable(codeErr{404}))
-	assert.True(t, isServiceUnavailable(codeErr{403}))
-	assert.True(t, isServiceUnavailable(errors.New(
-		"&{0 []  } (*models.GrpcGatewayRuntimeError) is not supported by the TextConsumer, can be resolved by supporting TextUnmarshaler interface")))
-	// A real failure (server error, auth) must still propagate.
-	assert.False(t, isServiceUnavailable(codeErr{500}))
-	assert.False(t, isServiceUnavailable(errors.New("connection refused")))
-	assert.False(t, isServiceUnavailable(nil))
 }

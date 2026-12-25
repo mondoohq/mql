@@ -10,6 +10,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/stringx"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -142,6 +143,50 @@ func rbacAllowsPrivilegeEscalation(rules []rbacv1.PolicyRule) bool {
 		}
 	}
 	return false
+}
+
+// rbacAllowsNamespacedPrivilegeEscalation reports whether any rule grants a
+// privilege-escalation permission that also works when a RoleBinding grants the
+// rule, inside the binding's namespace: escalate on roles, impersonate on
+// serviceaccounts, and bind on roles or clusterroles (the API server checks
+// bind in the namespace of the RoleBinding being written, so a RoleBinding is
+// enough to hand out any ClusterRole there). The API server checks escalate on
+// clusterroles and impersonate on users and groups without a namespace, which
+// only a ClusterRoleBinding can grant.
+func rbacAllowsNamespacedPrivilegeEscalation(rules []rbacv1.PolicyRule) bool {
+	const rbacGroup = "rbac.authorization.k8s.io"
+	for i := range rules {
+		rule := rules[i]
+		if rbacRuleGrants(rule, rbacGroup, "roles", "escalate", "") ||
+			rbacRuleGrants(rule, rbacGroup, "roles", "bind", "") ||
+			rbacRuleGrants(rule, rbacGroup, "clusterroles", "bind", "") ||
+			rbacRuleGrants(rule, "", "serviceaccounts", "impersonate", "") {
+			return true
+		}
+	}
+	return false
+}
+
+// clusterAdminRules are the rules of the cluster-admin ClusterRole that the API
+// server creates in every cluster.
+var clusterAdminRules = []rbacv1.PolicyRule{
+	{Verbs: []string{"*"}, APIGroups: []string{"*"}, Resources: []string{"*"}},
+	{Verbs: []string{"*"}, NonResourceURLs: []string{"*"}},
+}
+
+// unlistedClusterRoleRules returns the rules of a ClusterRole that a binding
+// names and the scan does not have. cluster-admin exists in every cluster, so
+// manifests bind it without declaring it, and its rules are known. Any other
+// role yields no rules, and so does cluster-admin on a cluster whose
+// ClusterRoles were read, where its absence means that it was deleted.
+func unlistedClusterRoleRules(rt *plugin.Runtime, ref rbacv1.RoleRef) []rbacv1.PolicyRule {
+	if ref.Kind != "ClusterRole" || ref.Name != "cluster-admin" {
+		return nil
+	}
+	if _, live := rt.Connection.(shared.ListRefusalReporter); live && !listWasRefused(rt, "clusterroles") {
+		return nil
+	}
+	return clusterAdminRules
 }
 
 // rbacCanReadSecrets reports whether any rule grants read access (get, list, or

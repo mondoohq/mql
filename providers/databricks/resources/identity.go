@@ -5,7 +5,10 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -25,6 +28,16 @@ type mqlDatabricksInternal struct {
 	groupsOnce sync.Once
 	groupsByID map[string]iam.Group
 	groupsErr  error
+
+	// workspaceUsers and workspaceServicePrincipals hold the identities of the
+	// connected workspace, read through its own SCIM API; see
+	// workspaceUserByName and workspaceServicePrincipalByApplicationID.
+	workspaceUsersOnce             sync.Once
+	workspaceUsers                 map[string]iam.User
+	workspaceUsersErr              error
+	workspaceServicePrincipalsOnce sync.Once
+	workspaceServicePrincipals     map[string]iam.ServicePrincipal
+	workspaceServicePrincipalsErr  error
 
 	policiesOnce sync.Once
 	policiesByID map[string]compute.Policy
@@ -277,28 +290,261 @@ func (r *mqlDatabricks) servicePrincipals() ([]any, error) {
 
 	list := []any{}
 	for i := range sps {
-		sp := sps[i]
-		res, err := CreateResource(r.MqlRuntime, "databricks.servicePrincipal", map[string]*llx.RawData{
-			"__id":          llx.StringData("databricks.servicePrincipal/" + sp.Id),
-			"id":            llx.StringData(sp.Id),
-			"applicationId": llx.StringData(sp.ApplicationId),
-			"displayName":   llx.StringData(sp.DisplayName),
-			"active":        llx.BoolData(sp.Active),
-			"externalId":    llx.StringData(sp.ExternalId),
-			"entitlements":  llx.ArrayData(complexValues(sp.Entitlements), types.String),
-			"roles":         llx.ArrayData(complexValues(sp.Roles), types.String),
-		})
+		res, err := newMqlDatabricksServicePrincipal(r.MqlRuntime, sps[i])
 		if err != nil {
 			return nil, err
 		}
-		res.(*mqlDatabricksServicePrincipal).cacheGroupIds = complexValueIds(sp.Groups)
 		list = append(list, res)
 	}
 	return list, nil
+}
+
+// newMqlDatabricksServicePrincipal maps a service principal to its resource.
+// The account and workspace SCIM APIs return the same shape.
+func newMqlDatabricksServicePrincipal(runtime *plugin.Runtime, sp iam.ServicePrincipal) (*mqlDatabricksServicePrincipal, error) {
+	res, err := CreateResource(runtime, "databricks.servicePrincipal", map[string]*llx.RawData{
+		"__id":          llx.StringData("databricks.servicePrincipal/" + sp.Id),
+		"id":            llx.StringData(sp.Id),
+		"applicationId": llx.StringData(sp.ApplicationId),
+		"displayName":   llx.StringData(sp.DisplayName),
+		"active":        llx.BoolData(sp.Active),
+		"externalId":    llx.StringData(sp.ExternalId),
+		"entitlements":  llx.ArrayData(complexValues(sp.Entitlements), types.String),
+		"roles":         llx.ArrayData(complexValues(sp.Roles), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlSp := res.(*mqlDatabricksServicePrincipal)
+	mqlSp.cacheGroupIds = complexValueIds(sp.Groups)
+	return mqlSp, nil
 }
 
 // groups resolves the account groups this service principal belongs to,
 // hydrated by id through the group's init.
 func (r *mqlDatabricksServicePrincipal) groups() ([]any, error) {
 	return resolveGroupRefs(r.MqlRuntime, r.cacheGroupIds)
+}
+
+// applicationIDPattern matches a service principal application id, which is a
+// UUID.
+var applicationIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
+// principalKindOfName tells which kind of identity a creator or run-as string
+// names. Databricks writes the user name (an email address) for a user and the
+// application id for a service principal into the same field. An empty string
+// names nobody.
+func principalKindOfName(name string) string {
+	switch {
+	case name == "":
+		return ""
+	case applicationIDPattern.MatchString(name):
+		return principalKindServicePrincipal
+	default:
+		return principalKindUser
+	}
+}
+
+// usersByName indexes users by lower-cased user name, because an email address
+// is recorded with whatever casing the caller used.
+func usersByName(users []iam.User) map[string]iam.User {
+	byName := make(map[string]iam.User, len(users))
+	for i := range users {
+		if users[i].UserName != "" {
+			byName[strings.ToLower(users[i].UserName)] = users[i]
+		}
+	}
+	return byName
+}
+
+// servicePrincipalsByApplicationID indexes service principals by lower-cased
+// application id.
+func servicePrincipalsByApplicationID(sps []iam.ServicePrincipal) map[string]iam.ServicePrincipal {
+	byID := make(map[string]iam.ServicePrincipal, len(sps))
+	for i := range sps {
+		if sps[i].ApplicationId != "" {
+			byID[strings.ToLower(sps[i].ApplicationId)] = sps[i]
+		}
+	}
+	return byID
+}
+
+// workspaceUserByName resolves a creator or run-as string to a user of the
+// connected workspace. The workspace's users are listed at most once per scan.
+// nil, nil means the string does not name a user, or names one that is no
+// longer in the workspace. A refused listing is an error, never nil.
+func workspaceUserByName(runtime *plugin.Runtime, name string) (*mqlDatabricksUser, error) {
+	if principalKindOfName(name) != principalKindUser {
+		return nil, nil
+	}
+	rootRes, err := NewResource(runtime, "databricks", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	root := rootRes.(*mqlDatabricks)
+	root.workspaceUsersOnce.Do(func() {
+		ws, err := workspaceClient(runtime)
+		if err != nil {
+			root.workspaceUsersErr = err
+			return
+		}
+		users, err := ws.UsersV2.ListAll(context.Background(), iam.ListUsersRequest{})
+		if err != nil {
+			root.workspaceUsersErr = classifyDatabricksError(err)
+			return
+		}
+		root.workspaceUsers = usersByName(users)
+	})
+	if root.workspaceUsersErr != nil {
+		return nil, root.workspaceUsersErr
+	}
+	user, ok := root.workspaceUsers[strings.ToLower(name)]
+	if !ok {
+		return nil, nil
+	}
+	return newMqlDatabricksUser(runtime, user)
+}
+
+// workspaceServicePrincipalByApplicationID is workspaceUserByName for service
+// principals.
+func workspaceServicePrincipalByApplicationID(runtime *plugin.Runtime, name string) (*mqlDatabricksServicePrincipal, error) {
+	if principalKindOfName(name) != principalKindServicePrincipal {
+		return nil, nil
+	}
+	rootRes, err := NewResource(runtime, "databricks", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	root := rootRes.(*mqlDatabricks)
+	root.workspaceServicePrincipalsOnce.Do(func() {
+		ws, err := workspaceClient(runtime)
+		if err != nil {
+			root.workspaceServicePrincipalsErr = err
+			return
+		}
+		sps, err := ws.ServicePrincipalsV2.ListAll(context.Background(), iam.ListServicePrincipalsRequest{})
+		if err != nil {
+			root.workspaceServicePrincipalsErr = classifyDatabricksError(err)
+			return
+		}
+		root.workspaceServicePrincipals = servicePrincipalsByApplicationID(sps)
+	})
+	if root.workspaceServicePrincipalsErr != nil {
+		return nil, root.workspaceServicePrincipalsErr
+	}
+	sp, ok := root.workspaceServicePrincipals[strings.ToLower(name)]
+	if !ok {
+		return nil, nil
+	}
+	return newMqlDatabricksServicePrincipal(runtime, sp)
+}
+
+// userField resolves name for a singular user field, marking the field null
+// when there is no such user.
+func userField(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlDatabricksUser]) (*mqlDatabricksUser, error) {
+	user, err := workspaceUserByName(runtime, name)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return user, nil
+}
+
+// servicePrincipalField is userField for service principals.
+func servicePrincipalField(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlDatabricksServicePrincipal]) (*mqlDatabricksServicePrincipal, error) {
+	sp, err := workspaceServicePrincipalByApplicationID(runtime, name)
+	if err != nil {
+		return nil, err
+	}
+	if sp == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return sp, nil
+}
+
+// adminsGroupName is the built-in workspace group whose members administer the
+// workspace.
+const adminsGroupName = "admins"
+
+// workspaceAdmins lists the direct members of the workspace's admins group.
+func (r *mqlDatabricks) workspaceAdmins() ([]any, error) {
+	ws, err := workspaceClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+
+	groups, err := ws.GroupsV2.ListAll(ctx, iam.ListGroupsRequest{
+		Filter: `displayName eq "` + adminsGroupName + `"`,
+	})
+	if err != nil {
+		return nil, classifyDatabricksError(err)
+	}
+	admins := adminsGroup(groups)
+	if admins == nil {
+		return nil, llx.NotFound(errors.New("the workspace does not list its admins group"))
+	}
+
+	// The group always has a member, because a workspace keeps its last admin.
+	// None in the listing means the listing left them out.
+	members := admins.Members
+	if len(members) == 0 {
+		detail, err := ws.GroupsV2.Get(ctx, iam.GetGroupRequest{Id: admins.Id})
+		if err != nil {
+			return nil, classifyDatabricksError(err)
+		}
+		members = detail.Members
+	}
+	if len(members) == 0 {
+		return nil, errors.New("the workspace does not report the members of its admins group")
+	}
+
+	list := []any{}
+	for i := range members {
+		if members[i].Value == "" {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "databricks.workspaceAdmin", map[string]*llx.RawData{
+			"__id":          llx.StringData("databricks.workspaceAdmin/" + members[i].Value),
+			"id":            llx.StringData(members[i].Value),
+			"displayName":   nonEmptyString(members[i].Display),
+			"principalType": nonEmptyString(principalKindOfMember(members[i])),
+		})
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, res)
+	}
+	return list, nil
+}
+
+// adminsGroup picks the admins group out of a listing.
+func adminsGroup(groups []iam.Group) *iam.Group {
+	for i := range groups {
+		if groups[i].DisplayName == adminsGroupName {
+			return &groups[i]
+		}
+	}
+	return nil
+}
+
+// principalKindOfMember tells what kind of identity a SCIM group member is from
+// its reference, which ends in the collection and the id, such as Users/123.
+// Empty when the reference names no known collection.
+func principalKindOfMember(m iam.ComplexValue) string {
+	parts := strings.Split(m.Ref, "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	switch parts[len(parts)-2] {
+	case "Users":
+		return principalKindUser
+	case "Groups":
+		return principalKindGroup
+	case "ServicePrincipals":
+		return principalKindServicePrincipal
+	}
+	return ""
 }

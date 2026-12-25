@@ -87,7 +87,7 @@ func optionalString(s string) *llx.RawData {
 
 func (r *mqlClickhousecloudOrganization) services() ([]any, error) {
 	conn := clickhousecloudConn(r.MqlRuntime)
-	// The ClickHouse Cloud org-scoped list endpoints (/services, /keys, /members)
+	// The ClickHouse Cloud org-scoped list endpoints /services and /members
 	// are not paginated: the response envelope is {requestId, result, status}
 	// with no cursor, so a single GET returns the full list.
 	var services []apiService

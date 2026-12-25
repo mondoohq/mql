@@ -252,3 +252,67 @@ func TestAzureDetailOverrides(t *testing.T) {
 	assert.Equal(t, "Microsoft.Insights/eventtypes/values/Read",
 		azurePathOperationOverrides["microsoft.insights/eventtypes/management/values/read"])
 }
+
+// Synthetic: one operation AWS authorizes with several actions, one with its own.
+func TestAWSAddAdditionalPermissions(t *testing.T) {
+	got := awsAddAdditionalPermissions([]PermissionDetail{
+		{Permission: "wafv2:GetWebACLForResource", Service: "wafv2", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "wafv2:GetWebACL", Service: "wafv2", Action: "GetWebACL", SourceFile: "aws_waf.go"},
+	})
+	want := []PermissionDetail{
+		{Permission: "wafv2:GetWebACLForResource", Service: "wafv2", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "wafv2:GetWebACL", Service: "wafv2", Action: "GetWebACL", SourceFile: "aws_waf.go"},
+		{Permission: "cognito-idp:GetWebACLForResource", Service: "cognito-idp", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+		{Permission: "elasticloadbalancing:GetLoadBalancerWebACL", Service: "elasticloadbalancing", Action: "GetWebACLForResource", SourceFile: "aws_waf.go"},
+	}
+	assert.Equal(t, want, got)
+}
+
+func TestGCPgRPCPermissions(t *testing.T) {
+	// Synthetic provider methods.
+	const src = `package resources
+
+import (
+	kms "cloud.google.com/go/kms/apiv1"
+	"cloud.google.com/go/pubsub/v2"
+)
+
+func (g *mqlGcpProjectKmsServiceKeyring) iamPolicy() {
+	client, err := kms.NewKeyManagementClient(ctx)
+	client.GetIamPolicy(ctx, req)
+}
+
+func (g *mqlGcpProjectKmsServiceKeyringCryptokey) iamPolicy() {
+	client, err := kms.NewKeyManagementClient(ctx)
+	client.GetIamPolicy(ctx, req)
+}
+
+func (g *mqlGcpProjectPubsubService) read() {
+	svc, err := pubsub.NewClient(ctx, projectId)
+	svc.TopicAdminClient.ListTopics(ctx, req)
+	svc.TopicAdminClient.GetTopic(ctx, req)
+	svc.TopicAdminClient.GetIamPolicy(ctx, req)
+	svc.TopicAdminClient.ListTopicSubscriptions(ctx, req)
+	svc.SubscriptionAdminClient.ListSubscriptions(ctx, req)
+	svc.SubscriptionAdminClient.GetIamPolicy(ctx, req)
+}
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+	require.NoError(t, err)
+
+	got := []string{}
+	for _, d := range extractGCPgRPCCalls(f, extractGCPImports(f), "x.go") {
+		got = append(got, d.Permission)
+	}
+	assert.ElementsMatch(t, []string{
+		// The same method of the same client, told apart by the receiver.
+		"cloudkms.keyRings.getIamPolicy",
+		"cloudkms.cryptoKeys.getIamPolicy",
+		// Clients held in a field of the client variable.
+		"pubsub.topics.list",
+		"pubsub.topics.get",
+		"pubsub.topics.getIamPolicy",
+		"pubsub.subscriptions.list",
+		"pubsub.subscriptions.getIamPolicy",
+	}, got)
+}

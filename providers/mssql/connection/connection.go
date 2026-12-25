@@ -67,10 +67,19 @@ type MssqlConnection struct {
 	dbAccessMu sync.Mutex
 	dbAccess   map[string]DatabaseAccess
 
+	// SQL that converts a server-local datetime to UTC, chosen once
+	utcOnce sync.Once
+	utcExpr string
+
 	// TLS session of the most recent handshake, recorded by the
 	// VerifyConnection hook the driver's handshake runs
 	tlsMu      sync.Mutex
 	tlsSession *TLSSession
+
+	// last backups of every database, read once by BackupTimes().
+	backupsOnce sync.Once
+	backups     map[string]BackupTimes
+	backupsErr  error
 }
 
 func NewMssqlConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*MssqlConnection, error) {

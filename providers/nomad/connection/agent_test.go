@@ -87,3 +87,24 @@ func TestDecodeAgentSelfNil(t *testing.T) {
 	_, err := DecodeAgentSelf(nil)
 	assert.Error(t, err)
 }
+
+// Synthetic: listen settings in the shape of command/agent.Config; no running
+// agent produced them.
+func TestDecodeAgentSelfHTTPAddresses(t *testing.T) {
+	ports := map[string]any{"HTTP": 4646}
+	for name, tt := range map[string]struct {
+		config map[string]any
+		want   []string
+	}{
+		"several addresses": {map[string]any{"BindAddr": "0.0.0.0", "Addresses": map[string]any{"HTTP": "127.0.0.1 ::1"}, "Ports": ports}, []string{"127.0.0.1:4646", "[::1]:4646"}},
+		"bind address only": {map[string]any{"BindAddr": "0.0.0.0", "Addresses": map[string]any{"HTTP": ""}, "Ports": ports}, []string{"0.0.0.0:4646"}},
+		"without a port":    {map[string]any{"BindAddr": "0.0.0.0"}, []string{"0.0.0.0"}},
+		"not reported":      {map[string]any{"Ports": ports}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			info, err := DecodeAgentSelf(&api.AgentSelf{Config: tt.config})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, info.HTTPAddresses)
+		})
+	}
+}

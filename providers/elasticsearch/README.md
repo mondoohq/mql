@@ -25,7 +25,7 @@ mql shell elasticsearch localhost --user elastic --ask-pass
 
 > Prefer a least-privileged account for auditing. A user with the `monitor` cluster privilege plus `read_security` can read everything the resources below need, except `snapshotRepositories`, which needs `monitor_snapshot`.
 >
-> In mql 14, a collection the account cannot read comes back empty, and health and `security` come back null, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing privilege instead: `users`, `roles`, `roleMappings`, `apiKeys`, and `serviceAccounts` (`read_security`), `snapshotRepositories` (`monitor_snapshot`), and `healthStatus`, `nodeCount`, `dataNodeCount`, and `security` (`monitor`). A 401 is reported as an authentication error.
+> In mql 14, a collection the account cannot read comes back empty, and health and `security` come back null, so a check over them can pass on a cluster the scanner could not read. With the `StructuredErrors` feature enabled (the default from mql 15), a 403 errors and names the missing privilege instead: `users`, `roles`, `roleMappings`, `apiKeys`, and `serviceAccounts` (`read_security`), `snapshotRepositories` (`monitor_snapshot`), and `healthStatus`, `nodeCount`, `dataNodeCount`, and `security` (`monitor`). A 401 is reported as an authentication error. `nodes`, `indexCount`, `indexStoreSizeBytes`, and `unassignedReplicaShardCount` (`monitor`) report the refusal in both versions.
 
 ## Usage
 

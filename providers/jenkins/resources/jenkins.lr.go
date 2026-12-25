@@ -15,12 +15,13 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceJenkins           string = "jenkins"
-	ResourceJenkinsSecurity   string = "jenkins.security"
-	ResourceJenkinsPlugin     string = "jenkins.plugin"
-	ResourceJenkinsJob        string = "jenkins.job"
-	ResourceJenkinsNode       string = "jenkins.node"
-	ResourceJenkinsCredential string = "jenkins.credential"
+	ResourceJenkins                        string = "jenkins"
+	ResourceJenkinsSecurity                string = "jenkins.security"
+	ResourceJenkinsSecurityPermissionGrant string = "jenkins.security.permissionGrant"
+	ResourceJenkinsPlugin                  string = "jenkins.plugin"
+	ResourceJenkinsJob                     string = "jenkins.job"
+	ResourceJenkinsNode                    string = "jenkins.node"
+	ResourceJenkinsCredential              string = "jenkins.credential"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -34,6 +35,10 @@ func init() {
 		"jenkins.security": {
 			Init:   initJenkinsSecurity,
 			Create: createJenkinsSecurity,
+		},
+		"jenkins.security.permissionGrant": {
+			// to override args, implement: initJenkinsSecurityPermissionGrant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJenkinsSecurityPermissionGrant,
 		},
 		"jenkins.plugin": {
 			// to override args, implement: initJenkinsPlugin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -154,6 +159,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jenkins.security.agentPort": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJenkinsSecurity).GetAgentPort()).ToDataRes(types.Int)
+	},
+	"jenkins.security.anonymousReadAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetAnonymousReadAllowed()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.securityRealm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetSecurityRealm()).ToDataRes(types.String)
+	},
+	"jenkins.security.signupEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetSignupEnabled()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.authorizationStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetAuthorizationStrategy()).ToDataRes(types.String)
+	},
+	"jenkins.security.permissionGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetPermissionGrants()).ToDataRes(types.Array(types.Resource("jenkins.security.permissionGrant")))
+	},
+	"jenkins.security.markupFormatter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetMarkupFormatter()).ToDataRes(types.String)
+	},
+	"jenkins.security.unsafeHtmlAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetUnsafeHtmlAllowed()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.legacyApiTokenCreationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetLegacyApiTokenCreationEnabled()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.legacyApiTokenOnUserCreationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetLegacyApiTokenOnUserCreationEnabled()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.apiTokenUsageStatisticsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurity).GetApiTokenUsageStatisticsEnabled()).ToDataRes(types.Bool)
+	},
+	"jenkins.security.permissionGrant.principal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurityPermissionGrant).GetPrincipal()).ToDataRes(types.String)
+	},
+	"jenkins.security.permissionGrant.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurityPermissionGrant).GetPrincipalType()).ToDataRes(types.String)
+	},
+	"jenkins.security.permissionGrant.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJenkinsSecurityPermissionGrant).GetPermissions()).ToDataRes(types.Array(types.String))
 	},
 	"jenkins.plugin.shortName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJenkinsPlugin).GetShortName()).ToDataRes(types.String)
@@ -316,6 +360,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jenkins.security.agentPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJenkinsSecurity).AgentPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.anonymousReadAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).AnonymousReadAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.securityRealm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).SecurityRealm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.signupEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).SignupEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.authorizationStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).AuthorizationStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.permissionGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).PermissionGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.markupFormatter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).MarkupFormatter, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.unsafeHtmlAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).UnsafeHtmlAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.legacyApiTokenCreationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).LegacyApiTokenCreationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.legacyApiTokenOnUserCreationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).LegacyApiTokenOnUserCreationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.apiTokenUsageStatisticsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurity).ApiTokenUsageStatisticsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.permissionGrant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurityPermissionGrant).__id, ok = v.Value.(string)
+		return
+	},
+	"jenkins.security.permissionGrant.principal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurityPermissionGrant).Principal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.permissionGrant.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurityPermissionGrant).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jenkins.security.permissionGrant.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJenkinsSecurityPermissionGrant).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"jenkins.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -621,10 +721,20 @@ func (c *mqlJenkins) GetCredentials() *plugin.TValue[[]any] {
 type mqlJenkinsSecurity struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJenkinsSecurityInternal it will be used here
-	SecurityEnabled       plugin.TValue[bool]
-	CsrfProtectionEnabled plugin.TValue[bool]
-	AgentPort             plugin.TValue[int64]
+	mqlJenkinsSecurityInternal
+	SecurityEnabled                     plugin.TValue[bool]
+	CsrfProtectionEnabled               plugin.TValue[bool]
+	AgentPort                           plugin.TValue[int64]
+	AnonymousReadAllowed                plugin.TValue[bool]
+	SecurityRealm                       plugin.TValue[string]
+	SignupEnabled                       plugin.TValue[bool]
+	AuthorizationStrategy               plugin.TValue[string]
+	PermissionGrants                    plugin.TValue[[]any]
+	MarkupFormatter                     plugin.TValue[string]
+	UnsafeHtmlAllowed                   plugin.TValue[bool]
+	LegacyApiTokenCreationEnabled       plugin.TValue[bool]
+	LegacyApiTokenOnUserCreationEnabled plugin.TValue[bool]
+	ApiTokenUsageStatisticsEnabled      plugin.TValue[bool]
 }
 
 // createJenkinsSecurity creates a new instance of this resource
@@ -669,6 +779,130 @@ func (c *mqlJenkinsSecurity) GetCsrfProtectionEnabled() *plugin.TValue[bool] {
 
 func (c *mqlJenkinsSecurity) GetAgentPort() *plugin.TValue[int64] {
 	return &c.AgentPort
+}
+
+func (c *mqlJenkinsSecurity) GetAnonymousReadAllowed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AnonymousReadAllowed, func() (bool, error) {
+		return c.anonymousReadAllowed()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetSecurityRealm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SecurityRealm, func() (string, error) {
+		return c.securityRealm()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetSignupEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SignupEnabled, func() (bool, error) {
+		return c.signupEnabled()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetAuthorizationStrategy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AuthorizationStrategy, func() (string, error) {
+		return c.authorizationStrategy()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetPermissionGrants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PermissionGrants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jenkins.security", c.__id, "permissionGrants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissionGrants()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetMarkupFormatter() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MarkupFormatter, func() (string, error) {
+		return c.markupFormatter()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetUnsafeHtmlAllowed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UnsafeHtmlAllowed, func() (bool, error) {
+		return c.unsafeHtmlAllowed()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetLegacyApiTokenCreationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LegacyApiTokenCreationEnabled, func() (bool, error) {
+		return c.legacyApiTokenCreationEnabled()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetLegacyApiTokenOnUserCreationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LegacyApiTokenOnUserCreationEnabled, func() (bool, error) {
+		return c.legacyApiTokenOnUserCreationEnabled()
+	})
+}
+
+func (c *mqlJenkinsSecurity) GetApiTokenUsageStatisticsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ApiTokenUsageStatisticsEnabled, func() (bool, error) {
+		return c.apiTokenUsageStatisticsEnabled()
+	})
+}
+
+// mqlJenkinsSecurityPermissionGrant for the jenkins.security.permissionGrant resource
+type mqlJenkinsSecurityPermissionGrant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJenkinsSecurityPermissionGrantInternal it will be used here
+	Principal     plugin.TValue[string]
+	PrincipalType plugin.TValue[string]
+	Permissions   plugin.TValue[[]any]
+}
+
+// createJenkinsSecurityPermissionGrant creates a new instance of this resource
+func createJenkinsSecurityPermissionGrant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJenkinsSecurityPermissionGrant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jenkins.security.permissionGrant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJenkinsSecurityPermissionGrant) MqlName() string {
+	return "jenkins.security.permissionGrant"
+}
+
+func (c *mqlJenkinsSecurityPermissionGrant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJenkinsSecurityPermissionGrant) GetPrincipal() *plugin.TValue[string] {
+	return &c.Principal
+}
+
+func (c *mqlJenkinsSecurityPermissionGrant) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
+}
+
+func (c *mqlJenkinsSecurityPermissionGrant) GetPermissions() *plugin.TValue[[]any] {
+	return &c.Permissions
 }
 
 // mqlJenkinsPlugin for the jenkins.plugin resource

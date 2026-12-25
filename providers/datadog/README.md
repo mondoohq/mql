@@ -24,6 +24,21 @@ export DD_SITE="datadoghq.eu"          # EU
 # export DD_SITE="ap1.datadoghq.com"   # AP1
 ```
 
+### Access token
+
+A Datadog [personal access token](https://docs.datadoghq.com/account_management/personal-access-tokens/) (`ddpat_`) or [service access token](https://docs.datadoghq.com/account_management/service-access-tokens/) (`ddsat_`) replaces the API key and application key. It goes out as `Authorization: Bearer`; with a token set, the provider ignores any API key or application key.
+
+```bash
+mql shell datadog --access-token <token>
+mql shell datadog --access-token <token> --site datadoghq.eu
+```
+
+Or set it in the environment, as `DD_BEARER_TOKEN`. A token or key passed as a flag or in an inventory wins over the environment.
+
+In an inventory, the token is a password credential with `user: access-token`.
+
+`datadog.rumArchiveConfigs` calls the one endpoint whose API spec lists only the key pair; with an access token it may return a permission error.
+
 ### CLI Flags
 
 ```bash
@@ -55,6 +70,13 @@ mql> datadog.dashboards { title sharedDashboards.where(shareType == "open") { pu
 
 ```shell
 mql> datadog.executionPolicies.where(effect == "allow" && integration == "INTEGRATION_REMOTE_ACTION") { name targets { agentTags } scope { scopeType remoteShellRules { access targetPaths } } createdBy { email } }
+```
+
+**Find workflows that run unattended, and the identity they run as**
+
+```shell
+mql> datadog.workflows.where(published && hasScheduleTrigger) { name owner { email } runAsUserMode runAsUser { email serviceAccount } triggers { type recurrenceRule } }
+mql> datadog.workflows.where(hasAgentTrigger) { name sensitivePrivileges runAsUser { email } }
 ```
 
 **Review where logs are forwarded outside Datadog**

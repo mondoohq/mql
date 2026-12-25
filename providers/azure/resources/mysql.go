@@ -7,10 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
+	"sync"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -212,8 +211,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 				userAssignedIdentityIds = sortedUserAssignedIdentityKeys(dbServer.Identity.UserAssignedIdentities)
 			}
 
-			var fullVersion, storageRedundancy, maintenancePatchStrategy *string
-			var databasePort, backupIntervalHours, storageSizeGB, storageIops *int32
+			var storageSizeGB, storageIops *int32
 			var skuName, skuTier *string
 			if dbServer.SKU != nil {
 				skuName = dbServer.SKU.Name
@@ -221,13 +219,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 			}
 			var storageAutoIoScaling, storageLogOnDisk *bool
 			if dbServer.Properties != nil {
-				fullVersion = dbServer.Properties.FullVersion
-				databasePort = dbServer.Properties.DatabasePort
-				if dbServer.Properties.Backup != nil {
-					backupIntervalHours = dbServer.Properties.Backup.BackupIntervalHours
-				}
 				if dbServer.Properties.Storage != nil {
-					storageRedundancy = (*string)(dbServer.Properties.Storage.StorageRedundancy)
 					storageSizeGB = dbServer.Properties.Storage.StorageSizeGB
 					storageIops = dbServer.Properties.Storage.Iops
 					if dbServer.Properties.Storage.AutoIoScaling != nil {
@@ -238,9 +230,6 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 						v := *dbServer.Properties.Storage.LogOnDisk == flexible.EnableStatusEnumEnabled
 						storageLogOnDisk = &v
 					}
-				}
-				if dbServer.Properties.MaintenancePolicy != nil {
-					maintenancePatchStrategy = (*string)(dbServer.Properties.MaintenancePolicy.PatchStrategy)
 				}
 			}
 
@@ -282,33 +271,28 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 
 			mqlAzureDbServer, err := CreateResource(a.MqlRuntime, "azure.subscription.mySqlService.flexibleServer",
 				map[string]*llx.RawData{
-					"id":                       llx.StringDataPtr(dbServer.ID),
-					"name":                     llx.StringDataPtr(dbServer.Name),
-					"location":                 llx.StringDataPtr(dbServer.Location),
-					"tags":                     llx.MapData(convert.PtrMapStrToInterface(dbServer.Tags), types.String),
-					"type":                     llx.StringDataPtr(dbServer.Type),
-					"properties":               llx.DictData(properties),
-					"version":                  llx.StringData(version),
-					"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
-					"dataEncryptionType":       llx.StringData(dataEncryptionType),
-					"backupRetentionDays":      llx.IntData(backupRetentionDays),
-					"geoRedundantBackup":       llx.StringData(geoRedundantBackup),
-					"highAvailabilityMode":     llx.StringData(haMode),
-					"highAvailabilityState":    llx.StringData(haState),
-					"identityType":             llx.StringDataPtr(identityType),
-					"principalId":              llx.StringDataPtr(identityPrincipalId),
-					"tenantId":                 llx.StringDataPtr(identityTenantId),
-					"fullVersion":              llx.StringDataPtr(fullVersion),
-					"databasePort":             llx.IntDataPtr(databasePort),
-					"storageAutoIoScaling":     llx.BoolDataPtr(storageAutoIoScaling),
-					"storageLogOnDisk":         llx.BoolDataPtr(storageLogOnDisk),
-					"storageRedundancy":        llx.StringDataPtr(storageRedundancy),
-					"storageSizeGB":            llx.IntDataPtr(storageSizeGB),
-					"storageIops":              llx.IntDataPtr(storageIops),
-					"skuName":                  llx.StringDataPtr(skuName),
-					"skuTier":                  llx.StringDataPtr(skuTier),
-					"backupIntervalHours":      llx.IntDataPtr(backupIntervalHours),
-					"maintenancePatchStrategy": llx.StringDataPtr(maintenancePatchStrategy),
+					"id":                    llx.StringDataPtr(dbServer.ID),
+					"name":                  llx.StringDataPtr(dbServer.Name),
+					"location":              llx.StringDataPtr(dbServer.Location),
+					"tags":                  llx.MapData(convert.PtrMapStrToInterface(dbServer.Tags), types.String),
+					"type":                  llx.StringDataPtr(dbServer.Type),
+					"properties":            llx.DictData(properties),
+					"version":               llx.StringData(version),
+					"publicNetworkAccess":   llx.StringDataPtr(publicNetworkAccess),
+					"dataEncryptionType":    llx.StringData(dataEncryptionType),
+					"backupRetentionDays":   llx.IntData(backupRetentionDays),
+					"geoRedundantBackup":    llx.StringData(geoRedundantBackup),
+					"highAvailabilityMode":  llx.StringData(haMode),
+					"highAvailabilityState": llx.StringData(haState),
+					"identityType":          llx.StringDataPtr(identityType),
+					"principalId":           llx.StringDataPtr(identityPrincipalId),
+					"tenantId":              llx.StringDataPtr(identityTenantId),
+					"storageAutoIoScaling":  llx.BoolDataPtr(storageAutoIoScaling),
+					"storageLogOnDisk":      llx.BoolDataPtr(storageLogOnDisk),
+					"storageSizeGB":         llx.IntDataPtr(storageSizeGB),
+					"storageIops":           llx.IntDataPtr(storageIops),
+					"skuName":               llx.StringDataPtr(skuName),
+					"skuTier":               llx.StringDataPtr(skuTier),
 
 					"administratorLogin":      llx.StringDataPtr(administratorLogin),
 					"state":                   llx.StringDataPtr(state),
@@ -345,48 +329,81 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 	return res, nil
 }
 
-func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) sslEnforcement() (bool, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := a.Id.Data
-	resourceID, err := ParseResourceID(id)
-	if err != nil {
-		return false, err
-	}
+// mysqlConfigurationsReadPermission is what reading a server parameter needs.
+const mysqlConfigurationsReadPermission = "Microsoft.DBforMySQL/flexibleServers/configurations/read"
 
+// serverParameter reads one server parameter of the flexible server. It returns
+// nil when the server does not know the parameter (404). Any other failure, a
+// refusal included, is returned as is, so a setting that could not be read is
+// never reported with a value.
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) serverParameter(name string) (*string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
 	server, err := resourceID.Component("flexibleServers")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-
-	dbConfClient, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
+	client, err := flexible.NewConfigurationsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
 		ClientOptions: conn.ClientOptions(),
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-
-	resp, err := dbConfClient.Get(ctx, resourceID.ResourceGroup, server, "require_secure_transport", nil)
+	resp, err := client.Get(context.Background(), resourceID.ResourceGroup, server, name, nil)
 	if err != nil {
-		// A 404 means the parameter is genuinely absent on this SKU, and MySQL
-		// flexible servers enforce SSL by default, so the default is the honest
-		// answer there. A 403 is different: it means we were not allowed to
-		// look. Reporting the *passing* value for an unread setting would let
-		// `flexibleServers.all(sslEnforcement)` pass across a whole fleet with
-		// nothing actually verified, so that case must surface as an error.
-		var rerr *azcore.ResponseError
-		if errors.As(err, &rerr) && rerr.StatusCode == http.StatusNotFound {
-			return true, nil
+		if azureFault(err) == faultAbsent {
+			return nil, nil
 		}
-		return false, err
+		return nil, err
 	}
+	return orZero(resp.Properties).Value, nil
+}
 
-	if resp.Properties != nil && resp.Properties.Value != nil {
-		return strings.EqualFold(*resp.Properties.Value, "ON"), nil
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) sslEnforcement() (bool, error) {
+	value, err := a.serverParameter("require_secure_transport")
+	if err != nil {
+		// A refused read must surface as an error. Reporting the passing value
+		// for an unread setting would let `flexibleServers.all(sslEnforcement)`
+		// pass across a whole fleet with nothing actually verified.
+		return false, classifyAzureRefusal(err, mysqlConfigurationsReadPermission)
 	}
+	// MySQL flexible servers enforce SSL by default, so a server that does not
+	// report the parameter enforces it.
+	return value == nil || strings.EqualFold(*value, "ON"), nil
+}
 
-	return true, nil
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) tlsVersions() ([]any, error) {
+	value, err := a.serverParameter("tls_version")
+	return mysqlTlsVersions(&a.TlsVersions, value, err)
+}
+
+// mysqlTlsVersions turns the answer to the tls_version read into the field's
+// value. The parameter is a comma-separated list. A refused read and a server
+// that reports no value are null, since an empty list would let
+// `tlsVersions.none(...)` pass on a setting nobody saw.
+func mysqlTlsVersions(field *plugin.TValue[[]any], value *string, err error) ([]any, error) {
+	if err != nil {
+		if isAzureAccessDenied(err) {
+			return refusedCollection(field, err, mysqlConfigurationsReadPermission)
+		}
+		return nil, err
+	}
+	res := []any{}
+	if value != nil {
+		for version := range strings.SplitSeq(*value, ",") {
+			if version = strings.TrimSpace(version); version != "" {
+				res = append(res, version)
+			}
+		}
+	}
+	if len(res) == 0 {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionMySqlServiceServer) databases() ([]any, error) {
@@ -465,7 +482,7 @@ func (a *mqlAzureSubscriptionMySqlServiceServer) firewallRules() ([]any, error) 
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforMySQL/servers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {
@@ -617,7 +634,7 @@ func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) firewallRules() ([]any,
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforMySQL/flexibleServers/firewallRules/read")
 		}
 		for _, entry := range page.Value {
 			if entry == nil {
@@ -702,6 +719,112 @@ type mqlAzureSubscriptionMySqlServiceFlexibleServerInternal struct {
 	cacheDelegatedSubnetId       *string
 	cachePrivateDnsZoneId        *string
 	cacheSourceServerId          *string
+
+	getOnce sync.Once
+	getResp *flexible.Server
+	getErr  error
+}
+
+// getServer reads the server with a GET, once. The subscription-wide list
+// response omits fullVersion, databasePort, storage.storageRedundancy,
+// backup.backupIntervalHours and maintenancePolicy.patchStrategy; only the
+// single-server GET returns them.
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) getServer() (*flexible.Server, error) {
+	a.getOnce.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+		resourceID, err := ParseResourceID(a.Id.Data)
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		name, err := resourceID.Component("flexibleServers")
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		client, err := flexible.NewServersClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+			ClientOptions: conn.ClientOptions(),
+		})
+		if err != nil {
+			a.getErr = err
+			return
+		}
+		resp, err := client.Get(context.Background(), resourceID.ResourceGroup, name, nil)
+		if err != nil {
+			a.getErr = classifyAzureRefusal(err, "Microsoft.DBforMySQL/flexibleServers/read")
+			return
+		}
+		a.getResp = &resp.Server
+	})
+	return a.getResp, a.getErr
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) serverProperties() (*flexible.ServerProperties, error) {
+	server, err := a.getServer()
+	if err != nil || server == nil {
+		return nil, err
+	}
+	return server.Properties, nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) fullVersion() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.FullVersion == nil {
+		a.FullVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *p.FullVersion, nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) databasePort() (int64, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return 0, err
+	}
+	if p == nil || p.DatabasePort == nil {
+		a.DatabasePort.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*p.DatabasePort), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) storageRedundancy() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.Storage == nil || p.Storage.StorageRedundancy == nil {
+		a.StorageRedundancy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*p.Storage.StorageRedundancy), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) backupIntervalHours() (int64, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return 0, err
+	}
+	if p == nil || p.Backup == nil || p.Backup.BackupIntervalHours == nil {
+		a.BackupIntervalHours.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*p.Backup.BackupIntervalHours), nil
+}
+
+func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) maintenancePatchStrategy() (string, error) {
+	p, err := a.serverProperties()
+	if err != nil {
+		return "", err
+	}
+	if p == nil || p.MaintenancePolicy == nil || p.MaintenancePolicy.PatchStrategy == nil {
+		a.MaintenancePatchStrategy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(*p.MaintenancePolicy.PatchStrategy), nil
 }
 
 // delegatedSubnet resolves the subnet a privately-accessible server is injected

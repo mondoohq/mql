@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"go.mondoo.com/mql/llx"
@@ -804,4 +805,123 @@ func (r *mqlDatabricksJobTrigger) upstreamJobs() ([]any, error) {
 		}
 	}
 	return out, nil
+}
+
+func (r *mqlDatabricksJob) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksJob) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByServicePrincipal)
+}
+
+// effectiveRunAsOf returns the user name or application id a job executes as.
+// An explicit identity in the settings wins, and one that names a group is
+// neither a user nor a service principal. Without one the job runs as its
+// owner, whom only the job detail reports.
+func effectiveRunAsOf(runAs *jobs.JobRunAs, detail func() (*jobs.Job, error)) (string, error) {
+	if name, kind := runAsOf(runAs, ""); kind != "" {
+		if kind == principalKindGroup {
+			return "", nil
+		}
+		return name, nil
+	}
+	job, err := detail()
+	if err != nil || job == nil {
+		return "", classifyDatabricksError(err)
+	}
+	return job.RunAsUserName, nil
+}
+
+func (r *mqlDatabricksJob) runAsUser() (*mqlDatabricksUser, error) {
+	name, err := effectiveRunAsOf(r.settings.RunAs, r.jobDetail)
+	if err != nil {
+		return nil, err
+	}
+	return userField(r.MqlRuntime, name, &r.RunAsUser)
+}
+
+func (r *mqlDatabricksJob) runAsServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	name, err := effectiveRunAsOf(r.settings.RunAs, r.jobDetail)
+	if err != nil {
+		return nil, err
+	}
+	return servicePrincipalField(r.MqlRuntime, name, &r.RunAsServicePrincipal)
+}
+
+const (
+	// maxJobRuns caps databricks.job.runs. The schema documents the number.
+	maxJobRuns = 100
+	// jobRunsPageSize is the largest page the runs listing accepts.
+	jobRunsPageSize = 25
+)
+
+// recentJobRuns lists the most recent runs of a job, newest first, and stops
+// requesting pages once it holds maxJobRuns of them.
+func recentJobRuns(ctx context.Context, ws *databricks.WorkspaceClient, jobId int64) ([]jobs.BaseRun, error) {
+	it := ws.Jobs.ListRuns(ctx, jobs.ListRunsRequest{JobId: jobId, Limit: jobRunsPageSize})
+	out := []jobs.BaseRun{}
+	// The length is checked before HasNext, because HasNext requests the next
+	// page when the current one is used up.
+	for len(out) < maxJobRuns && it.HasNext(ctx) {
+		run, err := it.Next(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, run)
+	}
+	return out, nil
+}
+
+// jobRunFields maps a run to its resource arguments. The parameters, messages
+// and task details a run also carries can hold secrets and are left out.
+func jobRunFields(run jobs.BaseRun) map[string]*llx.RawData {
+	state, terminationCode := "", ""
+	if run.Status != nil {
+		state = string(run.Status.State)
+		if run.Status.TerminationDetails != nil {
+			terminationCode = string(run.Status.TerminationDetails.Code)
+		}
+	}
+	return map[string]*llx.RawData{
+		// A run id is unique across all runs of all jobs in the workspace.
+		"__id":            llx.StringData("databricks.job.run/" + strconv.FormatInt(run.RunId, 10)),
+		"id":              llx.IntData(run.RunId),
+		"name":            llx.StringData(run.RunName),
+		"creatorUserName": nonEmptyString(run.CreatorUserName),
+		"triggerType":     nonEmptyString(string(run.Trigger)),
+		"runType":         nonEmptyString(string(run.RunType)),
+		"state":           nonEmptyString(state),
+		"terminationCode": nonEmptyString(terminationCode),
+		"startedAt":       llx.TimeDataPtr(epochMsTime(run.StartTime)),
+		"endedAt":         llx.TimeDataPtr(epochMsTime(run.EndTime)),
+	}
+}
+
+func (r *mqlDatabricksJob) runs() ([]any, error) {
+	ws, err := workspaceClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := recentJobRuns(context.Background(), ws, r.Id.Data)
+	if err != nil {
+		return nil, classifyDatabricksError(err)
+	}
+	out := make([]any, 0, len(runs))
+	for i := range runs {
+		res, err := CreateResource(r.MqlRuntime, "databricks.job.run", jobRunFields(runs[i]))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlDatabricksJobRun) createdByUser() (*mqlDatabricksUser, error) {
+	return userField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByUser)
+}
+
+func (r *mqlDatabricksJobRun) createdByServicePrincipal() (*mqlDatabricksServicePrincipal, error) {
+	return servicePrincipalField(r.MqlRuntime, r.CreatorUserName.Data, &r.CreatedByServicePrincipal)
 }

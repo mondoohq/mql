@@ -392,6 +392,7 @@ var awsPermissionOverrides = map[string]string{
 
 	// API Gateway reads are all governed by the single apigateway:GET action.
 	"apigateway:GetApiKeys":           "apigateway:GET",
+	"apigateway:GetApiMappings":       "apigateway:GET",
 	"apigateway:GetApis":              "apigateway:GET",
 	"apigateway:GetAuthorizers":       "apigateway:GET",
 	"apigateway:GetBasePathMappings":  "apigateway:GET",
@@ -467,6 +468,32 @@ var awsPermissionOverrides = map[string]string{
 	// Reference lists the GetAwsOrganizationsFeatureState operation but maps it
 	// to no action, and has no action of that name (checked 2026-12-11).
 	"ec2:GetAwsOrganizationsFeatureState": "",
+}
+
+// awsAdditionalPermissions lists, by the IAM action derived for an operation,
+// the further actions AWS checks for that same operation. A role without them
+// is refused although it holds the operation's own action.
+var awsAdditionalPermissions = map[string][]string{
+	// WAF also checks an action of the service that owns the resource.
+	"wafv2:GetWebACLForResource": {
+		"cognito-idp:GetWebACLForResource",
+		"elasticloadbalancing:GetLoadBalancerWebACL",
+	},
+}
+
+// awsAddAdditionalPermissions appends the actions of awsAdditionalPermissions
+// for the operations found in details.
+func awsAddAdditionalPermissions(details []PermissionDetail) []PermissionDetail {
+	res := details
+	for _, d := range details {
+		for _, perm := range awsAdditionalPermissions[d.Permission] {
+			extra := d
+			extra.Permission = perm
+			extra.Service = strings.SplitN(perm, ":", 2)[0]
+			res = append(res, extra)
+		}
+	}
+	return res
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against
@@ -632,7 +659,7 @@ func extractAWSPermissions(root string) []PermissionDetail {
 		})
 	}
 
-	return details
+	return awsAddAdditionalPermissions(details)
 }
 
 // extractAWSImports returns a map of import alias -> package name for AWS SDK imports.
@@ -1036,6 +1063,10 @@ func extractGCPgRPCCalls(f *ast.File, imports map[string]*gcpImportInfo, fileNam
 			return true
 		}
 
+		// The receiver type tells apart two resources read through the same
+		// method of the same client (see gcpReceiverPermissionOverrides).
+		receiver := receiverTypeName(fn)
+
 		// Track client variables: varName -> service + client type info
 		clientVars := map[string]*gcpClientVar{}
 
@@ -1105,19 +1136,20 @@ func extractGCPgRPCCalls(f *ast.File, imports map[string]*gcpImportInfo, fileNam
 			methodName := sel.Sel.Name
 
 			// gRPC client calls
-			if ident, ok := sel.X.(*ast.Ident); ok {
-				if cv, ok := clientVars[ident.Name]; ok {
-					if isGCPAPIMethod(methodName) || hasGCPPermissionOverride(cv.imp.service, cv.clientType, methodName) {
-						perm, overridden := gcpMethodToPermission(cv.imp.service, cv.clientType, methodName)
-						if perm != "" {
-							details = append(details, PermissionDetail{
-								Permission: perm,
-								Service:    cv.imp.service,
-								Action:     methodName,
-								SourceFile: fileName,
-								overridden: overridden,
-							})
-						}
+			if imp, clientType, ok := gcpCalledClient(sel, clientVars); ok {
+				if isGCPAPIMethod(methodName) || hasGCPPermissionOverride(imp.service, clientType, methodName) {
+					perm, overridden := gcpMethodToPermission(imp.service, clientType, methodName)
+					if p, ok := gcpReceiverPermissionOverrides[receiver+"."+methodName]; ok {
+						perm, overridden = p, true
+					}
+					if perm != "" {
+						details = append(details, PermissionDetail{
+							Permission: perm,
+							Service:    imp.service,
+							Action:     methodName,
+							SourceFile: fileName,
+							overridden: overridden,
+						})
 					}
 				}
 			}
@@ -1174,6 +1206,43 @@ func extractGCPgRPCCalls(f *ast.File, imports map[string]*gcpImportInfo, fileNam
 	})
 
 	return details
+}
+
+// gcpCalledClient resolves the client a gRPC method is called on. It is a client
+// variable (client.ListKeyRings), or an admin client that the variable holds in a
+// field (pubsubSvc.TopicAdminClient.ListTopics), whose name gives the type.
+func gcpCalledClient(sel *ast.SelectorExpr, clientVars map[string]*gcpClientVar) (imp *gcpImportInfo, clientType string, ok bool) {
+	switch x := sel.X.(type) {
+	case *ast.Ident:
+		if cv, ok := clientVars[x.Name]; ok {
+			return cv.imp, cv.clientType, true
+		}
+	case *ast.SelectorExpr:
+		ident, isIdent := x.X.(*ast.Ident)
+		if !isIdent || !strings.HasSuffix(x.Sel.Name, "Client") {
+			return nil, "", false
+		}
+		if cv, ok := clientVars[ident.Name]; ok {
+			return cv.imp, strings.TrimSuffix(x.Sel.Name, "Client"), true
+		}
+	}
+	return nil, "", false
+}
+
+// receiverTypeName returns the name of a method's receiver type, or "" for a
+// function.
+func receiverTypeName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	typ := fn.Recv.List[0].Type
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = star.X
+	}
+	if ident, ok := typ.(*ast.Ident); ok {
+		return ident.Name
+	}
+	return ""
 }
 
 // walkSelectorChain walks a nested selector expression and returns the root variable
@@ -1281,6 +1350,19 @@ func hasGCPPermissionOverride(service, clientType, method string) bool {
 	return ok
 }
 
+// gcpReceiverPermissionOverrides maps a call by the provider method it is made
+// from, as "<receiver type>.<SDK method>", for an SDK method that reads several
+// kinds of resource through the same client: the call itself does not say which.
+// It takes precedence over gcpPermissionOverrides.
+var gcpReceiverPermissionOverrides = map[string]string{
+	// KeyManagementClient.GetIamPolicy reads crypto keys and key rings.
+	"mqlGcpProjectKmsServiceKeyring.GetIamPolicy": "cloudkms.keyRings.getIamPolicy",
+	// IdentityAwareProxyAdminClient.GetIamPolicy reads the project's iap_web
+	// resource and, below it, those of a Cloud Run region and of one service.
+	"iapCloudRunRegion.GetIamPolicy":                   "iap.webTypes.getIamPolicy",
+	"mqlGcpProjectCloudRunServiceService.GetIamPolicy": "iap.webServices.getIamPolicy",
+}
+
 // gcpPermissionOverrides maps (service, method) to the correct IAM permission
 // for cases where the automatic derivation produces incorrect results.
 var gcpPermissionOverrides = map[string]map[string]string{
@@ -1382,7 +1464,8 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"GetIamPolicy":       "secretmanager.secrets.getIamPolicy",
 	},
 	"artifactregistry": {
-		"GetIamPolicy": "artifactregistry.repositories.getIamPolicy",
+		"GetIamPolicy":  "artifactregistry.repositories.getIamPolicy",
+		"GetRepository": "artifactregistry.repositories.get",
 	},
 	"privateca": {
 		// CA pool IAM policy reads use the caPools.getIamPolicy permission; the
@@ -1412,6 +1495,8 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"ListDataSources": "backupdr.bvdataSources.list",
 	},
 	"compute": {
+		// The generic derivation lowercases the whole verb.
+		"Images.GetFromFamily":         "compute.images.getFromFamily",
 		"NetworkFirewallPolicies.Get":  "compute.firewallPolicies.get",
 		"NetworkFirewallPolicies.List": "compute.firewallPolicies.list",
 		// Regional network firewall policies are governed by the
@@ -1440,6 +1525,10 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// The generic derivation lowercases the method name into
 		// "compute.instances.geteffectivefirewalls".
 		"Instances.GetEffectiveFirewalls": "compute.instances.getEffectiveFirewalls",
+		// Regional instance templates are governed by the
+		// compute.instanceTemplates namespace; no
+		// compute.regionInstanceTemplates.* permission exists.
+		"RegionInstanceTemplates.Get": "compute.instanceTemplates.get",
 	},
 	"recommender": {
 		// recommender.recommendations.list is not a real permission; the Recommender
@@ -1680,6 +1769,18 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// SchemaClient.GetSchema → singular "schema" by default; real IAM
 		// permission is plural.
 		"GetSchema": "pubsub.schemas.get",
+		// Same singular-vs-plural derivation for topics and subscriptions.
+		"GetTopic":        "pubsub.topics.get",
+		"GetSubscription": "pubsub.subscriptions.get",
+		// The google.iam.v1 mixin on each admin client reads the policy of the
+		// resource that client manages.
+		"TopicAdmin.GetIamPolicy":        "pubsub.topics.getIamPolicy",
+		"SubscriptionAdmin.GetIamPolicy": "pubsub.subscriptions.getIamPolicy",
+		// Google documents no permission for listing a topic's subscriptions,
+		// and the derived pubsub.topicSubscriptions.list does not exist: the IAM
+		// permission reference has no pubsub.topicSubscriptions.* and no
+		// pubsub.topics.listSubscriptions (checked 2026-12-21).
+		"ListTopicSubscriptions": "",
 	},
 	"iam": {
 		// Google names the workload identity and workforce pool permissions in

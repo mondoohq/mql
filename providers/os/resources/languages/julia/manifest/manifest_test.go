@@ -5,6 +5,7 @@ package manifest
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,7 +36,8 @@ func TestParseManifestV2(t *testing.T) {
 
 	http := pkgs.Find("HTTP")
 	require.NotNil(t, http)
-	assert.Equal(t, "pkg:julia/HTTP@1.10.1", http.Purl)
+	// The uuid is the one the manifest records for HTTP.
+	assert.Equal(t, "pkg:julia/HTTP@1.10.1?uuid=cd3eb016-35fb-5094-929b-558a96fad6f3", http.Purl)
 	assert.Len(t, http.EvidenceList, 1)
 }
 
@@ -59,4 +61,28 @@ func TestParseManifestV1(t *testing.T) {
 
 	assert.Equal(t, "1.10.1", byName["HTTP"])
 	assert.Equal(t, "0.21.4", byName["JSON"])
+
+	json := pkgs.Find("JSON")
+	require.NotNil(t, json)
+	assert.Equal(t, "pkg:julia/JSON@0.21.4?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6", json.Purl)
+}
+
+// Synthetic: a manifest entry with a version and no uuid; no real manifest
+// showed this. The package is kept, without a purl, because a julia purl is
+// only valid with its uuid qualifier.
+func TestParseManifestWithoutUUID(t *testing.T) {
+	for name, content := range map[string]string{
+		"v2": "julia_version = \"1.9.0\"\nmanifest_format = \"2.0\"\n\n[[deps.HTTP]]\nversion = \"1.10.1\"\n",
+		"v1": "[[HTTP]]\nversion = \"1.10.1\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			bom, err := (&Extractor{}).Parse(strings.NewReader(content), "Manifest.toml")
+			require.NoError(t, err)
+
+			pkg := bom.Transitive().Find("HTTP")
+			require.NotNil(t, pkg)
+			assert.Equal(t, "1.10.1", pkg.Version)
+			assert.Empty(t, pkg.Purl)
+		})
+	}
 }

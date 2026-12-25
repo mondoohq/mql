@@ -24,6 +24,12 @@ const (
 	ResourceJamfSsoSettings          string = "jamf.ssoSettings"
 	ResourceJamfCertificateAuthority string = "jamf.certificateAuthority"
 	ResourceJamfUser                 string = "jamf.user"
+	ResourceJamfAccount              string = "jamf.account"
+	ResourceJamfAccountGroup         string = "jamf.accountGroup"
+	ResourceJamfApiIntegration       string = "jamf.apiIntegration"
+	ResourceJamfApiRole              string = "jamf.apiRole"
+	ResourceJamfLdapServer           string = "jamf.ldapServer"
+	ResourceJamfSite                 string = "jamf.site"
 	ResourceJamfPackage              string = "jamf.package"
 	ResourceJamfScript               string = "jamf.script"
 	ResourceJamfRestrictedSoftware   string = "jamf.restrictedSoftware"
@@ -67,6 +73,30 @@ func init() {
 		"jamf.user": {
 			// to override args, implement: initJamfUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createJamfUser,
+		},
+		"jamf.account": {
+			// to override args, implement: initJamfAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfAccount,
+		},
+		"jamf.accountGroup": {
+			// to override args, implement: initJamfAccountGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfAccountGroup,
+		},
+		"jamf.apiIntegration": {
+			// to override args, implement: initJamfApiIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfApiIntegration,
+		},
+		"jamf.apiRole": {
+			// to override args, implement: initJamfApiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfApiRole,
+		},
+		"jamf.ldapServer": {
+			// to override args, implement: initJamfLdapServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfLdapServer,
+		},
+		"jamf.site": {
+			// to override args, implement: initJamfSite(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createJamfSite,
 		},
 		"jamf.package": {
 			Init:   initJamfPackage,
@@ -195,6 +225,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jamf.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamf).GetCertificateAuthority()).ToDataRes(types.Resource("jamf.certificateAuthority"))
+	},
+	"jamf.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetAccounts()).ToDataRes(types.Array(types.Resource("jamf.account")))
+	},
+	"jamf.accountGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetAccountGroups()).ToDataRes(types.Array(types.Resource("jamf.accountGroup")))
+	},
+	"jamf.apiIntegrations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetApiIntegrations()).ToDataRes(types.Array(types.Resource("jamf.apiIntegration")))
+	},
+	"jamf.apiRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetApiRoles()).ToDataRes(types.Array(types.Resource("jamf.apiRole")))
+	},
+	"jamf.ldapServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetLdapServers()).ToDataRes(types.Array(types.Resource("jamf.ldapServer")))
+	},
+	"jamf.sites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamf).GetSites()).ToDataRes(types.Array(types.Resource("jamf.site")))
 	},
 	"jamf.userByName.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfUserByName).GetId()).ToDataRes(types.Int)
@@ -441,6 +489,150 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"jamf.user.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfUser).GetName()).ToDataRes(types.String)
+	},
+	"jamf.user.fullName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetFullName()).ToDataRes(types.String)
+	},
+	"jamf.user.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetEmail()).ToDataRes(types.String)
+	},
+	"jamf.user.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetPosition()).ToDataRes(types.String)
+	},
+	"jamf.user.managedAppleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetManagedAppleId()).ToDataRes(types.String)
+	},
+	"jamf.user.ldapServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetLdapServer()).ToDataRes(types.Resource("jamf.ldapServer"))
+	},
+	"jamf.user.sites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfUser).GetSites()).ToDataRes(types.Array(types.Resource("jamf.site")))
+	},
+	"jamf.account.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetId()).ToDataRes(types.String)
+	},
+	"jamf.account.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetName()).ToDataRes(types.String)
+	},
+	"jamf.account.fullName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetFullName()).ToDataRes(types.String)
+	},
+	"jamf.account.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetEmail()).ToDataRes(types.String)
+	},
+	"jamf.account.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"jamf.account.accountType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetAccountType()).ToDataRes(types.String)
+	},
+	"jamf.account.accessLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetAccessLevel()).ToDataRes(types.String)
+	},
+	"jamf.account.privilegeLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetPrivilegeLevel()).ToDataRes(types.String)
+	},
+	"jamf.account.administrator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetAdministrator()).ToDataRes(types.Bool)
+	},
+	"jamf.account.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"jamf.account.directoryUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetDirectoryUser()).ToDataRes(types.Bool)
+	},
+	"jamf.account.ldapServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetLdapServer()).ToDataRes(types.Resource("jamf.ldapServer"))
+	},
+	"jamf.account.distinguishedName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetDistinguishedName()).ToDataRes(types.String)
+	},
+	"jamf.account.site": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetSite()).ToDataRes(types.Resource("jamf.site"))
+	},
+	"jamf.account.passwordLastChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetPasswordLastChangedAt()).ToDataRes(types.Time)
+	},
+	"jamf.account.passwordChangeRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetPasswordChangeRequired()).ToDataRes(types.Bool)
+	},
+	"jamf.account.failedLoginAttemptCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetFailedLoginAttemptCount()).ToDataRes(types.Int)
+	},
+	"jamf.account.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccount).GetGroups()).ToDataRes(types.Array(types.Resource("jamf.accountGroup")))
+	},
+	"jamf.accountGroup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetId()).ToDataRes(types.String)
+	},
+	"jamf.accountGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetName()).ToDataRes(types.String)
+	},
+	"jamf.accountGroup.accessLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetAccessLevel()).ToDataRes(types.String)
+	},
+	"jamf.accountGroup.privilegeLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetPrivilegeLevel()).ToDataRes(types.String)
+	},
+	"jamf.accountGroup.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"jamf.accountGroup.directoryGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetDirectoryGroup()).ToDataRes(types.Bool)
+	},
+	"jamf.accountGroup.ldapServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetLdapServer()).ToDataRes(types.Resource("jamf.ldapServer"))
+	},
+	"jamf.accountGroup.site": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetSite()).ToDataRes(types.Resource("jamf.site"))
+	},
+	"jamf.accountGroup.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfAccountGroup).GetMembers()).ToDataRes(types.Array(types.Resource("jamf.account")))
+	},
+	"jamf.apiIntegration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetId()).ToDataRes(types.Int)
+	},
+	"jamf.apiIntegration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetName()).ToDataRes(types.String)
+	},
+	"jamf.apiIntegration.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"jamf.apiIntegration.appType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetAppType()).ToDataRes(types.String)
+	},
+	"jamf.apiIntegration.clientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetClientId()).ToDataRes(types.String)
+	},
+	"jamf.apiIntegration.accessTokenLifetimeSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetAccessTokenLifetimeSeconds()).ToDataRes(types.Int)
+	},
+	"jamf.apiIntegration.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiIntegration).GetRoles()).ToDataRes(types.Array(types.Resource("jamf.apiRole")))
+	},
+	"jamf.apiRole.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiRole).GetId()).ToDataRes(types.String)
+	},
+	"jamf.apiRole.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiRole).GetName()).ToDataRes(types.String)
+	},
+	"jamf.apiRole.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiRole).GetPrivileges()).ToDataRes(types.Array(types.String))
+	},
+	"jamf.apiRole.integrations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfApiRole).GetIntegrations()).ToDataRes(types.Array(types.Resource("jamf.apiIntegration")))
+	},
+	"jamf.ldapServer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfLdapServer).GetId()).ToDataRes(types.Int)
+	},
+	"jamf.ldapServer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfLdapServer).GetName()).ToDataRes(types.String)
+	},
+	"jamf.site.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfSite).GetId()).ToDataRes(types.Int)
+	},
+	"jamf.site.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJamfSite).GetName()).ToDataRes(types.String)
 	},
 	"jamf.package.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJamfPackage).GetId()).ToDataRes(types.String)
@@ -770,6 +962,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jamf.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJamf).CertificateAuthority, ok = plugin.RawToTValue[*mqlJamfCertificateAuthority](v.Value, v.Error)
+		return
+	},
+	"jamf.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).AccountGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).ApiIntegrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.apiRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).ApiRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.ldapServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).LdapServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.sites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamf).Sites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"jamf.userByName.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1126,6 +1342,222 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"jamf.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJamfUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.user.fullName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).FullName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.user.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.user.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).Position, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.user.managedAppleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).ManagedAppleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.user.ldapServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).LdapServer, ok = plugin.RawToTValue[*mqlJamfLdapServer](v.Value, v.Error)
+		return
+	},
+	"jamf.user.sites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfUser).Sites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.account.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.fullName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).FullName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.account.accountType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).AccountType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.accessLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).AccessLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.privilegeLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).PrivilegeLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.administrator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Administrator, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.account.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.account.directoryUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).DirectoryUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.account.ldapServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).LdapServer, ok = plugin.RawToTValue[*mqlJamfLdapServer](v.Value, v.Error)
+		return
+	},
+	"jamf.account.distinguishedName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).DistinguishedName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.account.site": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Site, ok = plugin.RawToTValue[*mqlJamfSite](v.Value, v.Error)
+		return
+	},
+	"jamf.account.passwordLastChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).PasswordLastChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"jamf.account.passwordChangeRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).PasswordChangeRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.account.failedLoginAttemptCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).FailedLoginAttemptCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jamf.account.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccount).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.accountGroup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.accessLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).AccessLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.privilegeLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).PrivilegeLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.directoryGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).DirectoryGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.ldapServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).LdapServer, ok = plugin.RawToTValue[*mqlJamfLdapServer](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.site": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).Site, ok = plugin.RawToTValue[*mqlJamfSite](v.Value, v.Error)
+		return
+	},
+	"jamf.accountGroup.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfAccountGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.apiIntegration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.appType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).AppType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.clientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).ClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.accessTokenLifetimeSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).AccessTokenLifetimeSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jamf.apiIntegration.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiIntegration).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.apiRole.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiRole).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.apiRole.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiRole).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.apiRole.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.apiRole.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiRole).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.apiRole.integrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfApiRole).Integrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"jamf.ldapServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfLdapServer).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.ldapServer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfLdapServer).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jamf.ldapServer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfLdapServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"jamf.site.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfSite).__id, ok = v.Value.(string)
+		return
+	},
+	"jamf.site.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfSite).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"jamf.site.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJamfSite).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"jamf.package.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1540,7 +1972,7 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlJamf struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJamfInternal it will be used here
+	mqlJamfInternal
 	ComputerInventory      plugin.TValue[[]any]
 	ComputerInventoryCount plugin.TValue[int64]
 	Packages               plugin.TValue[[]any]
@@ -1552,6 +1984,12 @@ type mqlJamf struct {
 	Scripts                plugin.TValue[[]any]
 	RestrictedSoftware     plugin.TValue[[]any]
 	CertificateAuthority   plugin.TValue[*mqlJamfCertificateAuthority]
+	Accounts               plugin.TValue[[]any]
+	AccountGroups          plugin.TValue[[]any]
+	ApiIntegrations        plugin.TValue[[]any]
+	ApiRoles               plugin.TValue[[]any]
+	LdapServers            plugin.TValue[[]any]
+	Sites                  plugin.TValue[[]any]
 }
 
 // createJamf creates a new instance of this resource
@@ -1744,6 +2182,102 @@ func (c *mqlJamf) GetCertificateAuthority() *plugin.TValue[*mqlJamfCertificateAu
 		}
 
 		return c.certificateAuthority()
+	})
+}
+
+func (c *mqlJamf) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+func (c *mqlJamf) GetAccountGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccountGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "accountGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accountGroups()
+	})
+}
+
+func (c *mqlJamf) GetApiIntegrations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiIntegrations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "apiIntegrations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiIntegrations()
+	})
+}
+
+func (c *mqlJamf) GetApiRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "apiRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiRoles()
+	})
+}
+
+func (c *mqlJamf) GetLdapServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LdapServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "ldapServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ldapServers()
+	})
+}
+
+func (c *mqlJamf) GetSites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sites, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf", c.__id, "sites")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sites()
 	})
 }
 
@@ -2422,9 +2956,15 @@ func (c *mqlJamfCertificateAuthority) GetSha256Fingerprint() *plugin.TValue[stri
 type mqlJamfUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJamfUserInternal it will be used here
-	Id   plugin.TValue[int64]
-	Name plugin.TValue[string]
+	mqlJamfUserInternal
+	Id             plugin.TValue[int64]
+	Name           plugin.TValue[string]
+	FullName       plugin.TValue[string]
+	Email          plugin.TValue[string]
+	Position       plugin.TValue[string]
+	ManagedAppleId plugin.TValue[string]
+	LdapServer     plugin.TValue[*mqlJamfLdapServer]
+	Sites          plugin.TValue[[]any]
 }
 
 // createJamfUser creates a new instance of this resource
@@ -2469,6 +3009,636 @@ func (c *mqlJamfUser) GetId() *plugin.TValue[int64] {
 }
 
 func (c *mqlJamfUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlJamfUser) GetFullName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.FullName, func() (string, error) {
+		return c.fullName()
+	})
+}
+
+func (c *mqlJamfUser) GetEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Email, func() (string, error) {
+		return c.email()
+	})
+}
+
+func (c *mqlJamfUser) GetPosition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Position, func() (string, error) {
+		return c.position()
+	})
+}
+
+func (c *mqlJamfUser) GetManagedAppleId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedAppleId, func() (string, error) {
+		return c.managedAppleId()
+	})
+}
+
+func (c *mqlJamfUser) GetLdapServer() *plugin.TValue[*mqlJamfLdapServer] {
+	return plugin.GetOrCompute[*mqlJamfLdapServer](&c.LdapServer, func() (*mqlJamfLdapServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.user", c.__id, "ldapServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfLdapServer), nil
+			}
+		}
+
+		return c.ldapServer()
+	})
+}
+
+func (c *mqlJamfUser) GetSites() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sites, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.user", c.__id, "sites")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sites()
+	})
+}
+
+// mqlJamfAccount for the jamf.account resource
+type mqlJamfAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJamfAccountInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	FullName                plugin.TValue[string]
+	Email                   plugin.TValue[string]
+	Enabled                 plugin.TValue[bool]
+	AccountType             plugin.TValue[string]
+	AccessLevel             plugin.TValue[string]
+	PrivilegeLevel          plugin.TValue[string]
+	Administrator           plugin.TValue[bool]
+	Privileges              plugin.TValue[[]any]
+	DirectoryUser           plugin.TValue[bool]
+	LdapServer              plugin.TValue[*mqlJamfLdapServer]
+	DistinguishedName       plugin.TValue[string]
+	Site                    plugin.TValue[*mqlJamfSite]
+	PasswordLastChangedAt   plugin.TValue[*time.Time]
+	PasswordChangeRequired  plugin.TValue[bool]
+	FailedLoginAttemptCount plugin.TValue[int64]
+	Groups                  plugin.TValue[[]any]
+}
+
+// createJamfAccount creates a new instance of this resource
+func createJamfAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfAccount) MqlName() string {
+	return "jamf.account"
+}
+
+func (c *mqlJamfAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfAccount) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlJamfAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlJamfAccount) GetFullName() *plugin.TValue[string] {
+	return &c.FullName
+}
+
+func (c *mqlJamfAccount) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlJamfAccount) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlJamfAccount) GetAccountType() *plugin.TValue[string] {
+	return &c.AccountType
+}
+
+func (c *mqlJamfAccount) GetAccessLevel() *plugin.TValue[string] {
+	return &c.AccessLevel
+}
+
+func (c *mqlJamfAccount) GetPrivilegeLevel() *plugin.TValue[string] {
+	return &c.PrivilegeLevel
+}
+
+func (c *mqlJamfAccount) GetAdministrator() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Administrator, func() (bool, error) {
+		return c.administrator()
+	})
+}
+
+func (c *mqlJamfAccount) GetPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Privileges, func() ([]any, error) {
+		return c.privileges()
+	})
+}
+
+func (c *mqlJamfAccount) GetDirectoryUser() *plugin.TValue[bool] {
+	return &c.DirectoryUser
+}
+
+func (c *mqlJamfAccount) GetLdapServer() *plugin.TValue[*mqlJamfLdapServer] {
+	return plugin.GetOrCompute[*mqlJamfLdapServer](&c.LdapServer, func() (*mqlJamfLdapServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.account", c.__id, "ldapServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfLdapServer), nil
+			}
+		}
+
+		return c.ldapServer()
+	})
+}
+
+func (c *mqlJamfAccount) GetDistinguishedName() *plugin.TValue[string] {
+	return &c.DistinguishedName
+}
+
+func (c *mqlJamfAccount) GetSite() *plugin.TValue[*mqlJamfSite] {
+	return plugin.GetOrCompute[*mqlJamfSite](&c.Site, func() (*mqlJamfSite, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.account", c.__id, "site")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfSite), nil
+			}
+		}
+
+		return c.site()
+	})
+}
+
+func (c *mqlJamfAccount) GetPasswordLastChangedAt() *plugin.TValue[*time.Time] {
+	return &c.PasswordLastChangedAt
+}
+
+func (c *mqlJamfAccount) GetPasswordChangeRequired() *plugin.TValue[bool] {
+	return &c.PasswordChangeRequired
+}
+
+func (c *mqlJamfAccount) GetFailedLoginAttemptCount() *plugin.TValue[int64] {
+	return &c.FailedLoginAttemptCount
+}
+
+func (c *mqlJamfAccount) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.account", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlJamfAccountGroup for the jamf.accountGroup resource
+type mqlJamfAccountGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJamfAccountGroupInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	AccessLevel    plugin.TValue[string]
+	PrivilegeLevel plugin.TValue[string]
+	Privileges     plugin.TValue[[]any]
+	DirectoryGroup plugin.TValue[bool]
+	LdapServer     plugin.TValue[*mqlJamfLdapServer]
+	Site           plugin.TValue[*mqlJamfSite]
+	Members        plugin.TValue[[]any]
+}
+
+// createJamfAccountGroup creates a new instance of this resource
+func createJamfAccountGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfAccountGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.accountGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfAccountGroup) MqlName() string {
+	return "jamf.accountGroup"
+}
+
+func (c *mqlJamfAccountGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfAccountGroup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlJamfAccountGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlJamfAccountGroup) GetAccessLevel() *plugin.TValue[string] {
+	return &c.AccessLevel
+}
+
+func (c *mqlJamfAccountGroup) GetPrivilegeLevel() *plugin.TValue[string] {
+	return &c.PrivilegeLevel
+}
+
+func (c *mqlJamfAccountGroup) GetPrivileges() *plugin.TValue[[]any] {
+	return &c.Privileges
+}
+
+func (c *mqlJamfAccountGroup) GetDirectoryGroup() *plugin.TValue[bool] {
+	return &c.DirectoryGroup
+}
+
+func (c *mqlJamfAccountGroup) GetLdapServer() *plugin.TValue[*mqlJamfLdapServer] {
+	return plugin.GetOrCompute[*mqlJamfLdapServer](&c.LdapServer, func() (*mqlJamfLdapServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.accountGroup", c.__id, "ldapServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfLdapServer), nil
+			}
+		}
+
+		return c.ldapServer()
+	})
+}
+
+func (c *mqlJamfAccountGroup) GetSite() *plugin.TValue[*mqlJamfSite] {
+	return plugin.GetOrCompute[*mqlJamfSite](&c.Site, func() (*mqlJamfSite, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.accountGroup", c.__id, "site")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlJamfSite), nil
+			}
+		}
+
+		return c.site()
+	})
+}
+
+func (c *mqlJamfAccountGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.accountGroup", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlJamfApiIntegration for the jamf.apiIntegration resource
+type mqlJamfApiIntegration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlJamfApiIntegrationInternal
+	Id                         plugin.TValue[int64]
+	Name                       plugin.TValue[string]
+	Enabled                    plugin.TValue[bool]
+	AppType                    plugin.TValue[string]
+	ClientId                   plugin.TValue[string]
+	AccessTokenLifetimeSeconds plugin.TValue[int64]
+	Roles                      plugin.TValue[[]any]
+}
+
+// createJamfApiIntegration creates a new instance of this resource
+func createJamfApiIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfApiIntegration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.apiIntegration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfApiIntegration) MqlName() string {
+	return "jamf.apiIntegration"
+}
+
+func (c *mqlJamfApiIntegration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfApiIntegration) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlJamfApiIntegration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlJamfApiIntegration) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlJamfApiIntegration) GetAppType() *plugin.TValue[string] {
+	return &c.AppType
+}
+
+func (c *mqlJamfApiIntegration) GetClientId() *plugin.TValue[string] {
+	return &c.ClientId
+}
+
+func (c *mqlJamfApiIntegration) GetAccessTokenLifetimeSeconds() *plugin.TValue[int64] {
+	return &c.AccessTokenLifetimeSeconds
+}
+
+func (c *mqlJamfApiIntegration) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.apiIntegration", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+// mqlJamfApiRole for the jamf.apiRole resource
+type mqlJamfApiRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJamfApiRoleInternal it will be used here
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Privileges   plugin.TValue[[]any]
+	Integrations plugin.TValue[[]any]
+}
+
+// createJamfApiRole creates a new instance of this resource
+func createJamfApiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfApiRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.apiRole", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfApiRole) MqlName() string {
+	return "jamf.apiRole"
+}
+
+func (c *mqlJamfApiRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfApiRole) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlJamfApiRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlJamfApiRole) GetPrivileges() *plugin.TValue[[]any] {
+	return &c.Privileges
+}
+
+func (c *mqlJamfApiRole) GetIntegrations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Integrations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("jamf.apiRole", c.__id, "integrations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.integrations()
+	})
+}
+
+// mqlJamfLdapServer for the jamf.ldapServer resource
+type mqlJamfLdapServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJamfLdapServerInternal it will be used here
+	Id   plugin.TValue[int64]
+	Name plugin.TValue[string]
+}
+
+// createJamfLdapServer creates a new instance of this resource
+func createJamfLdapServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfLdapServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.ldapServer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfLdapServer) MqlName() string {
+	return "jamf.ldapServer"
+}
+
+func (c *mqlJamfLdapServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfLdapServer) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlJamfLdapServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+// mqlJamfSite for the jamf.site resource
+type mqlJamfSite struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlJamfSiteInternal it will be used here
+	Id   plugin.TValue[int64]
+	Name plugin.TValue[string]
+}
+
+// createJamfSite creates a new instance of this resource
+func createJamfSite(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlJamfSite{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("jamf.site", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlJamfSite) MqlName() string {
+	return "jamf.site"
+}
+
+func (c *mqlJamfSite) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlJamfSite) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlJamfSite) GetName() *plugin.TValue[string] {
 	return &c.Name
 }
 

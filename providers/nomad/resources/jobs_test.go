@@ -63,7 +63,7 @@ func TestJobs(t *testing.T) {
 	assert.Equal(t, "frontend", tg.Name.Data)
 	assert.Equal(t, int64(3), tg.Count.Data)
 	assert.Equal(t, "bridge", tg.NetworkMode.Data)
-	assert.Equal(t, []any{"certs"}, tg.HostVolumes.Data)
+	assert.Equal(t, []any{"tls-certs"}, tg.HostVolumes.Data, "the volume of the node, not its name in the group")
 	require.Len(t, tg.Volumes.Data, 2)
 	assert.Equal(t, map[string]any{
 		"name": "data", "type": "csi", "source": "web-data", "readOnly": false,

@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The provider serves one asset kind, rooted at `dockercloud` (ADR 031).
 	Root:    "dockercloud",
 	ID:      "go.mondoo.com/mql/providers/dockercloud",
-	Version: "14.1.0",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},

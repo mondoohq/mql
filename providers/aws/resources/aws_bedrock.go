@@ -266,6 +266,13 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 	region := parsed.Region
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockCustomModel, modelArn); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetCustomModel(context.Background(), &bedrock.GetCustomModelInput{
@@ -581,6 +588,13 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("arn or id and region required to fetch bedrock guardrail")
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockGuardrail, identifier); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetGuardrail(context.Background(), &bedrock.GetGuardrailInput{
@@ -615,6 +629,40 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 func (a *mqlAwsBedrockGuardrail) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// versions lists every version of the guardrail. ListGuardrails returns them
+// only when asked for the guardrail by its ARN.
+func (a *mqlAwsBedrockGuardrail) versions() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	paginator := bedrock.NewListGuardrailsPaginator(conn.Bedrock(a.Region.Data), &bedrock.ListGuardrailsInput{
+		GuardrailIdentifier: &a.Arn.Data,
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "bedrock:ListGuardrails", &a.Versions)
+			}
+			return nil, err
+		}
+		for _, v := range page.Guardrails {
+			mqlVersion, err := CreateResource(a.MqlRuntime, "aws.bedrock.guardrailVersion", map[string]*llx.RawData{
+				"__id":        llx.StringData(a.Arn.Data + "/version/" + convert.ToValue(v.Version)),
+				"version":     llx.StringDataPtr(v.Version),
+				"status":      llx.StringData(string(v.Status)),
+				"description": llx.StringDataPtr(v.Description),
+				"createdAt":   llx.TimeDataPtr(v.CreatedAt),
+				"updatedAt":   llx.TimeDataPtr(v.UpdatedAt),
+			})
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlVersion)
+		}
+	}
+	return res, nil
 }
 
 func (a *mqlAwsBedrockGuardrail) fetchDetail() (*bedrock.GetGuardrailOutput, error) {
@@ -2549,11 +2597,10 @@ func (a *mqlAwsBedrockBatchInferenceJob) iamRole() (*mqlAwsIamRole, error) {
 }
 
 // bedrockResourcePolicyJSON fetches the resource-based policy document for a
-// Bedrock resource identified by its ARN. Bedrock returns an empty policy for
-// resources with no policy attached; access-denied is treated as "no policy"
-// so a scan without bedrock:GetResourcePolicy degrades gracefully. Shared by
-// the resourcePolicy() accessors on the cross-account-shareable resources.
-func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (string, error) {
+// Bedrock resource identified by its ARN, as the answer of field. A resource
+// with no policy attached has an empty policy. A refused read is null or an
+// error, never an empty policy: the policy may well grant access.
+func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string, field *plugin.TValue[string]) (string, error) {
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetResourcePolicy(context.Background(), &bedrock.GetResourcePolicyInput{ResourceArn: &arn})
@@ -2563,8 +2610,11 @@ func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (str
 		// profiles return ValidationException "operation is not recognized"),
 		// simply has no policy to report - degrade to empty rather than failing
 		// the whole collection.
-		if Is400AccessDeniedError(err) || isResourceNotFoundError(err) || isOperationNotSupportedError(err) {
+		if isResourceNotFoundError(err) || isOperationNotSupportedError(err) {
 			return "", nil
+		}
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetResourcePolicy", field)
 		}
 		return "", err
 	}
@@ -2572,7 +2622,7 @@ func bedrockResourcePolicyJSON(runtime *plugin.Runtime, region, arn string) (str
 }
 
 func (a *mqlAwsBedrockCustomModel) resourcePolicy() (string, error) {
-	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.ModelArn.Data)
+	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.ModelArn.Data, &a.ResourcePolicy)
 }
 
 func (a *mqlAwsBedrockCustomModel) policyStatements() ([]any, error) {
@@ -2580,17 +2630,21 @@ func (a *mqlAwsBedrockCustomModel) policyStatements() ([]any, error) {
 	if policy.Error != nil {
 		return nil, policy.Error
 	}
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return newPolicyStatementResources(a.MqlRuntime, a.ModelArn.Data, policy.Data)
 }
 
 func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 // hasWildcardPolicy reports whether the policy grants a wildcard principal
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 // resourcePolicy is always empty: GetResourcePolicy accepts only custom

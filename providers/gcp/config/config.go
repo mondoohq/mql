@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "gcp",
 	ID:      "go.mondoo.com/mql/providers/gcp",
-	Version: "14.21.1",
+	Version: "14.23.1",
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -89,6 +89,10 @@ Example for Google Container Registry:
 				resources.DiscoverSpannerInstances,
 				resources.DiscoverFirestoreDatabases,
 				resources.DiscoverBigtableInstances,
+				resources.DiscoverMemorystoreInstances,
+				resources.DiscoverArtifactRegistryRepos,
+				resources.DiscoverMemcacheInstances,
+				resources.DiscoverVertexAIJobs,
 				resources.DiscoverVertexAIEndpoints,
 				resources.DiscoverVertexAIPipelineJobs,
 				resources.DiscoverVertexAINotebookRuntimeTemplates,

@@ -5,7 +5,9 @@ package connection
 
 import (
 	"crypto/tls"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -20,10 +22,12 @@ import (
 	"github.com/portainer/client-api-go/v2/client"
 	apiclient "github.com/portainer/client-api-go/v2/pkg/client"
 	"github.com/portainer/client-api-go/v2/pkg/client/edge_jobs"
+	"github.com/portainer/client-api-go/v2/pkg/client/endpoints"
 	"github.com/portainer/client-api-go/v2/pkg/client/registries"
 	"github.com/portainer/client-api-go/v2/pkg/client/roles"
 	"github.com/portainer/client-api-go/v2/pkg/client/settings"
 	"github.com/portainer/client-api-go/v2/pkg/client/stacks"
+	"github.com/portainer/client-api-go/v2/pkg/client/system"
 	"github.com/portainer/client-api-go/v2/pkg/client/users"
 	"github.com/portainer/client-api-go/v2/pkg/client/webhooks"
 	"github.com/portainer/client-api-go/v2/pkg/models"
@@ -50,6 +54,7 @@ type PortainerConnection struct {
 	instanceID string
 	version    string
 	hostname   string
+	address    string
 
 	// Instance-wide lists are shared by many resources (e.g. user.teams and
 	// team.members both walk memberships/users/teams). Cache them on the
@@ -67,6 +72,19 @@ type PortainerConnection struct {
 	webhooks       cachedList[*models.PortainerWebhook]
 	edgeJobs       cachedList[*models.PortainerEdgeJob]
 	roles          cachedList[*models.PortainereeRole]
+
+	versionLock sync.Mutex
+	versionInfo *VersionInfo
+
+	// endpointSecurityOpt holds, per environment id, the
+	// allowSecurityOptForRegularUsers override that the generated endpoint
+	// model does not carry. Written by the endpoints fetch, under its lock.
+	endpointSecurityOpt map[int64]*bool
+
+	// userDetails holds the accounts whose full record is known, by id: those
+	// the user list carried in full, and those read one by one since.
+	userDetailsLock sync.Mutex
+	userDetails     map[int64]*models.PortainereeUser
 }
 
 // cachedList memoizes a single API list call (including its error) so callers
@@ -131,6 +149,7 @@ func NewPortainerConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	if err != nil {
 		return nil, err
 	}
+	conn.address = scheme + "://" + host + strings.TrimSuffix(basePath, "/api")
 	// the bare hostname (no scheme, no port) is used to label the asset
 	conn.hostname = host
 	if h, _, splitErr := net.SplitHostPort(host); splitErr == nil {
@@ -227,8 +246,66 @@ func (c *PortainerConnection) Client() *client.PortainerClient {
 }
 
 // Users returns all Portainer users, fetched once and cached on the connection.
+//
+// Newer servers list only the id, name and role of each account. Read anything
+// else through UserDetails.
 func (c *PortainerConnection) Users() ([]*models.PortainereeUser, error) {
-	return c.users.get(c.client.ListUsers)
+	return c.users.get(func() ([]*models.PortainereeUser, error) {
+		body, err := c.getJSON("UserList", "/users", users.NewUserListParams())
+		if err != nil {
+			return nil, fmt.Errorf("failed to list users: %w", err)
+		}
+		list, complete, err := decodeUsers(body)
+		if err != nil {
+			return nil, err
+		}
+		c.userDetailsLock.Lock()
+		defer c.userDetailsLock.Unlock()
+		c.userDetails = complete
+		return list, nil
+	})
+}
+
+// decodeUsers reads a GET /users body and, keyed by id, the accounts the
+// server listed in full. An entry that leaves out UseCache, which has no
+// omitted state in the server's own model, is a summary.
+func decodeUsers(body []byte) ([]*models.PortainereeUser, map[int64]*models.PortainereeUser, error) {
+	var list []*models.PortainereeUser
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	var reported []struct{ UseCache *bool }
+	if err := json.Unmarshal(body, &reported); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer users: %w", err)
+	}
+	complete := map[int64]*models.PortainereeUser{}
+	for i, u := range list {
+		if u != nil && reported[i].UseCache != nil {
+			complete[u.ID] = u
+		}
+	}
+	return list, complete, nil
+}
+
+// UserDetails returns the full record of one account. It costs a call per
+// account on servers that list only a summary, and none on the others.
+func (c *PortainerConnection) UserDetails(id int64) (*models.PortainereeUser, error) {
+	if _, err := c.Users(); err != nil {
+		return nil, err
+	}
+	c.userDetailsLock.Lock()
+	defer c.userDetailsLock.Unlock()
+	if u, ok := c.userDetails[id]; ok {
+		return u, nil
+	}
+	params := users.NewUserInspectParams()
+	params.ID = id
+	res, err := c.apiClient.Users.UserInspect(params, nil)
+	if err != nil {
+		return nil, err
+	}
+	c.userDetails[id] = res.Payload
+	return res.Payload, nil
 }
 
 // Teams returns all Portainer teams, fetched once and cached on the connection.
@@ -249,8 +326,62 @@ func (c *PortainerConnection) Tags() ([]*models.PortainerTag, error) {
 
 // Endpoints returns all Portainer environments (endpoints), fetched once and
 // cached on the connection.
+//
+// The list is read from the raw response body, so the security overrides the
+// generated model does not know about survive (see EndpointAllowsSecurityOpt).
 func (c *PortainerConnection) Endpoints() ([]*models.PortainereeEndpoint, error) {
-	return c.endpoints.get(c.client.ListEndpoints)
+	return c.endpoints.get(func() ([]*models.PortainereeEndpoint, error) {
+		body, err := c.getJSON("EndpointList", "/endpoints", endpoints.NewEndpointListParams())
+		if err != nil {
+			return nil, fmt.Errorf("failed to list endpoints: %w", err)
+		}
+		list, securityOpt, err := decodeEndpoints(body)
+		if err != nil {
+			return nil, err
+		}
+		c.endpointSecurityOpt = securityOpt
+		return list, nil
+	})
+}
+
+// EndpointAllowsSecurityOpt reports whether regular users may set security
+// options (seccomp, AppArmor, no-new-privileges) on containers in the given
+// environment. Nil when the server did not report the override.
+func (c *PortainerConnection) EndpointAllowsSecurityOpt(id int64) *bool {
+	if _, err := c.Endpoints(); err != nil {
+		return nil
+	}
+	return c.endpointSecurityOpt[id]
+}
+
+// endpointSecurityOverrides is the part of one GET /endpoints entry that the
+// generated model drops.
+type endpointSecurityOverrides struct {
+	ID               int64 `json:"Id"`
+	SecuritySettings *struct {
+		AllowSecurityOptForRegularUsers *bool `json:"allowSecurityOptForRegularUsers"`
+	} `json:"SecuritySettings"`
+}
+
+// decodeEndpoints reads a GET /endpoints body into the generated models and,
+// keyed by environment id, the allowSecurityOptForRegularUsers override the
+// models lack. An environment whose body leaves the override out has no entry.
+func decodeEndpoints(body []byte) ([]*models.PortainereeEndpoint, map[int64]*bool, error) {
+	var list []*models.PortainereeEndpoint
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer endpoints: %w", err)
+	}
+	var overrides []endpointSecurityOverrides
+	if err := json.Unmarshal(body, &overrides); err != nil {
+		return nil, nil, fmt.Errorf("failed to decode Portainer endpoints: %w", err)
+	}
+	securityOpt := make(map[int64]*bool, len(overrides))
+	for _, o := range overrides {
+		if o.SecuritySettings != nil && o.SecuritySettings.AllowSecurityOptForRegularUsers != nil {
+			securityOpt[o.ID] = o.SecuritySettings.AllowSecurityOptForRegularUsers
+		}
+	}
+	return list, securityOpt, nil
 }
 
 // EndpointGroups returns all Portainer environment groups (endpoint groups),
@@ -441,17 +572,24 @@ func (c *PortainerConnection) Roles() ([]*models.PortainereeRole, error) {
 // apart from "not reported". The request reuses the generated operation's
 // parameters, so it carries the same path, timeout, token and TLS rules.
 func (c *PortainerConnection) SettingsJSON() ([]byte, error) {
+	return c.getJSON("SettingsInspect", "/settings", settings.NewSettingsInspectParams())
+}
+
+// getJSON runs one GET operation of the API and returns the response body as
+// sent. It reuses the generated operation's parameters, so the request carries
+// the same path, timeout, token and TLS rules as the generated client.
+func (c *PortainerConnection) getJSON(id, path string, params runtime.ClientRequestWriter) ([]byte, error) {
 	res, err := c.apiRuntime.Submit(&runtime.ClientOperation{
-		ID:                 "SettingsInspect",
+		ID:                 id,
 		Method:             http.MethodGet,
-		PathPattern:        "/settings",
+		PathPattern:        path,
 		ProducesMediaTypes: []string{"application/json"},
 		ConsumesMediaTypes: []string{"application/json"},
 		Schemes:            []string{"http", "https"},
-		Params:             settings.NewSettingsInspectParams(),
+		Params:             params,
 		Reader: runtime.ClientResponseReaderFunc(func(resp runtime.ClientResponse, _ runtime.Consumer) (any, error) {
 			if resp.Code() != http.StatusOK {
-				return nil, runtime.NewAPIError("[GET /settings] SettingsInspect", resp, resp.Code())
+				return nil, runtime.NewAPIError("[GET "+path+"] "+id, resp, resp.Code())
 			}
 			return io.ReadAll(resp.Body())
 		}),
@@ -461,7 +599,7 @@ func (c *PortainerConnection) SettingsJSON() ([]byte, error) {
 	}
 	body, ok := res.([]byte)
 	if !ok {
-		return nil, errors.New("unexpected settings response type")
+		return nil, errors.New("unexpected " + id + " response type")
 	}
 	return body, nil
 }
@@ -477,4 +615,38 @@ func (c *PortainerConnection) APIKeys(userID int64) ([]*models.PortainerAPIKey, 
 		return nil, err
 	}
 	return res.Payload, nil
+}
+
+// Address returns the address the connection was made to, without user info.
+func (c *PortainerConnection) Address() string {
+	return c.address
+}
+
+// VersionInfo is the part of GET /system/version that the status call, which
+// a connection makes first, does not carry.
+type VersionInfo struct {
+	// Edition is CE or EE.
+	Edition string `json:"ServerEdition"`
+	// Support is STS or LTS.
+	Support string `json:"VersionSupport"`
+}
+
+// VersionInfo returns the version details of the server. Only a successful
+// answer is kept, so a transient failure is retried on the next call.
+func (c *PortainerConnection) VersionInfo() (*VersionInfo, error) {
+	c.versionLock.Lock()
+	defer c.versionLock.Unlock()
+	if c.versionInfo != nil {
+		return c.versionInfo, nil
+	}
+	body, err := c.getJSON("SystemVersion", "/system/version", system.NewSystemVersionParams())
+	if err != nil {
+		return nil, err
+	}
+	info := &VersionInfo{}
+	if err := json.Unmarshal(body, info); err != nil {
+		return nil, fmt.Errorf("failed to decode the Portainer version: %w", err)
+	}
+	c.versionInfo = info
+	return info, nil
 }

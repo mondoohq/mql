@@ -20,6 +20,20 @@ portainer @root {
   version() @maturity("deprecated") @replaced_by("asset.version") string
   // Unique Portainer instance identifier
   instanceId() string
+  // Address of the instance the connection was made to
+  //
+  // Scheme, host, port and path prefix, for example
+  // https://portainer.example.com:9443.
+  address() string
+  // Edition of the server, CE or EE
+  //
+  // Null when the server does not report it.
+  edition() string
+  // Support line of the installed release, STS or LTS
+  //
+  // STS is a short-term support release and LTS a long-term support one. Null
+  // when the server does not report it.
+  releaseLine() string
   // Instance-wide authentication and container-security settings
   settings() portainer.settings
   // User accounts defined on the instance
@@ -166,6 +180,36 @@ portainer.settings @defaults("authenticationMethod requiredPasswordLength") {
   //
   // Null when the Portainer version does not report this setting.
   isDockerDesktopExtension bool
+  // Whether session cookies are always marked Secure
+  //
+  // When true, the browser sends the session cookie over HTTPS only, even when
+  // the instance also serves plain HTTP. Null when the Portainer version does
+  // not report this setting.
+  forceSecureCookies bool
+  // Whether a shared agent secret is configured
+  //
+  // Set with the AGENT_SECRET environment variable on the server and on every
+  // agent. Without it, any agent that can reach the server is accepted. The
+  // secret itself is never reported. Null when the Portainer version does not
+  // report this setting.
+  agentSecretSet bool
+  // Address of the LDAP server, for example "ldap.example.com:389"
+  //
+  // Empty when no LDAP server is configured. The LDAP fields apply only when
+  // authenticationMethod is ldap; the server keeps them, with their defaults,
+  // under every authentication method.
+  ldapServer string
+  // Whether the LDAP connection is upgraded with StartTLS
+  ldapStartTlsEnabled bool
+  // Whether the LDAP connection uses TLS (LDAPS)
+  ldapTlsEnabled bool
+  // Whether verification of the LDAP server's TLS certificate is skipped
+  ldapTlsSkipVerify bool
+  // Whether Portainer binds to the LDAP server anonymously
+  //
+  // True when no reader account is configured, so user searches run without
+  // credentials. Portainer's default is true.
+  ldapAnonymousBindEnabled bool
 }
 
 // Portainer user account
@@ -183,11 +227,11 @@ portainer.user @defaults("username role") {
   // Account role: administrator, standard, or unknown
   role string
   // Whether server-side caching is enabled for this user
-  useCache bool
+  useCache() bool
   // UI theme preference for the account
-  theme string
+  theme() string
   // Time the current API token was issued (null if none)
-  tokenIssueAt time
+  tokenIssueAt() time
   // Teams this user belongs to
   teams() []portainer.team
   // Team memberships held by this user
@@ -203,7 +247,7 @@ portainer.user @defaults("username role") {
   // the instance, for example PortainerUserCreate. Null on instances that do
   // not compute authorizations, which is not the same as an account holding
   // none.
-  authorizations []string
+  authorizations() []string
   // Effective authorizations this account holds on each environment
   environmentAuthorizations() []portainer.user.environmentAuthorization
 }
@@ -379,9 +423,12 @@ portainer.environment @defaults("name type status") {
   // non-admin (regular) users. Keys: allowBindMountsForRegularUsers,
   // allowContainerCapabilitiesForRegularUsers,
   // allowDeviceMappingForRegularUsers, allowHostNamespaceForRegularUsers,
-  // allowPrivilegedModeForRegularUsers, allowStackManagementForRegularUsers,
-  // allowSysctlSettingForRegularUsers, allowVolumeBrowserForRegularUsers, and
-  // enableHostManagementFeatures. Any flag set to true widens the container
+  // allowPrivilegedModeForRegularUsers, allowSecurityOptForRegularUsers,
+  // allowStackManagementForRegularUsers, allowSysctlSettingForRegularUsers,
+  // allowVolumeBrowserForRegularUsers, and enableHostManagementFeatures.
+  // allowSecurityOptForRegularUsers lets regular users set container security
+  // options such as seccomp=unconfined or apparmor=unconfined; it is absent on
+  // versions that do not report it. Any flag set to true widens the container
   // attack surface available to unprivileged users on this environment.
   securitySettings dict
   // Whether the environment's agent authenticates back with mutual TLS

@@ -44,17 +44,28 @@ clickhousedb.instance @defaults("version") {
   // through this list.
   serverSettings() []clickhousedb.serverSetting
   // Native protocol port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPort() int
   // Native protocol port with TLS, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   tcpPortSecure() int
   // HTTP interface port, or 0 when the plaintext listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpPort() int
   // HTTPS interface port, or 0 when the secure listener is disabled
+  //
+  // Null when the server refuses to report it.
   httpsPort() int
   // Whether a TLS listener is bound, on either the native or the HTTP interface
   //
-  // False means every interface the server exposes is cleartext, so credentials
-  // and query results cross the network in the clear.
+  // False means neither tcp_port_secure nor https_port is set, so credentials and
+  // query results cross the network in the clear on those interfaces. A TLS
+  // listener declared under protocols is not counted, because the server has no
+  // query that lists those. Null when no TLS listener was found but the server
+  // refused to report one of the two ports.
   tlsEnabled() bool
   // CA certificates the server trusts to verify client certificates on its TLS listeners
   //
@@ -191,7 +202,10 @@ clickhousedb.user @defaults("name") {
   // Privileges the user holds through a role are listed on the role, see roles.
   // A partial revoke reads "REVOKE <privilege> ON <scope>", and a revoked grant
   // option reads "REVOKE GRANT OPTION FOR <privilege> ON <scope>", which leaves
-  // the privilege itself in place.
+  // the privilege itself in place. The scope is "<database>.<table>", with "*"
+  // for all of them and for a name prefix, for example "SELECT ON app*.*". A
+  // privilege on a named object has that object as its scope, for example
+  // "ALTER USER ON backup" or "TABLE ENGINE ON S3".
   grants() []string
   // Roles granted to the user, whether or not they are applied by default
   roles() []clickhousedb.role
@@ -211,7 +225,8 @@ clickhousedb.role @defaults("name") {
   // Privileges granted directly to the role, each rendered as "<privilege> ON <scope>"
   //
   // Privileges the role holds through another role are listed on that role,
-  // see roles. Partial revokes are rendered as on clickhousedb.user.grants.
+  // see roles. Scopes and partial revokes are rendered as on
+  // clickhousedb.user.grants.
   grants() []string
   // Roles granted to the role
   roles() []clickhousedb.role

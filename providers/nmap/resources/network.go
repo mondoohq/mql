@@ -33,37 +33,45 @@ func (r *mqlNmapNetwork) scan() error {
 	r.Hosts = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Warnings = plugin.TValue[[]any]{Data: nil, Error: nil, State: plugin.StateIsSet | plugin.StateIsNull}
 
-	if r.Target.Data == "" {
-		return errors.New("target is required")
+	setError := func(err error) error {
+		r.Hosts = plugin.TValue[[]any]{Data: nil, Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
+		r.Warnings = plugin.TValue[[]any]{Data: nil, Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
+		return err
+	}
+
+	target, err := targetOptions(r.Target.Data)
+	if err != nil {
+		return setError(err)
 	}
 
 	// nmap -sn -n --min-parallelism 100 -T4 192.168.1.0/24
-	scanner, err := nmap.NewScanner(
-		ctx,
+	scanOpts := append([]nmap.Option{
 		nmap.WithPingScan(),              // -sn
 		nmap.WithDisabledDNSResolution(), // -n
 		nmap.WithMinParallelism(100),
 		nmap.WithTimingTemplate(nmap.TimingAggressive),
-		nmap.WithTargets(r.Target.Data),
-	)
+	}, target...)
+	scanner, err := nmap.NewScanner(ctx, scanOpts...)
 	if err != nil {
-		return errors.Wrap(err, "unable to create nmap scanner")
+		return setError(errors.Wrap(err, "unable to create nmap scanner"))
 	}
 
 	result, warnings, err := scanner.Run()
 	if err != nil {
-		return errors.Wrap(err, "unable to create nmap scanner")
+		return setError(errors.Wrap(err, "unable to run nmap"))
 	}
 
-	if warnings != nil && len(*warnings) > 0 {
-		r.Warnings = plugin.TValue[[]any]{Data: convert.SliceAnyToInterface(*warnings), Error: nil, State: plugin.StateIsSet}
+	warningList := []any{}
+	if warnings != nil {
+		warningList = convert.SliceAnyToInterface(*warnings)
 	}
+	r.Warnings = plugin.TValue[[]any]{Data: warningList, Error: nil, State: plugin.StateIsSet}
 
-	var hosts []any
+	hosts := []any{}
 	for _, host := range result.Hosts {
 		r, err := newMqlNmapHost(r.MqlRuntime, host)
 		if err != nil {
-			return err
+			return setError(err)
 		}
 		hosts = append(hosts, r)
 	}

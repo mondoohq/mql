@@ -346,6 +346,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 
 			bom.Packages = append(bom.Packages, languagePackages(rb.LuaPackages, "luarocks")...)
 
+			bom.Packages = append(bom.Packages, languagePackages(rb.OpamPackages, "opam")...)
+
+			bom.Packages = append(bom.Packages, languagePackages(rb.VcpkgPackages, "vcpkg")...)
+
 			for _, pkg := range rb.FirmwareDevices {
 				bomPkg := &sbom.Package{
 					Name:    pkg.Name,

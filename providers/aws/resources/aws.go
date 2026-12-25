@@ -219,6 +219,29 @@ func Is400AccessDeniedError(err error) bool {
 	return false
 }
 
+// refusedRead is a field's answer when AWS refused the call it is read from:
+// a Forbidden error naming the permission, or null while structured errors are
+// off. It never answers with the zero value, which would read as a setting
+// that is off or a list that is empty.
+func refusedRead[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	var zero T
+	if plugin.StructuredErrors() {
+		return zero, llx.Forbidden(err, llx.WithPermissions(permission))
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
+}
+
+// readError is a field's answer when the call it is read from failed: the
+// answer of refusedRead when AWS refused the call, and the error otherwise.
+func readError[T any](err error, permission string, field *plugin.TValue[T]) (T, error) {
+	if Is400AccessDeniedError(err) {
+		return refusedRead(err, permission, field)
+	}
+	var zero T
+	return zero, err
+}
+
 // isOrganizationsNotInUseError reports the answer AWS gives a standalone
 // account: AWSOrganizationsNotInUseException.
 //
@@ -414,6 +437,27 @@ func toInterfaceArr(a []string) []any {
 		res = append(res, v)
 	}
 	return res
+}
+
+// regionRefusals remembers which regions refused a list call. A list over every
+// region logs a refusal and goes on, so a resource missing from it is only
+// known to be absent when its region answered.
+type regionRefusals struct {
+	errs sync.Map
+}
+
+func (r *regionRefusals) record(list, region string, err error) {
+	r.errs.Store(list+"/"+region, err)
+}
+
+// check returns the classified refusal of list in region, or nil when the
+// region did not refuse it.
+func (r *regionRefusals) check(list, region, permission string) error {
+	err, ok := r.errs.Load(list + "/" + region)
+	if !ok {
+		return nil
+	}
+	return llx.Forbidden(err.(error), llx.WithPermissions(permission))
 }
 
 // arnService returns the service segment of an ARN in any partition (aws,

@@ -40,25 +40,27 @@ func wildcardLocationUnsupported(err error) bool {
 // locations/- wildcard and, when the method rejects the wildcard, once per
 // location that locations returns. A location that refuses the call is
 // logged and skipped, keeping what the others returned (ADR 046 section 8).
-func listAcrossLocations(scope string, locations func() ([]string, error), list func(parent string) error) error {
-	err := list(scope + "/locations/-")
+func listAcrossLocations(scope string, locations func() ([]string, error), list func(parent string) ([]any, error)) ([]any, error) {
+	res, err := list(scope + "/locations/-")
 	if err == nil || !wildcardLocationUnsupported(err) {
-		return err
+		return append([]any{}, res...), err
 	}
 	locs, err := locations()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, l := range locs {
-		if err := list(scope + "/locations/" + l); err != nil {
-			if isInapplicable(err) {
-				log.Warn().Err(err).Str("location", l).Msg("could not list network security resources in location, skipping")
-				continue
+	res = []any{}
+	for i, r := range fanOut(locs, func(l string) ([]any, error) { return list(scope + "/locations/" + l) }) {
+		if r.err != nil {
+			if !isInapplicable(r.err) {
+				return nil, r.err
 			}
-			return err
+			log.Warn().Err(r.err).Str("location", locs[i]).Msg("could not list network security resources in location, skipping")
 		}
+		// Pages read before a location refused are kept.
+		res = append(res, r.items...)
 	}
-	return nil
+	return res, nil
 }
 
 // zonesOnly keeps the zone ids of a location list (us-central1-a), which is
@@ -198,7 +200,6 @@ func (g *mqlGcpOrganization) firewallEndpoints() ([]any, error) {
 	}
 	ctx := context.Background()
 
-	res := []any{}
 	zones := func() ([]string, error) {
 		var locs []*networksecurity.Location
 		err := nsSvc.Organizations.Locations.List(org).Pages(ctx, func(page *networksecurity.ListLocationsResponse) error {
@@ -207,8 +208,9 @@ func (g *mqlGcpOrganization) firewallEndpoints() ([]any, error) {
 		})
 		return zonesOnly(locs), err
 	}
-	err = listAcrossLocations(org, zones, func(parent string) error {
-		return nsSvc.Organizations.Locations.FirewallEndpoints.List(parent).Pages(ctx, func(page *networksecurity.ListFirewallEndpointsResponse) error {
+	res, err := listAcrossLocations(org, zones, func(parent string) ([]any, error) {
+		var res []any
+		err := nsSvc.Organizations.Locations.FirewallEndpoints.List(parent).Pages(ctx, func(page *networksecurity.ListFirewallEndpointsResponse) error {
 			for _, u := range page.Unreachable {
 				log.Warn().Str("location", u).Msg("could not list firewall endpoints in an unreachable location")
 			}
@@ -224,6 +226,7 @@ func (g *mqlGcpOrganization) firewallEndpoints() ([]any, error) {
 			}
 			return nil
 		})
+		return res, err
 	})
 	if err != nil {
 		return listRefusal(err, "could not list firewall endpoints", "networksecurity.firewallEndpoints.list")
@@ -331,7 +334,6 @@ func (g *mqlGcpProjectNetworkSecurityService) firewallEndpointAssociations() ([]
 	}
 	ctx := context.Background()
 
-	res := []any{}
 	zones := func() ([]string, error) {
 		var locs []*networksecurity.Location
 		err := nsSvc.Projects.Locations.List(project).Pages(ctx, func(page *networksecurity.ListLocationsResponse) error {
@@ -340,8 +342,9 @@ func (g *mqlGcpProjectNetworkSecurityService) firewallEndpointAssociations() ([]
 		})
 		return zonesOnly(locs), err
 	}
-	err = listAcrossLocations(project, zones, func(parent string) error {
-		return nsSvc.Projects.Locations.FirewallEndpointAssociations.List(parent).Pages(ctx, func(page *networksecurity.ListFirewallEndpointAssociationsResponse) error {
+	res, err := listAcrossLocations(project, zones, func(parent string) ([]any, error) {
+		var res []any
+		err := nsSvc.Projects.Locations.FirewallEndpointAssociations.List(parent).Pages(ctx, func(page *networksecurity.ListFirewallEndpointAssociationsResponse) error {
 			for _, u := range page.Unreachable {
 				log.Warn().Str("location", u).Msg("could not list firewall endpoint associations in an unreachable location")
 			}
@@ -370,6 +373,7 @@ func (g *mqlGcpProjectNetworkSecurityService) firewallEndpointAssociations() ([]
 			}
 			return nil
 		})
+		return res, err
 	})
 	if err != nil {
 		return listRefusal(err, "could not list firewall endpoint associations", "networksecurity.firewallEndpointAssociations.list")
@@ -470,12 +474,12 @@ func (g *mqlGcpProjectNetworkSecurityService) gatewaySecurityPolicies() ([]any, 
 	}
 	ctx := context.Background()
 
-	res := []any{}
 	regions := func() ([]string, error) {
 		return listNetworkSecurityLocations(ctx, nsSvc, projectId)
 	}
-	err = listAcrossLocations("projects/"+projectId, regions, func(parent string) error {
-		return nsSvc.Projects.Locations.GatewaySecurityPolicies.List(parent).Pages(ctx, func(page *networksecurity.ListGatewaySecurityPoliciesResponse) error {
+	res, err := listAcrossLocations("projects/"+projectId, regions, func(parent string) ([]any, error) {
+		var res []any
+		err := nsSvc.Projects.Locations.GatewaySecurityPolicies.List(parent).Pages(ctx, func(page *networksecurity.ListGatewaySecurityPoliciesResponse) error {
 			for _, p := range page.GatewaySecurityPolicies {
 				if p == nil {
 					continue
@@ -495,6 +499,7 @@ func (g *mqlGcpProjectNetworkSecurityService) gatewaySecurityPolicies() ([]any, 
 			}
 			return nil
 		})
+		return res, err
 	})
 	if err != nil {
 		return listRefusal(err, "could not list gateway security policies", "networksecurity.gatewaySecurityPolicies.list")

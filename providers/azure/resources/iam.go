@@ -15,7 +15,6 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	authorization "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/authorization/armauthorization/v2"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/msi/armmsi"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -285,7 +284,7 @@ func (a *mqlAzureSubscriptionAuthorizationService) roleAssignments() ([]any, err
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, classifyAzureRefusal(err, "Microsoft.Authorization/roleAssignments/read")
 		}
 		for _, roleAssignment := range page.Value {
 			if roleAssignment == nil {
@@ -344,9 +343,9 @@ func newMqlRoleAssignment(runtime *plugin.Runtime, roleAssignment *authorization
 //
 // Reading role assignments needs Microsoft.Authorization/roleAssignments/read,
 // which a credential scoped only to the resource's own data plane may not hold.
-// A 403 degrades to the assignments resolved so far rather than failing the
-// whole query.
-func roleAssignmentsForScope(runtime *plugin.Runtime, scope string, what string) ([]any, error) {
+// A 403 reports through refusedCollection, so field is null rather than empty:
+// an empty list would claim that nobody holds access to the resource.
+func roleAssignmentsForScope(runtime *plugin.Runtime, scope string, field *plugin.TValue[[]any]) ([]any, error) {
 	conn, ok := runtime.Connection.(*connection.AzureConnection)
 	if !ok {
 		return nil, errors.New("invalid connection provided, it is not an Azure connection")
@@ -370,10 +369,8 @@ func roleAssignmentsForScope(runtime *plugin.Runtime, scope string, what string)
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msgf("could not list %s role assignments due to access denied", what)
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(field, err, "Microsoft.Authorization/roleAssignments/read")
 			}
 			return nil, err
 		}

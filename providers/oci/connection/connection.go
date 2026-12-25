@@ -23,7 +23,8 @@ type OciConnection struct {
 
 	// Filters narrows what the scan looks at. Region and compartment filters
 	// are applied where the region x compartment fan-out is built, so they
-	// affect every lister; tag filters are applied per-lister. See filters.go.
+	// affect every lister; tag filters only choose which resources discovery
+	// turns into assets. See filters.go.
 	Filters DiscoveryFilters
 
 	// The compartment tree, resolved once per connection. Every

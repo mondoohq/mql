@@ -522,7 +522,11 @@ func (g *mqlGcpProjectStorageServiceBucket) id() (string, error) {
 		return "", g.ProjectId.Error
 	}
 	projectId := g.ProjectId.Data
-	return fmt.Sprintf("gcp.project.storageService.bucket/%s/%s", projectId, id), nil
+	return storageBucketId(projectId, id), nil
+}
+
+func storageBucketId(projectId, bucket string) string {
+	return fmt.Sprintf("gcp.project.storageService.bucket/%s/%s", projectId, bucket)
 }
 
 func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -560,6 +564,22 @@ func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string
 	if !ok {
 		return nil, nil, errors.New("invalid connection provided, it is not a GCP connection")
 	}
+	// Derive projectId from caller args when supplied; otherwise fall back to
+	// the connection's project. Bucket.ProjectNumber is numeric (not the
+	// human ID) so we can't use it directly as projectId.
+	projectId := conn.ResourceID()
+	if pidRaw, ok := args["projectId"]; ok && pidRaw != nil {
+		if s, ok := pidRaw.Value.(string); ok && s != "" {
+			projectId = s
+		}
+	}
+	// The project's bucket list holds the same record, and a bucket's id is its
+	// name. A discovered bucket asset reads its own bucket once per query, so
+	// without this each query costs a Get.
+	if cached := cachedResource(runtime, ResourceGcpProjectStorageServiceBucket, storageBucketId(projectId, name)); cached != nil {
+		return nil, cached, nil
+	}
+
 	client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, storage.CloudPlatformScope)
 	if err != nil {
 		return nil, nil, err
@@ -574,15 +594,6 @@ func initGcpProjectStorageServiceBucket(runtime *plugin.Runtime, args map[string
 		return nil, nil, err
 	}
 
-	// Derive projectId from caller args when supplied; otherwise fall back to
-	// the connection's project. Bucket.ProjectNumber is numeric (not the
-	// human ID) so we can't use it directly as projectId.
-	projectId := conn.ResourceID()
-	if pidRaw, ok := args["projectId"]; ok && pidRaw != nil {
-		if s, ok := pidRaw.Value.(string); ok && s != "" {
-			projectId = s
-		}
-	}
 	mqlBucket, err := mqlBucketFromAPI(runtime, projectId, bucket)
 	if err != nil {
 		return nil, nil, err
@@ -614,13 +625,7 @@ func (g *mqlGcpProjectStorageServiceBucket) iamPolicy() ([]any, error) {
 	// conditional grants (including conditional public-access bindings).
 	policy, err := storeSvc.Buckets.GetIamPolicy(bucketName).OptionsRequestedPolicyVersion(3).Do()
 	if err != nil {
-		// Degrade a permission gap to an empty policy rather than a hard error,
-		// matching sibling IAM-policy accessors, and so public() can still fall
-		// back to its ACL check instead of failing outright.
-		if isSkippable(err) {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read bucket IAM policy", "storage.buckets.getIamPolicy")
 	}
 
 	res := []any{}
@@ -714,30 +719,28 @@ func (g *mqlGcpProjectStorageServiceBucket) public() (bool, error) {
 		return false, nil
 	}
 
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	for _, raw := range bindings.Data {
-		binding, ok := raw.(*mqlGcpResourcemanagerBinding)
-		if !ok || binding == nil {
-			continue
-		}
-		members := binding.GetMembers()
-		if members.Error != nil {
-			return false, members.Error
-		}
-		for _, m := range members.Data {
-			if s, ok := m.(string); ok && isPublicEntity(s) {
-				return true, nil
-			}
-		}
+	public, policyErr := publicFromIamPolicy(&g.Public, g.GetIamPolicy())
+	if policyErr == nil && public {
+		return true, nil
 	}
 
+	// A public ACL settles the answer even when the IAM policy could not be
+	// read. An ACL without a public entry does not: the policy may still grant
+	// access.
 	if err := g.fetchAcls(); err != nil {
+		if policyErr != nil {
+			return false, policyErr
+		}
+		if g.Public.IsNull() && classifyRefusal(err) != nil {
+			return false, nil
+		}
 		return false, err
 	}
-	return aclsHavePublicEntity(g.cacheAcl, g.cacheDefaultObjAcl), nil
+	if aclsHavePublicEntity(g.cacheAcl, g.cacheDefaultObjAcl) {
+		g.Public.State = 0
+		return true, nil
+	}
+	return false, policyErr
 }
 
 // evaluateBucketPublic is the canonical logic behind bucket.public(), used for

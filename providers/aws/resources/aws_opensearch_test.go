@@ -8,6 +8,7 @@ import (
 
 	opensearch_types "github.com/aws/aws-sdk-go-v2/service/opensearch/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -163,4 +164,21 @@ func TestOpensearchDomainAIML(t *testing.T) {
 			assert.False(t, *got.vectorAccelerationEnabled)
 		}
 	})
+}
+
+func TestOpensearchDomainEndpoints(t *testing.T) {
+	read := func(endpoints map[string]string) *mqlAwsOpensearchDomain {
+		d, err := newMqlAwsOpensearchDomain(testRuntime(), "us-east-1", "123456789012", opensearch_types.DomainStatus{
+			ARN:       convert.ToPtr("arn:aws:es:us-east-1:123456789012:domain/logs"),
+			Endpoints: endpoints,
+		})
+		require.NoError(t, err)
+		return d
+	}
+	// Synthetic: a VPC domain, then a domain with a public endpoint.
+	d := read(map[string]string{"vpc": "vpc-logs-abc.us-east-1.es.amazonaws.com"})
+	assert.Equal(t, map[string]any{"vpc": "vpc-logs-abc.us-east-1.es.amazonaws.com"}, d.Endpoints.Data)
+	d = read(nil)
+	assert.False(t, d.Endpoints.IsNull())
+	assert.Empty(t, d.Endpoints.Data)
 }

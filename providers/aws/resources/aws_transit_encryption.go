@@ -4,9 +4,13 @@
 package resources
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/aws/connection"
 )
 
 // paramIndicatesTLS reports whether a parameter-group entry enforces TLS/SSL for
@@ -69,9 +73,14 @@ func (a *mqlAwsRdsDbcluster) transitEncryptionEnabled() (bool, error) {
 		return false, pg.Error
 	}
 	if pg.Data == nil {
+		a.TransitEncryptionEnabled.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
-	return parameterGroupEnforcesTLS(pg.Data.GetParameters())
+	enforced, err := parameterGroupEnforcesTLS(pg.Data.GetParameters())
+	if Is400AccessDeniedError(err) {
+		return refusedRead(err, "rds:DescribeDBClusterParameters", &a.TransitEncryptionEnabled)
+	}
+	return enforced, err
 }
 
 func (a *mqlAwsDocumentdbCluster) transitEncryptionEnabled() (bool, error) {
@@ -80,9 +89,14 @@ func (a *mqlAwsDocumentdbCluster) transitEncryptionEnabled() (bool, error) {
 		return false, pg.Error
 	}
 	if pg.Data == nil {
+		a.TransitEncryptionEnabled.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
-	return parameterGroupEnforcesTLS(pg.Data.GetParameters())
+	enforced, err := parameterGroupEnforcesTLS(pg.Data.GetParameters())
+	if Is400AccessDeniedError(err) {
+		return refusedRead(err, "rds:DescribeDBClusterParameters", &a.TransitEncryptionEnabled)
+	}
+	return enforced, err
 }
 
 // rdsInstanceTLSParameter returns the instance parameter that makes an RDS
@@ -109,18 +123,45 @@ func (a *mqlAwsRdsDbinstance) transitEncryptionEnabled() (bool, error) {
 		a.TransitEncryptionEnabled.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
+	if len(a.cacheParameterGroupNames) == 0 {
+		a.TransitEncryptionEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	groups := a.GetParameterGroups()
 	if groups.Error != nil {
 		return false, groups.Error
 	}
+	byName := map[string]*mqlAwsRdsParameterGroup{}
 	for _, raw := range groups.Data {
-		pg, ok := raw.(*mqlAwsRdsParameterGroup)
-		if !ok {
-			continue
+		if pg, ok := raw.(*mqlAwsRdsParameterGroup); ok {
+			byName[pg.Name.Data] = pg
+		}
+	}
+
+	// One group that requires TLS settles it. Without one, a group that was
+	// not read leaves the answer open.
+	var refused error
+	var permission string
+	for _, name := range a.cacheParameterGroupNames {
+		pg := byName[name]
+		if pg == nil {
+			var err error
+			pg, err = a.describeParameterGroup(name)
+			if err != nil {
+				if !Is400AccessDeniedError(err) {
+					return false, err
+				}
+				refused, permission = err, "rds:DescribeDBParameterGroups"
+				continue
+			}
 		}
 		params := pg.GetParameters()
 		if params.Error != nil {
-			return false, params.Error
+			if !Is400AccessDeniedError(params.Error) {
+				return false, params.Error
+			}
+			refused, permission = params.Error, "rds:DescribeDBParameters"
+			continue
 		}
 		for _, p := range params.Data {
 			param, ok := p.(*mqlAwsRdsParameterGroupParameter)
@@ -132,5 +173,25 @@ func (a *mqlAwsRdsDbinstance) transitEncryptionEnabled() (bool, error) {
 			}
 		}
 	}
+	if refused != nil {
+		return refusedRead(refused, permission, &a.TransitEncryptionEnabled)
+	}
 	return false, nil
+}
+
+// describeParameterGroup reads one parameter group of the instance by name.
+// The list behind parameterGroups leaves out a region that could not be read
+// without saying so; asking for the group itself returns the reason.
+func (a *mqlAwsRdsDbinstance) describeParameterGroup(name string) (*mqlAwsRdsParameterGroup, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Rds(a.region).DescribeDBParameterGroups(context.Background(), &rds.DescribeDBParameterGroupsInput{
+		DBParameterGroupName: &name,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(resp.DBParameterGroups) == 0 {
+		return nil, fmt.Errorf("parameter group %s of instance %s not found", name, a.Arn.Data)
+	}
+	return newMqlAwsParameterGroup(a.MqlRuntime, a.region, resp.DBParameterGroups[0])
 }

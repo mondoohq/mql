@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	iampb "cloud.google.com/go/iam/apiv1/iampb"
@@ -29,6 +30,22 @@ import (
 
 type mqlGcpProjectPubsubServiceTopicConfigInternal struct {
 	cacheKmsKeyName string
+}
+
+// mqlGcpProjectPubsubServiceTopicInternal holds the topic as topics.list
+// returned it, which is the same record topics.get returns. It is nil for a
+// topic that was only referenced. The pointer is atomic because the list can
+// run while another query already reads a referenced topic.
+type mqlGcpProjectPubsubServiceTopicInternal struct {
+	listed atomic.Pointer[pubsubpb.Topic]
+}
+
+// mqlGcpProjectPubsubServiceSubscriptionInternal is the same for a
+// subscription and subscriptions.list. It stays nil for a push subscription:
+// the list reports the default x-goog-version push attribute, which
+// subscriptions.get leaves out, so the two records differ.
+type mqlGcpProjectPubsubServiceSubscriptionInternal struct {
+	listed atomic.Pointer[pubsubpb.Subscription]
 }
 
 func (g *mqlGcpProjectPubsubService) id() (string, error) {
@@ -362,22 +379,19 @@ func (g *mqlGcpProjectPubsubService) topics() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlTopic.(*mqlGcpProjectPubsubServiceTopic).listed.Store(t)
 		topics = append(topics, mqlTopic)
 	}
 
 	return topics, nil
 }
 
-func (g *mqlGcpProjectPubsubServiceTopic) config() (*mqlGcpProjectPubsubServiceTopicConfig, error) {
-	if g.Name.Error != nil {
-		return nil, g.Name.Error
+// fetch returns the topic from the project's list when it was read from
+// there, and asks for it otherwise.
+func (g *mqlGcpProjectPubsubServiceTopic) fetch(projectId, name string) (*pubsubpb.Topic, error) {
+	if listed := g.listed.Load(); listed != nil {
+		return listed, nil
 	}
-	name := g.Name.Data
-
-	if g.ProjectId.Error != nil {
-		return nil, g.ProjectId.Error
-	}
-	projectId := g.ProjectId.Data
 
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 
@@ -394,9 +408,23 @@ func (g *mqlGcpProjectPubsubServiceTopic) config() (*mqlGcpProjectPubsubServiceT
 	}
 	defer pubsubSvc.Close()
 
-	cfg, err := pubsubSvc.TopicAdminClient.GetTopic(ctx, &pubsubpb.GetTopicRequest{
+	return pubsubSvc.TopicAdminClient.GetTopic(ctx, &pubsubpb.GetTopicRequest{
 		Topic: topicPath(projectId, name),
 	})
+}
+
+func (g *mqlGcpProjectPubsubServiceTopic) config() (*mqlGcpProjectPubsubServiceTopicConfig, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	name := g.Name.Data
+
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+
+	cfg, err := g.fetch(projectId, name)
 	if err != nil {
 		return nil, err
 	}
@@ -511,6 +539,7 @@ func (g *mqlGcpProjectPubsubService) subscriptions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlSub.(*mqlGcpProjectPubsubServiceSubscription).recordListed(s)
 		subs = append(subs, mqlSub)
 	}
 
@@ -576,7 +605,7 @@ func (g *mqlGcpProjectPubsubServiceTopic) subscriptions() ([]any, error) {
 			break
 		}
 		if err != nil {
-			return listRefusal(err, "could not list topic subscriptions", "pubsub.topics.listSubscriptions")
+			return refusedRead(err, &g.Subscriptions, "could not list topic subscriptions")
 		}
 		subProjectId, subName := subscriptionRef(fullName, projectId)
 		mqlSub, err := newPubsubSubscription(g.MqlRuntime, subProjectId, subName)
@@ -589,16 +618,20 @@ func (g *mqlGcpProjectPubsubServiceTopic) subscriptions() ([]any, error) {
 	return subs, nil
 }
 
-func (g *mqlGcpProjectPubsubServiceSubscription) config() (*mqlGcpProjectPubsubServiceSubscriptionConfig, error) {
-	if g.Name.Error != nil {
-		return nil, g.Name.Error
+// recordListed keeps a record from subscriptions.list when it equals what
+// subscriptions.get returns.
+func (g *mqlGcpProjectPubsubServiceSubscription) recordListed(s *pubsubpb.Subscription) {
+	if s.GetPushConfig().GetPushEndpoint() == "" {
+		g.listed.Store(s)
 	}
-	name := g.Name.Data
+}
 
-	if g.ProjectId.Error != nil {
-		return nil, g.ProjectId.Error
+// fetch returns the subscription from the project's list when it was read from
+// there, and asks for it otherwise.
+func (g *mqlGcpProjectPubsubServiceSubscription) fetch(projectId, name string) (*pubsubpb.Subscription, error) {
+	if listed := g.listed.Load(); listed != nil {
+		return listed, nil
 	}
-	projectId := g.ProjectId.Data
 
 	conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
 
@@ -615,9 +648,23 @@ func (g *mqlGcpProjectPubsubServiceSubscription) config() (*mqlGcpProjectPubsubS
 	}
 	defer pubsubSvc.Close()
 
-	cfg, err := pubsubSvc.SubscriptionAdminClient.GetSubscription(ctx, &pubsubpb.GetSubscriptionRequest{
+	return pubsubSvc.SubscriptionAdminClient.GetSubscription(ctx, &pubsubpb.GetSubscriptionRequest{
 		Subscription: subscriptionPath(projectId, name),
 	})
+}
+
+func (g *mqlGcpProjectPubsubServiceSubscription) config() (*mqlGcpProjectPubsubServiceSubscriptionConfig, error) {
+	if g.Name.Error != nil {
+		return nil, g.Name.Error
+	}
+	name := g.Name.Data
+
+	if g.ProjectId.Error != nil {
+		return nil, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+
+	cfg, err := g.fetch(projectId, name)
 	if err != nil {
 		return nil, err
 	}
@@ -860,11 +907,7 @@ func (g *mqlGcpProjectPubsubServiceTopic) iamPolicy() ([]any, error) {
 	resourcePath := topicPath(projectId, name)
 	policy, err := pubsubSvc.TopicAdminClient.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: resourcePath, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			log.Warn().Str("project", projectId).Str("topic", name).Err(err).Msg("could not retrieve topic IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Pub/Sub IAM policy", "pubsub.topics.getIamPolicy")
 	}
 
 	// Share the standard binding mapper. The inline copy this replaces omitted
@@ -904,11 +947,7 @@ func (g *mqlGcpProjectPubsubServiceSubscription) iamPolicy() ([]any, error) {
 	resourcePath := subscriptionPath(projectId, name)
 	policy, err := pubsubSvc.SubscriptionAdminClient.GetIamPolicy(ctx, &iampb.GetIamPolicyRequest{Resource: resourcePath, Options: &iampb.GetPolicyOptions{RequestedPolicyVersion: 3}})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			log.Warn().Str("project", projectId).Str("subscription", name).Err(err).Msg("could not retrieve subscription IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Pub/Sub IAM policy", "pubsub.subscriptions.getIamPolicy")
 	}
 
 	// Share the standard binding mapper. The inline copy this replaces omitted
@@ -1196,19 +1235,11 @@ func (g *mqlGcpProjectPubsubServiceTopicConfigSchemaSettings) schemaResource() (
 }
 
 func (g *mqlGcpProjectPubsubServiceTopic) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectPubsubServiceSubscription) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectPubsubServiceTopicConfig) managedBy() (string, error) {

@@ -92,6 +92,104 @@ func TestAnalyticsEntryID(t *testing.T) {
 	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start.AddDate(0, 0, 1), "chat", "m", "ws", "agent"))
 }
 
+// actorUsageItem builds a usage row with the given group.
+func actorUsageItem(t *testing.T, group string) anthropic.BetaAnalyticsUsageItem {
+	t.Helper()
+	return decodeAPI[anthropic.BetaAnalyticsUsageItem](t, `{
+		"starting_at": "2026-11-21T00:00:00Z",
+		"ending_at": "2026-12-21T10:00:00Z",
+		"group": `+group+`,
+		"usage": {"total_tokens": 30, "output_tokens": 20, "uncached_input_tokens": 10, "requests": 2}
+	}`)
+}
+
+func TestAnalyticsActorUsageArgs(t *testing.T) {
+	// Synthetic: a former member's scheduled Claude Tag usage.
+	args := analyticsActorUsageArgs("id", actorUsageItem(t, `{
+		"actor": {"type": "user_actor", "user_id": "user_01", "name": "A", "email_address": "a@example.com", "deleted": true},
+		"product": "claude_tag", "claude_tag_category": "scheduled", "api_key_id": null, "deployment_id": null
+	}`))
+	assert.Equal(t, "user_actor", args["actorType"].Value)
+	assert.Equal(t, "user_01", args["actorId"].Value)
+	assert.Equal(t, "a@example.com", args["userEmailAddress"].Value)
+	assert.Equal(t, true, args["userDeleted"].Value)
+	assert.Equal(t, "scheduled", args["claudeTagCategory"].Value)
+	assert.Equal(t, int64(30), args["totalTokens"].Value)
+	assert.Equal(t, int64(2), args["requests"].Value)
+	assert.Nil(t, args["deploymentId"].Value)
+	assert.Nil(t, args["federatedSubject"].Value)
+
+	// Synthetic: a service account's usage in a deployment's session.
+	args = analyticsActorUsageArgs("id", actorUsageItem(t, `{
+		"actor": {"type": "service_account_actor", "service_account_id": "svac_01"},
+		"api_key_id": "apikey_01", "deployment_id": "depl_01", "product": "managed_agents_api"
+	}`))
+	assert.Equal(t, "svac_01", args["actorId"].Value)
+	assert.Equal(t, "depl_01", args["deploymentId"].Value)
+	assert.Nil(t, args["userDeleted"].Value)
+
+	// Synthetic: usage attributed to the API key itself.
+	args = analyticsActorUsageArgs("id", actorUsageItem(t, `{"actor": {"type": "api_actor", "api_key_id": "apikey_01"}, "api_key_id": "apikey_01"}`))
+	assert.Equal(t, "apikey_01", args["actorId"].Value)
+
+	// Synthetic: a federated identity has a subject and no tagged id.
+	args = analyticsActorUsageArgs("id", actorUsageItem(t, `{
+		"actor": {"type": "federated_actor", "subject": "serviceAccount:app@example.com", "provider": {"type": "gcp", "project_number": "1"}}
+	}`))
+	assert.Nil(t, args["actorId"].Value)
+	assert.Equal(t, "serviceAccount:app@example.com", args["federatedSubject"].Value)
+	assert.Equal(t, "gcp", args["federatedProviderType"].Value)
+
+	// Synthetic: no attributable identity.
+	args = analyticsActorUsageArgs("id", actorUsageItem(t, `{"actor": null, "product": "messages_api"}`))
+	assert.Nil(t, args["actorType"].Value)
+	assert.Nil(t, args["actorId"].Value)
+	assert.Nil(t, args["userDeleted"].Value)
+	assert.Equal(t, "messages_api", args["product"].Value)
+}
+
+func TestAnalyticsActorUsageIDs(t *testing.T) {
+	// Synthetic: rows that differ in one dimension each, and two rows with a
+	// null actor that agree on all of them, which the API documents as distinct
+	// identities it cannot render.
+	groups := []string{
+		`{"actor": null, "product": "chat"}`,
+		`{"actor": null, "product": "chat"}`,
+		`{"actor": null, "product": "cowork"}`,
+		`{"actor": null, "product": "chat", "api_key_id": "apikey_01"}`,
+		`{"actor": null, "product": "chat", "deployment_id": "depl_01"}`,
+		`{"actor": null, "product": "chat", "claude_tag_category": "scheduled"}`,
+		`{"actor": {"type": "user_actor", "user_id": "user_01"}, "product": "chat"}`,
+		`{"actor": {"type": "service_account_actor", "service_account_id": "svac_01"}, "product": "chat"}`,
+		`{"actor": {"type": "api_actor", "api_key_id": "apikey_01"}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "oidc", "issuer": "https://a.example.com"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "oidc", "issuer": "https://b.example.com"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "azure", "subscription_id": "s1"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "azure", "subscription_id": "s2"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "gcp", "project_number": "1"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "gcp", "project_number": "2"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "aws", "account_id": "1"}}, "product": "chat"}`,
+		`{"actor": {"type": "federated_actor", "subject": "app", "provider": {"type": "aws", "account_id": "2"}}, "product": "chat"}`,
+	}
+	items := make([]anthropic.BetaAnalyticsUsageItem, 0, len(groups))
+	for _, g := range groups {
+		items = append(items, actorUsageItem(t, g))
+	}
+	unique := map[string]bool{}
+	for _, id := range analyticsActorUsageIDs(items) {
+		unique[id] = true
+	}
+	assert.Len(t, unique, len(groups))
+
+	// The ids number rows that share a key, so they stay unique even when the
+	// key misses a dimension. Only the two identical null-actor rows may share one.
+	keys := map[string]bool{}
+	for _, item := range items {
+		keys[analyticsActorUsageKey(item)] = true
+	}
+	assert.Len(t, keys, len(groups)-1)
+}
+
 func TestAnalyticsProjectWindow(t *testing.T) {
 	// Synthetic: seven whole UTC days ending at midnight UTC today, whatever
 	// the time zone.

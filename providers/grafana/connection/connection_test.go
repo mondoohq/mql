@@ -41,7 +41,6 @@ func TestNewGrafanaConnection_Success(t *testing.T) {
 
 	assert.Equal(t, "https://grafana.example.com", conn.BaseURL())
 	assert.Equal(t, "", conn.OrgID())
-	assert.Equal(t, "//platformid.api.mondoo.app/runtime/grafana/org", conn.Identifier())
 
 	platform, err := conn.PlatformInfo()
 	require.NoError(t, err)
@@ -150,39 +149,37 @@ func TestGrafanaConnection_Get(t *testing.T) {
 }
 
 func TestGrafanaConnection_Identifier(t *testing.T) {
-	t.Run("without org-id", func(t *testing.T) {
-		conf := &inventory.Config{
-			Type:    "grafana",
-			Options: map[string]string{"url": "https://grafana.example.com"},
-			Credentials: []*vault.Credential{
-				vault.NewPasswordCredential("", "test-token"),
-			},
-		}
-		conn, err := NewGrafanaConnection(1, newTestAsset(conf), conf)
-		require.NoError(t, err)
-
-		id := conn.Identifier()
-		assert.Equal(t, "//platformid.api.mondoo.app/runtime/grafana/org", id)
-		assert.True(t, strings.HasSuffix(id, "/org"),
-			"without org-id, identifier should end at /org")
-	})
-
-	t.Run("with org-id", func(t *testing.T) {
-		conf := &inventory.Config{
-			Type:    "grafana",
-			Options: map[string]string{"url": "https://grafana.example.com", "org-id": "42"},
-			Credentials: []*vault.Credential{
-				vault.NewPasswordCredential("", "test-token"),
-			},
-		}
-		conn, err := NewGrafanaConnection(1, newTestAsset(conf), conf)
-		require.NoError(t, err)
-
-		id := conn.Identifier()
-		assert.True(t, strings.Contains(id, "org-id") || strings.HasSuffix(id, "/42"),
-			"identifier should include the org-id value, got: %s", id)
-		assert.Equal(t, "//platformid.api.mondoo.app/runtime/grafana/org/42", id)
-	})
+	const prefix = "//platformid.api.mondoo.app/runtime/grafana/address/"
+	tests := []struct {
+		name  string
+		url   string
+		orgID int64
+		want  string
+	}{
+		// Measured: two grafana/grafana 13.4.0 containers, 2026-12-21. Both
+		// call their first organization 1.
+		{"first server", "http://127.0.0.1:13000", 1, "127.0.0.1:13000/org/1"},
+		{"second server", "http://127.0.0.1:13001", 1, "127.0.0.1:13001/org/1"},
+		// Synthetic: spellings of one address; no target showed these.
+		{"another organization", "https://grafana.example.com", 2, "grafana.example.com/org/2"},
+		{"default https port and case", "https://Grafana.Example.com:443", 2, "grafana.example.com/org/2"},
+		{"default http port", "http://grafana.example.com:80", 2, "grafana.example.com/org/2"},
+		{"served from a subpath", "https://example.com/grafana", 1, "example.com/grafana/org/1"},
+		{"IPv6", "http://[::1]:3000", 1, "[::1]:3000/org/1"},
+		{"organization not readable", "https://grafana.example.com", 0, "grafana.example.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &inventory.Config{
+				Type:        "grafana",
+				Options:     map[string]string{"url": tt.url},
+				Credentials: []*vault.Credential{vault.NewPasswordCredential("", "test-token")},
+			}
+			conn, err := NewGrafanaConnection(1, newTestAsset(conf), conf)
+			require.NoError(t, err)
+			assert.Equal(t, prefix+tt.want, conn.Identifier(tt.orgID))
+		})
+	}
 }
 
 func TestGrafanaConnection_GetBasicAuth(t *testing.T) {

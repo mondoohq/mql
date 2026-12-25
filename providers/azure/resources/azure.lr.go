@@ -591,6 +591,8 @@ const (
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceServerlessEndpoint                          string = "azure.subscription.machineLearningService.workspace.serverlessEndpoint"
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceCompute                                     string = "azure.subscription.machineLearningService.workspace.compute"
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceModel                                       string = "azure.subscription.machineLearningService.workspace.model"
+	ResourceAzureSubscriptionMachineLearningServiceWorkspaceSchedule                                    string = "azure.subscription.machineLearningService.workspace.schedule"
+	ResourceAzureSubscriptionMachineLearningServiceWorkspaceJob                                         string = "azure.subscription.machineLearningService.workspace.job"
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceDatastore                                   string = "azure.subscription.machineLearningService.workspace.datastore"
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceConnection                                  string = "azure.subscription.machineLearningService.workspace.connection"
 	ResourceAzureSubscriptionMachineLearningServiceWorkspaceBatchEndpoint                               string = "azure.subscription.machineLearningService.workspace.batchEndpoint"
@@ -2996,6 +2998,14 @@ func init() {
 		"azure.subscription.machineLearningService.workspace.model": {
 			// to override args, implement: initAzureSubscriptionMachineLearningServiceWorkspaceModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionMachineLearningServiceWorkspaceModel,
+		},
+		"azure.subscription.machineLearningService.workspace.schedule": {
+			// to override args, implement: initAzureSubscriptionMachineLearningServiceWorkspaceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionMachineLearningServiceWorkspaceSchedule,
+		},
+		"azure.subscription.machineLearningService.workspace.job": {
+			// to override args, implement: initAzureSubscriptionMachineLearningServiceWorkspaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionMachineLearningServiceWorkspaceJob,
 		},
 		"azure.subscription.machineLearningService.workspace.datastore": {
 			// to override args, implement: initAzureSubscriptionMachineLearningServiceWorkspaceDatastore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14043,6 +14053,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.mySqlService.flexibleServer.sslEnforcement": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetSslEnforcement()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.mySqlService.flexibleServer.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
 	"azure.subscription.mySqlService.flexibleServer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).GetPublicNetworkAccess()).ToDataRes(types.String)
 	},
@@ -14309,6 +14322,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cosmosDbService.account.backupStorageRedundancy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetBackupStorageRedundancy()).ToDataRes(types.String)
+	},
+	"azure.subscription.cosmosDbService.account.backupContinuousTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetBackupContinuousTier()).ToDataRes(types.String)
 	},
 	"azure.subscription.cosmosDbService.account.defaultConsistencyLevel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetDefaultConsistencyLevel()).ToDataRes(types.String)
@@ -18680,6 +18696,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetEncryptionKeyIdentity()).ToDataRes(types.Resource("azure.subscription.managedIdentity"))
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.privateEndpointConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetPrivateEndpointConnections()).ToDataRes(types.Array(types.Resource("azure.subscription.privateEndpointConnection")))
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).GetDatabases()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisEnterpriseCluster.database")))
@@ -24066,6 +24085,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.machineLearningService.workspace.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).GetModels()).ToDataRes(types.Array(types.Resource("azure.subscription.machineLearningService.workspace.model")))
 	},
+	"azure.subscription.machineLearningService.workspace.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).GetSchedules()).ToDataRes(types.Array(types.Resource("azure.subscription.machineLearningService.workspace.schedule")))
+	},
+	"azure.subscription.machineLearningService.workspace.jobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).GetJobs()).ToDataRes(types.Array(types.Resource("azure.subscription.machineLearningService.workspace.job")))
+	},
 	"azure.subscription.machineLearningService.workspace.managedNetworkOutboundRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).GetManagedNetworkOutboundRules()).ToDataRes(types.Array(types.Resource("azure.subscription.machineLearningService.workspace.managedNetworkOutboundRule")))
 	},
@@ -24330,6 +24355,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.machineLearningService.workspace.compute.assignedUserTenantId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).GetAssignedUserTenantId()).ToDataRes(types.String)
 	},
+	"azure.subscription.machineLearningService.workspace.compute.createdByUserName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).GetCreatedByUserName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.compute.createdByUserId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).GetCreatedByUserId()).ToDataRes(types.String)
+	},
 	"azure.subscription.machineLearningService.workspace.compute.idleShutdownEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).GetIdleShutdownEnabled()).ToDataRes(types.Bool)
 	},
@@ -24371,6 +24402,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.machineLearningService.workspace.model.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceModel).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.triggerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetTriggerType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetCronExpression()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.recurrenceFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetRecurrenceFrequency()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.recurrenceInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetRecurrenceInterval()).ToDataRes(types.Int)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetTimeZone()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetStartTime()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetEndTime()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetActionType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetJobType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobIdentityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetJobIdentityType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobManagedIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetJobManagedIdentity()).ToDataRes(types.Resource("azure.subscription.managedIdentity"))
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobCompute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetJobCompute()).ToDataRes(types.Resource("azure.subscription.machineLearningService.workspace.compute"))
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.machineLearningService.workspace.job.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetDescription()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.machineLearningService.workspace.job.jobType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetJobType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.experimentName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetExperimentName()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.identityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetIdentityType()).ToDataRes(types.String)
+	},
+	"azure.subscription.machineLearningService.workspace.job.managedIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetManagedIdentity()).ToDataRes(types.Resource("azure.subscription.managedIdentity"))
+	},
+	"azure.subscription.machineLearningService.workspace.job.compute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetCompute()).ToDataRes(types.Resource("azure.subscription.machineLearningService.workspace.compute"))
+	},
+	"azure.subscription.machineLearningService.workspace.job.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
 	"azure.subscription.machineLearningService.workspace.datastore.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceDatastore).GetId()).ToDataRes(types.String)
@@ -43185,6 +43312,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).SslEnforcement, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.mySqlService.flexibleServer.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.mySqlService.flexibleServer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionMySqlServiceFlexibleServer).PublicNetworkAccess, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -43551,6 +43682,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cosmosDbService.account.backupStorageRedundancy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).BackupStorageRedundancy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cosmosDbService.account.backupContinuousTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).BackupContinuousTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cosmosDbService.account.defaultConsistencyLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -49931,6 +50066,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.encryptionKeyIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).EncryptionKeyIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionManagedIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.cacheService.redisEnterpriseCluster.privateEndpointConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster).PrivateEndpointConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.cacheService.redisEnterpriseCluster.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57765,6 +57904,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.machineLearningService.workspace.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).Jobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.machineLearningService.workspace.managedNetworkOutboundRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).ManagedNetworkOutboundRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -58141,6 +58288,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).AssignedUserTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.machineLearningService.workspace.compute.createdByUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).CreatedByUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.compute.createdByUserId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).CreatedByUserId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.machineLearningService.workspace.compute.idleShutdownEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute).IdleShutdownEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -58199,6 +58354,142 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.machineLearningService.workspace.model.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceModel).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.triggerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).TriggerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.recurrenceFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).RecurrenceFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.recurrenceInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).RecurrenceInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).StartTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).EndTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).JobType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobIdentityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).JobIdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobManagedIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).JobManagedIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionManagedIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.jobCompute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).JobCompute, ok = plugin.RawToTValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.schedule.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.jobType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).JobType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.experimentName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).ExperimentName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.identityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).IdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.managedIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).ManagedIdentity, ok = plugin.RawToTValue[*mqlAzureSubscriptionManagedIdentity](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.compute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).Compute, ok = plugin.RawToTValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.machineLearningService.workspace.job.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceJob).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.machineLearningService.workspace.datastore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -99631,6 +99922,7 @@ type mqlAzureSubscriptionMySqlServiceFlexibleServer struct {
 	Properties                 plugin.TValue[any]
 	Version                    plugin.TValue[string]
 	SslEnforcement             plugin.TValue[bool]
+	TlsVersions                plugin.TValue[[]any]
 	PublicNetworkAccess        plugin.TValue[string]
 	DataEncryptionKey          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	DataEncryptionType         plugin.TValue[string]
@@ -99744,6 +100036,12 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetVersion() *plugin.TV
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetSslEnforcement() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SslEnforcement, func() (bool, error) {
 		return c.sslEnforcement()
+	})
+}
+
+func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetTlsVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsVersions, func() ([]any, error) {
+		return c.tlsVersions()
 	})
 }
 
@@ -99962,11 +100260,15 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetUserAssignedIdentiti
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetFullVersion() *plugin.TValue[string] {
-	return &c.FullVersion
+	return plugin.GetOrCompute[string](&c.FullVersion, func() (string, error) {
+		return c.fullVersion()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetDatabasePort() *plugin.TValue[int64] {
-	return &c.DatabasePort
+	return plugin.GetOrCompute[int64](&c.DatabasePort, func() (int64, error) {
+		return c.databasePort()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageAutoIoScaling() *plugin.TValue[bool] {
@@ -99978,7 +100280,9 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageLogOnDisk() *
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageRedundancy() *plugin.TValue[string] {
-	return &c.StorageRedundancy
+	return plugin.GetOrCompute[string](&c.StorageRedundancy, func() (string, error) {
+		return c.storageRedundancy()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetStorageSizeGB() *plugin.TValue[int64] {
@@ -99998,11 +100302,15 @@ func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetSkuTier() *plugin.TV
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetBackupIntervalHours() *plugin.TValue[int64] {
-	return &c.BackupIntervalHours
+	return plugin.GetOrCompute[int64](&c.BackupIntervalHours, func() (int64, error) {
+		return c.backupIntervalHours()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetMaintenancePatchStrategy() *plugin.TValue[string] {
-	return &c.MaintenancePatchStrategy
+	return plugin.GetOrCompute[string](&c.MaintenancePatchStrategy, func() (string, error) {
+		return c.maintenancePatchStrategy()
+	})
 }
 
 func (c *mqlAzureSubscriptionMySqlServiceFlexibleServer) GetPrivateEndpointConnections() *plugin.TValue[[]any] {
@@ -100326,6 +100634,7 @@ type mqlAzureSubscriptionCosmosDbServiceAccount struct {
 	BackupIntervalInMinutes            plugin.TValue[int64]
 	BackupRetentionIntervalInHours     plugin.TValue[int64]
 	BackupStorageRedundancy            plugin.TValue[string]
+	BackupContinuousTier               plugin.TValue[string]
 	DefaultConsistencyLevel            plugin.TValue[string]
 	NetworkAclBypass                   plugin.TValue[string]
 	CorsAllowedOrigins                 plugin.TValue[[]any]
@@ -100533,6 +100842,10 @@ func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupRetentionIntervalI
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupStorageRedundancy() *plugin.TValue[string] {
 	return &c.BackupStorageRedundancy
+}
+
+func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetBackupContinuousTier() *plugin.TValue[string] {
+	return &c.BackupContinuousTier
 }
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetDefaultConsistencyLevel() *plugin.TValue[string] {
@@ -116249,27 +116562,28 @@ type mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionCacheServiceRedisEnterpriseClusterInternal
-	Id                        plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	Location                  plugin.TValue[string]
-	Type                      plugin.TValue[string]
-	Kind                      plugin.TValue[string]
-	Tags                      plugin.TValue[map[string]any]
-	Zones                     plugin.TValue[[]any]
-	HostName                  plugin.TValue[string]
-	MinimumTlsVersion         plugin.TValue[string]
-	PublicNetworkAccess       plugin.TValue[string]
-	HighAvailability          plugin.TValue[string]
-	RedundancyMode            plugin.TValue[string]
-	RedisVersion              plugin.TValue[string]
-	ProvisioningState         plugin.TValue[string]
-	ResourceState             plugin.TValue[string]
-	SkuData                   plugin.TValue[*mqlAzureSubscriptionResourceSku]
-	ResourceIdentity          plugin.TValue[*mqlAzureSubscriptionResourceIdentity]
-	EncryptionKey             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
-	EncryptionKeyIdentityType plugin.TValue[string]
-	EncryptionKeyIdentity     plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
-	Databases                 plugin.TValue[[]any]
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Location                   plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Kind                       plugin.TValue[string]
+	Tags                       plugin.TValue[map[string]any]
+	Zones                      plugin.TValue[[]any]
+	HostName                   plugin.TValue[string]
+	MinimumTlsVersion          plugin.TValue[string]
+	PublicNetworkAccess        plugin.TValue[string]
+	HighAvailability           plugin.TValue[string]
+	RedundancyMode             plugin.TValue[string]
+	RedisVersion               plugin.TValue[string]
+	ProvisioningState          plugin.TValue[string]
+	ResourceState              plugin.TValue[string]
+	SkuData                    plugin.TValue[*mqlAzureSubscriptionResourceSku]
+	ResourceIdentity           plugin.TValue[*mqlAzureSubscriptionResourceIdentity]
+	EncryptionKey              plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
+	EncryptionKeyIdentityType  plugin.TValue[string]
+	EncryptionKeyIdentity      plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
+	PrivateEndpointConnections plugin.TValue[[]any]
+	Databases                  plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionCacheServiceRedisEnterpriseCluster creates a new instance of this resource
@@ -116410,6 +116724,22 @@ func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetEncryptionKe
 		}
 
 		return c.encryptionKeyIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisEnterpriseCluster) GetPrivateEndpointConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateEndpointConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.cacheService.redisEnterpriseCluster", c.__id, "privateEndpointConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateEndpointConnections()
 	})
 }
 
@@ -135801,6 +136131,8 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspace struct {
 	Connections                     plugin.TValue[[]any]
 	Computes                        plugin.TValue[[]any]
 	Models                          plugin.TValue[[]any]
+	Schedules                       plugin.TValue[[]any]
+	Jobs                            plugin.TValue[[]any]
 	ManagedNetworkOutboundRules     plugin.TValue[[]any]
 	DiagnosticSettings              plugin.TValue[[]any]
 	RoleAssignments                 plugin.TValue[[]any]
@@ -136248,6 +136580,38 @@ func (c *mqlAzureSubscriptionMachineLearningServiceWorkspace) GetModels() *plugi
 		}
 
 		return c.models()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspace) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspace) GetJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Jobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace", c.__id, "jobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jobs()
 	})
 }
 
@@ -136941,6 +137305,8 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute struct {
 	Subnet                 plugin.TValue[*mqlAzureSubscriptionNetworkServiceSubnet]
 	AssignedUserObjectId   plugin.TValue[string]
 	AssignedUserTenantId   plugin.TValue[string]
+	CreatedByUserName      plugin.TValue[string]
+	CreatedByUserId        plugin.TValue[string]
 	IdleShutdownEnabled    plugin.TValue[bool]
 	IdleTimeBeforeShutdown plugin.TValue[string]
 	IdleShutdownMinutes    plugin.TValue[int64]
@@ -137077,6 +137443,14 @@ func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) GetAssigned
 	return &c.AssignedUserTenantId
 }
 
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) GetCreatedByUserName() *plugin.TValue[string] {
+	return &c.CreatedByUserName
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) GetCreatedByUserId() *plugin.TValue[string] {
+	return &c.CreatedByUserId
+}
+
 func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) GetIdleShutdownEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IdleShutdownEnabled, func() (bool, error) {
 		return c.idleShutdownEnabled()
@@ -137206,6 +137580,326 @@ func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceModel) GetSystemMeta
 	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.model", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule for the azure.subscription.machineLearningService.workspace.schedule resource
+type mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionMachineLearningServiceWorkspaceScheduleInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	DisplayName         plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Tags                plugin.TValue[map[string]any]
+	Enabled             plugin.TValue[bool]
+	ProvisioningState   plugin.TValue[string]
+	TriggerType         plugin.TValue[string]
+	CronExpression      plugin.TValue[string]
+	RecurrenceFrequency plugin.TValue[string]
+	RecurrenceInterval  plugin.TValue[int64]
+	TimeZone            plugin.TValue[string]
+	StartTime           plugin.TValue[string]
+	EndTime             plugin.TValue[string]
+	ActionType          plugin.TValue[string]
+	JobType             plugin.TValue[string]
+	JobIdentityType     plugin.TValue[string]
+	JobManagedIdentity  plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
+	JobCompute          plugin.TValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute]
+	SystemMetadata      plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionMachineLearningServiceWorkspaceSchedule creates a new instance of this resource
+func createAzureSubscriptionMachineLearningServiceWorkspaceSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.machineLearningService.workspace.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) MqlName() string {
+	return "azure.subscription.machineLearningService.workspace.schedule"
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetTriggerType() *plugin.TValue[string] {
+	return &c.TriggerType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetRecurrenceFrequency() *plugin.TValue[string] {
+	return &c.RecurrenceFrequency
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetRecurrenceInterval() *plugin.TValue[int64] {
+	return &c.RecurrenceInterval
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetStartTime() *plugin.TValue[string] {
+	return &c.StartTime
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetEndTime() *plugin.TValue[string] {
+	return &c.EndTime
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetJobType() *plugin.TValue[string] {
+	return &c.JobType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetJobIdentityType() *plugin.TValue[string] {
+	return &c.JobIdentityType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetJobManagedIdentity() *plugin.TValue[*mqlAzureSubscriptionManagedIdentity] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionManagedIdentity](&c.JobManagedIdentity, func() (*mqlAzureSubscriptionManagedIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.schedule", c.__id, "jobManagedIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionManagedIdentity), nil
+			}
+		}
+
+		return c.jobManagedIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetJobCompute() *plugin.TValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute](&c.JobCompute, func() (*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.schedule", c.__id, "jobCompute")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute), nil
+			}
+		}
+
+		return c.jobCompute()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceSchedule) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.schedule", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionMachineLearningServiceWorkspaceJob for the azure.subscription.machineLearningService.workspace.job resource
+type mqlAzureSubscriptionMachineLearningServiceWorkspaceJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionMachineLearningServiceWorkspaceJobInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	DisplayName     plugin.TValue[string]
+	Description     plugin.TValue[string]
+	Tags            plugin.TValue[map[string]any]
+	JobType         plugin.TValue[string]
+	Status          plugin.TValue[string]
+	ExperimentName  plugin.TValue[string]
+	IdentityType    plugin.TValue[string]
+	ManagedIdentity plugin.TValue[*mqlAzureSubscriptionManagedIdentity]
+	Compute         plugin.TValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute]
+	SystemMetadata  plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionMachineLearningServiceWorkspaceJob creates a new instance of this resource
+func createAzureSubscriptionMachineLearningServiceWorkspaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionMachineLearningServiceWorkspaceJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.machineLearningService.workspace.job", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) MqlName() string {
+	return "azure.subscription.machineLearningService.workspace.job"
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetJobType() *plugin.TValue[string] {
+	return &c.JobType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetExperimentName() *plugin.TValue[string] {
+	return &c.ExperimentName
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetIdentityType() *plugin.TValue[string] {
+	return &c.IdentityType
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetManagedIdentity() *plugin.TValue[*mqlAzureSubscriptionManagedIdentity] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionManagedIdentity](&c.ManagedIdentity, func() (*mqlAzureSubscriptionManagedIdentity, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.job", c.__id, "managedIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionManagedIdentity), nil
+			}
+		}
+
+		return c.managedIdentity()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetCompute() *plugin.TValue[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute](&c.Compute, func() (*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.job", c.__id, "compute")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute), nil
+			}
+		}
+
+		return c.compute()
+	})
+}
+
+func (c *mqlAzureSubscriptionMachineLearningServiceWorkspaceJob) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.machineLearningService.workspace.job", c.__id, "systemMetadata")
 			if err != nil {
 				return nil, err
 			}

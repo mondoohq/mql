@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"go.mondoo.com/mql/llx"
@@ -92,7 +93,57 @@ func initOciComputeImage(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return ociResolveByID(args, "oci.compute.image", id, items)
+	resArgs, res, err := ociResolveByID(args, "oci.compute.image", id, items)
+	if err == nil {
+		return resArgs, res, nil
+	}
+	// ListImages does not return every image an instance can boot from: OKE
+	// worker node images, for one, are only listed through the node pool
+	// options. Read an image the listing does not carry by its OCID.
+	image, getErr := ociGetComputeImage(runtime, id)
+	if getErr != nil {
+		return nil, nil, errors.Join(err, getErr)
+	}
+	return args, image, nil
+}
+
+// ociGetComputeImage reads one image with GetImage, in the region its OCID
+// names.
+func ociGetComputeImage(runtime *plugin.Runtime, id string) (*mqlOciComputeImage, error) {
+	region := ociRegionFromOCID(id)
+	if region == "" {
+		return nil, errors.New("could not determine region from image ocid: " + id)
+	}
+	conn := runtime.Connection.(*connection.OciConnection)
+	svc, err := conn.ComputeClient(region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := svc.GetImage(context.Background(), core.GetImageRequest{ImageId: new(id)})
+	if err != nil {
+		return nil, err
+	}
+
+	regions, err := ociRegionsFor(runtime)
+	if err != nil {
+		return nil, err
+	}
+	return ociImageToMql(runtime, resp.Image, ociRegionByNameOrKey(regions, region))
+}
+
+// ociRegionByNameOrKey picks the subscribed region an OCID's region segment
+// names. The segment is a full region name (us-sanjose-1) for most regions and
+// the short key (phx, iad) for the oldest ones.
+func ociRegionByNameOrKey(regions []any, nameOrKey string) *mqlOciRegion {
+	if r := ociRegionByName(regions, nameOrKey); r != nil {
+		return r
+	}
+	for _, raw := range regions {
+		if r, ok := raw.(*mqlOciRegion); ok && strings.EqualFold(r.Id.Data, nameOrKey) {
+			return r
+		}
+	}
+	return nil
 }
 
 func initOciComputeBlockVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

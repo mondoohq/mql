@@ -28,10 +28,10 @@ func scopeForSubscription(subID string) string {
 	return "/subscriptions/" + subID
 }
 
-// pimUnavailable reports whether a PIM list error means the tenant genuinely
-// has no PIM data — most commonly AadPremiumLicenseRequired on tenants without
+// pimUnavailable reports whether a PIM list error means the PIM data cannot be
+// read from this tenant, most commonly AadPremiumLicenseRequired on tenants without
 // Entra ID P2 / Governance, but also access-denied and not-found. Callers turn
-// those into an empty result rather than failing the whole authorization query.
+// those into a null field rather than failing the whole authorization query.
 //
 // The status codes are matched individually rather than as a 4xx range. A 429
 // means Microsoft.Authorization throttled us, which is likely on a tenant-wide
@@ -51,20 +51,21 @@ func pimUnavailable(err error) bool {
 }
 
 // pimListFailure decides what a PIM list reports when a page fails. Without
-// structured errors it keeps the v13 answer: the schedules read so far, with a
-// warning, for every outcome pimUnavailable accepts. With structured errors a
-// tenant without the license is NotApplicable, and a refused or
-// unauthenticated read is an error, so `roleEligibilitySchedules.none(...)`
-// cannot pass on a list nobody was allowed to read. Anything else is returned
+// structured errors every outcome pimUnavailable accepts sets the field to
+// null, with a warning. An empty list, or the pages read so far, would let
+// `roleEligibilitySchedules.none(...)` pass on schedules nobody was allowed to
+// read. With structured errors a tenant without the license is NotApplicable,
+// and a refused or unauthenticated read is an error. Anything else is returned
 // unchanged.
-func pimListFailure(subscriptionID string, partial []any, err error, permission string) ([]any, error) {
+func pimListFailure(field *plugin.TValue[[]any], subscriptionID string, err error, permission string) ([]any, error) {
 	if !pimUnavailable(err) {
 		return nil, err
 	}
 	if !plugin.StructuredErrors() {
 		log.Warn().Err(err).Str("subscription", subscriptionID).
-			Msg("PIM data unavailable (requires Entra ID P2 / Governance and read access)")
-		return partial, nil
+			Msg("PIM data unavailable (requires Entra ID P2 / Governance and read access), reporting null")
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return nil, classifyPimFailure(err, permission)
 }
@@ -107,7 +108,7 @@ func (a *mqlAzureSubscriptionAuthorizationService) roleEligibilitySchedules() ([
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return pimListFailure(a.SubscriptionId.Data, res, err, "Microsoft.Authorization/roleEligibilitySchedules/read")
+			return pimListFailure(&a.RoleEligibilitySchedules, a.SubscriptionId.Data, err, "Microsoft.Authorization/roleEligibilitySchedules/read")
 		}
 		for _, sched := range page.Value {
 			if sched == nil {
@@ -185,7 +186,7 @@ func (a *mqlAzureSubscriptionAuthorizationService) roleAssignmentSchedules() ([]
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return pimListFailure(a.SubscriptionId.Data, res, err, "Microsoft.Authorization/roleAssignmentSchedules/read")
+			return pimListFailure(&a.RoleAssignmentSchedules, a.SubscriptionId.Data, err, "Microsoft.Authorization/roleAssignmentSchedules/read")
 		}
 		for _, sched := range page.Value {
 			if sched == nil {
@@ -267,7 +268,7 @@ func (a *mqlAzureSubscriptionAuthorizationService) roleManagementPolicies() ([]a
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return pimListFailure(a.SubscriptionId.Data, res, err, "Microsoft.Authorization/roleManagementPolicies/read")
+			return pimListFailure(&a.RoleManagementPolicies, a.SubscriptionId.Data, err, "Microsoft.Authorization/roleManagementPolicies/read")
 		}
 		for _, policy := range page.Value {
 			if policy == nil {

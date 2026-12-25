@@ -22,6 +22,8 @@ const (
 	agentIdentityJSON = `{
   "@odata.type": "#microsoft.graph.agentIdentity",
   "id": "sp-agent",
+  "agentIdentityBlueprintId": "11111111-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+  "createdDateTime": "2026-11-20T08:30:00Z",
   "lifecyclePolicyComplianceState": "warningNotify",
   "lifecyclePolicyComplianceStateReason": "No sponsor",
   "lifecyclePolicyComplianceStateLastModifiedDateTime": "2026-12-01T10:00:00Z",
@@ -47,11 +49,35 @@ func TestIsAgentIdentityPrincipal(t *testing.T) {
 	assert.False(t, isAgentIdentityPrincipal(parseServicePrincipal(t, plainServicePrincipalJSON)))
 }
 
+func TestIsAgentIdentity(t *testing.T) {
+	assert.True(t, isAgentIdentity(parseServicePrincipal(t, agentIdentityJSON)))
+	assert.False(t, isAgentIdentity(parseServicePrincipal(t, agentBlueprintPrincipalJSON)), "a blueprint is not an agent identity")
+	assert.False(t, isAgentIdentity(parseServicePrincipal(t, plainServicePrincipalJSON)))
+}
+
+func TestBlueprintPrincipal(t *testing.T) {
+	// Synthetic: an agent identity that reports its blueprint's application ID
+	// as its own, listed ahead of the blueprint principal; no target showed this.
+	const appID = "11111111-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
+	agent := &mqlMicrosoftServiceprincipal{}
+	agent.AppId.Data = appID
+	agent.IsAgentIdentity.Data = true
+	other := &mqlMicrosoftServiceprincipal{}
+	other.AppId.Data = "22222222-bbbb-4bbb-bbbb-bbbbbbbbbbbb"
+	blueprint := &mqlMicrosoftServiceprincipal{}
+	blueprint.AppId.Data = "11111111-AAAA-4AAA-AAAA-AAAAAAAAAAAA"
+
+	assert.Same(t, blueprint, blueprintPrincipal([]any{agent, other, blueprint}, appID))
+	assert.Nil(t, blueprintPrincipal([]any{agent, other}, appID))
+}
+
 func TestNewAgentLifecycleState(t *testing.T) {
 	st, ok := newAgentLifecycleState(parseServicePrincipal(t, agentIdentityJSON))
 	require.True(t, ok)
 	assert.Equal(t, "warningNotify", *st.complianceState)
 	assert.Equal(t, "No sponsor", *st.reason)
+	assert.Equal(t, "11111111-aaaa-4aaa-aaaa-aaaaaaaaaaaa", *st.blueprintAppID)
+	assert.Equal(t, time.Date(2026, 11, 20, 8, 30, 0, 0, time.UTC), st.createdAt.UTC())
 	assert.Equal(t, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), st.lastModified.UTC())
 	assert.Equal(t, time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC), st.disablementDateTime.UTC())
 
@@ -59,6 +85,8 @@ func TestNewAgentLifecycleState(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "compliant", *st.complianceState)
 	assert.Nil(t, st.reason)
+	assert.Nil(t, st.blueprintAppID)
+	assert.Nil(t, st.createdAt)
 	assert.Nil(t, st.lastModified)
 	assert.Nil(t, st.disablementDateTime, "the year-1 placeholder reads as null")
 

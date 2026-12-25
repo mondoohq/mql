@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -217,4 +218,26 @@ func TestVmCryptoKeyIds(t *testing.T) {
 	}})
 	assert.Equal(t, "k2", keyId)
 	assert.Equal(t, "", providerId)
+}
+
+// Synthetic: vCenter returns no configuration for a VM whose files it cannot
+// reach; no target showed this.
+func TestVmArgsWithoutConfig(t *testing.T) {
+	vm := &mo.VirtualMachine{}
+	vm.Name = "unreachable"
+	args := vmArgs(vm)
+	assert.Equal(t, "unreachable", args["name"].Value)
+	for _, field := range []string{"secureBootEnabled", "encrypted", "numCpu", "bootFirmware", "createDate"} {
+		assert.Nil(t, args[field].Value, field)
+	}
+}
+
+// Synthetic: a creation date vCenter leaves unset decodes to year 1.
+func TestVmArgsCreateDate(t *testing.T) {
+	vm := &mo.VirtualMachine{Config: &types.VirtualMachineConfigInfo{CreateDate: &time.Time{}}}
+	assert.Nil(t, vmArgs(vm)["createDate"].Value)
+
+	created := time.Date(2026, 12, 21, 20, 11, 54, 0, time.UTC)
+	vm.Config.CreateDate = &created
+	assert.Equal(t, &created, vmArgs(vm)["createDate"].Value)
 }

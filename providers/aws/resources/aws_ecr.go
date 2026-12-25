@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,8 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/aws/connection"
-
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/slicesx"
 )
 
 // ecrLifecyclePolicyDoc represents the parsed JSON lifecycle policy document.
@@ -1014,7 +1015,12 @@ type mqlAwsEcrImageInternal struct {
 	scanFindingsCache       []ecrtypes.ImageScanFinding
 	scanStatusCache         string
 	scanSeverityCountsCache map[string]int32
-	scanLock                sync.Mutex
+	scanCompletedAtCache    *time.Time
+	vulnSourceUpdatedCache  *time.Time
+	// scanDenied is the refusal fetchScanFindings remembers when AWS did not
+	// allow DescribeImageScanFindings.
+	scanDenied error
+	scanLock   sync.Mutex
 }
 
 func (a *mqlAwsEcrImage) fetchScanFindings() error {
@@ -1059,6 +1065,7 @@ func (a *mqlAwsEcrImage) fetchScanFindings() error {
 			if Is400AccessDeniedError(err) {
 				a.scanFetched = true
 				a.scanStatusCache = ""
+				a.scanDenied = err
 				return nil
 			}
 			return err
@@ -1068,6 +1075,12 @@ func (a *mqlAwsEcrImage) fetchScanFindings() error {
 		}
 		if resp.ImageScanFindings != nil {
 			findings = append(findings, resp.ImageScanFindings.Findings...)
+			if resp.ImageScanFindings.ImageScanCompletedAt != nil {
+				a.scanCompletedAtCache = resp.ImageScanFindings.ImageScanCompletedAt
+			}
+			if resp.ImageScanFindings.VulnerabilitySourceUpdatedAt != nil {
+				a.vulnSourceUpdatedCache = resp.ImageScanFindings.VulnerabilitySourceUpdatedAt
+			}
 			if resp.ImageScanFindings.FindingSeverityCounts != nil {
 				a.scanSeverityCountsCache = make(map[string]int32)
 				for k, v := range resp.ImageScanFindings.FindingSeverityCounts {
@@ -1086,6 +1099,26 @@ func (a *mqlAwsEcrImage) scanStatus() (string, error) {
 		return "", err
 	}
 	return a.scanStatusCache, nil
+}
+
+func (a *mqlAwsEcrImage) scanCompletedAt() (*time.Time, error) {
+	if err := a.fetchScanFindings(); err != nil {
+		return nil, err
+	}
+	if a.scanDenied != nil {
+		return refusedRead(a.scanDenied, "ecr:DescribeImageScanFindings", &a.ScanCompletedAt)
+	}
+	return a.scanCompletedAtCache, nil
+}
+
+func (a *mqlAwsEcrImage) vulnerabilitySourceUpdatedAt() (*time.Time, error) {
+	if err := a.fetchScanFindings(); err != nil {
+		return nil, err
+	}
+	if a.scanDenied != nil {
+		return refusedRead(a.scanDenied, "ecr:DescribeImageScanFindings", &a.VulnerabilitySourceUpdatedAt)
+	}
+	return a.vulnSourceUpdatedCache, nil
 }
 
 func (a *mqlAwsEcrImage) scanFindings() ([]any, error) {
@@ -1329,4 +1362,90 @@ func initAwsEcrRepository(runtime *plugin.Runtime, args map[string]*llx.RawData)
 		}
 	}
 	return nil, nil, errors.New("ecr repository does not exist")
+}
+
+// ecrImageIndexMediaTypes are the manifest media types of a multi-platform
+// image (an OCI image index or a Docker manifest list).
+var ecrImageIndexMediaTypes = []string{
+	"application/vnd.oci.image.index.v1+json",
+	"application/vnd.docker.distribution.manifest.list.v2+json",
+}
+
+// ecrBatchGetImager is the part of the ECR client ecrIndexChildArns needs.
+type ecrBatchGetImager interface {
+	BatchGetImage(ctx context.Context, params *ecr.BatchGetImageInput, optFns ...func(*ecr.Options)) (*ecr.BatchGetImageOutput, error)
+}
+
+// ecrIndexChildDigests returns the digests an image index manifest references:
+// one image manifest per platform, plus any attestation manifests.
+func ecrIndexChildDigests(manifest string) ([]string, error) {
+	var index struct {
+		Manifests []struct {
+			Digest string `json:"digest"`
+		} `json:"manifests"`
+	}
+	if err := json.Unmarshal([]byte(manifest), &index); err != nil {
+		return nil, err
+	}
+	digests := make([]string, 0, len(index.Manifests))
+	for _, m := range index.Manifests {
+		if m.Digest != "" {
+			digests = append(digests, m.Digest)
+		}
+	}
+	return digests, nil
+}
+
+// ecrIndexChildArns returns the ARNs of the private images that an image index
+// among images references. ECR lists those children (the platform manifests
+// and attestation manifests of a multi-platform image) as separate untagged
+// images. They are scanned through their index, so discovery skips them.
+// A repository whose indexes cannot be read keeps all of its images.
+func ecrIndexChildArns(ctx context.Context, client func(region string) ecrBatchGetImager, images []*mqlAwsEcrImage) map[string]bool {
+	type repoKey struct{ region, registryId, repoName string }
+	indexes := map[repoKey][]ecrtypes.ImageIdentifier{}
+	for _, img := range images {
+		if img.cachePublic || !slices.Contains(ecrImageIndexMediaTypes, img.MediaType.Data) {
+			continue
+		}
+		key := repoKey{img.Region.Data, img.RegistryId.Data, img.RepoName.Data}
+		indexes[key] = append(indexes[key], ecrtypes.ImageIdentifier{ImageDigest: aws.String(img.Digest.Data)})
+	}
+
+	children := map[string]bool{}
+	for key, ids := range indexes {
+		svc := client(key.region)
+		// BatchGetImage takes at most 100 image IDs per call.
+		for _, batch := range slicesx.Batch(ids, 100) {
+			resp, err := svc.BatchGetImage(ctx, &ecr.BatchGetImageInput{
+				RegistryId:         aws.String(key.registryId),
+				RepositoryName:     aws.String(key.repoName),
+				ImageIds:           batch,
+				AcceptedMediaTypes: ecrImageIndexMediaTypes,
+			})
+			if err != nil {
+				log.Warn().Err(err).Str("repository", key.repoName).Str("region", key.region).Msg("could not read ecr image indexes, discovering their platform images separately")
+				continue
+			}
+			for _, image := range resp.Images {
+				digests, err := ecrIndexChildDigests(convert.ToValue(image.ImageManifest))
+				if err != nil {
+					log.Debug().Err(err).Str("repository", key.repoName).Msg("could not parse ecr image index")
+					continue
+				}
+				for _, d := range digests {
+					children[ecrImageArn(ImageInfo{Region: key.region, RegistryId: key.registryId, RepoName: key.repoName, Digest: d})] = true
+				}
+			}
+		}
+	}
+	return children
+}
+
+// ecrSkipAsIndexChild reports whether discovery skips img because it is an
+// untagged child of a discovered image index, which scans it. Only the index
+// reference counts: media types are set by whoever pushes the image, so they
+// never decide on their own. A tagged image is always discovered.
+func ecrSkipAsIndexChild(img *mqlAwsEcrImage, indexChildren map[string]bool) bool {
+	return indexChildren[img.Arn.Data] && len(img.Tags.Data) == 0
 }

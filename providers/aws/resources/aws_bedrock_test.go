@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	bedrockagenttypes "github.com/aws/aws-sdk-go-v2/service/bedrockagent/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
 
@@ -297,4 +299,98 @@ func TestBedrockTrustedIdentitySourceArns(t *testing.T) {
 	providers, stores = bedrockTrustedIdentitySourceArns(nil)
 	assert.Equal(t, []any{}, providers)
 	assert.Equal(t, []any{}, stores)
+}
+
+// Synthetic: a refused GetResourcePolicy. The policy, its statements and the
+// verdicts drawn from them are all unknown.
+func TestBedrockCustomModelRefusedResourcePolicy(t *testing.T) {
+	model := func(rt *plugin.Runtime) *mqlAwsBedrockCustomModel {
+		return &mqlAwsBedrockCustomModel{
+			MqlRuntime: rt,
+			Region:     setString("us-east-1"),
+			ModelArn:   setString("arn:aws:bedrock:us-east-1:123456789012:custom-model/m"),
+		}
+	}
+	t.Run("resourcePolicy", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[string] {
+			return model(rt).GetResourcePolicy()
+		})
+	})
+	t.Run("policyStatements", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return model(rt).GetPolicyStatements()
+		})
+	})
+	t.Run("isPublic", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			return model(rt).GetIsPublic()
+		})
+	})
+	t.Run("hasWildcardPolicy", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:GetResourcePolicy", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[bool] {
+			return model(rt).GetHasWildcardPolicy()
+		})
+	})
+
+	// Synthetic: a model without a policy still reads as one that grants nothing.
+	t.Run("no policy attached", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*bedrock.GetResourcePolicyInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return nil, awsAPIErr(404, "ResourceNotFoundException", "no resource policy")
+		})
+		m := model(rt)
+		policy := m.GetResourcePolicy()
+		require.NoError(t, policy.Error)
+		assert.False(t, policy.IsNull())
+		assert.Empty(t, policy.Data)
+		wildcard := m.GetHasWildcardPolicy()
+		require.NoError(t, wildcard.Error)
+		assert.False(t, wildcard.IsNull())
+		assert.False(t, wildcard.Data)
+	})
+}
+
+func TestBedrockGuardrailVersions(t *testing.T) {
+	const guardrailArn = "arn:aws:bedrock:us-east-1:123456789012:guardrail/g-1"
+	guardrail := func(rt *plugin.Runtime) *mqlAwsBedrockGuardrail {
+		return &mqlAwsBedrockGuardrail{MqlRuntime: rt, Region: setString("us-east-1"), Arn: setString(guardrailArn)}
+	}
+
+	// Synthetic: the working version and one published version.
+	t.Run("versions", func(t *testing.T) {
+		created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*bedrock.ListGuardrailsInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			assert.Equal(t, guardrailArn, *in.GuardrailIdentifier)
+			draft, one := "DRAFT", "1"
+			id := guardrailArn
+			return &bedrock.ListGuardrailsOutput{Guardrails: []bedrocktypes.GuardrailSummary{
+				{Arn: &id, Version: &draft, Status: bedrocktypes.GuardrailStatusUpdating},
+				{Arn: &id, Version: &one, Status: bedrocktypes.GuardrailStatusReady, CreatedAt: &created},
+			}}, nil
+		})
+		got := guardrail(rt).GetVersions()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 2)
+		draft := got.Data[0].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "DRAFT", draft.Version.Data)
+		assert.Equal(t, "UPDATING", draft.Status.Data)
+		one := got.Data[1].(*mqlAwsBedrockGuardrailVersion)
+		assert.Equal(t, "1", one.Version.Data)
+		assert.Equal(t, "READY", one.Status.Data)
+		assert.Equal(t, created, *one.CreatedAt.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:ListGuardrails", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return guardrail(rt).GetVersions()
+		})
+	})
 }

@@ -16,8 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/providers/gcp/connection"
+	"go.mondoo.com/mql/utils/syncx"
 	"google.golang.org/api/cloudresourcemanager/v3"
+	"google.golang.org/api/iam/v1"
 	"google.golang.org/api/option"
 	"google.golang.org/api/storage/v1"
 )
@@ -354,4 +359,101 @@ func TestBucketEffectiveTags(t *testing.T) {
 			assert.Equal(t, map[string]any{}, tags)
 		}
 	}
+}
+
+func TestBucketPublic(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	// Synthetic bodies.
+	const (
+		denied     = `{"error":{"code":403,"message":"Access denied"}}`
+		noACL      = `{"name":"orders"}`
+		publicACL  = `{"name":"orders","acl":[{"entity":"allUsers","role":"READER"}]}`
+		publicIAM  = `{"bindings":[{"role":"roles/storage.objectViewer","members":["allUsers"]}]}`
+		privateIAM = `{"bindings":[{"role":"roles/storage.objectViewer","members":["user:jane@example.com"]}]}`
+	)
+	public := func(t *testing.T, iamStatus int, iamBody string, aclStatus int, aclBody string) *plugin.TValue[bool] {
+		env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, storage.CloudPlatformScope})
+		serve := func(path string, status int, body string) {
+			env.Mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			})
+		}
+		serve("/storage/v1/b/orders/iam", iamStatus, iamBody)
+		serve("/storage/v1/b/orders", aclStatus, aclBody)
+		return (&mqlGcpProjectStorageServiceBucket{
+			MqlRuntime:             env.Runtime,
+			Name:                   plugin.TValue[string]{Data: "orders", State: plugin.StateIsSet},
+			PublicAccessPrevention: plugin.TValue[string]{Data: "inherited", State: plugin.StateIsSet},
+		}).GetPublic()
+	}
+
+	for _, structured := range []bool{false, true} {
+		if structured {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		} else {
+			plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		}
+
+		got := public(t, 200, publicIAM, 200, noACL)
+		require.NoError(t, got.Error)
+		assert.True(t, got.Data)
+
+		got = public(t, 200, privateIAM, 200, noACL)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.False(t, got.Data)
+
+		// A public ACL settles it without the policy.
+		got = public(t, 403, denied, 200, publicACL)
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.True(t, got.Data)
+
+		// Nothing public in the ACL says nothing about the policy.
+		for _, acl := range []struct {
+			status int
+			body   string
+		}{{200, noACL}, {403, denied}} {
+			got = public(t, 403, denied, acl.status, acl.body)
+			assert.True(t, got.IsNull())
+			if structured {
+				assert.ErrorIs(t, got.Error, llx.ErrForbidden)
+			} else {
+				assert.NoError(t, got.Error)
+			}
+		}
+	}
+}
+
+// Synthetic: a discovered bucket asset reads its own bucket. The connection
+// has no credentials, so an init that asks the API fails here.
+func TestInitStorageBucketUsesTheListedBucket(t *testing.T) {
+	conn, err := connection.NewGcpConnection(1, &inventory.Asset{
+		PlatformIds: []string{connection.NewResourcePlatformID("cloud-storage", testProjectId, "us-central1", "bucket", "listed")},
+	}, &inventory.Config{
+		Type:        "gcp",
+		Options:     map[string]string{"project-id": testProjectId},
+		Credentials: []*vault.Credential{{Type: vault.CredentialType_json, Secret: []byte("not a key")}},
+	})
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn, Callback: &testCallbacks{}}
+	listed, err := mqlBucketFromAPI(runtime, testProjectId, &storage.Bucket{Id: "listed", Name: "listed", Location: "US-CENTRAL1"})
+	require.NoError(t, err)
+	// NewResource stores what the listers build; this test calls the builder.
+	runtime.Resources.Set(ResourceGcpProjectStorageServiceBucket+"\x00"+listed.MqlID(), listed)
+
+	_, got, err := initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	// A reference that only knows the name resolves in the connection's project.
+	_, got, err = initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{"name": llx.StringData("listed")})
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
+
+	_, _, err = initGcpProjectStorageServiceBucket(runtime, map[string]*llx.RawData{"name": llx.StringData("elsewhere")})
+	assert.Error(t, err, "a bucket that was not listed is still fetched")
 }

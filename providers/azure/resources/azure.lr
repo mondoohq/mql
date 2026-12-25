@@ -8399,17 +8399,29 @@ private azure.subscription.storageService.account.container @defaults("id name")
   hasImmutabilityPolicy bool
   // Whether the container has a legal hold
   hasLegalHold bool
-  // ImmutabilityPolicy state ("Locked" or "Unlocked"); empty if no policy
+  // State of the immutability policy ("Locked" or "Unlocked")
+  //
+  // Empty when the container has no policy. Null when it has one whose details
+  // could not be read.
   immutabilityPolicyState string
   // Time-based retention period (days) configured on the immutability policy
+  //
+  // Zero when the container has no policy. Null when it has one whose period
+  // is not reported or whose details could not be read.
   immutabilityPeriodInDays int
   // Whether append-blob writes are permitted while immutability is enforced
+  //
+  // Null when the container has a policy whose details could not be read.
   immutabilityPolicyAllowProtectedAppendWrites bool
   // Whether append/block-blob writes are permitted while immutability is enforced
+  //
+  // Null when the container has a policy whose details could not be read.
   immutabilityPolicyAllowProtectedAppendWritesAll bool
   // Whether object-level (per-blob) immutability with versioning is enabled
   objectLevelImmutabilityEnabled bool
   // Legal-hold tags currently set on the container ({tag, objectIdentifier, tenantId, upn, timestamp})
+  //
+  // Null when the container has a legal hold whose tags could not be read.
   legalHoldTags []dict
   // Default encryption scope for the container
   defaultEncryptionScope string
@@ -9806,6 +9818,8 @@ private azure.subscription.sqlService.server @defaults("name location properties
   // Key Vault key used by the encryption protector (null if service-managed)
   encryptionProtectorKey() azure.subscription.keyVaultService.key
   // Whether Azure AD-only authentication is enabled (SQL authentication disabled)
+  //
+  // Null when the credential may not read the setting.
   azureAdOnlyAuthentication() bool
   // Server-wide connection type ("Default", "Proxy", or "Redirect")
   connectionType() string
@@ -11135,6 +11149,13 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   version string
   // Whether SSL enforcement is enabled (queries the require_secure_transport server parameter)
   sslEnforcement() bool
+  // TLS protocol versions the server is configured to accept
+  //
+  // The entries of the `tls_version` server parameter, for example `TLSv1.2`
+  // and `TLSv1.3`. A change applies once the server restarts. Null when the
+  // server does not report the parameter, and when the credential may not read
+  // server parameters.
+  tlsVersions() []string
   // Public network access state ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Key Vault key used for data encryption (null if system-managed)
@@ -11218,15 +11239,15 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   // User-assigned managed identities attached to the server
   userAssignedIdentities() []azure.subscription.managedIdentity
   // Exact MySQL engine version, including the patch level (for example "8.0.37")
-  fullVersion string
+  fullVersion() string
   // Custom database port the server listens on
-  databasePort int
+  databasePort() int
   // Whether storage IOPS auto-scaling is enabled
   storageAutoIoScaling bool
   // Whether the server keeps its logs on the data disk
   storageLogOnDisk bool
   // Storage redundancy type ("LocalRedundancy" or "ZoneRedundancy")
-  storageRedundancy string
+  storageRedundancy() string
   // Provisioned storage size in GiB
   storageSizeGB int
   // Provisioned storage IOPS
@@ -11236,9 +11257,9 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   // Compute tier ("Burstable", "GeneralPurpose", or "MemoryOptimized")
   skuTier string
   // Interval between automatic backups, in hours
-  backupIntervalHours int
+  backupIntervalHours() int
   // Maintenance patch strategy ("Regular" or "VirtualCanary")
-  maintenancePatchStrategy string
+  maintenancePatchStrategy() string
   // Private endpoint connections that attach the server to private networks
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Microsoft Defender for Cloud advanced threat protection state ("Enabled", "Disabled", or "" when never configured)
@@ -11409,12 +11430,24 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   documentEndpoint string
   // Backup policy type ("Periodic" or "Continuous")
   backupType string
-  // Backup interval in minutes (for Periodic backup policy)
+  // Backup interval in minutes
+  //
+  // Null unless backupType is Periodic.
   backupIntervalInMinutes int
-  // Backup retention in hours (for Periodic backup policy)
+  // Backup retention in hours
+  //
+  // Null unless backupType is Periodic.
   backupRetentionIntervalInHours int
-  // Backup storage redundancy (for Periodic backup policy: "Geo", "Local", "Zone")
+  // Backup storage redundancy ("Geo", "Local", or "Zone")
+  //
+  // Null unless backupType is Periodic.
   backupStorageRedundancy string
+  // Tier of the continuous backup policy
+  //
+  // How far back the account can be restored to any point in time:
+  // Continuous7Days or Continuous30Days. Null when backupType is Periodic, and
+  // when the account does not report a tier.
+  backupContinuousTier string
   // Default consistency level ("Eventual", "Session", "BoundedStaleness", "Strong", "ConsistentPrefix")
   defaultConsistencyLevel string
   // Network ACL bypass setting ("None" or "AzureServices")
@@ -11455,6 +11488,8 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   // Diagnostic settings categories the Cosmos DB account can emit (available log and metric categories)
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
   // SQL API databases hosted on the account (Core SQL API)
+  //
+  // Null when the credential may not list them.
   sqlDatabases() []azure.subscription.cosmosDbService.account.sqlDatabase
   // Type of managed identity configured on the account
   //
@@ -11913,6 +11948,8 @@ private azure.subscription.cosmosDbService.account.sqlDatabase @defaults("name t
   // Whether autoscale is enabled at the database level
   autoscaleEnabled() bool
   // Containers within the database
+  //
+  // Null when the credential may not list them.
   containers() []azure.subscription.cosmosDbService.account.sqlDatabase.container
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -12082,6 +12119,7 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   // Managed HSM local RBAC, which is not part of Azure Resource Manager and
   // does not appear here; initialAdminObjectIds names its bootstrap
   // administrators.
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Diagnostic settings configured on the Managed HSM pool (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
@@ -12128,6 +12166,9 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   // prefer those for audits.
   properties() dict
   // Whether RBAC access to the vault is enabled
+  //
+  // False when the vault authorizes data access through its access policies,
+  // which is also what a vault that does not report the setting uses.
   rbacAuthorizationEnabled() bool
   // Whether soft delete is enabled for the vault
   enableSoftDelete() bool
@@ -12176,6 +12217,7 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   // accessPolicies. Together with accessPolicies it answers who can read
   // the keys, secrets, and certificates the vault holds (for example who
   // holds Key Vault Secrets User or Key Vault Administrator).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Vault network ACL rules
   networkAcls() azure.subscription.keyVaultService.vault.networkAcls
@@ -14255,10 +14297,19 @@ private azure.subscription.authorizationService {
   // Owner assignments, so this list is always empty.
   classicAdministrators() @maturity("deprecated") @replaced_by("azure.subscription.authorizationService.roleAssignments") []azure.subscription.authorizationService.classicAdministrator
   // PIM role eligibility schedules: who is eligible to activate which privileged role
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleEligibilitySchedules() []azure.subscription.authorizationService.roleEligibilitySchedule
   // PIM role assignment schedules: currently active (including time-bound) privileged role assignments
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleAssignmentSchedules() []azure.subscription.authorizationService.roleAssignmentSchedule
   // PIM role management policies: the rules governing how privileged roles are activated and assigned
+  //
+  // Null when the tenant has no Microsoft Entra ID P2 or Governance license, or
+  // when the credential may not list them.
   roleManagementPolicies() []azure.subscription.authorizationService.roleManagementPolicy
   // Microsoft Entra principals holding a role assignment in the subscription
   //
@@ -15953,15 +16004,18 @@ private azure.subscription.iotService.iotHub @defaults("id name location") {
   hostName string
   // Whether SAS-based local authentication is disabled (Hub-scoped SAS keys cannot authenticate)
   disableLocalAuth bool
-  // Whether device-scoped SAS keys are disabled
+  // Whether device-scoped SAS keys are disabled; false when Azure omits the property
   disableDeviceSAS bool
-  // Whether module-scoped SAS keys are disabled
+  // Whether module-scoped SAS keys are disabled; false when Azure omits the property
   disableModuleSAS bool
   // Minimum TLS version (e.g. "1.2")
   minTlsVersion string
   // Public network access ("Enabled" or "Disabled")
+  //
+  // Azure omits the property from a hub created with default networking; it
+  // is reported as the default, "Enabled".
   publicNetworkAccess string
-  // Whether egress is restricted to AllowedFqdnList
+  // Whether egress is restricted to AllowedFqdnList; false when Azure omits the property
   restrictOutboundNetworkAccess bool
   // Allowed FQDNs for egress when restrictOutboundNetworkAccess is true
   allowedFqdnList []string
@@ -16053,9 +16107,9 @@ private azure.subscription.cacheService @defaults("subscriptionId") {
 // Microsoft.Cache/redisEnterprise resource. Covers the transport-security
 // settings: minimumTlsVersion and, per database, whether clients connect
 // over TLS or plaintext (`databases`, `clientProtocol`). Also covers the
-// network exposure (publicNetworkAccess), the high-availability and
-// redundancy settings, the SKU, the managed identity, and the
-// customer-managed key that encrypts data at rest (encryptionKey).
+// network exposure (publicNetworkAccess, privateEndpointConnections), the
+// high-availability and redundancy settings, the SKU, the managed identity,
+// and the customer-managed key that encrypts data at rest (encryptionKey).
 azure.subscription.cacheService.redisEnterpriseCluster @defaults("name location minimumTlsVersion") {
   // ARM resource ID of the cluster
   id string
@@ -16117,6 +16171,12 @@ azure.subscription.cacheService.redisEnterpriseCluster @defaults("name location 
   // The user-assigned identity named in the key settings, or the cluster's
   // system-assigned identity. Null when the cluster uses Microsoft-managed keys.
   encryptionKeyIdentity() azure.subscription.managedIdentity
+  // Private endpoint connections to the cluster
+  //
+  // Each connection's approval status is in
+  // `privateLinkServiceConnectionState`. Null when Azure's response leaves the
+  // list out, which does not prove that the cluster has none.
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Databases hosted on the cluster
   databases() []azure.subscription.cacheService.redisEnterpriseCluster.database
 }
@@ -16466,10 +16526,16 @@ azure.subscription.dataFactoryService.factory @defaults("name location") {
   // Time the factory was created
   created time
   // Linked services configured on the factory (connection info for external systems)
+  //
+  // Null when the credential may not list them.
   linkedServices() []azure.subscription.dataFactoryService.factory.linkedService
   // Integration runtimes that execute pipeline activities
+  //
+  // Null when the credential may not list them.
   integrationRuntimes() []azure.subscription.dataFactoryService.factory.integrationRuntime
-  // Managed virtual network for the factory, if one exists
+  // Managed virtual network for the factory
+  //
+  // Null when the factory has none, and when the credential may not read it.
   managedVirtualNetwork() azure.subscription.dataFactoryService.factory.managedVirtualNetwork
   // Microsoft Purview account the factory reports data lineage to; null when not connected
   purviewAccount() azure.subscription.purviewService.account
@@ -16573,6 +16639,8 @@ private azure.subscription.dataFactoryService.factory.managedVirtualNetwork @def
   // Underlying virtual network ID
   vnetId string
   // Managed private endpoints attached to this managed virtual network
+  //
+  // Null when the credential may not list them.
   privateEndpoints() []azure.subscription.dataFactoryService.factory.managedPrivateEndpoint
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -17990,11 +18058,13 @@ azure.subscription.functionsService.functionApp @defaults("id name location") {
   functions() []azure.subscription.functionsService.functionApp.function
   // Application settings configured on the function app
   //
-  // Values are not returned — each entry exposes name, slot-stickiness, Key-Vault-reference detection, and a heuristic flag for secret-bearing names.
+  // Values are not returned. Each entry exposes name, slot-stickiness, Key-Vault-reference detection, and a heuristic flag for secret-bearing names.
+  // Null when the credential lacks Microsoft.Web/sites/config/list/action.
   appSettings() []azure.subscription.functionsService.functionApp.appSetting
   // Connection strings configured on the function app
   //
   // Each entry has shape {name, type, hasKeyVaultReference, slotSetting}. Connection-string values are not returned.
+  // Null when the credential lacks Microsoft.Web/sites/config/list/action.
   connectionStrings() []dict
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -18057,7 +18127,8 @@ private azure.subscription.functionsService.functionApp.appSetting @defaults("na
   isLikelySecret bool
   // Whether the setting is "sticky" on slot swaps
   //
-  // Configured via the app's slot-config-names list.
+  // Configured via the app's slot-config-names list. Null when that list
+  // could not be read.
   slotSetting bool
   // Whether the setting has a non-empty value (the value itself is not exposed)
   hasValue bool
@@ -21218,6 +21289,7 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   // ancestors. When authMode is aadOrApiKey, these decide who can read and
   // write index content through Entra ID (for example who holds Search Index
   // Data Reader or Search Service Contributor).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Private endpoint connections to the service
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
@@ -21794,6 +21866,7 @@ azure.subscription.machineLearningService.registry @defaults("id name location p
   // The effective role assignments at the registry scope, including those
   // inherited from the resource group, subscription, and management-group
   // ancestors. These decide who can publish and consume shared models.
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -21988,6 +22061,17 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   computes() []azure.subscription.machineLearningService.workspace.compute
   // Models registered in the workspace
   models() []azure.subscription.machineLearningService.workspace.model
+  // Schedules that start work in the workspace
+  //
+  // Enabled and disabled schedules, each submitting a job, a model monitor,
+  // or a batch endpoint invocation on a cron expression or a recurrence
+  // without anyone present.
+  schedules() []azure.subscription.machineLearningService.workspace.schedule
+  // Jobs submitted to the workspace
+  //
+  // At most 1,000 jobs, in the order Azure returns them. Archived jobs are
+  // not included.
+  jobs() []azure.subscription.machineLearningService.workspace.job
   // Approved-outbound rules of the managed virtual network
   managedNetworkOutboundRules() []azure.subscription.machineLearningService.workspace.managedNetworkOutboundRule
   // Diagnostic settings that route the workspace's logs and metrics
@@ -22001,6 +22085,7 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   // inherited from the resource group, subscription, and management-group
   // ancestors. These decide who can submit jobs, read datastores, and
   // deploy models (for example who holds AzureML Data Scientist or Owner).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -22268,6 +22353,17 @@ azure.subscription.machineLearningService.workspace.compute @defaults("name comp
   // Null when the instance has no assigned user, and for compute types
   // other than ComputeInstance.
   assignedUserTenantId string
+  // Name of the user who created the compute instance
+  //
+  // The creator, who is not always the assigned user: an administrator can
+  // create an instance for somebody else. Null for compute types other than
+  // ComputeInstance, and when Azure does not report the creator.
+  createdByUserName string
+  // Microsoft Entra ID of the user who created the compute instance
+  //
+  // Null for compute types other than ComputeInstance, and when Azure does
+  // not report the creator.
+  createdByUserId string
   // Whether a compute instance shuts down after a period of inactivity
   //
   // False when the instance has no idle shutdown time, so it runs (and is
@@ -22322,6 +22418,133 @@ azure.subscription.machineLearningService.workspace.model @defaults("name latest
   tags map[string]string
   // Provisioning state of the model container
   provisioningState string
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Schedule in an Azure Machine Learning workspace
+//
+// Single schedule that starts work without anyone present, selected by
+// `name`. `triggerType` reports whether `cronExpression` or
+// `recurrenceFrequency` and `recurrenceInterval` set when it runs, and
+// `actionType` what it starts. `systemMetadata` tells who created and last
+// changed the schedule, while the `job` fields tell which identity and
+// compute the submitted job runs with. The command, environment variables,
+// and inputs of the job are not exposed.
+azure.subscription.machineLearningService.workspace.schedule @defaults("name enabled actionType triggerType") {
+  // Schedule resource ID
+  id string
+  // Schedule name, used as the selection key
+  name string
+  // Display name of the schedule
+  displayName string
+  // Description of the schedule
+  description string
+  // Schedule tags
+  tags map[string]string
+  // Whether the schedule is enabled
+  enabled bool
+  // Provisioning state of the schedule (e.g., "Succeeded", "Creating", "Failed")
+  provisioningState string
+  // How the schedule is triggered ("Cron" or "Recurrence")
+  triggerType string
+  // Cron expression that sets when the schedule runs
+  //
+  // Null for a recurrence schedule.
+  cronExpression string
+  // Unit of the recurrence interval
+  //
+  // One of "Minute", "Hour", "Day", "Week", or "Month". Null for a cron
+  // schedule.
+  recurrenceFrequency string
+  // Number of recurrenceFrequency units between two runs
+  //
+  // Null for a cron schedule.
+  recurrenceInterval int
+  // Time zone the schedule runs in, as a Windows time zone name (e.g., "Eastern Standard Time")
+  timeZone string
+  // Local time in timeZone at which the schedule starts, without a UTC offset (e.g., "2026-06-01T00:00:01")
+  startTime string
+  // Local time in timeZone at which the schedule ends, without a UTC offset
+  //
+  // Null when the schedule runs indefinitely.
+  endTime string
+  // What the schedule starts
+  //
+  // "CreateJob" submits a job, "CreateMonitor" runs a model monitor, and
+  // "InvokeBatchEndpoint" calls a batch endpoint. Azure can report other
+  // actions, such as a data import.
+  actionType string
+  // Type of the job the schedule submits
+  //
+  // One of "AutoML", "Command", "Pipeline", "Spark", or "Sweep". Null for a
+  // schedule that does not submit a job.
+  jobType string
+  // Kind of identity the submitted job runs as
+  //
+  // "UserIdentity" is the submitting user, "Managed" a managed identity, and
+  // "AMLToken" an Azure Machine Learning token. Null for a schedule that does
+  // not submit a job, and when the job sets no identity, in which case Azure
+  // uses "AMLToken".
+  jobIdentityType string
+  // User-assigned managed identity the submitted job runs as
+  //
+  // Null when the job does not run as a user-assigned identity, and when the
+  // job names the identity by client or object ID and the subscription has no
+  // such identity.
+  jobManagedIdentity() azure.subscription.managedIdentity
+  // Compute target the submitted job runs on
+  //
+  // Null for serverless compute, for a schedule that does not submit a job,
+  // and when the workspace has no such compute target.
+  jobCompute() azure.subscription.machineLearningService.workspace.compute
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Job in an Azure Machine Learning workspace
+//
+// Single job submitted to the workspace, by a person or by a schedule,
+// selected by `name`. `systemMetadata` tells who submitted the job, while
+// `identityType`, `managedIdentity`, and `compute` tell which identity and
+// compute it runs with. The command, environment variables, inputs, outputs,
+// and notification settings of the job are not exposed.
+azure.subscription.machineLearningService.workspace.job @defaults("name jobType status identityType") {
+  // Job resource ID
+  id string
+  // Job name, used as the selection key
+  name string
+  // Display name of the job
+  displayName string
+  // Description of the job
+  description string
+  // Job tags
+  tags map[string]string
+  // Type of the job
+  //
+  // One of "AutoML", "Command", "Pipeline", "Spark", or "Sweep".
+  jobType string
+  // Status of the job (e.g., "Running", "Completed", "Failed", "Canceled")
+  status string
+  // Experiment the job belongs to
+  experimentName string
+  // Kind of identity the job runs as
+  //
+  // "UserIdentity" is the submitting user, "Managed" a managed identity, and
+  // "AMLToken" an Azure Machine Learning token. Null when the job sets no
+  // identity, in which case Azure uses "AMLToken".
+  identityType string
+  // User-assigned managed identity the job runs as
+  //
+  // Null when the job does not run as a user-assigned identity, and when the
+  // job names the identity by client or object ID and the subscription has no
+  // such identity.
+  managedIdentity() azure.subscription.managedIdentity
+  // Compute target the job runs on
+  //
+  // Null for serverless compute, and when the workspace has no such compute
+  // target.
+  compute() azure.subscription.machineLearningService.workspace.compute
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -22832,6 +23055,7 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   // answers who can call and administer the account through Entra RBAC (for
   // example who holds Cognitive Services User or Cognitive Services
   // Contributor).
+  // Null when the credential may not list them.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData

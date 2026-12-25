@@ -42,10 +42,10 @@ metadata:
 
 	index := BuildManifestPositionIndex(manifest, "deploy/web.yaml", nil)
 
-	assert.Equal(t, map[string]SourcePosition{
-		"namespace:web":          {Path: "deploy/web.yaml", StartLine: 1, EndLine: 4},
-		"configmap:web:settings": {Path: "deploy/web.yaml", StartLine: 6, EndLine: 12},
-		"service:web:frontend":   {Path: "deploy/web.yaml", StartLine: 17, EndLine: 21},
+	assert.Equal(t, map[PositionKey]SourcePosition{
+		{ObjectID: "namespace:web", Occurrence: 1}:          {Path: "deploy/web.yaml", StartLine: 1, EndLine: 4},
+		{ObjectID: "configmap:web:settings", Occurrence: 1}: {Path: "deploy/web.yaml", StartLine: 6, EndLine: 12},
+		{ObjectID: "service:web:frontend", Occurrence: 1}:   {Path: "deploy/web.yaml", StartLine: 17, EndLine: 21},
 	}, index, "a List is expanded to its items, and a document without a name is skipped")
 }
 
@@ -68,4 +68,12 @@ func TestLoadManifestFiles_Directory(t *testing.T) {
 	// between files.
 	merged := string(MergeManifests(files))
 	assert.Equal(t, string(files[0].Content)+"\n---\n"+string(files[1].Content)+"\n---\n", merged)
+}
+
+func TestBuildManifestPositionIndex_RepeatedObject(t *testing.T) {
+	index := BuildManifestPositionIndex([]byte("kind: Pod\nmetadata: {name: a}\n---\nkind: Pod\nmetadata: {name: a}\n"), "a.yaml", nil)
+	assert.Equal(t, map[PositionKey]SourcePosition{
+		{ObjectID: "pod:a", Occurrence: 1}: {Path: "a.yaml", StartLine: 1, EndLine: 2},
+		{ObjectID: "pod:a", Occurrence: 2}: {Path: "a.yaml", StartLine: 4, EndLine: 5},
+	}, index)
 }

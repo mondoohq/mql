@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	cbtypes "github.com/aws/aws-sdk-go-v2/service/codebuild/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCodebuildBucketName(t *testing.T) {
@@ -104,4 +105,55 @@ func TestCodebuildSourceAuth(t *testing.T) {
 			assert.Equal(t, tc.wantSecret, codebuildSourceAuthSecretArn(gotType, gotResource))
 		})
 	}
+}
+
+func TestCodebuildCloudWatchLogsEnabled(t *testing.T) {
+	// Synthetic: CodeBuild logs to CloudWatch unless the project turns it off.
+	assert.True(t, codebuildCloudWatchLogsEnabled(nil))
+	assert.True(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{S3Logs: &cbtypes.S3LogsConfig{}}))
+	assert.True(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{
+		CloudWatchLogs: &cbtypes.CloudWatchLogsConfig{Status: cbtypes.LogsConfigStatusTypeEnabled},
+	}))
+	assert.False(t, codebuildCloudWatchLogsEnabled(&cbtypes.LogsConfig{
+		CloudWatchLogs: &cbtypes.CloudWatchLogsConfig{Status: cbtypes.LogsConfigStatusTypeDisabled},
+	}))
+}
+
+func TestCodebuildPullRequestPolicy(t *testing.T) {
+	// Synthetic: no webhook, and a webhook without a policy.
+	for _, webhook := range []*cbtypes.Webhook{nil, {Secret: aws.String("s3cr3t")}} {
+		approval, roles := codebuildPullRequestPolicy(webhook)
+		assert.Nil(t, approval.Value)
+		assert.Nil(t, roles.Value)
+	}
+
+	// Synthetic: pull requests from forks wait for a maintainer.
+	approval, roles := codebuildPullRequestPolicy(&cbtypes.Webhook{PullRequestBuildPolicy: &cbtypes.PullRequestBuildPolicy{
+		RequiresCommentApproval: cbtypes.PullRequestBuildCommentApprovalForkPullRequests,
+		ApproverRoles:           []cbtypes.PullRequestBuildApproverRole{cbtypes.PullRequestBuildApproverRoleGithubMaintain, cbtypes.PullRequestBuildApproverRoleGithubAdmin},
+	}})
+	assert.Equal(t, "FORK_PULL_REQUESTS", approval.Value)
+	assert.Equal(t, []any{"GITHUB_MAINTAIN", "GITHUB_ADMIN"}, roles.Value)
+
+	// Synthetic: approval is off and no role is listed.
+	approval, roles = codebuildPullRequestPolicy(&cbtypes.Webhook{PullRequestBuildPolicy: &cbtypes.PullRequestBuildPolicy{
+		RequiresCommentApproval: cbtypes.PullRequestBuildCommentApprovalDisabled,
+	}})
+	assert.Equal(t, "DISABLED", approval.Value)
+	assert.Equal(t, []any{}, roles.Value)
+}
+
+// Synthetic: the policy fields are set on the project resource itself.
+func TestCodebuildProjectPullRequestPolicyFields(t *testing.T) {
+	res, err := newMqlAwsCodebuildProject(testRuntime(), stubAwsConn(t, refuseAll), "us-east-1", cbtypes.Project{
+		Arn:  aws.String("arn:aws:codebuild:us-east-1:123456789012:project/app"),
+		Name: aws.String("app"),
+		Webhook: &cbtypes.Webhook{PullRequestBuildPolicy: &cbtypes.PullRequestBuildPolicy{
+			RequiresCommentApproval: cbtypes.PullRequestBuildCommentApprovalAllPullRequests,
+		}},
+	})
+	require.NoError(t, err)
+	project := res.(*mqlAwsCodebuildProject)
+	assert.Equal(t, "ALL_PULL_REQUESTS", project.WebhookPullRequestCommentApproval.Data)
+	assert.False(t, project.WebhookPullRequestApproverRoles.IsNull())
 }

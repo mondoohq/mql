@@ -134,11 +134,25 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   version() string
   // Whether YSQL requires authentication
   //
-  // True when every tablet server runs with the ysql_enable_auth flag. With
-  // it off, every connection is trusted, whatever the host-based
-  // authentication rules say. A tablet server whose flags cannot be read
-  // fails this field rather than answering from the reachable ones.
+  // True when every tablet server runs with the ysql_enable_auth flag. The
+  // host-based authentication rules a cluster configures itself (see
+  // customHbaRulesConfigured) are evaluated before the one this flag adds, so
+  // a rule with method "trust" still lets the clients it matches in without
+  // signing in. Null when a tablet server runs without the flag and one
+  // configures its own rules: the rules can then require clients to sign in,
+  // for example through LDAP, and hbaRules shows whether they do. A tablet
+  // server whose flags cannot be read fails this field rather than answering
+  // from the reachable ones.
   authenticationEnabled() bool
+  // Whether a tablet server configures its own host-based authentication rules
+  //
+  // True when at least one tablet server sets the ysql_hba_conf_csv flag, or
+  // the deprecated ysql_hba_conf. The rules decide how the connections they
+  // match authenticate, before ysql_enable_auth does. The server does not
+  // report the flag's value, because it can hold a password; hbaRules lists
+  // the rules in effect on the connected tablet server. A tablet server whose
+  // flags cannot be read fails this field.
+  customHbaRulesConfigured() bool
   // Whether YSQL and YCQL serve TLS to clients
   //
   // True when every tablet server runs with the
@@ -150,6 +164,9 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   // rather than answering from the reachable ones.
   tlsEnabled() bool
   // Runtime settings of the YSQL server of the connected tablet server
+  //
+  // YSQL leaves the settings only a superuser may read out of the list, without
+  // an error, unless the role is a member of pg_read_all_settings.
   settings() []yugabyte.ysql.setting
   // Roles and users
   roles() []yugabyte.ysql.role
@@ -337,8 +354,14 @@ yugabyte.ysql.hbaRule @defaults("type databases users address method") {
   // Authentication method, for example "trust", "md5", "scram-sha-256", "cert", "ldap", or "reject"
   method string
   // Method options, as name=value pairs
+  //
+  // The value of ldapbindpasswd, and of any option not known to be free of
+  // credentials, is "***".
   options map[string]string
   // Why the line could not be processed; empty for a valid rule
+  //
+  // Text the message quotes from the rule is replaced with "***", because it
+  // can be a part of a password.
   error string
 }
 

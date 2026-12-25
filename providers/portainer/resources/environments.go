@@ -58,12 +58,14 @@ func mtlsFields(m *models.PortainereeMTLSStatus) (enabled, ok *llx.RawData) {
 
 // securitySettingsToDict flattens the per-environment container-security
 // overrides into a dict keyed by setting name. Returns nil when the endpoint
-// carries no overrides so the field resolves to an empty dict.
-func securitySettingsToDict(s *models.PortainerEndpointSecuritySettings) map[string]any {
+// carries no overrides so the field resolves to an empty dict. securityOpt is
+// the allowSecurityOptForRegularUsers override, read beside the generated
+// model because the model lacks it; the key is left out when it is nil.
+func securitySettingsToDict(s *models.PortainerEndpointSecuritySettings, securityOpt *bool) map[string]any {
 	if s == nil {
 		return nil
 	}
-	return map[string]any{
+	res := map[string]any{
 		"allowBindMountsForRegularUsers":            s.AllowBindMountsForRegularUsers,
 		"allowContainerCapabilitiesForRegularUsers": s.AllowContainerCapabilitiesForRegularUsers,
 		"allowDeviceMappingForRegularUsers":         s.AllowDeviceMappingForRegularUsers,
@@ -74,11 +76,16 @@ func securitySettingsToDict(s *models.PortainerEndpointSecuritySettings) map[str
 		"allowVolumeBrowserForRegularUsers":         s.AllowVolumeBrowserForRegularUsers,
 		"enableHostManagementFeatures":              s.EnableHostManagementFeatures,
 	}
+	if securityOpt != nil {
+		res["allowSecurityOptForRegularUsers"] = *securityOpt
+	}
+	return res
 }
 
 func newMqlPortainerEnvironment(runtime *plugin.Runtime, e *models.PortainereeEndpoint) (*mqlPortainerEnvironment, error) {
 	tlsEnabled, tlsSkipVerify := tlsConfig(e)
 	mtlsEnabled, mtlsOk := mtlsFields(e.MTLSStatus)
+	conn := runtime.Connection.(*connection.PortainerConnection)
 	res, err := CreateResource(runtime, "portainer.environment", map[string]*llx.RawData{
 		"__id":                 llx.StringData("portainer.environment/" + strconv.FormatInt(e.ID, 10)),
 		"id":                   llx.IntData(e.ID),
@@ -98,7 +105,7 @@ func newMqlPortainerEnvironment(runtime *plugin.Runtime, e *models.PortainereeEn
 		"heartbeat":            llx.BoolData(e.Heartbeat),
 		"userTrusted":          llx.BoolData(e.UserTrusted),
 		"gpuManagementEnabled": llx.BoolData(e.EnableGPUManagement),
-		"securitySettings":     llx.DictData(securitySettingsToDict(e.SecuritySettings)),
+		"securitySettings":     llx.DictData(securitySettingsToDict(e.SecuritySettings, conn.EndpointAllowsSecurityOpt(e.ID))),
 		"mtlsEnabled":          mtlsEnabled,
 		"mtlsOk":               mtlsOk,
 	})

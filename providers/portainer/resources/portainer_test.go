@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-openapi/runtime"
@@ -24,7 +25,7 @@ import (
 
 // testPortainerRuntime connects to a test server standing in for Portainer.
 // The server answers the two calls a connection makes on connect, and hands
-// every GET of /api<path> to h.
+// every GET of /api<path> and below it to h.
 func testPortainerRuntime(t *testing.T, path string, h http.HandlerFunc) *plugin.Runtime {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,11 +35,13 @@ func testPortainerRuntime(t *testing.T, path string, h http.HandlerFunc) *plugin
 			_, _ = w.Write([]byte(`{"InstanceID":"test-instance","Version":"2.45.6"}`))
 		case "/api/endpoints":
 			_, _ = w.Write([]byte(`[]`))
-		case "/api" + path:
+		default:
+			if p := "/api" + path; r.URL.Path != p && !strings.HasPrefix(r.URL.Path, p+"/") {
+				http.NotFound(w, r)
+				return
+			}
 			assert.Equal(t, http.MethodGet, r.Method)
 			h(w, r)
-		default:
-			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -114,4 +117,45 @@ func TestRefusalError(t *testing.T) {
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(licensesError(wrap(404))))
 	assert.True(t, errors.Is(licensesError(wrap(403)), llx.ErrForbidden))
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(licensesError(wrap(503))))
+}
+
+// Synthetic: the keys that api/http/handler/system/version.go of Portainer
+// writes; the values were not read from a server.
+func TestVersionDetails(t *testing.T) {
+	calls := 0
+	p := testPortainer(t, "/system/version", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		respond(http.StatusOK, `{"UpdateAvailable":false,"LatestVersion":"","ServerVersion":"2.45.6","VersionSupport":"LTS","ServerEdition":"CE"}`)(w, r)
+	})
+	assert.Equal(t, "CE", p.GetEdition().Data)
+	assert.Equal(t, "LTS", p.GetReleaseLine().Data)
+	assert.Equal(t, 1, calls)
+
+	p = testPortainer(t, "/system/version", respond(http.StatusOK, `{"ServerVersion":"2.14.0"}`))
+	assert.True(t, p.GetEdition().IsNull(), "a server that does not name its edition")
+	assert.True(t, p.GetReleaseLine().IsNull())
+
+	p = testPortainer(t, "/system/version", accessDenied)
+	assert.ErrorIs(t, p.GetEdition().Error, llx.ErrForbidden)
+}
+
+// Synthetic: an address with a path prefix and user info.
+func TestAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/portainer/api/endpoints" {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"InstanceID":"test-instance","Version":"2.45.6"}`))
+	}))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	conn, err := connection.NewPortainerConnection(1, &inventory.Asset{}, &inventory.Config{
+		Options:     map[string]string{connection.OptionAddress: "http://user:secret@" + host + "/portainer/"},
+		Credentials: []*vault.Credential{{Type: vault.CredentialType_password, Secret: []byte("ptr_token")}},
+	})
+	require.NoError(t, err)
+	p := &mqlPortainer{MqlRuntime: &plugin.Runtime{Connection: conn}}
+	assert.Equal(t, "http://"+host+"/portainer", p.GetAddress().Data)
 }

@@ -7,37 +7,54 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
-	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/providers/grafana/connection"
 )
 
 // grafanaDatasourceJSON mirrors one element of the /api/datasources response.
-// SecureJSONFields is a map of secret-field name -> bool indicating whether the
-// value is set; the secret values themselves are never returned by the API.
 type grafanaDatasourceJSON struct {
-	ID                int             `json:"id"`
-	UID               string          `json:"uid"`
-	OrgID             int             `json:"orgId"`
-	Name              string          `json:"name"`
-	Type              string          `json:"type"`
-	Access            string          `json:"access"`
-	URL               string          `json:"url"`
-	IsDefault         bool            `json:"isDefault"`
-	ReadOnly          bool            `json:"readOnly"`
-	BasicAuth         bool            `json:"basicAuth"`
+	ID        int             `json:"id"`
+	UID       string          `json:"uid"`
+	OrgID     int             `json:"orgId"`
+	Name      string          `json:"name"`
+	Type      string          `json:"type"`
+	Access    string          `json:"access"`
+	URL       string          `json:"url"`
+	IsDefault bool            `json:"isDefault"`
+	ReadOnly  bool            `json:"readOnly"`
+	BasicAuth bool            `json:"basicAuth"`
+	User      string          `json:"user"`
+	Database  string          `json:"database"`
+	JSONData  json.RawMessage `json:"jsonData"`
+}
+
+// grafanaDatasourceDetailJSON holds the fields that only
+// /api/datasources/uid/{uid} returns. The list endpoint leaves them out.
+// SecureJSONFields maps a secret's name to whether it is set; the values are
+// never returned. Password and BasicAuthPassword are plaintext fields that old
+// Grafana versions kept on the datasource and current ones no longer have.
+type grafanaDatasourceDetailJSON struct {
 	BasicAuthUser     string          `json:"basicAuthUser"`
-	User              string          `json:"user"`
-	Database          string          `json:"database"`
 	WithCredentials   bool            `json:"withCredentials"`
 	Password          string          `json:"password"`
 	BasicAuthPassword string          `json:"basicAuthPassword"`
 	SecureJSONFields  map[string]bool `json:"secureJsonFields"`
-	JSONData          json.RawMessage `json:"jsonData"`
+}
+
+// mqlGrafanaDatasourceInternal caches the detail response, which several
+// fields share.
+type mqlGrafanaDatasourceInternal struct {
+	detailOnce sync.Once
+	detail     grafanaDatasourceDetailJSON
+	detailErr  error
 }
 
 func (g *mqlGrafana) datasources() ([]any, error) {
@@ -73,46 +90,20 @@ func (g *mqlGrafana) datasources() ([]any, error) {
 			}
 		}
 
-		// Inline plaintext password fields are deprecated in Grafana but may
-		// linger on legacy datasources. Surface their presence as booleans —
-		// the actual values are never exposed.
-		hasPassword := ds.Password != ""
-		hasBasicAuthPassword := ds.BasicAuthPassword != ""
-
-		// Promote secret-field names to a sorted []string for stable output.
-		// secureJsonFields is server-managed: a key is present (with value true)
-		// when a secret is stored, regardless of value.
-		secureFieldNames := make([]string, 0, len(ds.SecureJSONFields))
-		for k, v := range ds.SecureJSONFields {
-			if v {
-				secureFieldNames = append(secureFieldNames, k)
-			}
-		}
-		slices.Sort(secureFieldNames)
-		secureFields := make([]any, len(secureFieldNames))
-		for i, s := range secureFieldNames {
-			secureFields[i] = s
-		}
-
 		res, err := CreateResource(g.MqlRuntime, "grafana.datasource", map[string]*llx.RawData{
-			"id":                   llx.IntData(int64(ds.ID)),
-			"uid":                  llx.StringData(ds.UID),
-			"orgId":                llx.IntData(int64(ds.OrgID)),
-			"name":                 llx.StringData(ds.Name),
-			"type":                 llx.StringData(ds.Type),
-			"access":               llx.StringData(ds.Access),
-			"url":                  llx.StringData(ds.URL),
-			"isDefault":            llx.BoolData(ds.IsDefault),
-			"readOnly":             llx.BoolData(ds.ReadOnly),
-			"basicAuth":            llx.BoolData(ds.BasicAuth),
-			"basicAuthUser":        llx.StringData(ds.BasicAuthUser),
-			"user":                 llx.StringData(ds.User),
-			"database":             llx.StringData(ds.Database),
-			"hasPassword":          llx.BoolData(hasPassword),
-			"hasBasicAuthPassword": llx.BoolData(hasBasicAuthPassword),
-			"withCredentials":      llx.BoolData(ds.WithCredentials),
-			"secureJsonFields":     llx.ArrayData(secureFields, types.String),
-			"jsonData":             llx.DictData(jsonDataDict),
+			"id":        llx.IntData(int64(ds.ID)),
+			"uid":       llx.StringData(ds.UID),
+			"orgId":     llx.IntData(int64(ds.OrgID)),
+			"name":      llx.StringData(ds.Name),
+			"type":      llx.StringData(ds.Type),
+			"access":    llx.StringData(ds.Access),
+			"url":       llx.StringData(ds.URL),
+			"isDefault": llx.BoolData(ds.IsDefault),
+			"readOnly":  llx.BoolData(ds.ReadOnly),
+			"basicAuth": llx.BoolData(ds.BasicAuth),
+			"user":      llx.StringData(ds.User),
+			"database":  llx.StringData(ds.Database),
+			"jsonData":  llx.DictData(jsonDataDict),
 		})
 		if err != nil {
 			return nil, err
@@ -124,6 +115,78 @@ func (g *mqlGrafana) datasources() ([]any, error) {
 
 func (d *mqlGrafanaDatasource) id() (string, error) {
 	return "grafana-ds/" + d.Uid.Data, nil
+}
+
+// fetchDatasourceDetail issues a single /api/datasources/uid/{uid} request.
+func fetchDatasourceDetail(ctx context.Context, conn *connection.GrafanaConnection, uid string) (grafanaDatasourceDetailJSON, error) {
+	var detail grafanaDatasourceDetailJSON
+	path := "/api/datasources/uid/" + url.PathEscape(uid)
+	resp, err := conn.Get(ctx, path)
+	if err != nil {
+		return detail, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden:
+		return detail, forbiddenError(resp, path, "datasources:read")
+	case http.StatusNotFound:
+		return detail, llx.NotFound(fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode))
+	default:
+		return detail, fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
+		return detail, fmt.Errorf("grafana: decoding %s response: %w", path, err)
+	}
+	return detail, nil
+}
+
+func (d *mqlGrafanaDatasource) fetchDetail() (grafanaDatasourceDetailJSON, error) {
+	d.detailOnce.Do(func() {
+		conn, err := grafanaConnection(d.MqlRuntime)
+		if err != nil {
+			d.detailErr = err
+			return
+		}
+		d.detail, d.detailErr = fetchDatasourceDetail(context.Background(), conn, d.Uid.Data)
+	})
+	return d.detail, d.detailErr
+}
+
+func (d *mqlGrafanaDatasource) basicAuthUser() (string, error) {
+	detail, err := d.fetchDetail()
+	return detail.BasicAuthUser, err
+}
+
+func (d *mqlGrafanaDatasource) withCredentials() (bool, error) {
+	detail, err := d.fetchDetail()
+	return detail.WithCredentials, err
+}
+
+func (d *mqlGrafanaDatasource) hasPassword() (bool, error) {
+	detail, err := d.fetchDetail()
+	return detail.Password != "", err
+}
+
+func (d *mqlGrafanaDatasource) hasBasicAuthPassword() (bool, error) {
+	detail, err := d.fetchDetail()
+	return detail.BasicAuthPassword != "", err
+}
+
+// secureJsonFields returns the names of the stored secrets, sorted for stable
+// output.
+func (d *mqlGrafanaDatasource) secureJsonFields() ([]any, error) {
+	detail, err := d.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, name := range slices.Sorted(maps.Keys(detail.SecureJSONFields)) {
+		if detail.SecureJSONFields[name] {
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 // jsonDataMap returns the datasource's jsonData as a map[string]any, or nil if
@@ -183,7 +246,15 @@ func datasourceTLSClientAuth(jsonData map[string]any, secureFields []any) bool {
 }
 
 func (d *mqlGrafanaDatasource) tlsClientAuth() (bool, error) {
-	return datasourceTLSClientAuth(d.jsonDataMap(), d.SecureJsonFields.Data), nil
+	// The flag answers the question without the extra request.
+	if datasourceTLSClientAuth(d.jsonDataMap(), nil) {
+		return true, nil
+	}
+	secrets := d.GetSecureJsonFields()
+	if secrets.Error != nil {
+		return false, secrets.Error
+	}
+	return datasourceTLSClientAuth(nil, secrets.Data), nil
 }
 
 func (d *mqlGrafanaDatasource) oauthPassThru() (bool, error) {

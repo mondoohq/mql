@@ -67,6 +67,8 @@ activedirectory @defaults("domain functionalLevel") @root {
   // DNS zones
   dnsZones() []activedirectory.dnsZone
   // Whether LAPS schema extension is present
+  //
+  // Null when the account may not read the schema.
   lapsEnabled() bool
   // Schema version
   schemaVersion() int
@@ -75,6 +77,8 @@ activedirectory @defaults("domain functionalLevel") @root {
   // Number of machine accounts any user can create (ms-DS-MachineAccountQuota; should be 0)
   machineAccountQuota() int
   // Whether the AD Recycle Bin optional feature is enabled
+  //
+  // Null when the account may not read the Partitions container of the forest.
   recycleBinEnabled() bool
   // Whether the DC requires LDAP signing (detected via unsigned simple bind probe with invalid credentials)
   ldapSigningRequired() bool
@@ -289,6 +293,8 @@ activedirectory.user @defaults("sAMAccountName displayName enabled") {
   // Account creation timestamp
   whenCreated time
   // Password age in days
+  //
+  // Null when the password was never set or must be changed at the next logon.
   passwordAgeDays int
   // Days since last logon
   daysSinceLastLogon int
@@ -845,8 +851,12 @@ activedirectory.dnsZone @defaults("name") {
   // ForestDnsZones.
   zoneType string
   // Whether dynamic updates are enabled
+  //
+  // Null when the zone does not publish its update setting.
   dynamicUpdate bool
   // Whether dynamic updates are restricted to secure-only (authenticated) updates
+  //
+  // Null when the zone does not publish its update setting.
   secureOnly bool
 }
 

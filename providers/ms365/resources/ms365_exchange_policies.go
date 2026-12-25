@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -257,6 +258,7 @@ func convertSafeLinksPolicies(r *mqlMs365Exchangeonline, raw any) ([]any, error)
 		if err != nil {
 			return nil, err
 		}
+		mql.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry).exchange = r
 		result = append(result, mql)
 	}
 	return result, nil
@@ -298,6 +300,7 @@ func convertSafeAttachmentPolicies(r *mqlMs365Exchangeonline, raw any) ([]any, e
 		if err != nil {
 			return nil, err
 		}
+		mql.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry).exchange = r
 		result = append(result, mql)
 	}
 	return result, nil
@@ -1164,4 +1167,214 @@ func protectionPolicyRuleFields(m map[string]any, kind string, id string, identi
 		"comment":                   llx.StringData(dlpString(m, "Comment")),
 		"whenChanged":               llx.TimeDataPtr(dlpTime(m, "WhenChanged")),
 	}
+}
+
+// --- Safe Links and Safe Attachments rules ---
+
+type mqlMs365ExchangeonlineSafeLinksPolicyEntryInternal struct {
+	exchange *mqlMs365Exchangeonline
+}
+
+type mqlMs365ExchangeonlineSafeAttachmentPolicyEntryInternal struct {
+	exchange *mqlMs365Exchangeonline
+}
+
+type mqlMs365ExchangeonlineSafeLinksRuleInternal struct {
+	exchange   *mqlMs365Exchangeonline
+	policyName string
+}
+
+type mqlMs365ExchangeonlineSafeAttachmentRuleInternal struct {
+	exchange   *mqlMs365Exchangeonline
+	policyName string
+}
+
+// exchangeRuleState reads a rule's State. The PowerShell module serializes the
+// RuleState enum by name, but an enum can also arrive as its numeric value
+// (0 Enabled, 1 Disabled), which would otherwise read as an empty state.
+func exchangeRuleState(m map[string]any) string {
+	switch v := m["State"].(type) {
+	case string:
+		return v
+	case float64:
+		switch v {
+		case 0:
+			return "Enabled"
+		case 1:
+			return "Disabled"
+		}
+	}
+	return ""
+}
+
+// exchangeRefName reads a property that names another Exchange object. It is
+// usually the object's name, but an object reference can also serialize as an
+// object that carries the name.
+func exchangeRefName(m map[string]any, key string) string {
+	switch v := m[key].(type) {
+	case string:
+		return v
+	case map[string]any:
+		if name := dlpString(v, "Name"); name != "" {
+			return name
+		}
+		return dlpString(v, "Identity")
+	}
+	return ""
+}
+
+// exchangeNameMatches reports whether a rule's policy reference names the
+// policy. Exchange object names compare case-insensitively.
+func exchangeNameMatches(ref string, name string, identity string) bool {
+	if ref == "" {
+		return false
+	}
+	return strings.EqualFold(ref, name) || strings.EqualFold(ref, identity)
+}
+
+// exchangeRuleFields maps one Get-SafeLinksRule or Get-SafeAttachmentRule row
+// onto the fields the two rule resources share. The policy reference is
+// returned separately because each resource resolves it to its own policy
+// type.
+func exchangeRuleFields(m map[string]any, kind string, policyKey string) (map[string]*llx.RawData, string) {
+	identity := dlpString(m, "Identity")
+	id := identity
+	if id == "" {
+		id = dlpString(m, "Name")
+	}
+	comment := dlpString(m, "Comments")
+	if comment == "" {
+		comment = dlpString(m, "Comment")
+	}
+	return map[string]*llx.RawData{
+		"__id":                      llx.StringData(kind + "-" + id),
+		"identity":                  llx.StringData(identity),
+		"name":                      llx.StringData(dlpString(m, "Name")),
+		"state":                     llx.StringData(exchangeRuleState(m)),
+		"priority":                  llx.IntData(dlpInt(m, "Priority")),
+		"sentTo":                    llx.ArrayData(dlpStringSlice(m, "SentTo"), types.String),
+		"sentToMemberOf":            llx.ArrayData(dlpStringSlice(m, "SentToMemberOf"), types.String),
+		"recipientDomainIs":         llx.ArrayData(dlpStringSlice(m, "RecipientDomainIs"), types.String),
+		"exceptIfSentTo":            llx.ArrayData(dlpStringSlice(m, "ExceptIfSentTo"), types.String),
+		"exceptIfSentToMemberOf":    llx.ArrayData(dlpStringSlice(m, "ExceptIfSentToMemberOf"), types.String),
+		"exceptIfRecipientDomainIs": llx.ArrayData(dlpStringSlice(m, "ExceptIfRecipientDomainIs"), types.String),
+		"comment":                   llx.StringData(comment),
+		"whenChanged":               llx.TimeDataPtr(dlpTime(m, "WhenChanged")),
+	}, exchangeRefName(m, policyKey)
+}
+
+func convertSafeLinksRules(r *mqlMs365Exchangeonline, rows []any) ([]any, error) {
+	result := []any{}
+	for _, item := range rows {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		fields, policyName := exchangeRuleFields(m, "safeLinksRule", "SafeLinksPolicy")
+		mql, err := CreateResource(r.MqlRuntime, ResourceMs365ExchangeonlineSafeLinksRule, fields)
+		if err != nil {
+			return nil, err
+		}
+		rule := mql.(*mqlMs365ExchangeonlineSafeLinksRule)
+		rule.exchange = r
+		rule.policyName = policyName
+		result = append(result, mql)
+	}
+	return result, nil
+}
+
+func convertSafeAttachmentRules(r *mqlMs365Exchangeonline, rows []any) ([]any, error) {
+	result := []any{}
+	for _, item := range rows {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		fields, policyName := exchangeRuleFields(m, "safeAttachmentRule", "SafeAttachmentPolicy")
+		mql, err := CreateResource(r.MqlRuntime, ResourceMs365ExchangeonlineSafeAttachmentRule, fields)
+		if err != nil {
+			return nil, err
+		}
+		rule := mql.(*mqlMs365ExchangeonlineSafeAttachmentRule)
+		rule.exchange = r
+		rule.policyName = policyName
+		result = append(result, mql)
+	}
+	return result, nil
+}
+
+func (r *mqlMs365Exchangeonline) safeLinksRules() ([]any, error) {
+	return nil, r.getExchangeReport()
+}
+
+func (r *mqlMs365Exchangeonline) safeAttachmentRules() ([]any, error) {
+	return nil, r.getExchangeReport()
+}
+
+func (r *mqlMs365ExchangeonlineSafeLinksRule) safeLinksPolicy() (*mqlMs365ExchangeonlineSafeLinksPolicyEntry, error) {
+	if r.exchange != nil && r.policyName != "" {
+		policies := r.exchange.GetSafeLinksPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		for _, p := range policies.Data {
+			policy, ok := p.(*mqlMs365ExchangeonlineSafeLinksPolicyEntry)
+			if ok && exchangeNameMatches(r.policyName, policy.Name.Data, policy.Identity.Data) {
+				return policy, nil
+			}
+		}
+	}
+	r.SafeLinksPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlMs365ExchangeonlineSafeAttachmentRule) safeAttachmentPolicy() (*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry, error) {
+	if r.exchange != nil && r.policyName != "" {
+		policies := r.exchange.GetSafeAttachmentPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		for _, p := range policies.Data {
+			policy, ok := p.(*mqlMs365ExchangeonlineSafeAttachmentPolicyEntry)
+			if ok && exchangeNameMatches(r.policyName, policy.Name.Data, policy.Identity.Data) {
+				return policy, nil
+			}
+		}
+	}
+	r.SafeAttachmentPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlMs365ExchangeonlineSafeLinksPolicyEntry) rule() (*mqlMs365ExchangeonlineSafeLinksRule, error) {
+	if r.exchange != nil {
+		rules := r.exchange.GetSafeLinksRules()
+		if rules.Error != nil {
+			return nil, rules.Error
+		}
+		for _, item := range rules.Data {
+			rule, ok := item.(*mqlMs365ExchangeonlineSafeLinksRule)
+			if ok && exchangeNameMatches(rule.policyName, r.Name.Data, r.Identity.Data) {
+				return rule, nil
+			}
+		}
+	}
+	r.Rule.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlMs365ExchangeonlineSafeAttachmentPolicyEntry) rule() (*mqlMs365ExchangeonlineSafeAttachmentRule, error) {
+	if r.exchange != nil {
+		rules := r.exchange.GetSafeAttachmentRules()
+		if rules.Error != nil {
+			return nil, rules.Error
+		}
+		for _, item := range rules.Data {
+			rule, ok := item.(*mqlMs365ExchangeonlineSafeAttachmentRule)
+			if ok && exchangeNameMatches(rule.policyName, r.Name.Data, r.Identity.Data) {
+				return rule, nil
+			}
+		}
+	}
+	r.Rule.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

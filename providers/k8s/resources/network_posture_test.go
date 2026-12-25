@@ -37,6 +37,47 @@ func TestOptionalK8sResourcesWithStructuredErrors(t *testing.T) {
 	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 }
 
+// A field that lists one kind has no partial answer: when the API server refuses
+// every served version, the field is that refusal.
+//
+// Measured: k3s v1.37.4+k3s1 with structured errors, 2026-12-23. An account that
+// may not list tcproutes got an empty k8s.tcpRoutes.
+func TestOptionalKindVersionsRefusal(t *testing.T) {
+	setStructuredErrors(t, true)
+
+	_, err := optionalKindVersions(stubRuntime(refusedPodList()), scopedResources, tcpRouteResourceKinds...)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+
+	missing := errors.New(`could not find api kind "tcproutes.v1.gateway.networking.k8s.io"`)
+	out, err := optionalKindVersions(stubRuntime(missing), scopedResources, tcpRouteResourceKinds...)
+	require.NoError(t, err)
+	assert.Empty(t, out)
+}
+
+// Synthetic: a Service manifest that leaves out the fields the API server fills
+// in: type ClusterIP, protocol TCP, and a targetPort equal to the port.
+func TestServiceNetworkExposureArgsManifestDefaults(t *testing.T) {
+	svc := &corev1.Service{
+		Name: "api", Namespace: "prod",
+		Spec: corev1.ServiceSpec{
+			ExternalIPs: []string{"10.1.2.3"},
+			Ports: []corev1.ServicePort{
+				{Port: 80},
+				{Port: 443, TargetPort: intstr.FromString("https"), Protocol: corev1.ProtocolUDP},
+			},
+		},
+	}
+	args := serviceNetworkExposureArgs(svc, nil, false)
+	require.Len(t, args, 1)
+	assert.Equal(t, "internalOnly", args[0]["exposureReason"].Value)
+	assert.Equal(t, []any{"TCP", "UDP"}, args[0]["protocols"].Value)
+	ports := args[0]["ports"].Value.([]any)
+	require.Len(t, ports, 2)
+	assert.Equal(t, "80", ports[0].(map[string]any)["targetPort"])
+	assert.Equal(t, "TCP", ports[0].(map[string]any)["protocol"])
+	assert.Equal(t, "https", ports[1].(map[string]any)["targetPort"])
+}
+
 // optionalResourceUnavailable reads a refused list as "none here" only on the
 // v13 path.
 func TestOptionalResourceUnavailable(t *testing.T) {
@@ -79,7 +120,7 @@ func TestServiceNetworkExposureArgsLoadBalancerPublic(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, "service:prod:web", args[0]["__id"].Value)
@@ -110,7 +151,7 @@ func TestServiceNetworkExposureArgsNodePortPublicNode(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, []string{"1.2.3.4"})
+	args := serviceNetworkExposureArgs(svc, []string{"1.2.3.4"}, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -133,7 +174,7 @@ func TestServiceNetworkExposureArgsNodePortPublicExternalIP(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -167,7 +208,7 @@ func TestServiceNetworkExposureArgsPrivateLoadBalancer(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -193,7 +234,7 @@ func TestServiceNetworkExposureArgsRestrictedLoadBalancerSourceRange(t *testing.
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -2616,7 +2657,7 @@ func TestServiceNetworkExposureArgsInternalSchemeAnnotation(t *testing.T) {
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
@@ -2643,7 +2684,7 @@ func TestServiceNetworkExposureArgsInternetFacingSchemeStaysExposed(t *testing.T
 		},
 	}
 
-	args := serviceNetworkExposureArgs(svc, nil)
+	args := serviceNetworkExposureArgs(svc, nil, false)
 	require.Len(t, args, 1)
 
 	assert.Equal(t, true, args[0]["internetExposed"].Value)
@@ -2716,7 +2757,7 @@ func TestServiceNetworkExposureArgsLoadBalancerNodePortsOnPublicNodes(t *testing
 				},
 				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
 			}
-			args := serviceNetworkExposureArgs(svc, tt.nodes)
+			args := serviceNetworkExposureArgs(svc, tt.nodes, false)
 			require.Len(t, args, 1)
 			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
 			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
@@ -2855,7 +2896,7 @@ func TestServiceNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) 
 				},
 				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
 			}
-			args := serviceNetworkExposureArgs(svc, nil)
+			args := serviceNetworkExposureArgs(svc, nil, false)
 			require.Len(t, args, 1)
 			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
 			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)

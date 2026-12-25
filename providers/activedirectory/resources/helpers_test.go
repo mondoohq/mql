@@ -3,7 +3,13 @@
 
 package resources
 
-import "testing"
+import (
+	"math"
+	"testing"
+
+	"github.com/go-ldap/ldap/v3"
+	"go.mondoo.com/mql/providers/activedirectory/connection"
+)
 
 func TestDnToDomain(t *testing.T) {
 	tests := []struct {
@@ -78,6 +84,9 @@ func TestDurationToDaysResource(t *testing.T) {
 		{"-1 day", -864000000000, 1},
 		// Positive value (shouldn't happen in practice, but handle gracefully)
 		{"positive 1 day", 864000000000, 1},
+		// Measured: msDS-MaximumPasswordAge of a Samba 4.22.10 policy whose
+		// passwords never expire, 2026-12-22.
+		{"never", math.MinInt64, 0},
 	}
 
 	for _, tt := range tests {
@@ -87,5 +96,39 @@ func TestDurationToDaysResource(t *testing.T) {
 				t.Errorf("durationToDays(%d) = %d, want %d", tt.raw, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestDurationToMinutesResource(t *testing.T) {
+	// Measured: msDS-LockoutDuration of two Samba 4.22.10 policies, 45 minutes
+	// and until an administrator unlocks, 2026-12-22.
+	if got := durationToMinutes(-27000000000); got != 45 {
+		t.Errorf("45 minutes = %d", got)
+	}
+	if got := durationToMinutes(math.MinInt64); got != 0 {
+		t.Errorf("until an administrator unlocks = %d, want 0", got)
+	}
+}
+
+// Measured: pwdLastSet 0 of an account that must change its password, on a
+// Samba 4.22.10 AD DC, 2026-12-22.
+func TestTimeData(t *testing.T) {
+	if got := timeData(connection.FileTimeToTime(0)); got.Value != nil {
+		t.Errorf("an unset timestamp = %v, want null", got.Value)
+	}
+	if got := timeData(connection.FileTimeToTime(133497936000000000)); got.Value == nil {
+		t.Error("a set timestamp is null")
+	}
+}
+
+// Measured: Samba 4.22.10 AD DC, 2026-12-22: password settings objects listed
+// for an account that may not read them have no attributes.
+func TestHasUnreadableObject(t *testing.T) {
+	readable := ldap.NewEntry("CN=a,DC=x", map[string][]string{"objectClass": {"top", "msDS-PasswordSettings"}})
+	if hasUnreadableObject([]*ldap.Entry{readable}) || hasUnreadableObject(nil) {
+		t.Error("nothing here is unreadable")
+	}
+	if !hasUnreadableObject([]*ldap.Entry{readable, ldap.NewEntry("CN=b,DC=x", nil)}) {
+		t.Error("an entry without objectClass is unreadable")
 	}
 }

@@ -26,6 +26,7 @@ type osHealth struct {
 	Status            string `json:"status"`
 	NumberOfNodes     int64  `json:"number_of_nodes"`
 	NumberOfDataNodes int64  `json:"number_of_data_nodes"`
+	UnassignedShards  int64  `json:"unassigned_shards"`
 }
 
 // initOpensearchCluster fetches the cluster info and health once and populates
@@ -104,10 +105,13 @@ type osSecurityConfig struct {
 	Config struct {
 		Dynamic struct {
 			HTTP struct {
-				AnonymousAuthEnabled bool `json:"anonymous_auth_enabled"`
+				AnonymousAuthEnabled bool  `json:"anonymous_auth_enabled"`
+				XFF                  osXFF `json:"xff"`
 			} `json:"http"`
-			DoNotFailOnForbidden bool                       `json:"do_not_fail_on_forbidden"`
-			Authc                map[string]osAuthcRealmCfg `json:"authc"`
+			DoNotFailOnForbidden bool                             `json:"do_not_fail_on_forbidden"`
+			Authc                map[string]osAuthcRealmCfg       `json:"authc"`
+			AuthFailureListeners map[string]osAuthFailureListener `json:"auth_failure_listeners"`
+			APITokens            *osAPITokens                     `json:"api_tokens"`
 		} `json:"dynamic"`
 	} `json:"config"`
 }
@@ -141,16 +145,17 @@ func (r *mqlOpensearchCluster) security() (*mqlOpensearchSecurity, error) {
 	dyn := secConfig.Config.Dynamic
 
 	// Audit logging is a separate config document.
-	auditEnabled := false
+	auditEnabled := llx.NilData
 	var audit struct {
 		Config struct {
 			Enabled bool `json:"enabled"`
 		} `json:"config"`
 	}
 	if err := conn.Get("/_plugins/_security/api/audit", &audit); err == nil {
-		auditEnabled = audit.Config.Enabled
+		auditEnabled = llx.BoolData(audit.Config.Enabled)
 	} else if !connection.IsPermissionError(err) || plugin.StructuredErrors() {
-		// A refused audit read is not "audit logging off".
+		// A refused audit read is not "audit logging off": it is the refusal,
+		// or null without structured errors.
 		return nil, refusal(err, permSecurityAPI)
 	}
 
@@ -166,13 +171,27 @@ func (r *mqlOpensearchCluster) security() (*mqlOpensearchSecurity, error) {
 		}
 	}
 
-	res, err := CreateResource(r.MqlRuntime, "opensearch.security", map[string]*llx.RawData{
-		"__id":                   llx.StringData(r.__id + "/security"),
+	securityID := r.__id + "/security"
+	listeners, err := r.authFailureListeners(securityID, dyn.AuthFailureListeners)
+	if err != nil {
+		return nil, err
+	}
+
+	args := map[string]*llx.RawData{
+		"__id":                   llx.StringData(securityID),
 		"anonymousAccessEnabled": llx.BoolData(dyn.HTTP.AnonymousAuthEnabled),
-		"auditLoggingEnabled":    llx.BoolData(auditEnabled),
+		"auditLoggingEnabled":    auditEnabled,
 		"doNotFailOnForbidden":   llx.BoolData(dyn.DoNotFailOnForbidden),
 		"enabledAuthRealms":      llx.ArrayData(realms, types.String),
-	})
+		"authFailureListeners":   llx.ArrayData(listeners, types.Resource("opensearch.security.authFailureListener")),
+		"xffEnabled":             llx.BoolData(dyn.HTTP.XFF.Enabled),
+		"xffInternalProxies":     llx.StringDataPtr(dyn.HTTP.XFF.InternalProxies),
+		"xffRemoteIpHeader":      llx.StringDataPtr(dyn.HTTP.XFF.RemoteIPHeader),
+	}
+	for k, v := range apiTokenArgs(dyn.APITokens) {
+		args[k] = v
+	}
+	res, err := CreateResource(r.MqlRuntime, "opensearch.security", args)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +250,9 @@ type osRoleMapping struct {
 	Users        []string `json:"users"`
 	BackendRoles []string `json:"backend_roles"`
 	Hosts        []string `json:"hosts"`
-	Description  string   `json:"description"`
+	// A user must hold every one of these backend roles to be mapped.
+	AndBackendRoles []string `json:"and_backend_roles"`
+	Description     string   `json:"description"`
 }
 
 func (r *mqlOpensearchCluster) roleMappings() ([]any, error) {
@@ -251,14 +272,15 @@ func (r *mqlOpensearchCluster) roleMappings() ([]any, error) {
 	for _, name := range names {
 		m := resp[name]
 		res, err := CreateResource(r.MqlRuntime, "opensearch.roleMapping", map[string]*llx.RawData{
-			"__id":         llx.StringData(r.__id + "/rolemapping/" + name),
-			"name":         llx.StringData(name),
-			"isReserved":   llx.BoolData(m.Reserved),
-			"isHidden":     llx.BoolData(m.Hidden),
-			"users":        llx.ArrayData(toStringSlice(m.Users), types.String),
-			"backendRoles": llx.ArrayData(toStringSlice(m.BackendRoles), types.String),
-			"hosts":        llx.ArrayData(toStringSlice(m.Hosts), types.String),
-			"description":  llx.StringData(m.Description),
+			"__id":            llx.StringData(r.__id + "/rolemapping/" + name),
+			"name":            llx.StringData(name),
+			"isReserved":      llx.BoolData(m.Reserved),
+			"isHidden":        llx.BoolData(m.Hidden),
+			"users":           llx.ArrayData(toStringSlice(m.Users), types.String),
+			"backendRoles":    llx.ArrayData(toStringSlice(m.BackendRoles), types.String),
+			"hosts":           llx.ArrayData(toStringSlice(m.Hosts), types.String),
+			"andBackendRoles": llx.ArrayData(toStringSlice(m.AndBackendRoles), types.String),
+			"description":     llx.StringData(m.Description),
 		})
 		if err != nil {
 			return nil, err

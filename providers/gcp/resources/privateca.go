@@ -20,8 +20,6 @@ import (
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 // extractCaPoolName extracts the CA pool name from a GCP Certificate Authority Service resource path.
@@ -225,11 +223,7 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) iamPolicy() ([]any, err
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			log.Warn().Str("caPool", poolPath).Err(err).Msg("could not retrieve CA pool IAM policy")
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read CA pool IAM policy", "privateca.caPools.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, poolPath, policy.Bindings)
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/vmware/govmomi/vapi/rest"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vsphere/connection"
 )
 
@@ -39,21 +40,76 @@ func (v *mqlVsphere) certificates() ([]any, error) {
 		return nil, fmt.Errorf("failed to connect to vAPI: %w", err)
 	}
 
+	certs, err := readCertificates(func(path string, out any) error { return restGet(ctx, rc, path, out) })
+	if err != nil {
+		return refusedCertificates(err, &v.Certificates)
+	}
 	seen := map[string]struct{}{}
 	res := []any{}
+	for _, c := range certs {
+		v.appendCert(&res, seen, c.certType, c.cert)
+	}
+	return res, nil
+}
+
+// refusedCertificates is the answer when the certificates could not be read. A
+// refusal, or a vCenter without the certificate API, is null, or the
+// classified error when structured errors are on. Any other failure is
+// returned as is.
+func refusedCertificates(err error, field *plugin.TValue[[]any]) ([]any, error) {
+	switch llx.KindOf(err) {
+	case llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE:
+		if plugin.StructuredErrors() {
+			return nil, err
+		}
+		log.Warn().Err(err).Msg("vsphere> vCenter certificates are not readable")
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return nil, err
+}
+
+// vcenterCertificate is one certificate and what vCenter uses it for.
+type vcenterCertificate struct {
+	certType string
+	cert     *x509.Certificate
+}
+
+// readCertificates reads the certificates of vCenter with get. The list is
+// complete or an error: a caller cannot tell a certificate that was not
+// readable from one that does not exist. Only an endpoint this vCenter version
+// does not have (404) is left out, and when it has none of them the error is
+// NotApplicable.
+func readCertificates(get func(path string, out any) error) ([]vcenterCertificate, error) {
+	var res []vcenterCertificate
 	var machineSSLIssuer string
+	var missing error
+	offered := 0
+	// read reports whether the endpoint answered.
+	read := func(path string, out any) (bool, error) {
+		err := get(path, out)
+		if rest.IsStatusError(err, http.StatusNotFound) {
+			log.Debug().Err(err).Str("path", path).Msg("vsphere> this vCenter does not have the certificate endpoint")
+			missing = err
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("cannot read %s: %w", path, classifyRestError(err))
+		}
+		offered++
+		return true, nil
+	}
 
 	// Machine SSL certificate (the reverse-proxy certificate).
 	var tlsResp struct {
 		Cert string `json:"cert"`
 	}
-	if err := restGet(ctx, rc, certPathTLS, &tlsResp); err != nil {
-		log.Debug().Err(err).Msg("vsphere> failed to read machine SSL certificate")
-	} else {
-		for _, c := range parsePEMCerts(tlsResp.Cert) {
-			machineSSLIssuer = c.Issuer.String()
-			v.appendCert(&res, seen, "MACHINE_SSL_CERT", c)
-		}
+	if _, err := read(certPathTLS, &tlsResp); err != nil {
+		return nil, err
+	}
+	for _, c := range parsePEMCerts(tlsResp.Cert) {
+		machineSSLIssuer = c.Issuer.String()
+		res = append(res, vcenterCertificate{"MACHINE_SSL_CERT", c})
 	}
 
 	// SSO/STS token-signing certificate (leaf of the active signing chain).
@@ -65,17 +121,16 @@ func (v *mqlVsphere) certificates() ([]any, error) {
 			CertChain []string `json:"cert_chain"`
 		} `json:"signing_cert_chains"`
 	}
-	if err := restGet(ctx, rc, certPathSigning, &signingResp); err != nil {
-		log.Debug().Err(err).Msg("vsphere> failed to read signing certificate")
-	} else {
-		chain := signingResp.ActiveCertChain.CertChain
-		if len(chain) == 0 && len(signingResp.SigningCertChains) > 0 {
-			chain = signingResp.SigningCertChains[0].CertChain
-		}
-		for _, p := range chain {
-			for _, c := range parsePEMCerts(p) {
-				v.appendCert(&res, seen, "SIGNING_CERT", c)
-			}
+	if _, err := read(certPathSigning, &signingResp); err != nil {
+		return nil, err
+	}
+	chain := signingResp.ActiveCertChain.CertChain
+	if len(chain) == 0 && len(signingResp.SigningCertChains) > 0 {
+		chain = signingResp.SigningCertChains[0].CertChain
+	}
+	for _, p := range chain {
+		for _, c := range parsePEMCerts(p) {
+			res = append(res, vcenterCertificate{"SIGNING_CERT", c})
 		}
 	}
 
@@ -85,35 +140,36 @@ func (v *mqlVsphere) certificates() ([]any, error) {
 	// these come back either as plain strings (["id1","id2"]) or as summary
 	// objects ([{"chain":"id1"}]), so decode each element tolerantly.
 	var rootList []json.RawMessage
-	if err := restGet(ctx, rc, certPathTrustRoots, &rootList); err != nil {
-		log.Debug().Err(err).Msg("vsphere> failed to list trusted root chains")
-	} else {
-		for _, raw := range rootList {
-			chainID := decodeChainID(raw)
-			if chainID == "" {
-				continue
-			}
-			var detail struct {
-				CertChain struct {
-					CertChain []string `json:"cert_chain"`
-				} `json:"cert_chain"`
-			}
-			if err := restGet(ctx, rc, certPathTrustRoots+"/"+chainID, &detail); err != nil {
-				log.Debug().Err(err).Str("chain", chainID).Msg("vsphere> failed to read trusted root chain")
-				continue
-			}
-			for _, p := range detail.CertChain.CertChain {
-				for _, c := range parsePEMCerts(p) {
-					certType := "TRUSTED_ROOT"
-					if machineSSLIssuer != "" && c.Subject.String() == c.Issuer.String() && c.Subject.String() == machineSSLIssuer {
-						certType = "VMCA_ROOT"
-					}
-					v.appendCert(&res, seen, certType, c)
+	if _, err := read(certPathTrustRoots, &rootList); err != nil {
+		return nil, err
+	}
+	if offered == 0 {
+		return nil, llx.NotApplicable(missing)
+	}
+	for _, raw := range rootList {
+		chainID := decodeChainID(raw)
+		if chainID == "" {
+			continue
+		}
+		var detail struct {
+			CertChain struct {
+				CertChain []string `json:"cert_chain"`
+			} `json:"cert_chain"`
+		}
+		// A chain that is gone was removed after the list was read.
+		if _, err := read(certPathTrustRoots+"/"+chainID, &detail); err != nil {
+			return nil, err
+		}
+		for _, p := range detail.CertChain.CertChain {
+			for _, c := range parsePEMCerts(p) {
+				certType := "TRUSTED_ROOT"
+				if machineSSLIssuer != "" && c.Subject.String() == c.Issuer.String() && c.Subject.String() == machineSSLIssuer {
+					certType = "VMCA_ROOT"
 				}
+				res = append(res, vcenterCertificate{certType, c})
 			}
 		}
 	}
-
 	return res, nil
 }
 

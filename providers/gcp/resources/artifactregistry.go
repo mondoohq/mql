@@ -8,11 +8,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	artifactregistry "cloud.google.com/go/artifactregistry/apiv1"
 	"cloud.google.com/go/artifactregistry/apiv1/artifactregistrypb"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -22,10 +26,18 @@ import (
 	"google.golang.org/api/option"
 	locationpb "google.golang.org/genproto/googleapis/cloud/location"
 	iampb "google.golang.org/genproto/googleapis/iam/v1"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type mqlGcpProjectArtifactRegistryServiceRepositoryInternal struct {
 	cacheKmsKeyName string
+
+	// The repository as repositories.get returns it, fetched once for the
+	// fields repositories.list omits (registryUri, cleanupPolicies).
+	detailLoaded atomic.Bool
+	detailLock   sync.Mutex
+	detail       *artifactregistrypb.Repository
+	detailErr    error
 }
 
 func (g *mqlGcpProject) artifactRegistry() (*mqlGcpProjectArtifactRegistryService, error) {
@@ -86,8 +98,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 		return nil, err
 	}
 
-	var repos []any
-	for _, loc := range locations {
+	return fanOutAll(locations, func(loc string) ([]any, error) {
+		var repos []any
 		it := client.ListRepositories(ctx, &artifactregistrypb.ListRepositoriesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, loc),
 		})
@@ -107,8 +119,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 			}
 			repos = append(repos, mqlRepo)
 		}
-	}
-	return repos, nil
+		return repos, nil
+	})
 }
 
 func listArtifactRegistryLocations(ctx context.Context, client *artifactregistry.Client, projectId string) ([]string, error) {
@@ -137,11 +149,6 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 		return nil, err
 	}
 
-	cleanupPolicyRes, err := newCleanupPolicies(runtime, repoPath, r.CleanupPolicies)
-	if err != nil {
-		return nil, err
-	}
-
 	formatConfigRes, err := newFormatConfig(runtime, repoPath, r)
 	if err != nil {
 		return nil, err
@@ -164,12 +171,10 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 		"createTime":                  llx.TimeDataPtr(timestampAsTimePtr(r.CreateTime)),
 		"updateTime":                  llx.TimeDataPtr(timestampAsTimePtr(r.UpdateTime)),
 		"sizeBytes":                   llx.IntData(r.SizeBytes),
-		"registryUri":                 llx.StringData(r.RegistryUri),
 		"satisfiesPzs":                llx.BoolData(r.SatisfiesPzs),
 		"satisfiesPzi":                llx.BoolData(r.SatisfiesPzi),
 		"cleanupPolicyDryRun":         llx.BoolData(r.CleanupPolicyDryRun),
 		"vulnerabilityScanningConfig": llx.ResourceData(vulnScanRes, "gcp.project.artifactRegistryService.repository.vulnScanConfig"),
-		"cleanupPolicies":             llx.ArrayData(cleanupPolicyRes, types.Resource("gcp.project.artifactRegistryService.repository.cleanupPolicy")),
 		"formatConfig":                llx.ResourceData(formatConfigRes, "gcp.project.artifactRegistryService.repository.formatConfig"),
 		"modeConfig":                  llx.ResourceData(modeConfigRes, "gcp.project.artifactRegistryService.repository.modeConfig"),
 	})
@@ -179,6 +184,87 @@ func newArtifactRegistryRepository(runtime *plugin.Runtime, projectId string, r 
 	mqlRef := res.(*mqlGcpProjectArtifactRegistryServiceRepository)
 	mqlRef.cacheKmsKeyName = r.KmsKeyName
 	return res.(*mqlGcpProjectArtifactRegistryServiceRepository), nil
+}
+
+// loadDetail reads the repository with repositories.get, once.
+// repositories.list omits registryUri and cleanupPolicies.
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) loadDetail() (*artifactregistrypb.Repository, error) {
+	if g.detailLoaded.Load() {
+		return g.detail, g.detailErr
+	}
+	g.detailLock.Lock()
+	defer g.detailLock.Unlock()
+	if g.detailLoaded.Load() {
+		return g.detail, g.detailErr
+	}
+	defer g.detailLoaded.Store(true)
+
+	g.detail, g.detailErr = g.fetchDetail()
+	return g.detail, g.detailErr
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) fetchDetail() (*artifactregistrypb.Repository, error) {
+	if g.ResourcePath.Error != nil {
+		return nil, g.ResourcePath.Error
+	}
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	creds, err := conn.Credentials(artifactregistry.DefaultAuthScopes()...)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx := context.Background()
+	client, err := artifactregistry.NewClient(ctx, option.WithCredentials(creds), connection.GRPCClientTraceOption())
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+
+	return client.GetRepository(ctx, &artifactregistrypb.GetRepositoryRequest{Name: g.ResourcePath.Data})
+}
+
+// detailRefusal is the return path of a field read from loadDetail when the
+// get failed. A refusal is logged and read as null unless structured errors
+// are on, in which case it is returned classified (null is reported by
+// returning nil). Anything else is returned as is.
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) detailRefusal(err error) error {
+	rerr := classifyRefusal(err, "artifactregistry.repositories.get")
+	if rerr == nil {
+		return err
+	}
+	if !plugin.StructuredErrors() {
+		log.Warn().Err(err).Str("repository", g.ResourcePath.Data).
+			Msg("cannot get Artifact Registry repository; reporting its details as null")
+		return nil
+	}
+	return rerr
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) registryUri() (string, error) {
+	d, err := g.loadDetail()
+	if err != nil {
+		if err := g.detailRefusal(err); err != nil {
+			return "", err
+		}
+		g.RegistryUri.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return d.GetRegistryUri(), nil
+}
+
+func (g *mqlGcpProjectArtifactRegistryServiceRepository) cleanupPolicies() ([]any, error) {
+	d, err := g.loadDetail()
+	if err != nil {
+		if err := g.detailRefusal(err); err != nil {
+			return nil, err
+		}
+		g.CleanupPolicies.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newCleanupPolicies(g.MqlRuntime, g.ResourcePath.Data, d.GetCleanupPolicies())
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) id() (string, error) {
@@ -294,11 +380,7 @@ func (g *mqlGcpProjectArtifactRegistryServiceRepository) iamPolicy() ([]any, err
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectArtifactRegistryServiceRepository) packages() ([]any, error) {
@@ -651,12 +733,93 @@ func newFormatConfig(runtime *plugin.Runtime, repoPath string, r *artifactregist
 	return res.(*mqlGcpProjectArtifactRegistryServiceRepositoryFormatConfig), nil
 }
 
+// remoteUpstream is where a remote repository gets its artifacts from: either a
+// public repository known to Artifact Registry or a URI.
+type remoteUpstream struct {
+	publicRepository     string
+	publicRepositoryPath string
+	uri                  string
+}
+
+// remoteUpstreamOf reads the upstream of a remote repository. Each package
+// format has its own message for it.
+func remoteUpstreamOf(cfg *artifactregistrypb.RemoteRepositoryConfig) remoteUpstream {
+	switch src := cfg.GetRemoteSource().(type) {
+	case *artifactregistrypb.RemoteRepositoryConfig_DockerRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.DockerRepository.GetPublicRepository()),
+			uri:              src.DockerRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_MavenRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.MavenRepository.GetPublicRepository()),
+			uri:              src.MavenRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_NpmRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.NpmRepository.GetPublicRepository()),
+			uri:              src.NpmRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_PythonRepository_:
+		return remoteUpstream{
+			publicRepository: setEnumName(src.PythonRepository.GetPublicRepository()),
+			uri:              src.PythonRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_AptRepository_:
+		return remoteUpstream{
+			publicRepository:     setEnumName(src.AptRepository.GetPublicRepository().GetRepositoryBase()),
+			publicRepositoryPath: src.AptRepository.GetPublicRepository().GetRepositoryPath(),
+			uri:                  src.AptRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_YumRepository_:
+		return remoteUpstream{
+			publicRepository:     setEnumName(src.YumRepository.GetPublicRepository().GetRepositoryBase()),
+			publicRepositoryPath: src.YumRepository.GetPublicRepository().GetRepositoryPath(),
+			uri:                  src.YumRepository.GetCustomRepository().GetUri(),
+		}
+	case *artifactregistrypb.RemoteRepositoryConfig_CommonRepository:
+		return remoteUpstream{uri: src.CommonRepository.GetUri()}
+	}
+	return remoteUpstream{}
+}
+
+// setEnumName returns the name of an enum value, or an empty string for the
+// zero value, which every one of these enums uses for "not set".
+func setEnumName(v interface {
+	fmt.Stringer
+	Number() protoreflect.EnumNumber
+}) string {
+	if v.Number() == 0 {
+		return ""
+	}
+	return v.String()
+}
+
+// uriWithoutSecrets drops the parts of a URI that can carry a credential: user
+// info, query and fragment. A URI that cannot be parsed could hold one
+// anywhere, so the result is nil.
+func uriWithoutSecrets(uri string) *string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return nil
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return new(u.String())
+}
+
 func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistrypb.Repository) (*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig, error) {
 	id := repoPath + "/modeConfig"
 
 	upstreamPolicies := []any{}
 	var remoteDescription string
 	var disableUpstreamValidation bool
+	var remote remoteUpstream
+	remoteUri := new("")
+	var credentialsConfigured *bool
 
 	switch cfg := r.ModeConfig.(type) {
 	case *artifactregistrypb.Repository_VirtualRepositoryConfig:
@@ -678,6 +841,9 @@ func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistry
 		if cfg.RemoteRepositoryConfig != nil {
 			remoteDescription = cfg.RemoteRepositoryConfig.Description
 			disableUpstreamValidation = cfg.RemoteRepositoryConfig.DisableUpstreamValidation
+			remote = remoteUpstreamOf(cfg.RemoteRepositoryConfig)
+			remoteUri = uriWithoutSecrets(remote.uri)
+			credentialsConfigured = new(cfg.RemoteRepositoryConfig.GetUpstreamCredentials().GetCredentials() != nil)
 		}
 	}
 
@@ -686,6 +852,10 @@ func newModeConfig(runtime *plugin.Runtime, repoPath string, r *artifactregistry
 		"upstreamPolicies":            llx.ArrayData(upstreamPolicies, types.Resource("gcp.project.artifactRegistryService.repository.upstreamPolicy")),
 		"remoteRepositoryDescription": llx.StringData(remoteDescription),
 		"disableUpstreamValidation":   llx.BoolData(disableUpstreamValidation),
+		"remotePublicRepository":      llx.StringData(remote.publicRepository),
+		"remotePublicRepositoryPath":  llx.StringData(remote.publicRepositoryPath),
+		"remoteUpstreamUri":           llx.StringDataPtr(remoteUri),
+		"remoteCredentialsConfigured": llx.BoolDataPtr(credentialsConfigured),
 	})
 	if err != nil {
 		return nil, err

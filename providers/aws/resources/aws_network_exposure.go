@@ -896,6 +896,43 @@ func (a *mqlAwsMemorydbCluster) exposure() (*mqlAwsNetworkExposure, error) {
 	return buildVpcOnlyExposure(a, a.MqlRuntime)
 }
 
+// exposure takes the public toggle of a Neptune cluster from its instances:
+// the cluster has none of its own, and its endpoints resolve to them.
 func (a *mqlAwsNeptuneCluster) exposure() (*mqlAwsNetworkExposure, error) {
-	return buildVpcOnlyExposure(a, a.MqlRuntime)
+	arn := a.GetArn()
+	if arn.Error != nil {
+		return nil, arn.Error
+	}
+	members := a.GetMembers()
+	if members.Error != nil {
+		return nil, members.Error
+	}
+	publicAccess := neptuneMembersPublicAccess(members.Data, len(a.cacheMemberIdentifiers))
+	return buildNetworkExposure(a.MqlRuntime, arn.Data+"/exposure", publicAccess, a.GetSecurityGroups())
+}
+
+// neptuneMembersPublicAccess reports whether any of a cluster's instances is
+// publicly accessible. memberCount is how many instances the cluster says it
+// has: when none of the instances found is public and one of them was not found
+// or does not say, the answer is null.
+func neptuneMembersPublicAccess(members []any, memberCount int) *plugin.TValue[bool] {
+	unknown := len(members) < memberCount
+	for _, m := range members {
+		inst, ok := m.(*mqlAwsNeptuneInstance)
+		if !ok {
+			unknown = true
+			continue
+		}
+		public := inst.GetPubliclyAccessible()
+		switch {
+		case public.Error != nil || publicAccessIsUnknown(public):
+			unknown = true
+		case public.Data:
+			return knownPublicAccess(true)
+		}
+	}
+	if unknown {
+		return &plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+	}
+	return knownPublicAccess(false)
 }

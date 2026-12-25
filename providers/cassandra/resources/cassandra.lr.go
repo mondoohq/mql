@@ -133,6 +133,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cassandra.cluster.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraCluster).GetVersion()).ToDataRes(types.String)
 	},
+	"cassandra.cluster.product": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraCluster).GetProduct()).ToDataRes(types.String)
+	},
+	"cassandra.cluster.productVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraCluster).GetProductVersion()).ToDataRes(types.String)
+	},
 	"cassandra.cluster.cqlVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraCluster).GetCqlVersion()).ToDataRes(types.String)
 	},
@@ -165,6 +171,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"cassandra.security.networkAuthorizer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetNetworkAuthorizer()).ToDataRes(types.String)
+	},
+	"cassandra.security.nativeTransportAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetNativeTransportAddress()).ToDataRes(types.String)
+	},
+	"cassandra.security.nativeTransportPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCassandraSecurity).GetNativeTransportPort()).ToDataRes(types.Int)
 	},
 	"cassandra.security.authenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCassandraSecurity).GetAuthenticationEnabled()).ToDataRes(types.Bool)
@@ -323,6 +335,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlCassandraCluster).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"cassandra.cluster.product": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraCluster).Product, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.cluster.productVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraCluster).ProductVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"cassandra.cluster.cqlVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraCluster).CqlVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -369,6 +389,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cassandra.security.networkAuthorizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCassandraSecurity).NetworkAuthorizer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.nativeTransportAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).NativeTransportAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"cassandra.security.nativeTransportPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCassandraSecurity).NativeTransportPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cassandra.security.authenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -634,6 +662,8 @@ type mqlCassandraCluster struct {
 	// optional: if you define mqlCassandraClusterInternal it will be used here
 	Name                  plugin.TValue[string]
 	Version               plugin.TValue[string]
+	Product               plugin.TValue[string]
+	ProductVersion        plugin.TValue[string]
 	CqlVersion            plugin.TValue[string]
 	NativeProtocolVersion plugin.TValue[int64]
 	Partitioner           plugin.TValue[string]
@@ -681,6 +711,18 @@ func (c *mqlCassandraCluster) GetName() *plugin.TValue[string] {
 
 func (c *mqlCassandraCluster) GetVersion() *plugin.TValue[string] {
 	return &c.Version
+}
+
+func (c *mqlCassandraCluster) GetProduct() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Product, func() (string, error) {
+		return c.product()
+	})
+}
+
+func (c *mqlCassandraCluster) GetProductVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ProductVersion, func() (string, error) {
+		return c.productVersion()
+	})
 }
 
 func (c *mqlCassandraCluster) GetCqlVersion() *plugin.TValue[string] {
@@ -768,6 +810,8 @@ type mqlCassandraSecurity struct {
 	Authorizer                                     plugin.TValue[string]
 	RoleManager                                    plugin.TValue[string]
 	NetworkAuthorizer                              plugin.TValue[string]
+	NativeTransportAddress                         plugin.TValue[string]
+	NativeTransportPort                            plugin.TValue[int64]
 	AuthenticationEnabled                          plugin.TValue[bool]
 	AuthorizationEnabled                           plugin.TValue[bool]
 	ClientEncryptionEnabled                        plugin.TValue[bool]
@@ -838,6 +882,14 @@ func (c *mqlCassandraSecurity) GetRoleManager() *plugin.TValue[string] {
 
 func (c *mqlCassandraSecurity) GetNetworkAuthorizer() *plugin.TValue[string] {
 	return &c.NetworkAuthorizer
+}
+
+func (c *mqlCassandraSecurity) GetNativeTransportAddress() *plugin.TValue[string] {
+	return &c.NativeTransportAddress
+}
+
+func (c *mqlCassandraSecurity) GetNativeTransportPort() *plugin.TValue[int64] {
+	return &c.NativeTransportPort
 }
 
 func (c *mqlCassandraSecurity) GetAuthenticationEnabled() *plugin.TValue[bool] {

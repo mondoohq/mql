@@ -565,36 +565,11 @@ func (o *mqlOciCompute) images() ([]any, error) {
 			}
 
 			for i := range images {
-				image := images[i]
-
-				var created *time.Time
-				if image.TimeCreated != nil {
-					created = &image.TimeCreated.Time
-				}
-
-				compartment, err := ociCompartmentResource(o.MqlRuntime, image.CompartmentId)
+				mqlImage, err := ociImageToMql(o.MqlRuntime, images[i], regionResource)
 				if err != nil {
 					return nil, err
 				}
-
-				mqlInstance, err := CreateResource(o.MqlRuntime, "oci.compute.image", map[string]*llx.RawData{
-					"id":                     llx.StringDataPtr(image.Id),
-					"name":                   llx.StringDataPtr(image.DisplayName),
-					"region":                 llx.ResourceData(regionResource, "oci.region"),
-					"created":                llx.TimeDataPtr(created),
-					"state":                  llx.StringData(string(image.LifecycleState)),
-					"compartment":            llx.ResourceData(compartment, "oci.compartment"),
-					"operatingSystem":        llx.StringDataPtr(image.OperatingSystem),
-					"operatingSystemVersion": llx.StringDataPtr(image.OperatingSystemVersion),
-					"sizeInMBs":              llx.IntDataPtr(image.SizeInMBs),
-					"freeformTags":           llx.MapData(strMapToAny(image.FreeformTags), types.String),
-					"definedTags":            llx.MapData(definedTagsToAny(image.DefinedTags), types.Any),
-				})
-				if err != nil {
-					return nil, err
-				}
-				mqlInstance.(*mqlOciComputeImage).cacheBaseImageID = stringValue(image.BaseImageId)
-				res = append(res, mqlInstance)
+				res = append(res, mqlImage)
 			}
 
 			return res, nil
@@ -603,6 +578,45 @@ func (o *mqlOciCompute) images() ([]any, error) {
 		return nil, err
 	}
 	return ociDedupeByID(items), nil
+}
+
+// ociImageToMql builds an oci.compute.image. region may be nil when the
+// image's region is not among the tenancy's subscribed regions.
+func ociImageToMql(runtime *plugin.Runtime, image core.Image, region *mqlOciRegion) (*mqlOciComputeImage, error) {
+	var created *time.Time
+	if image.TimeCreated != nil {
+		created = &image.TimeCreated.Time
+	}
+
+	compartment, err := ociCompartmentResource(runtime, image.CompartmentId)
+	if err != nil {
+		return nil, err
+	}
+
+	regionData := llx.NilData
+	if region != nil {
+		regionData = llx.ResourceData(region, "oci.region")
+	}
+
+	res, err := CreateResource(runtime, "oci.compute.image", map[string]*llx.RawData{
+		"id":                     llx.StringDataPtr(image.Id),
+		"name":                   llx.StringDataPtr(image.DisplayName),
+		"region":                 regionData,
+		"created":                llx.TimeDataPtr(created),
+		"state":                  llx.StringData(string(image.LifecycleState)),
+		"compartment":            llx.ResourceData(compartment, "oci.compartment"),
+		"operatingSystem":        llx.StringDataPtr(image.OperatingSystem),
+		"operatingSystemVersion": llx.StringDataPtr(image.OperatingSystemVersion),
+		"sizeInMBs":              llx.IntDataPtr(image.SizeInMBs),
+		"freeformTags":           llx.MapData(strMapToAny(image.FreeformTags), types.String),
+		"definedTags":            llx.MapData(definedTagsToAny(image.DefinedTags), types.Any),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlImage := res.(*mqlOciComputeImage)
+	mqlImage.cacheBaseImageID = stringValue(image.BaseImageId)
+	return mqlImage, nil
 }
 
 func (o *mqlOciCompute) getComputeImagesForRegion(ctx context.Context, computeClient *core.ComputeClient, compartmentID string) ([]core.Image, error) {

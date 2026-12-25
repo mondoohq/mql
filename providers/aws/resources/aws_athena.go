@@ -78,6 +78,10 @@ func (a *mqlAwsAthena) getWorkgroups(conn *connection.AwsConnection) []*jobpool.
 					res = append(res, mqlWg)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				tags := item.(*mqlAwsAthenaWorkgroup).GetTags()
+				return tags.Data, tags.Error
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -169,7 +173,15 @@ type mqlAwsAthenaWorkgroupInternal struct {
 	cachedExecutionRole       string
 	cachedCustomerKmsKey      string
 	cachedAdditionalConfig    string
-	lock                      sync.Mutex
+	// cachedManagedResults is null when GetWorkGroup returned no configuration.
+	cachedManagedResults    *bool
+	cachedManagedResultsKey string
+	// Null when GetWorkGroup returned no value for them.
+	cachedIdcEnabled      *bool
+	cachedIdcInstanceArn  string
+	cachedIdcAppArn       string
+	cachedS3GrantsEnabled *bool
+	lock                  sync.Mutex
 }
 
 func (a *mqlAwsAthenaWorkgroup) fetchConfig() error {
@@ -193,6 +205,9 @@ func (a *mqlAwsAthenaWorkgroup) fetchConfig() error {
 	if err != nil {
 		return err
 	}
+	if resp.WorkGroup != nil {
+		a.cachedIdcAppArn = convert.ToValue(resp.WorkGroup.IdentityCenterApplicationArn)
+	}
 	if resp.WorkGroup != nil && resp.WorkGroup.Configuration != nil {
 		cfg := resp.WorkGroup.Configuration
 		if cfg.EnforceWorkGroupConfiguration != nil {
@@ -215,6 +230,23 @@ func (a *mqlAwsAthenaWorkgroup) fetchConfig() error {
 		if cc := cfg.CustomerContentEncryptionConfiguration; cc != nil {
 			a.cachedCustomerKmsKey = convert.ToValue(cc.KmsKey)
 		}
+		if idc := cfg.IdentityCenterConfiguration; idc != nil {
+			a.cachedIdcEnabled = idc.EnableIdentityCenter
+			a.cachedIdcInstanceArn = convert.ToValue(idc.IdentityCenterInstanceArn)
+		}
+		if grants := cfg.QueryResultsS3AccessGrantsConfiguration; grants != nil {
+			a.cachedS3GrantsEnabled = grants.EnableS3AccessGrants
+		}
+		// Athena leaves managed query results off unless the workgroup turns
+		// them on.
+		managed := false
+		if mr := cfg.ManagedQueryResultsConfiguration; mr != nil {
+			managed = mr.Enabled
+			if mr.EncryptionConfiguration != nil {
+				a.cachedManagedResultsKey = convert.ToValue(mr.EncryptionConfiguration.KmsKey)
+			}
+		}
+		a.cachedManagedResults = &managed
 		var err2 error
 		a.cachedEngineVer, err2 = convert.JsonToDict(cfg.EngineVersion)
 		if err2 != nil {
@@ -401,6 +433,64 @@ func (a *mqlAwsAthenaWorkgroup) customerContentKmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsAthenaWorkgroup) managedQueryResultsEnabled() (bool, error) {
+	if err := a.fetchConfig(); err != nil {
+		return false, err
+	}
+	if a.cachedManagedResults == nil {
+		a.ManagedQueryResultsEnabled.State = plugin.StateIsNull | plugin.StateIsSet
+		return false, nil
+	}
+	return *a.cachedManagedResults, nil
+}
+
+func (a *mqlAwsAthenaWorkgroup) managedQueryResultsKmsKey() (*mqlAwsKmsKey, error) {
+	if err := a.fetchConfig(); err != nil {
+		return nil, err
+	}
+	if a.cachedManagedResultsKey == "" {
+		a.ManagedQueryResultsKmsKey.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	mqlKey, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey,
+		map[string]*llx.RawData{
+			"arn":    llx.StringData(a.cachedManagedResultsKey),
+			"region": llx.StringData(a.Region.Data),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return mqlKey.(*mqlAwsKmsKey), nil
+}
+
+func (a *mqlAwsAthenaWorkgroup) identityCenterEnabled() (bool, error) {
+	if err := a.fetchConfig(); err != nil {
+		return readError(err, "athena:GetWorkGroup", &a.IdentityCenterEnabled)
+	}
+	return sagemakerOptBool(a.cachedIdcEnabled, &a.IdentityCenterEnabled)
+}
+
+func (a *mqlAwsAthenaWorkgroup) identityCenterInstanceArn() (string, error) {
+	if err := a.fetchConfig(); err != nil {
+		return readError(err, "athena:GetWorkGroup", &a.IdentityCenterInstanceArn)
+	}
+	return nullOnEmpty(&a.IdentityCenterInstanceArn, a.cachedIdcInstanceArn)
+}
+
+func (a *mqlAwsAthenaWorkgroup) identityCenterApplicationArn() (string, error) {
+	if err := a.fetchConfig(); err != nil {
+		return readError(err, "athena:GetWorkGroup", &a.IdentityCenterApplicationArn)
+	}
+	return nullOnEmpty(&a.IdentityCenterApplicationArn, a.cachedIdcAppArn)
+}
+
+func (a *mqlAwsAthenaWorkgroup) resultS3AccessGrantsEnabled() (bool, error) {
+	if err := a.fetchConfig(); err != nil {
+		return readError(err, "athena:GetWorkGroup", &a.ResultS3AccessGrantsEnabled)
+	}
+	return sagemakerOptBool(a.cachedS3GrantsEnabled, &a.ResultS3AccessGrantsEnabled)
 }
 
 // athenaBucketFromS3Location extracts the bucket name from an Athena result

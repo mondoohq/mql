@@ -11,7 +11,7 @@ option root = "n8n"
 //
 // An n8n workflow automation instance, read through its Public API. The
 // `workflows`, `credentials`, `users`, and `tags` fields list what the instance
-// holds, `communityPackages` lists the installed community node packages, and
+// holds, `projects` lists the projects that own them, `communityPackages` lists the installed community node packages, and
 // `securityAudit` runs the instance's built-in security audit, and
 // `instanceSettings` reports the security settings that audit lists.
 // `apiKeyScopes` lists what the API key in use is allowed to do.
@@ -24,6 +24,10 @@ n8n @root {
   credentials() []n8n.credential
   // Users of the instance
   users() []n8n.user
+  // Projects of the instance, including each user's personal project
+  //
+  // Needs a license that includes projects.
+  projects() []n8n.project
   // Tags defined on the instance
   tags() []n8n.tag
   // Installed community node packages
@@ -87,6 +91,13 @@ n8n.workflow @defaults("name active") {
   tags() []n8n.tag
   // Nodes that make up the workflow
   nodes []n8n.workflow.node
+  // Nodes of the published version, the one that runs
+  //
+  // They differ from `nodes`, which hold the current version, once the
+  // workflow is edited without publishing. Empty when the workflow has no
+  // published version. Null when the instance does not report the nodes of
+  // the published version.
+  publishedNodes []n8n.workflow.node
   // Credentials the workflow's nodes use
   credentials() []n8n.credential
   // Caller policy
@@ -118,6 +129,24 @@ n8n.workflow @defaults("name active") {
   //
   // One of `none`, `non-manual`, `manual-only`, or `all`.
   redactionPolicy string
+  // Project the workflow belongs to
+  //
+  // Null when the instance does not report who owns the workflow.
+  project() n8n.project
+  // Who saved the published version of the workflow
+  //
+  // Display name of the account that saved the version now running, which can
+  // differ from the workflow's owner. A version saved by an integration
+  // carries a suffix, for example `(via MCP)`. Null when the workflow has no
+  // published version.
+  activeVersionAuthors string
+  // Whether the published version of the workflow runs on a schedule
+  //
+  // True when the published version has an enabled Schedule Trigger, Cron, or
+  // Interval node. Edits that are not published do not count, so this can
+  // differ from the schedules in `nodes`, which hold the current version.
+  // Null when the instance does not report the nodes of the published version.
+  runsOnSchedule bool
   // Whether the workflow is reachable over the Model Context Protocol (MCP)
   availableInMcp bool
 }
@@ -174,8 +203,94 @@ private n8n.workflow.node @defaults("name type") {
   onError string
   // Whether the node retries when it fails
   retryOnFail bool
+  // Schedules that start the workflow
+  //
+  // Set on Schedule Trigger, Cron, and Interval nodes. Null when an
+  // expression sets the whole schedule, and on other node types.
+  scheduleRules []n8n.workflow.node.scheduleRule
   // Credentials the node uses
   credentials() []n8n.credential
+}
+
+// n8n workflow schedule rule
+private n8n.workflow.node.scheduleRule @defaults("unit interval cronExpression") {
+  // Unit of the schedule
+  //
+  // One of `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, or `cron`
+  // for a rule written as a cron expression. Null when an expression sets it.
+  unit string
+  // Number of units between runs, for example 15 for every 15 minutes
+  //
+  // Reports the node's default when the workflow does not set it. Null on a
+  // `cron` rule and when an expression sets it.
+  interval int
+  // Cron expression
+  //
+  // Null on rules that are not `cron` and when an expression computes it.
+  cronExpression string
+  // Hour of the day the rule runs, 0 to 23
+  //
+  // Null when the workflow does not set it.
+  hour int
+  // Minute of the hour the rule runs, 0 to 59
+  //
+  // Null when the workflow does not set it.
+  minute int
+  // Days of the week a `weeks` rule runs, 0 for Sunday to 6 for Saturday
+  weekdays []int
+  // Day of the month a `months` rule runs
+  //
+  // Null when the workflow does not set it.
+  dayOfMonth int
+}
+
+// n8n project
+//
+// A project, the owner of workflows and credentials. Each user has a personal
+// project, and team projects are shared by their members. `users` lists who
+// works in the project, which for a personal project is the user it belongs
+// to. `id` and `users` are available on every instance; the other fields need
+// a license that includes projects. Select a project by name, for example
+// `n8n.projects.where(name == "Finance")`.
+n8n.project @defaults("id") {
+  // Project ID
+  id string
+  // Project name
+  //
+  // A personal project is named after its user and includes their email
+  // address.
+  name() string
+  // Project type, personal or team
+  type() string
+  // Project description
+  description() string
+  // User who created the project
+  //
+  // For a personal project this is the user it belongs to. Null when the
+  // instance does not record a creator or the account is not a listed user.
+  createdBy() n8n.user
+  // Time the project was created
+  createdAt() time
+  // Time the project was last updated
+  updatedAt() time
+  // Users who belong to the project
+  users() []n8n.user
+  // Members of the project with their project role
+  members() []n8n.project.member
+  // Workflows the project owns
+  workflows() []n8n.workflow
+}
+
+// n8n project member
+private n8n.project.member @defaults("id role") {
+  // ID of the member's account
+  id string
+  // Role in the project, for example project:admin, project:editor, or project:viewer
+  role string
+  // User the member is
+  //
+  // Null when the account is not a listed user, such as a service account.
+  user() n8n.user
 }
 
 // n8n credential
@@ -194,6 +309,10 @@ n8n.credential @defaults("name type") {
   createdAt time
   // Time the credential was last updated
   updatedAt time
+  // Project the credential belongs to
+  //
+  // Null when the instance does not report who owns the credential.
+  project() n8n.project
   // Workflows whose nodes use the credential
   workflows() []n8n.workflow
 }

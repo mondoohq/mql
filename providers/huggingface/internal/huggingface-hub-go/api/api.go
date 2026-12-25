@@ -590,6 +590,23 @@ func (a *API) ListOrgMemberTokens(ctx context.Context, org string) ([]models.Org
 	return listAllPages[models.OrgMemberToken](ctx, a, endpoint)
 }
 
+// ListServiceAccounts returns the service accounts of an organization, without
+// their access tokens.
+func (a *API) ListServiceAccounts(ctx context.Context, org string) ([]models.ServiceAccount, error) {
+	return listAllPages[models.ServiceAccount](ctx, a, fmt.Sprintf("organizations/%s/service-accounts", url.PathEscape(org)))
+}
+
+// GetServiceAccount returns one service account with the metadata of its
+// access tokens. The Hub never returns token values here.
+func (a *API) GetServiceAccount(ctx context.Context, org, serviceAccountID string) (*models.ServiceAccount, error) {
+	var account models.ServiceAccount
+	endpoint := fmt.Sprintf("organizations/%s/service-accounts/%s", url.PathEscape(org), url.PathEscape(serviceAccountID))
+	if err := a.request(ctx, http.MethodGet, endpoint, nil, &account); err != nil {
+		return nil, err
+	}
+	return &account, nil
+}
+
 // ListTrustedPublishers returns the trusted publishers configured on one
 // repository. The endpoint does not paginate.
 func (a *API) ListTrustedPublishers(ctx context.Context, repoType models.RepoType, repoID string) ([]models.TrustedPublisher, error) {

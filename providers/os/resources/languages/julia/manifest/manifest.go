@@ -79,7 +79,7 @@ func parseManifestV2(data []byte, filename string) (languages.Packages, error) {
 			pkgs = append(pkgs, &languages.Package{
 				Name:    name,
 				Version: entry.Version,
-				Purl:    julialang.NewPackageUrl(name, entry.Version),
+				Purl:    julialang.NewPackageUrl(name, entry.Version, entry.UUID),
 				EvidenceList: []*sbom.Evidence{
 					julialang.NewEvidence(filename),
 				},
@@ -122,7 +122,7 @@ func parseManifestV1(data []byte, filename string) (languages.Packages, error) {
 			pkgs = append(pkgs, &languages.Package{
 				Name:    name,
 				Version: entry.Version,
-				Purl:    julialang.NewPackageUrl(name, entry.Version),
+				Purl:    julialang.NewPackageUrl(name, entry.Version, entry.UUID),
 				EvidenceList: []*sbom.Evidence{
 					julialang.NewEvidence(filename),
 				},

@@ -65,19 +65,37 @@ type Credentials struct {
 	SharedSecret string
 }
 
+// CredentialSharedSecret is the User of the vault password credential that
+// carries the shared secret. A hosted scan sends:
+//
+//	login:          password{User: <username>,       Secret: <password>}
+//	two-factor key: password{User: "shared-secret",  Secret: <base32 shared secret>}  (omit without 2FA)
+const CredentialSharedSecret = OptionSharedSecret
+
 // GetCredentials resolves the credentials. A password credential on the
 // inventory config (user = username, secret = password) wins over
 // INWX_USERNAME / INWX_PASSWORD, so a stale environment never shadows an
-// explicit flag. The shared secret comes from the shared-secret option, else
-// INWX_SHARED_SECRET.
+// explicit flag. The shared secret comes from the password credential whose
+// User is "shared-secret", else the shared-secret option that inventories of
+// older versions carry, else INWX_SHARED_SECRET.
 func GetCredentials(conf *inventory.Config) Credentials {
 	c := Credentials{
 		User:         os.Getenv(EnvUser),
 		Password:     os.Getenv(EnvPassword),
 		SharedSecret: os.Getenv(EnvSharedSecret),
 	}
-	for _, cred := range conf.Credentials {
+	if v := conf.GetOptions()[OptionSharedSecret]; v != "" {
+		c.SharedSecret = v
+	}
+	var sharedSecret string
+	for _, cred := range conf.GetCredentials() {
 		if cred == nil || cred.Type != vault.CredentialType_password {
+			continue
+		}
+		if cred.User == CredentialSharedSecret {
+			if len(cred.Secret) != 0 {
+				sharedSecret = string(cred.Secret)
+			}
 			continue
 		}
 		if cred.User != "" {
@@ -87,8 +105,8 @@ func GetCredentials(conf *inventory.Config) Credentials {
 			c.Password = string(cred.Secret)
 		}
 	}
-	if v := conf.Options[OptionSharedSecret]; v != "" {
-		c.SharedSecret = v
+	if sharedSecret != "" {
+		c.SharedSecret = sharedSecret
 	}
 	return c
 }

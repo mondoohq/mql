@@ -264,10 +264,11 @@ func (o *mqlOktaGroup) applications() ([]any, error) {
 	client := conn.Client()
 	ctx := context.Background()
 
-	slice, resp, err := client.GroupAPI.
+	_, resp, sdkErr := client.GroupAPI.
 		ListAssignedApplicationsForGroup(ctx, o.Id.Data).
 		Limit(queryLimit).
 		Execute()
+	apps, err := oktaApplicationPages(resp, sdkErr)
 	if err != nil {
 		if isOktaFeatureUnavailable(resp, err) {
 			return oktaUnreadableList(&o.Applications)
@@ -276,34 +277,12 @@ func (o *mqlOktaGroup) applications() ([]any, error) {
 	}
 
 	list := []any{}
-	appendEntry := func(datalist []okta.ListApplications200ResponseInner) error {
-		for i := range datalist {
-			app, err := oktaApplicationFromUnion(datalist[i])
-			if err != nil {
-				return err
-			}
-			r, err := newMqlOktaApplication(o.MqlRuntime, app)
-			if err != nil {
-				return err
-			}
-			list = append(list, r)
-		}
-		return nil
-	}
-
-	if err := appendEntry(slice); err != nil {
-		return nil, err
-	}
-
-	for resp != nil && resp.HasNextPage() {
-		var page []okta.ListApplications200ResponseInner
-		resp, err = resp.Next(&page)
+	for _, app := range apps {
+		r, err := newMqlOktaApplication(o.MqlRuntime, app)
 		if err != nil {
 			return nil, err
 		}
-		if err := appendEntry(page); err != nil {
-			return nil, err
-		}
+		list = append(list, r)
 	}
 	return list, nil
 }

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -33,6 +33,8 @@ type mqlGithubRepositoryActionsSettingsInternal struct {
 	contributorApprovalSetting actionsSetting[github.ContributorApprovalPermissions]
 	forkPrWorkflowsSetting     actionsSetting[github.WorkflowsPermissions]
 	retentionSetting           actionsSetting[github.ArtifactPeriod]
+	cacheRetentionSetting      actionsSetting[github.ActionsCacheRetentionLimit]
+	cacheSizeSetting           actionsSetting[github.ActionsCacheStorageLimit]
 }
 
 type mqlGithubOrganizationActionsSettingsInternal struct {
@@ -189,7 +191,7 @@ func (g *mqlGithubOrganizationActionsSettings) actionsAllowlist() (*github.Actio
 			return
 		}
 		conn := g.MqlRuntime.Connection.(*connection.GithubConnection)
-		allowed, _, err := conn.Client().Organizations.GetActionsAllowed(conn.Context(), g.orgLogin)
+		allowed, _, err := conn.Client().Actions.GetActionsAllowed(conn.Context(), g.orgLogin)
 		if err != nil {
 			g.allowlist, g.allowlistErr = classifyAllowlistErr(err, g.orgLogin)
 			return

@@ -249,6 +249,10 @@ func (a *mqlAwsCloudfront) distributions() ([]any, error) {
 		}
 	}
 
+	res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+		tags := item.(*mqlAwsCloudfrontDistribution).GetTags()
+		return tags.Data, tags.Error
+	})
 	return res, nil
 }
 

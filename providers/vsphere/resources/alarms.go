@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/vmware/govmomi/alarm"
-	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/property"
 	"github.com/vmware/govmomi/vim25/mo"
 	"go.mondoo.com/mql/llx"
@@ -28,11 +27,10 @@ func (v *mqlVsphere) alarms() ([]any, error) {
 	ctx := context.Background()
 	client := conn.Client().Client
 
-	// Alarm definitions are registered on inventory entities and inherited down
-	// the hierarchy; querying the root folder returns the full set of alarms
-	// visible at the top of the inventory (the default vCenter alarms plus any
-	// defined globally).
-	defs, err := alarm.NewManager(client).GetAlarm(ctx, object.NewRootFolder(client))
+	// Alarm definitions are registered on inventory entities. Without an entity
+	// vCenter returns the definitions of every visible one, not only those on
+	// the root folder.
+	defs, err := alarm.NewManager(client).GetAlarm(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list alarm definitions: %w", err)
 	}

@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/network/connection"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 )
 
 // defaultSmtpPort is where mail servers accept mail from other servers.
@@ -41,18 +42,18 @@ func initSmtp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string
 	}
 
 	if target, ok := args["target"]; ok {
-		m := reTarget.FindStringSubmatch(target.Value.(string))
-		if len(m) == 0 {
+		targetAddress, targetPort, ok := splitTarget(target.Value.(string))
+		if !ok {
 			return nil, nil, errors.New("target must be provided in the form of: target:port or target (port 25)")
 		}
-		if len(m[2]) != 0 {
-			rawPort, err := strconv.ParseUint(m[2][1:], 10, 16)
+		if targetPort != "" {
+			rawPort, err := strconv.ParseUint(targetPort, 10, 16)
 			if err != nil {
-				return nil, nil, errors.New("failed to parse port: " + m[2])
+				return nil, nil, errors.New("failed to parse port: " + targetPort)
 			}
 			port = int64(rawPort)
 		}
-		address = m[1]
+		address = targetAddress
 		delete(args, "target")
 	}
 
@@ -112,7 +113,7 @@ func readSmtpSession(proto, addr string, dialTimeout time.Duration) (*smtpSessio
 	if err := conn.SetDeadline(time.Now().Add(smtpExchangeTimeout)); err != nil {
 		return nil, err
 	}
-	return smtpExchange(textproto.NewConn(conn), ehloName(conn.LocalAddr()))
+	return smtpExchange(textproto.NewConn(conn), starttls.EHLOName(conn.LocalAddr()))
 }
 
 func smtpExchange(tp *textproto.Conn, ehlo string) (*smtpSession, error) {
@@ -159,44 +160,6 @@ func smtpExchange(tp *textproto.Conn, ehlo string) (*smtpSession, error) {
 	return res, nil
 }
 
-// errNoStartTLS is returned when a server's EHLO reply does not offer STARTTLS.
-var errNoStartTLS = errors.New("the SMTP server does not offer STARTTLS")
-
-// smtpStartTLS upgrades conn to TLS the way a mail client does: it reads the
-// greeting, sends EHLO, and sends STARTTLS. On success the server waits for
-// the ClientHello. The server sends nothing between its 220 reply to STARTTLS
-// and the handshake, so no TLS byte is left in the reader this drops.
-func smtpStartTLS(conn net.Conn) error {
-	tp := textproto.NewConn(conn)
-	if _, _, err := tp.ReadResponse(220); err != nil {
-		return errors.Wrap(err, "no SMTP greeting")
-	}
-	id, err := tp.Cmd("EHLO %s", ehloName(conn.LocalAddr()))
-	if err != nil {
-		return err
-	}
-	tp.StartResponse(id)
-	_, reply, err := tp.ReadResponse(250)
-	tp.EndResponse(id)
-	if err != nil {
-		return errors.Wrap(err, "EHLO rejected")
-	}
-	if _, ok := parseEhloExtensions(reply)["STARTTLS"]; !ok {
-		return errNoStartTLS
-	}
-	id, err = tp.Cmd("STARTTLS")
-	if err != nil {
-		return err
-	}
-	tp.StartResponse(id)
-	_, _, err = tp.ReadResponse(220)
-	tp.EndResponse(id)
-	if err != nil {
-		return errors.Wrap(err, "STARTTLS refused")
-	}
-	return nil
-}
-
 func (s *mqlSmtp) tls() (*mqlTls, error) {
 	session, err := s.probe()
 	if err != nil {
@@ -220,19 +183,6 @@ func (s *mqlSmtp) tls() (*mqlTls, error) {
 		return nil, err
 	}
 	return o.(*mqlTls), nil
-}
-
-// ehloName is the address literal of the local end of the connection, which
-// RFC 5321 4.1.4 allows a client without a resolvable name to send.
-func ehloName(local net.Addr) string {
-	tcp, ok := local.(*net.TCPAddr)
-	if !ok || tcp.IP == nil {
-		return "[127.0.0.1]"
-	}
-	if ip4 := tcp.IP.To4(); ip4 != nil {
-		return "[" + ip4.String() + "]"
-	}
-	return "[IPv6:" + tcp.IP.String() + "]"
 }
 
 // parseEhloExtensions reads the EHLO reply text, its lines joined by newlines.

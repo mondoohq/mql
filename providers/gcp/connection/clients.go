@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/go-cleanhttp"
@@ -20,6 +21,7 @@ import (
 	"google.golang.org/api/option"
 	"google.golang.org/api/transport"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // scopeCacheKey builds an order-independent cache key from a scope set so that
@@ -32,20 +34,48 @@ func scopeCacheKey(scopes []string) string {
 	return strings.Join(sorted, " ")
 }
 
+// authCache memoizes the HTTP client and the credentials per sorted scope set
+// (see scopeCacheKey), so that the auth stack (credential parse, token source,
+// HTTP transport) is built once rather than on every API call.
+type authCache struct {
+	clients sync.Map
+	creds   sync.Map
+}
+
+func (c *GcpConnection) auth() *authCache {
+	if c.sharedAuth != nil {
+		return c.sharedAuth
+	}
+	return &c.ownAuth
+}
+
+// ShareAuth makes c use the credentials and HTTP clients of parent, so that a
+// child asset reuses the parent's access tokens and open connections instead of
+// requesting and opening its own. It does nothing when the two authenticate
+// differently. Call it before the connection is used.
+func (c *GcpConnection) ShareAuth(parent *GcpConnection) {
+	if parent == nil || parent == c ||
+		c.opts.serviceAccountSubject != parent.opts.serviceAccountSubject ||
+		!proto.Equal(c.opts.cred, parent.opts.cred) {
+		return
+	}
+	c.sharedAuth = parent.auth()
+}
+
 // Credentials returns OAuth credentials for the given scopes, building them
 // once per scope set and caching the result on the connection. The credentials
 // carry a token source that refreshes internally, so reuse is both correct and
 // avoids re-parsing the service account / re-reading ADC on every call.
 func (c *GcpConnection) Credentials(scopes ...string) (*googleoauth.Credentials, error) {
 	key := scopeCacheKey(scopes)
-	if v, ok := c.credsCache.Load(key); ok {
+	if v, ok := c.auth().creds.Load(key); ok {
 		return v.(*googleoauth.Credentials), nil
 	}
 	creds, err := c.buildCredentials(scopes...)
 	if err != nil {
 		return nil, err
 	}
-	actual, _ := c.credsCache.LoadOrStore(key, creds)
+	actual, _ := c.auth().creds.LoadOrStore(key, creds)
 	return actual.(*googleoauth.Credentials), nil
 }
 
@@ -74,14 +104,14 @@ func (c *GcpConnection) buildCredentials(scopes ...string) (*googleoauth.Credent
 // concurrent use, so the cached instance is shared across all callers.
 func (c *GcpConnection) Client(scope ...string) (*http.Client, error) {
 	key := scopeCacheKey(scope)
-	if v, ok := c.clientCache.Load(key); ok {
+	if v, ok := c.auth().clients.Load(key); ok {
 		return v.(*http.Client), nil
 	}
 	client, err := c.buildClient(scope...)
 	if err != nil {
 		return nil, err
 	}
-	actual, _ := c.clientCache.LoadOrStore(key, client)
+	actual, _ := c.auth().clients.LoadOrStore(key, client)
 	return actual.(*http.Client), nil
 }
 
@@ -102,7 +132,7 @@ func (c *GcpConnection) Client(scope ...string) (*http.Client, error) {
 // The scopes must match the call site's, though the order does not matter:
 // Client keys the cache on a sorted scope set.
 func (c *GcpConnection) UseHTTPClient(client *http.Client, scopes ...string) {
-	c.clientCache.Store(scopeCacheKey(scopes), client)
+	c.auth().clients.Store(scopeCacheKey(scopes), client)
 }
 
 func (c *GcpConnection) buildClient(scope ...string) (*http.Client, error) {
@@ -126,8 +156,9 @@ func (c *GcpConnection) buildClient(scope ...string) (*http.Client, error) {
 		return nil, err
 	}
 
-	// wrap the transport so every Google API call is traced at Debug level
-	client.Transport = newApiTraceTransport(client.Transport)
+	// wrap the transport so every Google API call is traced at Debug level,
+	// and calls rejected for quota (HTTP 429) are retried with backoff
+	client.Transport = newQuotaRetryTransport(newApiTraceTransport(client.Transport))
 	return client, nil
 }
 
@@ -188,7 +219,8 @@ func loggingUnaryInterceptor(ctx context.Context, method string, req, reply any,
 }
 
 // GRPCClientTraceOption returns a client option that installs the Debug-level
-// gRPC tracing interceptor. Pass it alongside option.WithCredentials when
+// gRPC tracing interceptor, behind one that retries calls rejected for quota
+// (ResourceExhausted) with backoff. Pass it alongside option.WithCredentials when
 // constructing a cloud.google.com/go (gRPC) client so its API calls are traced
 // the same way HTTP calls are by apiTraceTransport. Example:
 //
@@ -197,7 +229,7 @@ func loggingUnaryInterceptor(ctx context.Context, method string, req, reply any,
 //		connection.GRPCClientTraceOption(),
 //	)
 func GRPCClientTraceOption() option.ClientOption {
-	return option.WithGRPCDialOption(grpc.WithChainUnaryInterceptor(loggingUnaryInterceptor))
+	return option.WithGRPCDialOption(grpc.WithChainUnaryInterceptor(quotaRetryUnaryInterceptor, loggingUnaryInterceptor))
 }
 
 // defaultAuth builds an HTTP client from Application Default Credentials.

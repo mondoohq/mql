@@ -16,8 +16,9 @@ An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
-`RelationalDatabasesReadOnly` and `RedisReadOnly` permission sets, scoped to the
-organization, cover everything the provider reads.
+`RelationalDatabasesReadOnly`, `RedisReadOnly` and `AuditTrailReadOnly`
+permission sets, scoped to the organization, cover everything the provider
+reads. `AuditTrailReadOnly` is needed only for `lastActivity`.
 
 ## Authentication
 
@@ -98,6 +99,17 @@ mql> scaleway.iamUsers.where(mfaEnabled == false) { email type lastLoginAt }
 ```shell
 mql> scaleway.iamApiKeys.where(expiresAt == null) { accessKey description user.email application.name }
 ```
+
+**IAM applications that made no API call in the last 90 days**
+
+```shell
+mql> scaleway.iamApplications.where(lastActivity == null) { name apiKeys { accessKey expiresAt } }
+```
+
+`lastActivity` on a user or an application is the newest Audit Trail event the
+principal made, from the 90 days Audit Trail keeps. Audit Trail records the
+principal of a call, not the API key it used, so activity is per user or
+application rather than per key.
 
 **Policies that grant full access on the whole organization**
 

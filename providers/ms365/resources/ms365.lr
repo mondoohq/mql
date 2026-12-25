@@ -2306,6 +2306,10 @@ private microsoft.conditionalAccess.policy.conditions @defaults("id applications
   userRiskLevels []string
   // Users, groups, and roles included in and excluded from the policy. Either users or clientApplications is required.
   users microsoft.conditionalAccess.policy.conditions.users
+  // Device filter the policy applies to or excludes
+  //
+  // Null when the policy sets no device filter.
+  devices microsoft.conditionalAccess.policy.conditions.devices
   // Insider risk levels included in the policy. The possible values are: minor, moderate, elevated, unknownFutureValue.
   insiderRiskLevels string
 }
@@ -2428,6 +2432,49 @@ private microsoft.conditionalAccess.policy.conditions.users @defaults("includeUs
   includeRolesRefs() []microsoft.rolemanagement.roledefinition
   // Roles excluded from scope of policy
   excludeRolesRefs() []microsoft.rolemanagement.roledefinition
+  // Guest and external users in scope of policy
+  //
+  // Null when the policy includes no guest or external user types.
+  includeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+  // Guest and external users excluded from scope of policy
+  //
+  // Null when the policy excludes no guest or external user types.
+  excludeGuestsOrExternalUsers microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers
+}
+
+// Guest and external user types included in or excluded from a Conditional Access policy
+//
+// The guestOrExternalUserTypes list holds the user types in scope, for example
+// internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser,
+// otherExternalUser, or serviceProvider. externalTenantsMembershipKind says whether
+// the condition covers all external tenants or only the ones in externalTenantIds.
+private microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers @defaults("guestOrExternalUserTypes externalTenantsMembershipKind") {
+  // Guest or external user types in scope
+  //
+  // Possible values are: none, internalGuest, b2bCollaborationGuest, b2bCollaborationMember, b2bDirectConnectUser, otherExternalUser, serviceProvider, unknownFutureValue.
+  guestOrExternalUserTypes []string
+  // Which external tenants the condition covers
+  //
+  // Possible values are: all, enumerated, unknownFutureValue. Null when the policy names no external tenants.
+  externalTenantsMembershipKind string
+  // IDs of the external tenants the condition covers
+  //
+  // Set when externalTenantsMembershipKind is enumerated, empty otherwise.
+  externalTenantIds []string
+}
+
+// Device filter of a Conditional Access policy
+//
+// The deviceFilterRule is a rule expression over device properties, for example
+// `device.trustType -eq "ServerAD"`. deviceFilterMode says whether devices matching
+// the rule are included in or excluded from the policy.
+private microsoft.conditionalAccess.policy.conditions.devices @defaults("deviceFilterMode deviceFilterRule") {
+  // Whether matching devices are included in or excluded from the policy
+  //
+  // Possible values are: include, exclude.
+  deviceFilterMode string
+  // Rule expression that selects the devices
+  deviceFilterRule string
 }
 
 // Locations included in and excluded from a Conditional Access policy
@@ -2661,6 +2708,25 @@ private microsoft.user @defaults("id displayName userPrincipalName") {
   // them now. Requires the RoleEligibilitySchedule.Read.Directory
   // permission and Microsoft Entra ID P2.
   directoryRoleEligibilities() []microsoft.identityAndAccess.roleEligibilityScheduleInstance
+  // Agent identity that signs in as this user
+  //
+  // Set only for an agent user, the user account an AI agent works through
+  // when it needs a mailbox, group memberships, or other access that requires
+  // a user. Null for every other user, and when the agent identity no longer
+  // exists. Requires the User.Read.All and Application.Read.All permissions.
+  agentIdentity() microsoft.serviceprincipal
+  // Users responsible for this user's access
+  //
+  // Sponsors answer for the access of a guest or an agent user and keep its
+  // information up to date. Groups that sponsor the user are in
+  // sponsorGroups. Costs one request per user, shared with sponsorGroups.
+  // Requires the User.Read.All permission.
+  sponsors() []microsoft.user
+  // Groups responsible for this user's access
+  //
+  // The groups among the user's sponsors. Requires the User.Read.All
+  // permission, and GroupMember.Read.All to read the groups.
+  sponsorGroups() []microsoft.group
 }
 
 // Microsoft user authentication method states
@@ -3325,8 +3391,17 @@ private microsoft.domain @defaults("id") {
   // Whether the domain is verified
   isVerified bool
   // Domain password notification window (days)
+  //
+  // How many days before a password expires its user is told. Null when
+  // Microsoft reports no value for the domain, in which case Microsoft
+  // documents a default of 14 days.
   passwordNotificationWindowInDays int
   // Domain password validity period (days)
+  //
+  // How long a password is valid before it must be changed. A value of
+  // 2147483647 means that passwords never expire. Null when Microsoft reports
+  // no value for the domain, in which case Microsoft documents a default of 90
+  // days.
   passwordValidityPeriodInDays int
   // Services the domain is configured to support
   //
@@ -3865,6 +3940,23 @@ microsoft.serviceprincipal @defaults("name") {
   homepageUrl string
   // Service principal terms of service URL
   termsOfServiceUrl string
+  // Whether the service principal is the identity of an AI agent
+  //
+  // True for a Microsoft Entra agent identity, the account an AI agent signs
+  // in with. False for an application, for a managed identity, and for the
+  // blueprint principal that agent identities are created from.
+  isAgentIdentity bool
+  // When the agent identity was created
+  //
+  // Null for a service principal that is not an agent identity.
+  agentIdentityCreatedAt() time
+  // Blueprint principal the agent identity was created from
+  //
+  // The service principal of the agent identity blueprint, which holds the
+  // configuration and credentials its agent identities share. Null for a
+  // service principal that is not an agent identity, and when the tenant has
+  // no service principal for the blueprint.
+  agentIdentityBlueprint() microsoft.serviceprincipal
   // Lifecycle policy compliance state of the agent identity
   //
   // One of compliant, warning, warningNotify, nonCompliant, or
@@ -7499,6 +7591,16 @@ ms365.exchangeonline {
   // The rules that turn the Standard and Strict preset security policies on
   // and decide who they cover.
   protectionPolicyRules() []ms365.exchangeonline.protectionPolicyRule
+  // Safe Links rules
+  //
+  // The rules that turn custom Safe Links policies on and decide who they
+  // cover. A custom policy without an enabled rule protects no one.
+  safeLinksRules() []ms365.exchangeonline.safeLinksRule
+  // Safe Attachments rules
+  //
+  // The rules that turn custom Safe Attachments policies on and decide who
+  // they cover. A custom policy without an enabled rule protects no one.
+  safeAttachmentRules() []ms365.exchangeonline.safeAttachmentRule
 }
 
 // Exchange Online preset security policy rule
@@ -7692,6 +7794,11 @@ private ms365.exchangeonline.reportSubmissionPolicy {
   reportChatMessageEnabled bool
   // Whether to report chat messages to a customized address
   reportChatMessageToCustomizedAddressEnabled bool
+  // Addresses to report Teams chat messages
+  //
+  // The reporting mailboxes that receive Teams messages users report, used
+  // when reportChatMessageToCustomizedAddressEnabled is true.
+  reportChatMessageAddresses []string
   // Whether to send reports to Microsoft
   enableReportToMicrosoft bool
   // Whether to show a message before submission
@@ -7998,6 +8105,12 @@ private ms365.teams.clientConfig {
   allowResourceAccountSendMessage bool
   // Whether scoped people search and access is allowed
   allowScopedPeopleSearchandAccess bool
+  // Domains allowed to send email into channels
+  //
+  // The domains from the RestrictedSenderList setting ("Accept channel email
+  // from these SMTP domains" in the Teams admin center). An empty list means
+  // email from any domain is accepted when allowEmailIntoChannel is true.
+  allowedChannelEmailSenderDomains []string
 }
 
 // Microsoft 365 Teams tenant federation configuration
@@ -8350,6 +8463,49 @@ private ms365.exchangeonline.safeLinksPolicyEntry @defaults("name enableSafeLink
   deliverMessageAfterScan bool
   // Whether URL rewriting is disabled
   disableUrlRewrite bool
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Links rule applies the policy, which is the case for
+  // the built-in and preset policies (see protectionPolicyRules) and for a
+  // custom policy that protects no one.
+  rule() ms365.exchangeonline.safeLinksRule
+}
+
+// Exchange Online Safe Links rule
+//
+// Rule returned by Get-SafeLinksRule, selected by `name`, that turns on one custom
+// Safe Links policy and decides who it covers. `safeLinksPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeLinksRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Links policy the rule applies
+  safeLinksPolicy() ms365.exchangeonline.safeLinksPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online Safe Attachments policy
@@ -8374,6 +8530,49 @@ private ms365.exchangeonline.safeAttachmentPolicyEntry @defaults("name enable ac
   redirectAddress string
   // Quarantine policy applied to detected attachments
   quarantineTag string
+  // Rule that turns the policy on and decides who it covers
+  //
+  // Null when no Safe Attachments rule applies the policy, which is the case
+  // for the built-in and preset policies (see protectionPolicyRules) and for
+  // a custom policy that protects no one.
+  rule() ms365.exchangeonline.safeAttachmentRule
+}
+
+// Exchange Online Safe Attachments rule
+//
+// Rule returned by Get-SafeAttachmentRule, selected by `name`, that turns on one custom
+// Safe Attachments policy and decides who it covers. `safeAttachmentPolicy` is the policy the
+// rule applies, `state` reports whether the rule is enabled, `priority`
+// orders the rules, and the recipient conditions (`sentTo`, `sentToMemberOf`,
+// `recipientDomainIs`) and exceptions (`exceptIfSentTo`,
+// `exceptIfSentToMemberOf`, `exceptIfRecipientDomainIs`) report its scope.
+private ms365.exchangeonline.safeAttachmentRule @defaults("name state priority") {
+  // Rule identity
+  identity string
+  // Rule name
+  name string
+  // Whether the rule is enabled (Enabled, Disabled)
+  state string
+  // Rule priority, where a lower number is evaluated first
+  priority int
+  // Safe Attachments policy the rule applies
+  safeAttachmentPolicy() ms365.exchangeonline.safeAttachmentPolicyEntry
+  // Recipients the rule applies to
+  sentTo []string
+  // Groups whose members the rule applies to
+  sentToMemberOf []string
+  // Recipient domains the rule applies to
+  recipientDomainIs []string
+  // Recipients excluded from the rule
+  exceptIfSentTo []string
+  // Groups whose members are excluded from the rule
+  exceptIfSentToMemberOf []string
+  // Recipient domains excluded from the rule
+  exceptIfRecipientDomainIs []string
+  // Free-form administrator comment on the rule
+  comment string
+  // When the rule was last changed
+  whenChanged time
 }
 
 // Exchange Online malware filter policy

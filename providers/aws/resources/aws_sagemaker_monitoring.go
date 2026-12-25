@@ -218,6 +218,7 @@ func (a *mqlAwsSagemakerEndpointConfig) enableNetworkIsolation() (bool, error) {
 		return false, err
 	}
 	if resp.EnableNetworkIsolation == nil {
+		a.EnableNetworkIsolation.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
 	return *resp.EnableNetworkIsolation, nil
@@ -355,6 +356,8 @@ func sagemakerBuildEndpointConfigProductionVariants(runtime *plugin.Runtime, par
 				"volumeSizeInGB":                    llx.IntData(volumeSize),
 				"modelDataDownloadTimeoutInSeconds": llx.IntData(downloadTimeout),
 				"acceleratorType":                   llx.StringData(string(v.AcceleratorType)),
+				// SageMaker documents SSM access as disabled by default.
+				"ssmAccessEnabled": llx.BoolData(convert.ToValue(v.EnableSSMAccess)),
 			})
 		if err != nil {
 			return nil, err
@@ -606,6 +609,125 @@ func (a *mqlAwsSagemakerMonitoringSchedule) failureReason() (string, error) {
 		return "", err
 	}
 	return convert.ToValue(resp.FailureReason), nil
+}
+
+// jobRoleArn returns the role the schedule's monitoring jobs run as: from the
+// job definition embedded in the schedule, or from the one it names. It is
+// empty when the named job definition no longer exists.
+func (a *mqlAwsSagemakerMonitoringSchedule) jobRoleArn() (string, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return "", sagemakerError(err, "sagemaker:DescribeMonitoringSchedule")
+	}
+	cfg := resp.MonitoringScheduleConfig
+	if cfg == nil {
+		return "", nil
+	}
+	if cfg.MonitoringJobDefinition != nil {
+		return convert.ToValue(cfg.MonitoringJobDefinition.RoleArn), nil
+	}
+	name := cfg.MonitoringJobDefinitionName
+	if convert.ToValue(name) == "" {
+		return "", nil
+	}
+	kind := cfg.MonitoringType
+	if kind == "" {
+		kind = resp.MonitoringType
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Sagemaker(a.Region.Data)
+	ctx := context.Background()
+	var roleArn *string
+	var permission string
+	switch kind {
+	case sagemakerTypes.MonitoringTypeDataQuality:
+		permission = "sagemaker:DescribeDataQualityJobDefinition"
+		out, derr := svc.DescribeDataQualityJobDefinition(ctx, &sagemaker.DescribeDataQualityJobDefinitionInput{JobDefinitionName: name})
+		if err = derr; err == nil {
+			roleArn = out.RoleArn
+		}
+	case sagemakerTypes.MonitoringTypeModelQuality:
+		permission = "sagemaker:DescribeModelQualityJobDefinition"
+		out, derr := svc.DescribeModelQualityJobDefinition(ctx, &sagemaker.DescribeModelQualityJobDefinitionInput{JobDefinitionName: name})
+		if err = derr; err == nil {
+			roleArn = out.RoleArn
+		}
+	case sagemakerTypes.MonitoringTypeModelBias:
+		permission = "sagemaker:DescribeModelBiasJobDefinition"
+		out, derr := svc.DescribeModelBiasJobDefinition(ctx, &sagemaker.DescribeModelBiasJobDefinitionInput{JobDefinitionName: name})
+		if err = derr; err == nil {
+			roleArn = out.RoleArn
+		}
+	case sagemakerTypes.MonitoringTypeModelExplainability:
+		permission = "sagemaker:DescribeModelExplainabilityJobDefinition"
+		out, derr := svc.DescribeModelExplainabilityJobDefinition(ctx, &sagemaker.DescribeModelExplainabilityJobDefinitionInput{JobDefinitionName: name})
+		if err = derr; err == nil {
+			roleArn = out.RoleArn
+		}
+	default:
+		return "", fmt.Errorf("monitoring job definition %q has unknown type %q", *name, kind)
+	}
+	if err != nil {
+		if isSagemakerNotFound(err) {
+			return "", nil
+		}
+		return "", sagemakerError(err, permission)
+	}
+	return convert.ToValue(roleArn), nil
+}
+
+func (a *mqlAwsSagemakerMonitoringSchedule) iamRole() (*mqlAwsIamRole, error) {
+	roleArn, err := a.jobRoleArn()
+	if err != nil {
+		return nil, err
+	}
+	role, err := sagemakerRoleByArn(a.MqlRuntime, roleArn)
+	if err != nil {
+		return nil, err
+	}
+	if role == nil {
+		a.IamRole.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return role, nil
+}
+
+// lastExecution returns the summary of the last execution. It is empty when
+// the schedule has not run.
+func (a *mqlAwsSagemakerMonitoringSchedule) lastExecution() (sagemakerTypes.MonitoringExecutionSummary, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return sagemakerTypes.MonitoringExecutionSummary{}, sagemakerError(err, "sagemaker:DescribeMonitoringSchedule")
+	}
+	return convert.ToValue(resp.LastMonitoringExecutionSummary), nil
+}
+
+func (a *mqlAwsSagemakerMonitoringSchedule) lastExecutionStatus() (string, error) {
+	e, err := a.lastExecution()
+	if err != nil {
+		return "", err
+	}
+	status := string(e.MonitoringExecutionStatus)
+	return sagemakerOptString(&status, &a.LastExecutionStatus)
+}
+
+func (a *mqlAwsSagemakerMonitoringSchedule) lastExecutionScheduledAt() (*time.Time, error) {
+	e, err := a.lastExecution()
+	if err != nil {
+		return nil, err
+	}
+	if e.ScheduledTime == nil {
+		a.LastExecutionScheduledAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return e.ScheduledTime, nil
+}
+
+func (a *mqlAwsSagemakerMonitoringSchedule) lastExecutionFailureReason() (string, error) {
+	e, err := a.lastExecution()
+	if err != nil {
+		return "", err
+	}
+	return sagemakerOptString(e.FailureReason, &a.LastExecutionFailureReason)
 }
 
 // ---- Monitoring Schedule Config ----

@@ -208,7 +208,10 @@ url @defaults("string") @global {
 //
 // TLS posture of a network endpoint. Initialize with
 // `tls("host:port")` (an optional `domainName` enables SNI
-// testing). Surfaces every TLS / SSL version the endpoint accepts,
+// testing). For a port that opens in cleartext, such as a mail, directory,
+// FTP, XMPP, or PostgreSQL port, name the protocol that upgrades it:
+// `tls("mail.example.com:143", startTls: "imap")`.
+// Surfaces every TLS / SSL version the endpoint accepts,
 // the cipher suites and extensions advertised, the version, cipher,
 // and key-exchange group a modern client actually negotiates, and the
 // served certificate chain (both the SNI-aware chain and the
@@ -216,17 +219,26 @@ url @defaults("string") @global {
 // versions, weak ciphers, expired certs, and missing OCSP / SCT
 // support.
 tls @defaults("socket domainName") @global {
-  init(target string)
+  init(target string, startTls? string)
   // Socket of this connection
   socket socket
   // An optional domain name to test
   domainName string
   // Application protocol that upgrades the connection to TLS, e.g. smtp
   //
-  // Every handshake on the connection is preceded by that protocol's
-  // exchange, such as SMTP's EHLO and STARTTLS. Empty for an endpoint that
-  // speaks TLS from the first byte. Set when this connection is reached
-  // through `smtp.tls`.
+  // One of `smtp`, `imap`, `pop3`, `ldap`, `ftp`, `xmpp`, `xmpp-server`, or
+  // `postgres`. Every handshake on the connection is preceded by that
+  // protocol's exchange, such as SMTP's EHLO and STARTTLS, LDAP's StartTLS
+  // extended operation, FTP's `AUTH TLS`, or PostgreSQL's SSLRequest. Empty
+  // for an endpoint that speaks TLS from the first byte. Set at init, or by
+  // `smtp.tls`. A protocol the port does not speak leaves the TLS fields
+  // null, after a wait of up to 30 seconds when the server does not answer.
+  //
+  // `xmpp` opens a client-to-server stream (port 5222) and `xmpp-server` a
+  // server-to-server stream (port 5269). Both address the server by
+  // `domainName`, which has to be a domain the server hosts, not merely the
+  // name of the machine: `tls("example.com:5222", startTls: "xmpp")`. `ftp`
+  // covers the control connection.
   startTls string
   // Raw TLS/SSL handshake findings for this connection
   //
@@ -543,6 +555,18 @@ certificate @defaults("serial subject.commonName subject.dn") @global {
   // `Ed448`, `X25519` or `X448` for keys whose algorithm fixes the curve. Null
   // for RSA, DSA, ML-DSA, ML-KEM, SLH-DSA and composite keys.
   publicKeyCurve() string
+  // SHA-256 digest of the certificate's subject public key info
+  //
+  // Lowercase hex SHA-256 over the DER subjectPublicKeyInfo of the
+  // certificate, the value `openssl x509 -pubkey -noout | openssl pkey -pubin
+  // -outform DER | sha256sum` prints. It identifies the key pair, not the
+  // certificate: a renewed certificate that keeps its key has the same value,
+  // as does every other certificate issued for that key, and it equals
+  // privatekey.spkiSha256 of the matching private key file. The bytes are
+  // hashed as the certificate carries them, so a key whose algorithm is not
+  // recognized still has a value. For the digest of the certificate itself
+  // use `fingerprints`.
+  spkiSha256() string
   // Whether the certificate has expired
   isExpired() bool
   // Whether Signed Certificate Timestamps (SCTs) are present (Certificate Transparency)
@@ -960,6 +984,9 @@ dns @defaults("fqdn") @global {
   // instead of a full record-type sweep. That keeps it affordable to
   // instantiate per element of a list, such as checking the reverse DNS of
   // every mail exchanger.
+  //
+  // Empty when the scan target is an IP address, which has no name to resolve:
+  // `network.host.reverseRecords` looks up the target address itself.
   reverseRecords(fqdn) []dns.record
 }
 
@@ -1453,6 +1480,14 @@ network.host @defaults("fqdn") @root {
   domainName() domainName
   // DNS records for this host
   dns() dns
+  // Reverse DNS (PTR) records of the address this connection targets
+  //
+  // The names the owner of the address gives it. Anyone can put any name
+  // there, so it is a hint until the name resolves back to the address. Empty
+  // when the address has no PTR record, and an error when the lookup failed.
+  // Null when the target is a name: `dns.reverseRecords` looks up the
+  // addresses a name resolves to.
+  reverseRecords() []dns.record
   // TLS endpoint of this host
   tls() tls
   // SMTP endpoint of this host, on port 25

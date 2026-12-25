@@ -295,6 +295,13 @@ private k8s.namespace @defaults("name created") @root {
   name string
   // Kubernetes object creation timestamp
   created time
+  // Whether the namespace is only referenced, not declared
+  //
+  // True for a scan of a manifest or an admission review that places objects in
+  // the namespace without holding a Namespace object for it. Its labels, and
+  // the Pod Security fields read from them, are then empty because nothing was
+  // read. Always false for a cluster.
+  inferred bool
   // Full resource manifest
   manifest() dict
   // Kubernetes object type
@@ -3733,7 +3740,7 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // True when no pod and no workload pod template (Deployment, StatefulSet,
   // DaemonSet, ReplicaSet, Job, CronJob, or ReplicationController) consumes
   // the Secret through a volume, environment variable, or image-pull
-  // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
+  // reference, no Ingress, Gateway, or ListenerSet names it for TLS, no PersistentVolume
   // names it as a storage driver credential, and no service account lists it
   // among its tokens or image-pull secrets, and the Secret is not a token that
   // authenticates as an existing service account (serviceAccount). A signal
@@ -5061,8 +5068,17 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // Published protocols such as TCP, UDP, HTTP, HTTPS, or TLS
   protocols []string
   // Whether this exposure appears reachable from the public Internet
+  //
+  // Null when that depends on the public addresses of the nodes and the nodes
+  // could not be read. The exposureReason then ends in NodesUnknown.
   internetExposed bool
   // Classification reason, for example publicLoadBalancerAddress, nodePortPublicNode, publicIngressAddress, or gatewayPublicAddress
+  //
+  // nodePortNodesUnknown (Service), hostPortNodesUnknown, and
+  // hostNetworkNodesUnknown (Pod) mean that the nodes could not be read, which
+  // needs permission to list nodes, so internetExposed is not known.
+  // hostPortLoopback means that every hostPort of the pod is bound to a
+  // loopback address, which only the node itself can reach.
   exposureReason string
   // Network classifications such as internet, private, hostname, restrictedSourceRange, or internalOnly
   networkClassifications []string
@@ -5143,7 +5159,7 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // reachable from the Internet. For a pod on the host network or with a
   // hostPort, the node the pod runs on. Empty for exposures published only
   // through a load balancer, Ingress, Gateway, or external IP, and for pods
-  // that are not scheduled yet.
+  // that are not scheduled yet. Null when the nodes could not be read.
   nodes() []k8s.node
   // Public DNS names published for this exposure
   //

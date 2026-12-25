@@ -185,3 +185,27 @@ func TestApplianceTlsProfileToFetch(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, llx.ErrMalformedData))
 }
+
+// Synthetic: the documented body of the backup schedules endpoint; no vCenter
+// was asked.
+func TestApplianceBackupScheduleArgs(t *testing.T) {
+	var schedules map[string]applianceBackupSchedule
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"default": {"parts": ["seat"], "location": "sftp://192.0.2.10/backup", "location_user": "backup", "enable": false,
+			"recurrence_info": {"minute": 59, "hour": 0, "days": ["MONDAY", "FRIDAY"]}},
+		"bare": {"enable": true}
+	}`), &schedules))
+
+	args := applianceBackupScheduleArgs("default", schedules["default"])
+	assert.Equal(t, false, args["enabled"].Value)
+	assert.Equal(t, []any{"MONDAY", "FRIDAY"}, args["days"].Value)
+	assert.Equal(t, int64(0), args["hour"].Value, "midnight is a value")
+	assert.Equal(t, int64(59), args["minute"].Value)
+	assert.Len(t, args, 6, "no location and no user")
+
+	args = applianceBackupScheduleArgs("bare", schedules["bare"])
+	assert.Equal(t, true, args["enabled"].Value)
+	for _, field := range []string{"days", "hour", "minute"} {
+		assert.Nil(t, args[field].Value, field)
+	}
+}

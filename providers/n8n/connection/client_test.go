@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -229,6 +230,63 @@ func TestUsers(t *testing.T) {
 	assert.False(t, *owner.IsPending)
 }
 
+func TestCredentialOwnerProjectID(t *testing.T) {
+	// Measured: credentials.json, n8n 2.44.6, 2026-10-25.
+	c := fixtureServer(t, map[string]served{"/api/v1/credentials": {200, "credentials.json"}})
+	creds, err := c.Credentials(context.Background())
+	require.NoError(t, err)
+	require.Len(t, creds, 2)
+	assert.Equal(t, "1dcPV6Q93p1CaS35", creds[0].OwnerProjectID())
+
+	// Synthetic: a credential shared with another project, listed first.
+	var shared Credential
+	require.NoError(t, json.Unmarshal([]byte(`{"shared":[{"id":"p-user","role":"credential:user"},{"id":"p-owner","role":"credential:owner"}]}`), &shared))
+	assert.Equal(t, "p-owner", shared.OwnerProjectID())
+	assert.Empty(t, Credential{}.OwnerProjectID())
+}
+
+func TestProjects(t *testing.T) {
+	// Synthetic: written from the OpenAPI document n8n 3.6.8 serves. The
+	// endpoints need a license, which the local instance did not have.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/projects":
+			_, _ = w.Write([]byte(`{"data":[
+				{"id":"p1","name":"Olive Owner <owner@example.com>","type":"personal","description":null,"creatorId":"u1","createdAt":"2026-12-01T00:00:00.000Z","updatedAt":"2026-12-02T00:00:00.000Z"},
+				{"id":"p2","name":"Finance","type":"team","description":"Invoices","creatorId":null,"createdAt":"2026-12-01T00:00:00.000Z","updatedAt":"2026-12-02T00:00:00.000Z"}],"nextCursor":null}`))
+		case "/api/v1/projects/p2/users":
+			_, _ = w.Write([]byte(`{"data":[{"id":"u1","email":"owner@example.com","role":"project:admin"},{"id":"u2","email":"","role":null}],"nextCursor":null}`))
+		case "/api/v1/users":
+			assert.Equal(t, "p2", r.URL.Query().Get("projectId"))
+			assert.Equal(t, "true", r.URL.Query().Get("includeRole"))
+			_, _ = w.Write([]byte(`{"data":[{"id":"u1","email":"owner@example.com","role":"global:owner"}],"nextCursor":null}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := testClient(t, srv.URL)
+
+	projects, err := c.Projects(context.Background())
+	require.NoError(t, err)
+	require.Len(t, projects, 2)
+	assert.Equal(t, "personal", projects[0].Type)
+	assert.Equal(t, "u1", projects[0].CreatorID)
+	require.NotNil(t, projects[0].UpdatedAt)
+	assert.Equal(t, 2, projects[0].UpdatedAt.Day())
+	assert.Equal(t, "Invoices", projects[1].Description)
+	assert.Empty(t, projects[1].CreatorID)
+
+	members, err := c.ProjectMembers(context.Background(), "p2")
+	require.NoError(t, err)
+	assert.Equal(t, []ProjectMember{{ID: "u1", Role: "project:admin"}, {ID: "u2"}}, members)
+
+	users, err := c.ProjectUsers(context.Background(), "p2")
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	assert.Equal(t, "u1", users[0].ID)
+}
+
 func TestTags(t *testing.T) {
 	// Measured: n8n 2.44.6, 2026-10-25.
 	c := fixtureServer(t, map[string]served{"/api/v1/tags": {200, "tags.json"}})
@@ -343,6 +401,9 @@ func TestResponseErrorStatuses(t *testing.T) {
 
 	assert.True(t, errors.Is(responseError(resp(502, nil), nil, ""), llx.ErrTargetUnavailable))
 
+	// A path this version of n8n serves only for other methods.
+	assert.True(t, errors.Is(responseError(resp(405, nil), []byte(`{"message":"GET method not allowed"}`), "user:list"), llx.ErrNotApplicable))
+
 	// A 404 says nothing certain about why; it stays unclassified.
 	err = responseError(resp(404, nil), []byte(`{"message":"not found"}`), "")
 	require.Error(t, err)
@@ -380,4 +441,29 @@ func TestSplitList(t *testing.T) {
 	// Synthetic: unset and blank entries.
 	assert.Nil(t, splitList(""))
 	assert.Equal(t, []string{"a"}, splitList(" , a,,"))
+}
+
+// Synthetic: records with and without the published version; no instance was
+// asked.
+func TestPublishedNodes(t *testing.T) {
+	draft := []nodeRecord{{ID: "a", Type: NodeTypeWebhook, Parameters: map[string]any{"path": "new"}}}
+	published := []nodeRecord{{ID: "a", Type: NodeTypeWebhook, Parameters: map[string]any{"path": "old"}}}
+	v1 := "v1"
+
+	r := workflowRecord{ActiveVersionID: &v1, VersionID: "v2", Nodes: draft}
+	assert.Nil(t, toWorkflow(r).PublishedNodes, "unknown, not empty")
+
+	require.NoError(t, json.Unmarshal([]byte(`{"nodes":[]}`), &r.ActiveVersion))
+	r.ActiveVersion.Nodes = published
+	wf := toWorkflow(r)
+	require.Len(t, wf.PublishedNodes, 1)
+	assert.Equal(t, "old", wf.PublishedNodes[0].Path)
+	assert.Equal(t, "new", wf.Nodes[0].Path)
+
+	wf = toWorkflow(workflowRecord{ActiveVersionID: &v1, VersionID: "v1", Nodes: draft})
+	assert.Equal(t, wf.Nodes, wf.PublishedNodes, "the current version is the published one")
+
+	wf = toWorkflow(workflowRecord{VersionID: "v1", Nodes: draft})
+	assert.NotNil(t, wf.PublishedNodes)
+	assert.Empty(t, wf.PublishedNodes, "not published")
 }

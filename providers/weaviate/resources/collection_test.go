@@ -59,8 +59,9 @@ func testInstance(t *testing.T, runtime *plugin.Runtime, modules ...string) *mql
 		mods = append(mods, m)
 	}
 	res, err := CreateResource(runtime, "weaviate.instance", map[string]*llx.RawData{
-		"__id":    llx.StringData("http://weaviate.test:8080"),
-		"modules": llx.ArrayData(mods, types.String),
+		"__id":        llx.StringData("http://weaviate.test:8080"),
+		"modules":     llx.ArrayData(mods, types.String),
+		"rbacEnabled": llx.BoolData(true),
 	})
 	require.NoError(t, err)
 	return res.(*mqlWeaviateInstance)
@@ -231,6 +232,35 @@ func TestTenants(t *testing.T) {
 	assert.Equal(t, "http://weaviate.test:8080/collection/Article/tenant/tenantA", a.MqlID())
 }
 
+// Measured: the tenants of a collection on Weaviate 1.41.3 and 1.29.0 in Docker,
+// 2026-12-23, one created ACTIVE and one INACTIVE. Both answer HOT and COLD.
+// Synthetic: the other statuses; no server showed them.
+func TestTenantStatus(t *testing.T) {
+	for sent, want := range map[string]string{
+		"HOT": "ACTIVE", "COLD": "INACTIVE",
+		"FROZEN": "OFFLOADED", "FREEZING": "OFFLOADING", "UNFREEZING": "ONLOADING",
+		"ACTIVE": "ACTIVE", "SOMETHING_NEW": "SOMETHING_NEW",
+	} {
+		assert.Equal(t, want, tenantStatus(sent), sent)
+	}
+}
+
+// Measured: a collection with named vectors and no module configuration of its
+// own on Weaviate 1.41.3 in Docker, 2026-12-23, trimmed to the vectorizers. The
+// second Ollama vector is synthetic.
+func TestCollectionModulesOfNamedVectors(t *testing.T) {
+	args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "Named", "vectorConfig": {
+		"local": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://ollama:11434", "model": "nomic"}}},
+		"second": {"vectorizer": {"text2vec-ollama": {"apiEndpoint": "http://second:11434"}}},
+		"own": {"vectorizer": {"none": {}}},
+		"title": {"vectorizer": {"text2vec-openai": {"baseURL": "https://api.openai.com"}}}}}`))
+	assert.Equal(t, []any{"text2vec-ollama", "text2vec-openai"}, args["modules"].Value)
+	assert.Equal(t, map[string]any{
+		"text2vec-ollama": "http://ollama:11434",
+		"text2vec-openai": "https://api.openai.com",
+	}, args["moduleEndpoints"].Value)
+}
+
 // Measured: GET /v1/schema/Legacy and /v1/schema/Named on Weaviate 1.38.9 in
 // Docker, 2026-12-03, trimmed to the keys these fields read. Legacy was created
 // with a text2vec-openai vectorizer and BQ, Named with three named vectors.
@@ -334,18 +364,26 @@ func TestTenantsRefused(t *testing.T) {
 // checked. Each read-only-when-configured block reads null or false when the
 // server leaves it out, and by value when it sends it.
 func TestCollectionArgsNullCases(t *testing.T) {
-	t.Run("no asyncConfig", func(t *testing.T) {
+	t.Run("asyncEnabled not reported", func(t *testing.T) {
 		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 2}}`))
-		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
 		assert.Equal(t, int64(2), args["replicationFactor"].Value)
 	})
-	t.Run("asyncConfig present", func(t *testing.T) {
-		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 2, "asyncConfig": {"maxWorkers": 4}}}`))
+	t.Run("asyncEnabled without asyncConfig", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": true}}`))
 		assert.Equal(t, true, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("asyncConfig with asyncEnabled off", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 3, "asyncEnabled": false, "asyncConfig": {"maxWorkers": 4}}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+	})
+	t.Run("single replica", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A", "replicationConfig": {"factor": 1, "asyncEnabled": true}}`))
+		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
 	})
 	t.Run("no replicationConfig", func(t *testing.T) {
 		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, `{"class": "A"}`))
-		assert.Equal(t, false, args["asyncReplicationEnabled"].Value)
+		assert.Nil(t, args["asyncReplicationEnabled"].Value)
 		assert.Equal(t, int64(0), args["replicationFactor"].Value)
 		assert.Nil(t, args["replicationDeletionStrategy"].Value)
 	})

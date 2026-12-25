@@ -183,6 +183,8 @@ func (g *mqlGcpProjectCloudSchedulerService) jobs() ([]any, error) {
 			userUpdateTime = &t
 		}
 
+		targetUrlHost, targetUrlScheme := schedulerTargetUrl(job)
+
 		jobArgs := map[string]*llx.RawData{
 			"projectId":       llx.StringData(projectId),
 			"name":            llx.StringData(job.Name),
@@ -194,6 +196,8 @@ func (g *mqlGcpProjectCloudSchedulerService) jobs() ([]any, error) {
 			"scheduleTime":    llx.TimeDataPtr(scheduleTime),
 			"userUpdateTime":  llx.TimeDataPtr(userUpdateTime),
 			"targetType":      llx.StringData(targetType),
+			"targetUrlHost":   llx.StringDataPtr(targetUrlHost),
+			"targetUrlScheme": llx.StringDataPtr(targetUrlScheme),
 		}
 		if retryConfig != nil {
 			jobArgs["retryConfig"] = llx.ResourceData(retryConfig, "gcp.retryConfig")
@@ -241,6 +245,20 @@ func (g *mqlGcpProjectCloudSchedulerServiceJob) id() (string, error) {
 		return "", g.ProjectId.Error
 	}
 	return fmt.Sprintf("gcp.project/%s/cloudSchedulerService.job/%s", g.ProjectId.Data, g.Name.Data), nil
+}
+
+// schedulerTargetUrl returns the host and scheme an HTTP job calls, each nil
+// for any other target or a URL that does not parse. The rest of the URL can
+// carry credentials and is dropped.
+func schedulerTargetUrl(job *schedulerpb.Job) (host, scheme *string) {
+	h, s := urlHostScheme(job.GetHttpTarget().GetUri())
+	if h != "" {
+		host = &h
+	}
+	if s != "" {
+		scheme = &s
+	}
+	return host, scheme
 }
 
 func schedulerRetryConfig(runtime *plugin.Runtime, parentName string, rc *schedulerpb.RetryConfig) (*mqlGcpRetryConfig, error) {

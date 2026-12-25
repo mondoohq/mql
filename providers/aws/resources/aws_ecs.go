@@ -87,8 +87,22 @@ func (a *mqlAwsEcs) containerInstances() ([]any, error) {
 	return containerInstances, nil
 }
 
+// ec2Instance resolves the EC2 instance backing the container instance. External
+// (ECS Anywhere) instances register with an mi- id and have no EC2 instance.
 func (a *mqlAwsEcsInstance) ec2Instance() (*mqlAwsEc2Instance, error) {
-	return a.Ec2Instance.Data, nil
+	if !strings.HasPrefix(a.Id.Data, "i-") {
+		a.Ec2Instance.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEc2Instance,
+		map[string]*llx.RawData{
+			"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, a.Region.Data, conn.AccountId(), a.Id.Data)),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEc2Instance), nil
 }
 
 func (a *mqlAwsEcs) clusters() ([]any, error) {
@@ -175,6 +189,13 @@ func initAwsEcsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		return nil, nil, errors.New("arn required to fetch ecs cluster")
 	}
 	a := args["arn"].Value.(string)
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsEcsCluster, a); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 
 	// Validate and parse ARN if provided
@@ -285,20 +306,25 @@ func newMqlEcsExecuteCommandConfiguration(runtime *plugin.Runtime, clusterArn, r
 	ec := cfg.ExecuteCommandConfiguration
 
 	var logGroupName, s3Bucket, s3KeyPrefix string
-	var cwEncrypted, s3Encrypted bool
+	// A destination that is not configured has no encryption setting.
+	cwEncrypted, s3Encrypted := llx.NilData, llx.NilData
 	if ec.LogConfiguration != nil {
 		logGroupName = convert.ToValue(ec.LogConfiguration.CloudWatchLogGroupName)
 		s3Bucket = convert.ToValue(ec.LogConfiguration.S3BucketName)
 		s3KeyPrefix = convert.ToValue(ec.LogConfiguration.S3KeyPrefix)
-		cwEncrypted = ec.LogConfiguration.CloudWatchEncryptionEnabled
-		s3Encrypted = ec.LogConfiguration.S3EncryptionEnabled
+		if logGroupName != "" {
+			cwEncrypted = llx.BoolData(ec.LogConfiguration.CloudWatchEncryptionEnabled)
+		}
+		if s3Bucket != "" {
+			s3Encrypted = llx.BoolData(ec.LogConfiguration.S3EncryptionEnabled)
+		}
 	}
 
 	res, err := CreateResource(runtime, "aws.ecs.cluster.executeCommandConfiguration", map[string]*llx.RawData{
 		"__id":                        llx.StringData(clusterArn + "/executeCommandConfiguration"),
 		"logging":                     llx.StringData(string(ec.Logging)),
-		"cloudWatchEncryptionEnabled": llx.BoolData(cwEncrypted),
-		"s3EncryptionEnabled":         llx.BoolData(s3Encrypted),
+		"cloudWatchEncryptionEnabled": cwEncrypted,
+		"s3EncryptionEnabled":         s3Encrypted,
 		"s3KeyPrefix":                 llx.StringData(s3KeyPrefix),
 	})
 	if err != nil {
@@ -491,7 +517,7 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 		containerInstancesDetail, err := svc.DescribeContainerInstances(ctx, &ecsservice.DescribeContainerInstancesInput{Cluster: &clustera, ContainerInstances: batch, Include: []ecstypes.ContainerInstanceField{ecstypes.ContainerInstanceFieldTags}})
 		if err == nil {
 			for _, ci := range containerInstancesDetail.ContainerInstances {
-				args, err := ecsContainerInstanceArgs(a.MqlRuntime, ci, region, conn.AccountId())
+				args, err := ecsContainerInstanceArgs(ci, region)
 				if err != nil {
 					return nil, err
 				}
@@ -512,7 +538,7 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 // returned by DescribeContainerInstances (called with Include: TAGS). Every
 // field of aws.ecs.instance that is not computed is set here, so the cluster
 // listing and initAwsEcsInstance create the same resource.
-func ecsContainerInstanceArgs(runtime *plugin.Runtime, ci ecstypes.ContainerInstance, region, accountId string) (map[string]*llx.RawData, error) {
+func ecsContainerInstanceArgs(ci ecstypes.ContainerInstance, region string) (map[string]*llx.RawData, error) {
 	versionInfo, err := convert.JsonToDict(ci.VersionInfo)
 	if err != nil {
 		return nil, err
@@ -542,17 +568,6 @@ func ecsContainerInstanceArgs(runtime *plugin.Runtime, ci ecstypes.ContainerInst
 		"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
 		"version":           llx.IntData(ci.Version),
 		"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
-		"ec2Instance":       llx.NilData,
-	}
-	if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
-		mqlInstanceResource, err := CreateResource(runtime, "aws.ec2.instance",
-			map[string]*llx.RawData{
-				"arn": llx.StringData(fmt.Sprintf(ec2InstanceArnPattern, region, accountId, convert.ToValue(ci.Ec2InstanceId))),
-			})
-		if err == nil && mqlInstanceResource != nil {
-			mqlInstance := mqlInstanceResource.(*mqlAwsEc2Instance)
-			args["ec2Instance"] = llx.ResourceData(mqlInstance, mqlInstance.MqlName())
-		}
 	}
 	return args, nil
 }
@@ -622,7 +637,7 @@ func initAwsEcsInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	if err != nil {
 		return nil, nil, err
 	}
-	instArgs, err := ecsContainerInstanceArgs(runtime, *ci, region, parsedARN.AccountID)
+	instArgs, err := ecsContainerInstanceArgs(*ci, region)
 	if err != nil {
 		return nil, nil, err
 	}

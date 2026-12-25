@@ -127,15 +127,10 @@ func (c *mqlCloudflare) apiTokens() ([]any, error) {
 		result = append(result, res)
 	}
 	if err := iter.Err(); err != nil {
-		// Token listing requires a token with the right permissions; treat
-		// permission/availability errors as an empty result rather than failing.
 		// A failure the API blames on the credentials themselves (code 9109,
-		// an account-scoped token used against a user endpoint) is not degraded
-		// — see credentialScopeCodes.
-		if isUnavailable(err) {
-			return nil, nil
-		}
-		return nil, err
+		// an account-scoped token used against a user endpoint) is always an
+		// error, see credentialScopeCodes.
+		return unreadList(err, &c.ApiTokens, "API Tokens Read")
 	}
 
 	return result, nil
@@ -144,8 +139,8 @@ func (c *mqlCloudflare) apiTokens() ([]any, error) {
 // apiTokens lists the tokens owned by the account rather than by a user. These
 // are the long-lived automation credentials: they survive any one person leaving,
 // so their expiry, IP allowlist, last use and scope are what an access review
-// needs. Account-owned tokens are an Enterprise capability, so an account without
-// it degrades to an empty list like the other gated collections.
+// needs. Every account can own tokens, so a refusal means the connecting token
+// may not list them.
 func (c *mqlCloudflareAccount) apiTokens() ([]any, error) {
 	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
 
@@ -164,7 +159,7 @@ func (c *mqlCloudflareAccount) apiTokens() ([]any, error) {
 		result = append(result, res)
 	}
 	if err := iter.Err(); err != nil {
-		return degradedList(err)
+		return unreadList(err, &c.ApiTokens, "Account API Tokens Read")
 	}
 
 	return result, nil

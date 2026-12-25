@@ -7,6 +7,8 @@ import (
 	"context"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/n8n/connection"
 )
 
 func (r *mqlN8n) users() ([]any, error) {
@@ -16,23 +18,27 @@ func (r *mqlN8n) users() ([]any, error) {
 	}
 	out := make([]any, 0, len(users))
 	for _, u := range users {
-		res, err := CreateResource(r.MqlRuntime, ResourceN8nUser, map[string]*llx.RawData{
-			"id":         llx.StringData(u.ID),
-			"email":      llx.StringData(u.Email),
-			"firstName":  optString(u.FirstName),
-			"lastName":   optString(u.LastName),
-			"role":       optString(u.Role),
-			"isPending":  llx.BoolDataPtr(u.IsPending),
-			"mfaEnabled": llx.BoolDataPtr(u.MfaEnabled),
-			"createdAt":  llx.TimeDataPtr(u.CreatedAt),
-			"updatedAt":  llx.TimeDataPtr(u.UpdatedAt),
-		})
+		res, err := newUser(r.MqlRuntime, u)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+func newUser(runtime *plugin.Runtime, u connection.User) (plugin.Resource, error) {
+	return CreateResource(runtime, ResourceN8nUser, map[string]*llx.RawData{
+		"id":         llx.StringData(u.ID),
+		"email":      llx.StringData(u.Email),
+		"firstName":  optString(u.FirstName),
+		"lastName":   optString(u.LastName),
+		"role":       optString(u.Role),
+		"isPending":  llx.BoolDataPtr(u.IsPending),
+		"mfaEnabled": llx.BoolDataPtr(u.MfaEnabled),
+		"createdAt":  llx.TimeDataPtr(u.CreatedAt),
+		"updatedAt":  llx.TimeDataPtr(u.UpdatedAt),
+	})
 }
 
 func (r *mqlN8nUser) id() (string, error) {

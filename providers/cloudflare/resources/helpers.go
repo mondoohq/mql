@@ -174,6 +174,24 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 	return degradedList(err)
 }
 
+// unreadList reports a failed read of a list that every account or zone has, so
+// that it never looks like an empty one. With structured errors on, a 401 or
+// 403 is returned as a classified error naming the permission. Otherwise every
+// response isUnavailable accepts leaves the field null. Other errors propagate
+// unchanged.
+func unreadList(err error, field *plugin.TValue[[]any], permissions ...string) ([]any, error) {
+	if plugin.StructuredErrors() {
+		if refused := classifyRefusal(err, permissions...); llx.KindOf(refused) != llx.KindOf(err) {
+			return nil, refused
+		}
+	}
+	if isUnavailable(err) {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return nil, err
+}
+
 // refusedErr classifies a 401 or 403 from an endpoint every plan provides as
 // an authentication or permission error naming the permission, when
 // structured errors are on. Every other error, and every error with the flag
@@ -181,14 +199,21 @@ func refusedList(err error, permissions ...string) ([]any, error) {
 // value: the caller always gets an error.
 func refusedErr(err error, permissions ...string) error {
 	if plugin.StructuredErrors() {
-		var apiErr *cloudflare.Error
-		if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
-			switch apiErr.StatusCode {
-			case http.StatusUnauthorized:
-				return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
-			case http.StatusForbidden:
-				return llx.Forbidden(err, llx.WithPermissions(permissions...))
-			}
+		return classifyRefusal(err, permissions...)
+	}
+	return err
+}
+
+// classifyRefusal is refusedErr without the flag, for fields that never shipped
+// an unclassified error.
+func classifyRefusal(err error, permissions ...string) error {
+	var apiErr *cloudflare.Error
+	if errors.As(err, &apiErr) && !isCredentialScope(apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err, llx.WithPermissions(permissions...))
+		case http.StatusForbidden:
+			return llx.Forbidden(err, llx.WithPermissions(permissions...))
 		}
 	}
 	return err

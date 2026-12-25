@@ -76,14 +76,14 @@ func TestDNSRecordsRefusal(t *testing.T) {
 		assert.Equal(t, []string{dnsReadPermission}, e.Permissions)
 	})
 
-	t.Run("flag off keeps the empty list", func(t *testing.T) {
+	t.Run("flag off reads as null", func(t *testing.T) {
 		env := setupTestEnv(t)
 		zone := createTestZone(t, env)
 		env.Mux.HandleFunc(recordsPath, refuse(http.StatusForbidden))
 		dns, err := zone.dns()
 		require.NoError(t, err)
-		records, err := dns.records()
-		require.NoError(t, err)
-		assert.Empty(t, records)
+		records := dns.GetRecords()
+		require.NoError(t, records.Error)
+		assert.True(t, records.IsNull(), "a refused read does not say the zone has no records")
 	})
 }

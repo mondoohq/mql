@@ -115,6 +115,7 @@ mysqldb.table.name 13.0.0
 mysqldb.table.privileges 13.0.0
 mysqldb.table.rowFormat 13.0.0
 mysqldb.table.schema 13.0.0
+mysqldb.table.tableType 14.2.5
 mysqldb.tlsChannel 14.1.1
 mysqldb.tlsChannel.caFile 14.1.1
 mysqldb.tlsChannel.caPath 14.1.1

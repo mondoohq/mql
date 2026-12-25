@@ -83,6 +83,7 @@ nomad.agent.datacenter 14.0.0
 nomad.agent.debugEnabled 14.0.0
 nomad.agent.devMode 14.0.0
 nomad.agent.gossipEncryptionEnabled 14.0.0
+nomad.agent.httpAddresses 14.0.3
 nomad.agent.name 14.0.0
 nomad.agent.region 14.0.0
 nomad.agent.server 14.0.0

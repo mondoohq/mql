@@ -150,3 +150,48 @@ func TestAdminSettingsFetchedOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, calls)
 }
+
+func TestDatabaseSettingsFromURL(t *testing.T) {
+	tests := []struct {
+		name, section     string
+		wantType, wantSSL string
+	}{
+		// Measured: grafana/grafana 13.4.0 (Docker) with GF_DATABASE_URL set,
+		// 2026-12-21. Grafana logged dbtype=postgres.
+		{"postgres url", `{"type":"sqlite3","url":"postgres://postgres:xxxxx@edge-postgres:5432/grafana?sslmode=disable","ssl_mode":"disable"}`, "postgres", "disable"},
+		// Synthetic: no target showed these.
+		{"sslmode in the url wins", `{"type":"sqlite3","url":"postgres://db/grafana?sslmode=verify-full","ssl_mode":"disable"}`, "postgres", "verify-full"},
+		{"url without sslmode", `{"type":"sqlite3","url":"mysql://db/grafana","ssl_mode":"true"}`, "mysql", "true"},
+		{"no url", `{"type":"mysql","url":"","ssl_mode":"skip-verify"}`, "mysql", "skip-verify"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := statusServer(t, http.StatusOK, `{"database":`+tt.section+`}`)
+			g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+			got, err := g.databaseType()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantType, got)
+			got, err = g.databaseSslMode()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantSSL, got)
+		})
+	}
+}
+
+// Synthetic: the auth.anonymous section with the keys of Grafana's defaults.ini.
+func TestAnonymousAccess(t *testing.T) {
+	srv := statusServer(t, http.StatusOK, `{"auth.anonymous":{"enabled":"true","org_name":"Acme","org_role":"Viewer"}}`)
+	g := &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+	assert.True(t, g.GetAnonymousAccessEnabled().Data)
+	assert.Equal(t, "Viewer", g.GetAnonymousAccessRole().Data)
+	assert.Equal(t, "Acme", g.GetAnonymousAccessOrganizationName().Data)
+
+	// Measured body: an organization admin gets the smtp section only.
+	srv = statusServer(t, http.StatusOK, adminSettingsOrgAdmin)
+	g = &mqlGrafana{MqlRuntime: newTestRuntime(t, srv.URL)}
+	enabled := g.GetAnonymousAccessEnabled()
+	require.NoError(t, enabled.Error)
+	assert.True(t, enabled.IsNull(), "an unreadable section is null, not off")
+	assert.True(t, g.GetAnonymousAccessRole().IsNull())
+	assert.True(t, g.GetAnonymousAccessOrganizationName().IsNull())
+}

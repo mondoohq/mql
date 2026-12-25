@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -22,6 +23,22 @@ import (
 type mqlVercelProjectInternal struct {
 	teamID              string
 	cacheConnectConfigs []connectConfigRecord
+	// cacheCronDeploymentID is the deployment the cron definitions came from.
+	cacheCronDeploymentID string
+	// cacheProduction is null when the project has no production deployment.
+	cacheProduction *productionTarget
+	firewallRead    sync.Once
+	cacheFirewall   firewallConfig
+	firewallErr     error
+}
+
+// productionTarget is the targets.production entry of a project.
+type productionTarget struct {
+	ID         string   `json:"id"`
+	URL        string   `json:"url"`
+	Alias      []string `json:"alias"`
+	ReadyState *string  `json:"readyState"`
+	CreatedAt  flexTime `json:"createdAt"`
 }
 
 type deploymentTypeHolder struct {
@@ -47,7 +64,11 @@ type projectLink struct {
 }
 
 type cronsRecord struct {
-	Definitions []map[string]any `json:"definitions"`
+	Definitions  []map[string]any `json:"definitions"`
+	DeploymentID string           `json:"deploymentId"`
+	EnabledAt    flexTime         `json:"enabledAt"`
+	DisabledAt   flexTime         `json:"disabledAt"`
+	UpdatedAt    flexTime         `json:"updatedAt"`
 }
 
 type gitProviderOptions struct {
@@ -138,6 +159,9 @@ type projectRecord struct {
 	Link                                 *projectLink          `json:"link"`
 	Crons                                *cronsRecord          `json:"crons"`
 	OptionsAllowlist                     *optionsAllowlist     `json:"optionsAllowlist"`
+	Targets                              struct {
+		Production *productionTarget `json:"production"`
+	} `json:"targets"`
 	// Keyed by the bypass secret itself, so the keys are credential material
 	// and only the entry values may be surfaced.
 	ProtectionBypass map[string]protectionBypassEntry `json:"protectionBypass"`
@@ -207,9 +231,11 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 		productionBranch = rec.Link.ProductionBranch
 	}
 
-	cronJobs := []any{}
-	if rec.Crons != nil {
-		cronJobs = dictSliceToAny(rec.Crons.Definitions)
+	// The API omits crons on a project that never had any, which leaves the
+	// times null.
+	crons := rec.Crons
+	if crons == nil {
+		crons = &cronsRecord{}
 	}
 
 	var passportType, passportConnector *string
@@ -255,11 +281,11 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 		"devCommand":                       llx.StringDataPtr(rec.DevCommand),
 		"installCommand":                   llx.StringDataPtr(rec.InstallCommand),
 		"outputDirectory":                  llx.StringDataPtr(rec.OutputDirectory),
-		"publicSource":                     llx.BoolData(rec.PublicSource != nil && *rec.PublicSource),
+		"publicSource":                     llx.BoolDataPtr(rec.PublicSource),
 		"autoExposeSystemEnvs":             llx.BoolData(rec.AutoExposeSystemEnvs != nil && *rec.AutoExposeSystemEnvs),
-		"gitForkProtection":                llx.BoolData(rec.GitForkProtection != nil && *rec.GitForkProtection),
+		"gitForkProtection":                llx.BoolDataPtr(rec.GitForkProtection),
 		"gitLFS":                           llx.BoolData(rec.GitLFS != nil && *rec.GitLFS),
-		"live":                             llx.BoolData(rec.Live != nil && *rec.Live),
+		"live":                             llx.BoolDataPtr(rec.Live),
 		"createdAt":                        llx.TimeDataPtr(rec.CreatedAt.Time()),
 		"updatedAt":                        llx.TimeDataPtr(rec.UpdatedAt.Time()),
 		"ssoProtectionDeploymentType":      llx.StringDataPtr(holderType(rec.SsoProtection)),
@@ -274,7 +300,10 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 		"repositoryOwner":                  llx.StringDataPtr(repoOwner),
 		"repositoryName":                   llx.StringDataPtr(repoName),
 		"productionBranch":                 llx.StringDataPtr(productionBranch),
-		"cronJobs":                         llx.ArrayData(cronJobs, types.Dict),
+		"cronJobs":                         llx.ArrayData(dictSliceToAny(crons.Definitions), types.Dict),
+		"cronJobsEnabledAt":                llx.TimeDataPtr(crons.EnabledAt.Time()),
+		"cronJobsDisabledAt":               llx.TimeDataPtr(crons.DisabledAt.Time()),
+		"cronJobsUpdatedAt":                llx.TimeDataPtr(crons.UpdatedAt.Time()),
 
 		"trustedSources":                       llx.DictData(dictOrNil(rec.TrustedSources)),
 		"passportDeploymentType":               llx.StringDataPtr(passportType),
@@ -322,6 +351,8 @@ func newVercelProject(runtime *plugin.Runtime, teamID string, rec *projectRecord
 	}
 	project := res.(*mqlVercelProject)
 	project.cacheConnectConfigs = rec.ConnectConfigurations
+	project.cacheProduction = rec.Targets.Production
+	project.cacheCronDeploymentID = crons.DeploymentID
 	project.teamID = teamID
 	return project, nil
 }
@@ -396,6 +427,28 @@ func initVercelProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 
 func (c *mqlVercelProject) id() (string, error) {
 	return c.Id.Data, c.Id.Error
+}
+
+// productionDeployment reports the deployment that serves production. It arrives
+// inline with the project payload.
+func (c *mqlVercelProject) productionDeployment() (*mqlVercelProjectProductionDeployment, error) {
+	rec := c.cacheProduction
+	if rec == nil {
+		c.ProductionDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(c.MqlRuntime, "vercel.project.productionDeployment", map[string]*llx.RawData{
+		"__id":      llx.StringData(c.Id.Data + "/production/" + rec.ID),
+		"id":        llx.StringData(rec.ID),
+		"state":     llx.StringDataPtr(rec.ReadyState),
+		"url":       llx.StringData(rec.URL),
+		"aliases":   llx.ArrayData(strSliceToAny(rec.Alias), types.String),
+		"createdAt": llx.TimeDataPtr(rec.CreatedAt.Time()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVercelProjectProductionDeployment), nil
 }
 
 // connectConfigurations reports the Secure Compute networks the project runs
@@ -575,16 +628,30 @@ func (c *mqlVercelProjectEnvironmentVariable) id() (string, error) {
 // --- deployments ----------------------------------------------------------
 
 type deploymentCreator struct {
-	UID      string `json:"uid"`
-	Email    string `json:"email"`
-	Username string `json:"username"`
+	UID      string  `json:"uid"`
+	Email    string  `json:"email"`
+	Username string  `json:"username"`
+	Type     *string `json:"type"`
+}
+
+// userID returns the identifier of the person who created the deployment, or
+// empty when an app, an integration, another project or Vercel itself did.
+// Those carry identifiers that name no team member. Vercel documents a missing
+// type as a user, from deployments older than the field.
+func (c *deploymentCreator) userID() string {
+	if c == nil || (c.Type != nil && *c.Type != "" && *c.Type != "user") {
+		return ""
+	}
+	return c.UID
 }
 
 // mqlVercelDeploymentInternal caches the team and project a deployment belongs
-// to so project() can resolve without re-listing deployments.
+// to so project() can resolve without re-listing deployments, and the person
+// createdBy() looks up in the team's member list.
 type mqlVercelDeploymentInternal struct {
-	teamID    string
-	projectID string
+	teamID             string
+	projectID          string
+	cacheCreatorUserID string
 }
 
 type deploymentRecord struct {
@@ -649,7 +716,9 @@ func newVercelDeployment(runtime *plugin.Runtime, teamID, projectID string, rec 
 		created = rec.CreatedAt.Time()
 	}
 	var creatorUID, creatorUsername, creatorEmail string
+	var creatorType *string
 	if rec.Creator != nil {
+		creatorType = rec.Creator.Type
 		creatorUID = rec.Creator.UID
 		creatorUsername = rec.Creator.Username
 		creatorEmail = rec.Creator.Email
@@ -666,6 +735,7 @@ func newVercelDeployment(runtime *plugin.Runtime, teamID, projectID string, rec 
 		"creatorUid":       llx.StringData(creatorUID),
 		"creatorUsername":  llx.StringData(creatorUsername),
 		"creatorEmail":     llx.StringData(creatorEmail),
+		"creatorType":      llx.StringDataPtr(creatorType),
 		"inspectorUrl":     llx.StringData(rec.InspectorURL),
 		"checksState":      llx.StringDataPtr(rec.ChecksState),
 		"checksConclusion": llx.StringDataPtr(rec.ChecksConclusion),
@@ -677,6 +747,7 @@ func newVercelDeployment(runtime *plugin.Runtime, teamID, projectID string, rec 
 
 	deployment := res.(*mqlVercelDeployment)
 	deployment.teamID = teamID
+	deployment.cacheCreatorUserID = rec.Creator.userID()
 	deployment.projectID = projectID
 	if rec.ProjectID != "" {
 		deployment.projectID = rec.ProjectID
@@ -729,6 +800,79 @@ func (c *mqlVercelDeployment) project() (*mqlVercelProject, error) {
 		return nil, err
 	}
 	return res.(*mqlVercelProject), nil
+}
+
+// createdBy finds the deployment's creator in the team's member list, which is
+// fetched once per team. Someone who has left the team is not on it and reads as
+// null, while a member list this token may not read is an error, since it
+// answers nothing about who the creator is.
+func (c *mqlVercelDeployment) createdBy() (*mqlVercelTeamMember, error) {
+	if c.cacheCreatorUserID == "" || c.teamID == "" {
+		c.CreatedBy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	conn := c.MqlRuntime.Connection.(*connection.VercelConnection)
+	team, err := resolveTeam(c.MqlRuntime, c.teamID)
+	if err != nil {
+		return nil, conn.Classify(err)
+	}
+	members := team.GetMembers()
+	if members.Error != nil {
+		return nil, conn.Classify(members.Error)
+	}
+	if members.State&plugin.StateIsNull != 0 {
+		return nil, llx.Forbidden(errors.New("the Vercel token cannot read the team's members, which name the creator of a deployment"))
+	}
+
+	member := findTeamMember(members.Data, c.cacheCreatorUserID)
+	if member == nil {
+		c.CreatedBy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return member, nil
+}
+
+// cronJobsDeployment resolves the deployment the cron definitions came from. It
+// asks the deployment list for that one ID rather than reading the deployment
+// itself, because only the list carries the creator's email address, and the
+// resource is shared with the deployments field.
+func (c *mqlVercelProject) cronJobsDeployment() (*mqlVercelDeployment, error) {
+	if c.cacheCronDeploymentID == "" {
+		c.CronJobsDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	conn := c.MqlRuntime.Connection.(*connection.VercelConnection)
+	query := connection.TeamQuery(c.teamID)
+	query.Set("ids", c.cacheCronDeploymentID)
+	query.Set("limit", "1")
+
+	var resp struct {
+		Deployments []deploymentRecord `json:"deployments"`
+	}
+	if err := conn.Get(context.Background(), "/v7/deployments", query, &resp); err != nil {
+		return nil, conn.Classify(err)
+	}
+
+	rec := findDeployment(resp.Deployments, c.cacheCronDeploymentID)
+	if rec == nil {
+		c.CronJobsDeployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newVercelDeployment(c.MqlRuntime, c.teamID, c.Id.Data, rec)
+}
+
+// findDeployment returns the record with the given ID. The answer is checked
+// rather than trusted, since naming the wrong deployment would attribute the
+// cron jobs to the wrong person.
+func findDeployment(records []deploymentRecord, id string) *deploymentRecord {
+	for i := range records {
+		if records[i].UID == id || records[i].ID == id {
+			return &records[i]
+		}
+	}
+	return nil
 }
 
 func (c *mqlVercelDeployment) id() (string, error) {

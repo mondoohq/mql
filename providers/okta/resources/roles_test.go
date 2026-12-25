@@ -11,6 +11,8 @@ import (
 	"github.com/okta/okta-sdk-golang/v6/okta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // TestFlattenOktaAssignedRoleCoversUnion walks the members of the role
@@ -106,4 +108,35 @@ func TestFlattenOktaAssignedRoleCarriesFields(t *testing.T) {
 		assert.Equal(t, "cr9", flat.customRoleID)
 		assert.Equal(t, "iamzz1", flat.resourceSetID)
 	})
+}
+
+// TestOktaRoleKeyedByPrincipal covers assignments that share an id. Okta's API
+// specification shows IFIFAX2BIRGUSTQ, which is APP_ADMIN in base32, as the id
+// of that role for a user and for a group.
+func TestOktaRoleKeyedByPrincipal(t *testing.T) {
+	t.Parallel()
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+
+	assignment := func(kind string) *okta.Role {
+		id, roleType := "IFIFAX2BIRGUSTQ", "APP_ADMIN"
+		return &okta.Role{Id: &id, Type: &roleType, AssignmentType: &kind}
+	}
+	first, err := newMqlOktaRole(runtime, assignment("USER"), "user", "00u1")
+	require.NoError(t, err)
+	second, err := newMqlOktaRole(runtime, assignment("GROUP"), "user", "00u2")
+	require.NoError(t, err)
+	group, err := newMqlOktaRole(runtime, assignment("GROUP"), "group", "00g1")
+	require.NoError(t, err)
+
+	assert.Equal(t, "USER", first.AssignmentType.Data)
+	assert.Equal(t, "00u1", first.cacheUserID)
+	assert.Equal(t, "GROUP", second.AssignmentType.Data)
+	assert.Equal(t, "00u2", second.cacheUserID)
+	assert.Empty(t, group.cacheUserID)
+	assert.Equal(t, "00g1", group.cacheGroupID)
+	assert.Equal(t, "IFIFAX2BIRGUSTQ", second.Id.Data)
+
+	again, err := newMqlOktaRole(runtime, assignment("USER"), "user", "00u1")
+	require.NoError(t, err)
+	assert.Same(t, first, again, "the same assignment read twice is one resource")
 }

@@ -48,7 +48,7 @@ func TestParsePEMCertificates(t *testing.T) {
 func TestSecretIsUnused_References(t *testing.T) {
 	// Synthetic: see testdata/secret-references.yaml. The Deployment scaled to
 	// zero, CronJob volume, Ingress TLS and pod CSI cases were also checked on
-	// minikube.
+	// minikube, and the Gateway listener case on k3s v1.37.4 (2026-12-23).
 	k8sObj, err := NewResource(newManifestRuntime(t, "./testdata/secret-references.yaml"), "k8s", nil)
 	require.NoError(t, err)
 	secrets := k8sObj.(*mqlK8s).GetSecrets()
@@ -68,6 +68,10 @@ func TestSecretIsUnused_References(t *testing.T) {
 		"app/ingress-tls":        false, // Ingress spec.tls[].secretName
 		"app/csi-credentials":    false, // pod CSI volume nodePublishSecretRef
 		"storage/pv-credentials": false, // PersistentVolume CSI nodeStageSecretRef
+		"app/gateway-tls":        false, // Gateway listener certificateRefs of another namespace
+		"app/listenerset-tls":    false, // ListenerSet listener certificateRefs
+		"app/client-ca":          false, // Gateway frontend validation caCertificateRefs
+		"app/backend-client":     false, // Gateway backend clientCertificateRef
 		"app/orphan":             true,
 		"app/other-ns":           true, // referenced only by a workload in another namespace
 	}, got)
@@ -100,4 +104,17 @@ func TestPersistentVolumeReferencesSecret(t *testing.T) {
 			assert.Equal(t, tt.want, persistentVolumeReferencesSecret(tt.pv, "storage", "creds"))
 		})
 	}
+}
+
+func TestSecretCertificateFromStringData(t *testing.T) {
+	// Synthetic: a TLS Secret as a manifest writes it, in stringData. The API
+	// server never returns stringData.
+	s := &mqlK8sSecret{}
+	s.obj = &corev1.Secret{
+		Type:       corev1.SecretTypeTLS,
+		StringData: map[string]string{"tls.crt": testCAPEM},
+	}
+	certs := s.tlsCertificates()
+	require.Len(t, certs, 1)
+	assert.Equal(t, "mqlv-test-root", certs[0].Subject.CommonName)
 }

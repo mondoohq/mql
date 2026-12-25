@@ -310,9 +310,37 @@ func TestDataEncryptionSettings(t *testing.T) {
 	}
 }
 
+func TestListenSettings(t *testing.T) {
+	// Measured: cassandra:5 container (5.0), 2026-12-22.
+	args := listenSettings(map[string]string{
+		"broadcast_rpc_address": "172.17.0.4", "listen_address": "172.17.0.4", "native_transport_port": "9042",
+		"native_transport_port_ssl": "null", "rpc_address": "0.0.0.0", "rpc_interface": "null",
+	})
+	checkRaw(t, args, "nativeTransportAddress", "0.0.0.0")
+	checkRaw(t, args, "nativeTransportPort", int64(9042))
+
+	// Synthetic: a node bound by interface name, which leaves rpc_address
+	// unset; no target showed this.
+	args = listenSettings(map[string]string{"rpc_address": "null", "rpc_interface": "eth1", "native_transport_port": "9142"})
+	checkRaw(t, args, "nativeTransportAddress", nil)
+	checkRaw(t, args, "nativeTransportPort", int64(9142))
+}
+
 func TestSettingInt(t *testing.T) {
 	// Synthetic: a malformed integer; no target showed this.
 	if got := settingInt(map[string]string{"x": "16 bytes"}, "x"); got.Value != nil {
 		t.Errorf("settingInt(16 bytes) = %#v, want null", got.Value)
+	}
+}
+
+func TestNodeID(t *testing.T) {
+	// Synthetic: two peers without a host id, written into system.peers_v2 of a
+	// Cassandra 5.0.9 node, where both nodes came back as the first one.
+	a, b := nodeID("c", "", "10.0.0.1"), nodeID("c", "", "10.0.0.2")
+	if a == b {
+		t.Errorf("two peers without a host id share the id %q", a)
+	}
+	if got := nodeID("c", "881874cb", "10.0.0.1"); got != "c/node/881874cb" {
+		t.Errorf("nodeID with a host id = %q", got)
 	}
 }

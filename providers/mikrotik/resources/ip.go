@@ -87,12 +87,26 @@ func (r *mqlMikrotikIpv6Address) compute_interface() (*mqlMikrotikInterface, err
 
 // --- ip.route ---
 
+// routeBlackhole reports whether a route discards the traffic it matches.
+// RouterOS 7 reports it as an attribute without a value, present only on a
+// blackhole route.
+func routeBlackhole(row map[string]string) *llx.RawData {
+	if v, ok := row["blackhole"]; ok && v == "" {
+		return llx.BoolData(true)
+	}
+	return flagField(row, "blackhole")
+}
+
 func newMikrotikRoute(runtime *plugin.Runtime, row map[string]string) (plugin.Resource, error) {
+	return CreateResource(runtime, "mikrotik.ip.route", routeArgs(row))
+}
+
+func routeArgs(row map[string]string) map[string]*llx.RawData {
 	id := row[".id"]
 	if id == "" {
 		id = row["dst-address"] + "/" + row["gateway"]
 	}
-	return CreateResource(runtime, "mikrotik.ip.route", map[string]*llx.RawData{
+	return map[string]*llx.RawData{
 		"__id":         llx.StringData("mikrotik.ip.route/" + id),
 		"dstAddress":   llx.StringData(row["dst-address"]),
 		"gateway":      llx.StringData(row["gateway"]),
@@ -103,15 +117,15 @@ func newMikrotikRoute(runtime *plugin.Runtime, row map[string]string) (plugin.Re
 		"routingTable": llx.StringData(row["routing-table"]),
 		"prefSrc":      llx.StringData(row["pref-src"]),
 		"vrfInterface": llx.StringData(row["vrf-interface"]),
-		"blackhole":    boolField(row, "blackhole"),
-		"active":       boolField(row, "active"),
-		"dynamic":      boolField(row, "dynamic"),
-		"static":       boolField(row, "static"),
-		"connect":      boolField(row, "connect"),
-		"ecmp":         boolField(row, "ecmp"),
-		"disabled":     boolField(row, "disabled"),
+		"blackhole":    routeBlackhole(row),
+		"active":       flagField(row, "active"),
+		"dynamic":      flagField(row, "dynamic"),
+		"static":       flagField(row, "static"),
+		"connect":      flagField(row, "connect"),
+		"ecmp":         flagField(row, "ecmp"),
+		"disabled":     flagField(row, "disabled"),
 		"comment":      llx.StringData(row["comment"]),
-	})
+	}
 }
 
 // --- ip.pool ---
@@ -234,7 +248,7 @@ func newMikrotikDhcpServer(runtime *plugin.Runtime, row map[string]string) (plug
 		"name":          llx.StringData(row["name"]),
 		"leaseTime":     llx.StringData(row["lease-time"]),
 		"authoritative": llx.StringData(row["authoritative"]),
-		"addArp":        boolField(row, "add-arp"),
+		"addArp":        flagField(row, "add-arp"),
 		"dynamic":       boolField(row, "dynamic"),
 		"disabled":      boolField(row, "disabled"),
 		"invalid":       boolField(row, "invalid"),

@@ -15,6 +15,8 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+const tunnelReadPermission = "Cloudflare Tunnel Read"
+
 type mqlCloudflareTunnelInternal struct {
 	accountID string
 }
@@ -184,10 +186,10 @@ func (c *mqlCloudflareTunnelConnection) id() (string, error) {
 }
 
 func (c *mqlCloudflareAccount) tunnels() ([]any, error) {
-	return fetchTunnels(c.MqlRuntime, c.Id.Data)
+	return fetchTunnels(c.MqlRuntime, c.Id.Data, &c.Tunnels)
 }
 
-func fetchTunnels(runtime *plugin.Runtime, accountID string) ([]any, error) {
+func fetchTunnels(runtime *plugin.Runtime, accountID string, field *plugin.TValue[[]any]) ([]any, error) {
 	conn := runtime.Connection.(*connection.CloudflareConnection)
 
 	var result []any
@@ -205,6 +207,11 @@ func fetchTunnels(runtime *plugin.Runtime, accountID string) ([]any, error) {
 			return nil, err
 		}
 
+		connectionsData := llx.NilData
+		if connections != nil {
+			connectionsData = llx.ArrayData(connections, types.Resource("cloudflare.tunnel.connection"))
+		}
+
 		tunnelRes, err := NewResource(runtime, "cloudflare.tunnel", map[string]*llx.RawData{
 			"id":         llx.StringData(rec.ID),
 			"name":       llx.StringData(rec.Name),
@@ -216,7 +223,7 @@ func fetchTunnels(runtime *plugin.Runtime, accountID string) ([]any, error) {
 			"remoteConfig": llx.BoolData(string(rec.ConfigSrc) == "cloudflare"),
 			"createdAt":    timeOrNil(rec.CreatedAt),
 			"deletedAt":    timeOrNil(rec.DeletedAt),
-			"connections":  llx.ArrayData(connections, types.Resource("cloudflare.tunnel.connection")),
+			"connections":  connectionsData,
 		})
 		if err != nil {
 			return nil, err
@@ -226,7 +233,7 @@ func fetchTunnels(runtime *plugin.Runtime, accountID string) ([]any, error) {
 		result = append(result, tunnelRes)
 	}
 	if err := iter.Err(); err != nil {
-		return degradedList(err)
+		return unreadList(err, field, tunnelReadPermission)
 	}
 
 	return result, nil
@@ -235,7 +242,8 @@ func fetchTunnels(runtime *plugin.Runtime, accountID string) ([]any, error) {
 // tunnelConnections fetches the active connections for a single tunnel from the
 // dedicated connections endpoint. This endpoint only serves cloudflared
 // ("cfd_tunnel") tunnels; other tunnel types (e.g. warp_connector) have no
-// connections here, so we return an empty list for them.
+// connections here, so we return an empty list for them. The list is nil when
+// the connections could not be read.
 func tunnelConnections(runtime *plugin.Runtime, conn *connection.CloudflareConnection, accountID, tunnelID, tunType string) ([]any, error) {
 	connections := []any{}
 	if tunType != "cfd_tunnel" {
@@ -271,7 +279,10 @@ func tunnelConnections(runtime *plugin.Runtime, conn *connection.CloudflareConne
 		}
 	}
 	if err := iter.Err(); err != nil {
-		return degradedList(err)
+		if isUnavailable(err) {
+			return nil, nil
+		}
+		return nil, err
 	}
 
 	return connections, nil
@@ -323,10 +334,10 @@ type tunnelRouteRecord struct {
 }
 
 func (c *mqlCloudflareAccount) tunnelRoutes() ([]any, error) {
-	return fetchTunnelRoutes(c.MqlRuntime, c.Id.Data)
+	return fetchTunnelRoutes(c.MqlRuntime, c.Id.Data, &c.TunnelRoutes)
 }
 
-func fetchTunnelRoutes(runtime *plugin.Runtime, accountID string) ([]any, error) {
+func fetchTunnelRoutes(runtime *plugin.Runtime, accountID string, field *plugin.TValue[[]any]) ([]any, error) {
 	conn := runtime.Connection.(*connection.CloudflareConnection)
 
 	const perPage = 50
@@ -338,7 +349,7 @@ func fetchTunnelRoutes(runtime *plugin.Runtime, accountID string) ([]any, error)
 		}
 		uri := fmt.Sprintf("accounts/%s/teamnet/routes?per_page=%d&page=%d", accountID, perPage, page)
 		if err := conn.Cf.Get(context.TODO(), uri, nil, &env); err != nil {
-			return degradedList(err)
+			return unreadList(err, field, tunnelReadPermission)
 		}
 
 		for i := range env.Result {
@@ -378,10 +389,10 @@ func (c *mqlCloudflareTunnelVirtualNetwork) id() (string, error) {
 }
 
 func (c *mqlCloudflareAccount) tunnelVirtualNetworks() ([]any, error) {
-	return fetchTunnelVirtualNetworks(c.MqlRuntime, c.Id.Data)
+	return fetchTunnelVirtualNetworks(c.MqlRuntime, c.Id.Data, &c.TunnelVirtualNetworks)
 }
 
-func fetchTunnelVirtualNetworks(runtime *plugin.Runtime, accountID string) ([]any, error) {
+func fetchTunnelVirtualNetworks(runtime *plugin.Runtime, accountID string, field *plugin.TValue[[]any]) ([]any, error) {
 	conn := runtime.Connection.(*connection.CloudflareConnection)
 
 	var result []any
@@ -414,7 +425,7 @@ func fetchTunnelVirtualNetworks(runtime *plugin.Runtime, accountID string) ([]an
 		result = append(result, res)
 	}
 	if err := iter.Err(); err != nil {
-		return degradedList(err)
+		return unreadList(err, field, tunnelReadPermission)
 	}
 
 	return result, nil

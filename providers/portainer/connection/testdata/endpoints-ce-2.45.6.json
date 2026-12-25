@@ -1,0 +1,66 @@
+[
+  {
+    "Id": 1,
+    "Name": "primary",
+    "Type": 1,
+    "ContainerEngine": "",
+    "URL": "unix:///var/run/docker.sock",
+    "GroupId": 1,
+    "PublicURL": "",
+    "TLSConfig": {
+      "TLS": false,
+      "TLSSkipVerify": false
+    },
+    "AzureCredentials": {
+      "ApplicationID": "",
+      "TenantID": "",
+      "AuthenticationKey": ""
+    },
+    "Status": 1,
+    "EdgeKey": "",
+    "EdgeCheckinInterval": 5,
+    "Kubernetes": {
+      "Configuration": {
+        "UseLoadBalancer": false,
+        "UseServerMetrics": false,
+        "EnableResourceOverCommit": true,
+        "ResourceOverCommitPercentage": 0,
+        "RestrictDefaultNamespace": false,
+        "IngressAvailabilityPerNamespace": false,
+        "AllowNoneIngressClass": false
+      },
+      "Flags": {
+        "IsServerMetricsDetected": false,
+        "IsServerIngressClassDetected": false,
+        "IsServerStorageDetected": false
+      }
+    },
+    "ComposeSyntaxMaxVersion": "3.9",
+    "SecuritySettings": {
+      "allowBindMountsForRegularUsers": false,
+      "allowPrivilegedModeForRegularUsers": false,
+      "allowVolumeBrowserForRegularUsers": false,
+      "allowHostNamespaceForRegularUsers": false,
+      "allowDeviceMappingForRegularUsers": false,
+      "allowStackManagementForRegularUsers": true,
+      "allowContainerCapabilitiesForRegularUsers": false,
+      "allowSysctlSettingForRegularUsers": false,
+      "allowSecurityOptForRegularUsers": false,
+      "enableHostManagementFeatures": false
+    },
+    "LastCheckInDate": 0,
+    "Heartbeat": false,
+    "PostInitMigrations": {
+      "MigrateIngresses": false,
+      "MigrateGPUs": false,
+      "MigrateRegistrySASecrets": false
+    },
+    "Edge": {
+      "AsyncMode": false,
+      "PingInterval": 0,
+      "SnapshotInterval": 0,
+      "CommandInterval": 0
+    },
+    "Agent": {}
+  }
+]

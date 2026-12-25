@@ -57,7 +57,9 @@ vercel.deployment 13.0.0
 vercel.deployment.checksConclusion 13.2.2
 vercel.deployment.checksState 13.2.2
 vercel.deployment.createdAt 13.0.0
+vercel.deployment.createdBy 14.2.1
 vercel.deployment.creatorEmail 13.0.0
+vercel.deployment.creatorType 14.2.1
 vercel.deployment.creatorUid 13.0.0
 vercel.deployment.creatorUsername 13.0.0
 vercel.deployment.deploymentType 13.0.0
@@ -213,6 +215,10 @@ vercel.project.connectConfiguration.passive 13.1.5
 vercel.project.connectConfigurations 13.1.5
 vercel.project.createdAt 13.0.0
 vercel.project.cronJobs 13.0.0
+vercel.project.cronJobsDeployment 14.2.1
+vercel.project.cronJobsDisabledAt 14.2.1
+vercel.project.cronJobsEnabledAt 14.2.1
+vercel.project.cronJobsUpdatedAt 14.2.1
 vercel.project.customerSupportCodeVisibility 13.1.5
 vercel.project.deploymentPolicy 13.1.5
 vercel.project.deployments 13.0.0
@@ -251,6 +257,7 @@ vercel.project.expirationDaysCanceled 13.1.5
 vercel.project.expirationDaysErrored 13.1.5
 vercel.project.expirationDaysProduction 13.1.5
 vercel.project.firewall 13.0.0
+vercel.project.firewallConfigured 14.3.1
 vercel.project.framework 13.0.0
 vercel.project.functionDefaultMemoryType 13.1.5
 vercel.project.functionDefaultRegions 13.1.5
@@ -281,6 +288,12 @@ vercel.project.passportDeploymentType 13.1.5
 vercel.project.passwordProtectionDeploymentType 13.0.0
 vercel.project.paused 13.1.5
 vercel.project.productionBranch 13.0.0
+vercel.project.productionDeployment 14.3.1
+vercel.project.productionDeployment.aliases 14.3.1
+vercel.project.productionDeployment.createdAt 14.3.1
+vercel.project.productionDeployment.id 14.3.1
+vercel.project.productionDeployment.state 14.3.1
+vercel.project.productionDeployment.url 14.3.1
 vercel.project.protectionBypassCount 13.1.5
 vercel.project.protectionBypassScopes 13.1.5
 vercel.project.publicSource 13.0.0

@@ -14,7 +14,7 @@ import (
 var Config = plugin.Provider{
 	Name:      "azure",
 	ID:        "go.mondoo.com/mql/providers/azure",
-	Version:   "14.24.2",
+	Version:   "14.27.0",
 	Platforms: resources.Platforms,
 	Requires: []plugin.ProviderDep{
 		// Queries read `asset`, which core owns (ADR 042).
@@ -57,6 +57,7 @@ Examples run in the Azure CLI:
 				resources.DiscoveryAksClusters,
 				resources.DiscoveryAppServiceApps,
 				resources.DiscoveryCacheRedis,
+				resources.DiscoveryRedisEnterprise,
 				resources.DiscoveryBatchAccounts,
 				resources.DiscoveryStorageAccounts,
 				resources.DiscoveryStorageContainers,
@@ -66,6 +67,14 @@ Examples run in the Azure CLI:
 				resources.DiscoverySecurityGroups,
 				resources.DiscoveryCosmosDb,
 				resources.DiscoveryVirtualNetworks,
+				resources.DiscoveryContainerRegistries,
+				resources.DiscoveryRecoveryServicesVaults,
+				resources.DiscoverySynapseWorkspaces,
+				resources.DiscoveryDataFactories,
+				resources.DiscoveryFunctionApps,
+				resources.DiscoveryApplicationGateways,
+				resources.DiscoveryFirewalls,
+				resources.DiscoveryContainerApps,
 				resources.DiscoveryCognitiveServices,
 				resources.DiscoveryMachineLearningWorkspaces,
 				resources.DiscoveryHybridMachines,

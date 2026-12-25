@@ -167,6 +167,7 @@ func newProcess(pid int64, cmdlineData []byte, comm []byte, status io.Reader) (*
 		Executable: fullExecutableName(st.Executable, cmdlineData),
 		State:      st.State,
 		Command:    cmdline,
+		Uid:        st.EffectiveUid,
 	}, nil
 }
 

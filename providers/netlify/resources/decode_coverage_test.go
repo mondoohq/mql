@@ -531,7 +531,8 @@ func TestAgentRunnerRecordDecodesPullRequestFields(t *testing.T) {
 		"pr_number": 21,
 		"current_task": "running tests",
 		"created_at": "2026-01-02T03:04:05.000Z",
-		"updated_at": "2026-01-02T03:14:05.000Z"
+		"updated_at": "2026-01-02T03:14:05.000Z",
+		"user": {"id": "user_1", "full_name": "Sam Example", "email": "sam@example.com"}
 	}`
 
 	var rec agentRunnerRecord
@@ -550,6 +551,9 @@ func TestAgentRunnerRecordDecodesPullRequestFields(t *testing.T) {
 	if rec.State != "live" || rec.CurrentTask != "running tests" || rec.SiteID != "site_abc" {
 		t.Errorf("state fields decoded wrong: %+v", rec)
 	}
+	if rec.User != (agentUserRecord{ID: "user_1", FullName: "Sam Example", Email: "sam@example.com"}) {
+		t.Errorf("user decoded wrong: %+v", rec.User)
+	}
 	// A run that is still going has no done_at, which must stay null.
 	if rec.DoneAt.Time() != nil {
 		t.Errorf("absent done_at became %v", rec.DoneAt.Time())
@@ -565,6 +569,67 @@ func TestAgentRunnerWithoutPullRequestStaysAbsent(t *testing.T) {
 	}
 	if rec.PrNumber != nil {
 		t.Errorf("absent pr_number became %d", *rec.PrNumber)
+	}
+}
+
+// Synthetic: the documented shape of a session; no target showed this.
+func TestAgentRunnerSessionArgs(t *testing.T) {
+	const payload = `{
+		"id": "session_1",
+		"agent_runner_id": "runner_1",
+		"state": "done",
+		"title": "fix the thing",
+		"prompt": "conversation-content",
+		"result": "conversation-content",
+		"steps": [{"title": "conversation-content", "message": "conversation-content"}],
+		"agent_config": {"agent": "claude", "model": "example-model"},
+		"usage": {"total_tokens": 1200, "total_credits_cost": 1.5},
+		"created_at": "2026-01-02T03:04:05.000Z",
+		"done_at": "2026-01-02T03:14:05.000Z",
+		"user": {"id": "user_1", "full_name": "Sam Example", "email": "sam@example.com"}
+	}`
+
+	var rec agentRunnerSessionRecord
+	if err := json.Unmarshal([]byte(payload), &rec); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if rec.User.ID != "user_1" {
+		t.Errorf("user id decoded wrong: %q", rec.User.ID)
+	}
+
+	args := agentRunnerSessionArgs("runner_1", &rec)
+	for field, want := range map[string]any{
+		"id":             "session_1",
+		"state":          "done",
+		"agent":          "claude",
+		"model":          "example-model",
+		"creditsUsed":    1.5,
+		"createdByName":  "Sam Example",
+		"createdByEmail": "sam@example.com",
+	} {
+		if got := args[field].Value; got != want {
+			t.Errorf("%s: got %v, want %v", field, got, want)
+		}
+	}
+	for field, arg := range args {
+		if s, ok := arg.Value.(string); ok && strings.Contains(s, "conversation-content") {
+			t.Errorf("%s carries conversation content", field)
+		}
+	}
+}
+
+// Synthetic: a session that has not run yet; no target showed this. A cost of
+// zero or a blank agent would read as measured values.
+func TestAgentRunnerSessionArgsAbsentValuesAreNull(t *testing.T) {
+	var rec agentRunnerSessionRecord
+	if err := json.Unmarshal([]byte(`{"id": "session_1", "state": "new", "usage": null, "user": null}`), &rec); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	args := agentRunnerSessionArgs("runner_1", &rec)
+	for _, field := range []string{"agent", "model", "creditsUsed", "createdByName", "createdByEmail"} {
+		if got := args[field].Value; got != nil {
+			t.Errorf("absent %s became %v", field, got)
+		}
 	}
 }
 

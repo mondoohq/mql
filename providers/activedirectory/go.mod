@@ -12,7 +12,7 @@ require (
 	github.com/jfjallid/golog v0.4.0
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261220154659-d1a1a386375e
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 )
 
 require (

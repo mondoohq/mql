@@ -16,12 +16,14 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceDropbox          string = "dropbox"
-	ResourceDropboxTeam      string = "dropbox.team"
-	ResourceDropboxMember    string = "dropbox.member"
-	ResourceDropboxGroup     string = "dropbox.group"
-	ResourceDropboxDevice    string = "dropbox.device"
-	ResourceDropboxLinkedApp string = "dropbox.linkedApp"
+	ResourceDropbox            string = "dropbox"
+	ResourceDropboxTeam        string = "dropbox.team"
+	ResourceDropboxMember      string = "dropbox.member"
+	ResourceDropboxGroup       string = "dropbox.group"
+	ResourceDropboxGroupMember string = "dropbox.group.member"
+	ResourceDropboxRole        string = "dropbox.role"
+	ResourceDropboxDevice      string = "dropbox.device"
+	ResourceDropboxLinkedApp   string = "dropbox.linkedApp"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -43,6 +45,14 @@ func init() {
 		"dropbox.group": {
 			// to override args, implement: initDropboxGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDropboxGroup,
+		},
+		"dropbox.group.member": {
+			// to override args, implement: initDropboxGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDropboxGroupMember,
+		},
+		"dropbox.role": {
+			// to override args, implement: initDropboxRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDropboxRole,
 		},
 		"dropbox.device": {
 			// to override args, implement: initDropboxDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -189,6 +199,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"dropbox.member.secondaryEmails": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxMember).GetSecondaryEmails()).ToDataRes(types.Array(types.String))
 	},
+	"dropbox.member.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetRoles()).ToDataRes(types.Array(types.Resource("dropbox.role")))
+	},
+	"dropbox.member.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetGroups()).ToDataRes(types.Array(types.Resource("dropbox.group")))
+	},
+	"dropbox.member.externalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetExternalId()).ToDataRes(types.String)
+	},
+	"dropbox.member.persistentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetPersistentId()).ToDataRes(types.String)
+	},
+	"dropbox.member.directoryRestricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetDirectoryRestricted()).ToDataRes(types.Bool)
+	},
+	"dropbox.member.invitedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetInvitedAt()).ToDataRes(types.Time)
+	},
+	"dropbox.member.suspendedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxMember).GetSuspendedAt()).ToDataRes(types.Time)
+	},
 	"dropbox.member.joinedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxMember).GetJoinedAt()).ToDataRes(types.Time)
 	},
@@ -212,6 +243,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"dropbox.group.managementType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxGroup).GetManagementType()).ToDataRes(types.String)
+	},
+	"dropbox.group.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxGroup).GetMembers()).ToDataRes(types.Array(types.Resource("dropbox.group.member")))
+	},
+	"dropbox.group.member.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxGroupMember).GetEmail()).ToDataRes(types.String)
+	},
+	"dropbox.group.member.accessType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxGroupMember).GetAccessType()).ToDataRes(types.String)
+	},
+	"dropbox.group.member.member": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxGroupMember).GetMember()).ToDataRes(types.Resource("dropbox.member"))
+	},
+	"dropbox.role.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxRole).GetId()).ToDataRes(types.String)
+	},
+	"dropbox.role.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxRole).GetName()).ToDataRes(types.String)
+	},
+	"dropbox.role.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDropboxRole).GetDescription()).ToDataRes(types.String)
 	},
 	"dropbox.device.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDropboxDevice).GetId()).ToDataRes(types.String)
@@ -379,6 +431,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDropboxMember).SecondaryEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"dropbox.member.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.externalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).ExternalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.persistentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).PersistentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.directoryRestricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).DirectoryRestricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.invitedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).InvitedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"dropbox.member.suspendedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxMember).SuspendedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"dropbox.member.joinedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDropboxMember).JoinedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -413,6 +493,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"dropbox.group.managementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDropboxGroup).ManagementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.group.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"dropbox.group.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxGroupMember).__id, ok = v.Value.(string)
+		return
+	},
+	"dropbox.group.member.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxGroupMember).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.group.member.accessType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxGroupMember).AccessType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.group.member.member": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxGroupMember).Member, ok = plugin.RawToTValue[*mqlDropboxMember](v.Value, v.Error)
+		return
+	},
+	"dropbox.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxRole).__id, ok = v.Value.(string)
+		return
+	},
+	"dropbox.role.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxRole).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.role.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"dropbox.role.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDropboxRole).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"dropbox.device.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -523,7 +639,7 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlDropbox struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDropboxInternal it will be used here
+	mqlDropboxInternal
 	Members    plugin.TValue[[]any]
 	Groups     plugin.TValue[[]any]
 	Devices    plugin.TValue[[]any]
@@ -733,18 +849,25 @@ func (c *mqlDropboxTeam) GetSharingAllowlistEmails() *plugin.TValue[[]any] {
 type mqlDropboxMember struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDropboxMemberInternal it will be used here
-	TeamMemberId    plugin.TValue[string]
-	Email           plugin.TValue[string]
-	EmailVerified   plugin.TValue[bool]
-	DisplayName     plugin.TValue[string]
-	Status          plugin.TValue[string]
-	MembershipType  plugin.TValue[string]
-	Role            plugin.TValue[string]
-	SecondaryEmails plugin.TValue[[]any]
-	JoinedAt        plugin.TValue[*time.Time]
-	Devices         plugin.TValue[[]any]
-	LinkedApps      plugin.TValue[[]any]
+	mqlDropboxMemberInternal
+	TeamMemberId        plugin.TValue[string]
+	Email               plugin.TValue[string]
+	EmailVerified       plugin.TValue[bool]
+	DisplayName         plugin.TValue[string]
+	Status              plugin.TValue[string]
+	MembershipType      plugin.TValue[string]
+	Role                plugin.TValue[string]
+	SecondaryEmails     plugin.TValue[[]any]
+	Roles               plugin.TValue[[]any]
+	Groups              plugin.TValue[[]any]
+	ExternalId          plugin.TValue[string]
+	PersistentId        plugin.TValue[string]
+	DirectoryRestricted plugin.TValue[bool]
+	InvitedAt           plugin.TValue[*time.Time]
+	SuspendedAt         plugin.TValue[*time.Time]
+	JoinedAt            plugin.TValue[*time.Time]
+	Devices             plugin.TValue[[]any]
+	LinkedApps          plugin.TValue[[]any]
 }
 
 // createDropboxMember creates a new instance of this resource
@@ -816,6 +939,46 @@ func (c *mqlDropboxMember) GetSecondaryEmails() *plugin.TValue[[]any] {
 	return &c.SecondaryEmails
 }
 
+func (c *mqlDropboxMember) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlDropboxMember) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dropbox.member", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+func (c *mqlDropboxMember) GetExternalId() *plugin.TValue[string] {
+	return &c.ExternalId
+}
+
+func (c *mqlDropboxMember) GetPersistentId() *plugin.TValue[string] {
+	return &c.PersistentId
+}
+
+func (c *mqlDropboxMember) GetDirectoryRestricted() *plugin.TValue[bool] {
+	return &c.DirectoryRestricted
+}
+
+func (c *mqlDropboxMember) GetInvitedAt() *plugin.TValue[*time.Time] {
+	return &c.InvitedAt
+}
+
+func (c *mqlDropboxMember) GetSuspendedAt() *plugin.TValue[*time.Time] {
+	return &c.SuspendedAt
+}
+
 func (c *mqlDropboxMember) GetJoinedAt() *plugin.TValue[*time.Time] {
 	return &c.JoinedAt
 }
@@ -862,6 +1025,7 @@ type mqlDropboxGroup struct {
 	ExternalId     plugin.TValue[string]
 	MemberCount    plugin.TValue[int64]
 	ManagementType plugin.TValue[string]
+	Members        plugin.TValue[[]any]
 }
 
 // createDropboxGroup creates a new instance of this resource
@@ -919,6 +1083,142 @@ func (c *mqlDropboxGroup) GetMemberCount() *plugin.TValue[int64] {
 
 func (c *mqlDropboxGroup) GetManagementType() *plugin.TValue[string] {
 	return &c.ManagementType
+}
+
+func (c *mqlDropboxGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dropbox.group", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlDropboxGroupMember for the dropbox.group.member resource
+type mqlDropboxGroupMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDropboxGroupMemberInternal
+	Email      plugin.TValue[string]
+	AccessType plugin.TValue[string]
+	Member     plugin.TValue[*mqlDropboxMember]
+}
+
+// createDropboxGroupMember creates a new instance of this resource
+func createDropboxGroupMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDropboxGroupMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dropbox.group.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDropboxGroupMember) MqlName() string {
+	return "dropbox.group.member"
+}
+
+func (c *mqlDropboxGroupMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDropboxGroupMember) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlDropboxGroupMember) GetAccessType() *plugin.TValue[string] {
+	return &c.AccessType
+}
+
+func (c *mqlDropboxGroupMember) GetMember() *plugin.TValue[*mqlDropboxMember] {
+	return plugin.GetOrCompute[*mqlDropboxMember](&c.Member, func() (*mqlDropboxMember, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("dropbox.group.member", c.__id, "member")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDropboxMember), nil
+			}
+		}
+
+		return c.member()
+	})
+}
+
+// mqlDropboxRole for the dropbox.role resource
+type mqlDropboxRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDropboxRoleInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createDropboxRole creates a new instance of this resource
+func createDropboxRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDropboxRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("dropbox.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDropboxRole) MqlName() string {
+	return "dropbox.role"
+}
+
+func (c *mqlDropboxRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDropboxRole) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDropboxRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDropboxRole) GetDescription() *plugin.TValue[string] {
+	return &c.Description
 }
 
 // mqlDropboxDevice for the dropbox.device resource

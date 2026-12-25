@@ -43,8 +43,10 @@ redisdb.instance @defaults("version isValkey protectedMode requirepassSet") {
   port int
   // Whether protected mode is enabled
   //
-  // Protected mode (on by default) refuses external connections when no
-  // password and no explicit bind are set. Turning it off on an exposed
+  // Protected mode (on by default) refuses connections from other hosts while
+  // the default user has no password. Before Redis 7.0 it does so only when no
+  // bind address is configured either, so on those releases a server with an
+  // explicit bind and no password accepts them. Turning it off on an exposed
   // server is a risk.
   protectedMode bool
   // Interfaces the server binds to

@@ -1,0 +1,54 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/native": {
+      "mrn": "//explorer.api.mondoo.com/assets/native",
+      "name": "native:latest",
+      "trace_id": "trace-native"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/native": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "3.19.0",
+              "arch": "aarch64",
+              "platform": "alpine",
+              "ids": ["//platformid.api.mondoo.app/runtime/docker/images/native"],
+              "name": "native:latest"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-opam-packages": {
+          "content": {
+            "opam.packages.list": [
+              {
+                "name": "dune",
+                "version": "3.6.1",
+                "purl": "pkg:opam/dune@3.6.1",
+                "files.map": ["/app/example.opam.locked"]
+              },
+              {
+                "name": "plain",
+                "purl": "pkg:opam/plain"
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-vcpkg-packages": {
+          "content": {
+            "vcpkg.packages.list": [
+              {
+                "name": "fmt",
+                "version": "10.2.1",
+                "purl": "pkg:vcpkg/fmt@10.2.1",
+                "files.map": ["/app/vcpkg.json"]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

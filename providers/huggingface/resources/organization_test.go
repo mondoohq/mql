@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	hfmodels "go.mondoo.com/mql/providers/huggingface/internal/huggingface-hub-go/models"
 )
 
@@ -69,4 +71,31 @@ func TestCreateTokenScopesAbsent(t *testing.T) {
 	data, err := createTokenScopes(nil, "huggingface.organization.memberToken/org1/t1", nil)
 	assert.NoError(t, err)
 	assert.Nil(t, data.Value)
+}
+
+// Synthetic: a member that left the organization reads as absent only when the
+// Hub listed the members. When it refused or had no answer, the lookup is an
+// error, so nobody is reported as gone by mistake.
+func TestFindListed(t *testing.T) {
+	member := func(id string) *mqlHuggingfaceOrganizationMember {
+		return &mqlHuggingfaceOrganizationMember{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+	}
+	is := func(id string) func(*mqlHuggingfaceOrganizationMember) bool {
+		return func(m *mqlHuggingfaceOrganizationMember) bool { return m.Id.Data == id }
+	}
+	alice, bob := member("u1"), member("u2")
+	list := []any{alice, bob}
+
+	got, err := findListed(list, nil, is("u2"))
+	assert.NoError(t, err)
+	assert.Same(t, bob, got)
+
+	got, err = findListed(list, nil, is("u3"))
+	assert.NoError(t, err)
+	assert.Nil(t, got)
+
+	_, err = findListed([]any{}, &hfmodels.APIError{StatusCode: 403}, is("u1"))
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, err = findListed([]any{}, &hfmodels.APIError{StatusCode: 404}, is("u1"))
+	assert.ErrorIs(t, err, llx.ErrNotFound)
 }

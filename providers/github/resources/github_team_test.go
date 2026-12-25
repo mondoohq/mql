@@ -6,7 +6,7 @@ package resources
 import (
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
@@ -19,12 +19,12 @@ import (
 // to the team detail endpoint fails the test.
 func TestTeamParentFromListing(t *testing.T) {
 	runtime := prefetchRuntime()
-	parentTeam := &github.Team{ID: github.Ptr(int64(1)), Name: github.Ptr("platform"), Slug: github.Ptr("platform")}
+	parentTeam := &github.Team{ID: new(int64(1)), Name: new("platform"), Slug: new("platform")}
 
 	child, err := newMqlGithubTeam(runtime, &github.Team{
-		ID:                  github.Ptr(int64(2)),
-		Name:                github.Ptr("platform-sre"),
-		NotificationSetting: github.Ptr("notifications_enabled"),
+		ID:                  new(int64(2)),
+		Name:                new("platform-sre"),
+		NotificationSetting: new("notifications_enabled"),
 		Parent:              parentTeam,
 	}, llx.NilData, true)
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func TestTeamParentFromListing(t *testing.T) {
 	assert.Equal(t, int64(1), parent.Id.Data)
 	assert.Equal(t, "platform", parent.Name.Data)
 
-	top, err := newMqlGithubTeam(runtime, &github.Team{ID: github.Ptr(int64(3)), Name: github.Ptr("top")}, llx.NilData, true)
+	top, err := newMqlGithubTeam(runtime, &github.Team{ID: new(int64(3)), Name: new("top")}, llx.NilData, true)
 	require.NoError(t, err)
 	none, err := top.parent()
 	require.NoError(t, err)
@@ -48,14 +48,14 @@ func TestTeamParentFromListing(t *testing.T) {
 // a later listing reports it.
 func TestTeamParentKnownUpgrades(t *testing.T) {
 	runtime := prefetchRuntime()
-	team := &github.Team{ID: github.Ptr(int64(4)), Name: github.Ptr("sec")}
+	team := &github.Team{ID: new(int64(4)), Name: new("sec")}
 
 	first, err := newMqlGithubTeam(runtime, team, llx.NilData, false)
 	require.NoError(t, err)
 	assert.False(t, first.parentKnown)
 
 	withParent := *team
-	withParent.Parent = &github.Team{ID: github.Ptr(int64(9))}
+	withParent.Parent = &github.Team{ID: new(int64(9))}
 	second, err := newMqlGithubTeam(runtime, &withParent, llx.NilData, true)
 	require.NoError(t, err)
 	assert.Same(t, first, second)

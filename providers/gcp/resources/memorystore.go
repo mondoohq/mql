@@ -222,10 +222,7 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 		endpoints = append(endpoints, d)
 	}
 
-	var nodeSizeGb int64
-	if inst.NodeConfig != nil {
-		nodeSizeGb = int64(inst.NodeConfig.SizeGb)
-	}
+	nodeSizeGb, preciseNodeSizeGb := memorystoreNodeSize(inst.NodeConfig)
 
 	var replicaCount int64
 	if inst.ReplicaCount != nil {
@@ -282,7 +279,8 @@ func mqlMemorystoreInstanceFromProto(runtime *plugin.Runtime, projectId string, 
 		"nodeType":                       llx.StringData(inst.NodeType.String()),
 		"replicaCount":                   llx.IntData(replicaCount),
 		"shardCount":                     llx.IntData(int64(inst.ShardCount)),
-		"nodeSizeGb":                     llx.IntData(nodeSizeGb),
+		"nodeSizeGb":                     nodeSizeGb,
+		"preciseNodeSizeGb":              preciseNodeSizeGb,
 		"engineVersion":                  llx.StringData(inst.EngineVersion),
 		"engineConfigs":                  llx.MapData(convert.MapToInterfaceMap(inst.EngineConfigs), types.String),
 		"authorizationMode":              llx.StringData(inst.AuthorizationMode.String()),
@@ -374,6 +372,9 @@ func initGcpProjectMemorystoreServiceInstance(runtime *plugin.Runtime, args map[
 		fullName = fmt.Sprintf("projects/%s/locations/%s/instances/%s", projectId, location, name)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectMemorystoreServiceInstance, fullName); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. Placed here rather than earlier because projectId is only
 	// known once the name has been resolved. Memoized per project.
@@ -960,4 +961,13 @@ func (g *mqlGcpProjectMemorystoreServiceInstance) serverCaCertificates() ([]any,
 // .../certificateAuthority/certificateAuthority and answered with a 404.
 func memorystoreCertificateAuthorityRequest(instanceName string) *memorystorepb.GetCertificateAuthorityRequest {
 	return &memorystorepb.GetCertificateAuthorityRequest{Name: instanceName}
+}
+
+// memorystoreNodeSize returns the memory size of a node in whole GB, rounded
+// down, and as the API reports it. Both are null when the API reports no size.
+func memorystoreNodeSize(cfg *memorystorepb.NodeConfig) (whole, precise *llx.RawData) {
+	if cfg.GetSizeGb() == 0 {
+		return llx.NilData, llx.NilData
+	}
+	return llx.IntData(int64(cfg.GetSizeGb())), llx.FloatData(cfg.GetSizeGb())
 }

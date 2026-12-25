@@ -1,0 +1,63 @@
+[
+ {
+  ".id": "*2000000",
+  "builtin": "true",
+  "comment": "contains all interfaces",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "all"
+ },
+ {
+  ".id": "*2000001",
+  "builtin": "true",
+  "comment": "contains no interfaces",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "none"
+ },
+ {
+  ".id": "*2000002",
+  "builtin": "true",
+  "comment": "contains dynamic interfaces",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "dynamic"
+ },
+ {
+  ".id": "*2000003",
+  "builtin": "true",
+  "comment": "contains static interfaces",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "static"
+ },
+ {
+  ".id": "*2000010",
+  "builtin": "false",
+  "comment": "uplink",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "WAN"
+ },
+ {
+  ".id": "*2000011",
+  "builtin": "false",
+  "dynamic": "false",
+  "exclude": "",
+  "include": "",
+  "name": "LAN"
+ },
+ {
+  ".id": "*2000012",
+  "builtin": "false",
+  "dynamic": "false",
+  "exclude": "WAN",
+  "include": "LAN,static",
+  "name": "MGMT"
+ }
+]

@@ -42,21 +42,50 @@ func (r *mqlSnowflakeAccount) notificationIntegrations() ([]any, error) {
 	return list, nil
 }
 
+// notificationIntegrationIndex maps notification integration names to their
+// resources.
+func (r *mqlSnowflakeAccount) notificationIntegrationIndex() (map[string]*mqlSnowflakeNotificationIntegration, error) {
+	return r.cachedNotificationIntegrationIndex.get(func() (map[string]*mqlSnowflakeNotificationIntegration, error) {
+		integrations := r.GetNotificationIntegrations()
+		if integrations.Error != nil {
+			return nil, integrations.Error
+		}
+		index := make(map[string]*mqlSnowflakeNotificationIntegration, len(integrations.Data))
+		for _, entry := range integrations.Data {
+			if integration, ok := entry.(*mqlSnowflakeNotificationIntegration); ok {
+				index[integration.Name.Data] = integration
+			}
+		}
+		return index, nil
+	})
+}
+
 // resolveNotificationIntegrationRef resolves an account-level notification
 // integration by name. An empty name, or an integration the caller cannot see,
 // resolves to null rather than failing the surrounding query, matching how the
-// other object references degrade.
+// other object references degrade. The account's listing answers first, so many
+// references cost one statement; a name it does not hold is looked up directly.
 func resolveNotificationIntegrationRef(runtime *plugin.Runtime, name string, field *plugin.TValue[*mqlSnowflakeNotificationIntegration]) (*mqlSnowflakeNotificationIntegration, error) {
 	if name == "" {
 		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 
+	account, err := snowflakeAccount(runtime)
+	if err != nil {
+		return nil, err
+	}
+	if index, err := account.notificationIntegrationIndex(); err == nil {
+		if integration, ok := lookupIndexed(index, name); ok {
+			return integration, nil
+		}
+	}
+
 	conn := runtime.Connection.(*connection.SnowflakeConnection)
 	integrations, err := conn.Client().NotificationIntegrations.Show(context.Background(),
 		sdk.NewShowNotificationIntegrationRequest().WithLike(sdk.Like{Pattern: new(name)}))
 	if err != nil {
-		return nil, err
+		return nil, classifySnowflakeError(err)
 	}
 	for i := range integrations {
 		if integrations[i].Name == name {

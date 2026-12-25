@@ -7,7 +7,9 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.mondoo.com/mql/llx"
 )
 
@@ -63,6 +65,48 @@ func TestParseRoleOptionsRejectsUnknownShapes(t *testing.T) {
 		}
 		if !errors.Is(err, llx.ErrMalformedData) {
 			t.Errorf("%s: error %v is not MalformedData", name, err)
+		}
+	}
+}
+
+func TestRoleValidUntil(t *testing.T) {
+	// Measured: CockroachDB v26.4.3, 2026-12-22, VALID UNTIL with a time in
+	// another zone, 'infinity', '-infinity', and no option.
+	june := time.Date(2020, 6, 1, 3, 0, 0, 0, time.UTC)
+	never := llx.NeverPastTime
+	for name, tc := range map[string]struct {
+		in   pgtype.Timestamptz
+		want *time.Time
+	}{
+		"time":      {pgtype.Timestamptz{Time: june.In(time.FixedZone("", 9*3600)), Valid: true}, &june},
+		"infinity":  {pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}, nil},
+		"-infinity": {pgtype.Timestamptz{InfinityModifier: pgtype.NegativeInfinity, Valid: true}, &never},
+		"unset":     {pgtype.Timestamptz{}, nil},
+	} {
+		if got := roleValidUntil(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: roleValidUntil = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func TestEffectiveDefaults(t *testing.T) {
+	// Measured: CockroachDB v26.4.3, 2026-12-22. After ALTER ROLE ALL SET
+	// statement_timeout, a session of root shows 0 and one of a user 60000.
+	defaults := map[string]map[string]string{
+		allRoles: {"statement_timeout": "60s"},
+		"carol":  {"idle_in_session_timeout": "300s"},
+		// Synthetic: a role overriding the default for all; no target showed this.
+		"dave": {"statement_timeout": "5s"},
+	}
+	for role, want := range map[string]map[string]string{
+		"root":    {},
+		"node":    {},
+		"auditor": {"statement_timeout": "60s"},
+		"carol":   {"statement_timeout": "60s", "idle_in_session_timeout": "300s"},
+		"dave":    {"statement_timeout": "5s"},
+	} {
+		if got := effectiveDefaults(defaults, role); !reflect.DeepEqual(got, want) {
+			t.Errorf("effectiveDefaults(%s) = %v, want %v", role, got, want)
 		}
 	}
 }

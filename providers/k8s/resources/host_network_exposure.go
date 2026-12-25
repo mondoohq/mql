@@ -5,10 +5,13 @@ package resources
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -28,14 +31,39 @@ func (k *mqlK8sPod) escapesNetworkPolicy() (bool, error) {
 // when that specific node has a public address. It is built once per scan and
 // is the one source of public node addresses for every classifier, so the
 // nodes an exposure reports are the ones its classification used.
-func (k *mqlK8s) nodePublicAddressesByName() (map[string][]string, error) {
-	return cachedIndex(k, "nodePublicAddressesByName", func() (map[string][]string, error) {
+//
+// A node list that the API server refuses is no error here: the addresses are
+// marked unknown, so an exposure that depends on them says so and the others
+// keep their answer.
+func (k *mqlK8s) nodePublicAddressesByName() (nodeAddresses, error) {
+	return cachedIndex(k, "nodePublicAddressesByName", func() (nodeAddresses, error) {
 		nodes := k.GetNodes()
 		if nodes.Error != nil {
-			return nil, nodes.Error
+			if isListRefusal(nodes.Error) {
+				return nodeAddresses{unknown: true}, nil
+			}
+			return nodeAddresses{}, nodes.Error
 		}
-		return indexNodePublicAddresses(nodes.Data), nil
+		return nodeAddresses{
+			byName:  indexNodePublicAddresses(nodes.Data),
+			unknown: listWasRefused(k.MqlRuntime, "nodes"),
+		}, nil
 	})
+}
+
+// nodeAddresses holds the public addresses of the cluster's nodes.
+type nodeAddresses struct {
+	byName map[string][]string
+	// unknown is set when the API server refused the node list, so that byName
+	// is empty or incomplete.
+	unknown bool
+}
+
+// listWasRefused reports whether the API server refused the cluster-wide list
+// of a kind that reads as empty, which it does while structured errors are off.
+func listWasRefused(rt *plugin.Runtime, kind string) bool {
+	c, ok := rt.Connection.(shared.ListRefusalReporter)
+	return ok && c.ListRefusal(kind) != nil
 }
 
 func indexNodePublicAddresses(nodes []any) map[string][]string {
@@ -112,12 +140,39 @@ func hostExposurePorts(spec *corev1.PodSpec) ([]any, []string, bool) {
 	return ports, sortedUniqueStrings(protoList), hasHostPort
 }
 
+// loopbackHostPortAddresses returns the hostIPs of a pod whose only hostPorts
+// are bound to a loopback address, which nothing outside the node reaches
+// whatever addresses the node has. It returns nil when the pod runs on the host
+// network or any hostPort is bound to another address.
+func loopbackHostPortAddresses(spec *corev1.PodSpec) []string {
+	if spec.HostNetwork {
+		return nil
+	}
+	var out []string
+	for _, containers := range [][]corev1.Container{spec.Containers, spec.InitContainers} {
+		for _, c := range containers {
+			for _, p := range c.Ports {
+				if p.HostPort == 0 {
+					continue
+				}
+				addr, err := netip.ParseAddr(p.HostIP)
+				if err != nil || !addr.IsLoopback() {
+					return nil
+				}
+				out = append(out, p.HostIP)
+			}
+		}
+	}
+	return sortedUniqueStrings(out)
+}
+
 // podHostExposureArgs builds a network exposure for a pod that binds directly to
 // the node network, the ingress vector that bypasses Services, Ingresses, and
 // Gateways. A pod is host-exposed when it runs on the host network or declares
 // any hostPort. Reachability mirrors the NodePort model: the pod is
 // internet-exposed when the node it runs on has a public address.
-func podHostExposureArgs(pod *corev1.Pod, nodePublicAddrs map[string][]string) []map[string]*llx.RawData {
+// Without the node list, that is unknown.
+func podHostExposureArgs(pod *corev1.Pod, nodes nodeAddresses) []map[string]*llx.RawData {
 	if pod == nil {
 		return nil
 	}
@@ -132,14 +187,20 @@ func podHostExposureArgs(pod *corev1.Pod, nodePublicAddrs map[string][]string) [
 		mechanism = "hostNetwork"
 	}
 
-	pubAddrs := nodePublicAddrs[spec.NodeName]
-	internetExposed := len(pubAddrs) > 0
+	pubAddrs := nodes.byName[spec.NodeName]
+	loopback := loopbackHostPortAddresses(spec)
+	internetExposed := len(pubAddrs) > 0 && len(loopback) == 0
 
 	var addresses []string
 	var classifications []string
 	exposureReason := ""
+	exposureUnknown := false
 	confidence := "high"
 	switch {
+	case len(loopback) > 0:
+		exposureReason = mechanism + "Loopback"
+		addresses = loopback
+		classifications = classifyAddresses(addresses)
 	case internetExposed:
 		addresses = pubAddrs
 		exposureReason = mechanism + "PublicNode"
@@ -151,6 +212,14 @@ func podHostExposureArgs(pod *corev1.Pod, nodePublicAddrs map[string][]string) [
 		exposureReason = mechanism + "NodeUnknown"
 		confidence = "medium"
 		classifications = []string{"unknown"}
+	case nodes.unknown:
+		exposureUnknown = true
+		exposureReason = mechanism + "NodesUnknown"
+		confidence = "low"
+		if pod.Status.HostIP != "" {
+			addresses = []string{pod.Status.HostIP}
+		}
+		classifications = append(classifyAddresses(addresses), "unknown")
 	default:
 		exposureReason = mechanism + "PrivateNode"
 		if pod.Status.HostIP != "" {
@@ -169,6 +238,7 @@ func podHostExposureArgs(pod *corev1.Pod, nodePublicAddrs map[string][]string) [
 		ports:                  ports,
 		protocols:              protocols,
 		internetExposed:        internetExposed,
+		exposureUnknown:        exposureUnknown,
 		exposureReason:         exposureReason,
 		networkClassifications: classifications,
 		confidence:             confidence,
@@ -202,7 +272,8 @@ func exposureNodeSourceFor(sourceKind, exposureReason string) exposureNodeSource
 	case "Pod":
 		// hostNetworkPublicNode, hostPortPublicNode and their PrivateNode
 		// forms name a scheduled pod. NodeUnknown is an unscheduled one.
-		if strings.HasSuffix(exposureReason, "PublicNode") || strings.HasSuffix(exposureReason, "PrivateNode") {
+		// hostPortLoopback is either.
+		if exposureReason == "hostPortLoopback" || strings.HasSuffix(exposureReason, "PublicNode") || strings.HasSuffix(exposureReason, "PrivateNode") {
 			return exposureNodesPod
 		}
 	}
@@ -214,12 +285,12 @@ func exposureNodeSourceFor(sourceKind, exposureReason string) exposureNodeSource
 func (k *mqlK8s) exposureNodeNames(e *mqlK8sNetworkExposure) ([]string, error) {
 	switch exposureNodeSourceFor(e.SourceKind.Data, e.ExposureReason.Data) {
 	case exposureNodesPublic:
-		byName, err := k.nodePublicAddressesByName()
+		nodes, err := k.nodePublicAddressesByName()
 		if err != nil {
 			return nil, err
 		}
-		names := make([]string, 0, len(byName))
-		for name := range byName {
+		names := make([]string, 0, len(nodes.byName))
+		for name := range nodes.byName {
 			names = append(names, name)
 		}
 		slices.Sort(names)
@@ -229,15 +300,15 @@ func (k *mqlK8s) exposureNodeNames(e *mqlK8sNetworkExposure) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name := byKey[e.Namespace.Data+"/"+e.Name.Data]; name != "" {
+		if name := byKey[e.Namespace.Data+"/"+e.Name.Data+idSuffix(e.MqlID())]; name != "" {
 			return []string{name}, nil
 		}
 	}
 	return nil, nil
 }
 
-// podNodeNamesByKey maps namespace/name of every scheduled pod to the node it
-// runs on.
+// podNodeNamesByKey maps namespace/name of every scheduled pod, with the pod's
+// idSuffix, to the node it runs on.
 func (k *mqlK8s) podNodeNamesByKey() (map[string]string, error) {
 	return cachedIndex(k, "podNodeNamesByKey", func() (map[string]string, error) {
 		pods := k.GetPods()
@@ -255,7 +326,7 @@ func (k *mqlK8s) podNodeNamesByKey() (map[string]string, error) {
 				return nil, nodeName.Error
 			}
 			if nodeName.Data != "" {
-				out[p.Namespace.Data+"/"+p.Name.Data] = nodeName.Data
+				out[p.Namespace.Data+"/"+p.Name.Data+idSuffix(p.MqlID())] = nodeName.Data
 			}
 		}
 		return out, nil
@@ -298,6 +369,14 @@ func (k *mqlK8sNetworkExposure) nodes() ([]any, error) {
 	cluster, err := k8sCluster(k.MqlRuntime)
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasSuffix(k.ExposureReason.Data, "NodesUnknown") {
+		// The node list could not be read, which is not "no nodes".
+		if nodes := cluster.GetNodes(); nodes.Error != nil {
+			return nil, nodes.Error
+		}
+		k.Nodes.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	names, err := cluster.exposureNodeNames(k)
 	if err != nil {

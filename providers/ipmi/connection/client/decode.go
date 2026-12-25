@@ -3,7 +3,10 @@
 
 package client
 
-import "fmt"
+import (
+	"encoding/binary"
+	"fmt"
+)
 
 // Pure bit decoders for IPMI response bytes, kept separate so they can be
 // unit tested without an IPMI transport. Bit layouts come from IPMI 2.0
@@ -91,4 +94,24 @@ func decodeBIOSMuxControlOverride(b uint8) string {
 	default:
 		return "reserved"
 	}
+}
+
+// decodeDeviceID splits a Get Device ID response into its fields. Four bytes
+// of auxiliary firmware revision may follow the ones read here. They are
+// optional, so a controller that leaves them out is not a short response.
+func decodeDeviceID(data []byte) (*deviceIDResp, error) {
+	if len(data) < 11 {
+		return nil, fmt.Errorf("ipmi: short device ID response, expected at least 11 bytes, got %d", len(data))
+	}
+	return &deviceIDResp{
+		DeviceID:                data[0],
+		DeviceRevision:          data[1],
+		FirmwareRevision1:       data[2],
+		FirmwareRevision2:       data[3],
+		IPMIVersion:             data[4],
+		AdditionalDeviceSupport: data[5],
+		ManufacturerID1:         binary.LittleEndian.Uint16(data[6:8]),
+		ManufacturerID2:         data[8],
+		ProductID:               binary.LittleEndian.Uint16(data[9:11]),
+	}, nil
 }

@@ -63,6 +63,10 @@ func parseKeyExchangeAuth(s string) (keyExchange, authentication string) {
 	if len(tokens) == 0 || tokens[0] == "" {
 		return "", ""
 	}
+	// e.g. "RSA_EXPORT" or "DHE_DSS_EXPORT1024": the marker names no algorithm
+	if n := len(tokens) - 1; n > 0 && strings.HasPrefix(tokens[n], "EXPORT") {
+		tokens = tokens[:n]
+	}
 	keyExchange = tokens[0]
 	if len(tokens) == 1 {
 		// e.g. "RSA" or "PSK": the key exchange also provides authentication
@@ -84,6 +88,11 @@ func parseEncryptionMac(s string) (encryption, mac string) {
 	}
 	if len(tokens) == 1 {
 		return tokens[0], ""
+	}
+	// e.g. "AES_128_CCM" or "AES_128_CCM_8": CCM suites do not name the hash,
+	// which is SHA-256 (RFC 6655 section 3, RFC 7251 section 2)
+	if strings.HasSuffix(s, "_CCM") || strings.HasSuffix(s, "_CCM_8") {
+		return s, "SHA256"
 	}
 	// the trailing token is the MAC / PRF hash (SHA, SHA256, SHA384, MD5)
 	mac = tokens[len(tokens)-1]

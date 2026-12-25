@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream/gql"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestVulnmgmtSoftFailsWhenReportUnavailable(t *testing.T) {
@@ -65,4 +67,33 @@ func TestVulnPackageID(t *testing.T) {
 	v1, _ := pkg("kernel", "5.10.1").id()
 	v2, _ := pkg("kernel", "5.10.2").id()
 	assert.NotEqual(t, v1, v2)
+}
+
+// Synthetic entries. The report of a VMware vSphere 6.5.0 asset, measured
+// 2026-12-21, had entries without a date, and one of them failed every field of
+// the report.
+func TestVulnReportWithoutDates(t *testing.T) {
+	v := &mqlVulnmgmt{MqlRuntime: &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}}
+	scored := &gql.Cve{Id: "CVE-2021-21972", State: "PUBLISHED", Summary: "vSphere Client RCE", PublishedAt: "2021-02-24T17:15:00Z"}
+	scored.CvssScore.Value = 98
+	require.NoError(t, v.populateFromReport(&gql.VulnReport{
+		Advisories: []*gql.Advisory{{Id: "VMSA-2021-0002"}},
+		Cves:       []*gql.Cve{scored, {Id: "CVE-2099-0001"}},
+		Stats:      &gql.ReportStats{},
+	}))
+
+	require.Len(t, v.Advisories.Data, 1)
+	advisory := v.Advisories.Data[0].(*mqlVulnAdvisory)
+	assert.Equal(t, "VMSA-2021-0002", advisory.Id.Data)
+	assert.True(t, advisory.Published.IsNull())
+
+	require.Len(t, v.Cves.Data, 2)
+	dated, undated := v.Cves.Data[0].(*mqlVulnCve), v.Cves.Data[1].(*mqlVulnCve)
+	require.NotNil(t, dated.Published.Data)
+	assert.Equal(t, 2021, dated.Published.Data.Year())
+	assert.Equal(t, "PUBLISHED", dated.State.Data)
+	assert.Equal(t, "vSphere Client RCE", dated.Summary.Data)
+	assert.False(t, dated.Unscored.Data)
+	assert.True(t, undated.Published.IsNull())
+	assert.True(t, undated.Unscored.Data)
 }

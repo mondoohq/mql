@@ -61,8 +61,34 @@ func initAzureSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData
 	if err != nil {
 		return nil, nil, err
 	}
-	az.sub = sub.(*mqlAzureSubscription)
+	mqlSub := sub.(*mqlAzureSubscription)
+	if err := mqlSub.fillRecord(args); err != nil {
+		return nil, nil, err
+	}
+	az.sub = mqlSub
 	return nil, az.sub, nil
+}
+
+// fillRecord sets the subscription's own fields on a resource that was cached
+// without them. References such as roleAssignment.role create the subscription
+// from its ID alone, only to reach its services. When one of them runs first,
+// CreateResource returns that cached copy and drops the args it was given.
+func (a *mqlAzureSubscription) fillRecord(args map[string]*llx.RawData) error {
+	a.recordLock.Lock()
+	defer a.recordLock.Unlock()
+	if a.Id.IsSet() {
+		return nil
+	}
+	for name, value := range args {
+		// Already set on the cached copy, and read without the lock.
+		if name == "subscriptionId" {
+			continue
+		}
+		if err := SetData(a, name, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscription) id() (string, error) {

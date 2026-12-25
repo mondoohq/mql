@@ -391,6 +391,10 @@ func decodeAuthMethodDetail(m *api.ACLAuthMethod) *authMethodDetail {
 	return d
 }
 
+func (r *mqlNomadAclAuthMethod) id() (string, error) {
+	return r.Name.Data, nil
+}
+
 func (r *mqlNomad) aclAuthMethods() ([]any, error) {
 	methods, _, err := nomadClient(r.MqlRuntime).ACLAuthMethods().List(nil)
 	if err != nil {

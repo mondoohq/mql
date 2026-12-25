@@ -52,23 +52,27 @@ const ds389Epoch = "19700101000000Z"
 const ds389NeverExpires = "20380119031407Z"
 
 type userRecord struct {
-	DN                   string
-	UID                  string
-	Name                 string
-	DisplayName          string
-	Email                string
-	UserPrincipalName    string
-	ObjectClasses        []string
-	UIDNumber            *int64
-	GIDNumber            *int64
-	HomeDirectory        string
-	LoginShell           string
-	Disabled             bool
-	Locked               bool
+	DN  string
+	UID string
+	// OtherUIDs are the uid values after the first.
+	OtherUIDs         []string
+	Name              string
+	DisplayName       string
+	Email             string
+	UserPrincipalName string
+	ObjectClasses     []string
+	UIDNumber         *int64
+	GIDNumber         *int64
+	HomeDirectory     string
+	LoginShell        string
+	// Disabled, Locked and MustChangePassword are nil when an Active Directory
+	// account's flags are not readable with these credentials.
+	Disabled             *bool
+	Locked               *bool
 	LockedAt             *time.Time
 	PasswordChangedAt    *time.Time
 	PasswordExpiresAt    *time.Time
-	MustChangePassword   bool
+	MustChangePassword   *bool
 	PasswordNeverExpires *bool
 	PasswordNotRequired  *bool
 	AccountExpiresAt     *time.Time
@@ -90,7 +94,7 @@ type userRecord struct {
 func decodeUser(e *ldap.Entry, now time.Time) userRecord {
 	u := userRecord{
 		DN:                e.DN,
-		UID:               firstAttr(e, "uid", "sAMAccountName"),
+		UID:               firstAttr(e, "sAMAccountName", "uid"),
 		Name:              attr(e, "cn"),
 		DisplayName:       attr(e, "displayName"),
 		Email:             attr(e, "mail"),
@@ -105,8 +109,14 @@ func decodeUser(e *ldap.Entry, now time.Time) userRecord {
 		PolicyDN:          firstAttr(e, "pwdPolicySubentry", "msDS-ResultantPSO"),
 	}
 
-	// Active Directory
-	if uac := parseIntPtr(attr(e, "userAccountControl")); uac != nil {
+	if uids := attrs(e, "uid"); len(uids) > 1 {
+		u.OtherUIDs = uids[1:]
+	}
+
+	// Active Directory. An access control entry can hide any attribute from the
+	// bind DN, so a flag whose attribute is absent is unknown.
+	uac := parseIntPtr(attr(e, "userAccountControl"))
+	if uac != nil || attr(e, "sAMAccountName") != "" {
 		if rid := attr(e, "primaryGroupID"); rid != "" {
 			if sid, ok := parseSID(e.GetEqualFoldRawAttributeValue("objectSid")); ok {
 				if i := strings.LastIndexByte(sid, '-'); i > 0 {
@@ -114,20 +124,24 @@ func decodeUser(e *ldap.Entry, now time.Time) userRecord {
 				}
 			}
 		}
-		u.Disabled = *uac&uacAccountDisable != 0
-		u.PasswordNeverExpires = boolPtr(*uac&uacDontExpirePassword != 0)
-		u.PasswordNotRequired = boolPtr(*uac&uacPasswdNotRequired != 0)
-		if computed := parseIntPtr(attr(e, "msDS-User-Account-Control-Computed")); computed != nil {
-			u.Locked = *computed&uacLockout != 0
-		} else if lt := parseIntPtr(attr(e, "lockoutTime")); lt != nil && *lt > 0 {
-			u.Locked = true
+		if uac != nil {
+			u.Disabled = boolPtr(*uac&uacAccountDisable != 0)
+			u.PasswordNeverExpires = boolPtr(*uac&uacDontExpirePassword != 0)
+			u.PasswordNotRequired = boolPtr(*uac&uacPasswdNotRequired != 0)
 		}
-		if u.Locked {
+		if computed := parseIntPtr(attr(e, "msDS-User-Account-Control-Computed")); computed != nil {
+			u.Locked = boolPtr(*computed&uacLockout != 0)
+		} else if lt := parseIntPtr(attr(e, "lockoutTime")); lt != nil {
+			u.Locked = boolPtr(*lt > 0)
+		} else if uac != nil {
+			// An account that was never locked has no lockoutTime.
+			u.Locked = boolPtr(false)
+		}
+		if u.Locked != nil && *u.Locked {
 			u.LockedAt = fileTimePtr(attr(e, "lockoutTime"))
 		}
-		if pls := attr(e, "pwdLastSet"); pls == "0" {
-			u.MustChangePassword = true
-		} else {
+		if pls := attr(e, "pwdLastSet"); pls != "" {
+			u.MustChangePassword = boolPtr(pls == "0")
 			u.PasswordChangedAt = fileTimePtr(pls)
 		}
 		u.AccountExpiresAt = fileTimePtr(attr(e, "accountExpires"))
@@ -136,38 +150,41 @@ func decodeUser(e *ldap.Entry, now time.Time) userRecord {
 		return u
 	}
 
+	disabled, isLocked, mustChange := false, false, false
+
 	// ppolicy (OpenLDAP)
 	if locked := attr(e, "pwdAccountLockedTime"); locked != "" {
-		u.Locked = true
+		isLocked = true
 		if locked == ppolicyPermanentLock {
-			u.Disabled = true
+			disabled = true
 		} else {
 			u.LockedAt = generalizedTimePtr(locked)
 			u.PPolicyLockedAt = u.LockedAt
 		}
 	}
 	if b := parseBoolPtr(attr(e, "pwdReset")); b != nil && *b {
-		u.MustChangePassword = true
+		mustChange = true
 	}
 
 	// 389 Directory Server
 	if b := parseBoolPtr(attr(e, "nsAccountLock")); b != nil && *b {
-		u.Disabled = true
+		disabled = true
 	}
 	if unlock := attr(e, "accountUnlockTime"); unlock != "" {
 		if unlock == ds389Epoch {
-			u.Locked = true
+			isLocked = true
 		} else if t, ok := parseGeneralizedTime(unlock); ok && t.After(now) {
-			u.Locked = true
+			isLocked = true
 		}
 	}
 	switch exp := attr(e, "passwordExpirationTime"); exp {
 	case "", ds389NeverExpires:
 	case ds389Epoch:
-		u.MustChangePassword = true
+		mustChange = true
 	default:
 		u.PasswordExpiresAt = generalizedTimePtr(exp)
 	}
+	u.Disabled, u.Locked, u.MustChangePassword = &disabled, &isLocked, &mustChange
 
 	u.PasswordChangedAt = firstTime(e, "pwdChangedTime", "pwdUpdateTime")
 	u.LastLoginAt = firstTime(e, "pwdLastSuccess", "authTimestamp", "lastLoginTime")
@@ -522,16 +539,23 @@ const openLDAPDefaultPasswordHash = "SSHA"
 //
 // The last two are set only for a ppolicy policy inside a database the
 // entries describe, so an unreadable configuration leaves them unset.
-func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) {
+//
+// The result maps the normalized suffix of every database to the normalized DN
+// of its default policy. The DN is empty for a database without a default. An
+// overlay on the frontend serves every database that has none of its own.
+func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) map[string]string {
 	scheme, globalScheme := "", ""
 	suffixes := map[string]string{}    // normalized suffix -> database DN
 	hashCleartext := map[string]bool{} // database DN -> ppolicy hashes clear text
+	defaults := map[string]string{}    // database DN -> default policy DN
+	frontend := ""
 	hasDatabase := false
 	for _, e := range config {
 		oc := attrs(e, "objectClass")
 		switch {
 		case containsFold(oc, "olcPPolicyConfig"):
-			if def := normalizeDN(attr(e, "olcPPolicyDefault")); def != "" {
+			def := normalizeDN(attr(e, "olcPPolicyDefault"))
+			if def != "" {
 				for i := range records {
 					if normalizeDN(records[i].DN) == def {
 						records[i].IsDefault = true
@@ -539,6 +563,7 @@ func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) {
 				}
 			}
 			if parents := ancestorDNs(e.DN); len(parents) > 0 {
+				defaults[parents[0]] = def
 				on := parseBoolPtr(attr(e, "olcPPolicyHashCleartext"))
 				hashCleartext[parents[0]] = hashCleartext[parents[0]] || (on != nil && *on)
 			}
@@ -546,6 +571,7 @@ func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) {
 			hasDatabase = true
 			if containsFold(oc, "olcFrontendConfig") {
 				scheme = attr(e, "olcPasswordHash")
+				frontend = normalizeDN(e.DN)
 			}
 			for _, s := range attrs(e, "olcSuffix") {
 				suffixes[normalizeDN(s)] = normalizeDN(e.DN)
@@ -555,7 +581,15 @@ func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) {
 		}
 	}
 	if !hasDatabase {
-		return
+		return nil
+	}
+	defaultBySuffix := make(map[string]string, len(suffixes))
+	for suffix, db := range suffixes {
+		def, ok := defaults[db]
+		if !ok {
+			def = defaults[frontend]
+		}
+		defaultBySuffix[suffix] = def
 	}
 	if scheme == "" {
 		scheme = globalScheme
@@ -574,19 +608,27 @@ func applyOpenLDAPConfig(records []policyRecord, config []*ldap.Entry) {
 		if records[i].Kind != PolicyKindPPolicy {
 			continue
 		}
-		dn := normalizeDN(records[i].DN)
-		db, ok := "", false
-		for _, candidate := range append([]string{dn}, ancestorDNs(records[i].DN)...) {
-			if db, ok = suffixes[candidate]; ok {
-				break
-			}
-		}
+		db, ok := nearestSuffix(suffixes, records[i].DN)
 		if !ok {
 			continue
 		}
 		records[i].StorageScheme = scheme
 		records[i].ReversibleEncryptionEnabled = boolPtr(!hashCleartext[db])
 	}
+	return defaultBySuffix
+}
+
+// nearestSuffix returns the value of the longest suffix that holds dn.
+func nearestSuffix(suffixes map[string]string, dn string) (string, bool) {
+	if v, ok := suffixes[normalizeDN(dn)]; ok {
+		return v, true
+	}
+	for _, candidate := range ancestorDNs(dn) {
+		if v, ok := suffixes[candidate]; ok {
+			return v, true
+		}
+	}
+	return "", false
 }
 
 // dnsDomainFromDN turns DC=corp,DC=example,DC=com into corp.example.com.

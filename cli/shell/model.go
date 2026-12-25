@@ -6,6 +6,7 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"go.mondoo.com/mql/mqlc"
 	"go.mondoo.com/mql/mqlc/parser"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
+	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/stringx"
 )
 
@@ -1138,62 +1140,105 @@ func (m *shellModel) formatSuggestions(suggestions []*llx.Documentation) string 
 	return b.String()
 }
 
-// listResources lists available resources
+// listResources renders `help` and `help <name>`. The name is a resource, a
+// path to a field such as aws.ec2.instances, or the start of resource names.
 func (m *shellModel) listResources(filter string) string {
-	allResources := m.runtime.Schema().AllResources()
+	schema := m.runtime.Schema()
+	var b strings.Builder
 
+	// Lookup comes before AllResources, since it loads the schemas on a miss
+	if filter != "" && schema.Lookup(filter) == nil {
+		if resource, field := lookupFieldPath(schema, filter); field != nil {
+			typ := types.Type(field.Type)
+			m.writeHelpLine(&b, filter, typ.Label(), resources.EffectiveFieldMaturity(resource, field), field.Title)
+
+			// follow lists and maps down to the resource they hold
+			for typ.IsArray() || typ.IsMap() {
+				typ = typ.Child()
+			}
+			if typ.IsResource() {
+				if element := schema.Lookup(typ.ResourceName()); element != nil {
+					m.writeResourceHelp(&b, element, true)
+				}
+			}
+			return b.String()
+		}
+	}
+
+	allResources := schema.AllResources()
 	var keys []string
 	for k := range allResources {
-		if filter == "" || strings.HasPrefix(k, filter) {
+		if strings.HasPrefix(k, filter) {
 			keys = append(keys, k)
 		}
 	}
 
 	if len(keys) == 0 {
-		return "No resources found"
+		if filter == "" {
+			return "No resources found"
+		}
+		return "no help found for " + filter
 	}
 
-	// Sort keys
-	sortedKeys := make([]string, len(keys))
-	copy(sortedKeys, keys)
-	for i := range sortedKeys {
-		for j := i + 1; j < len(sortedKeys); j++ {
-			if sortedKeys[i] > sortedKeys[j] {
-				sortedKeys[i], sortedKeys[j] = sortedKeys[j], sortedKeys[i]
-			}
-		}
-	}
-
-	var b strings.Builder
-	for _, k := range sortedKeys {
-		resource := allResources[k]
-		b.WriteString(m.theme.SecondaryText(resource.Name))
-		if label := resources.MaturityLabel(resource.Maturity); label != "" {
-			b.WriteString(" [" + label + "]")
-		}
-		b.WriteString(": ")
-		b.WriteString(resource.Title)
-		b.WriteString("\n")
-
+	slices.Sort(keys)
+	for _, k := range keys {
 		// If filtering to a specific resource, show its fields
-		if filter != "" && k == filter {
-			for _, field := range resource.Fields {
-				if field.IsPrivate {
-					continue
-				}
-				b.WriteString("  ")
-				b.WriteString(m.theme.SecondaryText(field.Name))
-				if label := resources.MaturityLabel(resources.EffectiveFieldMaturity(resource, field)); label != "" {
-					b.WriteString(" [" + label + "]")
-				}
-				b.WriteString(": ")
-				b.WriteString(field.Title)
-				b.WriteString("\n")
-			}
-		}
+		m.writeResourceHelp(&b, allResources[k], k == filter)
 	}
 
 	return b.String()
+}
+
+// lookupFieldPath finds the field that a dotted path ends in, and the resource
+// that declares it. Fields on the way there must return a single resource.
+func lookupFieldPath(schema resources.ResourcesSchema, dotted string) (*resources.ResourceInfo, *resources.Field) {
+	parent, name, ok := strings.CutLast(dotted, ".")
+	if !ok {
+		return nil, nil
+	}
+
+	if schema.Lookup(parent) == nil {
+		_, field := lookupFieldPath(schema, parent)
+		if field == nil || !types.Type(field.Type).IsResource() {
+			return nil, nil
+		}
+		parent = types.Type(field.Type).ResourceName()
+	}
+
+	resource, field := schema.LookupField(parent, name)
+	if field == nil || field.IsPrivate {
+		return nil, nil
+	}
+	return resource, field
+}
+
+func (m *shellModel) writeResourceHelp(b *strings.Builder, resource *resources.ResourceInfo, withFields bool) {
+	m.writeHelpLine(b, resource.Name, "", resource.Maturity, resource.Title)
+	if !withFields {
+		return
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(resource.Fields)) {
+		field := resource.Fields[name]
+		if field.IsPrivate {
+			continue
+		}
+		b.WriteString("  ")
+		m.writeHelpLine(b, field.Name, types.Type(field.Type).Label(),
+			resources.EffectiveFieldMaturity(resource, field), field.Title)
+	}
+}
+
+// writeHelpLine writes `name type [maturity]: title`
+func (m *shellModel) writeHelpLine(b *strings.Builder, name, typ, maturity, title string) {
+	b.WriteString(m.theme.SecondaryText(name))
+	if typ != "" {
+		b.WriteString(" " + typ)
+	}
+	if label := resources.MaturityLabel(maturity); label != "" {
+		b.WriteString(" [" + label + "]")
+	}
+	b.WriteString(": " + title + "\n")
 }
 
 // compilerConfig is the shell's compile settings, including the strict-mode

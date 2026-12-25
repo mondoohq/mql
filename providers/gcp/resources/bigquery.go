@@ -5,8 +5,10 @@ package resources
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -127,9 +129,26 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 			return nil, err
 		}
 
-		metadata, err := dataset.Metadata(ctx)
+		// Version 3 returns the condition of a conditional grant. Below it, the
+		// API drops the condition and appends a "_withcond_" hash to the role.
+		metadata, err := dataset.MetadataWithOptions(ctx, bigquery.WithAccessPolicyVersion(3))
 		if err != nil {
-			return nil, err
+			// The dataset was deleted after it was listed.
+			if gerr, ok := googleAPIError(err); ok && gerr.Code == http.StatusNotFound {
+				continue
+			}
+			rerr := classifyRefusal(err, "bigquery.datasets.get")
+			if rerr == nil {
+				return nil, err
+			}
+			// One dataset the caller may not read must not hide the others.
+			log.Warn().Err(err).Str("project", projectId).Str("dataset", dataset.DatasetID).Msg("could not read BigQuery dataset")
+			unread, err := newUnreadBigqueryDataset(g.MqlRuntime, dataset, rerr)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, unread)
+			continue
 		}
 
 		tags := map[string]string{}
@@ -178,15 +197,19 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 					"targetTypes": convert.SliceAnyToInterface(a.Dataset.TargetTypes),
 				}
 			}
+			conditionTitle, conditionExpression, conditionDescription := accessEntryCondition(a)
 			mqlA, err := CreateResource(g.MqlRuntime, "gcp.project.bigqueryService.dataset.accessEntry", map[string]*llx.RawData{
-				"id":         llx.StringData(fmt.Sprintf("gcp.project.bigqueryService.dataset/%s/%s/accessEntry/%s/%s/%s", projectId, dataset.DatasetID, a.Role, entityTypeToString(a.EntityType), accessEntryKey(a))),
-				"datasetId":  llx.StringData(dataset.DatasetID),
-				"role":       llx.StringData(string(a.Role)),
-				"entityType": llx.StringData(entityTypeToString(a.EntityType)),
-				"entity":     llx.StringData(a.Entity),
-				"viewRef":    llx.DictData(viewRef),
-				"routineRef": llx.DictData(routineRef),
-				"datasetRef": llx.DictData(datasetRef),
+				"id":                   llx.StringData(fmt.Sprintf("gcp.project.bigqueryService.dataset/%s/%s/accessEntry/%s/%s/%s", projectId, dataset.DatasetID, a.Role, entityTypeToString(a.EntityType), accessEntryKey(a))),
+				"datasetId":            llx.StringData(dataset.DatasetID),
+				"role":                 llx.StringData(string(a.Role)),
+				"entityType":           llx.StringData(entityTypeToString(a.EntityType)),
+				"entity":               llx.StringData(a.Entity),
+				"viewRef":              llx.DictData(viewRef),
+				"routineRef":           llx.DictData(routineRef),
+				"datasetRef":           llx.DictData(datasetRef),
+				"conditionTitle":       llx.StringData(conditionTitle),
+				"conditionExpression":  llx.StringData(conditionExpression),
+				"conditionDescription": llx.StringData(conditionDescription),
 			})
 			if err != nil {
 				return nil, err
@@ -221,6 +244,29 @@ func (g *mqlGcpProjectBigqueryService) datasets() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newUnreadBigqueryDataset builds a dataset that was listed but whose metadata
+// the caller may not read. It stays in the list with its ID, and every other
+// field is unknown. Keep the field names below in step with the static fields of
+// gcp.project.bigqueryService.dataset in gcp.lr.
+func newUnreadBigqueryDataset(runtime *plugin.Runtime, dataset *bigquery.Dataset, rerr error) (*mqlGcpProjectBigqueryServiceDataset, error) {
+	args := map[string]*llx.RawData{
+		"id":        llx.StringData(dataset.DatasetID),
+		"projectId": llx.StringData(dataset.ProjectID),
+	}
+	for _, field := range []string{
+		"name", "description", "location", "labels", "created", "modified", "tags", "access",
+		"defaultTableExpirationMs", "maxTimeTravelHours", "storageBillingModel", "defaultCollation",
+		"defaultPartitionExpirationMs", "isCaseInsensitive", "externalDatasetReference", "kmsKey",
+	} {
+		args[field] = unreadField(rerr)
+	}
+	res, err := CreateResource(runtime, "gcp.project.bigqueryService.dataset", args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectBigqueryServiceDataset), nil
 }
 
 type mqlGcpProjectBigqueryServiceDatasetInternal struct {
@@ -593,11 +639,7 @@ func (g *mqlGcpProjectBigqueryServiceTable) iamPolicy() ([]any, error) {
 }
 
 func (g *mqlGcpProjectBigqueryServiceTable) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectBigqueryServiceDataset) getClient() (*bigquery.Client, error) {
@@ -622,6 +664,10 @@ func (g *mqlGcpProjectBigqueryServiceDataset) public() (bool, error) {
 	access := g.GetAccess()
 	if access.Error != nil {
 		return false, access.Error
+	}
+	if access.IsNull() {
+		g.Public.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	for _, raw := range access.Data {
 		entry, ok := raw.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry)
@@ -697,16 +743,18 @@ func initGcpProjectBigqueryServiceDataset(runtime *plugin.Runtime, args map[stri
 		if id.Error != nil {
 			return nil, nil, id.Error
 		}
-		location := dataset.GetLocation()
-		if location.Error != nil {
-			return nil, nil, location.Error
-		}
 		projectId := dataset.GetProjectId()
 		if projectId.Error != nil {
 			return nil, nil, projectId.Error
 		}
+		if id.Data != args["id"].Value || projectId.Data != args["projectId"].Value {
+			continue
+		}
 
-		if id.Data == args["id"].Value && projectId.Data == args["projectId"].Value && location.Data == args["location"].Value {
+		// Dataset IDs are unique within a project, so a dataset whose location
+		// could not be read is still the one asked for.
+		location := dataset.GetLocation()
+		if location.IsNull() || location.Data == args["location"].Value {
 			return args, dataset, nil
 		}
 	}
@@ -794,10 +842,7 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		return nil, err
 	}
 
-	schema, err := convert.JsonToDictSlice(metadata.Schema)
-	if err != nil {
-		return nil, err
-	}
+	schema := bigquerySchemaToDicts(metadata.Schema)
 
 	timePartitioning, err := convert.JsonToDict(metadata.TimePartitioning)
 	if err != nil {
@@ -834,6 +879,13 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		if !sb.OldestEntryTime.IsZero() {
 			streamingBufferOldest = &sb.OldestEntryTime
 		}
+	}
+
+	// A table without an expiration has a zero ExpirationTime. Leave it null
+	// rather than rendering the zero time.
+	var expirationTime *time.Time
+	if !metadata.ExpirationTime.IsZero() {
+		expirationTime = &metadata.ExpirationTime
 	}
 
 	primaryKeyColumns := []any{}
@@ -892,7 +944,7 @@ func newMqlBigqueryTable(runtime *plugin.Runtime, table *bigquery.Table, metadat
 		"numLongTermBytes":               llx.IntData(metadata.NumLongTermBytes),
 		"numRows":                        llx.IntData(int64(metadata.NumRows)),
 		"type":                           llx.StringData(string(metadata.Type)),
-		"expirationTime":                 llx.TimeData(metadata.ExpirationTime),
+		"expirationTime":                 llx.TimeDataPtr(expirationTime),
 		"snapshotTime":                   llx.TimeDataPtr(snapshotTime),
 		"cloneTime":                      llx.TimeDataPtr(cloneTime),
 		"viewQuery":                      llx.StringData(metadata.ViewQuery),
@@ -984,7 +1036,31 @@ func (g *mqlGcpProjectBigqueryServiceRoutine) id() (string, error) {
 // authorized view on a dataset, and CreateResource returned the first one for
 // all of them -- so a dataset sharing three views reported the same view three
 // times.
+//
+// The same principal can hold the same role more than once under different
+// conditions, so a conditional entry also carries a digest of its condition.
 func accessEntryKey(a *bigquery.AccessEntry) string {
+	key := accessEntryPrincipal(a)
+	if a.Condition == nil {
+		return key
+	}
+	title, expression, description := accessEntryCondition(a)
+	digest := sha256.Sum256([]byte(title + "\x00" + expression + "\x00" + description))
+	return fmt.Sprintf("%s/condition/%x", key, digest[:8])
+}
+
+// accessEntryCondition returns the parts of the IAM condition on a dataset
+// access entry, all empty when the grant is unconditional.
+func accessEntryCondition(a *bigquery.AccessEntry) (title, expression, description string) {
+	if a.Condition == nil {
+		return "", "", ""
+	}
+	return a.Condition.Title, a.Condition.Expression, a.Condition.Description
+}
+
+// accessEntryPrincipal returns who or what a dataset access entry grants
+// access to.
+func accessEntryPrincipal(a *bigquery.AccessEntry) string {
 	switch {
 	case a.View != nil:
 		return fmt.Sprintf("%s:%s:%s", a.View.ProjectID, a.View.DatasetID, a.View.TableID)
@@ -1073,4 +1149,64 @@ func resolveBigqueryDataset(runtime *plugin.Runtime, projectID, datasetID string
 	}
 
 	return nil, nil
+}
+
+// bigquerySchemaToDicts renders a table schema with the field names of the
+// BigQuery API's TableFieldSchema (name, type, mode, fields, ...), as `bq show`
+// prints it, and its sizes as integers. Converting the client library's
+// FieldSchema through JSON would expose its Go field names and turn every
+// integer into a float.
+func bigquerySchemaToDicts(schema bigquery.Schema) []any {
+	res := make([]any, 0, len(schema))
+	for _, f := range schema {
+		if f == nil {
+			continue
+		}
+		mode := "NULLABLE"
+		if f.Repeated {
+			mode = "REPEATED"
+		} else if f.Required {
+			mode = "REQUIRED"
+		}
+		field := map[string]any{
+			"name": f.Name,
+			"type": string(f.Type),
+			"mode": mode,
+		}
+		if f.Description != "" {
+			field["description"] = f.Description
+		}
+		if len(f.Schema) > 0 {
+			field["fields"] = bigquerySchemaToDicts(f.Schema)
+		}
+		if f.MaxLength != 0 {
+			field["maxLength"] = f.MaxLength
+		}
+		if f.Precision != 0 {
+			field["precision"] = f.Precision
+		}
+		if f.Scale != 0 {
+			field["scale"] = f.Scale
+		}
+		if f.TimestampPrecision != 0 {
+			field["timestampPrecision"] = f.TimestampPrecision
+		}
+		if f.PolicyTags != nil && len(f.PolicyTags.Names) > 0 {
+			field["policyTags"] = map[string]any{"names": convert.SliceAnyToInterface(f.PolicyTags.Names)}
+		}
+		if f.DefaultValueExpression != "" {
+			field["defaultValueExpression"] = f.DefaultValueExpression
+		}
+		if f.Collation != "" {
+			field["collation"] = f.Collation
+		}
+		if f.RoundingMode != "" {
+			field["roundingMode"] = string(f.RoundingMode)
+		}
+		if f.RangeElementType != nil && f.RangeElementType.Type != "" {
+			field["rangeElementType"] = map[string]any{"type": string(f.RangeElementType.Type)}
+		}
+		res = append(res, field)
+	}
+	return res
 }

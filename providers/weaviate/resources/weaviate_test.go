@@ -37,7 +37,7 @@ func TestModuleNames(t *testing.T) {
 }
 
 func TestBuiltinRoles(t *testing.T) {
-	for _, name := range []string{"root", "admin", "viewer", "read-only"} {
+	for _, name := range []string{"root", "admin", "viewer", "read-only", "operator_metadata_reader"} {
 		if _, ok := builtinRoles[name]; !ok {
 			t.Errorf("%q should be a built-in role", name)
 		}

@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -40,6 +41,22 @@ func nonEmpty(s string) *string {
 
 func (r *mqlRedfish) id() (string, error) {
 	return "redfish", nil
+}
+
+// reported decodes one property of a Redfish document. It returns nil when the
+// controller leaves the property out, sends null, or sends another type.
+// gofish decodes most booleans and numbers into plain values, which turns
+// "not reported" into false and zero.
+func reported[T any](raw []byte, property string) *T {
+	var doc map[string]json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var value *T
+	if err := json.Unmarshal(doc[property], &value); err != nil {
+		return nil
+	}
+	return value
 }
 
 // systemExtrasJSON is the subset of a ComputerSystem document that gofish
@@ -270,8 +287,8 @@ func (r *mqlRedfish) accounts() ([]any, error) {
 			"__id":                   llx.StringData(a.ODataID),
 			"userName":               llx.StringData(a.UserName),
 			"roleId":                 llx.StringData(a.RoleID),
-			"enabled":                llx.BoolData(a.Enabled),
-			"locked":                 llx.BoolData(a.Locked),
+			"enabled":                llx.BoolDataPtr(reported[bool](a.RawData, "Enabled")),
+			"locked":                 llx.BoolDataPtr(reported[bool](a.RawData, "Locked")),
 			"accountTypes":           llx.ArrayData(accountTypes, types.String),
 			"defaultVendorAccount":   llx.BoolData(isDefaultVendorAccountName(a.UserName)),
 			"passwordChangeRequired": llx.BoolDataPtr(flags.PasswordChangeRequired),
@@ -293,6 +310,9 @@ func (r *mqlRedfish) firmware() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if updateService == nil {
+		return []any{}, nil
+	}
 	inventory, err := updateService.FirmwareInventory()
 	if err != nil {
 		return nil, err
@@ -306,12 +326,12 @@ func (r *mqlRedfish) firmware() ([]any, error) {
 			"version":                llx.StringData(sw.Version),
 			"manufacturer":           llx.StringData(sw.Manufacturer),
 			"softwareId":             llx.StringData(sw.SoftwareID),
-			"updateable":             llx.BoolData(sw.Updateable),
+			"updateable":             llx.BoolDataPtr(reported[bool](sw.RawData, "Updateable")),
 			"releaseDate":            llx.StringData(sw.ReleaseDate),
 			"lowestSupportedVersion": llx.StringData(sw.LowestSupportedVersion),
 
 			"imageState": llx.StringDataPtr(nonEmpty(string(sw.ImageState))),
-			"armed":      llx.BoolDataPtr(parseSoftwareArmed(sw.RawData)),
+			"armed":      llx.BoolDataPtr(reported[bool](sw.RawData, "Armed")),
 		})
 		if err != nil {
 			return nil, err
@@ -319,24 +339,6 @@ func (r *mqlRedfish) firmware() ([]any, error) {
 		res = append(res, o)
 	}
 	return res, nil
-}
-
-// parseSoftwareArmed returns the Armed property of a SoftwareInventory
-// document, or nil when the controller leaves it out. gofish decodes it as a
-// plain bool, which reports an image on a controller that predates the
-// property as one that is not armed.
-func parseSoftwareArmed(raw []byte) *bool {
-	if len(raw) == 0 {
-		return nil
-	}
-	var doc struct {
-		Armed *bool `json:"Armed"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		log.Debug().Err(err).Msg("redfish: could not decode a software inventory item")
-		return nil
-	}
-	return doc.Armed
 }
 
 // trustedModuleDicts maps the trusted modules of a system. A value the
@@ -474,11 +476,13 @@ func (r *mqlRedfishSystem) loadSecureBoot() (*schemas.SecureBoot, bool) {
 // with one where Secure Boot is switched off.
 func (r *mqlRedfishSystem) secureBootEnabled() (bool, error) {
 	sb, ok := r.loadSecureBoot()
-	if !ok {
-		r.SecureBootEnabled.State = plugin.StateIsNull | plugin.StateIsSet
-		return false, nil
+	if ok {
+		if enabled := reported[bool](sb.RawData, "SecureBootEnable"); enabled != nil {
+			return *enabled, nil
+		}
 	}
-	return sb.SecureBootEnable, nil
+	r.SecureBootEnabled.State = plugin.StateIsNull | plugin.StateIsSet
+	return false, nil
 }
 
 // secureBootMode reports the Secure Boot key management mode. SetupMode is the
@@ -584,9 +588,9 @@ func (r *mqlRedfishSystem) ethernetInterfaces() ([]any, error) {
 			"macAddress":          llx.StringData(eth.MACAddress),
 			"permanentMACAddress": llx.StringData(eth.PermanentMACAddress),
 			"speedMbps":           llx.IntDataPtr(eth.SpeedMbps),
-			"fullDuplex":          llx.BoolData(eth.FullDuplex),
+			"fullDuplex":          llx.BoolDataPtr(reported[bool](eth.RawData, "FullDuplex")),
 			"linkStatus":          llx.StringData(string(eth.LinkStatus)),
-			"interfaceEnabled":    llx.BoolData(eth.InterfaceEnabled),
+			"interfaceEnabled":    llx.BoolDataPtr(reported[bool](eth.RawData, "InterfaceEnabled")),
 		})
 		if err != nil {
 			return nil, err
@@ -895,15 +899,25 @@ type smcDocument[T any] struct {
 	value  *T
 }
 
+// isServiceRoot reports whether a document gofish returned is the service root.
+func isServiceRoot(doc any) bool {
+	entity, ok := doc.(interface{ GetODataID() string })
+	return ok && strings.TrimSuffix(entity.GetODataID(), "/") == strings.TrimSuffix(connection.ServiceRootPath, "/")
+}
+
 // get returns the document, fetching it from the first manager that serves it.
-// A manager that is not Supermicro hardware, or that omits the link, fails the
-// fetch and is skipped rather than ending the search: license data and the
-// hardening settings can sit on different managers of the same server.
+// A manager that omits the link fails the fetch and is skipped rather than
+// ending the search: license data and the hardening settings can sit on
+// different managers of the same server.
+//
+// gofish follows a missing link by fetching the service root, which decodes
+// into a document with every setting switched off. So a document that names
+// itself the service root is not one the manager serves.
 func (d *smcDocument[T]) get(managers []*smc.Manager, fetch func(*smc.Manager) (*T, error)) (*T, bool) {
 	d.once.Do(func() {
 		for _, m := range managers {
 			v, err := fetch(m)
-			if err != nil || v == nil {
+			if err != nil || v == nil || isServiceRoot(v) {
 				continue
 			}
 			d.value = v
@@ -937,10 +951,9 @@ func (r *mqlRedfishSupermicro) id() (string, error) {
 	return "redfish.supermicro", nil
 }
 
-// smcManagers returns the management controllers as Supermicro OEM managers.
-// FromManager succeeds on any controller, leaving the OEM links empty when the
-// hardware is not Supermicro, so the per-document fetches are what actually
-// decide whether a setting exists.
+// smcManagers returns the management controllers that carry the Supermicro OEM
+// extension. FromManager succeeds on any controller, leaving the OEM links
+// empty when the hardware is not Supermicro.
 func (r *mqlRedfishSupermicro) smcManagers() []*smc.Manager {
 	r.managersOnce.Do(func() {
 		managers, err := redfishConn(r.MqlRuntime).Managers()
@@ -950,6 +963,10 @@ func (r *mqlRedfishSupermicro) smcManagers() []*smc.Manager {
 		}
 		res := make([]*smc.Manager, 0, len(managers))
 		for _, m := range managers {
+			oem := reported[map[string]json.RawMessage](m.RawData, "Oem")
+			if oem == nil || (*oem)["Supermicro"] == nil {
+				continue
+			}
 			smcManager, err := smc.FromManager(m)
 			if err != nil {
 				continue

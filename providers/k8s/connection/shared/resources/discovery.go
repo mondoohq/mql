@@ -24,6 +24,7 @@ import (
 	"k8s.io/client-go/discovery/cached/disk"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 	_ "k8s.io/client-go/plugin/pkg/client/auth" // https://web.archive.org/web/20250501223852/https://github.com/kubernetes/client-go/issues/242
 	"k8s.io/client-go/rest"
 )
@@ -38,6 +39,11 @@ func NewDiscovery(restConfig *rest.Config) (*Discovery, error) {
 	dynClient, err := dynamic.NewForConfig(restConfig)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to construct dynamic client")
+	}
+
+	clientset, err := kubernetes.NewForConfig(restConfig)
+	if err != nil {
+		return nil, errors.Wrap(err, "could not create kubernetes clientset")
 	}
 
 	var cachedClient discovery.CachedDiscoveryInterface
@@ -62,6 +68,8 @@ func NewDiscovery(restConfig *rest.Config) (*Discovery, error) {
 	}
 
 	return &Discovery{
+		Config:          restConfig,
+		Clientset:       clientset,
 		discoveryClient: cachedClient,
 		dynClient:       dynClient,
 		ServerVersion:   serverVersion,
@@ -69,12 +77,52 @@ func NewDiscovery(restConfig *rest.Config) (*Discovery, error) {
 }
 
 type Discovery struct {
+	// Config is the authenticated client configuration and Clientset a client
+	// built from it. Connections share both and must not change them.
+	Config    *rest.Config
+	Clientset kubernetes.Interface
+
 	dynClient       dynamic.Interface
 	discoveryClient discovery.CachedDiscoveryInterface
 	ServerVersion   *version.Info
 
 	distroOnce sync.Once
 	distro     *distro.Result
+
+	firstNodeMu sync.Mutex
+	firstNode   string
+
+	// refusedLists maps the schema.GroupVersionResource of every kind whose
+	// last cluster-wide list was refused to the classified error.
+	refusedLists sync.Map
+}
+
+// ListRefusal returns the classified error of the most recent cluster-wide list
+// of apiRes when the API server refused it, and nil otherwise.
+func (d *Discovery) ListRefusal(apiRes ApiResource) error {
+	if err, ok := d.refusedLists.Load(apiRes.GroupVersionResource()); ok {
+		return err.(error)
+	}
+	return nil
+}
+
+// FirstNodeName returns the name of the cluster's first node, "" when it has
+// none. The name is read once: in a cluster each connection asks for it, and
+// there is one connection per asset.
+func (d *Discovery) FirstNodeName(ctx context.Context) (string, error) {
+	d.firstNodeMu.Lock()
+	defer d.firstNodeMu.Unlock()
+	if d.firstNode != "" {
+		return d.firstNode, nil
+	}
+	nodes, err := d.Clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{Limit: 1})
+	if err != nil {
+		return "", err
+	}
+	if len(nodes.Items) > 0 {
+		d.firstNode = nodes.Items[0].GetName()
+	}
+	return d.firstNode, nil
 }
 
 // Distro returns the cluster's distribution, detected once per API server by
@@ -136,6 +184,8 @@ func (d *Discovery) GetAllResources(ctx context.Context, resTypes *ApiResourceIn
 
 func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns string, allNs bool) ([]runtime.Object, error) {
 	var out []runtime.Object
+	clusterWide := allNs || !apiRes.Resource.Namespaced
+	refused := false
 
 	var next string
 	for {
@@ -164,6 +214,10 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 				// secrets" are different answers. A list cut short by a
 				// refusal is not returned either, since a partial list reads
 				// as the complete one.
+				refused = true
+				if clusterWide {
+					d.refusedLists.Store(apiRes.GroupVersionResource(), ClassifyListRefusal(err, apiRes))
+				}
 				if plugin.StructuredErrors() {
 					return nil, ClassifyListRefusal(err, apiRes)
 				}
@@ -188,6 +242,9 @@ func (d *Discovery) GetKindResources(ctx context.Context, apiRes ApiResource, ns
 		if next == "" {
 			break
 		}
+	}
+	if clusterWide && !refused {
+		d.refusedLists.Delete(apiRes.GroupVersionResource())
 	}
 	return out, nil
 }

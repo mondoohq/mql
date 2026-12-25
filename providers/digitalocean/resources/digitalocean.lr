@@ -160,7 +160,7 @@ digitalocean @root {
   // Spaces (S3-compatible object storage) buckets
   //
   // Requires Spaces credentials (DIGITALOCEAN_SPACES_KEY /
-  // DIGITALOCEAN_SPACES_SECRET) to be configured.
+  // DIGITALOCEAN_SPACES_SECRET) to be configured. Null without them.
   spacesBuckets() []digitalocean.spacesBucket
   // Bring-your-own-IP prefixes advertised into the account
   byoipPrefixes() []digitalocean.byoipPrefix

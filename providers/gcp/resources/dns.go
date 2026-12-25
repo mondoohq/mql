@@ -201,6 +201,7 @@ func initGcpProjectDnsService(runtime *plugin.Runtime, args map[string]*llx.RawD
 type mqlGcpProjectDnsServiceManagedzoneInternal struct {
 	cacheAuthorizedNetworkUrls []string
 	cachePeeringNetwork        string
+	cacheCloudLoggingConfig    *dns.ManagedZoneCloudLoggingConfig
 
 	// The zone's live signing keys, fetched once and shared by dnsKeys() and
 	// dnsSecAlgorithmWeak(). See dns_dnskeys.go.
@@ -364,7 +365,6 @@ func (g *mqlGcpProjectDnsService) managedZones() ([]any, error) {
 				"visibility":                   llx.StringData(managedZone.Visibility),
 				"created":                      llx.TimeDataPtr(parseTime(managedZone.CreationTime)),
 				"labels":                       llx.MapData(convert.MapToInterfaceMap(managedZone.Labels), types.String),
-				"cloudLoggingEnabled":          llx.BoolData(managedZone.CloudLoggingConfig != nil && managedZone.CloudLoggingConfig.EnableLogging),
 				"serviceDirectoryNamespaceUrl": llx.StringData(serviceDirectoryNamespaceUrl),
 				// The API signals reverse lookup by the presence of the config
 				// block rather than by a flag inside it.
@@ -380,6 +380,7 @@ func (g *mqlGcpProjectDnsService) managedZones() ([]any, error) {
 			}
 			mqlRef := mqlManagedZone.(*mqlGcpProjectDnsServiceManagedzone)
 			mqlRef.cachePeeringNetwork = peeringNetwork
+			mqlRef.cacheCloudLoggingConfig = managedZone.CloudLoggingConfig
 			mqlManagedZone.(*mqlGcpProjectDnsServiceManagedzone).cacheAuthorizedNetworkUrls = authorizedNetworkUrls
 			res = append(res, mqlManagedZone)
 		}
@@ -649,6 +650,141 @@ func (g *mqlGcpProjectDnsServiceRecordset) id() (string, error) {
 	// the type must be part of the key. The authoritative cache key set at
 	// creation also includes the managed zone for cross-zone uniqueness.
 	return "gcp.project.dnsService.recordset/" + projectId + "/" + g.Name.Data + "/" + g.Type.Data, nil
+}
+
+// cloudLoggingEnabled reads the zone's Cloud Logging setting.
+// ManagedZones.List returns cloudLoggingConfig without enableLogging, so a
+// zone listed without logging on is read again with ManagedZones.Get, which
+// returns it. For a private zone, logging is set by the DNS server policy of
+// each network that can see the zone instead. A refused read is null without
+// structured errors and a classified error with them.
+func (g *mqlGcpProjectDnsServiceManagedzone) cloudLoggingEnabled() (bool, error) {
+	listed := g.cacheCloudLoggingConfig
+	if g.Visibility.Error != nil {
+		return false, g.Visibility.Error
+	}
+	if g.Visibility.Data == "private" {
+		return g.privateZoneLoggingEnabled()
+	}
+	if listed == nil {
+		return false, nil
+	}
+	if listed.EnableLogging {
+		return true, nil
+	}
+
+	if g.ProjectId.Error != nil {
+		return false, g.ProjectId.Error
+	}
+	if g.Name.Error != nil {
+		return false, g.Name.Error
+	}
+	projectId := g.ProjectId.Data
+	zoneName := g.Name.Data
+
+	conn, ok := g.MqlRuntime.Connection.(*connection.GcpConnection)
+	if !ok {
+		return false, errors.New("invalid connection provided, it is not a GCP connection")
+	}
+	client, err := conn.Client(dns.CloudPlatformReadOnlyScope)
+	if err != nil {
+		return false, err
+	}
+
+	ctx := context.Background()
+	dnsSvc, err := dns.NewService(ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return false, err
+	}
+
+	zone, err := dnsSvc.ManagedZones.Get(projectId, zoneName).Fields("cloudLoggingConfig").Context(ctx).Do()
+	if err != nil {
+		rerr := classifyRefusal(err, "dns.managedZones.get")
+		if rerr == nil {
+			return false, err
+		}
+		if !plugin.StructuredErrors() {
+			log.Warn().Err(err).Str("project", projectId).Str("zone", zoneName).
+				Msg("cannot read Cloud Logging config for managed zone; reporting it as null")
+			g.CloudLoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		return false, rerr
+	}
+	return zone.CloudLoggingConfig != nil && zone.CloudLoggingConfig.EnableLogging, nil
+}
+
+// privateZoneLoggingEnabled answers cloudLoggingEnabled for a private zone from
+// the project's DNS server policies, which are listed once per project.
+func (g *mqlGcpProjectDnsServiceManagedzone) privateZoneLoggingEnabled() (bool, error) {
+	if g.ProjectId.Error != nil {
+		return false, g.ProjectId.Error
+	}
+	projectId := g.ProjectId.Data
+	unknown := func() (bool, error) {
+		g.CloudLoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if len(g.cacheAuthorizedNetworkUrls) == 0 {
+		return unknown()
+	}
+
+	obj, err := CreateResource(g.MqlRuntime, "gcp.project.dnsService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
+	if err != nil {
+		return false, err
+	}
+	policies := obj.(*mqlGcpProjectDnsService).GetPolicies()
+	if policies.Error != nil {
+		return refusedRead(policies.Error, &g.CloudLoggingEnabled, "cannot list DNS server policies; reporting query logging of private zones as null", "dns.policies.list")
+	}
+	loggedNetworks := map[string]bool{}
+	for _, raw := range policies.Data {
+		policy := raw.(*mqlGcpProjectDnsServicePolicy)
+		if policy.EnableLogging.Error != nil {
+			return false, policy.EnableLogging.Error
+		}
+		if policy.NetworkNames.Error != nil {
+			return false, policy.NetworkNames.Error
+		}
+		if !policy.EnableLogging.Data {
+			continue
+		}
+		for _, name := range policy.NetworkNames.Data {
+			if s, ok := name.(string); ok {
+				loggedNetworks[s] = true
+			}
+		}
+	}
+
+	enabled := privateZoneQueryLogging(projectId, g.cacheAuthorizedNetworkUrls, loggedNetworks)
+	if enabled == nil {
+		return unknown()
+	}
+	return *enabled, nil
+}
+
+// privateZoneQueryLogging reports whether queries for a private zone are logged
+// from every network that can see it. loggedNetworks names the networks of
+// projectId whose DNS server policy logs queries. A network of another project
+// has its policy there, so nil is returned when the answer depends on one, or
+// when the zone is not visible to any network.
+func privateZoneQueryLogging(projectId string, networkUrls []string, loggedNetworks map[string]bool) *bool {
+	unknown := len(networkUrls) == 0
+	for _, url := range networkUrls {
+		if projectFromResourceName(url) != projectId {
+			unknown = true
+			continue
+		}
+		if !loggedNetworks[lastPathSegment(url)] {
+			return new(false)
+		}
+	}
+	if unknown {
+		return nil
+	}
+	return new(true)
 }
 
 func (g *mqlGcpProjectDnsServiceManagedzone) iamPolicy() ([]any, error) {

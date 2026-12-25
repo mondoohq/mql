@@ -150,6 +150,7 @@ func (a *mqlAwsSagemaker) getHubs(conn *connection.AwsConnection) []*jobpool.Job
 
 type mqlAwsSagemakerHubInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock         sync.Mutex
 	detailsFetched      bool
 	cacheFailureReason  string
@@ -183,6 +184,7 @@ func (a *mqlAwsSagemakerHub) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheFailureReason = convert.ToValue(resp.FailureReason)
 	a.cacheSearchKeywords = make([]any, 0, len(resp.HubSearchKeywords))
 	for _, kw := range resp.HubSearchKeywords {
@@ -292,6 +294,7 @@ func (a *mqlAwsSagemakerHub) contents() ([]any, error) {
 
 type mqlAwsSagemakerHubContentInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock         sync.Mutex
 	detailsFetched      bool
 	cacheSearchKeywords []any
@@ -354,6 +357,7 @@ func (a *mqlAwsSagemakerHubContent) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheDocument = convert.ToValue(resp.HubContentDocument)
 	a.cacheMarkdown = convert.ToValue(resp.HubContentMarkdown)
 	a.cacheFailureReason = convert.ToValue(resp.FailureReason)

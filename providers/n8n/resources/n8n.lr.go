@@ -16,17 +16,20 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceN8n                 string = "n8n"
-	ResourceN8nSecuritySettings string = "n8n.securitySettings"
-	ResourceN8nWorkflow         string = "n8n.workflow"
-	ResourceN8nWorkflowNode     string = "n8n.workflow.node"
-	ResourceN8nCredential       string = "n8n.credential"
-	ResourceN8nUser             string = "n8n.user"
-	ResourceN8nTag              string = "n8n.tag"
-	ResourceN8nCommunityPackage string = "n8n.communityPackage"
-	ResourceN8nAudit            string = "n8n.audit"
-	ResourceN8nAuditReport      string = "n8n.audit.report"
-	ResourceN8nAuditSection     string = "n8n.audit.section"
+	ResourceN8n                         string = "n8n"
+	ResourceN8nSecuritySettings         string = "n8n.securitySettings"
+	ResourceN8nWorkflow                 string = "n8n.workflow"
+	ResourceN8nWorkflowNode             string = "n8n.workflow.node"
+	ResourceN8nWorkflowNodeScheduleRule string = "n8n.workflow.node.scheduleRule"
+	ResourceN8nProject                  string = "n8n.project"
+	ResourceN8nProjectMember            string = "n8n.project.member"
+	ResourceN8nCredential               string = "n8n.credential"
+	ResourceN8nUser                     string = "n8n.user"
+	ResourceN8nTag                      string = "n8n.tag"
+	ResourceN8nCommunityPackage         string = "n8n.communityPackage"
+	ResourceN8nAudit                    string = "n8n.audit"
+	ResourceN8nAuditReport              string = "n8n.audit.report"
+	ResourceN8nAuditSection             string = "n8n.audit.section"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -48,6 +51,18 @@ func init() {
 		"n8n.workflow.node": {
 			// to override args, implement: initN8nWorkflowNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createN8nWorkflowNode,
+		},
+		"n8n.workflow.node.scheduleRule": {
+			// to override args, implement: initN8nWorkflowNodeScheduleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createN8nWorkflowNodeScheduleRule,
+		},
+		"n8n.project": {
+			// to override args, implement: initN8nProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createN8nProject,
+		},
+		"n8n.project.member": {
+			// to override args, implement: initN8nProjectMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createN8nProjectMember,
 		},
 		"n8n.credential": {
 			Init:   initN8nCredential,
@@ -160,6 +175,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"n8n.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8n).GetUsers()).ToDataRes(types.Array(types.Resource("n8n.user")))
 	},
+	"n8n.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8n).GetProjects()).ToDataRes(types.Array(types.Resource("n8n.project")))
+	},
 	"n8n.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8n).GetTags()).ToDataRes(types.Array(types.Resource("n8n.tag")))
 	},
@@ -226,6 +244,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"n8n.workflow.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetNodes()).ToDataRes(types.Array(types.Resource("n8n.workflow.node")))
 	},
+	"n8n.workflow.publishedNodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflow).GetPublishedNodes()).ToDataRes(types.Array(types.Resource("n8n.workflow.node")))
+	},
 	"n8n.workflow.credentials": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetCredentials()).ToDataRes(types.Array(types.Resource("n8n.credential")))
 	},
@@ -255,6 +276,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"n8n.workflow.redactionPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetRedactionPolicy()).ToDataRes(types.String)
+	},
+	"n8n.workflow.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflow).GetProject()).ToDataRes(types.Resource("n8n.project"))
+	},
+	"n8n.workflow.activeVersionAuthors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflow).GetActiveVersionAuthors()).ToDataRes(types.String)
+	},
+	"n8n.workflow.runsOnSchedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflow).GetRunsOnSchedule()).ToDataRes(types.Bool)
 	},
 	"n8n.workflow.availableInMcp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflow).GetAvailableInMcp()).ToDataRes(types.Bool)
@@ -304,8 +334,71 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"n8n.workflow.node.retryOnFail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflowNode).GetRetryOnFail()).ToDataRes(types.Bool)
 	},
+	"n8n.workflow.node.scheduleRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNode).GetScheduleRules()).ToDataRes(types.Array(types.Resource("n8n.workflow.node.scheduleRule")))
+	},
 	"n8n.workflow.node.credentials": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nWorkflowNode).GetCredentials()).ToDataRes(types.Array(types.Resource("n8n.credential")))
+	},
+	"n8n.workflow.node.scheduleRule.unit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetUnit()).ToDataRes(types.String)
+	},
+	"n8n.workflow.node.scheduleRule.interval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetInterval()).ToDataRes(types.Int)
+	},
+	"n8n.workflow.node.scheduleRule.cronExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetCronExpression()).ToDataRes(types.String)
+	},
+	"n8n.workflow.node.scheduleRule.hour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetHour()).ToDataRes(types.Int)
+	},
+	"n8n.workflow.node.scheduleRule.minute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetMinute()).ToDataRes(types.Int)
+	},
+	"n8n.workflow.node.scheduleRule.weekdays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetWeekdays()).ToDataRes(types.Array(types.Int))
+	},
+	"n8n.workflow.node.scheduleRule.dayOfMonth": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nWorkflowNodeScheduleRule).GetDayOfMonth()).ToDataRes(types.Int)
+	},
+	"n8n.project.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetId()).ToDataRes(types.String)
+	},
+	"n8n.project.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetName()).ToDataRes(types.String)
+	},
+	"n8n.project.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetType()).ToDataRes(types.String)
+	},
+	"n8n.project.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetDescription()).ToDataRes(types.String)
+	},
+	"n8n.project.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetCreatedBy()).ToDataRes(types.Resource("n8n.user"))
+	},
+	"n8n.project.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"n8n.project.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"n8n.project.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetUsers()).ToDataRes(types.Array(types.Resource("n8n.user")))
+	},
+	"n8n.project.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetMembers()).ToDataRes(types.Array(types.Resource("n8n.project.member")))
+	},
+	"n8n.project.workflows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProject).GetWorkflows()).ToDataRes(types.Array(types.Resource("n8n.workflow")))
+	},
+	"n8n.project.member.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProjectMember).GetId()).ToDataRes(types.String)
+	},
+	"n8n.project.member.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProjectMember).GetRole()).ToDataRes(types.String)
+	},
+	"n8n.project.member.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nProjectMember).GetUser()).ToDataRes(types.Resource("n8n.user"))
 	},
 	"n8n.credential.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nCredential).GetId()).ToDataRes(types.String)
@@ -321,6 +414,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"n8n.credential.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nCredential).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"n8n.credential.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlN8nCredential).GetProject()).ToDataRes(types.Resource("n8n.project"))
 	},
 	"n8n.credential.workflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlN8nCredential).GetWorkflows()).ToDataRes(types.Array(types.Resource("n8n.workflow")))
@@ -456,6 +552,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlN8n).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"n8n.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8n).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"n8n.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8n).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -552,6 +652,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlN8nWorkflow).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"n8n.workflow.publishedNodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflow).PublishedNodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"n8n.workflow.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8nWorkflow).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -590,6 +694,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"n8n.workflow.redactionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8nWorkflow).RedactionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflow).Project, ok = plugin.RawToTValue[*mqlN8nProject](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.activeVersionAuthors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflow).ActiveVersionAuthors, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.runsOnSchedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflow).RunsOnSchedule, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"n8n.workflow.availableInMcp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -660,8 +776,104 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlN8nWorkflowNode).RetryOnFail, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"n8n.workflow.node.scheduleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNode).ScheduleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"n8n.workflow.node.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8nWorkflowNode).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).__id, ok = v.Value.(string)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.unit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).Unit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.interval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).Interval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.cronExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).CronExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.hour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).Hour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.minute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).Minute, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.weekdays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).Weekdays, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.workflow.node.scheduleRule.dayOfMonth": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nWorkflowNodeScheduleRule).DayOfMonth, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"n8n.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).__id, ok = v.Value.(string)
+		return
+	},
+	"n8n.project.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).CreatedBy, ok = plugin.RawToTValue[*mqlN8nUser](v.Value, v.Error)
+		return
+	},
+	"n8n.project.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"n8n.project.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"n8n.project.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.project.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.project.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProject).Workflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"n8n.project.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProjectMember).__id, ok = v.Value.(string)
+		return
+	},
+	"n8n.project.member.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProjectMember).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.member.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProjectMember).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"n8n.project.member.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nProjectMember).User, ok = plugin.RawToTValue[*mqlN8nUser](v.Value, v.Error)
 		return
 	},
 	"n8n.credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -686,6 +898,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"n8n.credential.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlN8nCredential).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"n8n.credential.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlN8nCredential).Project, ok = plugin.RawToTValue[*mqlN8nProject](v.Value, v.Error)
 		return
 	},
 	"n8n.credential.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -876,11 +1092,12 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlN8n struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlN8nInternal it will be used here
+	mqlN8nInternal
 	Url               plugin.TValue[string]
 	Workflows         plugin.TValue[[]any]
 	Credentials       plugin.TValue[[]any]
 	Users             plugin.TValue[[]any]
+	Projects          plugin.TValue[[]any]
 	Tags              plugin.TValue[[]any]
 	CommunityPackages plugin.TValue[[]any]
 	ApiKeyScopes      plugin.TValue[[]any]
@@ -974,6 +1191,22 @@ func (c *mqlN8n) GetUsers() *plugin.TValue[[]any] {
 		}
 
 		return c.users()
+	})
+}
+
+func (c *mqlN8n) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
 	})
 }
 
@@ -1141,6 +1374,7 @@ type mqlN8nWorkflow struct {
 	UpdatedAt                plugin.TValue[*time.Time]
 	Tags                     plugin.TValue[[]any]
 	Nodes                    plugin.TValue[[]any]
+	PublishedNodes           plugin.TValue[[]any]
 	Credentials              plugin.TValue[[]any]
 	CallerPolicy             plugin.TValue[string]
 	Callers                  plugin.TValue[[]any]
@@ -1151,6 +1385,9 @@ type mqlN8nWorkflow struct {
 	SaveDataErrorExecution   plugin.TValue[string]
 	SaveDataSuccessExecution plugin.TValue[string]
 	RedactionPolicy          plugin.TValue[string]
+	Project                  plugin.TValue[*mqlN8nProject]
+	ActiveVersionAuthors     plugin.TValue[string]
+	RunsOnSchedule           plugin.TValue[bool]
 	AvailableInMcp           plugin.TValue[bool]
 }
 
@@ -1243,6 +1480,10 @@ func (c *mqlN8nWorkflow) GetNodes() *plugin.TValue[[]any] {
 	return &c.Nodes
 }
 
+func (c *mqlN8nWorkflow) GetPublishedNodes() *plugin.TValue[[]any] {
+	return &c.PublishedNodes
+}
+
 func (c *mqlN8nWorkflow) GetCredentials() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1319,6 +1560,30 @@ func (c *mqlN8nWorkflow) GetRedactionPolicy() *plugin.TValue[string] {
 	return &c.RedactionPolicy
 }
 
+func (c *mqlN8nWorkflow) GetProject() *plugin.TValue[*mqlN8nProject] {
+	return plugin.GetOrCompute[*mqlN8nProject](&c.Project, func() (*mqlN8nProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.workflow", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlN8nProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlN8nWorkflow) GetActiveVersionAuthors() *plugin.TValue[string] {
+	return &c.ActiveVersionAuthors
+}
+
+func (c *mqlN8nWorkflow) GetRunsOnSchedule() *plugin.TValue[bool] {
+	return &c.RunsOnSchedule
+}
+
 func (c *mqlN8nWorkflow) GetAvailableInMcp() *plugin.TValue[bool] {
 	return &c.AvailableInMcp
 }
@@ -1343,6 +1608,7 @@ type mqlN8nWorkflowNode struct {
 	WebhookId              plugin.TValue[string]
 	OnError                plugin.TValue[string]
 	RetryOnFail            plugin.TValue[bool]
+	ScheduleRules          plugin.TValue[[]any]
 	Credentials            plugin.TValue[[]any]
 }
 
@@ -1438,6 +1704,10 @@ func (c *mqlN8nWorkflowNode) GetRetryOnFail() *plugin.TValue[bool] {
 	return &c.RetryOnFail
 }
 
+func (c *mqlN8nWorkflowNode) GetScheduleRules() *plugin.TValue[[]any] {
+	return &c.ScheduleRules
+}
+
 func (c *mqlN8nWorkflowNode) GetCredentials() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -1454,16 +1724,309 @@ func (c *mqlN8nWorkflowNode) GetCredentials() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlN8nWorkflowNodeScheduleRule for the n8n.workflow.node.scheduleRule resource
+type mqlN8nWorkflowNodeScheduleRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlN8nWorkflowNodeScheduleRuleInternal it will be used here
+	Unit           plugin.TValue[string]
+	Interval       plugin.TValue[int64]
+	CronExpression plugin.TValue[string]
+	Hour           plugin.TValue[int64]
+	Minute         plugin.TValue[int64]
+	Weekdays       plugin.TValue[[]any]
+	DayOfMonth     plugin.TValue[int64]
+}
+
+// createN8nWorkflowNodeScheduleRule creates a new instance of this resource
+func createN8nWorkflowNodeScheduleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlN8nWorkflowNodeScheduleRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("n8n.workflow.node.scheduleRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) MqlName() string {
+	return "n8n.workflow.node.scheduleRule"
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetUnit() *plugin.TValue[string] {
+	return &c.Unit
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetInterval() *plugin.TValue[int64] {
+	return &c.Interval
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetCronExpression() *plugin.TValue[string] {
+	return &c.CronExpression
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetHour() *plugin.TValue[int64] {
+	return &c.Hour
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetMinute() *plugin.TValue[int64] {
+	return &c.Minute
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetWeekdays() *plugin.TValue[[]any] {
+	return &c.Weekdays
+}
+
+func (c *mqlN8nWorkflowNodeScheduleRule) GetDayOfMonth() *plugin.TValue[int64] {
+	return &c.DayOfMonth
+}
+
+// mqlN8nProject for the n8n.project resource
+type mqlN8nProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlN8nProjectInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Description plugin.TValue[string]
+	CreatedBy   plugin.TValue[*mqlN8nUser]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	Users       plugin.TValue[[]any]
+	Members     plugin.TValue[[]any]
+	Workflows   plugin.TValue[[]any]
+}
+
+// createN8nProject creates a new instance of this resource
+func createN8nProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlN8nProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("n8n.project", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlN8nProject) MqlName() string {
+	return "n8n.project"
+}
+
+func (c *mqlN8nProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlN8nProject) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlN8nProject) GetName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Name, func() (string, error) {
+		return c.name()
+	})
+}
+
+func (c *mqlN8nProject) GetType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Type, func() (string, error) {
+		return c.compute_type()
+	})
+}
+
+func (c *mqlN8nProject) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlN8nProject) GetCreatedBy() *plugin.TValue[*mqlN8nUser] {
+	return plugin.GetOrCompute[*mqlN8nUser](&c.CreatedBy, func() (*mqlN8nUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.project", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlN8nUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlN8nProject) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlN8nProject) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatedAt, func() (*time.Time, error) {
+		return c.updatedAt()
+	})
+}
+
+func (c *mqlN8nProject) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.project", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlN8nProject) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.project", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+func (c *mqlN8nProject) GetWorkflows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Workflows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.project", c.__id, "workflows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflows()
+	})
+}
+
+// mqlN8nProjectMember for the n8n.project.member resource
+type mqlN8nProjectMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlN8nProjectMemberInternal it will be used here
+	Id   plugin.TValue[string]
+	Role plugin.TValue[string]
+	User plugin.TValue[*mqlN8nUser]
+}
+
+// createN8nProjectMember creates a new instance of this resource
+func createN8nProjectMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlN8nProjectMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("n8n.project.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlN8nProjectMember) MqlName() string {
+	return "n8n.project.member"
+}
+
+func (c *mqlN8nProjectMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlN8nProjectMember) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlN8nProjectMember) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlN8nProjectMember) GetUser() *plugin.TValue[*mqlN8nUser] {
+	return plugin.GetOrCompute[*mqlN8nUser](&c.User, func() (*mqlN8nUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.project.member", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlN8nUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
 // mqlN8nCredential for the n8n.credential resource
 type mqlN8nCredential struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlN8nCredentialInternal it will be used here
+	mqlN8nCredentialInternal
 	Id        plugin.TValue[string]
 	Name      plugin.TValue[string]
 	Type      plugin.TValue[string]
 	CreatedAt plugin.TValue[*time.Time]
 	UpdatedAt plugin.TValue[*time.Time]
+	Project   plugin.TValue[*mqlN8nProject]
 	Workflows plugin.TValue[[]any]
 }
 
@@ -1522,6 +2085,22 @@ func (c *mqlN8nCredential) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlN8nCredential) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlN8nCredential) GetProject() *plugin.TValue[*mqlN8nProject] {
+	return plugin.GetOrCompute[*mqlN8nProject](&c.Project, func() (*mqlN8nProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("n8n.credential", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlN8nProject), nil
+			}
+		}
+
+		return c.project()
+	})
 }
 
 func (c *mqlN8nCredential) GetWorkflows() *plugin.TValue[[]any] {

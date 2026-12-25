@@ -38,6 +38,9 @@ func (r *mqlHuggingface) jobs() ([]any, error) {
 			return nil, err
 		}
 		job := jres.(*mqlHuggingfaceJob)
+		job.namespace = j.Owner
+		job.creatorID = j.CreatedBy.ID
+		job.token = j.HFToken
 		job.spaceID = j.SpaceID
 		if j.Initiator != nil {
 			job.initiatorType = j.Initiator.Type
@@ -65,6 +68,11 @@ func (r *mqlHuggingface) scheduledJobs() ([]any, error) {
 			return nil, err
 		}
 		sj := sres.(*mqlHuggingfaceScheduledJob)
+		sj.namespace = s.Owner
+		sj.token = s.JobSpec.HFToken
+		if s.Initiator != nil && s.Initiator.Type == jobInitiatorUser {
+			sj.creatorID = s.Initiator.ID
+		}
 		sj.spaceID = s.JobSpec.SpaceID
 		if s.Status.LastJob != nil {
 			sj.lastJobID = s.Status.LastJob.ID
@@ -118,26 +126,33 @@ func scheduledJobArgs(s hfmodels.ScheduledJob) map[string]*llx.RawData {
 	if s.Status.LastJob != nil {
 		lastJobAt = &s.Status.LastJob.At
 	}
+	var initiatorType, initiatorName string
+	if s.Initiator != nil {
+		initiatorType, initiatorName = s.Initiator.Type, s.Initiator.Name
+	}
 	spec := s.JobSpec
 	exposed, public := exposedPortArgs(spec.Expose)
 	return map[string]*llx.RawData{
-		"__id":         llx.StringData("huggingface.scheduledJob/" + s.ID),
-		"id":           llx.StringData(s.ID),
-		"createdAt":    llx.TimeDataPtr(parseHFTime(s.CreatedAt)),
-		"schedule":     optionalString(s.Schedule),
-		"suspend":      llx.BoolDataPtr(s.Suspend),
-		"concurrency":  llx.BoolDataPtr(s.Concurrency),
-		"lastJobAt":    llx.TimeDataPtr(parseHFTimePtr(lastJobAt)),
-		"nextJobRunAt": llx.TimeDataPtr(parseHFTime(s.Status.NextJobRunAt)),
-		"owner":        optionalString(s.Owner.Name),
-		"dockerImage":  optionalString(spec.DockerImage),
-		"spaceId":      optionalString(spec.SpaceID),
-		"flavor":       optionalString(spec.Flavor),
-		"labels":       labelArgs(spec.Labels),
-		"secretNames":  secretNameArgs(spec.Secrets),
-		"exposedPorts": exposed,
-		"publicPorts":  public,
-		"timeout":      secondsArg(spec.Timeout),
+		"__id":          llx.StringData("huggingface.scheduledJob/" + s.ID),
+		"id":            llx.StringData(s.ID),
+		"createdAt":     llx.TimeDataPtr(parseHFTime(s.CreatedAt)),
+		"schedule":      optionalString(s.Schedule),
+		"suspend":       llx.BoolDataPtr(s.Suspend),
+		"concurrency":   llx.BoolDataPtr(s.Concurrency),
+		"lastJobAt":     llx.TimeDataPtr(parseHFTimePtr(lastJobAt)),
+		"nextJobRunAt":  llx.TimeDataPtr(parseHFTime(s.Status.NextJobRunAt)),
+		"owner":         optionalString(s.Owner.Name),
+		"dockerImage":   optionalString(spec.DockerImage),
+		"spaceId":       optionalString(spec.SpaceID),
+		"flavor":        optionalString(spec.Flavor),
+		"labels":        labelArgs(spec.Labels),
+		"secretNames":   secretNameArgs(spec.Secrets),
+		"exposedPorts":  exposed,
+		"publicPorts":   public,
+		"timeout":       secondsArg(spec.Timeout),
+		"suspendReason": optionalString(s.SuspendReason),
+		"initiatorType": optionalString(initiatorType),
+		"initiatorName": optionalString(initiatorName),
 	}
 }
 
@@ -187,6 +202,9 @@ type mqlHuggingfaceJobInternal struct {
 	spaceID       string
 	initiatorType string
 	initiatorID   string
+	namespace     hfmodels.JobAccount
+	creatorID     string
+	token         *hfmodels.JobToken
 }
 
 func (r *mqlHuggingfaceJob) id() (string, error) {
@@ -259,6 +277,9 @@ func (r *mqlHuggingfaceJob) duplicatedFrom() (*mqlHuggingfaceJob, error) {
 type mqlHuggingfaceScheduledJobInternal struct {
 	spaceID   string
 	lastJobID string
+	namespace hfmodels.JobAccount
+	creatorID string
+	token     *hfmodels.JobToken
 }
 
 func (r *mqlHuggingfaceScheduledJob) id() (string, error) {
@@ -285,6 +306,154 @@ func (r *mqlHuggingfaceScheduledJob) lastJob() (*mqlHuggingfaceJob, error) {
 		r.LastJob.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return j, nil
+}
+
+func (r *mqlHuggingfaceJob) creator() (*mqlHuggingfaceOrganizationMember, error) {
+	return jobCreator(r.MqlRuntime, r.namespace, r.creatorID, &r.Creator)
+}
+
+func (r *mqlHuggingfaceScheduledJob) creator() (*mqlHuggingfaceOrganizationMember, error) {
+	return jobCreator(r.MqlRuntime, r.namespace, r.creatorID, &r.Creator)
+}
+
+// jobCreator resolves the Hub user ID of a job's creator against the members
+// of the organization that owns the job.
+func jobCreator(runtime *plugin.Runtime, namespace hfmodels.JobAccount, id string, field *plugin.TValue[*mqlHuggingfaceOrganizationMember]) (*mqlHuggingfaceOrganizationMember, error) {
+	var member *mqlHuggingfaceOrganizationMember
+	if id != "" {
+		org, err := jobOrganization(runtime, namespace)
+		if err != nil {
+			return nil, err
+		}
+		if org != nil {
+			member, err = org.findMember(func(m *mqlHuggingfaceOrganizationMember) bool { return m.Id.Data == id })
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if member == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return member, nil
+}
+
+// jobOrganization returns the organization that owns a job, or nil when a user
+// owns it or the credential's account does not belong to the organization.
+func jobOrganization(runtime *plugin.Runtime, namespace hfmodels.JobAccount) (*mqlHuggingfaceOrganization, error) {
+	if namespace.Type != jobInitiatorOrg {
+		return nil, nil
+	}
+	root, err := hfRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	orgs := root.GetOrganizations()
+	if orgs.Error != nil {
+		return nil, orgs.Error
+	}
+	return findListed(orgs.Data, nil, func(o *mqlHuggingfaceOrganization) bool { return o.Name.Data == namespace.Name })
+}
+
+type mqlHuggingfaceJobAccessTokenInternal struct {
+	namespace hfmodels.JobAccount
+}
+
+func (r *mqlHuggingfaceJob) accessToken() (*mqlHuggingfaceJobAccessToken, error) {
+	return newJobAccessToken(r.MqlRuntime, r.__id, r.namespace, r.token, &r.AccessToken)
+}
+
+func (r *mqlHuggingfaceScheduledJob) accessToken() (*mqlHuggingfaceJobAccessToken, error) {
+	return newJobAccessToken(r.MqlRuntime, r.__id, r.namespace, r.token, &r.AccessToken)
+}
+
+func newJobAccessToken(runtime *plugin.Runtime, jobID string, namespace hfmodels.JobAccount, t *hfmodels.JobToken, field *plugin.TValue[*mqlHuggingfaceJobAccessToken]) (*mqlHuggingfaceJobAccessToken, error) {
+	if t == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := CreateResource(runtime, "huggingface.jobAccessToken", jobAccessTokenArgs(jobID, *t))
+	if err != nil {
+		return nil, err
+	}
+	token := res.(*mqlHuggingfaceJobAccessToken)
+	token.namespace = namespace
+	return token, nil
+}
+
+// jobAccessTokenArgs maps a job's token onto resource arguments. The Hub can
+// leave the token ID out, and one token serves many jobs, so the job names the
+// resource.
+func jobAccessTokenArgs(jobID string, t hfmodels.JobToken) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData(jobID + "/accessToken"),
+		"id":               optionalString(t.TokenID),
+		"ownerName":        optionalString(t.OwnerName),
+		"organizationName": optionalString(t.OrgName),
+		"role":             optionalString(t.TokenRole),
+	}
+}
+
+func (r *mqlHuggingfaceJobAccessToken) id() (string, error) {
+	return r.__id, nil
+}
+
+func (r *mqlHuggingfaceJobAccessToken) owner() (*mqlHuggingfaceOrganizationMember, error) {
+	org, err := jobOrganization(r.MqlRuntime, r.namespace)
+	if err != nil {
+		return nil, err
+	}
+	var member *mqlHuggingfaceOrganizationMember
+	if name := r.OwnerName.Data; org != nil && name != "" {
+		member, err = org.findMember(func(m *mqlHuggingfaceOrganizationMember) bool { return m.Name.Data == name })
+		if err != nil {
+			return nil, err
+		}
+	}
+	if member == nil {
+		r.Owner.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return member, nil
+}
+
+func (r *mqlHuggingfaceJobAccessToken) serviceAccount() (*mqlHuggingfaceOrganizationServiceAccount, error) {
+	org, err := jobOrganization(r.MqlRuntime, r.namespace)
+	if err != nil {
+		return nil, err
+	}
+	var account *mqlHuggingfaceOrganizationServiceAccount
+	if name := r.OwnerName.Data; org != nil && name != "" {
+		list := org.GetServiceAccounts()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		account, err = findListed(list.Data, nil, func(a *mqlHuggingfaceOrganizationServiceAccount) bool { return a.Username.Data == name })
+		if err != nil {
+			return nil, err
+		}
+	}
+	if account == nil {
+		r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return account, nil
+}
+
+func (r *mqlHuggingfaceJobAccessToken) memberToken() (*mqlHuggingfaceOrganizationMemberToken, error) {
+	org, err := jobOrganization(r.MqlRuntime, r.namespace)
+	if err != nil {
+		return nil, err
+	}
+	var token *mqlHuggingfaceOrganizationMemberToken
+	if id := r.Id.Data; org != nil && id != "" {
+		token, err = org.findMemberToken(id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if token == nil {
+		r.MemberToken.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return token, nil
 }
 
 // The lookups below resolve a reference against the lists already read for

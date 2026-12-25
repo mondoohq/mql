@@ -6,6 +6,7 @@ package resources
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"slices"
 	"sort"
 	"strings"
 
@@ -77,6 +78,7 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["__id"] = llx.StringData(serverID)
 	args["version"] = llx.StringData(toStr(buildInfo["version"]))
 	args["gitVersion"] = llx.StringData(toStr(buildInfo["gitVersion"]))
+	args["edition"] = editionOf(buildInfo)
 	args["port"] = llx.IntData(port)
 	args["bindIp"] = llx.StringData(bindIp)
 	args["authenticationEnabled"] = llx.BoolData(authEnabled)
@@ -101,7 +103,61 @@ func initMongoInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	if cmdLineErr != nil {
 		setCmdLineError(args, classifyRefusal(cmdLineErr, "getCmdLineOpts"))
 	}
+
+	// A refused or unknown parameter leaves the startup options in place.
+	var runtimeParams bson.M
+	if err := conn.RunAdminCommand(bson.D{
+		{Key: "getParameter", Value: 1},
+		{Key: "tlsMode", Value: 1},
+		{Key: "clusterAuthMode", Value: 1},
+		{Key: "logLevel", Value: 1},
+	}, &runtimeParams); err == nil {
+		setRuntimeParameterArgs(args, runtimeParams)
+	}
 	return args, nil, nil
+}
+
+// editionOf reads the edition of the build from buildInfo. An enterprise build
+// lists the enterprise module, and a community build an empty list. Percona's
+// build lists none either but names its own version. FerretDB answers like a
+// community build, so it is told apart by the key only it adds.
+func editionOf(buildInfo bson.M) *llx.RawData {
+	for _, key := range []string{"ferretdb", "ferretdbVersion"} {
+		if _, ok := buildInfo[key]; ok {
+			return llx.NilData
+		}
+	}
+	if toStr(buildInfo["psmdbVersion"]) != "" {
+		return llx.StringData("percona")
+	}
+	if _, ok := buildInfo["modules"]; !ok {
+		return llx.NilData
+	}
+	if slices.Contains(asArray(buildInfo["modules"]), any("enterprise")) {
+		return llx.StringData("enterprise")
+	}
+	return llx.StringData("community")
+}
+
+// setRuntimeParameterArgs replaces the settings that setParameter can change on
+// a running server with the value in force. getCmdLineOpts keeps reporting what
+// the server was started with, so after a rolling upgrade to requireTLS it
+// still says preferTLS.
+func setRuntimeParameterArgs(args map[string]*llx.RawData, params bson.M) {
+	if v := toStr(params["tlsMode"]); v != "" {
+		args["tlsMode"] = llx.StringData(v)
+	}
+	switch v := toStr(params["clusterAuthMode"]); v {
+	case "":
+	case "undefined":
+		// no internal authentication
+		args["clusterAuthMode"] = llx.StringData("")
+	default:
+		args["clusterAuthMode"] = llx.StringData(v)
+	}
+	if v, ok := params["logLevel"]; ok {
+		args["logVerbosity"] = llx.IntData(toInt(v))
+	}
 }
 
 // cmdLineFields are the instance fields read from getCmdLineOpts, with their

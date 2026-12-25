@@ -194,6 +194,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"portainer.instanceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainer).GetInstanceId()).ToDataRes(types.String)
 	},
+	"portainer.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetAddress()).ToDataRes(types.String)
+	},
+	"portainer.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetEdition()).ToDataRes(types.String)
+	},
+	"portainer.releaseLine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainer).GetReleaseLine()).ToDataRes(types.String)
+	},
 	"portainer.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainer).GetSettings()).ToDataRes(types.Resource("portainer.settings"))
 	},
@@ -319,6 +328,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"portainer.settings.isDockerDesktopExtension": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainerSettings).GetIsDockerDesktopExtension()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.forceSecureCookies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetForceSecureCookies()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.agentSecretSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetAgentSecretSet()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapServer()).ToDataRes(types.String)
+	},
+	"portainer.settings.ldapStartTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapStartTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapTlsSkipVerify": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapTlsSkipVerify()).ToDataRes(types.Bool)
+	},
+	"portainer.settings.ldapAnonymousBindEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPortainerSettings).GetLdapAnonymousBindEnabled()).ToDataRes(types.Bool)
 	},
 	"portainer.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPortainerUser).GetId()).ToDataRes(types.Int)
@@ -752,6 +782,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlPortainer).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"portainer.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.releaseLine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainer).ReleaseLine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"portainer.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPortainer).Settings, ok = plugin.RawToTValue[*mqlPortainerSettings](v.Value, v.Error)
 		return
@@ -922,6 +964,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"portainer.settings.isDockerDesktopExtension": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPortainerSettings).IsDockerDesktopExtension, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.forceSecureCookies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).ForceSecureCookies, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.agentSecretSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).AgentSecretSet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapStartTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapStartTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapTlsSkipVerify": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapTlsSkipVerify, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"portainer.settings.ldapAnonymousBindEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPortainerSettings).LdapAnonymousBindEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"portainer.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1567,6 +1637,9 @@ type mqlPortainer struct {
 	// optional: if you define mqlPortainerInternal it will be used here
 	Version           plugin.TValue[string]
 	InstanceId        plugin.TValue[string]
+	Address           plugin.TValue[string]
+	Edition           plugin.TValue[string]
+	ReleaseLine       plugin.TValue[string]
 	Settings          plugin.TValue[*mqlPortainerSettings]
 	Users             plugin.TValue[[]any]
 	Teams             plugin.TValue[[]any]
@@ -1630,6 +1703,24 @@ func (c *mqlPortainer) GetVersion() *plugin.TValue[string] {
 func (c *mqlPortainer) GetInstanceId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.InstanceId, func() (string, error) {
 		return c.instanceId()
+	})
+}
+
+func (c *mqlPortainer) GetAddress() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Address, func() (string, error) {
+		return c.address()
+	})
+}
+
+func (c *mqlPortainer) GetEdition() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Edition, func() (string, error) {
+		return c.edition()
+	})
+}
+
+func (c *mqlPortainer) GetReleaseLine() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ReleaseLine, func() (string, error) {
+		return c.releaseLine()
 	})
 }
 
@@ -1905,6 +1996,13 @@ type mqlPortainerSettings struct {
 	LogoUrl                                   plugin.TValue[string]
 	DisplayExternalContributors               plugin.TValue[bool]
 	IsDockerDesktopExtension                  plugin.TValue[bool]
+	ForceSecureCookies                        plugin.TValue[bool]
+	AgentSecretSet                            plugin.TValue[bool]
+	LdapServer                                plugin.TValue[string]
+	LdapStartTlsEnabled                       plugin.TValue[bool]
+	LdapTlsEnabled                            plugin.TValue[bool]
+	LdapTlsSkipVerify                         plugin.TValue[bool]
+	LdapAnonymousBindEnabled                  plugin.TValue[bool]
 }
 
 // createPortainerSettings creates a new instance of this resource
@@ -2047,6 +2145,34 @@ func (c *mqlPortainerSettings) GetIsDockerDesktopExtension() *plugin.TValue[bool
 	return &c.IsDockerDesktopExtension
 }
 
+func (c *mqlPortainerSettings) GetForceSecureCookies() *plugin.TValue[bool] {
+	return &c.ForceSecureCookies
+}
+
+func (c *mqlPortainerSettings) GetAgentSecretSet() *plugin.TValue[bool] {
+	return &c.AgentSecretSet
+}
+
+func (c *mqlPortainerSettings) GetLdapServer() *plugin.TValue[string] {
+	return &c.LdapServer
+}
+
+func (c *mqlPortainerSettings) GetLdapStartTlsEnabled() *plugin.TValue[bool] {
+	return &c.LdapStartTlsEnabled
+}
+
+func (c *mqlPortainerSettings) GetLdapTlsEnabled() *plugin.TValue[bool] {
+	return &c.LdapTlsEnabled
+}
+
+func (c *mqlPortainerSettings) GetLdapTlsSkipVerify() *plugin.TValue[bool] {
+	return &c.LdapTlsSkipVerify
+}
+
+func (c *mqlPortainerSettings) GetLdapAnonymousBindEnabled() *plugin.TValue[bool] {
+	return &c.LdapAnonymousBindEnabled
+}
+
 // mqlPortainerUser for the portainer.user resource
 type mqlPortainerUser struct {
 	MqlRuntime *plugin.Runtime
@@ -2110,15 +2236,21 @@ func (c *mqlPortainerUser) GetRole() *plugin.TValue[string] {
 }
 
 func (c *mqlPortainerUser) GetUseCache() *plugin.TValue[bool] {
-	return &c.UseCache
+	return plugin.GetOrCompute[bool](&c.UseCache, func() (bool, error) {
+		return c.useCache()
+	})
 }
 
 func (c *mqlPortainerUser) GetTheme() *plugin.TValue[string] {
-	return &c.Theme
+	return plugin.GetOrCompute[string](&c.Theme, func() (string, error) {
+		return c.theme()
+	})
 }
 
 func (c *mqlPortainerUser) GetTokenIssueAt() *plugin.TValue[*time.Time] {
-	return &c.TokenIssueAt
+	return plugin.GetOrCompute[*time.Time](&c.TokenIssueAt, func() (*time.Time, error) {
+		return c.tokenIssueAt()
+	})
 }
 
 func (c *mqlPortainerUser) GetTeams() *plugin.TValue[[]any] {
@@ -2170,7 +2302,9 @@ func (c *mqlPortainerUser) GetApiKeys() *plugin.TValue[[]any] {
 }
 
 func (c *mqlPortainerUser) GetAuthorizations() *plugin.TValue[[]any] {
-	return &c.Authorizations
+	return plugin.GetOrCompute[[]any](&c.Authorizations, func() ([]any, error) {
+		return c.authorizations()
+	})
 }
 
 func (c *mqlPortainerUser) GetEnvironmentAuthorizations() *plugin.TValue[[]any] {

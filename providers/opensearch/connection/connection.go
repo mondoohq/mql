@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 
 	opensearch "github.com/opensearch-project/opensearch-go/v5"
@@ -180,12 +181,38 @@ func (c *OpensearchConnection) Get(path string, out any) error {
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
-		return fmt.Errorf("opensearch GET %s: status %d: %s", path, res.StatusCode, string(body))
+		return &StatusError{Path: path, StatusCode: res.StatusCode, Body: string(body)}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// StatusError is a non-2xx answer other than 401 or 403.
+type StatusError struct {
+	Path       string
+	StatusCode int
+	// Body is the start of the response body.
+	Body string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("opensearch GET %s: status %d: %s", e.Path, e.StatusCode, e.Body)
+}
+
+// IsNoHandler reports whether err is the cluster's answer for a REST path no
+// installed and enabled plugin serves: status 400 or 404 with "no handler
+// found for uri".
+func IsNoHandler(err error) bool {
+	var se *StatusError
+	if !errors.As(err, &se) {
+		return false
+	}
+	if se.StatusCode != http.StatusBadRequest && se.StatusCode != http.StatusNotFound {
+		return false
+	}
+	return strings.Contains(se.Body, "no handler found for uri")
 }
 
 // PermissionError indicates the connecting credential is not authorized for a

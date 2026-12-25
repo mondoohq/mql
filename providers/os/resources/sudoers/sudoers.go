@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -257,13 +258,20 @@ func ParseAliases(filePath string, content string) []Alias {
 				continue
 			}
 
+			// Commands stay as written: their escapes (`\,`) are part of the
+			// command line sudoers documents.
+			members := splitCmndSpecs(aliasValue)
+			if typeStr != "cmnd" {
+				members = splitNames(aliasValue)
+			}
+
 			aliases = append(aliases, Alias{
 				File:       filePath,
 				LineNumber: actualLineNum,
 				Index:      index,
 				Type:       typeStr,
 				Name:       aliasName,
-				Members:    splitAndTrim(aliasValue, ","),
+				Members:    members,
 			})
 			index++
 		}
@@ -563,10 +571,10 @@ func parseLine(line string) *parsedLine {
 
 	// Join and parse
 	userPart := strings.Join(userTokens, " ")
-	result.users = splitAndTrim(userPart, ",")
+	result.users = splitNames(userPart)
 
 	hostPart := strings.Join(hostTokens, " ")
-	result.hosts = splitAndTrim(hostPart, ",")
+	result.hosts = splitNames(hostPart)
 
 	// Extract tags and commands from remaining
 	extractTagsAndCommands(result, remaining)
@@ -582,7 +590,7 @@ func parseHostSpec(spec string) *parsedLine {
 	}
 	result := &parsedLine{
 		entryType: "user_spec",
-		hosts:     splitAndTrim(hosts, ","),
+		hosts:     splitNames(hosts),
 	}
 	extractTagsAndCommands(result, strings.TrimSpace(cmnds))
 	return result
@@ -754,10 +762,10 @@ func extractTagsAndCommands(result *parsedLine, remaining string) {
 // parseRunasSpec parses the inside of a `(users:groups)` runas spec. Without a
 // colon only users are given and groups stay nil.
 func parseRunasSpec(spec string) ([]string, []string) {
-	if users, groups, ok := strings.Cut(spec, ":"); ok {
-		return splitAndTrim(users, ","), splitAndTrim(groups, ",")
+	if parts := splitUnquoted(spec, ':'); len(parts) > 1 {
+		return splitNames(parts[0]), splitNames(strings.Join(parts[1:], ":"))
 	}
-	return splitAndTrim(spec, ","), nil
+	return splitNames(spec), nil
 }
 
 func appendUnique(list []string, items ...string) []string {
@@ -900,31 +908,74 @@ func SplitCommands(s string) []string {
 	return commands
 }
 
-// splitAndTrim splits a string by the given separator and trims each part
-func splitAndTrim(s string, sep string) []string {
-	if s == "" {
-		return []string{}
-	}
-
-	parts := strings.Split(s, sep)
+// splitNames splits a comma-separated list of users, groups or hosts into the
+// names sudo compares with, so `"%domain admins", dom\ user` gives
+// `%domain admins` and `dom user`. Empty items are dropped.
+func splitNames(s string) []string {
+	parts := splitUnquoted(s, ',')
 	result := make([]string, 0, len(parts))
 	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed != "" {
-			result = append(result, trimmed)
+		if name := unescapeName(strings.TrimSpace(part)); name != "" {
+			result = append(result, name)
 		}
 	}
 	return result
 }
 
+// splitUnquoted splits s at each sep that is neither inside double quotes nor
+// escaped with a backslash.
+func splitUnquoted(s string, sep byte) []string {
+	var parts []string
+	start := 0
+	inQuote := false
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\':
+			i++
+		case s[i] == '"':
+			inQuote = !inQuote
+		case s[i] == sep && !inQuote:
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
+}
+
+// unescapeName drops the quotes and backslashes of a name the way sudo's lexer
+// does (fill_txt and the INSTR state in toke.l). Outside double quotes a
+// backslash is dropped and the next character kept, and `\x41` is the
+// character with that hex code. Inside double quotes only `\"` is an escape.
+func unescapeName(s string) string {
+	if !strings.ContainsAny(s, `"\`) {
+		return s
+	}
+	var b strings.Builder
+	inQuote := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"':
+			inQuote = !inQuote
+			continue
+		case c == '\\' && i+1 < len(s) && (!inQuote || s[i+1] == '"'):
+			i++
+			c = s[i]
+			if c == 'x' && i+2 < len(s) {
+				if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+					c = byte(v)
+					i += 2
+				}
+			}
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // SmartSplit is exported for testing
 func SmartSplit(s string) []string {
 	return smartSplit(s)
-}
-
-// SplitAndTrim is exported for testing
-func SplitAndTrim(s string, sep string) []string {
-	return splitAndTrim(s, sep)
 }
 
 // ParseLine is exported for testing

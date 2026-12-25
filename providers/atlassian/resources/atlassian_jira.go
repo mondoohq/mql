@@ -6,10 +6,12 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"time"
 
+	v2 "github.com/ctreminiom/go-atlassian/v2/jira/v2"
 	"github.com/ctreminiom/go-atlassian/v2/pkg/infra/models"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -20,6 +22,10 @@ import (
 const (
 	JIRA_TIME_FORMAT        = "2006-01-02T15:04:05.999-0700"
 	JIRA_SEARCH_MAX_RESULTS = 1000
+	// JIRA_ISSUE_SEARCH_PAGE_SIZE is the page size asked of the enhanced JQL
+	// search. The endpoint may return fewer issues per page when many fields
+	// and expands are requested; the walk follows nextPageToken regardless.
+	JIRA_ISSUE_SEARCH_PAGE_SIZE = 100
 )
 
 func (a *mqlAtlassianJira) id() (string, error) {
@@ -42,7 +48,30 @@ func parseJiraTime(s string) *time.Time {
 	return nil
 }
 
+// mqlAtlassianJiraInternal keeps the user and group lists that project roles
+// and application roles resolve accounts and groups from, so each is read once.
+type mqlAtlassianJiraInternal struct {
+	userList  cachedList
+	groupList cachedList
+}
+
+// cachedList runs its loader once and keeps the result, including a refusal.
+type cachedList struct {
+	once  sync.Once
+	items []any
+	err   error
+}
+
+func (c *cachedList) get(load func() ([]any, error)) ([]any, error) {
+	c.once.Do(func() { c.items, c.err = load() })
+	return c.items, c.err
+}
+
 func (a *mqlAtlassianJira) users() ([]any, error) {
+	return a.userList.get(a.loadUsers)
+}
+
+func (a *mqlAtlassianJira) loadUsers() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*jira.JiraConnection)
 	if !ok {
 		return nil, errors.New("Current connection does not allow jira access")
@@ -53,9 +82,9 @@ func (a *mqlAtlassianJira) users() ([]any, error) {
 	startAt := 0
 
 	for {
-		users, _, err := jira.User.Search.Do(context.Background(), "", " ", startAt, JIRA_SEARCH_MAX_RESULTS)
+		users, resp, err := jira.User.Search.Do(context.Background(), "", " ", startAt, JIRA_SEARCH_MAX_RESULTS)
 		if err != nil {
-			return nil, err
+			return nil, classifyAtlassianError(err, resp)
 		}
 		if len(users) == 0 {
 			break
@@ -155,6 +184,10 @@ func (a *mqlAtlassianJiraUser) groups() ([]any, error) {
 // Group.Bulk. The previous implementation hardcoded maxResults=1000 and stopped
 // after the first page, silently truncating large orgs.
 func (a *mqlAtlassianJira) groups() ([]any, error) {
+	return a.groupList.get(a.loadGroups)
+}
+
+func (a *mqlAtlassianJira) loadGroups() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*jira.JiraConnection)
 	if !ok {
 		return nil, errors.New("Current connection does not allow jira access")
@@ -163,9 +196,9 @@ func (a *mqlAtlassianJira) groups() ([]any, error) {
 	res := []any{}
 	startAt := 0
 	for {
-		page, _, err := jiraClient.Group.Bulk(context.Background(), nil, startAt, JIRA_SEARCH_MAX_RESULTS)
+		page, resp, err := jiraClient.Group.Bulk(context.Background(), nil, startAt, JIRA_SEARCH_MAX_RESULTS)
 		if err != nil {
-			return nil, err
+			return nil, classifyAtlassianError(err, resp)
 		}
 		if page == nil || len(page.Values) == 0 {
 			break
@@ -184,10 +217,12 @@ func (a *mqlAtlassianJira) groups() ([]any, error) {
 			}
 			res = append(res, mqlGroup)
 		}
-		if page.IsLast || len(page.Values) < JIRA_SEARCH_MAX_RESULTS {
+		// A page shorter than the one requested is not the end of the list: the
+		// server may cap the page size below JIRA_SEARCH_MAX_RESULTS.
+		startAt += len(page.Values)
+		if page.IsLast || (page.Total > 0 && startAt >= page.Total) {
 			break
 		}
-		startAt += len(page.Values)
 	}
 	return res, nil
 }
@@ -271,35 +306,33 @@ func (a *mqlAtlassianJira) projects() ([]any, error) {
 	return res, nil
 }
 
+// jiraIssueSearchExpands are the expands the issue search asks for. "schema"
+// is left out: the enhanced search answers it with an object per field, which
+// the SDK's IssueSearchJQLSchemeV2 decodes as map[string]string, so the whole
+// page fails to decode.
+var jiraIssueSearchExpands = []string{"changelog", "renderedFields", "names", "transitions", "operations", "editmeta"}
+
 func (a *mqlAtlassianJira) issues() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*jira.JiraConnection)
 	if !ok {
 		return nil, errors.New("Current connection does not allow jira access")
 	}
 	jira := conn.Client()
-	validate := ""
-	jql := "order by created DESC"
+	// The enhanced JQL search rejects unbounded queries such as a bare
+	// "order by created DESC". Every issue has a creation date, so this
+	// restriction still matches all issues the user can browse.
+	jql := "created IS NOT EMPTY ORDER BY created DESC"
 	fields := []string{
 		"summary", "status", "project", "issuetype", "description", "labels",
 		"priority", "resolution", "creator", "assignee", "reporter",
 		"created", "updated", "resolutiondate", "duedate",
 		"components", "fixVersions", "security", "watches", "votes", "comment",
 	}
-	expands := []string{"changelog", "renderedFields", "names", "schema", "transitions", "operations", "editmeta"}
+	expands := jiraIssueSearchExpands
 
 	res := []any{}
-	startAt := 0
-	total := JIRA_SEARCH_MAX_RESULTS
-
-	for startAt < total {
-		issues, _, err := jira.Issue.Search.Get(context.Background(), jql, fields, expands, startAt, JIRA_SEARCH_MAX_RESULTS, validate)
-		if err != nil {
-			return nil, err
-		}
-		if issues == nil || len(issues.Issues) == 0 {
-			break
-		}
-		for _, issue := range issues.Issues {
+	err := walkJiraIssueSearch(context.Background(), jira, jql, fields, expands, func(page *models.IssueSearchJQLSchemeV2) error {
+		for _, issue := range page.Issues {
 			// Fields is an omitempty pointer. A malformed/permission-restricted
 			// search hit can carry no fields block at all; skip it rather than
 			// panic (and crash the whole scan) on the derefs below.
@@ -310,15 +343,15 @@ func (a *mqlAtlassianJira) issues() ([]any, error) {
 
 			creator, err := mqlJiraUser(a.MqlRuntime, f.Creator)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			assignee, err := mqlJiraUser(a.MqlRuntime, f.Assignee)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			reporter, err := mqlJiraUser(a.MqlRuntime, f.Reporter)
 			if err != nil {
-				return nil, err
+				return err
 			}
 
 			mqlAtlassianJiraIssue, err := CreateResource(a.MqlRuntime, "atlassian.jira.issue",
@@ -349,16 +382,45 @@ func (a *mqlAtlassianJira) issues() ([]any, error) {
 					"comments":      llx.ArrayData(jiraIssueComments(f.Comment), types.Dict),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlAtlassianJiraIssue)
 		}
-
-		total = issues.Total
-		startAt += len(issues.Issues)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-
 	return res, nil
+}
+
+// walkJiraIssueSearch pages through the enhanced JQL search
+// (POST /rest/api/2/search/jql) and calls visit for every page. The endpoint
+// paginates with nextPageToken: the last page carries no token. A token the
+// walk has already sent ends it with an error instead of looping forever.
+func walkJiraIssueSearch(ctx context.Context, client *v2.Client, jql string, fields, expands []string, visit func(*models.IssueSearchJQLSchemeV2) error) error {
+	seen := map[string]struct{}{}
+	token := ""
+	for {
+		page, resp, err := client.Issue.Search.SearchJQL(ctx, jql, fields, expands, JIRA_ISSUE_SEARCH_PAGE_SIZE, token)
+		if err != nil {
+			return classifyAtlassianError(err, resp)
+		}
+		if page == nil {
+			return nil
+		}
+		if err := visit(page); err != nil {
+			return err
+		}
+		if page.NextPageToken == "" {
+			return nil
+		}
+		if _, ok := seen[page.NextPageToken]; ok || page.NextPageToken == token {
+			return fmt.Errorf("jira issue search returned the page token %q twice, stopping pagination", page.NextPageToken)
+		}
+		seen[page.NextPageToken] = struct{}{}
+		token = page.NextPageToken
+	}
 }
 
 func mqlJiraUser(runtime *plugin.Runtime, user *models.UserScheme) (*llx.RawData, error) {
@@ -998,9 +1060,9 @@ func (a *mqlAtlassianJiraApplicationRole) ensureRole() (*models.ApplicationRoleS
 	if a.Id.Data == "" {
 		return nil, errors.New("atlassian.jira.applicationRole: id must be a non-empty role key")
 	}
-	role, _, err := conn.Client().Role.Get(context.Background(), a.Id.Data)
+	role, resp, err := conn.Client().Role.Get(context.Background(), a.Id.Data)
 	if err != nil {
-		return nil, err
+		return nil, classifyAtlassianError(err, resp)
 	}
 	if role == nil {
 		return nil, errors.New("atlassian.jira.applicationRole with key " + a.Id.Data + " not found")
@@ -1046,6 +1108,14 @@ func (a *mqlAtlassianJiraApplicationRole) groups() ([]any, error) {
 		return nil, err
 	}
 	return stringsToAny(role.Groups), nil
+}
+
+func (a *mqlAtlassianJiraApplicationRole) memberGroups() ([]any, error) {
+	role, err := a.ensureRole()
+	if err != nil {
+		return nil, err
+	}
+	return jiraGroupsByName(a.MqlRuntime, role.Groups)
 }
 
 func (a *mqlAtlassianJiraApplicationRole) defaultGroups() ([]any, error) {

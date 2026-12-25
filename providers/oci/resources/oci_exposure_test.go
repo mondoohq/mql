@@ -43,33 +43,54 @@ func TestOciNsgRuleOpensIngress(t *testing.T) {
 	}
 }
 
-func TestOciNsgIngressVerdict(t *testing.T) {
+func TestOciNsgOpenRules(t *testing.T) {
 	open := map[string]any{"direction": "INGRESS", "sourceType": "CIDR_BLOCK", "source": "0.0.0.0/0"}
 	specific := map[string]any{"direction": "INGRESS", "sourceType": "CIDR_BLOCK", "source": "1.2.3.4/32"}
 
 	cases := []struct {
 		name          string
 		sets          [][]map[string]any
-		wantAllows    bool
 		wantOpenCount int
 	}{
-		{"no NSG attached is open", nil, true, 0},
-		{"empty outer slice is open", [][]map[string]any{}, true, 0},
-		{"one NSG with empty rule list is closed", [][]map[string]any{{}}, false, 0},
-		{"one NSG only specific rules is closed", [][]map[string]any{{specific}}, false, 0},
-		{"one NSG with an any-address rule is open", [][]map[string]any{{open}}, true, 1},
-		{"two NSGs one empty one open is open", [][]map[string]any{{}, {open}}, true, 1},
-		{"two NSGs both closed is closed", [][]map[string]any{{specific}, {}}, false, 0},
+		{"no NSG attached", nil, 0},
+		{"empty outer slice", [][]map[string]any{}, 0},
+		{"one NSG with empty rule list", [][]map[string]any{{}}, 0},
+		{"one NSG only specific rules", [][]map[string]any{{specific}}, 0},
+		{"one NSG with an any-address rule", [][]map[string]any{{open}}, 1},
+		{"two NSGs one empty one open", [][]map[string]any{{}, {open}}, 1},
+		{"two NSGs both closed", [][]map[string]any{{specific}, {}}, 0},
 	}
 	for _, c := range cases {
-		openRules, allows := ociNsgIngressVerdict(c.sets)
-		if allows != c.wantAllows {
-			t.Errorf("ociNsgIngressVerdict(%s) allows = %v, want %v", c.name, allows, c.wantAllows)
-		}
+		openRules := ociNsgOpenRules(c.sets)
 		if len(openRules) != c.wantOpenCount {
-			t.Errorf("ociNsgIngressVerdict(%s) openRules len = %d, want %d", c.name, len(openRules), c.wantOpenCount)
+			t.Errorf("ociNsgOpenRules(%s) openRules len = %d, want %d", c.name, len(openRules), c.wantOpenCount)
 		}
 	}
+}
+
+func TestOciCollectOpenNsgRulesAllowsIngress(t *testing.T) {
+	// Synthetic: the rule lists are preset, so no API call is made.
+	group := func() *mqlOciNetworkNetworkSecurityGroup {
+		empty := plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+		return &mqlOciNetworkNetworkSecurityGroup{IngressRules: empty, IngressSecurityRules: empty}
+	}
+
+	_, _, allows, err := ociCollectOpenNsgRules(nil)
+	require.NoError(t, err)
+	assert.Nil(t, allows, "with no group attached there is no group that admits anyone")
+
+	_, _, allows, err = ociCollectOpenNsgRules([]any{group()})
+	require.NoError(t, err)
+	require.NotNil(t, allows)
+	assert.False(t, *allows, "an attached group without rules is a lock-down")
+}
+
+func TestOciMergeNsgVerdicts(t *testing.T) {
+	yes, no := new(true), new(false)
+	assert.Equal(t, no, ociMergeNsgVerdicts([]*bool{no, no}))
+	assert.Equal(t, yes, ociMergeNsgVerdicts([]*bool{nil, yes, no}))
+	assert.Nil(t, ociMergeNsgVerdicts([]*bool{no, nil}), "one VNIC's group does not protect another VNIC")
+	assert.Equal(t, no, ociMergeNsgVerdicts(nil))
 }
 
 func TestOciSecurityListRuleOpensIngress(t *testing.T) {
@@ -99,8 +120,7 @@ func TestOciSecurityListRuleOpensIngress(t *testing.T) {
 }
 
 func TestOciCollectOpenSecurityListRulesEmptyIsOpen(t *testing.T) {
-	// No security list resolvable falls back to OCI's default open posture,
-	// mirroring the network security group "no firewall == open" convention.
+	// No security list resolvable falls back to OCI's default open posture.
 	typedOpen, dictOpen, allows, err := ociCollectOpenSecurityListRules(nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -386,6 +406,21 @@ func TestOciOpenRulesByPort(t *testing.T) {
 		},
 		{"different protocols do not combine", []ociPortRule{tcp(22, 22, "2.0.0.0/8"), {protocol: "17", from: 22, to: 22, source: "3.0.0.0/8"}}, []int{}},
 		{"lone public /8", []ociPortRule{tcp(22, 22, "13.0.0.0/8")}, []int{}},
+		{
+			"private all-protocols rules beside a rule open to the internet",
+			[]ociPortRule{
+				{anyProtocol: true, allPorts: true, source: "10.220.0.0/16"},
+				{anyProtocol: true, allPorts: true, source: "10.244.0.0/16"},
+				tcp(6443, 6443, "0.0.0.0/0"),
+			},
+			[]int{2},
+		},
+		{
+			"private IPv6 rule beside ::/0 on the same port",
+			[]ociPortRule{tcp(22, 22, "fd00::/8"), tcp(22, 22, "::/0")},
+			[]int{1},
+		},
+		{"a source mixing private and public space is reported", []ociPortRule{tcp(22, 22, "10.0.0.0/7"), tcp(22, 22, "0.0.0.0/0")}, []int{0, 1}},
 		{"empty", nil, []int{}},
 	}
 	for _, tt := range tests {

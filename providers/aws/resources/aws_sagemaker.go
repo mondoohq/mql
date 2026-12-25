@@ -159,6 +159,13 @@ func initAwsSagemakerEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawD
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsSagemakerEndpoint, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Sagemaker(region)
 	ctx := context.Background()
@@ -621,6 +628,7 @@ type mqlAwsSagemakerEndpointProductionVariantInternal struct {
 	cacheVariantStatuses         []any
 	configFetched                bool
 	configLock                   sync.Mutex
+	configErr                    error
 	cacheModelName               string
 	cacheInstanceType            string
 }
@@ -658,6 +666,7 @@ func (a *mqlAwsSagemakerEndpointProductionVariant) fetchConfig() error {
 		EndpointConfigName: &a.cacheEndpointConfigName,
 	})
 	if err != nil {
+		a.configErr = err
 		a.configFetched = true
 		return nil // Gracefully degrade — don't fail the whole resource
 	}
@@ -678,6 +687,51 @@ func (a *mqlAwsSagemakerEndpointProductionVariant) modelName() (string, error) {
 		return "", err
 	}
 	return a.cacheModelName, nil
+}
+
+// model resolves the variant's model with one DescribeModel call, and keeps
+// the response as the model's detail. An endpoint configuration that could not
+// be read leaves the model unknown, which is an error here and not "no model".
+func (a *mqlAwsSagemakerEndpointProductionVariant) model() (*mqlAwsSagemakerModel, error) {
+	if err := a.fetchConfig(); err != nil {
+		return nil, err
+	}
+	if a.configErr != nil {
+		if Is400AccessDeniedError(a.configErr) {
+			return refusedRead(a.configErr, "sagemaker:DescribeEndpointConfig", &a.Model)
+		}
+		return nil, a.configErr
+	}
+	if a.cacheModelName == "" {
+		a.Model.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	_, region, _, _ := parseSagemakerArn(a.cacheParentId)
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Sagemaker(region).DescribeModel(context.Background(), &sagemaker.DescribeModelInput{ModelName: &a.cacheModelName})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "sagemaker:DescribeModel", &a.Model)
+		}
+		return nil, err
+	}
+	res, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerModel, map[string]*llx.RawData{
+		"arn":       llx.StringDataPtr(resp.ModelArn),
+		"name":      llx.StringDataPtr(resp.ModelName),
+		"region":    llx.StringData(region),
+		"createdAt": llx.TimeDataPtr(resp.CreationTime),
+	})
+	if err != nil {
+		return nil, err
+	}
+	model := res.(*mqlAwsSagemakerModel)
+	// The runtime may have returned a model that is already in use.
+	model.detailsLock.Lock()
+	defer model.detailsLock.Unlock()
+	if !model.detailsFetched {
+		model.setDetails(resp)
+	}
+	return model, nil
 }
 
 func (a *mqlAwsSagemakerEndpointProductionVariant) instanceType() (string, error) {
@@ -940,6 +994,13 @@ func (a *mqlAwsSagemakerModel) fetchDetails() error {
 		return err
 	}
 
+	a.setDetails(resp)
+	return nil
+}
+
+// setDetails keeps a DescribeModel response for the fields it backs. The
+// caller holds detailsLock.
+func (a *mqlAwsSagemakerModel) setDetails(resp *sagemaker.DescribeModelOutput) {
 	a.cacheRoleArn = resp.ExecutionRoleArn
 	if resp.EnableNetworkIsolation != nil {
 		a.cacheEnableNetworkIsolation = *resp.EnableNetworkIsolation
@@ -954,7 +1015,6 @@ func (a *mqlAwsSagemakerModel) fetchDetails() error {
 	a.cacheContainers = resp.Containers
 	a.cacheInferExecConfig, _ = convert.JsonToDict(resp.InferenceExecutionConfig)
 	a.detailsFetched = true
-	return nil
 }
 
 // buildContainer maps a SageMaker ContainerDefinition to the typed
@@ -965,15 +1025,25 @@ func (a *mqlAwsSagemakerModel) buildContainer(c sagemakerTypes.ContainerDefiniti
 	for k, v := range c.Environment {
 		env[k] = v
 	}
+	sourceUri, sourceType, sourceCompression := llx.NilData, llx.NilData, llx.NilData
+	if c.ModelDataSource != nil && c.ModelDataSource.S3DataSource != nil {
+		source := c.ModelDataSource.S3DataSource
+		sourceUri = llx.StringDataPtr(source.S3Uri)
+		sourceType = llx.StringData(string(source.S3DataType))
+		sourceCompression = llx.StringData(string(source.CompressionType))
+	}
 	mqlC, err := CreateResource(a.MqlRuntime, "aws.sagemaker.model.container",
 		map[string]*llx.RawData{
 			"__id": llx.StringData(sagemakerModelContainerID(
 				a.Arn.Data, convert.ToValue(c.ContainerHostname), convert.ToValue(c.Image))),
-			"containerHostname": llx.StringDataPtr(c.ContainerHostname),
-			"image":             llx.StringDataPtr(c.Image),
-			"modelDataUrl":      llx.StringDataPtr(c.ModelDataUrl),
-			"mode":              llx.StringData(string(c.Mode)),
-			"environment":       llx.MapData(env, types.String),
+			"containerHostname":              llx.StringDataPtr(c.ContainerHostname),
+			"image":                          llx.StringDataPtr(c.Image),
+			"modelDataUrl":                   llx.StringDataPtr(c.ModelDataUrl),
+			"modelDataSourceUri":             sourceUri,
+			"modelDataSourceType":            sourceType,
+			"modelDataSourceCompressionType": sourceCompression,
+			"mode":                           llx.StringData(string(c.Mode)),
+			"environment":                    llx.MapData(env, types.String),
 		})
 	if err != nil {
 		return nil, err
@@ -1071,7 +1141,11 @@ func (a *mqlAwsSagemakerModelContainer) multiModelConfig() (map[string]any, erro
 }
 
 func (a *mqlAwsSagemakerModelContainer) modelDataBucket() (*mqlAwsS3Bucket, error) {
-	return s3BucketRefFromUri(a.MqlRuntime, a.ModelDataUrl.Data, &a.ModelDataBucket)
+	uri := a.ModelDataUrl.Data
+	if uri == "" {
+		uri = a.ModelDataSourceUri.Data
+	}
+	return s3BucketRefFromUri(a.MqlRuntime, uri, &a.ModelDataBucket)
 }
 
 // ecrRepository resolves the repository the container's serving image is pulled
@@ -1240,6 +1314,8 @@ type mqlAwsSagemakerTrainingjobInternal struct {
 	cacheLabelingJobArn              string
 	cacheTrainingStartTime           *time.Time
 	cacheObservability               *sagemakerTypes.DetailedObservabilityConfig
+	cacheEnvironmentNames            []any
+	cacheRemoteDebug                 *bool
 }
 
 func (a *mqlAwsSagemakerTrainingjob) id() (string, error) {
@@ -1310,6 +1386,10 @@ func (a *mqlAwsSagemakerTrainingjob) fetchDetails() error {
 	a.cacheLabelingJobArn = convert.ToValue(resp.LabelingJobArn)
 	a.cacheTrainingStartTime = resp.TrainingStartTime
 	a.cacheObservability = resp.DetailedObservabilityConfig
+	a.cacheEnvironmentNames = agentRuntimeEnvironmentVariableNames(resp.Environment)
+	if resp.RemoteDebugConfig != nil {
+		a.cacheRemoteDebug = resp.RemoteDebugConfig.EnableRemoteDebug
+	}
 	a.detailsFetched = true
 	return nil
 }
@@ -1550,6 +1630,27 @@ func (a *mqlAwsSagemakerTrainingjob) iamRole() (*mqlAwsIamRole, error) {
 	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
 }
 
+func (a *mqlAwsSagemakerTrainingjob) roleArn() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.RoleArn)
+	}
+	return sagemakerOptString(a.cacheRoleArn, &a.RoleArn)
+}
+
+func (a *mqlAwsSagemakerTrainingjob) environmentVariableNames() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.EnvironmentVariableNames)
+	}
+	return a.cacheEnvironmentNames, nil
+}
+
+func (a *mqlAwsSagemakerTrainingjob) remoteDebugEnabled() (bool, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeTrainingJob", &a.RemoteDebugEnabled)
+	}
+	return sagemakerOptBool(a.cacheRemoteDebug, &a.RemoteDebugEnabled)
+}
+
 func (a *mqlAwsSagemakerTrainingjob) algorithmSpecification() (map[string]any, error) {
 	if err := a.fetchDetails(); err != nil {
 		return nil, err
@@ -1771,6 +1872,8 @@ type mqlAwsSagemakerProcessingjobInternal struct {
 	cacheProcessingResources         any
 	cacheEnvironment                 map[string]string
 	cacheProcessingInputs            []any
+	cacheProcessingOutputs           []sagemakerTypes.ProcessingOutput
+	cacheOutputKmsKeyId              *string
 	cacheImageUri                    string
 	cacheTrainingJobArn              string
 	cacheAutoMLJobArn                string
@@ -1823,6 +1926,10 @@ func (a *mqlAwsSagemakerProcessingjob) fetchDetails() error {
 	a.cacheProcessingResources, _ = convert.JsonToDict(resp.ProcessingResources)
 	a.cacheEnvironment = resp.Environment
 	a.cacheProcessingInputs, _ = convert.JsonToDictSlice(resp.ProcessingInputs)
+	if resp.ProcessingOutputConfig != nil {
+		a.cacheProcessingOutputs = resp.ProcessingOutputConfig.Outputs
+		a.cacheOutputKmsKeyId = resp.ProcessingOutputConfig.KmsKeyId
+	}
 	if resp.AppSpecification != nil {
 		a.cacheImageUri = convert.ToValue(resp.AppSpecification.ImageUri)
 	}
@@ -1839,6 +1946,50 @@ func (a *mqlAwsSagemakerProcessingjob) processingInputs() ([]any, error) {
 		return nil, err
 	}
 	return a.cacheProcessingInputs, nil
+}
+
+func (a *mqlAwsSagemakerProcessingjob) processingOutputs() ([]any, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.ProcessingOutputs)
+	}
+	res := make([]any, 0, len(a.cacheProcessingOutputs))
+	for i, out := range a.cacheProcessingOutputs {
+		var localPath, s3Uri *string
+		if out.S3Output != nil {
+			localPath = out.S3Output.LocalPath
+			s3Uri = out.S3Output.S3Uri
+		}
+		mqlOut, err := CreateResource(a.MqlRuntime, ResourceAwsSagemakerProcessingjobOutput,
+			map[string]*llx.RawData{
+				"__id":      llx.StringData(fmt.Sprintf("%s/output/%d", a.Arn.Data, i)),
+				"name":      llx.StringDataPtr(out.OutputName),
+				"localPath": llx.StringDataPtr(localPath),
+				"s3Uri":     llx.StringDataPtr(s3Uri),
+			})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlOut)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsSagemakerProcessingjobOutput) bucket() (*mqlAwsS3Bucket, error) {
+	return s3BucketRefFromUri(a.MqlRuntime, a.S3Uri.Data, &a.Bucket)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) outputKmsKey() (*mqlAwsKmsKey, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.OutputKmsKey)
+	}
+	return sagemakerKmsKey(a.MqlRuntime, &a.OutputKmsKey, a.cacheOutputKmsKeyId)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) outputKmsKeyId() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.OutputKmsKeyId)
+	}
+	return sagemakerOptString(a.cacheOutputKmsKeyId, &a.OutputKmsKeyId)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) imageUri() (string, error) {
@@ -1900,6 +2051,13 @@ func (a *mqlAwsSagemakerProcessingjob) iamRole() (*mqlAwsIamRole, error) {
 		return nil, err
 	}
 	return sagemakerIamRole(a.MqlRuntime, &a.IamRole, a.cacheRoleArn)
+}
+
+func (a *mqlAwsSagemakerProcessingjob) roleArn() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeProcessingJob", &a.RoleArn)
+	}
+	return sagemakerOptString(a.cacheRoleArn, &a.RoleArn)
 }
 
 func (a *mqlAwsSagemakerProcessingjob) enableNetworkIsolation() (bool, error) {
@@ -1998,6 +2156,9 @@ func (a *mqlAwsSagemaker) getPipelines(conn *connection.AwsConnection) []*jobpoo
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("pipelines", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -2050,6 +2211,7 @@ func (a *mqlAwsSagemaker) getPipelines(conn *connection.AwsConnection) []*jobpoo
 
 type mqlAwsSagemakerPipelineInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsFetched         bool
 	detailsLock            sync.Mutex
 	cacheRoleArn           *string
@@ -2085,7 +2247,7 @@ func (a *mqlAwsSagemakerPipeline) fetchDetails() error {
 	if err != nil {
 		return err
 	}
-
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheRoleArn = resp.RoleArn
 	status := string(resp.PipelineStatus)
 	a.cachePipelineStatus = &status
@@ -2166,6 +2328,9 @@ func (a *mqlAwsSagemaker) getDomains(conn *connection.AwsConnection) []*jobpool.
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("domains", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
 						return res, nil
 					}
@@ -2403,6 +2568,13 @@ func (a *mqlAwsSagemakerDomain) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return sagemakerKmsKey(a.MqlRuntime, &a.KmsKey, a.cacheKmsKeyId)
+}
+
+func (a *mqlAwsSagemakerDomain) kmsKeyId() (string, error) {
+	if err := a.fetchDetails(); err != nil {
+		return readError(err, "sagemaker:DescribeDomain", &a.KmsKeyId)
+	}
+	return sagemakerOptString(a.cacheKmsKeyId, &a.KmsKeyId)
 }
 
 func (a *mqlAwsSagemakerDomain) homeEfsFileSystemId() (string, error) {
@@ -3864,6 +4036,7 @@ func initAwsSagemakerModelPackageGroup(runtime *plugin.Runtime, args map[string]
 
 type mqlAwsSagemakerModelPackageGroupInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	fetched          bool
 	fetchLock        sync.Mutex
 	cacheDescription *string
@@ -3899,6 +4072,7 @@ func (a *mqlAwsSagemakerModelPackageGroup) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, nil)
 	a.cacheDescription = resp.ModelPackageGroupDescription
 	a.fetched = true
 	return nil
@@ -4358,6 +4532,9 @@ func (a *mqlAwsSagemaker) getUserProfiles(conn *connection.AwsConnection) []*job
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
 					if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+						if Is400AccessDeniedError(err) {
+							a.refusals.record("userProfiles", region, err)
+						}
 						log.Warn().Str("region", region).Msg("error accessing region for AWS SageMaker user profiles")
 						return res, nil
 					}

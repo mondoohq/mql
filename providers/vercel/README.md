@@ -75,6 +75,12 @@ vercel.projects {
   environmentVariables.where(type == "plain" && key.contains("KEY")) { key target }
 }
 
+# Who last deployed the code behind each project's active cron jobs
+vercel.projects.where(cronJobs.length > 0 && cronJobsDisabledAt == null) {
+  name cronJobs
+  cronJobsDeployment { createdAt creatorType creatorUsername createdBy { email role } }
+}
+
 # Non-expiring API tokens
 vercel.accessTokens.where(expiresAt == null) { name origin }
 

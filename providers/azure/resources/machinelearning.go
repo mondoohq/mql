@@ -568,35 +568,46 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) comp
 		a.Compute.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	parsed, err := ParseResourceID(a.Id.Data)
+	computes, err := mlWorkspaceComputes(a.MqlRuntime, a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	if computes.Error != nil {
+		return nil, computes.Error
+	}
+	compute := mlComputeByID(computes.Data, a.cacheComputeId)
+	if compute == nil {
+		a.Compute.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return compute, nil
+}
+
+// mlWorkspaceComputes returns the compute targets of the workspace that the
+// resource with the given ARM ID belongs to.
+func mlWorkspaceComputes(runtime *plugin.Runtime, childId string) (*plugin.TValue[[]any], error) {
+	parsed, err := ParseResourceID(childId)
 	if err != nil {
 		return nil, err
 	}
 	workspaceId := fmt.Sprintf("/subscriptions/%s/resourceGroups/%s/providers/Microsoft.MachineLearningServices/workspaces/%s",
 		parsed.SubscriptionID, parsed.ResourceGroup, parsed.Path["workspaces"])
 
-	mqlWs, err := NewResource(a.MqlRuntime, "azure.subscription.machineLearningService.workspace",
+	mqlWs, err := NewResource(runtime, "azure.subscription.machineLearningService.workspace",
 		map[string]*llx.RawData{"id": llx.StringData(workspaceId)})
 	if err != nil {
 		return nil, err
 	}
-	ws := mqlWs.(*mqlAzureSubscriptionMachineLearningServiceWorkspace)
-	computes := ws.GetComputes()
-	if computes.Error != nil {
-		return nil, computes.Error
-	}
-	for _, c := range computes.Data {
-		compute, ok := c.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute)
-		if !ok {
-			continue
-		}
-		if strings.EqualFold(compute.Id.Data, a.cacheComputeId) {
-			return compute, nil
-		}
-	}
+	return mqlWs.(*mqlAzureSubscriptionMachineLearningServiceWorkspace).GetComputes(), nil
+}
 
-	a.Compute.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+// mlComputeByID returns the compute target with the given ARM ID, or nil.
+func mlComputeByID(computes []any, id string) *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute {
+	for _, c := range computes {
+		if compute, ok := c.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute); ok && strings.EqualFold(compute.Id.Data, id) {
+			return compute
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) deployments() ([]any, error) {
@@ -887,6 +898,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) computes() ([]any,
 			computeArgs["sshPublicAccess"] = llx.StringDataPtr(nodeAccess.sshPublicAccess)
 			computeArgs["assignedUserObjectId"] = llx.StringDataPtr(nodeAccess.assignedUserObjectID)
 			computeArgs["assignedUserTenantId"] = llx.StringDataPtr(nodeAccess.assignedUserTenantID)
+			computeArgs["createdByUserName"] = llx.StringDataPtr(nodeAccess.createdByUserName)
+			computeArgs["createdByUserId"] = llx.StringDataPtr(nodeAccess.createdByUserID)
 			computeIdentity := orZero(c.Identity)
 			if err := setResourceIdentity(a.MqlRuntime, computeArgs, sortedUserAssignedIdentityIDs(computeIdentity.UserAssignedIdentities),
 				identityType(computeIdentity.Type), identityPrincipalId(computeIdentity.PrincipalID), identityTenantId(computeIdentity.TenantID)); err != nil {
@@ -1008,7 +1021,7 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspaceComputeInternal struct {
 }
 
 // mlComputeNodeAccess holds the node-level network and access settings of a
-// compute target. Only ComputeInstance and AmlCompute carry them; every field
+// compute target, and the users tied to a compute instance. Only ComputeInstance and AmlCompute carry them; every field
 // stays nil for other compute types so the MQL fields read null rather than a
 // false or empty value that would claim the setting was measured.
 type mlComputeNodeAccess struct {
@@ -1017,6 +1030,8 @@ type mlComputeNodeAccess struct {
 	subnetID             *string
 	assignedUserObjectID *string
 	assignedUserTenantID *string
+	createdByUserName    *string
+	createdByUserID      *string
 }
 
 func mlComputeNodeAccessFrom(c ml.ComputeClassification) mlComputeNodeAccess {
@@ -1037,6 +1052,10 @@ func mlComputeNodeAccessFrom(c ml.ComputeClassification) mlComputeNodeAccess {
 		if s := p.PersonalComputeInstanceSettings; s != nil && s.AssignedUser != nil {
 			out.assignedUserObjectID = s.AssignedUser.ObjectID
 			out.assignedUserTenantID = s.AssignedUser.TenantID
+		}
+		if p.CreatedBy != nil {
+			out.createdByUserName = p.CreatedBy.UserName
+			out.createdByUserID = p.CreatedBy.UserID
 		}
 	case *ml.AmlCompute:
 		if v == nil || v.Properties == nil {
@@ -1069,7 +1088,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) diagnosticSettings
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "machine learning workspace")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionMachineLearningServiceWorkspaceModelInternal struct {

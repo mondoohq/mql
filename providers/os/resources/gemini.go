@@ -42,6 +42,21 @@ func (r *mqlGemini) authType() (string, error) {
 	return settings.authType(), nil
 }
 
+func (r *mqlGemini) email() (string, error) {
+	data, err := readBoundedRegularFile(connectionAfs(r.MqlRuntime), childPath(r.ConfigPath.Data, geminiGoogleAccountsFile), maxConfigFileSize)
+	if err != nil {
+		if isAbsentPath(err) {
+			return stringOrNull(&r.Email, ""), nil
+		}
+		return "", err
+	}
+	var accounts geminiGoogleAccounts
+	if err := unmarshalGeminiJSON(data, &accounts); err != nil {
+		return "", llx.MalformedData(fmt.Errorf("failed to parse gemini %s: %w", geminiGoogleAccountsFile, err))
+	}
+	return stringOrNull(&r.Email, accounts.Active), nil
+}
+
 func (r *mqlGemini) model() (string, error) {
 	afs := connectionAfs(r.MqlRuntime)
 	var settings geminiSettings

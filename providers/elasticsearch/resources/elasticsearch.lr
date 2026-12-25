@@ -10,7 +10,7 @@ option root = "elasticsearch"
 // Elasticsearch cluster
 //
 // Root of the Elasticsearch provider. The connected cluster and everything
-// queryable through it (security posture, users, roles, role mappings, API
+// queryable through it (nodes, security posture, users, roles, role mappings, API
 // keys, service accounts, and snapshot repositories) is reached from
 // elasticsearch.cluster.
 elasticsearch @root {
@@ -21,8 +21,8 @@ elasticsearch @root {
 // The connected cluster: its name, version, health, and node counts, plus the
 // security posture, users, roles, role mappings, API keys, service accounts,
 // and snapshot repositories reached from here. Populated from the cluster
-// info, health, security, and snapshot APIs. Health and the security posture
-// need the monitor cluster privilege; users, roles, role mappings, API keys,
+// info, health, license, security, and snapshot APIs. Health, the license, and
+// the security posture need the monitor cluster privilege; users, roles, role mappings, API keys,
 // and service accounts need read_security; snapshot repositories need
 // monitor_snapshot.
 elasticsearch.cluster @defaults("name version healthStatus") {
@@ -44,6 +44,46 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Type of the cluster's license
+  //
+  // "basic", "standard", "gold", "platinum", "enterprise", or "trial". The
+  // license decides which features work: audit logging, for example, needs an
+  // active gold, platinum, enterprise, or trial license, and records nothing
+  // under any other even when it is enabled. Null when the cluster has no
+  // license or the credential may not read it. Needs the monitor cluster
+  // privilege.
+  licenseType() string
+  // Status of the cluster's license: "active", "expired", or "invalid"
+  //
+  // Null when the cluster has no license or the credential may not read it.
+  // Needs the monitor cluster privilege.
+  licenseStatus() string
+  // Number of replica shards that no node holds
+  //
+  // Each one is a copy of the data that is missing, so losing the node that
+  // holds the primary shard loses data. A cluster with a single node cannot
+  // place any replica. Needs the monitor cluster privilege.
+  unassignedReplicaShardCount() int
+  // Number of indices in the cluster
+  //
+  // Includes system and hidden indices, but not an index that no node holds a
+  // shard of. Null when a node did not answer, which leaves the total unknown. Needs the monitor cluster privilege.
+  indexCount() int
+  // Size on disk of all shards in the cluster, in bytes
+  //
+  // Counts primary and replica shards. Null when a node did not answer, which
+  // leaves the total unknown. Needs the monitor cluster privilege.
+  indexStoreSizeBytes() int
+  // TLS protocol version of the scan's connection
+  //
+  // Version negotiated with the HTTP API, for example "TLS 1.3". The cluster
+  // does not report which other versions it accepts. Null when the scan
+  // connects over plain HTTP.
+  negotiatedTlsVersion() string
+  // Nodes in the cluster
+  //
+  // Needs the monitor cluster privilege.
+  nodes() []elasticsearch.node
   // Security posture of the cluster
   security() elasticsearch.security
   // Users defined in the native realm
@@ -66,6 +106,33 @@ elasticsearch.cluster @defaults("name version healthStatus") {
   certificates() []elasticsearch.certificate
 }
 
+// Elasticsearch node
+//
+// One node of the cluster: its name, version, and roles, and the addresses its
+// HTTP API listens on, for example
+// elasticsearch.cluster.nodes.where(httpBoundAddresses.any(_ == "[::]:9200")).
+elasticsearch.node @defaults("name roles version") {
+  // Node ID
+  id string
+  // Node name
+  name string
+  // Elasticsearch version the node runs
+  version string
+  // Node roles, for example "master", "data_hot", or "ingest"
+  roles []string
+  // Addresses and ports the HTTP API is bound to
+  //
+  // For example "127.0.0.1:9200", or "[::]:9200" when the node listens on every
+  // interface. Null when the node does not report its HTTP API.
+  httpBoundAddresses []string
+  // Address and port of the HTTP API the node publishes to clients
+  //
+  // For example "10.0.0.11:9200", or "es.example.com/10.0.0.11:9200" when the
+  // node is configured with a host name. Null when the node does not report its
+  // HTTP API.
+  httpPublishAddress string
+}
+
 // Elasticsearch security posture
 //
 // Cluster-wide security settings: whether the security features are enabled,
@@ -81,13 +148,20 @@ elasticsearch.security @defaults("enabled httpTlsEnabled anonymousAccessEnabled"
   available bool
   // Whether anonymous access is enabled
   //
-  // When true, unauthenticated requests are served as an anonymous user.
+  // When true, unauthenticated requests are served as an anonymous user. Null
+  // when the cluster does not report it, which is the case while the security
+  // features are off (enabled is false): every request is then served without
+  // authentication, whatever this setting says.
   anonymousAccessEnabled bool
   // Whether the HTTP (REST) layer uses TLS
   httpTlsEnabled bool
   // Whether the transport (node-to-node) layer uses TLS
   transportTlsEnabled bool
   // Whether audit logging is enabled
+  //
+  // The setting alone. Audit events are written only under an active gold,
+  // platinum, enterprise, or trial license, see licenseType and licenseStatus
+  // of elasticsearch.cluster. False while the security features are off.
   auditLoggingEnabled bool
 }
 

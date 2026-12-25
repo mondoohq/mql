@@ -250,6 +250,9 @@ postgresdb.role @defaults("name") {
   // Roles that are direct members of this role
   members() []postgresdb.role
   // Per-role configuration parameter overrides (SET ... for the role)
+  //
+  // The value of a parameter named as a secret, such as pgrst.jwt_secret, is
+  // replaced by REDACTED.
   config []string
 }
 
@@ -428,6 +431,8 @@ postgresdb.privilege @defaults("privilegeType grantee") {
   // Privilege type, for example CONNECT, USAGE, CREATE, SELECT, or EXECUTE
   privilegeType string
   // Whether the grantee may grant the privilege to other roles
+  //
+  // True when any of the roles that granted the privilege gave this option.
   isGrantable bool
 }
 
@@ -441,6 +446,9 @@ postgresdb.setting @defaults("name setting") {
   // Parameter name
   name string
   // Current value
+  //
+  // Secrets in the connection string of primary_conninfo, and the value of a
+  // parameter named as a secret, are replaced by REDACTED.
   setting string
   // Unit the value is measured in, when applicable
   unit string
@@ -479,12 +487,21 @@ postgresdb.hbaRule @defaults("type authMethod") {
   // Roles the rule applies to
   userNames []string
   // Client address the rule matches
+  //
+  // An IP address without its prefix length, which netmask holds, a host name,
+  // or all, samehost, or samenet. Empty for local rules.
   address string
   // Netmask for the client address
+  //
+  // For example 255.0.0.0 for a rule on 10.0.0.0/8. Empty when address is not
+  // an IP address.
   netmask string
   // Authentication method, for example scram-sha-256, md5, peer, ldap, or trust
   authMethod string
   // Options passed to the authentication method
+  //
+  // The value of an option that holds a secret, such as ldapbindpasswd or
+  // radiussecrets, is replaced by REDACTED.
   options []string
   // Parse error for the rule, when the line is invalid
   error string
@@ -540,6 +557,8 @@ postgresdb.foreignServer @defaults("name") {
   // Role that owns the foreign server
   owner() postgresdb.role
   // Options configured on the foreign server
+  //
+  // Options that hold a secret, such as an API key, are left out.
   options []string
   // Role-to-remote-credential mappings for this server
   userMappings() []postgresdb.userMapping
@@ -669,6 +688,6 @@ postgresdb.subscription @defaults("name enabled") {
   owner() postgresdb.role
   // Whether the subscription is enabled
   enabled bool
-  // Publisher connection string with any password removed
+  // Publisher connection string with passwords and other secrets removed
   connectionSanitized string
 }

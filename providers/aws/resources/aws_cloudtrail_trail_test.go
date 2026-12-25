@@ -101,3 +101,38 @@ func TestTrailTagsForFilters(t *testing.T) {
 		})
 	}
 }
+
+func TestCapturesAllManagementEventsWithExclusions(t *testing.T) {
+	// Synthetic: classic selectors that leave out an event source.
+	classic := func(excluded ...any) *mqlAwsCloudtrailTrailEventSelector {
+		return &mqlAwsCloudtrailTrailEventSelector{
+			IncludeManagementEvents:       plugin.TValue[bool]{Data: true, State: plugin.StateIsSet},
+			ReadWriteType:                 setString("All"),
+			ExcludeManagementEventSources: plugin.TValue[[]any]{Data: excluded, State: plugin.StateIsSet},
+		}
+	}
+	management := equalsSelector("eventCategory", "Management")
+	for _, tc := range []struct {
+		name     string
+		classic  []any
+		advanced []any
+		want     bool
+	}{
+		{"classic, nothing excluded", []any{classic()}, nil, true},
+		{"classic, KMS excluded", []any{classic("kms.amazonaws.com")}, nil, false},
+		{"classic, a second selector has them all", []any{classic("kms.amazonaws.com"), classic()}, nil, true},
+		{"advanced, KMS excluded", nil, advancedSelectors(advancedSelector(management, notEqualsSelector("eventSource", "kms.amazonaws.com"))), false},
+		{"advanced, one service only", nil, advancedSelectors(advancedSelector(management, equalsSelector("eventSource", "iam.amazonaws.com"))), false},
+		{"advanced, a second selector has them all", nil, advancedSelectors(
+			advancedSelector(management, notEqualsSelector("eventSource", "kms.amazonaws.com")), advancedSelector(management)), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := (&mqlAwsCloudtrailTrail{
+				EventSelectorEntries:   plugin.TValue[[]any]{Data: tc.classic, State: plugin.StateIsSet},
+				AdvancedEventSelectors: plugin.TValue[[]any]{Data: tc.advanced, State: plugin.StateIsSet},
+			}).capturesAllManagementEvents()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

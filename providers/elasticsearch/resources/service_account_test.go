@@ -5,11 +5,19 @@ package resources
 
 import (
 	"encoding/json"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/elasticsearch/connection"
 )
 
 // Synthetic: GET /_security/service with one built-in and one user-managed
@@ -103,4 +111,67 @@ func TestServiceCredentialTokenNames(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"count": 0, "tokens": {}, "nodes_credentials": {"file_tokens": {}}}`), &none))
 	assert.Equal(t, []any{}, indexTokenNames(&none))
 	assert.Equal(t, []any{}, fileTokenNames(&none))
+}
+
+func TestFetchServiceAccounts(t *testing.T) {
+	type answer struct {
+		status int
+		body   string
+	}
+	const allTypes = "type=built_in,user_managed"
+	tests := []struct {
+		name string
+		// answers is keyed by the query string of the request.
+		answers map[string]answer
+		want    []string
+	}{
+		{
+			// Measured: Elasticsearch 9.6.0 container, 2026-12-23. Shortened to
+			// one account of each kind, without the role descriptor.
+			name: "user-managed accounts are listed only when asked for",
+			answers: map[string]answer{
+				"": {http.StatusOK, `{"elastic/kibana":{"type":"built_in"}}`},
+				allTypes: {http.StatusOK, `{"elastic/kibana":{"type":"built_in"},
+					"myns/svc-1":{"type":"user_managed","roles":["mon"],"enabled":true,"created_at":1798012826018}}`},
+			},
+			want: []string{"elastic/kibana", "myns/svc-1"},
+		},
+		{
+			// Measured: the 400 of an Elasticsearch 9.2.0 container, 2026-12-23.
+			// The listing is shortened to one account.
+			name: "release without the type parameter",
+			answers: map[string]answer{
+				"":       {http.StatusOK, `{"elastic/kibana":{"role_descriptor":{"cluster":["monitor"]}}}`},
+				allTypes: {http.StatusBadRequest, `{"error":{"root_cause":[{"type":"illegal_argument_exception","reason":"request [/_security/service] contains unrecognized parameter: [type]"}],"type":"illegal_argument_exception","reason":"request [/_security/service] contains unrecognized parameter: [type]"},"status":400}`},
+			},
+			want: []string{"elastic/kibana"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				a, ok := tt.answers[r.URL.RawQuery]
+				if !ok || r.URL.Path != "/_security/service" {
+					a = answer{http.StatusNotFound, "{}"}
+				}
+				w.Header().Set("X-Elastic-Product", "Elasticsearch")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(a.status)
+				_, _ = io.WriteString(w, a.body)
+			}))
+			defer srv.Close()
+			u, err := url.Parse(srv.URL)
+			require.NoError(t, err)
+			conn, err := connection.NewElasticsearchConnection(1, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+				connection.OptionScheme: "http",
+				connection.OptionHost:   u.Hostname(),
+				connection.OptionPort:   u.Port(),
+			}})
+			require.NoError(t, err)
+
+			got, err := fetchServiceAccounts(conn)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, slices.Sorted(maps.Keys(got)))
+		})
+	}
 }

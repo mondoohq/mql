@@ -5,10 +5,11 @@ replace go.mondoo.com/mql => ../..
 go 1.27.5
 
 require (
+	github.com/deploymenttheory/go-api-http-client v0.4.8
 	github.com/deploymenttheory/go-api-sdk-jamfpro v1.54.1
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 )
 
 require (
@@ -44,7 +45,6 @@ require (
 	github.com/cockroachdb/logtags v0.0.0-20241215232642-bb51bb14a506 // indirect
 	github.com/cockroachdb/redact v1.1.8 // indirect
 	github.com/cyphar/filepath-securejoin v0.7.0 // indirect
-	github.com/deploymenttheory/go-api-http-client v0.4.8 // indirect
 	github.com/deploymenttheory/go-api-http-client-integrations v0.1.1 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/fatih/color v1.19.0 // indirect

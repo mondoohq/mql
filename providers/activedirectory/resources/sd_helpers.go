@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/activedirectory/connection"
@@ -89,6 +90,31 @@ func writesAllProperties(ace aceEntry) bool {
 		return false
 	}
 	return ace.aceType == 0x00 || (ace.aceType == 0x05 && ace.objectGUID == "")
+}
+
+// grantsAllExtendedRights reports whether an allow ACE grants every extended
+// right of the object: DS_CONTROL_ACCESS in a basic ACE, or in an object ACE
+// with no object type.
+func grantsAllExtendedRights(ace aceEntry) bool {
+	if ace.mask&rightDSControlAccess == 0 {
+		return false
+	}
+	return ace.aceType == 0x00 || (ace.aceType == 0x05 && ace.objectGUID == "")
+}
+
+// lowPrivDangerousSIDs returns the low-privilege principals, each once, that an
+// ACE of the DACL gives full control, WriteDACL, WriteOwner or GenericWrite.
+func lowPrivDangerousSIDs(sd parsedSD) []string {
+	var sids []string
+	for _, ace := range sd.aces {
+		if ace.aceType != 0x00 && ace.aceType != 0x05 {
+			continue
+		}
+		if hasDangerousACE(ace) && isLowPrivSID(ace.sid) && !slices.Contains(sids, ace.sid) {
+			sids = append(sids, ace.sid)
+		}
+	}
+	return sids
 }
 
 // hasDangerousACE reports whether an ACE grants full control, WriteDACL,

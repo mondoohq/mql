@@ -124,14 +124,20 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, errors.New("name and region required to fetch codebuild project")
 	}
 
-	// This resource keys its __id on the name alone, so that is the probe key.
-	if cached := cachedArg(runtime, ResourceAwsCodebuildProject, args, "name"); cached != nil {
-		return args, cached, nil
-	}
-
 	name := args["name"].Value.(string)
 	region := args["region"].Value.(string)
 	conn := runtime.Connection.(*connection.AwsConnection)
+
+	projectArn := arn.ARN{
+		Partition: kmsPartitionForRegion(region),
+		Service:   "codebuild",
+		Region:    region,
+		AccountID: conn.AccountId(),
+		Resource:  "project/" + name,
+	}
+	if cached := cachedByArn(runtime, ResourceAwsCodebuildProject, projectArn.String()); cached != nil {
+		return args, cached, nil
+	}
 
 	svc := conn.Codebuild(region)
 	ctx := context.Background()
@@ -148,6 +154,34 @@ func initAwsCodebuildProject(runtime *plugin.Runtime, args map[string]*llx.RawDa
 		return nil, nil, err
 	}
 	return nil, mqlProject, nil
+}
+
+// codebuildCloudWatchLogsEnabled reports whether a project logs its builds to
+// CloudWatch Logs, which it does unless the project turns them off.
+func codebuildCloudWatchLogsEnabled(cfg *cbtypes.LogsConfig) bool {
+	if cfg == nil || cfg.CloudWatchLogs == nil {
+		return true
+	}
+	return cfg.CloudWatchLogs.Status == cbtypes.LogsConfigStatusTypeEnabled
+}
+
+// codebuildPullRequestPolicy returns which pull requests need an approving
+// comment before they build and the roles that can give it. Both are null when
+// there is no webhook or it reports no policy.
+func codebuildPullRequestPolicy(webhook *cbtypes.Webhook) (commentApproval, approverRoles *llx.RawData) {
+	if webhook == nil || webhook.PullRequestBuildPolicy == nil {
+		return llx.NilData, llx.NilData
+	}
+	policy := webhook.PullRequestBuildPolicy
+	commentApproval = llx.NilData
+	if policy.RequiresCommentApproval != "" {
+		commentApproval = llx.StringData(string(policy.RequiresCommentApproval))
+	}
+	roles := make([]any, 0, len(policy.ApproverRoles))
+	for _, role := range policy.ApproverRoles {
+		roles = append(roles, string(role))
+	}
+	return commentApproval, llx.ArrayData(roles, types.String)
 }
 
 // newMqlAwsCodebuildProject builds a fully populated aws.codebuild.project
@@ -234,12 +268,12 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 	}
 
 	// Logs
-	var logsCWEnabled, logsS3Enabled, logsS3EncryptionDisabled bool
+	logsCWEnabled := codebuildCloudWatchLogsEnabled(project.LogsConfig)
+	var logsS3Enabled, logsS3EncryptionDisabled bool
 	var logsCWGroupName, logsCWStreamName, logsS3Location string
 	var cacheLogGroupArn *string
 	if project.LogsConfig != nil {
 		if cw := project.LogsConfig.CloudWatchLogs; cw != nil {
-			logsCWEnabled = cw.Status == cbtypes.LogsConfigStatusTypeEnabled
 			if cw.GroupName != nil {
 				logsCWGroupName = *cw.GroupName
 				if logsCWEnabled && logsCWGroupName != "" {
@@ -382,6 +416,7 @@ func newMqlAwsCodebuildProject(runtime *plugin.Runtime, conn *connection.AwsConn
 		return nil, err
 	}
 	args["webhook"] = llx.MapData(webhookDict, types.String)
+	args["webhookPullRequestCommentApproval"], args["webhookPullRequestApproverRoles"] = codebuildPullRequestPolicy(project.Webhook)
 
 	buildBatchDict, err := convert.JsonToDict(project.BuildBatchConfig)
 	if err != nil {

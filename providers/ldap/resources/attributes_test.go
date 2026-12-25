@@ -63,6 +63,23 @@ func TestEntryAttributes(t *testing.T) {
 	assert.Equal(t, []any{"20261218061818Z"}, got["pwdChangedTime"])
 }
 
+// Measured: attribute names and value forms of the OpenLDAP 2.6.13 access log
+// after a password change and a compare, 2026-12-22. The hashes are replaced.
+func TestEntryAttributesAccessLog(t *testing.T) {
+	e := ldap.NewEntry("reqStart=20261223075927.000001Z,cn=log", map[string][]string{
+		"reqMod":       {"userPassword:= {SSHA}placeholder", "mail:= bob@example.org"},
+		"reqOld":       {"userPassword: {SSHA}placeholder", "pwdChangedTime: 20261223075725Z"},
+		"reqAssertion": {"userPassword=placeholder"},
+		"reqType":      {"modify"},
+	})
+	assert.Equal(t, map[string]any{
+		"reqMod":       []any{"mail:= bob@example.org"},
+		"reqOld":       []any{"pwdChangedTime: 20261223075725Z"},
+		"reqAssertion": []any{},
+		"reqType":      []any{"modify"},
+	}, entryAttributes(e))
+}
+
 // Synthetic: a binary objectSid value, from
 // https://learn.microsoft.com/en-us/windows/win32/adschema/a-objectsid; no
 // target exposed raw bytes in a test.
@@ -108,6 +125,12 @@ func TestFileTimePtr(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, mustTime(t, "2026-12-18T06:19:58.201328Z"), *got)
 
+	// Measured: accountExpires of a Samba 4.22 account set to expire in 2999,
+	// 2026-12-22. It is past the range of a time.Duration.
+	got = fileTimePtr("441166176000000000")
+	require.NotNil(t, got)
+	assert.Equal(t, mustTime(t, "2999-01-01T00:00:00Z"), *got)
+
 	// Synthetic: the "not set" and "never" sentinels and malformed values.
 	assert.Nil(t, fileTimePtr("0"))
 	assert.Nil(t, fileTimePtr("9223372036854775807"))
@@ -135,6 +158,12 @@ func TestNormalizeDN(t *testing.T) {
 	// escapes a whole DN.
 	assert.Equal(t, normalizeDN(`cn=cn\3DnsPwPolicyEntry_subtree\2Cou\3Dgroups\2Cdc\3Dexample\2Cdc\3Dcom,cn=nsPwPolicyContainer,ou=groups,dc=example,dc=com`),
 		normalizeDN(`cn=cn\=nsPwPolicyEntry_subtree\,ou\=groups\,dc\=example\,dc\=com,cn=nsPwPolicyContainer,ou=groups,dc=example,dc=com`))
+	// Measured: two entries of an OpenLDAP 2.6.13 directory that differ only in
+	// the escaping, and a multi-valued RDN in both orders, 2026-12-22.
+	assert.NotEqual(t, normalizeDN(`cn=a\2Cou\3Dpeople,dc=example,dc=org`),
+		normalizeDN("cn=a,ou=people,dc=example,dc=org"))
+	assert.Equal(t, normalizeDN("cn=Mv+uid=mv,ou=people,dc=example,dc=org"),
+		normalizeDN("uid=mv+cn=Mv,ou=people,dc=example,dc=org"))
 	// Synthetic: empty and unparseable values.
 	assert.Equal(t, "", normalizeDN(""))
 	assert.Equal(t, "not a dn", normalizeDN("Not A DN"))

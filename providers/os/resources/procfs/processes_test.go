@@ -126,3 +126,16 @@ func TestParseProcessCmdline_Direct(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: a setuid program run by user 1000, whose effective ID is root's,
+// and a status without the line.
+func TestParseProcessStatus_EffectiveUid(t *testing.T) {
+	processStatus, err := ParseProcessStatus(bytes.NewBufferString("Name:\tpasswd\nUid:\t1000\t0\t0\t0\n"))
+	require.NoError(t, err)
+	require.NotNil(t, processStatus.EffectiveUid)
+	assert.Equal(t, int64(0), *processStatus.EffectiveUid)
+
+	processStatus, err = ParseProcessStatus(bytes.NewBufferString("Name:\tpasswd\n"))
+	require.NoError(t, err)
+	assert.Nil(t, processStatus.EffectiveUid)
+}

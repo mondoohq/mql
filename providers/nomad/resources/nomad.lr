@@ -97,6 +97,12 @@ nomad.agent @defaults("name region version") {
   aclTokenMinExpirationTtlSeconds int
   // Maximum expiration time to live of the ACL tokens, in seconds
   aclTokenMaxExpirationTtlSeconds int
+  // Addresses the agent's HTTP API listens on
+  //
+  // Host and port, for example "127.0.0.1:4646". The host "0.0.0.0" or "::"
+  // means every network interface. Null when the agent does not report its
+  // listen address.
+  httpAddresses []string
   // Whether the HTTP API is served over TLS
   tlsHttpEnabled bool
   // Whether RPC between agents uses TLS
@@ -507,6 +513,9 @@ private nomad.job.taskGroup @defaults("name count") {
   // accessMode, attachmentMode and perAlloc.
   volumes []dict
   // Names of the host volumes the group claims
+  //
+  // The names the client nodes give the volumes, which are the `source` of the
+  // entries in volumes and match the names in hostVolumes of nomad.node.
   hostVolumes []string
   // Tasks of the group
   tasks []nomad.job.task

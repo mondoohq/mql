@@ -16,6 +16,7 @@ import (
 	docdb_types "github.com/aws/aws-sdk-go-v2/service/docdb/types"
 	"github.com/aws/aws-sdk-go-v2/service/docdbelastic"
 	docdbelastic_types "github.com/aws/aws-sdk-go-v2/service/docdbelastic/types"
+	rds_types "github.com/aws/aws-sdk-go-v2/service/rds/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -26,12 +27,11 @@ import (
 )
 
 const (
-	docdbClusterArnPattern   = "arn:aws:rds:%s:%s:cluster:%s"
-	docdbInstanceArnPattern  = "arn:aws:rds:%s:%s:db:%s"
-	docdbClusterPgArnPattern = "arn:aws:rds:%s:%s:cluster-pg:%s"
-	docdbEngine              = "docdb"
-	docdbAuditLogType        = "audit"
-	docdbProfilerLogType     = "profiler"
+	docdbClusterArnPattern  = "arn:aws:rds:%s:%s:cluster:%s"
+	docdbInstanceArnPattern = "arn:aws:rds:%s:%s:db:%s"
+	docdbEngine             = "docdb"
+	docdbAuditLogType       = "audit"
+	docdbProfilerLogType    = "profiler"
 )
 
 func (a *mqlAwsDocumentdb) id() (string, error) {
@@ -222,6 +222,7 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 			"readerEndpoint":               llx.StringDataPtr(cluster.ReaderEndpoint),
 			"hostedZoneId":                 llx.StringDataPtr(cluster.HostedZoneId),
 			"masterUsername":               llx.StringDataPtr(cluster.MasterUsername),
+			"masterUserSecret":             llx.DictData(docdbMasterUserSecretToDict(cluster.MasterUserSecret)),
 			"multiAZ":                      llx.BoolDataPtr(cluster.MultiAZ),
 			"port":                         llx.IntDataPtr(cluster.Port),
 			"preferredBackupWindow":        llx.StringDataPtr(cluster.PreferredBackupWindow),
@@ -259,6 +260,29 @@ func newMqlAwsDocumentdbCluster(runtime *plugin.Runtime, region, accountID strin
 	mqlCluster.cacheSubnetGroupName = cluster.DBSubnetGroup
 	mqlCluster.setSecurityGroupArns(sgArns)
 	return mqlCluster, nil
+}
+
+// docdbMasterUserSecretToDict describes the secret that holds the master user
+// password, in the shape aws.rds.dbcluster.masterUserSecret has. Nil when the
+// cluster has no managed secret.
+func docdbMasterUserSecretToDict(secret *docdb_types.ClusterMasterUserSecret) any {
+	if secret == nil {
+		return nil
+	}
+	return masterUserSecretToDict(&rds_types.MasterUserSecret{
+		SecretArn:    secret.SecretArn,
+		KmsKeyId:     secret.KmsKeyId,
+		SecretStatus: secret.SecretStatus,
+	})
+}
+
+func (a *mqlAwsDocumentdbCluster) masterCredentialsSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	arn := masterUserSecretArn(a.MasterUserSecret.Data)
+	if arn == "" {
+		a.MasterCredentialsSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMasterCredentialsSecret(a.MqlRuntime, arn)
 }
 
 type mqlAwsDocumentdbClusterInternal struct {
@@ -364,14 +388,23 @@ func (a *mqlAwsDocumentdbCluster) parameterGroup() (*mqlAwsDocumentdbClusterPara
 		a.ParameterGroup.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	pgArn := fmt.Sprintf(docdbClusterPgArnPattern, a.region, a.accountID, *a.cacheParamGroupName)
-	mqlPg, err := NewResource(a.MqlRuntime, "aws.documentdb.clusterParameterGroup", map[string]*llx.RawData{
-		"arn": llx.StringData(pgArn),
+	// Describe the one group by name. The list of every group leaves out a
+	// region that refuses the read, so a refusal would look like a missing group.
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.DocumentDB(a.region).DescribeDBClusterParameterGroups(context.Background(), &docdb.DescribeDBClusterParameterGroupsInput{
+		DBClusterParameterGroupName: a.cacheParamGroupName,
 	})
 	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "rds:DescribeDBClusterParameterGroups", &a.ParameterGroup)
+		}
 		return nil, err
 	}
-	return mqlPg.(*mqlAwsDocumentdbClusterParameterGroup), nil
+	if len(resp.DBClusterParameterGroups) == 0 {
+		a.ParameterGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlAwsDocumentdbClusterParameterGroup(a.MqlRuntime, a.region, resp.DBClusterParameterGroups[0])
 }
 
 func (a *mqlAwsDocumentdbCluster) vpc() (*mqlAwsVpc, error) {
@@ -885,7 +918,8 @@ func (a *mqlAwsDocumentdbInstance) isClusterWriter() (bool, error) {
 		if !ok {
 			continue
 		}
-		if c.ClusterIdentifier.Data != *a.cacheClusterIdentifier {
+		// A cluster identifier is unique only within its Region.
+		if c.ClusterIdentifier.Data != *a.cacheClusterIdentifier || c.Region.Data != a.Region.Data {
 			continue
 		}
 		if c.cacheWriterIdentifier == nil {
@@ -893,6 +927,8 @@ func (a *mqlAwsDocumentdbInstance) isClusterWriter() (bool, error) {
 		}
 		return *c.cacheWriterIdentifier == a.Name.Data, nil
 	}
+	// The cluster was not listed, so its writer is not known.
+	a.IsClusterWriter.State = plugin.StateIsSet | plugin.StateIsNull
 	return false, nil
 }
 

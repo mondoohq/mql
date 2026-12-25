@@ -5,9 +5,11 @@ package connection
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 // GitRepositoriesNamespace is the id of the security namespace that holds the
@@ -53,6 +55,18 @@ type Identity struct {
 	Descriptor string `json:"descriptor"`
 	// ProviderDisplayName is [project]\group for a project group.
 	ProviderDisplayName string `json:"providerDisplayName"`
+	// CustomDisplayName replaces ProviderDisplayName when someone set it.
+	CustomDisplayName string `json:"customDisplayName"`
+	// IsContainer is true for a group.
+	IsContainer bool `json:"isContainer"`
+}
+
+// DisplayName is the name Azure DevOps shows for the identity.
+func (i Identity) DisplayName() string {
+	if i.CustomDisplayName != "" {
+		return i.CustomDisplayName
+	}
+	return i.ProviderDisplayName
 }
 
 // ProjectSecurityToken is the Git repositories token of every repository of a
@@ -64,6 +78,32 @@ func ProjectSecurityToken(projectID string) string {
 // RepositorySecurityToken is the Git repositories token of one repository.
 func RepositorySecurityToken(projectID, repoID string) string {
 	return ProjectSecurityToken(projectID) + "/" + strings.ToLower(repoID)
+}
+
+// BranchSecurityTokens is the Git repositories tokens that lie below the
+// repository on the way to one branch, outermost first: every branch, each
+// folder of the branch name, and the branch itself. It is empty for a ref that
+// is not a branch.
+//
+// Security tokens ignore letter case and branch names do not, so Azure DevOps
+// writes each part of the name as the hexadecimal UTF-16 little-endian form of
+// its characters.
+func BranchSecurityTokens(projectID, repoID, refName string) []string {
+	name, ok := strings.CutPrefix(refName, "refs/heads/")
+	if !ok || name == "" {
+		return nil
+	}
+	token := RepositorySecurityToken(projectID, repoID) + "/refs/heads"
+	out := []string{token}
+	for part := range strings.SplitSeq(name, "/") {
+		var b strings.Builder
+		for _, u := range utf16.Encode([]rune(part)) {
+			fmt.Fprintf(&b, "%02x%02x", u&0xff, u>>8)
+		}
+		token += "/" + b.String()
+		out = append(out, token)
+	}
+	return out
 }
 
 // IsServiceIdentity reports a build or release service identity.
@@ -84,7 +124,8 @@ func (c *Client) AccessControlList(ctx context.Context, token string) (*AccessCo
 			return nil, err
 		}
 		for i := range lists {
-			if strings.EqualFold(lists[i].Token, token) {
+			// The token of a branch comes back with a slash at its end.
+			if strings.EqualFold(strings.TrimSuffix(lists[i].Token, "/"), token) {
 				return &lists[i], nil
 			}
 		}
@@ -153,4 +194,38 @@ func (c *Client) ProjectGroup(ctx context.Context, project, name string) (*Ident
 		}
 		return nil, nil
 	})
+}
+
+// identityBatch is how many descriptors one identity request names. They travel
+// in the address, which has a length limit.
+const identityBatch = 25
+
+// Identities resolves identity descriptors. The result is keyed by the
+// lower-cased descriptor. An identity Azure DevOps no longer knows is missing
+// from it.
+func (c *Client) Identities(ctx context.Context, descriptors []string) (map[string]Identity, error) {
+	out := make(map[string]Identity, len(descriptors))
+	for batch := range slices.Chunk(descriptors, identityBatch) {
+		// An unknown descriptor comes back as a null entry.
+		var page struct {
+			Value []*Identity `json:"value"`
+		}
+		_, err := c.getJSON(ctx, request{
+			host:     hostVSSPS,
+			segments: []string{"_apis", "identities"},
+			query: url.Values{
+				"descriptors":     {strings.Join(batch, ",")},
+				"queryMembership": {"None"},
+			},
+		}, &page)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range page.Value {
+			if id != nil {
+				out[strings.ToLower(id.Descriptor)] = *id
+			}
+		}
+	}
+	return out, nil
 }

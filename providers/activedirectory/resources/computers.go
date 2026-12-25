@@ -27,6 +27,16 @@ func parseADGeneralizedTime(s string) time.Time {
 	return t.UTC()
 }
 
+// timeData returns a time, or null for the zero time, which stands for a
+// timestamp the directory does not hold (a password that was never set, an
+// account that never logged on) or that the scan account may not read.
+func timeData(t time.Time) *llx.RawData {
+	if t.IsZero() {
+		return llx.NilData
+	}
+	return llx.TimeData(t)
+}
+
 func (a *mqlActivedirectoryComputer) id() (string, error) {
 	return a.DistinguishedName.Data, nil
 }
@@ -168,9 +178,9 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"operatingSystem":              llx.StringData(osName),
 				"operatingSystemVersion":       llx.StringData(osVersion),
 				"operatingSystemServicePack":   llx.StringData(osSP),
-				"pwdLastSet":                   llx.TimeData(pwdLastSet),
-				"lastLogonTimestamp":           llx.TimeData(lastLogon),
-				"whenCreated":                  llx.TimeData(whenCreated),
+				"pwdLastSet":                   timeData(pwdLastSet),
+				"lastLogonTimestamp":           timeData(lastLogon),
+				"whenCreated":                  timeData(whenCreated),
 				"passwordAgeDays":              llx.IntData(passwordAgeDays),
 				"daysSinceLastLogon":           llx.IntData(daysSinceLastLogon),
 				"isStale":                      llx.BoolData(isStale),
@@ -182,7 +192,7 @@ func (a *mqlActivedirectory) computers() ([]any, error) {
 				"rbcdPrincipals":               llx.ArrayData(rbcdPrincipalsRaw, types.String),
 				"servicePrincipalNames":        llx.ArrayData(spnsRaw, types.String),
 				"lapsEnabled":                  llx.BoolData(lapsEnabled),
-				"lapsExpirationTime":           llx.TimeData(lapsExpirationTime),
+				"lapsExpirationTime":           timeData(lapsExpirationTime),
 				"description":                  llx.StringData(desc),
 				"ouPath":                       llx.StringData(ouPath),
 				"isDomainController":           uacFlagData(uac, UACServerTrustAccount),

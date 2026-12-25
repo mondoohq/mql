@@ -8,7 +8,7 @@ require (
 	github.com/cockroachdb/errors v1.14.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/rs/zerolog v1.35.1
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 	golang.org/x/oauth2 v0.38.0
 )
 

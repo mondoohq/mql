@@ -25,7 +25,6 @@ import (
 	"google.golang.org/genproto/googleapis/cloud/location"
 	iampb "google.golang.org/genproto/googleapis/iam/v1"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 func (g *mqlGcpProjectKmsService) id() (string, error) {
@@ -704,11 +703,7 @@ func (g *mqlGcpProjectKmsServiceKeyringCryptokey) rotationEnabled() (bool, error
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringCryptokey) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringCryptokey) iamPolicy() ([]any, error) {
@@ -739,10 +734,7 @@ func (g *mqlGcpProjectKmsServiceKeyringCryptokey) iamPolicy() ([]any, error) {
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Cloud KMS IAM policy", "cloudkms.cryptoKeys.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, cryptokey, policy.Bindings)
 }
@@ -765,11 +757,7 @@ func newKmsCryptoKeyRef(runtime *plugin.Runtime, field *plugin.TValue[*mqlGcpPro
 }
 
 func (g *mqlGcpProjectKmsServiceKeyring) public() (bool, error) {
-	bindings := g.GetIamPolicy()
-	if bindings.Error != nil {
-		return false, bindings.Error
-	}
-	return iamPolicyHasPublicMember(bindings.Data)
+	return publicFromIamPolicy(&g.Public, g.GetIamPolicy())
 }
 
 func (g *mqlGcpProjectKmsServiceKeyring) iamPolicy() ([]any, error) {
@@ -800,10 +788,7 @@ func (g *mqlGcpProjectKmsServiceKeyring) iamPolicy() ([]any, error) {
 		Options:  &iampb.GetPolicyOptions{RequestedPolicyVersion: 3},
 	})
 	if err != nil {
-		if s, ok := status.FromError(err); ok && s.Code() == codes.PermissionDenied {
-			return nil, nil
-		}
-		return nil, err
+		return refusedRead(err, &g.IamPolicy, "could not read Cloud KMS IAM policy", "cloudkms.keyRings.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, keyring, policy.Bindings)
 }
@@ -903,11 +888,11 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 	}
 	defer kmsSvc.Close()
 
-	var res []any
-	for _, loc := range locations.Data {
+	return fanOutAll(locations.Data, func(loc any) ([]any, error) {
+		var res []any
 		locStr, ok := loc.(string)
 		if !ok {
-			continue
+			return nil, nil
 		}
 		it := kmsSvc.ListRetiredResources(ctx, &kmspb.ListRetiredResourcesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, locStr),
@@ -933,8 +918,8 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 			}
 			res = append(res, mqlRR)
 		}
-	}
-	return res, nil
+		return res, nil
+	})
 }
 
 func (g *mqlGcpProjectKmsServiceEkmConnection) id() (string, error) {

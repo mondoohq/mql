@@ -11,6 +11,9 @@ import (
 	"cloud.google.com/go/redis/cluster/apiv1/clusterpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/gcp/connection"
 	"google.golang.org/genproto/googleapis/type/dayofweek"
 	"google.golang.org/genproto/googleapis/type/timeofday"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -469,4 +472,52 @@ func TestSharedRegionalCaName(t *testing.T) {
 		sharedRegionalCaName("projects/p/locations/europe-west4/instances/i"))
 	assert.Equal(t, "", sharedRegionalCaName("clusters/c"))
 	assert.Equal(t, "", sharedRegionalCaName("projects/p/locations/"))
+}
+
+func TestRedisNameMatches(t *testing.T) {
+	name := "projects/acme-platform/locations/us-east1/instances/orders-cache"
+	assert.True(t, redisNameMatches(name, "us-east1-b", "orders-cache", "us-east1-b"), "zone")
+	assert.True(t, redisNameMatches(name, "us-east1-b", "orders-cache", "us-east1"), "region")
+	assert.True(t, redisNameMatches(name, "us-east1-b", "orders-cache", ""), "no location given")
+	assert.False(t, redisNameMatches(name, "us-east1-b", "orders-cache", "europe-west4-a"))
+	assert.False(t, redisNameMatches(name, "us-east1-b", "sessions", "us-east1-b"))
+}
+
+// Synthetic: two instances and two clusters that share a name, one per region.
+// An asset resolves to the one in its own location.
+func TestRedisInitMatchesLocation(t *testing.T) {
+	setup := func(t *testing.T, location, kind string) *plugin.Runtime {
+		env := setupTestEnv(t)
+		setTestAsset(t, env, connection.NewResourcePlatformID("memorystore", testProjectId, location, kind, "orders-cache"))
+		obj, err := CreateResource(env.Runtime, "gcp.project.redisService", map[string]*llx.RawData{
+			"projectId": llx.StringData(testProjectId),
+		})
+		require.NoError(t, err)
+		svc := obj.(*mqlGcpProjectRedisService)
+		var instances, clusters []any
+		for _, region := range []string{"europe-west4", "us-east1"} {
+			parent := "projects/" + testProjectId + "/locations/" + region
+			instances = append(instances, &mqlGcpProjectRedisServiceInstance{
+				Name:       plugin.TValue[string]{Data: parent + "/instances/orders-cache", State: plugin.StateIsSet},
+				LocationId: plugin.TValue[string]{Data: region + "-b", State: plugin.StateIsSet},
+			})
+			clusters = append(clusters, &mqlGcpProjectRedisServiceCluster{
+				Name: plugin.TValue[string]{Data: parent + "/clusters/orders-cache", State: plugin.StateIsSet},
+			})
+		}
+		svc.Instances = plugin.TValue[[]any]{Data: instances, State: plugin.StateIsSet}
+		svc.Clusters = plugin.TValue[[]any]{Data: clusters, State: plugin.StateIsSet}
+		return env.Runtime
+	}
+
+	_, res, err := initGcpProjectRedisServiceInstance(setup(t, "us-east1-b", "redis"), map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, "us-east1-b", res.(*mqlGcpProjectRedisServiceInstance).LocationId.Data)
+
+	_, res, err = initGcpProjectRedisServiceCluster(setup(t, "us-east1", "rediscluster"), map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Contains(t, res.(*mqlGcpProjectRedisServiceCluster).Name.Data, "/locations/us-east1/")
+
+	_, _, err = initGcpProjectRedisServiceCluster(setup(t, "asia-east1", "rediscluster"), map[string]*llx.RawData{})
+	require.Error(t, err)
 }

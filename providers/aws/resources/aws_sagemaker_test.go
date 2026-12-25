@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sagemaker"
 	sagemakerTypes "github.com/aws/aws-sdk-go-v2/service/sagemaker/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,4 +390,247 @@ func TestTrainingJobMetricLevelsOf(t *testing.T) {
 		NetworkMetrics: &sagemakerTypes.NetworkMetrics{MetricLevel: sagemakerTypes.NetworkMetricLevelDisabled},
 	})
 	assert.Equal(t, trainingJobMetricLevels{gpu: "ADVANCED", host: "BASIC", nccl: "ENABLED", network: "DISABLED"}, got)
+}
+
+func TestModelContainerDataSource(t *testing.T) {
+	rt := testRuntime()
+	rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+		if _, ok := params.(*s3.HeadBucketInput); ok {
+			return &s3.HeadBucketOutput{}, nil
+		}
+		return nil, fmt.Errorf("unexpected operation %T", params)
+	})
+	model := &mqlAwsSagemakerModel{MqlRuntime: rt}
+	model.Arn.Data = "arn:aws:sagemaker:us-east-1:123456789012:model/ranker"
+
+	// Synthetic: a container that names its artifacts through a data source.
+	c, err := model.buildContainer(sagemakerTypes.ContainerDefinition{
+		ContainerHostname: aws.String("source"),
+		ModelDataSource: &sagemakerTypes.ModelDataSource{S3DataSource: &sagemakerTypes.S3ModelDataSource{
+			S3Uri:           aws.String("s3://acme-models/ranker/"),
+			S3DataType:      sagemakerTypes.S3ModelDataTypeS3Prefix,
+			CompressionType: sagemakerTypes.ModelCompressionTypeNone,
+		}},
+	})
+	require.NoError(t, err)
+	assert.True(t, c.ModelDataUrl.IsNull())
+	assert.Equal(t, "s3://acme-models/ranker/", c.ModelDataSourceUri.Data)
+	assert.Equal(t, "S3Prefix", c.ModelDataSourceType.Data)
+	assert.Equal(t, "None", c.ModelDataSourceCompressionType.Data)
+	bucket := c.GetModelDataBucket()
+	require.NoError(t, bucket.Error)
+	require.NotNil(t, bucket.Data)
+	assert.Equal(t, "acme-models", bucket.Data.Name.Data)
+
+	// Synthetic: a container with a plain artifact path.
+	c, err = model.buildContainer(sagemakerTypes.ContainerDefinition{
+		ContainerHostname: aws.String("url"),
+		ModelDataUrl:      aws.String("s3://acme-models/ranker.tar.gz"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://acme-models/ranker.tar.gz", c.ModelDataUrl.Data)
+	bucket = c.GetModelDataBucket()
+	require.NoError(t, bucket.Error)
+	require.NotNil(t, bucket.Data)
+	assert.Equal(t, "acme-models", bucket.Data.Name.Data)
+	assert.True(t, c.ModelDataSourceUri.IsNull())
+	assert.True(t, c.ModelDataSourceType.IsNull())
+	assert.True(t, c.ModelDataSourceCompressionType.IsNull())
+}
+
+func TestEndpointProductionVariantModel(t *testing.T) {
+	variant := func(rt *plugin.Runtime) *mqlAwsSagemakerEndpointProductionVariant {
+		v := &mqlAwsSagemakerEndpointProductionVariant{MqlRuntime: rt, VariantName: setString("blue")}
+		v.cacheParentId = "arn:aws:sagemaker:us-east-1:123456789012:endpoint/ranker"
+		v.cacheEndpointConfigName = "ranker-config"
+		return v
+	}
+	config := func(modelName *string) *sagemaker.DescribeEndpointConfigOutput {
+		return &sagemaker.DescribeEndpointConfigOutput{ProductionVariants: []sagemakerTypes.ProductionVariant{
+			{VariantName: aws.String("green"), ModelName: aws.String("other")},
+			{VariantName: aws.String("blue"), ModelName: modelName},
+		}}
+	}
+
+	// Synthetic: the model name has upper case, which its ARN does not keep.
+	t.Run("resolved with one DescribeModel", func(t *testing.T) {
+		calls := 0
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			switch in := params.(type) {
+			case *sagemaker.DescribeEndpointConfigInput:
+				return config(aws.String("Ranker")), nil
+			case *sagemaker.DescribeModelInput:
+				calls++
+				assert.Equal(t, "Ranker", aws.ToString(in.ModelName))
+				return &sagemaker.DescribeModelOutput{
+					ModelArn:               aws.String("arn:aws:sagemaker:us-east-1:123456789012:model/ranker"),
+					ModelName:              in.ModelName,
+					EnableNetworkIsolation: aws.Bool(true),
+					ExecutionRoleArn:       aws.String("arn:aws:iam::123456789012:role/ranker"),
+					VpcConfig:              &sagemakerTypes.VpcConfig{Subnets: []string{"subnet-1"}, SecurityGroupIds: []string{"sg-1"}},
+				}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		got := variant(rt).GetModel()
+		require.NoError(t, got.Error)
+		require.NotNil(t, got.Data)
+		assert.Equal(t, "arn:aws:sagemaker:us-east-1:123456789012:model/ranker", got.Data.Arn.Data)
+		assert.Equal(t, "us-east-1", got.Data.Region.Data)
+		assert.True(t, got.Data.GetEnableNetworkIsolation().Data)
+		assert.Equal(t, "arn:aws:iam::123456789012:role/ranker", aws.ToString(got.Data.cacheRoleArn))
+		assert.Equal(t, []string{"subnet-1"}, got.Data.cacheVpcSubnetIds)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: a variant that hosts inference components names no model.
+	t.Run("no model", func(t *testing.T) {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			if _, ok := params.(*sagemaker.DescribeEndpointConfigInput); !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			return config(nil), nil
+		})
+		got := variant(rt).GetModel()
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsNull())
+	})
+
+	t.Run("refused endpoint configuration", func(t *testing.T) {
+		testRefusedRead(t, "sagemaker:DescribeEndpointConfig", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsSagemakerModel] {
+			return variant(rt).GetModel()
+		})
+	})
+
+	t.Run("refused model", func(t *testing.T) {
+		testRefusedRead(t, "sagemaker:DescribeModel", func(params any) (any, error) {
+			if _, ok := params.(*sagemaker.DescribeEndpointConfigInput); ok {
+				return config(aws.String("Ranker")), nil
+			}
+			return refuseAll(params)
+		}, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsSagemakerModel] {
+			return variant(rt).GetModel()
+		})
+	})
+}
+
+func TestTrainingJobRoleEnvironmentAndRemoteDebug(t *testing.T) {
+	job := func(rt *plugin.Runtime) *mqlAwsSagemakerTrainingjob {
+		return &mqlAwsSagemakerTrainingjob{MqlRuntime: rt, Region: setString("us-east-1"), Name: setString("ranker")}
+	}
+	read := func(out *sagemaker.DescribeTrainingJobOutput) *mqlAwsSagemakerTrainingjob {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(any) (any, error) { return out, nil })
+		return job(rt)
+	}
+
+	// Synthetic: a job with variables and remote debugging.
+	j := read(&sagemaker.DescribeTrainingJobOutput{
+		RoleArn:           aws.String("arn:aws:iam::123456789012:role/training"),
+		Environment:       map[string]string{"STAGE": "prod", "API_TOKEN": "s3cr3t"},
+		RemoteDebugConfig: &sagemakerTypes.RemoteDebugConfig{EnableRemoteDebug: aws.Bool(true)},
+	})
+	assert.Equal(t, "arn:aws:iam::123456789012:role/training", j.GetRoleArn().Data)
+	assert.Equal(t, []any{"API_TOKEN", "STAGE"}, j.GetEnvironmentVariableNames().Data)
+	assert.True(t, j.GetRemoteDebugEnabled().Data)
+
+	// Synthetic: a job that sets none of them.
+	j = read(&sagemaker.DescribeTrainingJobOutput{})
+	assert.True(t, j.GetRoleArn().IsNull())
+	assert.False(t, j.GetEnvironmentVariableNames().IsNull())
+	assert.Empty(t, j.GetEnvironmentVariableNames().Data)
+	assert.True(t, j.GetRemoteDebugEnabled().IsNull())
+
+	// Synthetic: DescribeTrainingJob is refused.
+	testRefusedRead(t, "sagemaker:DescribeTrainingJob", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+		return job(rt).GetEnvironmentVariableNames()
+	})
+}
+
+func TestProcessingJobRoleAndOutputs(t *testing.T) {
+	job := func(rt *plugin.Runtime) *mqlAwsSagemakerProcessingjob {
+		return &mqlAwsSagemakerProcessingjob{
+			MqlRuntime: rt, Region: setString("us-east-1"), Name: setString("features"),
+			Arn: setString("arn:aws:sagemaker:us-east-1:123456789012:processing-job/features"),
+		}
+	}
+	read := func(out *sagemaker.DescribeProcessingJobOutput) *mqlAwsSagemakerProcessingjob {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			switch params.(type) {
+			case *sagemaker.DescribeProcessingJobInput:
+				return out, nil
+			case *s3.HeadBucketInput:
+				return &s3.HeadBucketOutput{}, nil
+			}
+			return nil, fmt.Errorf("unexpected operation %T", params)
+		})
+		return job(rt)
+	}
+
+	// Synthetic: one output to S3 and one to Feature Store, with a key alias.
+	j := read(&sagemaker.DescribeProcessingJobOutput{
+		RoleArn: aws.String("arn:aws:iam::123456789012:role/processing"),
+		ProcessingOutputConfig: &sagemakerTypes.ProcessingOutputConfig{
+			KmsKeyId: aws.String("alias/ml-output"),
+			Outputs: []sagemakerTypes.ProcessingOutput{
+				{OutputName: aws.String("train"), S3Output: &sagemakerTypes.ProcessingS3Output{
+					LocalPath: aws.String("/opt/ml/processing/train"), S3Uri: aws.String("s3://acme-features/train/"),
+				}},
+				{OutputName: aws.String("store"), FeatureStoreOutput: &sagemakerTypes.ProcessingFeatureStoreOutput{FeatureGroupName: aws.String("orders")}},
+			},
+		},
+	})
+	assert.Equal(t, "arn:aws:iam::123456789012:role/processing", j.GetRoleArn().Data)
+	assert.Equal(t, "alias/ml-output", j.GetOutputKmsKeyId().Data)
+	outputs := j.GetProcessingOutputs()
+	require.NoError(t, outputs.Error)
+	require.Len(t, outputs.Data, 2)
+	train := outputs.Data[0].(*mqlAwsSagemakerProcessingjobOutput)
+	assert.Equal(t, "train", train.Name.Data)
+	assert.Equal(t, "/opt/ml/processing/train", train.LocalPath.Data)
+	assert.Equal(t, "s3://acme-features/train/", train.S3Uri.Data)
+	bucket := train.GetBucket()
+	require.NoError(t, bucket.Error)
+	require.NotNil(t, bucket.Data)
+	assert.Equal(t, "acme-features", bucket.Data.Name.Data)
+	store := outputs.Data[1].(*mqlAwsSagemakerProcessingjobOutput)
+	assert.Equal(t, "store", store.Name.Data)
+	assert.True(t, store.LocalPath.IsNull())
+	assert.True(t, store.S3Uri.IsNull())
+	assert.True(t, store.GetBucket().IsNull())
+
+	// Synthetic: a job without outputs.
+	j = read(&sagemaker.DescribeProcessingJobOutput{})
+	assert.True(t, j.GetRoleArn().IsNull())
+	assert.True(t, j.GetOutputKmsKeyId().IsNull())
+	assert.True(t, j.GetOutputKmsKey().IsNull())
+	assert.False(t, j.GetProcessingOutputs().IsNull())
+	assert.Empty(t, j.GetProcessingOutputs().Data)
+
+	// Synthetic: DescribeProcessingJob is refused.
+	testRefusedRead(t, "sagemaker:DescribeProcessingJob", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+		return job(rt).GetProcessingOutputs()
+	})
+}
+
+func TestSagemakerDomainKmsKeyId(t *testing.T) {
+	domain := func(rt *plugin.Runtime) *mqlAwsSagemakerDomain {
+		return &mqlAwsSagemakerDomain{MqlRuntime: rt, Region: setString("us-east-1"), DomainId: setString("d-abcdef123456")}
+	}
+	read := func(key *string) *plugin.TValue[string] {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(any) (any, error) { return &sagemaker.DescribeDomainOutput{KmsKeyId: key}, nil })
+		return domain(rt).GetKmsKeyId()
+	}
+	// Synthetic: a key named by alias, and a domain without a key.
+	assert.Equal(t, "alias/studio", read(aws.String("alias/studio")).Data)
+	assert.True(t, read(nil).IsNull())
+
+	// Synthetic: DescribeDomain is refused.
+	testRefusedRead(t, "sagemaker:DescribeDomain", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[string] {
+		return domain(rt).GetKmsKeyId()
+	})
 }

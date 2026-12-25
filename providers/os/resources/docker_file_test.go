@@ -1822,3 +1822,28 @@ RUN echo plain
 	df = parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile", "FROM alpine:3.20\n")
 	require.Equal(t, "", dockerfileStage(t, df, 0).Maintainer.Data)
 }
+
+func TestParseDockerfile_StageHasUser(t *testing.T) {
+	df := parseTestDockerfile(t, newDockerfileTestRuntime(), "/opt/df/Dockerfile.user", `
+FROM nginxinc/nginx-unprivileged AS base
+FROM base AS inherited
+FROM alpine AS app
+USER 1001
+FROM app AS child
+FROM alpine
+USER root
+`)
+	// Synthetic: runsAsRoot is true for each of the first two stages, and
+	// only hasUser says that the base image was not looked at.
+	for i, want := range []struct{ hasUser, root bool }{
+		{false, true},
+		{false, true},
+		{true, false},
+		{true, false},
+		{true, true},
+	} {
+		stage := dockerfileStage(t, df, i)
+		require.Equal(t, want.hasUser, stage.HasUser.Data, "stage %d hasUser", i)
+		require.Equal(t, want.root, stage.RunsAsRoot.Data, "stage %d runsAsRoot", i)
+	}
+}

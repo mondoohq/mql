@@ -47,10 +47,30 @@ func parseAtlassianTime(s string) *time.Time {
 }
 
 // productAccess is one entry of a managed user's product-access list,
-// flattened to the name and the (nullable) last-active timestamp.
+// flattened to the product, the site it is on, and the (nullable) last-active
+// timestamp.
 type productAccess struct {
 	Name       string
+	Key        string
+	URL        string
 	LastActive *time.Time
+}
+
+// managedUserProducts flattens a managed user's product-access list.
+func managedUserProducts(in []*model.OrganizationUserProductScheme) []productAccess {
+	var out []productAccess
+	for _, p := range in {
+		if p == nil {
+			continue
+		}
+		out = append(out, productAccess{
+			Name:       p.Name,
+			Key:        p.Key,
+			URL:        p.URL,
+			LastActive: parseAtlassianTime(p.LastActive),
+		})
+	}
+	return out
 }
 
 func initAtlassianAdminOrganization(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -97,18 +117,9 @@ func (a *mqlAtlassianAdminOrganization) managedUsers() ([]any, error) {
 			return nil, err
 		}
 		for _, user := range managedUsers.Data {
-			var products []productAccess
-
-			for i := range user.ProductAccess {
-				products = append(products, productAccess{
-					Name:       user.ProductAccess[i].Name,
-					LastActive: parseAtlassianTime(user.ProductAccess[i].LastActive),
-				})
-			}
-
 			lastActive := parseAtlassianTime(user.LastActive)
 
-			productArray, err := convert.JsonToDictSlice(products)
+			productArray, err := convert.JsonToDictSlice(managedUserProducts(user.ProductAccess))
 			if err != nil {
 				return nil, err
 			}

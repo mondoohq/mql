@@ -112,6 +112,17 @@ func fetchCosmosDBAccounts(ctx context.Context, runtime *plugin.Runtime, conn *c
 	return res, nil
 }
 
+// cosmosContinuousBackupTier returns the tier of a continuous backup policy,
+// which is how far back the account can be restored. It is nil for a periodic
+// policy and when the record names no tier.
+func cosmosContinuousBackupTier(policy cosmosdb.BackupPolicyClassification) *string {
+	continuous, ok := policy.(*cosmosdb.ContinuousModeBackupPolicy)
+	if !ok || continuous == nil || continuous.ContinuousModeProperties == nil {
+		return nil
+	}
+	return stringEnumPtr(continuous.ContinuousModeProperties.Tier)
+}
+
 func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccountGetResults) (plugin.Resource, error) {
 	properties, err := convert.JsonToDict(account.Properties)
 	if err != nil {
@@ -146,24 +157,19 @@ func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccou
 		}
 	}
 
-	var backupType string
-	var backupIntervalMinutes, backupRetentionHours int64
-	var backupRedundancy string
+	// The interval, retention and redundancy exist only for periodic backup, so
+	// they stay null for continuous backup rather than reading as 0.
+	var backupType, backupRedundancy *string
+	var backupIntervalMinutes, backupRetentionHours *int32
 	if account.Properties != nil && account.Properties.BackupPolicy != nil {
 		bp := account.Properties.BackupPolicy
-		if bp.GetBackupPolicy().Type != nil {
-			backupType = string(*bp.GetBackupPolicy().Type)
+		if base := bp.GetBackupPolicy(); base != nil {
+			backupType = (*string)(base.Type)
 		}
 		if periodic, ok := bp.(*cosmosdb.PeriodicModeBackupPolicy); ok && periodic.PeriodicModeProperties != nil {
-			if periodic.PeriodicModeProperties.BackupIntervalInMinutes != nil {
-				backupIntervalMinutes = int64(*periodic.PeriodicModeProperties.BackupIntervalInMinutes)
-			}
-			if periodic.PeriodicModeProperties.BackupRetentionIntervalInHours != nil {
-				backupRetentionHours = int64(*periodic.PeriodicModeProperties.BackupRetentionIntervalInHours)
-			}
-			if periodic.PeriodicModeProperties.BackupStorageRedundancy != nil {
-				backupRedundancy = string(*periodic.PeriodicModeProperties.BackupStorageRedundancy)
-			}
+			backupIntervalMinutes = periodic.PeriodicModeProperties.BackupIntervalInMinutes
+			backupRetentionHours = periodic.PeriodicModeProperties.BackupRetentionIntervalInHours
+			backupRedundancy = (*string)(periodic.PeriodicModeProperties.BackupStorageRedundancy)
 		}
 	}
 
@@ -263,10 +269,10 @@ func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccou
 			"ipRangeFilter":                      llx.ArrayData(ipRangeFilter, types.String),
 			"minimalTlsVersion":                  llx.StringDataPtr(minimalTlsVersion),
 			"defaultIdentity":                    llx.StringDataPtr(defaultIdentity),
-			"backupType":                         llx.StringData(backupType),
-			"backupIntervalInMinutes":            llx.IntData(backupIntervalMinutes),
-			"backupRetentionIntervalInHours":     llx.IntData(backupRetentionHours),
-			"backupStorageRedundancy":            llx.StringData(backupRedundancy),
+			"backupType":                         llx.StringDataPtr(backupType),
+			"backupIntervalInMinutes":            llx.IntDataPtr(backupIntervalMinutes),
+			"backupRetentionIntervalInHours":     llx.IntDataPtr(backupRetentionHours),
+			"backupStorageRedundancy":            llx.StringDataPtr(backupRedundancy),
 			"defaultConsistencyLevel":            llx.StringDataPtr(defaultConsistencyLevel),
 			"networkAclBypass":                   llx.StringDataPtr(networkAclBypass),
 			"customerManagedKeyStatus":           llx.StringDataPtr(customerManagedKeyStatus),
@@ -280,6 +286,7 @@ func cosmosAccountToMql(runtime *plugin.Runtime, account *cosmosdb.DatabaseAccou
 			"enableBurstCapacity":                llx.BoolDataPtr(enableBurstCapacity),
 			"enablePartitionMerge":               llx.BoolDataPtr(enablePartitionMerge),
 			"networkAclBypassResourceIds":        llx.ArrayData(networkAclBypassResourceIds, types.String),
+			"backupContinuousTier":               llx.StringDataPtr(cosmosContinuousBackupTier(orZero(account.Properties).BackupPolicy)),
 			"documentEndpoint":                   llx.StringDataPtr(documentEndpoint),
 			"corsAllowedOrigins":                 llx.ArrayData(corsAllowedOrigins, types.String),
 			"locations":                          llx.ArrayData(locations, types.String),

@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.28.0",
-  "generated_at": "2026-12-15T17:47:53-08:00",
+  "version": "14.31.1",
+  "generated_at": "2026-12-22T22:27:34-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -48,6 +48,7 @@
     "aoss:ListTagsForResource",
     "aoss:ListVpcEndpoints",
     "apigateway:GET",
+    "apigateway:ListRoutingRules",
     "appflow:DescribeConnectorProfiles",
     "appflow:DescribeFlow",
     "appflow:ListFlows",
@@ -306,6 +307,7 @@
     "cognito-idp:DescribeUserPoolDomain",
     "cognito-idp:GetSigningCertificate",
     "cognito-idp:GetUserPoolMfaConfig",
+    "cognito-idp:GetWebACLForResource",
     "cognito-idp:ListIdentityProviders",
     "cognito-idp:ListUserPoolClients",
     "cognito-idp:ListUserPools",
@@ -408,8 +410,14 @@
     "drs:DescribeSourceServers",
     "drs:GetLaunchConfiguration",
     "drs:GetReplicationConfiguration",
+    "ds:DescribeClientAuthenticationSettings",
     "ds:DescribeDirectories",
+    "ds:DescribeLDAPSSettings",
+    "ds:DescribeSettings",
     "ds:DescribeSharedDirectories",
+    "ds:DescribeTrusts",
+    "ds:ListCertificates",
+    "ds:ListLogSubscriptions",
     "ds:ListTagsForResource",
     "dsql:GetCluster",
     "dsql:GetStream",
@@ -422,6 +430,7 @@
     "dynamodb:DescribeLimits",
     "dynamodb:DescribeTable",
     "dynamodb:DescribeTimeToLive",
+    "dynamodb:GetResourcePolicy",
     "dynamodb:ListBackups",
     "dynamodb:ListExports",
     "dynamodb:ListGlobalTables",
@@ -588,6 +597,7 @@
     "elasticloadbalancing:DescribeTargetGroups",
     "elasticloadbalancing:DescribeTargetHealth",
     "elasticloadbalancing:DescribeTrustStores",
+    "elasticloadbalancing:GetLoadBalancerWebACL",
     "elasticmapreduce:DescribeCluster",
     "elasticmapreduce:DescribeSecurityConfiguration",
     "elasticmapreduce:DescribeStep",
@@ -622,6 +632,7 @@
     "events:ListEndpoints",
     "events:ListEventBuses",
     "events:ListReplays",
+    "events:ListRuleNamesByTarget",
     "events:ListRules",
     "events:ListTagsForResource",
     "events:ListTargetsByRule",
@@ -984,6 +995,7 @@
     "quicksight:DescribeAccountCustomPermission",
     "quicksight:DescribeAccountSettings",
     "quicksight:DescribeAccountSubscription",
+    "quicksight:DescribeAgent",
     "quicksight:DescribeAnalysis",
     "quicksight:DescribeAnalysisPermissions",
     "quicksight:DescribeDashboard",
@@ -1002,18 +1014,25 @@
     "quicksight:DescribeSelfUpgradeConfiguration",
     "quicksight:DescribeTopic",
     "quicksight:DescribeTopicPermissions",
+    "quicksight:ListAgents",
     "quicksight:ListAnalyses",
     "quicksight:ListCustomPermissions",
     "quicksight:ListDashboards",
     "quicksight:ListDataSets",
     "quicksight:ListDataSources",
+    "quicksight:ListFlows",
     "quicksight:ListGroupMemberships",
     "quicksight:ListGroups",
     "quicksight:ListIAMPolicyAssignments",
     "quicksight:ListIdentityPropagationConfigs",
+    "quicksight:ListKnowledgeBaseRefreshSchedules",
+    "quicksight:ListKnowledgeBases",
     "quicksight:ListNamespaces",
+    "quicksight:ListRefreshSchedules",
     "quicksight:ListRoleMemberships",
+    "quicksight:ListSpaces",
     "quicksight:ListTagsForResource",
+    "quicksight:ListTopicRefreshSchedules",
     "quicksight:ListTopics",
     "quicksight:ListUserGroups",
     "quicksight:ListUsers",
@@ -1032,6 +1051,7 @@
     "rds:DescribeDBClusters",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
+    "rds:DescribeDBMajorEngineVersions",
     "rds:DescribeDBParameterGroups",
     "rds:DescribeDBParameters",
     "rds:DescribeDBProxies",
@@ -1171,6 +1191,7 @@
     "sagemaker:DescribeNotebookInstanceLifecycleConfig",
     "sagemaker:DescribePartnerApp",
     "sagemaker:DescribePipeline",
+    "sagemaker:DescribePipelineExecution",
     "sagemaker:DescribeProcessingJob",
     "sagemaker:DescribeProject",
     "sagemaker:DescribeSpace",
@@ -1221,6 +1242,7 @@
     "sagemaker:ListNotebookInstanceLifecycleConfigs",
     "sagemaker:ListNotebookInstances",
     "sagemaker:ListPartnerApps",
+    "sagemaker:ListPipelineExecutions",
     "sagemaker:ListPipelines",
     "sagemaker:ListProcessingJobs",
     "sagemaker:ListProjects",
@@ -1373,6 +1395,7 @@
     "transfer:ListConnectors",
     "transfer:ListHostKeys",
     "transfer:ListServers",
+    "transfer:ListUsers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
     "translate:ListParallelData",
@@ -1726,7 +1749,7 @@
     {
       "permission": "apigateway:GET",
       "service": "apigateway",
-      "action": "GetBasePathMappings",
+      "action": "GetApiMappings",
       "source_file": "aws_apigateway_domainname.go"
     },
     {
@@ -1740,6 +1763,12 @@
       "service": "apigateway",
       "action": "GetApis",
       "source_file": "aws_apigatewayv2.go"
+    },
+    {
+      "permission": "apigateway:ListRoutingRules",
+      "service": "apigateway",
+      "action": "ListRoutingRules",
+      "source_file": "aws_apigateway_domainname.go"
     },
     {
       "permission": "appflow:DescribeConnectorProfiles",
@@ -2594,6 +2623,12 @@
       "source_file": "aws_bedrock.go"
     },
     {
+      "permission": "bedrock:GetModelImportJob",
+      "service": "bedrock",
+      "action": "GetModelImportJob",
+      "source_file": "aws_bedrock_enrichment.go"
+    },
+    {
       "permission": "bedrock:GetModelInvocationJob",
       "service": "bedrock",
       "action": "GetModelInvocationJob",
@@ -3332,6 +3367,12 @@
       "source_file": "aws_cognito.go"
     },
     {
+      "permission": "cognito-idp:GetWebACLForResource",
+      "service": "cognito-idp",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
+    },
+    {
       "permission": "cognito-idp:ListIdentityProviders",
       "service": "cognito-idp",
       "action": "ListIdentityProviders",
@@ -3944,6 +3985,12 @@
       "source_file": "aws_drs.go"
     },
     {
+      "permission": "ds:DescribeClientAuthenticationSettings",
+      "service": "ds",
+      "action": "DescribeClientAuthenticationSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeDirectories",
       "service": "ds",
       "action": "DescribeDirectories",
@@ -3956,9 +4003,39 @@
       "source_file": "aws_workdocs.go"
     },
     {
+      "permission": "ds:DescribeLDAPSSettings",
+      "service": "ds",
+      "action": "DescribeLDAPSSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeSettings",
+      "service": "ds",
+      "action": "DescribeSettings",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:DescribeSharedDirectories",
       "service": "ds",
       "action": "DescribeSharedDirectories",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:DescribeTrusts",
+      "service": "ds",
+      "action": "DescribeTrusts",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListCertificates",
+      "service": "ds",
+      "action": "ListCertificates",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
+      "permission": "ds:ListLogSubscriptions",
+      "service": "ds",
+      "action": "ListLogSubscriptions",
       "source_file": "aws_directoryservice.go"
     },
     {
@@ -4031,6 +4108,12 @@
       "permission": "dynamodb:DescribeTimeToLive",
       "service": "dynamodb",
       "action": "DescribeTimeToLive",
+      "source_file": "aws_dynamodb.go"
+    },
+    {
+      "permission": "dynamodb:GetResourcePolicy",
+      "service": "dynamodb",
+      "action": "GetResourcePolicy",
       "source_file": "aws_dynamodb.go"
     },
     {
@@ -5102,6 +5185,12 @@
       "source_file": "aws_elb.go"
     },
     {
+      "permission": "elasticloadbalancing:GetLoadBalancerWebACL",
+      "service": "elasticloadbalancing",
+      "action": "GetWebACLForResource",
+      "source_file": "aws_waf.go"
+    },
+    {
       "permission": "elasticmapreduce:DescribeCluster",
       "service": "elasticmapreduce",
       "action": "DescribeCluster",
@@ -5316,6 +5405,12 @@
       "service": "events",
       "action": "ListReplays",
       "source_file": "aws_eventbridge_connections.go"
+    },
+    {
+      "permission": "events:ListRuleNamesByTarget",
+      "service": "events",
+      "action": "ListRuleNamesByTarget",
+      "source_file": "aws_eventbridge.go"
     },
     {
       "permission": "events:ListRules",
@@ -7532,6 +7627,12 @@
       "source_file": "aws_quicksight.go"
     },
     {
+      "permission": "quicksight:DescribeAgent",
+      "service": "quicksight",
+      "action": "DescribeAgent",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
       "permission": "quicksight:DescribeAnalysis",
       "service": "quicksight",
       "action": "DescribeAnalysis",
@@ -7640,6 +7741,12 @@
       "source_file": "aws_quicksight.go"
     },
     {
+      "permission": "quicksight:ListAgents",
+      "service": "quicksight",
+      "action": "ListAgents",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
       "permission": "quicksight:ListAnalyses",
       "service": "quicksight",
       "action": "ListAnalyses",
@@ -7670,6 +7777,12 @@
       "source_file": "aws_quicksight.go"
     },
     {
+      "permission": "quicksight:ListFlows",
+      "service": "quicksight",
+      "action": "ListFlows",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
       "permission": "quicksight:ListGroupMemberships",
       "service": "quicksight",
       "action": "ListGroupMemberships",
@@ -7694,10 +7807,28 @@
       "source_file": "aws_quicksight.go"
     },
     {
+      "permission": "quicksight:ListKnowledgeBaseRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListKnowledgeBaseRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
+      "permission": "quicksight:ListKnowledgeBases",
+      "service": "quicksight",
+      "action": "ListKnowledgeBases",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
       "permission": "quicksight:ListNamespaces",
       "service": "quicksight",
       "action": "ListNamespaces",
       "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
     },
     {
       "permission": "quicksight:ListRoleMemberships",
@@ -7706,10 +7837,22 @@
       "source_file": "aws_quicksight.go"
     },
     {
+      "permission": "quicksight:ListSpaces",
+      "service": "quicksight",
+      "action": "ListSpaces",
+      "source_file": "aws_quicksight_ai.go"
+    },
+    {
       "permission": "quicksight:ListTagsForResource",
       "service": "quicksight",
       "action": "ListTagsForResource",
       "source_file": "aws_quicksight.go"
+    },
+    {
+      "permission": "quicksight:ListTopicRefreshSchedules",
+      "service": "quicksight",
+      "action": "ListTopicRefreshSchedules",
+      "source_file": "aws_quicksight_ai.go"
     },
     {
       "permission": "quicksight:ListTopics",
@@ -7886,10 +8029,22 @@
       "source_file": "aws_rds.go"
     },
     {
+      "permission": "rds:DescribeDBMajorEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBMajorEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
+    },
+    {
       "permission": "rds:DescribeDBParameterGroups",
       "service": "rds",
       "action": "DescribeDBParameterGroups",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBParameterGroups",
+      "service": "rds",
+      "action": "DescribeDBParameterGroups",
+      "source_file": "aws_transit_encryption.go"
     },
     {
       "permission": "rds:DescribeDBParameters",
@@ -8756,6 +8911,12 @@
       "source_file": "aws_sagemaker.go"
     },
     {
+      "permission": "sagemaker:DescribePipelineExecution",
+      "service": "sagemaker",
+      "action": "DescribePipelineExecution",
+      "source_file": "aws_sagemaker_identity.go"
+    },
+    {
       "permission": "sagemaker:DescribeProcessingJob",
       "service": "sagemaker",
       "action": "DescribeProcessingJob",
@@ -9054,6 +9215,12 @@
       "service": "sagemaker",
       "action": "ListPartnerApps",
       "source_file": "aws_sagemaker_mlflow.go"
+    },
+    {
+      "permission": "sagemaker:ListPipelineExecutions",
+      "service": "sagemaker",
+      "action": "ListPipelineExecutions",
+      "source_file": "aws_sagemaker_identity.go"
     },
     {
       "permission": "sagemaker:ListPipelines",
@@ -10013,6 +10180,12 @@
       "permission": "transfer:ListServers",
       "service": "transfer",
       "action": "ListServers",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:ListUsers",
+      "service": "transfer",
+      "action": "ListUsers",
       "source_file": "aws_transfer.go"
     },
     {

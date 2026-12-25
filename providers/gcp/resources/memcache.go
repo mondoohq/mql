@@ -59,7 +59,11 @@ func (g *mqlGcpProjectMemcacheServiceInstance) id() (string, error) {
 	if g.Name.Error != nil {
 		return "", g.Name.Error
 	}
-	return fmt.Sprintf("gcp.project/%s/memcacheService/instance/%s", g.ProjectId.Data, g.Name.Data), nil
+	return memcacheInstanceId(g.ProjectId.Data, g.Name.Data), nil
+}
+
+func memcacheInstanceId(projectId, name string) string {
+	return fmt.Sprintf("gcp.project/%s/memcacheService/instance/%s", projectId, name)
 }
 
 func initGcpProjectMemcacheServiceInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -109,6 +113,9 @@ func initGcpProjectMemcacheServiceInstance(runtime *plugin.Runtime, args map[str
 		fullName = fmt.Sprintf("projects/%s/locations/%s/instances/%s", projectId, location, name)
 	}
 
+	if cached := cachedResource(runtime, ResourceGcpProjectMemcacheServiceInstance, memcacheInstanceId(projectId, fullName)); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. The answer is memoized per project, so this is free after the
 	// first caller.
@@ -286,7 +293,7 @@ func mqlMemcacheInstanceFromProto(runtime *plugin.Runtime, projectId string, ins
 		"nodeCount":           llx.IntData(int64(inst.NodeCount)),
 		"nodeCpuCount":        llx.IntData(nodeCpu),
 		"nodeMemorySizeMb":    llx.IntData(nodeMem),
-		"memcacheVersion":     llx.StringData(inst.MemcacheVersion.String()),
+		"memcacheVersion":     llx.StringData(memcacheVersionName(inst.MemcacheVersion)),
 		"memcacheFullVersion": llx.StringData(inst.MemcacheFullVersion),
 		"parameters":          llx.ResourceData(params, "gcp.project.memcacheService.instance.parameters"),
 		"state":               llx.StringData(inst.State.String()),
@@ -304,6 +311,22 @@ func mqlMemcacheInstanceFromProto(runtime *plugin.Runtime, projectId string, ins
 	mqlInstance := res.(*mqlGcpProjectMemcacheServiceInstance)
 	mqlInstance.cacheAuthorizedNetwork = inst.AuthorizedNetwork
 	return mqlInstance, nil
+}
+
+// memcacheVersionNames covers MemcacheVersion values the API returns but the
+// Go SDK enum does not define yet; String() renders those as their number.
+var memcacheVersionNames = map[int32]string{
+	2: "MEMCACHE_1_6_15",
+}
+
+func memcacheVersionName(v memcachepb.MemcacheVersion) string {
+	if _, ok := memcachepb.MemcacheVersion_name[int32(v)]; ok {
+		return v.String()
+	}
+	if name, ok := memcacheVersionNames[int32(v)]; ok {
+		return name
+	}
+	return v.String()
 }
 
 func newMqlMemcacheParameters(runtime *plugin.Runtime, projectId, instanceName string, p *memcachepb.MemcacheParameters) (*mqlGcpProjectMemcacheServiceInstanceParameters, error) {

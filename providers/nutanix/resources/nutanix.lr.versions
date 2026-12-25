@@ -69,6 +69,14 @@ nutanix.cluster.prismCentral 14.1.2
 nutanix.cluster.pulseEnabled 13.0.0
 nutanix.cluster.pulsePiiScrubbingLevel 14.1.2
 nutanix.cluster.redundancyFactor 13.0.0
+nutanix.cluster.rsyslogServer 14.2.4
+nutanix.cluster.rsyslogServer.address 14.2.4
+nutanix.cluster.rsyslogServer.id 14.2.4
+nutanix.cluster.rsyslogServer.modules 14.2.4
+nutanix.cluster.rsyslogServer.name 14.2.4
+nutanix.cluster.rsyslogServer.port 14.2.4
+nutanix.cluster.rsyslogServer.protocol 14.2.4
+nutanix.cluster.rsyslogServers 14.2.4
 nutanix.cluster.snmpEnabled 14.1.2
 nutanix.cluster.snmpTransports 14.1.2
 nutanix.cluster.snmpUsers 14.1.2

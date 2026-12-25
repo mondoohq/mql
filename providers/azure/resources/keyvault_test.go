@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azcertificates"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
 	"github.com/stretchr/testify/assert"
@@ -299,4 +300,28 @@ func TestKeyVaultCertificateIDForSecret(t *testing.T) {
 	assert.Empty(t, keyVaultCertificateIDForSecret("https://example.vault.azure.net/keys/tls-ca", true))
 	assert.Empty(t, keyVaultCertificateIDForSecret("not a key vault id", true))
 	assert.Empty(t, keyVaultCertificateIDForSecret("", true))
+}
+
+// Synthetic: vault records that turn Azure RBAC on, off, or do not mention it.
+func TestVaultRbacAuthorizationEnabled(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setting *bool
+		want    bool
+	}{
+		"on":           {new(true), true},
+		"off":          {new(false), false},
+		"not reported": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := vaultToMql(cacheIDTestRuntime(), &armkeyvault.Vault{
+				ID:         new("/subscriptions/s/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/v"),
+				Name:       new("v"),
+				Properties: &armkeyvault.VaultProperties{EnableRbacAuthorization: tc.setting},
+			})
+			require.NoError(t, err)
+			got := res.(*mqlAzureSubscriptionKeyVaultServiceVault).GetRbacAuthorizationEnabled()
+			require.NoError(t, got.Error)
+			assert.Equal(t, tc.want, got.Data)
+		})
+	}
 }

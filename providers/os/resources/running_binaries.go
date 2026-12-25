@@ -68,7 +68,18 @@ func (r *mqlRunningBinaries) list() ([]any, error) {
 // entries it could read, the processes whose executable the scan was refused,
 // from a failure. Through v14 the partial error is reported only with
 // StructuredErrors; without it the list reads as before, complete.
+//
+// A connection that cannot run commands (an image, a snapshot) is handled the
+// same way: with StructuredErrors the listing is not applicable, so a policy
+// can tell it from an asset where nothing runs; without it the list is empty
+// as before.
 func splitPartial(err error) (gaps error, failure error) {
+	if errors.Is(err, runningbinaries.ErrCannotRunCommands) {
+		if plugin.StructuredErrors() {
+			return nil, err
+		}
+		return nil, nil
+	}
 	if _, ok := llx.CoverageGapsOf(err); !ok {
 		return nil, err
 	}

@@ -273,6 +273,8 @@ const (
 	ResourceSystemdTargets                                 string = "systemd.targets"
 	ResourceSystemdUnit                                    string = "systemd.unit"
 	ResourceSystemdUnits                                   string = "systemd.units"
+	ResourceSystemdUserUnits                               string = "systemd.userUnits"
+	ResourceSystemdUserUnit                                string = "systemd.userUnit"
 	ResourceSystemdResolved                                string = "systemd.resolved"
 	ResourceSystemdTimesyncd                               string = "systemd.timesyncd"
 	ResourceSystemdCoredump                                string = "systemd.coredump"
@@ -315,6 +317,7 @@ const (
 	ResourceDockerImage                                    string = "docker.image"
 	ResourceDockerImageHistoryStep                         string = "docker.image.historyStep"
 	ResourceDockerContainer                                string = "docker.container"
+	ResourceDockerContainerChange                          string = "docker.container.change"
 	ResourceDockerContainerUlimit                          string = "docker.container.ulimit"
 	ResourceDockerContainerPort                            string = "docker.container.port"
 	ResourceDockerContainerDevice                          string = "docker.container.device"
@@ -790,7 +793,10 @@ const (
 	ResourceSolarisUserAttributes                          string = "solaris.userAttributes"
 	ResourceSolarisUserAttribute                           string = "solaris.userAttribute"
 	ResourceAi                                             string = "ai"
+	ResourceAiAccount                                      string = "ai.account"
+	ResourceAiScheduledTask                                string = "ai.scheduledTask"
 	ResourceAiModel                                        string = "ai.model"
+	ResourceAiModelEndpoint                                string = "ai.modelEndpoint"
 	ResourceOllamaConfig                                   string = "ollama.config"
 	ResourceOllamaConfigIntegration                        string = "ollama.config.integration"
 	ResourceClaudeCode                                     string = "claude.code"
@@ -1986,6 +1992,14 @@ func init() {
 			// to override args, implement: initSystemdUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSystemdUnits,
 		},
+		"systemd.userUnits": {
+			// to override args, implement: initSystemdUserUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSystemdUserUnits,
+		},
+		"systemd.userUnit": {
+			// to override args, implement: initSystemdUserUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSystemdUserUnit,
+		},
 		"systemd.resolved": {
 			// to override args, implement: initSystemdResolved(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSystemdResolved,
@@ -2153,6 +2167,10 @@ func init() {
 		"docker.container": {
 			Init:   initDockerContainer,
 			Create: createDockerContainer,
+		},
+		"docker.container.change": {
+			// to override args, implement: initDockerContainerChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDockerContainerChange,
 		},
 		"docker.container.ulimit": {
 			// to override args, implement: initDockerContainerUlimit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4054,9 +4072,21 @@ func init() {
 			// to override args, implement: initAi(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAi,
 		},
+		"ai.account": {
+			// to override args, implement: initAiAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiAccount,
+		},
+		"ai.scheduledTask": {
+			// to override args, implement: initAiScheduledTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiScheduledTask,
+		},
 		"ai.model": {
 			// to override args, implement: initAiModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAiModel,
+		},
+		"ai.modelEndpoint": {
+			// to override args, implement: initAiModelEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAiModelEndpoint,
 		},
 		"ollama.config": {
 			// to override args, implement: initOllamaConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5627,6 +5657,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"privatekey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"privatekey.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPrivatekey).GetSpkiSha256()).ToDataRes(types.String)
 	},
 	"users.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUsers).GetList()).ToDataRes(types.Array(types.Resource("user")))
@@ -11502,6 +11535,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"systemd.timer.activates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdTimer).GetActivates()).ToDataRes(types.String)
 	},
+	"systemd.timer.activatedUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdTimer).GetActivatedUnit()).ToDataRes(types.Resource("systemd.unit"))
+	},
 	"systemd.timer.onCalendar": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdTimer).GetOnCalendar()).ToDataRes(types.String)
 	},
@@ -11717,6 +11753,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"systemd.units.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.unit")))
+	},
+	"systemd.userUnits.unreadableDirectories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnits).GetUnreadableDirectories()).ToDataRes(types.Array(types.String))
+	},
+	"systemd.userUnits.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnits).GetList()).ToDataRes(types.Array(types.Resource("systemd.userUnit")))
+	},
+	"systemd.userUnit.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetName()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetType()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetScope()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"systemd.userUnit.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetPath()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetDescription()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"systemd.userUnit.masked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetMasked()).ToDataRes(types.Bool)
+	},
+	"systemd.userUnit.onCalendar": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetOnCalendar()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.activates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetActivates()).ToDataRes(types.String)
+	},
+	"systemd.userUnit.activatedUnit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetActivatedUnit()).ToDataRes(types.Resource("systemd.userUnit"))
+	},
+	"systemd.userUnit.execFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSystemdUserUnit).GetExecFiles()).ToDataRes(types.Array(types.Resource("file")))
 	},
 	"systemd.resolved.active": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSystemdResolved).GetActive()).ToDataRes(types.Bool)
@@ -12218,6 +12296,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.file.stage.runsAsRoot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetRunsAsRoot()).ToDataRes(types.Bool)
+	},
+	"docker.file.stage.hasUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerFileStage).GetHasUser()).ToDataRes(types.Bool)
 	},
 	"docker.file.stage.hasHealthcheck": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerFileStage).GetHasHealthcheck()).ToDataRes(types.Bool)
@@ -12734,6 +12815,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"docker.container.networks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainer).GetNetworks()).ToDataRes(types.Array(types.Resource("docker.network")))
+	},
+	"docker.container.processes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetProcesses()).ToDataRes(types.Array(types.Resource("process")))
+	},
+	"docker.container.changes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainer).GetChanges()).ToDataRes(types.Array(types.Resource("docker.container.change")))
+	},
+	"docker.container.change.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainerChange).GetPath()).ToDataRes(types.String)
+	},
+	"docker.container.change.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDockerContainerChange).GetKind()).ToDataRes(types.String)
 	},
 	"docker.container.ulimit.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDockerContainerUlimit).GetName()).ToDataRes(types.String)
@@ -15174,6 +15267,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.command": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetCommand()).ToDataRes(types.String)
 	},
+	"process.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetUser()).ToDataRes(types.Resource("user"))
+	},
 	"process.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetFlags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -17084,6 +17180,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"container.image.repository": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerImage).GetRepository()).ToDataRes(types.Resource("container.repository"))
+	},
+	"container.image.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetUser()).ToDataRes(types.String)
+	},
+	"container.image.runsAsRoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetRunsAsRoot()).ToDataRes(types.Bool)
+	},
+	"container.image.program": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetProgram()).ToDataRes(types.String)
+	},
+	"container.image.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetExposedPorts()).ToDataRes(types.Array(types.String))
+	},
+	"container.image.hasHealthcheck": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetHasHealthcheck()).ToDataRes(types.Bool)
+	},
+	"container.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"container.image.baseImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContainerImage).GetBaseImage()).ToDataRes(types.Resource("container.image"))
 	},
 	"container.repository.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContainerRepository).GetName()).ToDataRes(types.String)
@@ -19286,6 +19403,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"launchd.job.userName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLaunchdJob).GetUserName()).ToDataRes(types.String)
+	},
+	"launchd.job.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLaunchdJob).GetUser()).ToDataRes(types.Resource("user"))
 	},
 	"launchd.job.groupName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLaunchdJob).GetGroupName()).ToDataRes(types.String)
@@ -23865,6 +23985,84 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ai.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAi).GetModels()).ToDataRes(types.Array(types.Resource("ai.model")))
 	},
+	"ai.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetAccounts()).ToDataRes(types.Array(types.Resource("ai.account")))
+	},
+	"ai.unreadableAccountFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetUnreadableAccountFiles()).ToDataRes(types.Array(types.String))
+	},
+	"ai.scheduledTasks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetScheduledTasks()).ToDataRes(types.Array(types.Resource("ai.scheduledTask")))
+	},
+	"ai.unreadableScheduleFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAi).GetUnreadableScheduleFiles()).ToDataRes(types.Array(types.String))
+	},
+	"ai.account.tool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetTool()).ToDataRes(types.String)
+	},
+	"ai.account.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"ai.account.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetName()).ToDataRes(types.String)
+	},
+	"ai.account.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetEmail()).ToDataRes(types.String)
+	},
+	"ai.account.accountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetAccountId()).ToDataRes(types.String)
+	},
+	"ai.account.organizationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetOrganizationId()).ToDataRes(types.String)
+	},
+	"ai.account.organizationName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetOrganizationName()).ToDataRes(types.String)
+	},
+	"ai.account.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetRole()).ToDataRes(types.String)
+	},
+	"ai.account.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetPlan()).ToDataRes(types.String)
+	},
+	"ai.account.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetAuthMethod()).ToDataRes(types.String)
+	},
+	"ai.account.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetActive()).ToDataRes(types.Bool)
+	},
+	"ai.account.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiAccount).GetConfigPath()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.tool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetTool()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetId()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetName()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetSchedule()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"ai.scheduledTask.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"ai.scheduledTask.nextRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetNextRunAt()).ToDataRes(types.Time)
+	},
+	"ai.scheduledTask.workingDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetWorkingDirectory()).ToDataRes(types.String)
+	},
+	"ai.scheduledTask.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"ai.scheduledTask.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiScheduledTask).GetConfigPath()).ToDataRes(types.String)
+	},
 	"ai.model.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiModel).GetName()).ToDataRes(types.String)
 	},
@@ -23915,6 +24113,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ai.model.weightDigests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAiModel).GetWeightDigests()).ToDataRes(types.Array(types.String))
+	},
+	"ai.modelEndpoint.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetProvider()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetCategory()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetUrl()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetHost()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.geography": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetGeography()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetAuthMethod()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetSource()).ToDataRes(types.String)
+	},
+	"ai.modelEndpoint.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetModels()).ToDataRes(types.Array(types.String))
+	},
+	"ai.modelEndpoint.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAiModelEndpoint).GetIsDefault()).ToDataRes(types.Bool)
 	},
 	"ollama.config.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaConfig).GetInstalled()).ToDataRes(types.Bool)
@@ -24191,6 +24419,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.code.forceLoginOrgUuids": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeCode).GetForceLoginOrgUuids()).ToDataRes(types.Array(types.String))
+	},
+	"claude.code.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeCode).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"claude.code.plugin.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeCodePlugin).GetName()).ToDataRes(types.String)
@@ -24573,6 +24804,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.codex.accountId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetAccountId()).ToDataRes(types.String)
 	},
+	"openai.codex.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetEmail()).ToDataRes(types.String)
+	},
+	"openai.codex.plan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetPlan()).ToDataRes(types.String)
+	},
+	"openai.codex.userId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetUserId()).ToDataRes(types.String)
+	},
 	"openai.codex.lastRefresh": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetLastRefresh()).ToDataRes(types.String)
 	},
@@ -24632,6 +24872,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetAllowedSandboxModes()).ToDataRes(types.Array(types.String))
+	},
+	"openai.codex.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"openai.codex.modelUsage.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodexModelUsage).GetName()).ToDataRes(types.String)
@@ -25086,6 +25329,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"goose.skills": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGoose).GetSkills()).ToDataRes(types.Array(types.Resource("goose.skill")))
 	},
+	"goose.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGoose).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"goose.extension.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGooseExtension).GetName()).ToDataRes(types.String)
 	},
@@ -25188,6 +25434,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gemini.authType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetAuthType()).ToDataRes(types.String)
 	},
+	"gemini.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGemini).GetEmail()).ToDataRes(types.String)
+	},
 	"gemini.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetSettings()).ToDataRes(types.Dict)
 	},
@@ -25205,6 +25454,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gemini.model": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGemini).GetModel()).ToDataRes(types.String)
+	},
+	"gemini.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGemini).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"gemini.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGeminiMcpServer).GetName()).ToDataRes(types.String)
@@ -25593,6 +25845,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"zed.modelProvider": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZed).GetModelProvider()).ToDataRes(types.String)
 	},
+	"zed.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlZed).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"zed.repo.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZedRepo).GetPath()).ToDataRes(types.String)
 	},
@@ -25782,6 +26037,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"continuedev.skills": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContinuedev).GetSkills()).ToDataRes(types.Array(types.Resource("continuedev.skill")))
 	},
+	"continuedev.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlContinuedev).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
+	},
 	"continuedev.skill.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlContinuedevSkill).GetName()).ToDataRes(types.String)
 	},
@@ -25943,6 +26201,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"opencode.plugins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpencode).GetPlugins()).ToDataRes(types.Array(types.String))
+	},
+	"opencode.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpencode).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"opencode.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpencodeMcpServer).GetName()).ToDataRes(types.String)
@@ -26276,6 +26537,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aider.hasApiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAider).GetHasApiKeys()).ToDataRes(types.Bool)
+	},
+	"aider.modelEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAider).GetModelEndpoints()).ToDataRes(types.Array(types.Resource("ai.modelEndpoint")))
 	},
 	"openclaw.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenclaw).GetConfigPath()).ToDataRes(types.String)
@@ -27683,6 +27947,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"java.keystore.entry.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaKeystoreEntry).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"java.keystore.entry.spkiSha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlJavaKeystoreEntry).GetSpkiSha256()).ToDataRes(types.String)
 	},
 	"java.truststores.paths": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlJavaTruststores).GetPaths()).ToDataRes(types.Array(types.String))
@@ -29529,6 +29796,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"privatekey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPrivatekey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"privatekey.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPrivatekey).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"users.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -38163,6 +38434,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSystemdTimer).Activates, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"systemd.timer.activatedUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdTimer).ActivatedUnit, ok = plugin.RawToTValue[*mqlSystemdUnit](v.Value, v.Error)
+		return
+	},
 	"systemd.timer.onCalendar": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdTimer).OnCalendar, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -38477,6 +38752,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"systemd.units.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSystemdUnits).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnits.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).__id, ok = v.Value.(string)
+		return
+	},
+	"systemd.userUnits.unreadableDirectories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).UnreadableDirectories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnits.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnits).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).__id, ok = v.Value.(string)
+		return
+	},
+	"systemd.userUnit.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.masked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Masked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.onCalendar": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).OnCalendar, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.activates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).Activates, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.activatedUnit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).ActivatedUnit, ok = plugin.RawToTValue[*mqlSystemdUserUnit](v.Value, v.Error)
+		return
+	},
+	"systemd.userUnit.execFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSystemdUserUnit).ExecFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"systemd.resolved.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39233,6 +39572,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.file.stage.runsAsRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerFileStage).RunsAsRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"docker.file.stage.hasUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerFileStage).HasUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"docker.file.stage.hasHealthcheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40001,6 +40344,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"docker.container.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDockerContainer).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.processes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).Processes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.changes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainer).Changes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"docker.container.change.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).__id, ok = v.Value.(string)
+		return
+	},
+	"docker.container.change.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"docker.container.change.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDockerContainerChange).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"docker.container.ulimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43583,6 +43946,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlProcess).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"process.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
 	"process.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).Flags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -46525,6 +46892,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"container.image.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContainerImage).Repository, ok = plugin.RawToTValue[*mqlContainerRepository](v.Value, v.Error)
+		return
+	},
+	"container.image.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"container.image.runsAsRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).RunsAsRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"container.image.program": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).Program, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"container.image.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"container.image.hasHealthcheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).HasHealthcheck, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"container.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"container.image.baseImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContainerImage).BaseImage, ok = plugin.RawToTValue[*mqlContainerImage](v.Value, v.Error)
 		return
 	},
 	"container.repository.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -49877,6 +50272,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"launchd.job.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLaunchdJob).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"launchd.job.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLaunchdJob).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
 		return
 	},
 	"launchd.job.groupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56743,6 +57142,118 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAi).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ai.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.unreadableAccountFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).UnreadableAccountFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTasks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).ScheduledTasks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.unreadableScheduleFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAi).UnreadableScheduleFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.account.tool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Tool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"ai.account.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.accountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.organizationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).OrganizationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.organizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).OrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).AuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.account.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ai.account.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiAccount).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.scheduledTask.tool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Tool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.nextRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).NextRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.workingDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).WorkingDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"ai.scheduledTask.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiScheduledTask).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ai.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAiModel).__id, ok = v.Value.(string)
 		return
@@ -56813,6 +57324,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ai.model.weightDigests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAiModel).WeightDigests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"ai.modelEndpoint.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.geography": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Geography, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).AuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ai.modelEndpoint.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAiModelEndpoint).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ollama.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57193,6 +57748,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.code.forceLoginOrgUuids": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeCode).ForceLoginOrgUuids, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.code.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeCode).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.code.plugin.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -57755,6 +58314,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiCodex).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.codex.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.codex.plan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).Plan, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.codex.userId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).UserId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openai.codex.lastRefresh": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).LastRefresh, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -57833,6 +58404,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).AllowedSandboxModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.codex.modelUsage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58511,6 +59086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGoose).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"goose.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGoose).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"goose.extension.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGooseExtension).__id, ok = v.Value.(string)
 		return
@@ -58663,6 +59242,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGemini).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gemini.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGemini).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gemini.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGemini).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -58685,6 +59268,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gemini.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGemini).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gemini.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGemini).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gemini.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59263,6 +59850,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlZed).ModelProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"zed.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlZed).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"zed.repo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlZedRepo).__id, ok = v.Value.(string)
 		return
@@ -59551,6 +60142,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlContinuedev).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"continuedev.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlContinuedev).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"continuedev.skill.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlContinuedevSkill).__id, ok = v.Value.(string)
 		return
@@ -59793,6 +60388,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"opencode.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpencode).Plugins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"opencode.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpencode).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"opencode.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -60289,6 +60888,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aider.hasApiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAider).HasApiKeys, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aider.modelEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAider).ModelEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openclaw.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62393,6 +62996,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"java.keystore.entry.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlJavaKeystoreEntry).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"java.keystore.entry.spkiSha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlJavaKeystoreEntry).SpkiSha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"java.truststores.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -67673,6 +68280,7 @@ type mqlPrivatekey struct {
 	PublicKeyAlgorithm plugin.TValue[string]
 	PublicKeyBits      plugin.TValue[int64]
 	Fingerprint        plugin.TValue[string]
+	SpkiSha256         plugin.TValue[string]
 }
 
 // createPrivatekey creates a new instance of this resource
@@ -67747,6 +68355,12 @@ func (c *mqlPrivatekey) GetPublicKeyBits() *plugin.TValue[int64] {
 func (c *mqlPrivatekey) GetFingerprint() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
 		return c.fingerprint()
+	})
+}
+
+func (c *mqlPrivatekey) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 
@@ -91728,16 +92342,17 @@ type mqlSystemdTimer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSystemdTimerInternal
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Installed   plugin.TValue[bool]
-	Enabled     plugin.TValue[bool]
-	Masked      plugin.TValue[bool]
-	Static      plugin.TValue[bool]
-	Running     plugin.TValue[bool]
-	Activates   plugin.TValue[string]
-	OnCalendar  plugin.TValue[string]
-	Persistent  plugin.TValue[bool]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Installed     plugin.TValue[bool]
+	Enabled       plugin.TValue[bool]
+	Masked        plugin.TValue[bool]
+	Static        plugin.TValue[bool]
+	Running       plugin.TValue[bool]
+	Activates     plugin.TValue[string]
+	ActivatedUnit plugin.TValue[*mqlSystemdUnit]
+	OnCalendar    plugin.TValue[string]
+	Persistent    plugin.TValue[bool]
 }
 
 // createSystemdTimer creates a new instance of this resource
@@ -91808,6 +92423,22 @@ func (c *mqlSystemdTimer) GetRunning() *plugin.TValue[bool] {
 func (c *mqlSystemdTimer) GetActivates() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Activates, func() (string, error) {
 		return c.activates()
+	})
+}
+
+func (c *mqlSystemdTimer) GetActivatedUnit() *plugin.TValue[*mqlSystemdUnit] {
+	return plugin.GetOrCompute[*mqlSystemdUnit](&c.ActivatedUnit, func() (*mqlSystemdUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.timer", c.__id, "activatedUnit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSystemdUnit), nil
+			}
+		}
+
+		return c.activatedUnit()
 	})
 }
 
@@ -92544,6 +93175,215 @@ func (c *mqlSystemdUnits) GetList() *plugin.TValue[[]any] {
 		}
 
 		return c.list()
+	})
+}
+
+// mqlSystemdUserUnits for the systemd.userUnits resource
+type mqlSystemdUserUnits struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSystemdUserUnitsInternal
+	UnreadableDirectories plugin.TValue[[]any]
+	List                  plugin.TValue[[]any]
+}
+
+// createSystemdUserUnits creates a new instance of this resource
+func createSystemdUserUnits(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSystemdUserUnits{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("systemd.userUnits", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSystemdUserUnits) MqlName() string {
+	return "systemd.userUnits"
+}
+
+func (c *mqlSystemdUserUnits) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSystemdUserUnits) GetUnreadableDirectories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableDirectories, func() ([]any, error) {
+		return c.unreadableDirectories()
+	})
+}
+
+func (c *mqlSystemdUserUnits) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnits", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlSystemdUserUnit for the systemd.userUnit resource
+type mqlSystemdUserUnit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlSystemdUserUnitInternal
+	Name          plugin.TValue[string]
+	Type          plugin.TValue[string]
+	Scope         plugin.TValue[string]
+	User          plugin.TValue[*mqlUser]
+	Path          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Enabled       plugin.TValue[bool]
+	Masked        plugin.TValue[bool]
+	OnCalendar    plugin.TValue[string]
+	Activates     plugin.TValue[string]
+	ActivatedUnit plugin.TValue[*mqlSystemdUserUnit]
+	ExecFiles     plugin.TValue[[]any]
+}
+
+// createSystemdUserUnit creates a new instance of this resource
+func createSystemdUserUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSystemdUserUnit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("systemd.userUnit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSystemdUserUnit) MqlName() string {
+	return "systemd.userUnit"
+}
+
+func (c *mqlSystemdUserUnit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSystemdUserUnit) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlSystemdUserUnit) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSystemdUserUnit) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlSystemdUserUnit) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlSystemdUserUnit) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlSystemdUserUnit) GetMasked() *plugin.TValue[bool] {
+	return &c.Masked
+}
+
+func (c *mqlSystemdUserUnit) GetOnCalendar() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OnCalendar, func() (string, error) {
+		return c.onCalendar()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetActivates() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Activates, func() (string, error) {
+		return c.activates()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetActivatedUnit() *plugin.TValue[*mqlSystemdUserUnit] {
+	return plugin.GetOrCompute[*mqlSystemdUserUnit](&c.ActivatedUnit, func() (*mqlSystemdUserUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "activatedUnit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlSystemdUserUnit), nil
+			}
+		}
+
+		return c.activatedUnit()
+	})
+}
+
+func (c *mqlSystemdUserUnit) GetExecFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExecFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("systemd.userUnit", c.__id, "execFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.execFiles()
 	})
 }
 
@@ -94624,6 +95464,7 @@ type mqlDockerFileStage struct {
 	Stopsignal     plugin.TValue[*mqlDockerFileStopsignal]
 	Onbuild        plugin.TValue[[]any]
 	RunsAsRoot     plugin.TValue[bool]
+	HasUser        plugin.TValue[bool]
 	HasHealthcheck plugin.TValue[bool]
 	Final          plugin.TValue[bool]
 }
@@ -94746,6 +95587,10 @@ func (c *mqlDockerFileStage) GetOnbuild() *plugin.TValue[[]any] {
 
 func (c *mqlDockerFileStage) GetRunsAsRoot() *plugin.TValue[bool] {
 	return &c.RunsAsRoot
+}
+
+func (c *mqlDockerFileStage) GetHasUser() *plugin.TValue[bool] {
+	return &c.HasUser
 }
 
 func (c *mqlDockerFileStage) GetHasHealthcheck() *plugin.TValue[bool] {
@@ -96435,6 +97280,8 @@ type mqlDockerContainer struct {
 	Devices             plugin.TValue[[]any]
 	Mounts              plugin.TValue[[]any]
 	Networks            plugin.TValue[[]any]
+	Processes           plugin.TValue[[]any]
+	Changes             plugin.TValue[[]any]
 }
 
 // createDockerContainer creates a new instance of this resource
@@ -96768,6 +97615,87 @@ func (c *mqlDockerContainer) GetNetworks() *plugin.TValue[[]any] {
 
 		return c.networks()
 	})
+}
+
+func (c *mqlDockerContainer) GetProcesses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Processes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.container", c.__id, "processes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.processes()
+	})
+}
+
+func (c *mqlDockerContainer) GetChanges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Changes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("docker.container", c.__id, "changes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.changes()
+	})
+}
+
+// mqlDockerContainerChange for the docker.container.change resource
+type mqlDockerContainerChange struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDockerContainerChangeInternal it will be used here
+	Path plugin.TValue[string]
+	Kind plugin.TValue[string]
+}
+
+// createDockerContainerChange creates a new instance of this resource
+func createDockerContainerChange(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDockerContainerChange{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("docker.container.change", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDockerContainerChange) MqlName() string {
+	return "docker.container.change"
+}
+
+func (c *mqlDockerContainerChange) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDockerContainerChange) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlDockerContainerChange) GetKind() *plugin.TValue[string] {
+	return &c.Kind
 }
 
 // mqlDockerContainerUlimit for the docker.container.ulimit resource
@@ -105936,6 +106864,7 @@ type mqlProcess struct {
 	State          plugin.TValue[string]
 	Executable     plugin.TValue[string]
 	Command        plugin.TValue[string]
+	User           plugin.TValue[*mqlUser]
 	Flags          plugin.TValue[map[string]any]
 	SelinuxContext plugin.TValue[*mqlSelinuxContext]
 	OpenFiles      plugin.TValue[[]any]
@@ -105998,6 +106927,22 @@ func (c *mqlProcess) GetExecutable() *plugin.TValue[string] {
 func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Command, func() (string, error) {
 		return c.command()
+	})
+}
+
+func (c *mqlProcess) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
 	})
 }
 
@@ -115335,12 +116280,19 @@ func (c *mqlRegistrykeyProperty) GetData() *plugin.TValue[any] {
 type mqlContainerImage struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlContainerImageInternal it will be used here
+	mqlContainerImageInternal
 	Reference      plugin.TValue[string]
 	Name           plugin.TValue[string]
 	Identifier     plugin.TValue[string]
 	IdentifierType plugin.TValue[string]
 	Repository     plugin.TValue[*mqlContainerRepository]
+	User           plugin.TValue[string]
+	RunsAsRoot     plugin.TValue[bool]
+	Program        plugin.TValue[string]
+	ExposedPorts   plugin.TValue[[]any]
+	HasHealthcheck plugin.TValue[bool]
+	CreatedAt      plugin.TValue[*time.Time]
+	BaseImage      plugin.TValue[*mqlContainerImage]
 }
 
 // createContainerImage creates a new instance of this resource
@@ -115409,6 +116361,58 @@ func (c *mqlContainerImage) GetRepository() *plugin.TValue[*mqlContainerReposito
 		}
 
 		return c.repository()
+	})
+}
+
+func (c *mqlContainerImage) GetUser() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.User, func() (string, error) {
+		return c.user()
+	})
+}
+
+func (c *mqlContainerImage) GetRunsAsRoot() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RunsAsRoot, func() (bool, error) {
+		return c.runsAsRoot()
+	})
+}
+
+func (c *mqlContainerImage) GetProgram() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Program, func() (string, error) {
+		return c.program()
+	})
+}
+
+func (c *mqlContainerImage) GetExposedPorts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExposedPorts, func() ([]any, error) {
+		return c.exposedPorts()
+	})
+}
+
+func (c *mqlContainerImage) GetHasHealthcheck() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasHealthcheck, func() (bool, error) {
+		return c.hasHealthcheck()
+	})
+}
+
+func (c *mqlContainerImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlContainerImage) GetBaseImage() *plugin.TValue[*mqlContainerImage] {
+	return plugin.GetOrCompute[*mqlContainerImage](&c.BaseImage, func() (*mqlContainerImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("container.image", c.__id, "baseImage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlContainerImage), nil
+			}
+		}
+
+		return c.baseImage()
 	})
 }
 
@@ -125686,7 +126690,7 @@ func (c *mqlLaunchd) GetJobs() *plugin.TValue[[]any] {
 type mqlLaunchdJob struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlLaunchdJobInternal it will be used here
+	mqlLaunchdJobInternal
 	Label                 plugin.TValue[string]
 	Path                  plugin.TValue[string]
 	Type                  plugin.TValue[string]
@@ -125699,6 +126703,7 @@ type mqlLaunchdJob struct {
 	WorkingDirectory      plugin.TValue[string]
 	EnvironmentVariables  plugin.TValue[map[string]any]
 	UserName              plugin.TValue[string]
+	User                  plugin.TValue[*mqlUser]
 	GroupName             plugin.TValue[string]
 	ProcessType           plugin.TValue[string]
 	StartInterval         plugin.TValue[int64]
@@ -125796,6 +126801,22 @@ func (c *mqlLaunchdJob) GetEnvironmentVariables() *plugin.TValue[map[string]any]
 
 func (c *mqlLaunchdJob) GetUserName() *plugin.TValue[string] {
 	return &c.UserName
+}
+
+func (c *mqlLaunchdJob) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("launchd.job", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
 }
 
 func (c *mqlLaunchdJob) GetGroupName() *plugin.TValue[string] {
@@ -143808,8 +144829,12 @@ func (c *mqlSolarisUserAttribute) GetFiles() *plugin.TValue[[]any] {
 type mqlAi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAiInternal it will be used here
-	Models plugin.TValue[[]any]
+	mqlAiInternal
+	Models                  plugin.TValue[[]any]
+	Accounts                plugin.TValue[[]any]
+	UnreadableAccountFiles  plugin.TValue[[]any]
+	ScheduledTasks          plugin.TValue[[]any]
+	UnreadableScheduleFiles plugin.TValue[[]any]
 }
 
 // createAi creates a new instance of this resource
@@ -143863,6 +144888,262 @@ func (c *mqlAi) GetModels() *plugin.TValue[[]any] {
 
 		return c.models()
 	})
+}
+
+func (c *mqlAi) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+func (c *mqlAi) GetUnreadableAccountFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableAccountFiles, func() ([]any, error) {
+		return c.unreadableAccountFiles()
+	})
+}
+
+func (c *mqlAi) GetScheduledTasks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScheduledTasks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai", c.__id, "scheduledTasks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scheduledTasks()
+	})
+}
+
+func (c *mqlAi) GetUnreadableScheduleFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnreadableScheduleFiles, func() ([]any, error) {
+		return c.unreadableScheduleFiles()
+	})
+}
+
+// mqlAiAccount for the ai.account resource
+type mqlAiAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAiAccountInternal
+	Tool             plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	Name             plugin.TValue[string]
+	Email            plugin.TValue[string]
+	AccountId        plugin.TValue[string]
+	OrganizationId   plugin.TValue[string]
+	OrganizationName plugin.TValue[string]
+	Role             plugin.TValue[string]
+	Plan             plugin.TValue[string]
+	AuthMethod       plugin.TValue[string]
+	Active           plugin.TValue[bool]
+	ConfigPath       plugin.TValue[string]
+}
+
+// createAiAccount creates a new instance of this resource
+func createAiAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiAccount) MqlName() string {
+	return "ai.account"
+}
+
+func (c *mqlAiAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiAccount) GetTool() *plugin.TValue[string] {
+	return &c.Tool
+}
+
+func (c *mqlAiAccount) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai.account", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAiAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAiAccount) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlAiAccount) GetAccountId() *plugin.TValue[string] {
+	return &c.AccountId
+}
+
+func (c *mqlAiAccount) GetOrganizationId() *plugin.TValue[string] {
+	return &c.OrganizationId
+}
+
+func (c *mqlAiAccount) GetOrganizationName() *plugin.TValue[string] {
+	return &c.OrganizationName
+}
+
+func (c *mqlAiAccount) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlAiAccount) GetPlan() *plugin.TValue[string] {
+	return &c.Plan
+}
+
+func (c *mqlAiAccount) GetAuthMethod() *plugin.TValue[string] {
+	return &c.AuthMethod
+}
+
+func (c *mqlAiAccount) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlAiAccount) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
+}
+
+// mqlAiScheduledTask for the ai.scheduledTask resource
+type mqlAiScheduledTask struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAiScheduledTaskInternal
+	Tool             plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Schedule         plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	LastRunAt        plugin.TValue[*time.Time]
+	NextRunAt        plugin.TValue[*time.Time]
+	WorkingDirectory plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	ConfigPath       plugin.TValue[string]
+}
+
+// createAiScheduledTask creates a new instance of this resource
+func createAiScheduledTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiScheduledTask{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.scheduledTask", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiScheduledTask) MqlName() string {
+	return "ai.scheduledTask"
+}
+
+func (c *mqlAiScheduledTask) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiScheduledTask) GetTool() *plugin.TValue[string] {
+	return &c.Tool
+}
+
+func (c *mqlAiScheduledTask) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAiScheduledTask) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAiScheduledTask) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlAiScheduledTask) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAiScheduledTask) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlAiScheduledTask) GetNextRunAt() *plugin.TValue[*time.Time] {
+	return &c.NextRunAt
+}
+
+func (c *mqlAiScheduledTask) GetWorkingDirectory() *plugin.TValue[string] {
+	return &c.WorkingDirectory
+}
+
+func (c *mqlAiScheduledTask) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ai.scheduledTask", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAiScheduledTask) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
 }
 
 // mqlAiModel for the ai.model resource
@@ -143992,6 +145273,95 @@ func (c *mqlAiModel) GetUnsafeSerialization() *plugin.TValue[bool] {
 
 func (c *mqlAiModel) GetWeightDigests() *plugin.TValue[[]any] {
 	return &c.WeightDigests
+}
+
+// mqlAiModelEndpoint for the ai.modelEndpoint resource
+type mqlAiModelEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAiModelEndpointInternal it will be used here
+	Provider   plugin.TValue[string]
+	Category   plugin.TValue[string]
+	Url        plugin.TValue[string]
+	Host       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Geography  plugin.TValue[string]
+	AuthMethod plugin.TValue[string]
+	Source     plugin.TValue[string]
+	Models     plugin.TValue[[]any]
+	IsDefault  plugin.TValue[bool]
+}
+
+// createAiModelEndpoint creates a new instance of this resource
+func createAiModelEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAiModelEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ai.modelEndpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAiModelEndpoint) MqlName() string {
+	return "ai.modelEndpoint"
+}
+
+func (c *mqlAiModelEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAiModelEndpoint) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlAiModelEndpoint) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlAiModelEndpoint) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlAiModelEndpoint) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlAiModelEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAiModelEndpoint) GetGeography() *plugin.TValue[string] {
+	return &c.Geography
+}
+
+func (c *mqlAiModelEndpoint) GetAuthMethod() *plugin.TValue[string] {
+	return &c.AuthMethod
+}
+
+func (c *mqlAiModelEndpoint) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlAiModelEndpoint) GetModels() *plugin.TValue[[]any] {
+	return &c.Models
+}
+
+func (c *mqlAiModelEndpoint) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
 }
 
 // mqlOllamaConfig for the ollama.config resource
@@ -144501,6 +145871,7 @@ type mqlClaudeCode struct {
 	ManagedMcpServers               plugin.TValue[[]any]
 	ForceLoginMethod                plugin.TValue[string]
 	ForceLoginOrgUuids              plugin.TValue[[]any]
+	ModelEndpoints                  plugin.TValue[[]any]
 }
 
 // createClaudeCode creates a new instance of this resource
@@ -144935,6 +146306,22 @@ func (c *mqlClaudeCode) GetForceLoginMethod() *plugin.TValue[string] {
 func (c *mqlClaudeCode) GetForceLoginOrgUuids() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ForceLoginOrgUuids, func() ([]any, error) {
 		return c.forceLoginOrgUuids()
+	})
+}
+
+func (c *mqlClaudeCode) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.code", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -146251,6 +147638,9 @@ type mqlOpenaiCodex struct {
 	Runtime                 plugin.TValue[*mqlExtensionRuntime]
 	AuthMode                plugin.TValue[string]
 	AccountId               plugin.TValue[string]
+	Email                   plugin.TValue[string]
+	Plan                    plugin.TValue[string]
+	UserId                  plugin.TValue[string]
 	LastRefresh             plugin.TValue[string]
 	Plugins                 plugin.TValue[[]any]
 	Skills                  plugin.TValue[[]any]
@@ -146271,6 +147661,7 @@ type mqlOpenaiCodex struct {
 	RequirementsSources     plugin.TValue[[]any]
 	AllowedApprovalPolicies plugin.TValue[[]any]
 	AllowedSandboxModes     plugin.TValue[[]any]
+	ModelEndpoints          plugin.TValue[[]any]
 }
 
 // createOpenaiCodex creates a new instance of this resource
@@ -146355,6 +147746,24 @@ func (c *mqlOpenaiCodex) GetAuthMode() *plugin.TValue[string] {
 func (c *mqlOpenaiCodex) GetAccountId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AccountId, func() (string, error) {
 		return c.accountId()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Email, func() (string, error) {
+		return c.email()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetPlan() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Plan, func() (string, error) {
+		return c.plan()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetUserId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.UserId, func() (string, error) {
+		return c.userId()
 	})
 }
 
@@ -146545,6 +147954,22 @@ func (c *mqlOpenaiCodex) GetAllowedApprovalPolicies() *plugin.TValue[[]any] {
 func (c *mqlOpenaiCodex) GetAllowedSandboxModes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AllowedSandboxModes, func() ([]any, error) {
 		return c.allowedSandboxModes()
+	})
+}
+
+func (c *mqlOpenaiCodex) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.codex", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -148218,6 +149643,7 @@ type mqlGoose struct {
 	Extensions       plugin.TValue[[]any]
 	McpServers       plugin.TValue[[]any]
 	Skills           plugin.TValue[[]any]
+	ModelEndpoints   plugin.TValue[[]any]
 }
 
 // createGoose creates a new instance of this resource
@@ -148356,6 +149782,22 @@ func (c *mqlGoose) GetSkills() *plugin.TValue[[]any] {
 		}
 
 		return c.skills()
+	})
+}
+
+func (c *mqlGoose) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("goose", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -148652,16 +150094,18 @@ type mqlGemini struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGeminiInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	AuthType   plugin.TValue[string]
-	Settings   plugin.TValue[any]
-	McpServers plugin.TValue[[]any]
-	Skills     plugin.TValue[[]any]
-	Extensions plugin.TValue[[]any]
-	Hooks      plugin.TValue[[]any]
-	Model      plugin.TValue[string]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	AuthType       plugin.TValue[string]
+	Email          plugin.TValue[string]
+	Settings       plugin.TValue[any]
+	McpServers     plugin.TValue[[]any]
+	Skills         plugin.TValue[[]any]
+	Extensions     plugin.TValue[[]any]
+	Hooks          plugin.TValue[[]any]
+	Model          plugin.TValue[string]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createGemini creates a new instance of this resource
@@ -148743,6 +150187,12 @@ func (c *mqlGemini) GetAuthType() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlGemini) GetEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Email, func() (string, error) {
+		return c.email()
+	})
+}
+
 func (c *mqlGemini) GetSettings() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Settings, func() (any, error) {
 		return c.settings()
@@ -148816,6 +150266,22 @@ func (c *mqlGemini) GetHooks() *plugin.TValue[[]any] {
 func (c *mqlGemini) GetModel() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Model, func() (string, error) {
 		return c.model()
+	})
+}
+
+func (c *mqlGemini) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gemini", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -150250,14 +151716,15 @@ type mqlZed struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlZedInternal
-	ConfigPath    plugin.TValue[string]
-	Package       plugin.TValue[*mqlPackage]
-	Runtime       plugin.TValue[*mqlExtensionRuntime]
-	Settings      plugin.TValue[any]
-	Extensions    plugin.TValue[[]any]
-	Repos         plugin.TValue[[]any]
-	Model         plugin.TValue[string]
-	ModelProvider plugin.TValue[string]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Settings       plugin.TValue[any]
+	Extensions     plugin.TValue[[]any]
+	Repos          plugin.TValue[[]any]
+	Model          plugin.TValue[string]
+	ModelProvider  plugin.TValue[string]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createZed creates a new instance of this resource
@@ -150370,6 +151837,22 @@ func (c *mqlZed) GetModel() *plugin.TValue[string] {
 func (c *mqlZed) GetModelProvider() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ModelProvider, func() (string, error) {
 		return c.modelProvider()
+	})
+}
+
+func (c *mqlZed) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("zed", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -151159,10 +152642,11 @@ type mqlContinuedev struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlContinuedevInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Skills     plugin.TValue[[]any]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Skills         plugin.TValue[[]any]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createContinuedev creates a new instance of this resource
@@ -151251,6 +152735,22 @@ func (c *mqlContinuedev) GetSkills() *plugin.TValue[[]any] {
 		}
 
 		return c.skills()
+	})
+}
+
+func (c *mqlContinuedev) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("continuedev", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -151912,12 +153412,13 @@ type mqlOpencode struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpencodeInternal it will be used here
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Skills     plugin.TValue[[]any]
-	McpServers plugin.TValue[[]any]
-	Plugins    plugin.TValue[[]any]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Skills         plugin.TValue[[]any]
+	McpServers     plugin.TValue[[]any]
+	Plugins        plugin.TValue[[]any]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createOpencode creates a new instance of this resource
@@ -152028,6 +153529,22 @@ func (c *mqlOpencode) GetMcpServers() *plugin.TValue[[]any] {
 func (c *mqlOpencode) GetPlugins() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Plugins, func() ([]any, error) {
 		return c.plugins()
+	})
+}
+
+func (c *mqlOpencode) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("opencode", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -153288,11 +154805,12 @@ type mqlAider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAiderInternal
-	ConfigPath plugin.TValue[string]
-	Package    plugin.TValue[*mqlPackage]
-	Runtime    plugin.TValue[*mqlExtensionRuntime]
-	Model      plugin.TValue[string]
-	HasApiKeys plugin.TValue[bool]
+	ConfigPath     plugin.TValue[string]
+	Package        plugin.TValue[*mqlPackage]
+	Runtime        plugin.TValue[*mqlExtensionRuntime]
+	Model          plugin.TValue[string]
+	HasApiKeys     plugin.TValue[bool]
+	ModelEndpoints plugin.TValue[[]any]
 }
 
 // createAider creates a new instance of this resource
@@ -153377,6 +154895,22 @@ func (c *mqlAider) GetModel() *plugin.TValue[string] {
 func (c *mqlAider) GetHasApiKeys() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasApiKeys, func() (bool, error) {
 		return c.hasApiKeys()
+	})
+}
+
+func (c *mqlAider) GetModelEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelEndpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aider", c.__id, "modelEndpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelEndpoints()
 	})
 }
 
@@ -159293,6 +160827,7 @@ type mqlJavaKeystoreEntry struct {
 	IsTrustedCertificate plugin.TValue[bool]
 	CreatedAt            plugin.TValue[*time.Time]
 	Certificates         plugin.TValue[[]any]
+	SpkiSha256           plugin.TValue[string]
 }
 
 // createJavaKeystoreEntry creates a new instance of this resource
@@ -159357,6 +160892,12 @@ func (c *mqlJavaKeystoreEntry) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlJavaKeystoreEntry) GetSpkiSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SpkiSha256, func() (string, error) {
+		return c.spkiSha256()
 	})
 }
 

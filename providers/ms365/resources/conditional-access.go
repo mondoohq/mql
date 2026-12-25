@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
@@ -287,6 +288,17 @@ func (a *mqlMicrosoftConditionalAccess) createConditionsResource(
 			"excludeUsers": llx.ArrayData(convert.SliceAnyToInterface(users.GetExcludeUsers()), types.String),
 		}
 
+		includeGuests, err := a.createGuestsOrExternalUsersResource(policyId+"_conditions_users_includeGuestsOrExternalUsers", users.GetIncludeGuestsOrExternalUsers())
+		if err != nil {
+			return nil, err
+		}
+		usersData["includeGuestsOrExternalUsers"] = llx.ResourceData(includeGuests, "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers")
+		excludeGuests, err := a.createGuestsOrExternalUsersResource(policyId+"_conditions_users_excludeGuestsOrExternalUsers", users.GetExcludeGuestsOrExternalUsers())
+		if err != nil {
+			return nil, err
+		}
+		usersData["excludeGuestsOrExternalUsers"] = llx.ResourceData(excludeGuests, "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers")
+
 		mqlUsers, err = CreateResource(a.MqlRuntime, "microsoft.conditionalAccess.policy.conditions.users", usersData)
 		if err != nil {
 			return nil, err
@@ -366,6 +378,20 @@ func (a *mqlMicrosoftConditionalAccess) createConditionsResource(
 		}
 	}
 
+	var mqlDevices plugin.Resource
+	if conditions != nil {
+		if mode, rule, ok := deviceFilterFields(conditions.GetDevices()); ok {
+			mqlDevices, err = CreateResource(a.MqlRuntime, "microsoft.conditionalAccess.policy.conditions.devices", map[string]*llx.RawData{
+				"__id":             llx.StringData(policyId + "_conditions_devices"),
+				"deviceFilterMode": llx.StringDataPtr(mode),
+				"deviceFilterRule": llx.StringDataPtr(rule),
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	var insiderRiskLevelsStr string
 	if conditions != nil && conditions.GetInsiderRiskLevels() != nil {
 		insiderRiskLevelsStr = conditions.GetInsiderRiskLevels().String()
@@ -381,6 +407,7 @@ func (a *mqlMicrosoftConditionalAccess) createConditionsResource(
 			"locations":                  llx.ResourceData(mqlLocations, "microsoft.conditionalAccess.policy.conditions.locations"),
 			"platforms":                  llx.ResourceData(mqlPlatforms, "microsoft.conditionalAccess.policy.conditions.platforms"),
 			"clientApplications":         llx.ResourceData(mqlClientApplications, "microsoft.conditionalAccess.policy.conditions.clientApplications"),
+			"devices":                    llx.ResourceData(mqlDevices, "microsoft.conditionalAccess.policy.conditions.devices"),
 			"insiderRiskLevels":          llx.StringData(insiderRiskLevelsStr),
 			"clientAppTypes":             llx.ArrayData(convert.SliceAnyToInterface(convertEnumCollectionToStrings(conditions.GetClientAppTypes())), types.String),
 			"userRiskLevels":             llx.ArrayData(convert.SliceAnyToInterface(convertEnumCollectionToStrings(conditions.GetUserRiskLevels())), types.String),
@@ -557,6 +584,66 @@ func secureSignInSessionDict(sessionControls models.ConditionalAccessSessionCont
 	return map[string]any{
 		"isEnabled": convert.ToValue(control.GetIsEnabled()),
 	}
+}
+
+// createGuestsOrExternalUsersResource returns nil when the policy sets no
+// guest or external user condition on that side, so the field reads as null.
+func (a *mqlMicrosoftConditionalAccess) createGuestsOrExternalUsersResource(
+	id string,
+	guests models.ConditionalAccessGuestsOrExternalUsersable,
+) (plugin.Resource, error) {
+	if guests == nil {
+		return nil, nil
+	}
+	kind, tenantIds := externalTenantsFields(guests.GetExternalTenants())
+	return CreateResource(a.MqlRuntime, "microsoft.conditionalAccess.policy.conditions.guestsOrExternalUsers", map[string]*llx.RawData{
+		"__id":                          llx.StringData(id),
+		"guestOrExternalUserTypes":      llx.ArrayData(convert.SliceAnyToInterface(guestOrExternalUserTypesList(guests.GetGuestOrExternalUserTypes())), types.String),
+		"externalTenantsMembershipKind": llx.StringDataPtr(kind),
+		"externalTenantIds":             llx.ArrayData(convert.SliceAnyToInterface(tenantIds), types.String),
+	})
+}
+
+// guestOrExternalUserTypesList splits the flags enum, which Graph sends as a
+// comma-separated string such as "internalGuest,b2bCollaborationGuest".
+func guestOrExternalUserTypesList(userTypes *models.ConditionalAccessGuestOrExternalUserTypes) []string {
+	res := []string{}
+	if userTypes == nil {
+		return res
+	}
+	for _, v := range strings.Split(userTypes.String(), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			res = append(res, v)
+		}
+	}
+	return res
+}
+
+// externalTenantsFields returns the membership kind and, for an enumerated
+// set, the tenant IDs it lists.
+func externalTenantsFields(tenants models.ConditionalAccessExternalTenantsable) (*string, []string) {
+	ids := []string{}
+	if tenants == nil {
+		return nil, ids
+	}
+	kind := enumPtrString(tenants.GetMembershipKind())
+	if enumerated, ok := tenants.(models.ConditionalAccessEnumeratedExternalTenantsable); ok {
+		for _, id := range enumerated.GetMembers() {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return kind, ids
+}
+
+// deviceFilterFields reports ok=false when the policy sets no device filter.
+func deviceFilterFields(devices models.ConditionalAccessDevicesable) (*string, *string, bool) {
+	if devices == nil || devices.GetDeviceFilter() == nil {
+		return nil, nil, false
+	}
+	filter := devices.GetDeviceFilter()
+	return enumPtrString(filter.GetMode()), filter.GetRule(), true
 }
 
 func convertEnumCollectionToStrings[T fmt.Stringer](enums []T) []string {

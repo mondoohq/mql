@@ -16,7 +16,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "vsphere",
 	ID:      "go.mondoo.com/mql/providers/vsphere",
-	Version: "14.3.3",
+	Version: "14.5.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
@@ -31,7 +31,7 @@ var Config = plugin.Provider{
 			Long: `Use the vsphere provider to query VMware vSphere installations. 
 
 Examples:
-  cnspec scan vsphere <USER>@<HOST> --askpass
+  cnspec scan vsphere <USER>@<HOST> --ask-pass
 	cnspec shell vsphere <USER>@<HOST> --password <YOUR-PASSWORD>
 `,
 			Discovery: []string{

@@ -642,34 +642,71 @@ func (r *mqlOllamaModel) adapters() ([]any, error) {
 // Modelfile. Instruction names are case-insensitive and separated from their
 // target by whitespace; targets may be quoted. Comment lines are skipped,
 // because `ollama show` emits a commented FROM header that would otherwise
-// read as an instruction.
+// read as an instruction. So are the further lines of a quoted value: a system
+// prompt or license can hold a line that reads like an instruction.
 func modelfileAdapters(modelfile string) []string {
 	var res []string
 
-	// SplitSeq walks the same substrings without materializing a header for
-	// every line, which matters because a Modelfile is mostly PARAMETER lines
-	// this never looks at.
-	for line := range strings.SplitSeq(modelfile, "\n") {
+	// Cut walks the modelfile without materializing a header for every line,
+	// which matters because a Modelfile is mostly PARAMETER lines this never
+	// looks at.
+	for rest := modelfile; rest != ""; {
+		var line string
+		line, rest, _ = strings.Cut(rest, "\n")
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 
-		sep := strings.IndexFunc(line, unicode.IsSpace)
-		if sep < 0 || !strings.EqualFold(line[:sep], "ADAPTER") {
-			continue
+		name, value := cutWord(line)
+		if strings.EqualFold(name, "MESSAGE") || strings.EqualFold(name, "PARAMETER") {
+			// The role or the parameter name comes before the value.
+			_, value = cutWord(value)
+		}
+		if delim := openQuote(value); delim != "" {
+			// Without a closing quote the value is this line alone and merely
+			// starts with one.
+			if end := strings.Index(rest, delim); end >= 0 {
+				_, rest, _ = strings.Cut(rest[end+len(delim):], "\n")
+				continue
+			}
 		}
 
-		target := strings.TrimSpace(line[sep:])
-		if unquoted, err := strconv.Unquote(target); err == nil {
-			target = unquoted
+		if !strings.EqualFold(name, "ADAPTER") {
+			continue
 		}
-		if target != "" {
-			res = append(res, target)
+		if unquoted, err := strconv.Unquote(value); err == nil {
+			value = unquoted
+		}
+		if value != "" {
+			res = append(res, value)
 		}
 	}
 
 	return res
+}
+
+// cutWord splits s at its first run of whitespace.
+func cutWord(s string) (word, rest string) {
+	sep := strings.IndexFunc(s, unicode.IsSpace)
+	if sep < 0 {
+		return s, ""
+	}
+	return s[:sep], strings.TrimSpace(s[sep:])
+}
+
+// openQuote returns the quote a Modelfile value starts with when the value does
+// not end on the same line, or an empty string.
+func openQuote(value string) string {
+	for _, delim := range []string{`"""`, `"`} {
+		if quoted, ok := strings.CutPrefix(value, delim); ok {
+			if strings.Contains(quoted, delim) {
+				return ""
+			}
+			return delim
+		}
+	}
+	return ""
 }
 
 func (r *mqlOllamaModel) system() (string, error) {
@@ -806,19 +843,19 @@ func (r *mqlOllamaModel) info() (*mqlOllamaModelInfo, error) {
 		"finetune":          llx.StringData(getString(mi, "general.finetune")),
 		"sizeLabel":         llx.StringData(getString(mi, "general.size_label")),
 		"license":           llx.StringData(getString(mi, "general.license")),
-		"author":            llx.StringData(getString(mi, "general.author")),
+		"author":            llx.StringData(modelAuthor(mi)),
 		"description":       llx.StringData(getString(mi, "general.description")),
-		"parameterCount":    llx.IntData(getInt(mi, "general.parameter_count")),
+		"parameterCount":    optionalInt(mi, "general.parameter_count"),
 		"languages":         llx.ArrayData(languages, types.String),
 		"tags":              llx.ArrayData(tags, types.String),
 		"datasets":          llx.ArrayData(datasets, types.String),
-		"contextLength":     llx.IntData(getArchInt(mi, arch, "context_length")),
-		"embeddingLength":   llx.IntData(getArchInt(mi, arch, "embedding_length")),
-		"blockCount":        llx.IntData(getArchInt(mi, arch, "block_count")),
-		"feedForwardLength": llx.IntData(getArchInt(mi, arch, "feed_forward_length")),
-		"headCount":         llx.IntData(getArchInt(mi, arch, "attention.head_count")),
-		"headCountKv":       llx.IntData(getArchInt(mi, arch, "attention.head_count_kv")),
-		"vocabSize":         llx.IntData(getArchInt(mi, arch, "vocab_size")),
+		"contextLength":     optionalInt(mi, arch+".context_length"),
+		"embeddingLength":   optionalInt(mi, arch+".embedding_length"),
+		"blockCount":        optionalInt(mi, arch+".block_count"),
+		"feedForwardLength": optionalInt(mi, arch+".feed_forward_length"),
+		"headCount":         optionalInt(mi, arch+".attention.head_count"),
+		"headCountKv":       optionalInt(mi, arch+".attention.head_count_kv"),
+		"vocabSize":         optionalInt(mi, arch+".vocab_size"),
 		"expertCount":       llx.IntData(getArchInt(mi, arch, "expert_count")),
 		"expertUsedCount":   llx.IntData(getArchInt(mi, arch, "expert_used_count")),
 		"tokenizerModel":    llx.StringData(getString(mi, "tokenizer.ggml.model")),
@@ -941,6 +978,26 @@ func getString(m map[string]any, key string) string {
 		}
 	}
 	return ""
+}
+
+// modelAuthor returns who made the model. Model files name a person or team in
+// general.author, an organization in general.organization, or both.
+func modelAuthor(m map[string]any) string {
+	if author := getString(m, "general.author"); author != "" {
+		return author
+	}
+	return getString(m, "general.organization")
+}
+
+// optionalInt returns a null for a number the model file does not have, so a
+// model that states no vocabulary size does not report a size of 0. A value
+// given per layer is a list, which has no single number to report either.
+func optionalInt(m map[string]any, key string) *llx.RawData {
+	switch m[key].(type) {
+	case float64, int64:
+		return llx.IntData(getInt(m, key))
+	}
+	return llx.NilData
 }
 
 func getInt(m map[string]any, key string) int64 {

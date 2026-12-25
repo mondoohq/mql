@@ -89,6 +89,24 @@ func workbenchDisablePublicIp(gs *notebooksv2.GceSetup) *bool {
 	return &v
 }
 
+// workbenchGceSetupDict converts an instance's GCE setup. The API client leaves
+// false booleans out of its JSON, so the ones the API answers by omission are
+// sent explicitly: Secure Boot that is off reads false, not absent. Shielded VM
+// settings the API did not return stay absent.
+func workbenchGceSetupDict(gs *notebooksv2.GceSetup) (map[string]any, error) {
+	if gs == nil {
+		return convert.JsonToDict(gs)
+	}
+	setup := *gs
+	setup.ForceSendFields = []string{"DisablePublicIp", "EnableIpForwarding"}
+	if gs.ShieldedInstanceConfig != nil {
+		shielded := *gs.ShieldedInstanceConfig
+		shielded.ForceSendFields = []string{"EnableIntegrityMonitoring", "EnableSecureBoot", "EnableVtpm"}
+		setup.ShieldedInstanceConfig = &shielded
+	}
+	return convert.JsonToDict(&setup)
+}
+
 func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error
@@ -133,27 +151,33 @@ func (g *mqlGcpProjectWorkbenchService) instances() ([]any, error) {
 // Shared by the instances lister and the init that resolves a discovered
 // instance asset.
 func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *notebooksv2.Instance) (*mqlGcpProjectWorkbenchServiceInstance, error) {
-	gceSetup, err := convert.JsonToDict(i.GceSetup)
+	gceSetup, err := workbenchGceSetupDict(i.GceSetup)
+	if err != nil {
+		return nil, err
+	}
+	upgradeHistory, err := newMqlWorkbenchUpgradeHistory(runtime, i)
 	if err != nil {
 		return nil, err
 	}
 	res, err := CreateResource(runtime, "gcp.project.workbenchService.instance", map[string]*llx.RawData{
-		"projectId":                llx.StringData(projectId),
-		"name":                     llx.StringData(i.Name),
-		"location":                 llx.StringData(locationFromResourceName(i.Name)),
-		"state":                    llx.StringData(i.State),
-		"healthState":              llx.StringData(i.HealthState),
-		"proxyUri":                 llx.StringData(i.ProxyUri),
-		"creator":                  llx.StringData(i.Creator),
-		"instanceOwners":           llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
-		"disableProxyAccess":       llx.BoolData(i.DisableProxyAccess),
-		"enableDeletionProtection": llx.BoolData(i.EnableDeletionProtection),
-		"enableThirdPartyIdentity": llx.BoolData(i.EnableThirdPartyIdentity),
-		"labels":                   llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
-		"gceSetup":                 llx.DictData(gceSetup),
-		"disablePublicIp":          llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
-		"createTime":               llx.TimeDataPtr(parseTime(i.CreateTime)),
-		"updateTime":               llx.TimeDataPtr(parseTime(i.UpdateTime)),
+		"projectId":                        llx.StringData(projectId),
+		"name":                             llx.StringData(i.Name),
+		"location":                         llx.StringData(locationFromResourceName(i.Name)),
+		"state":                            llx.StringData(i.State),
+		"healthState":                      llx.StringData(i.HealthState),
+		"proxyUri":                         llx.StringData(i.ProxyUri),
+		"creator":                          llx.StringData(i.Creator),
+		"instanceOwners":                   llx.ArrayData(convert.SliceAnyToInterface(i.InstanceOwners), types.String),
+		"disableProxyAccess":               llx.BoolData(i.DisableProxyAccess),
+		"enableDeletionProtection":         llx.BoolData(i.EnableDeletionProtection),
+		"enableThirdPartyIdentity":         llx.BoolData(i.EnableThirdPartyIdentity),
+		"managedEndUserCredentialsEnabled": llx.BoolData(i.EnableManagedEuc),
+		"upgradeHistory":                   llx.ArrayData(upgradeHistory, types.Resource("gcp.project.workbenchService.instance.upgradeHistoryEntry")),
+		"labels":                           llx.MapData(convert.MapToInterfaceMap(i.Labels), types.String),
+		"gceSetup":                         llx.DictData(gceSetup),
+		"disablePublicIp":                  llx.BoolDataPtr(workbenchDisablePublicIp(i.GceSetup)),
+		"createTime":                       llx.TimeDataPtr(parseTime(i.CreateTime)),
+		"updateTime":                       llx.TimeDataPtr(parseTime(i.UpdateTime)),
 	})
 	if err != nil {
 		return nil, err
@@ -161,6 +185,30 @@ func newMqlWorkbenchInstance(runtime *plugin.Runtime, projectId string, i *noteb
 	mqlInst := res.(*mqlGcpProjectWorkbenchServiceInstance)
 	mqlInst.cacheServiceAccounts, mqlInst.cacheNetworks, mqlInst.cacheSubnetworks = workbenchGceRefs(i.GceSetup)
 	return mqlInst, nil
+}
+
+// newMqlWorkbenchUpgradeHistory maps the upgrades and rollbacks of a Workbench
+// instance. Entries have no ID of their own, so their position is part of the
+// key.
+func newMqlWorkbenchUpgradeHistory(runtime *plugin.Runtime, i *notebooksv2.Instance) ([]any, error) {
+	res := make([]any, 0, len(i.UpgradeHistory))
+	for idx, e := range i.UpgradeHistory {
+		if e == nil {
+			continue
+		}
+		entry, err := CreateResource(runtime, "gcp.project.workbenchService.instance.upgradeHistoryEntry", map[string]*llx.RawData{
+			"__id":          llx.StringData(fmt.Sprintf("%s/upgradeHistory/%s/%d", i.Name, e.CreateTime, idx)),
+			"action":        llx.StringData(e.Action),
+			"state":         llx.StringData(e.State),
+			"targetVersion": llx.StringData(e.TargetVersion),
+			"createdAt":     llx.TimeDataPtr(parseTime(e.CreateTime)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, entry)
+	}
+	return res, nil
 }
 
 type mqlGcpProjectWorkbenchServiceInstanceInternal struct {
@@ -355,14 +403,7 @@ func (g *mqlGcpProjectWorkbenchServiceInstance) iamPolicy() ([]any, error) {
 	policy, err := svc.Projects.Locations.Instances.GetIamPolicy(name).
 		OptionsRequestedPolicyVersion(3).Context(ctx).Do()
 	if err != nil {
-		rerr := classifyRefusal(err, "notebooks.instances.getIamPolicy")
-		if rerr == nil {
-			return nil, err
-		}
-		if !plugin.StructuredErrors() {
-			return nil, nil
-		}
-		return nil, rerr
+		return refusedRead(err, &g.IamPolicy, "could not read Workbench instance IAM policy", "notebooks.instances.getIamPolicy")
 	}
 	return iampbBindingsToMql(g.MqlRuntime, name, workbenchBindingsToIampb(policy.Bindings))
 }

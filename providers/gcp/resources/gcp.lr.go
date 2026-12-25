@@ -259,6 +259,7 @@ const (
 	ResourceGcpProjectCloudRunServiceVpcAccessConfig                                   string = "gcp.project.cloudRunService.vpcAccessConfig"
 	ResourceGcpProjectCloudRunServiceCondition                                         string = "gcp.project.cloudRunService.condition"
 	ResourceGcpProjectCloudRunServiceJob                                               string = "gcp.project.cloudRunService.job"
+	ResourceGcpProjectCloudRunServiceJobExecution                                      string = "gcp.project.cloudRunService.job.execution"
 	ResourceGcpProjectCloudRunServiceJobExecutionTemplate                              string = "gcp.project.cloudRunService.job.executionTemplate"
 	ResourceGcpProjectCloudRunServiceJobExecutionTemplateTaskTemplate                  string = "gcp.project.cloudRunService.job.executionTemplate.taskTemplate"
 	ResourceGcpAccessApprovalSettings                                                  string = "gcp.accessApprovalSettings"
@@ -370,6 +371,7 @@ const (
 	ResourceGcpProjectWorkstationsServiceCluster                                       string = "gcp.project.workstationsService.cluster"
 	ResourceGcpProjectWorkbenchService                                                 string = "gcp.project.workbenchService"
 	ResourceGcpProjectWorkbenchServiceInstance                                         string = "gcp.project.workbenchService.instance"
+	ResourceGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry                      string = "gcp.project.workbenchService.instance.upgradeHistoryEntry"
 	ResourceGcpProjectNotebooksService                                                 string = "gcp.project.notebooksService"
 	ResourceGcpProjectNotebooksServiceInstance                                         string = "gcp.project.notebooksService.instance"
 	ResourceGcpProjectComposerService                                                  string = "gcp.project.composerService"
@@ -429,6 +431,8 @@ const (
 	ResourceGcpProjectVertexaiServiceEndpoint                                          string = "gcp.project.vertexaiService.endpoint"
 	ResourceGcpProjectVertexaiServiceEndpointDeployment                                string = "gcp.project.vertexaiService.endpoint.deployment"
 	ResourceGcpProjectVertexaiServicePipelineJob                                       string = "gcp.project.vertexaiService.pipelineJob"
+	ResourceGcpProjectVertexaiServicePipelineJobTask                                   string = "gcp.project.vertexaiService.pipelineJob.task"
+	ResourceGcpProjectVertexaiServicePipelineJobDnsPeering                             string = "gcp.project.vertexaiService.pipelineJob.dnsPeering"
 	ResourceGcpProjectVertexaiServiceDataset                                           string = "gcp.project.vertexaiService.dataset"
 	ResourceGcpProjectVertexaiServiceFeatureOnlineStore                                string = "gcp.project.vertexaiService.featureOnlineStore"
 	ResourceGcpProjectVertexaiServiceFeatureOnlineStoreFeatureView                     string = "gcp.project.vertexaiService.featureOnlineStore.featureView"
@@ -1640,6 +1644,10 @@ func init() {
 			Init:   initGcpProjectCloudRunServiceJob,
 			Create: createGcpProjectCloudRunServiceJob,
 		},
+		"gcp.project.cloudRunService.job.execution": {
+			// to override args, implement: initGcpProjectCloudRunServiceJobExecution(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCloudRunServiceJobExecution,
+		},
 		"gcp.project.cloudRunService.job.executionTemplate": {
 			// to override args, implement: initGcpProjectCloudRunServiceJobExecutionTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectCloudRunServiceJobExecutionTemplate,
@@ -2084,6 +2092,10 @@ func init() {
 			Init:   initGcpProjectWorkbenchServiceInstance,
 			Create: createGcpProjectWorkbenchServiceInstance,
 		},
+		"gcp.project.workbenchService.instance.upgradeHistoryEntry": {
+			// to override args, implement: initGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry,
+		},
 		"gcp.project.notebooksService": {
 			Init:   initGcpProjectNotebooksService,
 			Create: createGcpProjectNotebooksService,
@@ -2319,6 +2331,14 @@ func init() {
 		"gcp.project.vertexaiService.pipelineJob": {
 			Init:   initGcpProjectVertexaiServicePipelineJob,
 			Create: createGcpProjectVertexaiServicePipelineJob,
+		},
+		"gcp.project.vertexaiService.pipelineJob.task": {
+			// to override args, implement: initGcpProjectVertexaiServicePipelineJobTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServicePipelineJobTask,
+		},
+		"gcp.project.vertexaiService.pipelineJob.dnsPeering": {
+			// to override args, implement: initGcpProjectVertexaiServicePipelineJobDnsPeering(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectVertexaiServicePipelineJobDnsPeering,
 		},
 		"gcp.project.vertexaiService.dataset": {
 			// to override args, implement: initGcpProjectVertexaiServiceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -7811,6 +7831,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigqueryService.dataset.accessEntry.datasetRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).GetDatasetRef()).ToDataRes(types.Dict)
 	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionTitle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).GetConditionTitle()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionExpression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).GetConditionExpression()).ToDataRes(types.String)
+	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).GetConditionDescription()).ToDataRes(types.String)
+	},
 	"gcp.project.bigqueryService.table.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigqueryServiceTable).GetId()).ToDataRes(types.String)
 	},
@@ -12392,6 +12421,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudRunService.job.executionCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetExecutionCount()).ToDataRes(types.Int)
 	},
+	"gcp.project.cloudRunService.job.latestExecution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJob).GetLatestExecution()).ToDataRes(types.Resource("gcp.project.cloudRunService.job.execution"))
+	},
 	"gcp.project.cloudRunService.job.reconciling": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetReconciling()).ToDataRes(types.Bool)
 	},
@@ -12404,6 +12436,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudRunService.job.etag": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetEtag()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationUseDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJob).GetBinaryAuthorizationUseDefault()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJob).GetBinaryAuthorizationPolicy()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationBreakglassJustification": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJob).GetBinaryAuthorizationBreakglassJustification()).ToDataRes(types.String)
+	},
 	"gcp.project.cloudRunService.job.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
 	},
@@ -12412,6 +12453,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudRunService.job.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJob).GetManagedBy()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudRunService.job.execution.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJobExecution).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudRunService.job.execution.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJobExecution).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cloudRunService.job.execution.completedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJobExecution).GetCompletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cloudRunService.job.execution.completionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceJobExecution).GetCompletionStatus()).ToDataRes(types.String)
 	},
 	"gcp.project.cloudRunService.job.executionTemplate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceJobExecutionTemplate).GetId()).ToDataRes(types.String)
@@ -15530,6 +15583,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudSchedulerService.job.targetType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudSchedulerServiceJob).GetTargetType()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudSchedulerService.job.targetUrlHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudSchedulerServiceJob).GetTargetUrlHost()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudSchedulerService.job.targetUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudSchedulerServiceJob).GetTargetUrlScheme()).ToDataRes(types.String)
+	},
 	"gcp.project.cloudSchedulerService.job.oidcServiceAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudSchedulerServiceJob).GetOidcServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
 	},
@@ -15860,6 +15919,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.workbenchService.instance.enableThirdPartyIdentity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetEnableThirdPartyIdentity()).ToDataRes(types.Bool)
 	},
+	"gcp.project.workbenchService.instance.managedEndUserCredentialsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetManagedEndUserCredentialsEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.workbenchService.instance.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -15884,11 +15946,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.workbenchService.instance.updateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetUpdateTime()).ToDataRes(types.Time)
 	},
+	"gcp.project.workbenchService.instance.upgradeHistory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetUpgradeHistory()).ToDataRes(types.Array(types.Resource("gcp.project.workbenchService.instance.upgradeHistoryEntry")))
+	},
 	"gcp.project.workbenchService.instance.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
 	},
 	"gcp.project.workbenchService.instance.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).GetAction()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.targetVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).GetTargetVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"gcp.project.notebooksService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNotebooksService).GetProjectId()).ToDataRes(types.String)
@@ -17306,6 +17383,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.artifactRegistryService.repository.modeConfig.disableUpstreamValidation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).GetDisableUpstreamValidation()).ToDataRes(types.Bool)
 	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remotePublicRepository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).GetRemotePublicRepository()).ToDataRes(types.String)
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remotePublicRepositoryPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).GetRemotePublicRepositoryPath()).ToDataRes(types.String)
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remoteUpstreamUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).GetRemoteUpstreamUri()).ToDataRes(types.String)
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remoteCredentialsConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).GetRemoteCredentialsConfigured()).ToDataRes(types.Bool)
+	},
 	"gcp.project.artifactRegistryService.repository.upstreamPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectArtifactRegistryServiceRepositoryUpstreamPolicy).GetId()).ToDataRes(types.String)
 	},
@@ -17942,8 +18031,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.pipelineJob.error": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetError()).ToDataRes(types.Dict)
 	},
+	"gcp.project.vertexaiService.pipelineJob.tasks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetTasks()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.pipelineJob.task")))
+	},
+	"gcp.project.vertexaiService.pipelineJob.taskCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetTaskCount()).ToDataRes(types.Int)
+	},
 	"gcp.project.vertexaiService.pipelineJob.reservedIpRanges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetReservedIpRanges()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.pipelineJob.networkAttachment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetNetworkAttachment()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeerings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetDnsPeerings()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.pipelineJob.dnsPeering")))
 	},
 	"gcp.project.vertexaiService.pipelineJob.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetLabels()).ToDataRes(types.Map(types.String, types.String))
@@ -17962,6 +18063,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.pipelineJob.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePipelineJob).GetManagedBy()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetId()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.errorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobTask).GetErrorMessage()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).GetDomain()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.targetProjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).GetTargetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.targetNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).GetTargetNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
 	},
 	"gcp.project.vertexaiService.dataset.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceDataset).GetName()).ToDataRes(types.String)
@@ -18334,6 +18462,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.notebookRuntime.runtimeUser": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetRuntimeUser()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.notebookRuntime.notebookRuntimeTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetNotebookRuntimeTemplate()).ToDataRes(types.Resource("gcp.project.vertexaiService.notebookRuntimeTemplate"))
 	},
 	"gcp.project.vertexaiService.notebookRuntime.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
@@ -18824,6 +18955,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.persistentResource.resourceRuntimeSpec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePersistentResource).GetResourceRuntimeSpec()).ToDataRes(types.Dict)
 	},
+	"gcp.project.vertexaiService.persistentResource.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServicePersistentResource).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
 	"gcp.project.vertexaiService.persistentResource.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePersistentResource).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -18883,6 +19017,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.schedule.nextRunTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetNextRunTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.schedule.requestType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetRequestType()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.schedule.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.vertexaiService.schedule.executionUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetExecutionUser()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.schedule.network": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.vertexaiService.schedule.notebookRuntimeTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetNotebookRuntimeTemplate()).ToDataRes(types.Resource("gcp.project.vertexaiService.notebookRuntimeTemplate"))
+	},
+	"gcp.project.vertexaiService.schedule.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.schedule.lastPausedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastPausedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.schedule.lastResumedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetLastResumedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.schedule.pipelineJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetPipelineJobs()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.pipelineJob")))
+	},
+	"gcp.project.vertexaiService.schedule.notebookExecutionJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceSchedule).GetNotebookExecutionJobs()).ToDataRes(types.Array(types.Resource("gcp.project.vertexaiService.notebookExecutionJob")))
 	},
 	"gcp.project.vertexaiService.deploymentResourcePool.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceDeploymentResourcePool).GetName()).ToDataRes(types.String)
@@ -19171,6 +19335,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.nextScheduleTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).GetNextScheduleTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.monitorIntervalSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).GetMonitorIntervalSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.alertEmails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).GetAlertEmails()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).GetLastRunAt()).ToDataRes(types.Time)
 	},
 	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).GetManagedBy()).ToDataRes(types.String)
@@ -21286,6 +21459,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.discoveryEngineService.dataConnector.identityRefreshInterval": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIdentityRefreshInterval()).ToDataRes(types.Int)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncTimeOfDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetSyncTimeOfDay()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncTimeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetSyncTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identitySyncTimeOfDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIdentitySyncTimeOfDay()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identitySyncTimeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetIdentitySyncTimeZone()).ToDataRes(types.String)
 	},
 	"gcp.project.discoveryEngineService.dataConnector.aclEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).GetAclEnabled()).ToDataRes(types.Bool)
@@ -24706,6 +24891,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.memorystoreService.instance.nodeSizeGb": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetNodeSizeGb()).ToDataRes(types.Int)
+	},
+	"gcp.project.memorystoreService.instance.preciseNodeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetPreciseNodeSizeGb()).ToDataRes(types.Float)
 	},
 	"gcp.project.memorystoreService.instance.engineVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetEngineVersion()).ToDataRes(types.String)
@@ -31838,6 +32026,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).DatasetRef, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionTitle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).ConditionTitle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionExpression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).ConditionExpression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.bigqueryService.dataset.accessEntry.conditionDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigqueryServiceDatasetAccessEntry).ConditionDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigqueryService.table.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigqueryServiceTable).__id, ok = v.Value.(string)
 		return
@@ -38530,6 +38730,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudRunServiceJob).ExecutionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudRunService.job.latestExecution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJob).LatestExecution, ok = plugin.RawToTValue[*mqlGcpProjectCloudRunServiceJobExecution](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudRunService.job.reconciling": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceJob).Reconciling, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -38546,6 +38750,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudRunServiceJob).Etag, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationUseDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJob).BinaryAuthorizationUseDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJob).BinaryAuthorizationPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.binaryAuthorizationBreakglassJustification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJob).BinaryAuthorizationBreakglassJustification, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudRunService.job.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceJob).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -38556,6 +38772,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudRunService.job.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceJob).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.execution.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJobExecution).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cloudRunService.job.execution.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJobExecution).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.execution.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJobExecution).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.execution.completedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJobExecution).CompletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.job.execution.completionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceJobExecution).CompletionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudRunService.job.executionTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43102,6 +43338,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudSchedulerServiceJob).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudSchedulerService.job.targetUrlHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudSchedulerServiceJob).TargetUrlHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudSchedulerService.job.targetUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudSchedulerServiceJob).TargetUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudSchedulerService.job.oidcServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudSchedulerServiceJob).OidcServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
 		return
@@ -43598,6 +43842,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectWorkbenchServiceInstance).EnableThirdPartyIdentity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.workbenchService.instance.managedEndUserCredentialsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ManagedEndUserCredentialsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.workbenchService.instance.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -43630,12 +43878,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectWorkbenchServiceInstance).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.workbenchService.instance.upgradeHistory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).UpgradeHistory, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.workbenchService.instance.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.workbenchService.instance.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.targetVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).TargetVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.upgradeHistoryEntry.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.project.notebooksService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -45702,6 +45974,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).DisableUpstreamValidation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remotePublicRepository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).RemotePublicRepository, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remotePublicRepositoryPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).RemotePublicRepositoryPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remoteUpstreamUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).RemoteUpstreamUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.artifactRegistryService.repository.modeConfig.remoteCredentialsConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig).RemoteCredentialsConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.artifactRegistryService.repository.upstreamPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectArtifactRegistryServiceRepositoryUpstreamPolicy).__id, ok = v.Value.(string)
 		return
@@ -46610,8 +46898,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServicePipelineJob).Error, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.pipelineJob.tasks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJob).Tasks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.taskCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJob).TaskCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.pipelineJob.reservedIpRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServicePipelineJob).ReservedIpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.networkAttachment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJob).NetworkAttachment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeerings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJob).DnsPeerings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.pipelineJob.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46636,6 +46940,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.pipelineJob.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServicePipelineJob).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.task.errorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobTask).ErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.targetProjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).TargetProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.pipelineJob.dnsPeering.targetNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePipelineJobDnsPeering).TargetNetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47168,6 +47516,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.notebookRuntime.runtimeUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).RuntimeUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.notebookRuntime.notebookRuntimeTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceNotebookRuntime).NotebookRuntimeTemplate, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.notebookRuntime.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47862,6 +48214,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServicePersistentResource).ResourceRuntimeSpec, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.persistentResource.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServicePersistentResource).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.persistentResource.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServicePersistentResource).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -47944,6 +48300,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.schedule.nextRunTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceSchedule).NextRunTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.requestType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).RequestType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.executionUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).ExecutionUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.network": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).Network, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.notebookRuntimeTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).NotebookRuntimeTemplate, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.lastPausedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).LastPausedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.lastResumedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).LastResumedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.pipelineJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).PipelineJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.schedule.notebookExecutionJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceSchedule).NotebookExecutionJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.deploymentResourcePool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48356,6 +48752,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.nextScheduleTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).NextScheduleTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.monitorIntervalSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).MonitorIntervalSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.alertEmails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).AlertEmails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.modelDeploymentMonitoringJob.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -51428,6 +51836,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.discoveryEngineService.dataConnector.identityRefreshInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IdentityRefreshInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncTimeOfDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).SyncTimeOfDay, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.syncTimeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).SyncTimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identitySyncTimeOfDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IdentitySyncTimeOfDay, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.dataConnector.identitySyncTimeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataConnector).IdentitySyncTimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.discoveryEngineService.dataConnector.aclEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56464,6 +56888,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.memorystoreService.instance.nodeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).NodeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.memorystoreService.instance.preciseNodeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).PreciseNodeSizeGb, ok = plugin.RawToTValue[float64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.memorystoreService.instance.engineVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -73364,14 +73792,17 @@ type mqlGcpProjectBigqueryServiceDatasetAccessEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectBigqueryServiceDatasetAccessEntryInternal it will be used here
-	Id         plugin.TValue[string]
-	DatasetId  plugin.TValue[string]
-	Role       plugin.TValue[string]
-	EntityType plugin.TValue[string]
-	Entity     plugin.TValue[string]
-	ViewRef    plugin.TValue[any]
-	RoutineRef plugin.TValue[any]
-	DatasetRef plugin.TValue[any]
+	Id                   plugin.TValue[string]
+	DatasetId            plugin.TValue[string]
+	Role                 plugin.TValue[string]
+	EntityType           plugin.TValue[string]
+	Entity               plugin.TValue[string]
+	ViewRef              plugin.TValue[any]
+	RoutineRef           plugin.TValue[any]
+	DatasetRef           plugin.TValue[any]
+	ConditionTitle       plugin.TValue[string]
+	ConditionExpression  plugin.TValue[string]
+	ConditionDescription plugin.TValue[string]
 }
 
 // createGcpProjectBigqueryServiceDatasetAccessEntry creates a new instance of this resource
@@ -73441,6 +73872,18 @@ func (c *mqlGcpProjectBigqueryServiceDatasetAccessEntry) GetRoutineRef() *plugin
 
 func (c *mqlGcpProjectBigqueryServiceDatasetAccessEntry) GetDatasetRef() *plugin.TValue[any] {
 	return &c.DatasetRef
+}
+
+func (c *mqlGcpProjectBigqueryServiceDatasetAccessEntry) GetConditionTitle() *plugin.TValue[string] {
+	return &c.ConditionTitle
+}
+
+func (c *mqlGcpProjectBigqueryServiceDatasetAccessEntry) GetConditionExpression() *plugin.TValue[string] {
+	return &c.ConditionExpression
+}
+
+func (c *mqlGcpProjectBigqueryServiceDatasetAccessEntry) GetConditionDescription() *plugin.TValue[string] {
+	return &c.ConditionDescription
 }
 
 // mqlGcpProjectBigqueryServiceTable for the gcp.project.bigqueryService.table resource
@@ -75546,7 +75989,9 @@ func (c *mqlGcpProjectDnsServiceManagedzone) GetLabels() *plugin.TValue[map[stri
 }
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetCloudLoggingEnabled() *plugin.TValue[bool] {
-	return &c.CloudLoggingEnabled
+	return plugin.GetOrCompute[bool](&c.CloudLoggingEnabled, func() (bool, error) {
+		return c.cloudLoggingEnabled()
+	})
 }
 
 func (c *mqlGcpProjectDnsServiceManagedzone) GetDnssecEnabled() *plugin.TValue[bool] {
@@ -79934,7 +80379,7 @@ func (c *mqlGcpProjectPubsubService) GetSchemas() *plugin.TValue[[]any] {
 type mqlGcpProjectPubsubServiceTopic struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceTopicInternal it will be used here
+	mqlGcpProjectPubsubServiceTopicInternal
 	ProjectId     plugin.TValue[string]
 	Project       plugin.TValue[*mqlGcpProject]
 	Name          plugin.TValue[string]
@@ -80326,7 +80771,7 @@ func (c *mqlGcpProjectPubsubServiceTopicConfigMessagestoragepolicy) GetEnforceIn
 type mqlGcpProjectPubsubServiceSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceSubscriptionInternal it will be used here
+	mqlGcpProjectPubsubServiceSubscriptionInternal
 	ProjectId plugin.TValue[string]
 	Project   plugin.TValue[*mqlGcpProject]
 	Name      plugin.TValue[string]
@@ -89404,35 +89849,39 @@ type mqlGcpProjectCloudRunServiceJob struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectCloudRunServiceJobInternal
-	Id                 plugin.TValue[string]
-	ProjectId          plugin.TValue[string]
-	Project            plugin.TValue[*mqlGcpProject]
-	Region             plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Generation         plugin.TValue[int64]
-	Labels             plugin.TValue[map[string]any]
-	Annotations        plugin.TValue[map[string]any]
-	Created            plugin.TValue[*time.Time]
-	Updated            plugin.TValue[*time.Time]
-	Deleted            plugin.TValue[*time.Time]
-	Expired            plugin.TValue[*time.Time]
-	Creator            plugin.TValue[string]
-	LastModifier       plugin.TValue[string]
-	Client             plugin.TValue[string]
-	ClientVersion      plugin.TValue[string]
-	LaunchStage        plugin.TValue[string]
-	Template           plugin.TValue[*mqlGcpProjectCloudRunServiceJobExecutionTemplate]
-	ObservedGeneration plugin.TValue[int64]
-	TerminalCondition  plugin.TValue[*mqlGcpProjectCloudRunServiceCondition]
-	Conditions         plugin.TValue[[]any]
-	ExecutionCount     plugin.TValue[int64]
-	Reconciling        plugin.TValue[bool]
-	SatisfiesPzs       plugin.TValue[bool]
-	Uid                plugin.TValue[string]
-	Etag               plugin.TValue[string]
-	IamPolicy          plugin.TValue[[]any]
-	EncryptionKeyRef   plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	ManagedBy          plugin.TValue[string]
+	Id                                         plugin.TValue[string]
+	ProjectId                                  plugin.TValue[string]
+	Project                                    plugin.TValue[*mqlGcpProject]
+	Region                                     plugin.TValue[string]
+	Name                                       plugin.TValue[string]
+	Generation                                 plugin.TValue[int64]
+	Labels                                     plugin.TValue[map[string]any]
+	Annotations                                plugin.TValue[map[string]any]
+	Created                                    plugin.TValue[*time.Time]
+	Updated                                    plugin.TValue[*time.Time]
+	Deleted                                    plugin.TValue[*time.Time]
+	Expired                                    plugin.TValue[*time.Time]
+	Creator                                    plugin.TValue[string]
+	LastModifier                               plugin.TValue[string]
+	Client                                     plugin.TValue[string]
+	ClientVersion                              plugin.TValue[string]
+	LaunchStage                                plugin.TValue[string]
+	Template                                   plugin.TValue[*mqlGcpProjectCloudRunServiceJobExecutionTemplate]
+	ObservedGeneration                         plugin.TValue[int64]
+	TerminalCondition                          plugin.TValue[*mqlGcpProjectCloudRunServiceCondition]
+	Conditions                                 plugin.TValue[[]any]
+	ExecutionCount                             plugin.TValue[int64]
+	LatestExecution                            plugin.TValue[*mqlGcpProjectCloudRunServiceJobExecution]
+	Reconciling                                plugin.TValue[bool]
+	SatisfiesPzs                               plugin.TValue[bool]
+	Uid                                        plugin.TValue[string]
+	Etag                                       plugin.TValue[string]
+	BinaryAuthorizationUseDefault              plugin.TValue[bool]
+	BinaryAuthorizationPolicy                  plugin.TValue[string]
+	BinaryAuthorizationBreakglassJustification plugin.TValue[string]
+	IamPolicy                                  plugin.TValue[[]any]
+	EncryptionKeyRef                           plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	ManagedBy                                  plugin.TValue[string]
 }
 
 // createGcpProjectCloudRunServiceJob creates a new instance of this resource
@@ -89572,6 +90021,10 @@ func (c *mqlGcpProjectCloudRunServiceJob) GetExecutionCount() *plugin.TValue[int
 	return &c.ExecutionCount
 }
 
+func (c *mqlGcpProjectCloudRunServiceJob) GetLatestExecution() *plugin.TValue[*mqlGcpProjectCloudRunServiceJobExecution] {
+	return &c.LatestExecution
+}
+
 func (c *mqlGcpProjectCloudRunServiceJob) GetReconciling() *plugin.TValue[bool] {
 	return &c.Reconciling
 }
@@ -89586,6 +90039,18 @@ func (c *mqlGcpProjectCloudRunServiceJob) GetUid() *plugin.TValue[string] {
 
 func (c *mqlGcpProjectCloudRunServiceJob) GetEtag() *plugin.TValue[string] {
 	return &c.Etag
+}
+
+func (c *mqlGcpProjectCloudRunServiceJob) GetBinaryAuthorizationUseDefault() *plugin.TValue[bool] {
+	return &c.BinaryAuthorizationUseDefault
+}
+
+func (c *mqlGcpProjectCloudRunServiceJob) GetBinaryAuthorizationPolicy() *plugin.TValue[string] {
+	return &c.BinaryAuthorizationPolicy
+}
+
+func (c *mqlGcpProjectCloudRunServiceJob) GetBinaryAuthorizationBreakglassJustification() *plugin.TValue[string] {
+	return &c.BinaryAuthorizationBreakglassJustification
 }
 
 func (c *mqlGcpProjectCloudRunServiceJob) GetIamPolicy() *plugin.TValue[[]any] {
@@ -89624,6 +90089,65 @@ func (c *mqlGcpProjectCloudRunServiceJob) GetManagedBy() *plugin.TValue[string] 
 	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
 		return c.managedBy()
 	})
+}
+
+// mqlGcpProjectCloudRunServiceJobExecution for the gcp.project.cloudRunService.job.execution resource
+type mqlGcpProjectCloudRunServiceJobExecution struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCloudRunServiceJobExecutionInternal it will be used here
+	Name             plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	CompletedAt      plugin.TValue[*time.Time]
+	CompletionStatus plugin.TValue[string]
+}
+
+// createGcpProjectCloudRunServiceJobExecution creates a new instance of this resource
+func createGcpProjectCloudRunServiceJobExecution(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCloudRunServiceJobExecution{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cloudRunService.job.execution", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) MqlName() string {
+	return "gcp.project.cloudRunService.job.execution"
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) GetCompletedAt() *plugin.TValue[*time.Time] {
+	return &c.CompletedAt
+}
+
+func (c *mqlGcpProjectCloudRunServiceJobExecution) GetCompletionStatus() *plugin.TValue[string] {
+	return &c.CompletionStatus
 }
 
 // mqlGcpProjectCloudRunServiceJobExecutionTemplate for the gcp.project.cloudRunService.job.executionTemplate resource
@@ -100455,6 +100979,8 @@ type mqlGcpProjectCloudSchedulerServiceJob struct {
 	UserUpdateTime      plugin.TValue[*time.Time]
 	RetryConfig         plugin.TValue[*mqlGcpRetryConfig]
 	TargetType          plugin.TValue[string]
+	TargetUrlHost       plugin.TValue[string]
+	TargetUrlScheme     plugin.TValue[string]
 	OidcServiceAccount  plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
 	OauthServiceAccount plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
 }
@@ -100538,6 +101064,14 @@ func (c *mqlGcpProjectCloudSchedulerServiceJob) GetRetryConfig() *plugin.TValue[
 
 func (c *mqlGcpProjectCloudSchedulerServiceJob) GetTargetType() *plugin.TValue[string] {
 	return &c.TargetType
+}
+
+func (c *mqlGcpProjectCloudSchedulerServiceJob) GetTargetUrlHost() *plugin.TValue[string] {
+	return &c.TargetUrlHost
+}
+
+func (c *mqlGcpProjectCloudSchedulerServiceJob) GetTargetUrlScheme() *plugin.TValue[string] {
+	return &c.TargetUrlScheme
 }
 
 func (c *mqlGcpProjectCloudSchedulerServiceJob) GetOidcServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
@@ -101763,28 +102297,30 @@ type mqlGcpProjectWorkbenchServiceInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectWorkbenchServiceInstanceInternal
-	ProjectId                plugin.TValue[string]
-	Project                  plugin.TValue[*mqlGcpProject]
-	Name                     plugin.TValue[string]
-	Location                 plugin.TValue[string]
-	State                    plugin.TValue[string]
-	HealthState              plugin.TValue[string]
-	ProxyUri                 plugin.TValue[string]
-	Creator                  plugin.TValue[string]
-	InstanceOwners           plugin.TValue[[]any]
-	DisableProxyAccess       plugin.TValue[bool]
-	EnableDeletionProtection plugin.TValue[bool]
-	EnableThirdPartyIdentity plugin.TValue[bool]
-	Labels                   plugin.TValue[map[string]any]
-	GceSetup                 plugin.TValue[any]
-	DisablePublicIp          plugin.TValue[bool]
-	ServiceAccounts          plugin.TValue[[]any]
-	Networks                 plugin.TValue[[]any]
-	Subnetworks              plugin.TValue[[]any]
-	CreateTime               plugin.TValue[*time.Time]
-	UpdateTime               plugin.TValue[*time.Time]
-	IamPolicy                plugin.TValue[[]any]
-	Public                   plugin.TValue[bool]
+	ProjectId                        plugin.TValue[string]
+	Project                          plugin.TValue[*mqlGcpProject]
+	Name                             plugin.TValue[string]
+	Location                         plugin.TValue[string]
+	State                            plugin.TValue[string]
+	HealthState                      plugin.TValue[string]
+	ProxyUri                         plugin.TValue[string]
+	Creator                          plugin.TValue[string]
+	InstanceOwners                   plugin.TValue[[]any]
+	DisableProxyAccess               plugin.TValue[bool]
+	EnableDeletionProtection         plugin.TValue[bool]
+	EnableThirdPartyIdentity         plugin.TValue[bool]
+	ManagedEndUserCredentialsEnabled plugin.TValue[bool]
+	Labels                           plugin.TValue[map[string]any]
+	GceSetup                         plugin.TValue[any]
+	DisablePublicIp                  plugin.TValue[bool]
+	ServiceAccounts                  plugin.TValue[[]any]
+	Networks                         plugin.TValue[[]any]
+	Subnetworks                      plugin.TValue[[]any]
+	CreateTime                       plugin.TValue[*time.Time]
+	UpdateTime                       plugin.TValue[*time.Time]
+	UpgradeHistory                   plugin.TValue[[]any]
+	IamPolicy                        plugin.TValue[[]any]
+	Public                           plugin.TValue[bool]
 }
 
 // createGcpProjectWorkbenchServiceInstance creates a new instance of this resource
@@ -101884,6 +102420,10 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetEnableThirdPartyIdentity() *p
 	return &c.EnableThirdPartyIdentity
 }
 
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetManagedEndUserCredentialsEnabled() *plugin.TValue[bool] {
+	return &c.ManagedEndUserCredentialsEnabled
+}
+
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetLabels() *plugin.TValue[map[string]any] {
 	return &c.Labels
 }
@@ -101952,6 +102492,10 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetUpdateTime() *plugin.TValue[*
 	return &c.UpdateTime
 }
 
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetUpgradeHistory() *plugin.TValue[[]any] {
+	return &c.UpgradeHistory
+}
+
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetIamPolicy() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -101972,6 +102516,65 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetPublic() *plugin.TValue[bool]
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
 	})
+}
+
+// mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry for the gcp.project.workbenchService.instance.upgradeHistoryEntry resource
+type mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntryInternal it will be used here
+	Action        plugin.TValue[string]
+	State         plugin.TValue[string]
+	TargetVersion plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+}
+
+// createGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry creates a new instance of this resource
+func createGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.workbenchService.instance.upgradeHistoryEntry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) MqlName() string {
+	return "gcp.project.workbenchService.instance.upgradeHistoryEntry"
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) GetTargetVersion() *plugin.TValue[string] {
+	return &c.TargetVersion
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstanceUpgradeHistoryEntry) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlGcpProjectNotebooksService for the gcp.project.notebooksService resource
@@ -106309,7 +106912,9 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetSizeBytes() *plugin.
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetRegistryUri() *plugin.TValue[string] {
-	return &c.RegistryUri
+	return plugin.GetOrCompute[string](&c.RegistryUri, func() (string, error) {
+		return c.registryUri()
+	})
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetSatisfiesPzs() *plugin.TValue[bool] {
@@ -106329,7 +106934,19 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetVulnerabilityScannin
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetCleanupPolicies() *plugin.TValue[[]any] {
-	return &c.CleanupPolicies
+	return plugin.GetOrCompute[[]any](&c.CleanupPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.artifactRegistryService.repository", c.__id, "cleanupPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cleanupPolicies()
+	})
 }
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepository) GetFormatConfig() *plugin.TValue[*mqlGcpProjectArtifactRegistryServiceRepositoryFormatConfig] {
@@ -106918,6 +107535,10 @@ type mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig struct {
 	UpstreamPolicies            plugin.TValue[[]any]
 	RemoteRepositoryDescription plugin.TValue[string]
 	DisableUpstreamValidation   plugin.TValue[bool]
+	RemotePublicRepository      plugin.TValue[string]
+	RemotePublicRepositoryPath  plugin.TValue[string]
+	RemoteUpstreamUri           plugin.TValue[string]
+	RemoteCredentialsConfigured plugin.TValue[bool]
 }
 
 // createGcpProjectArtifactRegistryServiceRepositoryModeConfig creates a new instance of this resource
@@ -106971,6 +107592,22 @@ func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetRemoteRepo
 
 func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetDisableUpstreamValidation() *plugin.TValue[bool] {
 	return &c.DisableUpstreamValidation
+}
+
+func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetRemotePublicRepository() *plugin.TValue[string] {
+	return &c.RemotePublicRepository
+}
+
+func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetRemotePublicRepositoryPath() *plugin.TValue[string] {
+	return &c.RemotePublicRepositoryPath
+}
+
+func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetRemoteUpstreamUri() *plugin.TValue[string] {
+	return &c.RemoteUpstreamUri
+}
+
+func (c *mqlGcpProjectArtifactRegistryServiceRepositoryModeConfig) GetRemoteCredentialsConfigured() *plugin.TValue[bool] {
+	return &c.RemoteCredentialsConfigured
 }
 
 // mqlGcpProjectArtifactRegistryServiceRepositoryUpstreamPolicy for the gcp.project.artifactRegistryService.repository.upstreamPolicy resource
@@ -109163,7 +109800,11 @@ type mqlGcpProjectVertexaiServicePipelineJob struct {
 	TemplateMetadata  plugin.TValue[any]
 	ScheduleRef       plugin.TValue[*mqlGcpProjectVertexaiServiceSchedule]
 	Error             plugin.TValue[any]
+	Tasks             plugin.TValue[[]any]
+	TaskCount         plugin.TValue[int64]
 	ReservedIpRanges  plugin.TValue[[]any]
+	NetworkAttachment plugin.TValue[string]
+	DnsPeerings       plugin.TValue[[]any]
 	Labels            plugin.TValue[map[string]any]
 	CreatedAt         plugin.TValue[*time.Time]
 	UpdatedAt         plugin.TValue[*time.Time]
@@ -109313,8 +109954,24 @@ func (c *mqlGcpProjectVertexaiServicePipelineJob) GetError() *plugin.TValue[any]
 	return &c.Error
 }
 
+func (c *mqlGcpProjectVertexaiServicePipelineJob) GetTasks() *plugin.TValue[[]any] {
+	return &c.Tasks
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJob) GetTaskCount() *plugin.TValue[int64] {
+	return &c.TaskCount
+}
+
 func (c *mqlGcpProjectVertexaiServicePipelineJob) GetReservedIpRanges() *plugin.TValue[[]any] {
 	return &c.ReservedIpRanges
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJob) GetNetworkAttachment() *plugin.TValue[string] {
+	return &c.NetworkAttachment
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJob) GetDnsPeerings() *plugin.TValue[[]any] {
+	return &c.DnsPeerings
 }
 
 func (c *mqlGcpProjectVertexaiServicePipelineJob) GetLabels() *plugin.TValue[map[string]any] {
@@ -109340,6 +109997,141 @@ func (c *mqlGcpProjectVertexaiServicePipelineJob) GetEndTime() *plugin.TValue[*t
 func (c *mqlGcpProjectVertexaiServicePipelineJob) GetManagedBy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
 		return c.managedBy()
+	})
+}
+
+// mqlGcpProjectVertexaiServicePipelineJobTask for the gcp.project.vertexaiService.pipelineJob.task resource
+type mqlGcpProjectVertexaiServicePipelineJobTask struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectVertexaiServicePipelineJobTaskInternal it will be used here
+	Id           plugin.TValue[int64]
+	Name         plugin.TValue[string]
+	State        plugin.TValue[string]
+	StartedAt    plugin.TValue[*time.Time]
+	EndedAt      plugin.TValue[*time.Time]
+	ErrorMessage plugin.TValue[string]
+}
+
+// createGcpProjectVertexaiServicePipelineJobTask creates a new instance of this resource
+func createGcpProjectVertexaiServicePipelineJobTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServicePipelineJobTask{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.pipelineJob.task", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) MqlName() string {
+	return "gcp.project.vertexaiService.pipelineJob.task"
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobTask) GetErrorMessage() *plugin.TValue[string] {
+	return &c.ErrorMessage
+}
+
+// mqlGcpProjectVertexaiServicePipelineJobDnsPeering for the gcp.project.vertexaiService.pipelineJob.dnsPeering resource
+type mqlGcpProjectVertexaiServicePipelineJobDnsPeering struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectVertexaiServicePipelineJobDnsPeeringInternal
+	Domain          plugin.TValue[string]
+	TargetProjectId plugin.TValue[string]
+	TargetNetwork   plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+}
+
+// createGcpProjectVertexaiServicePipelineJobDnsPeering creates a new instance of this resource
+func createGcpProjectVertexaiServicePipelineJobDnsPeering(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectVertexaiServicePipelineJobDnsPeering{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.vertexaiService.pipelineJob.dnsPeering", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) MqlName() string {
+	return "gcp.project.vertexaiService.pipelineJob.dnsPeering"
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) GetTargetProjectId() *plugin.TValue[string] {
+	return &c.TargetProjectId
+}
+
+func (c *mqlGcpProjectVertexaiServicePipelineJobDnsPeering) GetTargetNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.TargetNetwork, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.pipelineJob.dnsPeering", c.__id, "targetNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.targetNetwork()
 	})
 }
 
@@ -110505,37 +111297,38 @@ type mqlGcpProjectVertexaiServiceNotebookRuntime struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectVertexaiServiceNotebookRuntimeInternal
-	Name                 plugin.TValue[string]
-	Location             plugin.TValue[string]
-	DisplayName          plugin.TValue[string]
-	Description          plugin.TValue[string]
-	RuntimeUser          plugin.TValue[string]
-	ServiceAccount       plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
-	ProxyUri             plugin.TValue[string]
-	HealthState          plugin.TValue[string]
-	RuntimeState         plugin.TValue[string]
-	NotebookRuntimeType  plugin.TValue[string]
-	IsUpgradable         plugin.TValue[bool]
-	Version              plugin.TValue[string]
-	NetworkTags          plugin.TValue[[]any]
-	MachineSpec          plugin.TValue[any]
-	NetworkSpec          plugin.TValue[any]
-	EnableInternetAccess plugin.TValue[bool]
-	Network              plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
-	Subnetwork           plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
-	IdleShutdownConfig   plugin.TValue[any]
-	EucConfig            plugin.TValue[any]
-	EucDisabled          plugin.TValue[bool]
-	BypassActasCheck     plugin.TValue[bool]
-	ShieldedVmConfig     plugin.TValue[any]
-	EnableSecureBoot     plugin.TValue[bool]
-	SoftwareConfig       plugin.TValue[any]
-	Labels               plugin.TValue[map[string]any]
-	EncryptionSpec       plugin.TValue[any]
-	KmsKey               plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	CreatedAt            plugin.TValue[*time.Time]
-	UpdatedAt            plugin.TValue[*time.Time]
-	ExpirationTime       plugin.TValue[*time.Time]
+	Name                    plugin.TValue[string]
+	Location                plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	RuntimeUser             plugin.TValue[string]
+	NotebookRuntimeTemplate plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate]
+	ServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	ProxyUri                plugin.TValue[string]
+	HealthState             plugin.TValue[string]
+	RuntimeState            plugin.TValue[string]
+	NotebookRuntimeType     plugin.TValue[string]
+	IsUpgradable            plugin.TValue[bool]
+	Version                 plugin.TValue[string]
+	NetworkTags             plugin.TValue[[]any]
+	MachineSpec             plugin.TValue[any]
+	NetworkSpec             plugin.TValue[any]
+	EnableInternetAccess    plugin.TValue[bool]
+	Network                 plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	Subnetwork              plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
+	IdleShutdownConfig      plugin.TValue[any]
+	EucConfig               plugin.TValue[any]
+	EucDisabled             plugin.TValue[bool]
+	BypassActasCheck        plugin.TValue[bool]
+	ShieldedVmConfig        plugin.TValue[any]
+	EnableSecureBoot        plugin.TValue[bool]
+	SoftwareConfig          plugin.TValue[any]
+	Labels                  plugin.TValue[map[string]any]
+	EncryptionSpec          plugin.TValue[any]
+	KmsKey                  plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	ExpirationTime          plugin.TValue[*time.Time]
 }
 
 // createGcpProjectVertexaiServiceNotebookRuntime creates a new instance of this resource
@@ -110593,6 +111386,22 @@ func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetDescription() *plugin.T
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetRuntimeUser() *plugin.TValue[string] {
 	return &c.RuntimeUser
+}
+
+func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetNotebookRuntimeTemplate() *plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate](&c.NotebookRuntimeTemplate, func() (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.notebookRuntime", c.__id, "notebookRuntimeTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate), nil
+			}
+		}
+
+		return c.notebookRuntimeTemplate()
+	})
 }
 
 func (c *mqlGcpProjectVertexaiServiceNotebookRuntime) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
@@ -112083,6 +112892,7 @@ type mqlGcpProjectVertexaiServicePersistentResource struct {
 	ReservedIpRanges    plugin.TValue[[]any]
 	ResourcePools       plugin.TValue[[]any]
 	ResourceRuntimeSpec plugin.TValue[any]
+	ServiceAccount      plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
 	Labels              plugin.TValue[map[string]any]
 	EncryptionSpec      plugin.TValue[any]
 	KmsKey              plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
@@ -112168,6 +112978,22 @@ func (c *mqlGcpProjectVertexaiServicePersistentResource) GetResourceRuntimeSpec(
 	return &c.ResourceRuntimeSpec
 }
 
+func (c *mqlGcpProjectVertexaiServicePersistentResource) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.persistentResource", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
 func (c *mqlGcpProjectVertexaiServicePersistentResource) GetLabels() *plugin.TValue[map[string]any] {
 	return &c.Labels
 }
@@ -112208,21 +113034,31 @@ func (c *mqlGcpProjectVertexaiServicePersistentResource) GetUpdatedAt() *plugin.
 type mqlGcpProjectVertexaiServiceSchedule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectVertexaiServiceScheduleInternal it will be used here
-	Name                  plugin.TValue[string]
-	DisplayName           plugin.TValue[string]
-	State                 plugin.TValue[string]
-	Cron                  plugin.TValue[string]
-	MaxRunCount           plugin.TValue[int64]
-	StartedRunCount       plugin.TValue[int64]
-	MaxConcurrentRunCount plugin.TValue[int64]
-	AllowQueueing         plugin.TValue[bool]
-	CatchUp               plugin.TValue[bool]
-	StartedAt             plugin.TValue[*time.Time]
-	EndedAt               plugin.TValue[*time.Time]
-	CreatedAt             plugin.TValue[*time.Time]
-	UpdatedAt             plugin.TValue[*time.Time]
-	NextRunTime           plugin.TValue[*time.Time]
+	mqlGcpProjectVertexaiServiceScheduleInternal
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Cron                    plugin.TValue[string]
+	MaxRunCount             plugin.TValue[int64]
+	StartedRunCount         plugin.TValue[int64]
+	MaxConcurrentRunCount   plugin.TValue[int64]
+	AllowQueueing           plugin.TValue[bool]
+	CatchUp                 plugin.TValue[bool]
+	StartedAt               plugin.TValue[*time.Time]
+	EndedAt                 plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	NextRunTime             plugin.TValue[*time.Time]
+	RequestType             plugin.TValue[string]
+	ServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	ExecutionUser           plugin.TValue[string]
+	Network                 plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	NotebookRuntimeTemplate plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate]
+	LastRunAt               plugin.TValue[*time.Time]
+	LastPausedAt            plugin.TValue[*time.Time]
+	LastResumedAt           plugin.TValue[*time.Time]
+	PipelineJobs            plugin.TValue[[]any]
+	NotebookExecutionJobs   plugin.TValue[[]any]
 }
 
 // createGcpProjectVertexaiServiceSchedule creates a new instance of this resource
@@ -112316,6 +113152,106 @@ func (c *mqlGcpProjectVertexaiServiceSchedule) GetUpdatedAt() *plugin.TValue[*ti
 
 func (c *mqlGcpProjectVertexaiServiceSchedule) GetNextRunTime() *plugin.TValue[*time.Time] {
 	return &c.NextRunTime
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetRequestType() *plugin.TValue[string] {
+	return &c.RequestType
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.schedule", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetExecutionUser() *plugin.TValue[string] {
+	return &c.ExecutionUser
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.Network, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.schedule", c.__id, "network")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.network()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetNotebookRuntimeTemplate() *plugin.TValue[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate](&c.NotebookRuntimeTemplate, func() (*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.schedule", c.__id, "notebookRuntimeTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate), nil
+			}
+		}
+
+		return c.notebookRuntimeTemplate()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastPausedAt() *plugin.TValue[*time.Time] {
+	return &c.LastPausedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetLastResumedAt() *plugin.TValue[*time.Time] {
+	return &c.LastResumedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetPipelineJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PipelineJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.schedule", c.__id, "pipelineJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pipelineJobs()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceSchedule) GetNotebookExecutionJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NotebookExecutionJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.schedule", c.__id, "notebookExecutionJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notebookExecutionJobs()
+	})
 }
 
 // mqlGcpProjectVertexaiServiceDeploymentResourcePool for the gcp.project.vertexaiService.deploymentResourcePool resource
@@ -113205,6 +114141,9 @@ type mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob struct {
 	CreatedAt                    plugin.TValue[*time.Time]
 	UpdatedAt                    plugin.TValue[*time.Time]
 	NextScheduleTime             plugin.TValue[*time.Time]
+	MonitorIntervalSeconds       plugin.TValue[int64]
+	AlertEmails                  plugin.TValue[[]any]
+	LastRunAt                    plugin.TValue[*time.Time]
 	ManagedBy                    plugin.TValue[string]
 }
 
@@ -113315,6 +114254,18 @@ func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetUpdatedAt(
 
 func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetNextScheduleTime() *plugin.TValue[*time.Time] {
 	return &c.NextScheduleTime
+}
+
+func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetMonitorIntervalSeconds() *plugin.TValue[int64] {
+	return &c.MonitorIntervalSeconds
+}
+
+func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetAlertEmails() *plugin.TValue[[]any] {
+	return &c.AlertEmails
+}
+
+func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
 }
 
 func (c *mqlGcpProjectVertexaiServiceModelDeploymentMonitoringJob) GetManagedBy() *plugin.TValue[string] {
@@ -120735,6 +121686,10 @@ type mqlGcpProjectDiscoveryEngineServiceDataConnector struct {
 	AutoRunDisabled                  plugin.TValue[bool]
 	HybridIngestionDisabled          plugin.TValue[bool]
 	IdentityRefreshInterval          plugin.TValue[int64]
+	SyncTimeOfDay                    plugin.TValue[string]
+	SyncTimeZone                     plugin.TValue[string]
+	IdentitySyncTimeOfDay            plugin.TValue[string]
+	IdentitySyncTimeZone             plugin.TValue[string]
 	AclEnabled                       plugin.TValue[bool]
 	VpcscEnabled                     plugin.TValue[bool]
 	StaticIpEnabled                  plugin.TValue[bool]
@@ -120889,6 +121844,22 @@ func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetHybridIngestionDis
 
 func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIdentityRefreshInterval() *plugin.TValue[int64] {
 	return &c.IdentityRefreshInterval
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetSyncTimeOfDay() *plugin.TValue[string] {
+	return &c.SyncTimeOfDay
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetSyncTimeZone() *plugin.TValue[string] {
+	return &c.SyncTimeZone
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIdentitySyncTimeOfDay() *plugin.TValue[string] {
+	return &c.IdentitySyncTimeOfDay
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetIdentitySyncTimeZone() *plugin.TValue[string] {
+	return &c.IdentitySyncTimeZone
 }
 
 func (c *mqlGcpProjectDiscoveryEngineServiceDataConnector) GetAclEnabled() *plugin.TValue[bool] {
@@ -131835,7 +132806,7 @@ func (c *mqlGcpProjectPrivilegedAccessManagerServiceGrant) GetUpdateTime() *plug
 type mqlGcpProjectIapService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectIapServiceInternal it will be used here
+	mqlGcpProjectIapServiceInternal
 	ProjectId        plugin.TValue[string]
 	Brands           plugin.TValue[[]any]
 	TunnelDestGroups plugin.TValue[[]any]
@@ -133628,6 +134599,7 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	ReplicaCount                   plugin.TValue[int64]
 	ShardCount                     plugin.TValue[int64]
 	NodeSizeGb                     plugin.TValue[int64]
+	PreciseNodeSizeGb              plugin.TValue[float64]
 	EngineVersion                  plugin.TValue[string]
 	EngineConfigs                  plugin.TValue[map[string]any]
 	AuthorizationMode              plugin.TValue[string]
@@ -133759,6 +134731,10 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetShardCount() *plugin.TValue
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetNodeSizeGb() *plugin.TValue[int64] {
 	return &c.NodeSizeGb
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetPreciseNodeSizeGb() *plugin.TValue[float64] {
+	return &c.PreciseNodeSizeGb
 }
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetEngineVersion() *plugin.TValue[string] {

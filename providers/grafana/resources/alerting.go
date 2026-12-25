@@ -98,37 +98,59 @@ func (c *mqlGrafanaContactPoint) contactPointSettings() map[string]any {
 	return m
 }
 
-// contactPointURL returns the URL configured on the contact point. Different
-// contact-point types use different keys (slack=url, webhook=url,
-// pagerduty=integrationKey not URL, etc.).
-func contactPointURL(cpType string, settings map[string]any) string {
-	if settings == nil {
-		return ""
-	}
-	candidates := []string{"url", "endpointUrl", "apiUrl", "webhook", "webhookUrl"}
-	for _, k := range candidates {
-		if v, ok := settings[k]; ok {
-			if s, ok := v.(string); ok && s != "" {
-				return s
-			}
+// redactedValue is what the provisioning API returns in place of a secret.
+// Slack and Discord webhook URLs are secrets, for example.
+const redactedValue = "[REDACTED]"
+
+// contactPointURLKeys are the settings that hold a receiver's URL. The names
+// differ by contact point type.
+var contactPointURLKeys = []string{"url", "endpointUrl", "apiUrl", "api_url", "kafkaRestProxy", "webhook", "webhookUrl"}
+
+// contactPointURL returns the URL configured on the contact point, or an empty
+// string if there is none. redacted is true when Grafana withheld it. A nil
+// settings map reads as one without a URL.
+func contactPointURL(settings map[string]any) (url string, redacted bool) {
+	for _, k := range contactPointURLKeys {
+		s, _ := settings[k].(string)
+		switch s {
+		case "":
+		case redactedValue:
+			return "", true
+		default:
+			return s, false
 		}
 	}
-	return ""
+	return "", false
 }
 
 func (c *mqlGrafanaContactPoint) url() (string, error) {
-	return contactPointURL(c.Type.Data, c.contactPointSettings()), nil
+	u, redacted := contactPointURL(c.contactPointSettings())
+	if redacted {
+		c.Url.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return u, nil
 }
 
-// isHttps reports whether the configured URL uses HTTPS. For contact-point
-// types that have no URL (e.g., email, sms, prometheus alertmanager via
-// internal addressing), this returns true so the field is not falsely flagged.
-func (c *mqlGrafanaContactPoint) isHttps() (bool, error) {
-	u := contactPointURL(c.Type.Data, c.contactPointSettings())
-	if u == "" {
-		return true, nil
+// contactPointURLIsHTTPS reports whether every address in u uses HTTPS. An
+// Alertmanager contact point takes several addresses separated by commas. No
+// URL at all (email, for example) counts as HTTPS so it is not flagged.
+func contactPointURLIsHTTPS(u string) bool {
+	for part := range strings.SplitSeq(u, ",") {
+		part = strings.ToLower(strings.TrimSpace(part))
+		if part != "" && !strings.HasPrefix(part, "https://") {
+			return false
+		}
 	}
-	return strings.HasPrefix(strings.ToLower(u), "https://"), nil
+	return true
+}
+
+func (c *mqlGrafanaContactPoint) isHttps() (bool, error) {
+	u, redacted := contactPointURL(c.contactPointSettings())
+	if redacted {
+		c.IsHttps.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return contactPointURLIsHTTPS(u), nil
 }
 
 // contactPointTLSSkipVerify reports whether the contact-point settings disable
@@ -158,18 +180,21 @@ func (c *mqlGrafanaContactPoint) tlsSkipVerify() (bool, error) {
 	return contactPointTLSSkipVerify(c.contactPointSettings()), nil
 }
 
+// contactPointAuthKeys are the top-level settings that hold a credential or
+// the user name that goes with one.
+var contactPointAuthKeys = []string{"username", "basicAuthUser", "user", "authorization_credentials", "authorizationCredentials"}
+
 // contactPointHasHTTPAuth reports whether basic-auth or bearer-token auth is
 // configured on the contact point, indicating the alert receiver requires
-// authentication.
-func contactPointHasHTTPAuth(settings map[string]any) bool {
-	if settings == nil {
-		return false
-	}
-	if _, ok := settings["username"]; ok {
-		return true
-	}
-	if _, ok := settings["authorizationCredentials"]; ok {
-		return true
+// authentication. A nil settings map reads as one without authentication.
+func contactPointHasHTTPAuth(cpType string, settings map[string]any) bool {
+	for _, k := range contactPointAuthKeys {
+		if cpType == "slack" && k == "username" {
+			continue // the display name of the bot
+		}
+		if v, _ := settings[k].(string); v != "" {
+			return true
+		}
 	}
 	if hc, ok := settings["httpConfig"].(map[string]any); ok {
 		if _, ok := hc["basicAuth"]; ok {
@@ -186,7 +211,7 @@ func contactPointHasHTTPAuth(settings map[string]any) bool {
 }
 
 func (c *mqlGrafanaContactPoint) hasHttpAuth() (bool, error) {
-	return contactPointHasHTTPAuth(c.contactPointSettings()), nil
+	return contactPointHasHTTPAuth(c.Type.Data, c.contactPointSettings()), nil
 }
 
 // initGrafanaNotificationPolicy delegates to the parent grafana resource when

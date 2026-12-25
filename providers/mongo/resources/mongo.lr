@@ -33,12 +33,29 @@ mongo @root {}
 // JavaScript is enabled, the bound addresses and port, and auditing/logging
 // settings. Principals and databases
 // are reachable through `users`, `roles`, and `databases`, and the full
-// parameter set through `parameters`.
+// parameter set through `parameters`. The replica set the server belongs to is
+// described by `replicaSetName` and `replicaSetMembers`.
 mongo.instance @defaults("version") {
   // Full server version, for example 7.0.14
   version @maturity("deprecated") @replaced_by("asset.version") string
   // Git version the server was built from
   gitVersion string
+  // Edition of the server build: "community", "enterprise", or "percona"
+  //
+  // Only the enterprise edition and Percona Server for MongoDB can write an
+  // audit log and encrypt data at rest. Null when the server does not say which
+  // modules it was built with, or is a compatible product of another vendor.
+  edition string
+  // Name of the replica set the server belongs to
+  //
+  // Null for a standalone server, for a member whose set is not initiated yet,
+  // and for a mongos router, which holds no data itself.
+  replicaSetName() string
+  // Members of the replica set, with their state as this server sees it
+  //
+  // Empty when `replicaSetName` is null. Needs the replSetGetStatus action,
+  // which the clusterMonitor role grants, and errors without it.
+  replicaSetMembers() []mongo.replicaSetMember
   // TCP port the server listens on
   port int
   // Addresses the server binds to (net.bindIp)
@@ -54,8 +71,14 @@ mongo.instance @defaults("version") {
   // from the security.authorization setting.
   authorizationEnabled bool
   // Cluster member authentication mode: keyFile, sendKeyFile, sendX509, or x509
+  //
+  // The mode in force, which can differ from the one the server was started
+  // with. Empty when cluster members do not authenticate.
   clusterAuthMode string
   // TLS mode: disabled, allowTLS, preferTLS, or requireTLS
+  //
+  // The mode in force, which can differ from the one the server was started
+  // with.
   tlsMode string
   // TLS protocol versions explicitly disabled
   //
@@ -193,7 +216,7 @@ mongo.instance @defaults("version") {
   javascriptEnabled bool
   // Audit log destination, or empty when auditing is not configured
   auditLogDestination string
-  // System log verbosity level
+  // System log verbosity level in force
   logVerbosity int
   // Whether new log entries are appended to an existing log file
   //
@@ -208,6 +231,26 @@ mongo.instance @defaults("version") {
   roles() []mongo.role
   // Databases on the server
   databases() []mongo.database
+}
+
+// MongoDB replica set member
+//
+// One member of the replica set the server belongs to, with its `host` and
+// `state`, for example
+// `mongo.instance.replicaSetMembers.where(healthy == false)`.
+mongo.replicaSetMember @defaults("host state") {
+  // Host name and port of the member, for example mongo-1.example.com:27017
+  host string
+  // Replication state of the member
+  //
+  // PRIMARY, SECONDARY, ARBITER, STARTUP, STARTUP2, RECOVERING, ROLLBACK,
+  // UNKNOWN, REMOVED, or `(not reachable/healthy)` for a member this server
+  // cannot reach.
+  state string
+  // Whether this server can reach the member
+  healthy bool
+  // Whether the member is the connected server
+  isSelf bool
 }
 
 // MongoDB user

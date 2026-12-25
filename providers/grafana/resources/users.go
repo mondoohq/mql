@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -42,6 +43,11 @@ type mqlGrafanaUserInternal struct {
 	// from a single grafana.users() call. nil when the user was created outside
 	// the bulk path; the lazy per-user fetch fallback still works in that case.
 	prefetch *userPrefetchGroup
+
+	// listed holds what /api/org/users already said about this user. An
+	// organization admin can read that list, while /api/users/{id} needs a
+	// server admin.
+	listed grafanaOrgUserJSON
 }
 
 // userPrefetchGroup coordinates one-shot, bounded-concurrency pre-hydration of
@@ -97,7 +103,7 @@ func (g *userPrefetchGroup) ensurePermissionsFetched() {
 }
 
 // grafanaUserDetailJSON mirrors /api/users/{id}. Fields like isMFAEnabled may
-// only be present on Grafana Cloud / Enterprise; they decode to zero when absent.
+// not be present, depending on the version; IsMFAEnabled stays nil then.
 type grafanaUserDetailJSON struct {
 	ID             int      `json:"id"`
 	Email          string   `json:"email"`
@@ -108,7 +114,7 @@ type grafanaUserDetailJSON struct {
 	IsDisabled     bool     `json:"isDisabled"`
 	IsExternal     bool     `json:"isExternal"`
 	AuthLabels     []string `json:"authLabels"`
-	IsMFAEnabled   bool     `json:"isMFAEnabled"`
+	IsMFAEnabled   *bool    `json:"isMFAEnabled"`
 	AuthModule     string   `json:"authModule"`
 }
 
@@ -164,6 +170,20 @@ type grafanaOrgUserJSON struct {
 	Role          string `json:"role"`
 	LastSeenAt    string `json:"lastSeenAt"`
 	LastSeenAtAge string `json:"lastSeenAtAge"`
+	// Older versions leave these two out. AuthLabels is raw because Grafana
+	// sends null for a user without labels, which is an answer, and a missing
+	// key is not.
+	IsDisabled *bool           `json:"isDisabled"`
+	AuthLabels json.RawMessage `json:"authLabels"`
+}
+
+// labels returns the user's auth labels. ok is false when the response did not
+// carry them.
+func (u grafanaOrgUserJSON) labels() (labels []string, ok bool) {
+	if len(u.AuthLabels) == 0 || json.Unmarshal(u.AuthLabels, &labels) != nil {
+		return nil, false
+	}
+	return labels, true
 }
 
 // initGrafanaOrganization delegates to the parent grafana resource when the
@@ -256,6 +276,7 @@ func (g *mqlGrafana) users() ([]any, error) {
 		// readers.
 		if mqlUser.prefetch == nil {
 			mqlUser.prefetch = prefetch
+			mqlUser.listed = u
 		}
 		prefetch.users = append(prefetch.users, mqlUser)
 		list = append(list, mqlUser)
@@ -290,12 +311,11 @@ func (u *mqlGrafanaUser) fetchDetail() (grafanaUserDetailJSON, error) {
 	return u.detail, u.detailErr
 }
 
-// fetchUserDetail issues a single /api/users/{id} request. A 404 (the user was
-// deleted) returns the zero-value detail. A 403 (the caller is an org admin
-// without server admin rights) is a refusal and returns an error whether or
-// not structured errors are enabled: a zero-value detail would report
-// isGrafanaAdmin, isDisabled, isExternal and mfaEnabled as false for every
-// user, which checks read as real answers.
+// fetchUserDetail issues a single /api/users/{id} request. A 403 (the caller is
+// an org admin without server admin rights) and a 404 (the user was deleted
+// since the list was read) return an error whether or not structured errors are
+// enabled: a zero-value detail would report isGrafanaAdmin and isDisabled as
+// false, which checks read as real answers.
 func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, userID int64) (grafanaUserDetailJSON, error) {
 	var detail grafanaUserDetailJSON
 	path := "/api/users/" + strconv.FormatInt(userID, 10)
@@ -308,7 +328,7 @@ func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, us
 		return detail, forbiddenError(resp, path, "users:read")
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return detail, nil
+		return detail, llx.NotFound(fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode))
 	}
 	if resp.StatusCode != http.StatusOK {
 		return detail, fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
@@ -319,43 +339,58 @@ func fetchUserDetail(ctx context.Context, conn *connection.GrafanaConnection, us
 	return detail, nil
 }
 
-func (u *mqlGrafanaUser) authModule() (string, error) {
+// signInLabels returns the labels of the external sign-in methods of the user,
+// from the user list when it has them and from the user detail otherwise.
+func (u *mqlGrafanaUser) signInLabels() ([]string, error) {
+	if labels, ok := u.listed.labels(); ok {
+		return labels, nil
+	}
 	d, err := u.fetchDetail()
+	return d.AuthLabels, err
+}
+
+func (u *mqlGrafanaUser) authModule() (string, error) {
+	labels, err := u.signInLabels()
 	if err != nil {
 		return "", err
 	}
-	if d.AuthModule != "" {
-		return d.AuthModule, nil
+	if len(labels) > 0 {
+		return labels[0], nil
 	}
-	// Older Grafana versions only expose the provider in authLabels (e.g., "OAuth").
-	if len(d.AuthLabels) > 0 {
-		return d.AuthLabels[0], nil
+	if _, ok := u.listed.labels(); ok {
+		return "", nil
 	}
-	return "", nil
+	d, err := u.fetchDetail()
+	return d.AuthModule, err
 }
 
 func (u *mqlGrafanaUser) authLabels() ([]any, error) {
-	d, err := u.fetchDetail()
+	labels, err := u.signInLabels()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]any, 0, len(d.AuthLabels))
-	for _, l := range d.AuthLabels {
+	out := make([]any, 0, len(labels))
+	for _, l := range labels {
 		out = append(out, l)
 	}
 	return out, nil
 }
 
+// isExternal reports whether the user signs in through an external method.
+// Grafana sets isExternal and a label together, from the same auth record.
 func (u *mqlGrafanaUser) isExternal() (bool, error) {
-	d, err := u.fetchDetail()
+	labels, err := u.signInLabels()
 	if err != nil {
 		return false, err
 	}
-	if d.IsExternal {
+	if len(labels) > 0 {
 		return true, nil
 	}
-	// authLabels presence is a reliable secondary signal of external auth.
-	return len(d.AuthLabels) > 0, nil
+	if _, ok := u.listed.labels(); ok {
+		return false, nil
+	}
+	d, err := u.fetchDetail()
+	return d.IsExternal, err
 }
 
 func (u *mqlGrafanaUser) isGrafanaAdmin() (bool, error) {
@@ -367,6 +402,9 @@ func (u *mqlGrafanaUser) isGrafanaAdmin() (bool, error) {
 }
 
 func (u *mqlGrafanaUser) isDisabled() (bool, error) {
+	if u.listed.IsDisabled != nil {
+		return *u.listed.IsDisabled, nil
+	}
 	d, err := u.fetchDetail()
 	if err != nil {
 		return false, err
@@ -374,19 +412,22 @@ func (u *mqlGrafanaUser) isDisabled() (bool, error) {
 	return d.IsDisabled, nil
 }
 
-// mfaEnabled reports the isMFAEnabled flag from /api/users/{id}. The field is
-// only populated on Grafana Cloud and Enterprise; OSS Grafana has no per-user
-// MFA state and will always return false.
+// mfaEnabled reports the isMFAEnabled flag from /api/users/{id}. Grafana 13 does
+// not send it, and null says so: false would claim that MFA was checked.
 func (u *mqlGrafanaUser) mfaEnabled() (bool, error) {
 	d, err := u.fetchDetail()
 	if err != nil {
 		return false, err
 	}
-	return d.IsMFAEnabled, nil
+	if d.IsMFAEnabled == nil {
+		u.MfaEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *d.IsMFAEnabled, nil
 }
 
 // permissions returns the RBAC permissions granted to this user as a map of
-// action -> []scope. Requires Grafana Enterprise/Cloud with RBAC enabled. When
+// action -> []scope. When
 // this user is part of a bulk users() call, the first invocation fan-outs
 // permissions calls for every sibling so the second-pass N+1 is collapsed.
 func (u *mqlGrafanaUser) permissions() (map[string]any, error) {
@@ -404,40 +445,79 @@ func (u *mqlGrafanaUser) permissions() (map[string]any, error) {
 	return u.perms, u.permsErr
 }
 
-// fetchUserPermissions issues a single permissions request. A 404 (the
-// endpoint does not exist on OSS, or RBAC is disabled) returns an empty
-// (non-nil) map. A 403 is a refusal; without structured errors it returns the
-// empty map as before.
+// fetchUserPermissions returns the actions and scopes granted to a user.
+//
+// The permission search is part of every edition and answers an organization
+// admin. Versions without it (400 or 404) are asked through the Enterprise
+// endpoint, and an instance with neither returns an empty map. A 403 is a
+// refusal; without structured errors it returns the empty map as before.
 func fetchUserPermissions(ctx context.Context, conn *connection.GrafanaConnection, userID int64) (map[string]any, error) {
-	path := "/api/access-control/users/" + strconv.FormatInt(userID, 10) + "/permissions"
-	resp, err := conn.Get(ctx, path)
+	id := strconv.FormatInt(userID, 10)
+	var byUser map[string]map[string][]string
+	found, err := getPermissions(ctx, conn, "/api/access-control/users/permissions/search?namespacedId=user:"+id, &byUser)
 	if err != nil {
 		return nil, err
 	}
+	if found {
+		return permissionsMap(byUser[id]), nil
+	}
+
+	var granted []struct {
+		Action string `json:"action"`
+		Scope  string `json:"scope"`
+	}
+	if _, err := getPermissions(ctx, conn, "/api/access-control/users/"+id+"/permissions", &granted); err != nil {
+		return nil, err
+	}
+	byAction := make(map[string][]string, len(granted))
+	for _, p := range granted {
+		scopes := byAction[p.Action]
+		if p.Scope != "" {
+			scopes = append(scopes, p.Scope)
+		}
+		byAction[p.Action] = scopes
+	}
+	return permissionsMap(byAction), nil
+}
+
+// getPermissions decodes a permissions response into out. found is false when
+// the instance does not have the endpoint or refused it.
+func getPermissions(ctx context.Context, conn *connection.GrafanaConnection, path string, out any) (found bool, err error) {
+	resp, err := conn.Get(ctx, path)
+	if err != nil {
+		return false, err
+	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden:
 		if !plugin.StructuredErrors() {
-			return map[string]any{}, nil
+			return false, nil
 		}
-		return nil, forbiddenError(resp, path, "users.permissions:read")
+		return false, forbiddenError(resp, path, "users.permissions:read")
+	case http.StatusBadRequest, http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
 	}
-	if resp.StatusCode == http.StatusNotFound {
-		return map[string]any{}, nil
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return false, fmt.Errorf("grafana: decoding %s response: %w", path, err)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("grafana: GET %s returned status %d", path, resp.StatusCode)
-	}
-	var raw map[string][]string
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return nil, fmt.Errorf("grafana: decoding %s response: %w", path, err)
-	}
-	out := make(map[string]any, len(raw))
-	for k, scopes := range raw {
-		anyScopes := make([]any, len(scopes))
-		for i, s := range scopes {
-			anyScopes[i] = s
+	return true, nil
+}
+
+// permissionsMap converts to the element types MQL needs. An action without a
+// scope has an empty list, and a scope Grafana lists twice appears once.
+func permissionsMap(byAction map[string][]string) map[string]any {
+	out := make(map[string]any, len(byAction))
+	for action, scopes := range byAction {
+		list := make([]any, 0, len(scopes))
+		for _, s := range scopes {
+			if !slices.Contains(list, any(s)) {
+				list = append(list, s)
+			}
 		}
-		out[k] = anyScopes
+		out[action] = list
 	}
-	return out, nil
+	return out
 }

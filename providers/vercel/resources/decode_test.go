@@ -9,6 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // The API records in this package are decoded by struct tag alone. A mistyped
@@ -1022,6 +1025,97 @@ func TestDeploymentRecordDecodesChecksState(t *testing.T) {
 	}
 	if absent.ChecksState != nil || absent.ChecksConclusion != nil {
 		t.Errorf("absent check fields must stay null, got %v/%v", absent.ChecksState, absent.ChecksConclusion)
+	}
+}
+
+// Synthetic: the documented creator types; no target showed these.
+func TestDeploymentCreatorUserID(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload, want string
+	}{
+		{"user", `{"creator":{"uid":"u1","type":"user"}}`, "u1"},
+		{"no type predates the field and is a user", `{"creator":{"uid":"u1"}}`, "u1"},
+		{"app", `{"creator":{"uid":"app1","type":"app"}}`, ""},
+		{"integration", `{"creator":{"uid":"icfg_1","type":"integration"}}`, ""},
+		{"system", `{"creator":{"uid":"system","type":"system"}}`, ""},
+		{"no creator", `{}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rec deploymentRecord
+			if err := json.Unmarshal([]byte(tc.payload), &rec); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if got := rec.Creator.userID(); got != tc.want {
+				t.Errorf("userID() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// --- cron jobs ------------------------------------------------------------
+
+// Synthetic: the documented crons object, on, off and absent; no target showed
+// these.
+func TestProjectRecordDecodesCrons(t *testing.T) {
+	var on projectRecord
+	if err := json.Unmarshal([]byte(`{"id":"prj_1","crons":{
+		"definitions":[{"host":"www.example.com","path":"/api/cron","schedule":"0 0 * * *"}],
+		"deploymentId":"dpl_1","disabledAt":null,"enabledAt":1767323045000,"updatedAt":1767323046000}}`), &on); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if on.Crons == nil || on.Crons.DeploymentID != "dpl_1" || len(on.Crons.Definitions) != 1 {
+		t.Fatalf("crons decoded wrong: %+v", on.Crons)
+	}
+	enabled, updated := on.Crons.EnabledAt.Time(), on.Crons.UpdatedAt.Time()
+	if enabled == nil || !enabled.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
+		t.Errorf("enabledAt = %v", enabled)
+	}
+	if updated == nil || !updated.Equal(time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC)) {
+		t.Errorf("updatedAt = %v", updated)
+	}
+	// A disabledAt of 1970 would report running cron jobs as turned off.
+	if got := on.Crons.DisabledAt.Time(); got != nil {
+		t.Errorf("a null disabledAt became %v", got)
+	}
+
+	var off projectRecord
+	if err := json.Unmarshal([]byte(`{"id":"prj_2","crons":{"definitions":[],"deploymentId":null,"disabledAt":1767323045000,"enabledAt":1}}`), &off); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if off.Crons.DisabledAt.Time() == nil {
+		t.Error("disabledAt decoded as absent")
+	}
+	if off.Crons.DeploymentID != "" {
+		t.Errorf("a null deploymentId became %q", off.Crons.DeploymentID)
+	}
+}
+
+// Synthetic: an answer that does not hold the deployment asked for; no target
+// showed this.
+func TestFindDeployment(t *testing.T) {
+	records := []deploymentRecord{{UID: "dpl_1"}, {ID: "dpl_2"}}
+	if got := findDeployment(records, "dpl_2"); got != &records[1] {
+		t.Errorf("findDeployment(dpl_2) = %+v", got)
+	}
+	if got := findDeployment(records, "dpl_3"); got != nil {
+		t.Errorf("a deployment that was not returned resolved to %+v", got)
+	}
+}
+
+// Synthetic: a creator on and off the member list; no target showed this.
+func TestFindTeamMember(t *testing.T) {
+	member := func(uid string) *mqlVercelTeamMember {
+		return &mqlVercelTeamMember{Uid: plugin.TValue[string]{Data: uid, State: plugin.StateIsSet}}
+	}
+	members := []any{member(""), member("u1"), member("u2")}
+	if got := findTeamMember(members, "u2"); got != members[2] {
+		t.Errorf("findTeamMember(u2) = %+v", got)
+	}
+	if got := findTeamMember(members, "gone"); got != nil {
+		t.Errorf("a user off the member list resolved to %+v", got)
+	}
+	if got := findTeamMember(members, ""); got != nil {
+		t.Error("an empty user ID matched a member")
 	}
 }
 

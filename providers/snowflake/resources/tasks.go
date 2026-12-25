@@ -14,9 +14,37 @@ import (
 )
 
 type mqlSnowflakeTaskInternal struct {
-	cacheOwner        string
-	cacheWarehouse    string
-	cachePredecessors []string
+	cacheOwner            string
+	cacheWarehouse        string
+	cachePredecessors     []string
+	cacheErrorIntegration string
+}
+
+// taskExecuteAsUserName returns the name of the user a task runs as, or nil
+// when none is set and the task runs as the system service.
+func taskExecuteAsUserName(task sdk.Task) *string {
+	if task.ExecuteAsUser == nil || task.ExecuteAsUser.Name() == "" {
+		return nil
+	}
+	return new(task.ExecuteAsUser.Name())
+}
+
+// taskErrorIntegrationName returns the name of the notification integration
+// that receives a task's errors, or "" when none is configured.
+func taskErrorIntegrationName(task sdk.Task) string {
+	if task.ErrorIntegration == nil {
+		return ""
+	}
+	return task.ErrorIntegration.Name()
+}
+
+// taskLastSuspendedReason returns why a task was last suspended, or nil when
+// Snowflake reports no reason.
+func taskLastSuspendedReason(task sdk.Task) *string {
+	if task.LastSuspendedReason == "" {
+		return nil
+	}
+	return &task.LastSuspendedReason
 }
 
 func (r *mqlSnowflakeAccount) tasks() ([]any, error) {
@@ -62,6 +90,10 @@ func newMqlSnowflakeTask(runtime *plugin.Runtime, task sdk.Task) (*mqlSnowflakeT
 		"condition":                 llx.StringData(task.Condition),
 		"allowOverlappingExecution": llx.BoolData(task.AllowOverlappingExecution),
 		"comment":                   llx.StringData(task.Comment),
+		"executeAsUserName":         llx.StringDataPtr(taskExecuteAsUserName(task)),
+		"createdAt":                 parseSnowflakeTime(task.CreatedOn),
+		"lastSuspendedAt":           parseSnowflakeTime(task.LastSuspendedOn),
+		"lastSuspendedReason":       llx.StringDataPtr(taskLastSuspendedReason(task)),
 	})
 	if err != nil {
 		return nil, err
@@ -70,7 +102,16 @@ func newMqlSnowflakeTask(runtime *plugin.Runtime, task sdk.Task) (*mqlSnowflakeT
 	mqlTask.cacheOwner = task.Owner
 	mqlTask.cacheWarehouse = warehouse
 	mqlTask.cachePredecessors = predecessors
+	mqlTask.cacheErrorIntegration = taskErrorIntegrationName(task)
 	return mqlTask, nil
+}
+
+func (r *mqlSnowflakeTask) executeAsUser() (*mqlSnowflakeUser, error) {
+	return resolveUserRef(r.MqlRuntime, r.ExecuteAsUserName.Data, &r.ExecuteAsUser)
+}
+
+func (r *mqlSnowflakeTask) errorIntegration() (*mqlSnowflakeNotificationIntegration, error) {
+	return resolveNotificationIntegrationRef(r.MqlRuntime, r.cacheErrorIntegration, &r.ErrorIntegration)
 }
 
 func (r *mqlSnowflakeTask) owner() (*mqlSnowflakeRole, error) {

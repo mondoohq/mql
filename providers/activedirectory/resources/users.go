@@ -21,11 +21,15 @@ const userObjectFilter = "(|(&(objectCategory=person)(objectClass=user))(objectC
 
 // extractOU returns the OU path from a DN by removing the object's own RDN.
 func extractOU(dn string) string {
-	idx := strings.Index(dn, ",")
-	if idx < 0 || idx >= len(dn)-1 {
-		return ""
+	for i := 0; i < len(dn); i++ {
+		switch dn[i] {
+		case '\\':
+			i++ // the next character is escaped and belongs to the RDN
+		case ',':
+			return dn[i+1:]
+		}
 	}
-	return dn[idx+1:]
+	return ""
 }
 
 func (a *mqlActivedirectoryUser) id() (string, error) {
@@ -100,9 +104,11 @@ func (a *mqlActivedirectory) users() ([]any, error) {
 		whenCreated := parseADGeneralizedTime(entry.GetAttributeValue("whenCreated"))
 
 		// Computed age fields
-		var passwordAgeDays int64
+		// Null when the password was never set, must be changed at the next
+		// logon (pwdLastSet 0), or pwdLastSet is not readable.
+		passwordAgeDays := llx.NilData
 		if !pwdLastSet.IsZero() {
-			passwordAgeDays = int64(now.Sub(pwdLastSet).Hours() / 24)
+			passwordAgeDays = llx.IntData(int64(now.Sub(pwdLastSet).Hours() / 24))
 		}
 
 		var daysSinceLastLogon int64 = -1
@@ -175,10 +181,10 @@ func (a *mqlActivedirectory) users() ([]any, error) {
 				"adminCount":                    llx.BoolData(adminCount),
 				"servicePrincipalNames":         llx.ArrayData(spnIface, types.String),
 				"kerberoastable":                kerberoastable,
-				"pwdLastSet":                    llx.TimeData(pwdLastSet),
-				"lastLogonTimestamp":            llx.TimeData(lastLogon),
-				"whenCreated":                   llx.TimeData(whenCreated),
-				"passwordAgeDays":               llx.IntData(passwordAgeDays),
+				"pwdLastSet":                    timeData(pwdLastSet),
+				"lastLogonTimestamp":            timeData(lastLogon),
+				"whenCreated":                   timeData(whenCreated),
+				"passwordAgeDays":               passwordAgeDays,
 				"daysSinceLastLogon":            llx.IntData(daysSinceLastLogon),
 				"isStale":                       llx.BoolData(isStale),
 				"memberOf":                      llx.ArrayData(memberOfIface, types.String),

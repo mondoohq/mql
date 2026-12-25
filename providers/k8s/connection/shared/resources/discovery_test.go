@@ -13,12 +13,14 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	corev1 "k8s.io/api/core/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -183,4 +185,55 @@ func TestGetKindResources_Pagination(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, call, "both pages must be requested")
 	require.Len(t, out, 2, "results from every page must be concatenated")
+}
+
+// A refused list that reads as empty is still told apart from an empty one.
+func TestListRefusal(t *testing.T) {
+	setStructuredErrors(t, false)
+	refuse := true
+	client := newFakeDynamicClient()
+	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if refuse {
+			return true, nil, k8sErrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("forbidden"))
+		}
+		return true, &unstructured.UnstructuredList{}, nil
+	})
+	d := &Discovery{dynClient: client}
+	require.NoError(t, d.ListRefusal(podsApiResource()))
+
+	_, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	require.NoError(t, err)
+	assert.ErrorIs(t, d.ListRefusal(podsApiResource()), llx.ErrForbidden)
+
+	refuse = false
+	_, err = d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	require.NoError(t, err)
+	assert.NoError(t, d.ListRefusal(podsApiResource()), "a later list that succeeds clears the refusal")
+}
+
+// Connections name an in-cluster scan after the first node. The nodes are read
+// once for all of them, and only the first one.
+func TestFirstNodeName(t *testing.T) {
+	client := kubefake.NewClientset()
+	fail := true
+	var limits []int64
+	client.PrependReactor("list", "nodes", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		limits = append(limits, a.(k8stesting.ListActionImpl).ListOptions.Limit)
+		if fail {
+			return true, nil, errors.New("etcdserver: request timed out")
+		}
+		return true, &corev1.NodeList{Items: []corev1.Node{{Name: "node-a"}}}, nil
+	})
+	d := &Discovery{Clientset: client}
+
+	_, err := d.FirstNodeName(context.Background())
+	require.Error(t, err)
+
+	fail = false
+	for range 3 {
+		name, err := d.FirstNodeName(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, "node-a", name)
+	}
+	assert.Equal(t, []int64{1, 1}, limits, "a failure is retried, a name is kept")
 }

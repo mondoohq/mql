@@ -292,6 +292,99 @@ func TestIdentifyServerVersionStrings(t *testing.T) {
 		content: "PERL_INTERNAL_RAND_SEED\x00v5.40.1\x00panic: sysconf: %s\x00",
 		name:    "perl",
 		version: "5.40.1",
+	}, {
+		// Debian build; the real strings
+		path:    "/usr/bin/valkey-check-rdb",
+		content: "\x00\x00ga\x00\x00\x008.1.1\x00\x00\x007.2.4\x00\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s\r\nvalkey_version:%s\r\nvalkey_release_stage:%s\r\n",
+		name:    "valkey",
+		version: "8.1.1",
+	}, {
+		path:    "/opt/pdns/sbin/pdns_server",
+		content: "according to the terms of the GPL version 2.\x00\x00 4.9.20\x00Features: \x00\x00\x00libcrypto-ecdsa ",
+		name:    "powerdns-authoritative",
+		version: "4.9.20",
+	}, {
+		// vendor build, which names its build time
+		path:    "/opt/pdns/sbin/pdns_server",
+		content: "according to the terms of the GPL version 2.\x00\x00 5.0.11\x00 (built Dec 14 2026 09:52:37 by root@localhost)\x00Features:\x00",
+		name:    "powerdns-authoritative",
+		version: "5.0.11",
+	}, {
+		path:    "/opt/pdns/sbin/pdns_recursor",
+		content: "\x00\x00\x00\x00\x00 5.4.9\x00\x00 (C) PowerDNS.COM BV\x00\x00\x00\x00Using \x00\x00-bits mode.",
+		name:    "powerdns-recursor",
+		version: "5.4.9",
+	}, {
+		// vendor build
+		path:    "/opt/pdns/sbin/pdns_recursor",
+		content: "\x00 1.0.2\x00Unable to parse DNSKEY record '\x005.3.15\x00Features:\x00Number of invalid proxy\x00\x00 5.3.15\x00Number of packetcache misses\x00",
+		name:    "powerdns-recursor",
+		version: "5.3.15",
+	}, {
+		path:    "/usr/bin/dnsdist",
+		content: "\x00\x00\x00\x00\x00dnsdist 2.1.4\x00\x00\x00void protozero::basic_pbf_writer",
+		name:    "dnsdist",
+		version: "2.1.4",
+	}, {
+		path:    "/usr/lib/x86_64-linux-gnu/icinga2/sbin/icinga2",
+		content: "NULL != tv\x00\x00\x00\x00\x00\x00r2.14.6-1\x00\x00\x00\x00\x00\x00\x002.14.6\x00\x00boost::bad_get",
+		name:    "icinga2",
+		version: "2.14.6",
+	}, {
+		path:    "/usr/lib/x86_64-linux-gnu/icinga2/sbin/icinga2",
+		content: "daemon (version: \x00\x00\x00\x00\x00r2.16.7-1\x00\x00\x00\x00\x00\x00\x00Usage:\x00\x00  ",
+		name:    "icinga2",
+		version: "2.16.7",
+	}, {
+		path:    "/usr/bin/rspamd",
+		content: "\x00\x00rspamd 3.12.1 is requested to reload configuration\x00\x00./src/rspamd.c:324\x00\x00rspamd 3.12.1 is loading configuration, build id: release\x00",
+		name:    "rspamd",
+		version: "3.12.1",
+	}, {
+		// vendor build, whose daemon banner names a development version
+		path:    "/usr/bin/rspamd",
+		content: "\x00rspamd 3.0.0 is requested to reload configuration\x00Rspamd daemon version 4.3.4-dev\n\n\x00\x00 exists (%s), aborting\x00\x00\x00rspamd 4.3.4 is loading configuration, build id: release\x00",
+		name:    "rspamd",
+		version: "4.3.4",
+	}, {
+		// Dovecot 2.4 from Debian
+		path:    "/usr/sbin/dovecot",
+		content: "main.c:961\x00\x00\x00Dovecot v2.4.1-4 (7d8c0e5759) starting up\x00\x00\x00 without any protocols",
+		name:    "dovecot",
+		version: "2.4.1-4",
+	}, {
+		// vendor build with the packager's suffix
+		path:    "/usr/sbin/dovecot",
+		content: "Dovecot v2.4.5-2+debian13 (0cbb641e3e) starting up\x00\x00\x00READY=1",
+		name:    "dovecot",
+		version: "2.4.5-2",
+	}, {
+		// Dovecot 2.3, a version of four numbers
+		path:    "/usr/sbin/dovecot",
+		content: "Dovecot v2.3.21.1 (d492236fa0) starting up\x00\x00READY=1",
+		name:    "dovecot",
+		version: "2.3.21.1",
+	}, {
+		path:    "/usr/bin/clickhouse",
+		content: "discovery service.\x00v26.12.3.7-stable\x00SYSTEM\x00requests.\x0026.12.3.7\x00\xc0\x02[]\x00overy service.\x00ClickHouse 26.12.3.7\x00USE_LIBSTEMMER",
+		name:    "clickhouse",
+		version: "26.12.3.7",
+	}, {
+		path:    "/usr/bin/clickhouse-server",
+		content: "Cannot read DateTime: month is duplicated\x00ClickHouse 24.8.14.39\x00Listen [{}]:{} failed: {}",
+		name:    "clickhouse",
+		version: "24.8.14.39",
+	}, {
+		// Debian build
+		path:    "/usr/sbin/slapd",
+		content: "\x00\x00@(#) $OpenLDAP: slapd 2.6.10+dfsg-1 (May 29 2025 23:41:48) $\n\tDebian OpenLDAP Maintainers <pkg-openldap-devel@lists.alioth.debian.org>",
+		name:    "openldap",
+		version: "2.6.10",
+	}, {
+		path:    "/usr/sbin/slapd",
+		content: "@(#) $OpenLDAP: slapd 2.4.57+dfsg-3+deb11u1 (May 14 2022 18:32:57) $",
+		name:    "openldap",
+		version: "2.4.57",
 	}} {
 		fs := memFS(t, map[string]string{tc.path: tc.content})
 		id := Identify(fs, Binary{Path: tc.path})
@@ -660,4 +753,58 @@ func TestIdentifyMysqlWithTwoDigitMajorStaysMysql(t *testing.T) {
 	})
 	assert.Equal(t, Identity{Name: "mysql", Version: "26.10.0", VersionSource: SourceVersionString},
 		Identify(fs, Binary{Path: "/usr/sbin/mysqld"}))
+}
+
+func TestIdentifyServersWithoutAnchor(t *testing.T) {
+	// a name alone gives the software but no version, and a string that
+	// only resembles the anchor gives no guess
+	for _, tc := range []struct {
+		path    string
+		content string
+		name    string
+	}{
+		{"/opt/valkey/bin/valkey-server", "\x00valkey9.0\x00jemalloc\x00", "valkey"},
+		// the build id of a valkey.io build, with and without a host name
+		// that starts with a digit; neither gives a version
+		{"/opt/valkey/bin/valkey-server", "\x00valkey9.0.0runnervmrcw8b-176106323705018b12b\x00jemalloc-5.3.0\x00v=%s sha=%s:%d", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00valkey8.0.24e5f6a7b8c9d-1792855166000000000\x00", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00valkey9.2.210host-1792855166\x00", "valkey"},
+		// the compatible Redis version before Valkey's, a foreign triple
+		// before the compatible version, and an unstable branch build
+		{"/opt/valkey/bin/valkey-server", "\x007.2.4\x00\x00\x008.1.1\x00\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00ga\x00\x005.3.0\x00\x007.2.4\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/opt/valkey/bin/valkey-server", "\x00255.255.255\x00\x007.2.4\x00\x00# Server\r\nredis_version:%s\r\nserver_name:%s", "valkey"},
+		{"/usr/sbin/pdns_server", "\x00\x00 4.9.20\x00Features: \x00", "powerdns-authoritative"},
+		// a library's string before a banner, and a version of another series
+		{"/usr/sbin/pdns_recursor", "\x00 5.4\x00x\x00 1.0.2\x00y\x00 6.1.0\x00", "powerdns-recursor"},
+		{"/usr/bin/dnsdist", "\x00dnsdist 2.1\x00", "dnsdist"},
+		{"/usr/sbin/dovecot", "Dovecot v2.4 (7d8c0e5759) starting up", "dovecot"},
+		{"/usr/bin/clickhouse", "\x00ClickHouse 26.12\x00", "clickhouse"},
+		// the strings around it, which carry the version without the name
+		{"/usr/bin/clickhouse", "discovery service.\x00v26.12.3.7-stable\x00SYSTEM\x00requests.\x0026.12.3.7\x00", "clickhouse"},
+		{"/usr/lib/x86_64-linux-gnu/icinga2/sbin/icinga2", "\x00\x002.14.6\x00boost::bad_get\x00\x00r2.14.6\x00\x00x2.16.7-1\x00", "icinga2"},
+		{"/usr/bin/rspamd", "\x00rspamd 3.12.1 is requested to reload configuration\x00Rspamd daemon version 3.12.1\n\x00rspamd 3.12 is loading configuration, build id: x", "rspamd"},
+		{"/usr/sbin/slapd", "$OpenLDAP: slapd 2.6\x00", "openldap"},
+		// the version must not run on across a NUL into other text
+		{"/usr/sbin/slapd", "$OpenLDAP: slapd 2.6.10\x002.5.1 (", "openldap"},
+	} {
+		fs := memFS(t, map[string]string{tc.path: tc.content})
+		id := Identify(fs, Binary{Path: tc.path})
+		assert.Equal(t, Identity{Name: tc.name}, id, tc.path)
+	}
+}
+
+func TestIdentifyClickHouseScanLimit(t *testing.T) {
+	banner := "\x00ClickHouse 26.12.3.7\x00"
+	// within the limit of the entry
+	near := strings.Repeat("\x00", 8<<20) + banner
+	fs := memFS(t, map[string]string{"/opt/ch/bin/clickhouse": near})
+	id := Identify(fs, Binary{Path: "/opt/ch/bin/clickhouse"})
+	assert.Equal(t, Identity{Name: "clickhouse", Version: "26.12.3.7", VersionSource: SourceVersionString}, id)
+
+	// beyond it, which another program's entry would still reach
+	far := strings.Repeat("\x00", 40<<20) + banner
+	fs = memFS(t, map[string]string{"/opt/ch/bin/clickhouse": far})
+	id = Identify(fs, Binary{Path: "/opt/ch/bin/clickhouse"})
+	assert.Equal(t, Identity{Name: "clickhouse"}, id)
 }

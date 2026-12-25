@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -73,10 +72,6 @@ func (o *mqlOciOke) clusters() ([]any, error) {
 			var res []any
 			for i := range clusters {
 				cluster := clusters[i]
-
-				if conn.Filters.IsFilteredOutByTags(cluster.FreeformTags, cluster.DefinedTags) {
-					continue
-				}
 
 				var created *time.Time
 				if cluster.Metadata != nil && cluster.Metadata.TimeCreated != nil {
@@ -344,29 +339,11 @@ func (o *mqlOciOkeCluster) imagePolicyKmsKeys() ([]any, error) {
 }
 
 func (o *mqlOciOkeCluster) createdByUser() (*mqlOciIdentityUser, error) {
-	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheCreatedByUserID, &o.CreatedByUser)
+	return listedOciIdentityUser(o.MqlRuntime, o.cacheCreatedByUserID, &o.CreatedByUser)
 }
 
 func (o *mqlOciOkeCluster) updatedByUser() (*mqlOciIdentityUser, error) {
-	return ociIdentityUserByOCID(o.MqlRuntime, o.cacheUpdatedByUserID, &o.UpdatedByUser)
-}
-
-// ociIdentityUserByOCID resolves a principal OCID recorded on a resource to the
-// IAM user it names. Any other principal (an instance or resource principal, a
-// federated identity, or none at all) leaves the field null, since only a user
-// OCID resolves to an oci.identity.user.
-func ociIdentityUserByOCID(runtime *plugin.Runtime, ocid string, field *plugin.TValue[*mqlOciIdentityUser]) (*mqlOciIdentityUser, error) {
-	if !strings.HasPrefix(ocid, "ocid1.user.") {
-		field.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	res, err := NewResource(runtime, "oci.identity.user", map[string]*llx.RawData{
-		"id": llx.StringData(ocid),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.(*mqlOciIdentityUser), nil
+	return listedOciIdentityUser(o.MqlRuntime, o.cacheUpdatedByUserID, &o.UpdatedByUser)
 }
 
 // openIdConnectDiscoveryEndpoint is the one cluster field this resource needs

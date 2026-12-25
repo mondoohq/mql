@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"strings"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -149,6 +151,19 @@ func (r *mqlMikrotikIpIpsecIdentity) cacheRefs(row map[string]string) {
 	r.cacheRemoteCertificate = certificateRefName(row["remote-certificate"])
 }
 
+// ipsecIDType returns the type of an IPsec identity. RouterOS 7.25.3 has no
+// attribute for it and puts it in front of the value instead, as in
+// `fqdn:gw.example.com`. `auto` and `ignore` stand alone.
+func ipsecIDType(typ, id string) string {
+	if typ != "" {
+		return typ
+	}
+	if prefix, _, ok := strings.Cut(id, ":"); ok || id == "auto" || id == "ignore" {
+		return prefix
+	}
+	return ""
+}
+
 func ipsecIdentityArgs(row map[string]string) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
 		"__id":       llx.StringData(rowID("mikrotik.ip.ipsec.identity/", row, row["peer"])),
@@ -160,9 +175,9 @@ func ipsecIdentityArgs(row map[string]string) map[string]*llx.RawData {
 		"policyTemplateGroup": llx.StringData(row["policy-template-group"]),
 		"matchBy":             llx.StringData(row["match-by"]),
 		"modeConfig":          llx.StringData(row["mode-config"]),
-		"myIdType":            llx.StringData(row["my-id-type"]),
+		"myIdType":            llx.StringData(ipsecIDType(row["my-id-type"], row["my-id"])),
 		"myId":                llx.StringData(row["my-id"]),
-		"remoteIdType":        llx.StringData(row["remote-id-type"]),
+		"remoteIdType":        llx.StringData(ipsecIDType(row["remote-id-type"], row["remote-id"])),
 		"remoteId":            llx.StringData(row["remote-id"]),
 		"notrackChain":        llx.StringData(row["notrack-chain"]),
 		"disabled":            boolField(row, "disabled"),

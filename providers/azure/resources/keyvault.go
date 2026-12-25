@@ -257,7 +257,8 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) rbacAuthorizationEnabled() (b
 	propsDict := props.Data.(map[string]any)
 	rbacProp := propsDict["enableRbacAuthorization"]
 	if rbacProp == nil {
-		return false, errors.New("key vault does not have enableRbacAuthorization property")
+		// ARM documents false as the default of a vault that does not set it.
+		return false, nil
 	}
 	return rbacProp.(bool), nil
 }
@@ -956,7 +957,7 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) accessPolicies() ([]any, erro
 // assignments instead (Key Vault Secrets User, Key Vault Administrator, and the
 // rest), and they are what this reports.
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "key vault")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) networkAcls() (*mqlAzureSubscriptionKeyVaultServiceVaultNetworkAcls, error) {
@@ -2318,7 +2319,7 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 // key access runs on Managed HSM local RBAC, which lives inside the HSM rather
 // than in Azure Resource Manager and is not listable here.
 func (a *mqlAzureSubscriptionKeyVaultServiceManagedHsm) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "managed hsm")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceManagedHsm) privateEndpointConnections() ([]any, error) {

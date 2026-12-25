@@ -82,6 +82,7 @@ func (p ProcessEntry) ToOSProcess() *OSProcess {
 		Command:    p.Command,
 		Executable: executable,
 		State:      "",
+		Uid:        &p.Uid,
 	}
 }
 

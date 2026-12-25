@@ -20,8 +20,7 @@ func initOpcuaServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	client := conn.Client()
 
 	ctx := context.Background()
-	n := client.Node(ua.NewNumericNodeID(0, id.Server))
-	ndef, err := fetchNodeInfo(ctx, n)
+	ndef, err := fetchNodeInfo(ctx, client, ua.NewNumericNodeID(0, id.Server))
 	if err != nil {
 		return nil, nil, err
 	}

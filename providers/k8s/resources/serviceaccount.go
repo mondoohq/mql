@@ -67,7 +67,7 @@ func (k *mqlK8s) serviceaccounts() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.serviceaccount", map[string]*llx.RawData{
-			"id":                           llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                           llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":                          llx.StringData(string(obj.GetUID())),
 			"resourceVersion":              llx.StringData(obj.GetResourceVersion()),
 			"name":                         llx.StringData(obj.GetName()),
@@ -229,11 +229,11 @@ func (k *mqlK8sServiceaccount) isClusterAdmin() (bool, error) {
 }
 
 func (k *mqlK8sServiceaccount) canEscalatePrivileges() (bool, error) {
-	rules, err := k.effectiveRules()
+	rules, clusterRules, err := k.scopedRules()
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsPrivilegeEscalation(clusterRules) || rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sServiceaccount) canReadSecrets() (bool, error) {

@@ -3163,8 +3163,9 @@ private gcp.project.computeService.image @defaults("id name") {
   deletedAt time
   // Image suggested as the replacement for this deprecated image
   //
-  // Null when the image is not deprecated, names no replacement, or the
-  // replacement no longer exists.
+  // When the replacement is an image family, this is the family's latest
+  // image that is not deprecated. Null when the image is not deprecated, names
+  // no replacement, or the replacement cannot be read.
   replacement() gcp.project.computeService.image
   // Guest OS features the image declares
   //
@@ -3462,6 +3463,9 @@ gcp.project.computeService.subnetwork @defaults("name") {
   // Purpose of the resource
   purpose string
   // GCP compute region this resource belongs to
+  //
+  // Only `name` is set when the project's region list does not include the
+  // region, which happens for some regions of an auto-mode network.
   region() gcp.project.computeService.region
   // Role of subnetwork
   role string
@@ -3950,6 +3954,7 @@ private gcp.project.storageService.bucket @defaults("id") {
   // Whether the bucket is publicly accessible via any mechanism
   //
   // Reflects IAM policy, bucket ACL, or default object ACL. Returns false when iamConfiguration.publicAccessPrevention is "enforced".
+  // Null when the IAM policy could not be read and no ACL is public.
   public() bool
   // Cloud DLP file-store data profile for this bucket
   //
@@ -4937,6 +4942,9 @@ private gcp.project.bigqueryService @defaults("projectId") {
   // Project ID
   projectId string
   // List of BigQuery datasets
+  //
+  // A dataset that may be listed but not read is included with its ID, and its
+  // other fields are null.
   datasets() []gcp.project.bigqueryService.dataset
   // List of BigQuery connections across the dataset locations of this project
   connections() []gcp.project.bigqueryService.connection
@@ -5053,6 +5061,15 @@ private gcp.project.bigqueryService.dataset.accessEntry @defaults("role entity e
   // `datasetId` identifying the authorized dataset, plus `targetTypes`
   // listing which resource kinds in that dataset the grant covers.
   datasetRef dict
+  // Title of the IAM condition that limits this grant (empty when the grant is unconditional)
+  conditionTitle string
+  // CEL expression of the IAM condition that limits this grant (empty when the grant is unconditional)
+  //
+  // The grant applies only while the expression is true, for example
+  // `request.time < timestamp("2030-01-01T00:00:00Z")`.
+  conditionExpression string
+  // Description of the IAM condition that limits this grant (empty when the condition has none)
+  conditionDescription string
 }
 
 // Google BigQuery table
@@ -5137,9 +5154,12 @@ private gcp.project.bigqueryService.table @defaults("id") {
   timePartitioning dict
   // Table schema
   //
-  // One dict per column, each with `Name`, `Type` (STRING, INTEGER, RECORD,
-  // and other BigQuery types), `Description`, `Required`, `Repeated`, and a
-  // nested `Schema` list for RECORD fields.
+  // One dict per column, with the BigQuery API's field names: `name`, `type`
+  // (STRING, INTEGER, RECORD, and other BigQuery types), `mode` (NULLABLE,
+  // REQUIRED, or REPEATED), and, when set, `description`, a nested `fields`
+  // list for RECORD columns, `maxLength`, `precision`, `scale`, `policyTags`
+  // (with `names`), `defaultValueExpression`, `collation`, `roundingMode`,
+  // and `rangeElementType`.
   schema []dict
   // Cloud DLP table data profile for this table: sensitivity score, risk level, and predicted infoTypes. Null when discovery has not profiled this table
   dlpDataProfile() gcp.project.dlpService.tableDataProfile
@@ -5822,7 +5842,13 @@ private gcp.project.dnsService.managedzone @defaults("name") {
   // User-defined labels
   labels map[string]string
   // Whether Cloud Logging is enabled for queries in this zone
-  cloudLoggingEnabled bool
+  //
+  // A public zone has its own setting. For a private zone the DNS server policy
+  // of each VPC network decides, so this is true when every network that can
+  // see the zone logs its queries. Null when that is not known: the read was
+  // refused, a network belongs to another project, or the zone is not
+  // attached to any network.
+  cloudLoggingEnabled() bool
   // Whether DNSSEC is enabled
   dnssecEnabled bool
   // DNSSEC proof-of-nonexistence mode ("nsec" or "nsec3"); empty when DNSSEC is not configured
@@ -6162,8 +6188,8 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   //
   // True when the modern `controlPlaneEndpointsConfig.ipEndpointsConfig`
   // permits public access, or when the legacy `privateClusterConfig` did not
-  // enable a private endpoint. A `false` result means the API server is only
-  // reachable over private networking.
+  // enable a private endpoint. The DNS endpoint is separate: see
+  // `controlPlaneEndpoints.dnsAllowExternalTraffic`.
   controlPlanePublicEndpointEnabled bool
   // CIDR blocks permitted to reach the control plane
   //
@@ -6185,8 +6211,11 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // True when the control plane has a public IP endpoint enabled AND either
   // master authorized networks is not enforced (any source may reach it) or
   // the authorized-networks allowlist admits the internet: 0.0.0.0/0, ::/0, or
-  // ranges that together cover most of it. False means the API server is private or restricted to specific
-  // source ranges. Derived from cached cluster fields; no extra API calls.
+  // ranges that together cover most of it. Also true when the DNS endpoint
+  // allows external traffic (`controlPlaneEndpoints.dnsAllowExternalTraffic`),
+  // whatever the IP endpoint settings are. False means the API server is
+  // private or restricted to specific source ranges. Derived from cached
+  // cluster fields; no extra API calls.
   controlPlaneInternetReachable() bool
   // Logging components enabled on the control plane
   //
@@ -7401,6 +7430,8 @@ private gcp.project.pubsubService.topic @defaults("name") {
   // IAM policy for this topic
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the topic's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Subscriptions attached to this topic
   //
@@ -7506,6 +7537,8 @@ private gcp.project.pubsubService.subscription @defaults("name") {
   // IAM policy for this subscription
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the subscription's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7719,6 +7752,8 @@ private gcp.project.kmsService.keyring @defaults("name") {
   // IAM policy bindings on the key ring; grants here cascade to every key in the ring
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key ring's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
 }
 
@@ -7799,6 +7834,8 @@ private gcp.project.kmsService.keyring.cryptokey @defaults("name purpose") {
   // Crypto key IAM policy
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the key's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -8671,7 +8708,8 @@ private gcp.project.iamService.serviceAccount @defaults("displayName name") {
   // grant is flagged even when scoped by an IAM condition (inspect iamPolicy
   // for the condition details). And only the account's own policy is read, so a
   // role granted on the enclosing project, folder, or organization does not
-  // register here. For the inheritance-aware answer use `impersonators`.
+  // register here. For the inheritance-aware answer use `impersonators`. Null when the
+  // account's policy could not be read.
   canBeImpersonated() bool
   // Principals that can effectively obtain credentials for this service account
   //
@@ -9308,6 +9346,8 @@ private gcp.project.cloudFunction @defaults("name") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Infrastructure-management system that provisioned the resource
   //
@@ -9349,6 +9389,8 @@ private gcp.project.cloudFunctionV2 @defaults("name state environment") {
   // IAM policy bindings controlling who can invoke and manage the function
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants an invoker role to allUsers or allAuthenticatedUsers, making the function callable without authentication
+  //
+  // Null when the policy could not be read.
   allowsUnauthenticated() bool
   // Build configuration
   buildConfig gcp.project.cloudFunctionV2.buildConfig
@@ -10387,7 +10429,14 @@ private gcp.project.cloudRunService.service @defaults("name") {
   clientVersion string
   // IAM policy bindings for this Cloud Run service
   iamPolicy() []gcp.resourcemanager.binding
-  // Whether the service is reachable from the public internet: ingress allows all traffic AND IAM grants invoke to allUsers or allAuthenticatedUsers
+  // Whether the service can be invoked from the public internet
+  //
+  // True when ingress allows all traffic and either the invoker IAM check is
+  // disabled (`invokerIamDisabled`) or IAM grants a role to allUsers or
+  // allAuthenticatedUsers. With Identity-Aware Proxy in front (`iapEnabled`),
+  // the proxy decides instead: true when its IAM policy on the service, on all
+  // Cloud Run services of the region, or on the project grants a role to one of
+  // them. Null when the answer depends on an IAM policy that could not be read.
   publicInvocable() bool
   // Customer-managed Cloud KMS key used to encrypt the service's container image
   encryptionKeyRef() gcp.project.kmsService.keyring.cryptokey
@@ -10691,6 +10740,10 @@ private gcp.project.cloudRunService.job {
   conditions []gcp.project.cloudRunService.condition
   // Number of executions created for this job
   executionCount int
+  // Most recently created execution of this job
+  //
+  // Null when the job has never run.
+  latestExecution gcp.project.cloudRunService.job.execution
   // Whether the service is currently being acted upon by the system to bring it into the desired state
   reconciling bool
   // Whether the job satisfies Google's Protected Zone Separation requirements
@@ -10699,6 +10752,24 @@ private gcp.project.cloudRunService.job {
   uid string
   // ETag for optimistic locking
   etag string
+  // Whether the job uses the project's default Binary Authorization policy
+  //
+  // False when Binary Authorization is turned off for the job. Null when the
+  // job has no Binary Authorization setting, or names its own policy in
+  // binaryAuthorizationPolicy.
+  binaryAuthorizationUseDefault bool
+  // Binary Authorization policy the job names instead of the project's default
+  //
+  // Resource name in the form
+  // `projects/{project}/platforms/cloudRun/{policy-name}`. Empty when the job
+  // names no policy.
+  binaryAuthorizationPolicy string
+  // Breakglass justification recorded for Binary Authorization
+  //
+  // When set, the job bypasses Binary Authorization enforcement with this
+  // justification text. An empty value means no breakglass override is in
+  // effect.
+  binaryAuthorizationBreakglassJustification string
   // IAM policy bindings for this Cloud Run job
   iamPolicy() []gcp.resourcemanager.binding
   // Customer-managed Cloud KMS key used to encrypt the job's container image
@@ -10709,6 +10780,21 @@ private gcp.project.cloudRunService.job {
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+}
+
+// Google Cloud (GCP) Run job execution
+private gcp.project.cloudRunService.job.execution @defaults("name completionStatus") {
+  // Name of the execution
+  name string
+  // Creation time
+  createdAt time
+  // Completion time; null when the execution has not finished
+  completedAt time
+  // Completion status
+  //
+  // One of EXECUTION_SUCCEEDED, EXECUTION_FAILED, EXECUTION_RUNNING,
+  // EXECUTION_PENDING, EXECUTION_CANCELLED, or COMPLETION_STATUS_UNSPECIFIED.
+  completionStatus string
 }
 
 // Google Cloud (GCP) Run job execution template
@@ -11268,6 +11354,8 @@ private gcp.project.secretmanagerService.secret @defaults("name createTime") {
   // IAM policy for this secret
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the secret's IAM policy grants any role to allUsers or allAuthenticatedUsers
+  //
+  // Null when the policy could not be read.
   public() bool
   // Kind of material the secret holds
   //
@@ -11996,6 +12084,9 @@ private gcp.project.bigtableService.instance @defaults("name") {
   // List of app profiles in this instance
   appProfiles() []gcp.project.bigtableService.appProfile
   // List of tables in this instance
+  //
+  // A table that may be listed but not read is included with its name, and its
+  // settings are null.
   tables() []gcp.project.bigtableService.table
   // List of backups across all clusters in this instance
   backups() []gcp.project.bigtableService.backup
@@ -14589,6 +14680,10 @@ private gcp.project.cloudSchedulerService.job @defaults("name state schedule") {
   retryConfig gcp.retryConfig
   // Target type: "httpTarget", "pubsubTarget", or "appEngineHttpTarget"
   targetType string
+  // Host name an HTTP target calls, null for other target types
+  targetUrlHost string
+  // URL scheme (http or https) an HTTP target is called with, null for other target types
+  targetUrlScheme string
   // Service account identity used to mint the OIDC token (resolved from oidcServiceAccountEmail)
   oidcServiceAccount() gcp.project.iamService.serviceAccount
   // Service account identity used to mint the OAuth token (resolved from oauthServiceAccountEmail)
@@ -15010,6 +15105,8 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   enableDeletionProtection bool
   // Whether third party identity provider access is enabled
   enableThirdPartyIdentity bool
+  // Whether managed end-user credentials are enabled for the instance
+  managedEndUserCredentialsEnabled bool
   // Resource labels
   labels map[string]string
   // Compute Engine backing configuration
@@ -15033,10 +15130,24 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   createTime time
   // Instance last update time
   updateTime time
+  // Upgrades and rollbacks of the instance (empty when it was never upgraded)
+  upgradeHistory []gcp.project.workbenchService.instance.upgradeHistoryEntry
   // Resource-level IAM policy bindings governing who can access this instance
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
   public() bool
+}
+
+// Google Cloud (GCP) Vertex AI Workbench instance upgrade or rollback
+private gcp.project.workbenchService.instance.upgradeHistoryEntry @defaults("action state targetVersion createdAt") {
+  // Action taken: UPGRADE, ROLLBACK, or ACTION_UNSPECIFIED
+  action string
+  // State of the action: STARTED, SUCCEEDED, FAILED, or STATE_UNSPECIFIED
+  state string
+  // VM image version the instance was moved to, for example `m63`
+  targetVersion string
+  // Time the entry was created
+  createdAt time
 }
 
 // Google Cloud (GCP) Notebooks
@@ -16367,7 +16478,7 @@ private gcp.project.artifactRegistryService.repository @defaults("name format lo
   // Total storage size in bytes
   sizeBytes int
   // Registry endpoint URI (e.g., us-docker.pkg.dev/project/repo)
-  registryUri string
+  registryUri() string
   // Whether the repository satisfies Physical Zone Separation
   satisfiesPzs bool
   // Whether the repository satisfies Physical Zone Isolation
@@ -16377,7 +16488,7 @@ private gcp.project.artifactRegistryService.repository @defaults("name format lo
   // Vulnerability scanning configuration
   vulnerabilityScanningConfig gcp.project.artifactRegistryService.repository.vulnScanConfig
   // Cleanup policies for artifact retention
-  cleanupPolicies []gcp.project.artifactRegistryService.repository.cleanupPolicy
+  cleanupPolicies() []gcp.project.artifactRegistryService.repository.cleanupPolicy
   // Format-specific configuration (Docker immutable tags, Maven version policy)
   formatConfig gcp.project.artifactRegistryService.repository.formatConfig
   // Mode-specific configuration (virtual upstream policies, remote repo config)
@@ -16538,6 +16649,28 @@ private gcp.project.artifactRegistryService.repository.modeConfig {
   remoteRepositoryDescription string
   // Whether upstream validation is disabled (remote repos)
   disableUpstreamValidation bool
+  // Public repository a remote repository gets its artifacts from
+  //
+  // Depends on the repository format: DOCKER_HUB, MAVEN_CENTRAL, NPMJS, or
+  // PYPI; DEBIAN, UBUNTU, or DEBIAN_SNAPSHOT for APT; CENTOS, CENTOS_DEBUG,
+  // CENTOS_VAULT, CENTOS_STREAM, ROCKY, or EPEL for YUM. Empty when the
+  // upstream is given by URI in remoteUpstreamUri, and for repositories that
+  // are not remote.
+  remotePublicRepository string
+  // Path below remotePublicRepository, for example `debian/dists/bookworm` (APT and YUM remote repositories only)
+  remotePublicRepositoryPath string
+  // URI of the upstream a remote repository gets its artifacts from
+  //
+  // Set when the upstream is not one of the named public repositories, for
+  // example `https://registry.example.com`. Credentials, query, and fragment
+  // are left out. Empty when remotePublicRepository names the upstream, and
+  // for repositories that are not remote. Null when the URI cannot be parsed.
+  remoteUpstreamUri string
+  // Whether the remote repository signs in to its upstream with stored credentials
+  //
+  // Only their presence is reported. Null for repositories that are not
+  // remote.
+  remoteCredentialsConfigured bool
 }
 
 // Google Cloud (GCP) Artifact Registry virtual repository upstream policy
@@ -17182,8 +17315,27 @@ private gcp.project.vertexaiService.pipelineJob @defaults("name displayName stat
   scheduleRef() gcp.project.vertexaiService.schedule
   // Error status if the pipeline job failed
   error dict
+  // Steps of the pipeline run
+  //
+  // Null on a job read from `pipelineJobs`, because the API leaves the steps
+  // out of a list, and when the API reports no run details. Holds at most 500
+  // steps, in the order the API returns them; of a larger run, failed and
+  // cancelled steps are kept first. Compare with taskCount to see whether
+  // steps were left out.
+  tasks []gcp.project.vertexaiService.pipelineJob.task
+  // Number of steps in the pipeline run; null whenever tasks is null
+  taskCount int
   // Reserved IP ranges the pipeline job's network draws from
   reservedIpRanges []string
+  // Network attachment the job uses for its Private Service Connect interface
+  //
+  // Full resource name of a Compute Engine network attachment, for example
+  // `projects/my-project/regions/us-central1/networkAttachments/pipelines`.
+  // Gives the job access to a VPC network without the peering in networkRef.
+  // Empty when the job has no Private Service Connect interface.
+  networkAttachment string
+  // DNS domains the job resolves through a VPC network over its Private Service Connect interface
+  dnsPeerings []gcp.project.vertexaiService.pipelineJob.dnsPeering
   // User-defined key/value labels for organizing the resource
   labels map[string]string
   // Creation time
@@ -17200,6 +17352,36 @@ private gcp.project.vertexaiService.pipelineJob @defaults("name displayName stat
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+}
+
+// Google Cloud (GCP) Vertex AI pipeline job step
+private gcp.project.vertexaiService.pipelineJob.task @defaults("name state") {
+  // Step ID, unique within the pipeline job
+  id int
+  // Step name from the pipeline spec
+  name string
+  // State of the step
+  //
+  // One of PENDING, RUNNING, SUCCEEDED, CANCEL_PENDING, CANCELLING, CANCELLED,
+  // FAILED, SKIPPED (its result came from the cache), NOT_TRIGGERED (its
+  // condition was not met), or STATE_UNSPECIFIED.
+  state string
+  // Start time; null when the step has not started
+  startedAt time
+  // End time; null when the step has not ended
+  endedAt time
+  // Error message of a failed or cancelled step; null when the API reports no error
+  errorMessage string
+}
+
+// Google Cloud (GCP) Vertex AI pipeline job DNS peering
+private gcp.project.vertexaiService.pipelineJob.dnsPeering @defaults("domain targetProjectId") {
+  // DNS name suffix that is resolved through the target network, for example `corp.example.com.`
+  domain string
+  // ID of the project that hosts the Cloud DNS zone for the domain
+  targetProjectId string
+  // VPC network in the target project where the zone is visible
+  targetNetwork() gcp.project.computeService.network
 }
 
 // Google Cloud (GCP) Vertex AI dataset
@@ -17587,6 +17769,10 @@ private gcp.project.vertexaiService.notebookRuntime @defaults("displayName runti
   description string
   // User email the runtime is created for
   runtimeUser string
+  // Template the runtime was created from
+  //
+  // Null when the runtime names no template, or the template was deleted.
+  notebookRuntimeTemplate() gcp.project.vertexaiService.notebookRuntimeTemplate
   // Service account the runtime runs as
   serviceAccount() gcp.project.iamService.serviceAccount
   // Proxy endpoint used to access the Jupyter notebook
@@ -18117,6 +18303,11 @@ private gcp.project.vertexaiService.persistentResource @defaults("displayName st
   resourcePools []dict
   // Resource runtime spec (Ray and service-account configuration)
   resourceRuntimeSpec dict
+  // Service account the runtime containers of the resource run as
+  //
+  // Null when none is configured. Jobs submitted to the resource may still name
+  // a service account of their own.
+  serviceAccount() gcp.project.iamService.serviceAccount
   // User-defined key/value labels for organizing the resource
   labels map[string]string
   // Encryption spec dict
@@ -18140,8 +18331,11 @@ private gcp.project.vertexaiService.persistentResource @defaults("displayName st
 // notebook execution jobs on a cron cadence. `cron` is the schedule
 // expression, `state` reports whether it is active or paused, the run-count
 // and concurrency fields bound how often and how many runs may overlap, and
-// `nextRunTime` is when the next run is due. Audit these to review recurring
-// ML automation.
+// `nextRunTime` is when the next run is due. `requestType` says which kind of
+// job it starts, `serviceAccount` or `executionUser` the identity those jobs
+// run as, and `pipelineJobs` and `notebookExecutionJobs` the jobs it started.
+// The API does not report who created a schedule. Audit these to review
+// recurring ML automation and the identities it runs under.
 private gcp.project.vertexaiService.schedule @defaults("displayName state") {
   // Full resource name
   name string
@@ -18171,6 +18365,38 @@ private gcp.project.vertexaiService.schedule @defaults("displayName state") {
   updatedAt time
   // Time the next run is scheduled
   nextRunTime time
+  // Kind of job the schedule starts
+  //
+  // PIPELINE_JOB or NOTEBOOK_EXECUTION_JOB. Null when the API reports neither.
+  requestType string
+  // Service account the scheduled jobs run as
+  //
+  // Null when the schedule names none. A pipeline schedule without a service
+  // account runs its jobs as the project's Compute Engine default service
+  // account; a notebook schedule without one runs as `executionUser`.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Email address of the user the scheduled notebook runs execute as
+  //
+  // Null for a pipeline schedule and for a notebook schedule that runs as a
+  // service account.
+  executionUser string
+  // VPC network the scheduled jobs attach to, null when the schedule names none
+  network() gcp.project.computeService.network
+  // Runtime template the scheduled notebook runs use
+  //
+  // Null for a pipeline schedule, when the schedule defines its own
+  // environment instead, and when the template no longer exists.
+  notebookRuntimeTemplate() gcp.project.vertexaiService.notebookRuntimeTemplate
+  // Time of the most recent scheduled run, null when no run has been scheduled yet
+  lastRunAt time
+  // Time the schedule was last paused, null when never paused
+  lastPausedAt time
+  // Time the schedule was last resumed, null when never resumed from a pause
+  lastResumedAt time
+  // Pipeline jobs this schedule started, empty for a notebook schedule
+  pipelineJobs() []gcp.project.vertexaiService.pipelineJob
+  // Notebook execution jobs this schedule started, empty for a pipeline schedule
+  notebookExecutionJobs() []gcp.project.vertexaiService.notebookExecutionJob
 }
 
 // Google Cloud (GCP) Vertex AI deployment resource pool
@@ -18479,6 +18705,12 @@ private gcp.project.vertexaiService.modelDeploymentMonitoringJob @defaults("disp
   updatedAt time
   // Time the next monitoring analysis run is scheduled
   nextScheduleTime time
+  // Interval between monitoring runs, in seconds
+  monitorIntervalSeconds int
+  // Email addresses that receive anomaly alerts
+  alertEmails []string
+  // Time of the most recent monitoring run, null when none has run yet
+  lastRunAt time
   // Infrastructure-management system that provisioned the resource
   //
   // Value derived from the provenance labels and annotations Google and IaC
@@ -19959,6 +20191,9 @@ private gcp.project.modelArmorService.template @defaults("name") {
   // Whether the malicious URI filter is enabled
   maliciousUriFilterEnabled bool
   // Whether the child sexual abuse material (CSAM) filter is enabled
+  //
+  // Null when the template does not set it. Google then enables the filter,
+  // except for data residency templates in regions without CSAM detection.
   csamFilterEnabled bool
   // Responsible AI filters configured on the template
   raiFilters() []gcp.project.modelArmorService.template.raiFilter
@@ -20671,6 +20906,18 @@ private gcp.project.discoveryEngineService.dataConnector @defaults("dataSource s
   hybridIngestionDisabled bool
   // Interval between identity syncs in seconds; null when not set
   identityRefreshInterval int
+  // Time of day the next sync is scheduled for, as HH:MM in `syncTimeZone`; null when not set
+  syncTimeOfDay string
+  // Time zone of `syncTimeOfDay`; null when not set
+  //
+  // An IANA name such as `America/New_York`, or an offset such as `UTC+02:00`.
+  syncTimeZone string
+  // Time of day the next identity sync is scheduled for, as HH:MM in `identitySyncTimeZone`; null when not set
+  identitySyncTimeOfDay string
+  // Time zone of `identitySyncTimeOfDay`; null when no identity sync time is set
+  //
+  // UTC unless the schedule names another zone.
+  identitySyncTimeZone string
   // Whether source access control is enforced on the synced content
   aclEnabled bool
   // Whether the connector runs within VPC Service Controls
@@ -24648,7 +24895,11 @@ private gcp.project.datastreamService.connectionProfile @defaults("name profileT
   displayName string
   // Resource labels
   labels map[string]string
-  // Profile type: mysql | postgresql | oracle | sqlserver | mongodb | bigquery | gcs | salesforce
+  // Profile type
+  //
+  // One of mysql, postgresql, oracle, sqlserver, mongodb, bigquery, gcs,
+  // salesforce, salesforceMarketingCloud, spanner, dataverse, serviceNow, or
+  // workday.
   profileType string
   // Profile-specific configuration (variant determined by profileType)
   profile dict
@@ -24784,8 +25035,13 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   replicaCount int
   // Number of shards
   shardCount int
-  // Per-node memory size in GiB
+  // Memory size per node in GB, rounded down
+  //
+  // Reads 1 for a node of 1.4 GB. Use `preciseNodeSizeGb` for the exact size.
+  // Null when the API reports no size.
   nodeSizeGb int
+  // Precise memory size per node in GB; null when the API reports no size
+  preciseNodeSizeGb float
   // Engine version (e.g. valkey-7.5, redis-7.2)
   engineVersion string
   // Engine config parameters (e.g. maxmemory-policy)

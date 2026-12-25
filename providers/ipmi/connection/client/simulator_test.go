@@ -39,6 +39,14 @@ const (
 // client with an open session against it.
 func newSimClient(t *testing.T) *IpmiClient {
 	t.Helper()
+	client, _ := newSimClientAndServer(t)
+	return client
+}
+
+// newSimClientAndServer is newSimClient for a test that changes how the
+// simulator answers.
+func newSimClientAndServer(t *testing.T) (*IpmiClient, *ipmiTransport.Simulator) {
+	t.Helper()
 
 	sim := ipmiTransport.NewSimulator(net.UDPAddr{})
 	require.NoError(t, sim.Run())
@@ -143,7 +151,7 @@ func newSimClient(t *testing.T) *IpmiClient {
 	require.NoError(t, client.Open())
 	t.Cleanup(func() { _ = client.Close() })
 
-	return client
+	return client, sim
 }
 
 func TestSimulatorChannels(t *testing.T) {

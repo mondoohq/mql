@@ -6,9 +6,12 @@ package resources
 import (
 	"database/sql"
 	"fmt"
+	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/mssql/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -16,7 +19,7 @@ import (
 // query that builds an mssql.databaseUser, so scanDatabaseUser can read them.
 const dbUserColumns = `p.principal_id, p.name, p.type_desc, ISNULL(p.authentication_type_desc, ''),
 	ISNULL(p.default_schema_name, ''), p.sid,
-	p.create_date, p.modify_date, ISNULL(SUSER_SNAME(p.sid), '')`
+	{utc:p.create_date}, {utc:p.modify_date}, ISNULL(SUSER_SNAME(p.sid), '')`
 
 // initMssqlDatabase resolves a database by name, defaulting to the connection's
 // scoped database so a bare mssql.database can serve as a database asset root.
@@ -45,20 +48,21 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	const q = `SELECT d.database_id, d.name,
 		d.owner_sid, ISNULL(SUSER_SNAME(d.owner_sid), ''),
 		(SELECT sp.principal_id FROM sys.server_principals sp WHERE sp.sid = d.owner_sid),
-		d.create_date, d.compatibility_level, ISNULL(d.collation_name, ''),
+		{utc:d.create_date}, d.compatibility_level, ISNULL(d.collation_name, ''),
 		d.is_read_only, d.is_trustworthy_on, d.is_encrypted, d.is_auto_close_on,
-		d.containment_desc, d.state_desc, d.is_broker_enabled
+		d.containment_desc, d.state_desc, d.is_broker_enabled, d.recovery_model_desc
 		FROM sys.databases d WHERE d.name = @p1`
 
 	var databaseID, compatLevel int64
 	var dbName, ownerName, collation, containment, stateDesc string
+	var recoveryModel sql.NullString
 	var ownerSid []byte
 	var ownerPrincipalID sql.NullInt64
 	var createDate sql.NullTime
 	var isReadOnly, isTrustworthy, isEncrypted, isAutoClose, isBroker bool
-	err = client.QueryRowContext(mssqlContext(), q, sql.Named("p1", name)).Scan(
+	err = client.QueryRowContext(mssqlContext(), localTimes(runtime, client, q), sql.Named("p1", name)).Scan(
 		&databaseID, &dbName, &ownerSid, &ownerName, &ownerPrincipalID, &createDate, &compatLevel, &collation,
-		&isReadOnly, &isTrustworthy, &isEncrypted, &isAutoClose, &containment, &stateDesc, &isBroker)
+		&isReadOnly, &isTrustworthy, &isEncrypted, &isAutoClose, &containment, &stateDesc, &isBroker, &recoveryModel)
 	if err == sql.ErrNoRows {
 		return nil, nil, fmt.Errorf("mssql.database %q not found", name)
 	}
@@ -84,6 +88,7 @@ func initMssqlDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		"containment":        llx.StringData(containment),
 		"stateDesc":          llx.StringData(stateDesc),
 		"isBrokerEnabled":    llx.BoolData(isBroker),
+		"recoveryModel":      nullString(recoveryModel),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -138,8 +143,8 @@ func databaseUsersMatching(runtime *plugin.Runtime, database string, sidBinary [
 		return nil, err
 	}
 	db := quoteName(database)
-	q := `SELECT ` + dbUserColumns + `
-		FROM ` + db + `.sys.database_principals p
+	q := localTimes(runtime, client, `SELECT `+dbUserColumns+`
+		FROM `) + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		AND p.sid = @p1`
 	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", sidBinary))
@@ -170,8 +175,8 @@ func (c *mqlMssqlDatabase) users() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT ` + dbUserColumns + `
-		FROM ` + db + `.sys.database_principals p
+	q := localTimes(c.MqlRuntime, client, `SELECT `+dbUserColumns+`
+		FROM `) + db + `.sys.database_principals p
 		WHERE p.type IN ('S','U','G','C','K','E','X')
 		ORDER BY p.principal_id`
 	rows, err := client.QueryContext(mssqlContext(), q)
@@ -200,9 +205,9 @@ func (c *mqlMssqlDatabase) roles() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
-		create_date, modify_date
-		FROM ` + db + `.sys.database_principals
+	q := localTimes(c.MqlRuntime, client, `SELECT principal_id, name, is_fixed_role, ISNULL(owning_principal_id, 0),
+		{utc:create_date}, {utc:modify_date}
+		FROM `) + db + `.sys.database_principals
 		WHERE type = 'R' ORDER BY principal_id`
 	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
@@ -239,9 +244,9 @@ func (c *mqlMssqlDatabase) applicationRoles() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT principal_id, name, ISNULL(default_schema_name, ''), ISNULL(owning_principal_id, 0),
-		create_date, modify_date
-		FROM ` + db + `.sys.database_principals
+	q := localTimes(c.MqlRuntime, client, `SELECT principal_id, name, ISNULL(default_schema_name, ''), ISNULL(owning_principal_id, 0),
+		{utc:create_date}, {utc:modify_date}
+		FROM `) + db + `.sys.database_principals
 		WHERE type = 'A' ORDER BY principal_id`
 	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
@@ -294,8 +299,8 @@ func (c *mqlMssqlDatabase) scopedCredentials() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(credential_identity, ''), create_date, modify_date
-		FROM ` + db + `.sys.database_scoped_credentials ORDER BY credential_id`
+	q := localTimes(c.MqlRuntime, client, `SELECT name, ISNULL(credential_identity, ''), {utc:create_date}, {utc:modify_date}
+		FROM `) + db + `.sys.database_scoped_credentials ORDER BY credential_id`
 	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		// The catalog view is absent before SQL Server 2016, which is no
@@ -335,8 +340,8 @@ func (c *mqlMssqlDatabase) symmetricKeys() ([]any, error) {
 		return nil, err
 	}
 	db := quoteName(c.Name.Data)
-	q := `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), create_date
-		FROM ` + db + `.sys.symmetric_keys`
+	q := localTimes(c.MqlRuntime, client, `SELECT name, ISNULL(algorithm_desc, ''), ISNULL(key_length, 0), {utc:create_date}
+		FROM `) + db + `.sys.symmetric_keys`
 	rows, err := client.QueryContext(mssqlContext(), q)
 	if err != nil {
 		return nil, err
@@ -493,6 +498,8 @@ func (c *mqlMssqlDatabase) auditSpecifications() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if err := auditDetailsError(err, "VIEW DEFINITION ON DATABASE::"+db); err != nil {
+		return nil, err
 	}
 
 	q := `SELECT s.database_specification_id, s.name, s.is_state_enabled, ISNULL(a.name, '')
@@ -559,6 +566,16 @@ func backupTypeDesc(code string) string {
 	}
 }
 
+// backupKeyAlgorithm returns the algorithm of msdb.dbo.backupset.key_algorithm,
+// or "" for a backup that is not encrypted, which the server records as NULL or
+// as NO_Encryption.
+func backupKeyAlgorithm(recorded string) string {
+	if strings.EqualFold(recorded, "NO_Encryption") {
+		return ""
+	}
+	return recorded
+}
+
 func (c *mqlMssqlDatabase) backups() ([]any, error) {
 	client, err := mssqlClient(c.MqlRuntime)
 	if err != nil {
@@ -566,10 +583,10 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 	}
 	const q = `SELECT CONVERT(NVARCHAR(36), backup_set_uuid), ISNULL(database_name, ''),
 		ISNULL(type, ''), is_copy_only, ISNULL(key_algorithm, ''),
-		backup_start_date, backup_finish_date
+		{utc:backup_start_date}, {utc:backup_finish_date}
 		FROM msdb.dbo.backupset WHERE database_name = @p1
 		ORDER BY backup_finish_date DESC`
-	rows, err := client.QueryContext(mssqlContext(), q, sql.Named("p1", c.Name.Data))
+	rows, err := client.QueryContext(mssqlContext(), localTimes(c.MqlRuntime, client, q), sql.Named("p1", c.Name.Data))
 	if err != nil {
 		// Backup history lives in msdb, which may be refused or absent (Azure
 		// SQL Database); a refusal is not "no backups".
@@ -587,6 +604,7 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 			&startDate, &finishDate); err != nil {
 			return nil, err
 		}
+		keyAlgorithm = backupKeyAlgorithm(keyAlgorithm)
 		res, err := CreateResource(c.MqlRuntime, "mssql.backup", map[string]*llx.RawData{
 			"__id":             llx.StringData(instanceID + "/backup/" + uuid),
 			"backupSetUuid":    llx.StringData(uuid),
@@ -604,4 +622,43 @@ func (c *mqlMssqlDatabase) backups() ([]any, error) {
 		list = append(list, res)
 	}
 	return list, rows.Err()
+}
+
+// lastBackup returns one of the last backup times of the database, null when
+// msdb records no such backup.
+func (c *mqlMssqlDatabase) lastBackup(field *plugin.TValue[*time.Time], pick func(connection.BackupTimes) *time.Time) (*time.Time, error) {
+	times, err := mssqlConnection(c.MqlRuntime).BackupTimes(c.Name.Data)
+	if err != nil {
+		return nil, backupTimesError(err)
+	}
+	t := pick(times)
+	if t == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
+}
+
+// backupTimesError classifies a failed read of the backup history. A null
+// would say that no backup is recorded, so neither a refusal nor a server
+// without msdb (Azure SQL Database) may read as one.
+func backupTimesError(err error) error {
+	switch {
+	case isRefusal(err):
+		return llx.Forbidden(err, llx.WithPermissions("SELECT ON msdb.dbo.backupset"))
+	case isAbsentObject(err):
+		return llx.NotApplicable(err)
+	}
+	return err
+}
+
+func (c *mqlMssqlDatabase) lastFullBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastFullBackupAt, func(t connection.BackupTimes) *time.Time { return t.Full })
+}
+
+func (c *mqlMssqlDatabase) lastDifferentialBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastDifferentialBackupAt, func(t connection.BackupTimes) *time.Time { return t.Differential })
+}
+
+func (c *mqlMssqlDatabase) lastLogBackupAt() (*time.Time, error) {
+	return c.lastBackup(&c.LastLogBackupAt, func(t connection.BackupTimes) *time.Time { return t.Log })
 }

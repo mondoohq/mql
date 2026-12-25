@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,6 +62,46 @@ func (r *mqlOpenaiCodex) accountId() (string, error) {
 	return auth.Tokens.AccountID, nil
 }
 
+// idToken returns the account claims of the ChatGPT login in auth.json, all
+// empty when there is no such login.
+func (r *mqlOpenaiCodex) idToken() (codexIDToken, error) {
+	auth, err := r.loadAuth()
+	if err != nil {
+		return codexIDToken{}, err
+	}
+	if auth.Tokens == nil {
+		return codexIDToken{}, nil
+	}
+	if auth.Tokens.IDToken.malformed {
+		return codexIDToken{}, llx.MalformedData(errors.New("cannot decode the id token in Codex's auth.json"))
+	}
+	return auth.Tokens.IDToken, nil
+}
+
+func (r *mqlOpenaiCodex) email() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.Email, token.email), nil
+}
+
+func (r *mqlOpenaiCodex) plan() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.Plan, token.plan), nil
+}
+
+func (r *mqlOpenaiCodex) userId() (string, error) {
+	token, err := r.idToken()
+	if err != nil {
+		return "", err
+	}
+	return stringOrNull(&r.UserId, token.userID), nil
+}
+
 func (r *mqlOpenaiCodex) lastRefresh() (string, error) {
 	auth, err := r.loadAuth()
 	if err != nil {
@@ -74,6 +115,12 @@ func (r *mqlOpenaiCodex) lastRefresh() (string, error) {
 type codexConfig struct {
 	Model         string `toml:"model"`
 	ModelProvider string `toml:"model_provider"`
+	// Profile names the `[profiles.<name>]` table that applies by default.
+	Profile  string                  `toml:"profile"`
+	Profiles map[string]codexProfile `toml:"profiles"`
+	// ModelProviders are the `[model_providers.<id>]` tables that define
+	// providers beyond the built-in ones.
+	ModelProviders map[string]codexModelProvider `toml:"model_providers"`
 	// McpServers are the `[mcp_servers.<name>]` tables. A stdio server sets
 	// command/args/env; a streamable HTTP server sets url.
 	McpServers map[string]codexTomlMcpServer `toml:"mcp_servers"`
@@ -567,7 +614,8 @@ type codexAuthJSON struct {
 }
 
 type codexTokensJSON struct {
-	AccountID string `json:"account_id"`
+	AccountID string       `json:"account_id"`
+	IDToken   codexIDToken `json:"id_token"`
 }
 
 type codexPluginJSON struct {
@@ -730,32 +778,80 @@ func (r *mqlOpenaiCodex) sessionWorkingDirs() []string {
 	return dirs
 }
 
-// codexSessionCwd reads only the first line of a rollout file and extracts
-// payload.cwd from its session_meta record. Returns "" on any read or parse
-// failure, or when the first record is not a session_meta.
+// codexSessionCwd returns the working directory recorded by a rollout file.
 func codexSessionCwd(afs *afero.Afero, path string) string {
+	return readCodexSessionMeta(afs, path).Cwd
+}
+
+// codexSessionMeta is the part of a rollout file's session_meta record read here.
+type codexSessionMeta struct {
+	Cwd        string `json:"cwd"`
+	CliVersion string `json:"cli_version"`
+}
+
+// readCodexSessionMeta reads only the first line of a rollout file and returns
+// the payload of its session_meta record. It is zero on any read or parse
+// failure, or when the first record is not a session_meta.
+func readCodexSessionMeta(afs *afero.Afero, path string) codexSessionMeta {
 	f, err := afs.Open(path)
 	if err != nil {
-		return ""
+		return codexSessionMeta{}
 	}
 	defer f.Close()
 
 	line, err := bufio.NewReader(f).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
-		return ""
+		return codexSessionMeta{}
 	}
 
 	var meta struct {
-		Type    string `json:"type"`
-		Payload struct {
-			Cwd string `json:"cwd"`
-		} `json:"payload"`
+		Type    string           `json:"type"`
+		Payload codexSessionMeta `json:"payload"`
 	}
-	if err := json.Unmarshal(bytes.TrimSpace(line), &meta); err != nil {
+	if err := json.Unmarshal(bytes.TrimSpace(line), &meta); err != nil || meta.Type != "session_meta" {
+		return codexSessionMeta{}
+	}
+	return meta.Payload
+}
+
+// codexSessionVersionReads bounds the rollout files codexSessionVersion opens.
+const codexSessionVersionReads = 5
+
+// codexSessionVersion returns the cli_version of the newest session under
+// <configDir>/sessions that records one. Sessions are filed as
+// YYYY/MM/DD/rollout-<start time>-<id>.jsonl, so it walks names in descending
+// order and stops early instead of reading the whole history. Empty when there
+// is none.
+func codexSessionVersion(afs *afero.Afero, configDir string) string {
+	reads := codexSessionVersionReads
+	var newest func(dir string) string
+	newest = func(dir string) string {
+		entries, err := afs.ReadDir(dir)
+		if err != nil {
+			return ""
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() > entries[j].Name() })
+		for _, e := range entries {
+			if reads == 0 {
+				break
+			}
+			name := e.Name()
+			path := filepath.Join(dir, name)
+			if e.IsDir() {
+				if v := newest(path); v != "" {
+					return v
+				}
+				continue
+			}
+			if !strings.HasPrefix(name, "rollout-") || !strings.HasSuffix(name, ".jsonl") {
+				continue
+			}
+			reads--
+			if v := readCodexSessionMeta(afs, path).CliVersion; v != "" && isSemverVersion(v) {
+				return v
+			}
+		}
 		return ""
 	}
-	if meta.Type != "session_meta" {
-		return ""
-	}
-	return meta.Payload.Cwd
+	return newest(filepath.Join(configDir, "sessions"))
 }

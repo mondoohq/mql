@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/ua"
@@ -237,6 +238,23 @@ func dialEndpoint(ctx context.Context, opts *clientOptions, ep *ua.EndpointDescr
 		return nil, err
 	}
 	return client, nil
+}
+
+// closeTimeout bounds the request that ends the session, so a server that went
+// away does not hold up the shutdown.
+const closeTimeout = 5 * time.Second
+
+// Close ends the session on the server. Dropping the TCP connection alone keeps
+// the session open until it times out, and devices allow only a few sessions.
+func (c *OpcuaConnection) Close() {
+	if c.client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	if err := c.client.Close(ctx); err != nil {
+		log.Debug().Err(err).Str("endpoint", c.endpoint).Msg("opcua> could not close the session")
+	}
 }
 
 func (c *OpcuaConnection) Name() string {

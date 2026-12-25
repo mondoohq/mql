@@ -225,27 +225,50 @@ func TestEcsContainerInstanceCluster(t *testing.T) {
 // Every non-computed field must be set, including for an instance without
 // tags or an EC2 id, so no field reports "no data and no error".
 func TestEcsContainerInstanceArgs(t *testing.T) {
-	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
 	// Synthetic: an external (non-EC2) instance with no tags.
-	args, err := ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+	args, err := ecsContainerInstanceArgs(ecstypes.ContainerInstance{
 		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
 		Ec2InstanceId:        aws.String("mi-0123456789abcdef0"),
-	}, "us-west-2", "123456789012")
+	}, "us-west-2")
 	require.NoError(t, err)
 
-	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices", "ec2Instance"} {
+	for _, field := range []string{"arn", "agentConnected", "id", "capacityProvider", "region", "status", "statusReason", "healthStatus", "runningTasksCount", "pendingTasksCount", "registeredAt", "versionInfo", "attributes", "tags", "version", "gpuDevices"} {
 		assert.Contains(t, args, field)
 	}
 	assert.Equal(t, map[string]any{}, args["tags"].Value)
-	assert.Nil(t, args["ec2Instance"].Value)
 	assert.Equal(t, "us-west-2", args["region"].Value)
 
-	args, err = ecsContainerInstanceArgs(runtime, ecstypes.ContainerInstance{
+	args, err = ecsContainerInstanceArgs(ecstypes.ContainerInstance{
 		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
 		Tags:                 []ecstypes.Tag{{Key: aws.String("Owner"), Value: aws.String("team-a")}},
-	}, "us-west-2", "123456789012")
+	}, "us-west-2")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"Owner": "team-a"}, args["tags"].Value)
+}
+
+// ec2Instance is computed: when the args pre-set it, the runtime returned that
+// value (an aws.ec2.instance built with only its ARN, every other field unset)
+// and never resolved the instance.
+func TestEcsContainerInstanceArgsLeaveEc2InstanceComputed(t *testing.T) {
+	args, err := ecsContainerInstanceArgs(ecstypes.ContainerInstance{
+		ContainerInstanceArn: aws.String("arn:aws:ecs:us-west-2:123456789012:container-instance/prod/0a1b2c3d4e5f60718293a4b5c6d7e8f9"),
+		Ec2InstanceId:        aws.String("i-0123456789abcdef0"),
+	}, "us-west-2")
+	require.NoError(t, err)
+	assert.NotContains(t, args, "ec2Instance")
+}
+
+// External (ECS Anywhere) instances register with an mi- id and have no EC2
+// instance, so ec2Instance is null without an API call.
+func TestEcsInstanceEc2InstanceExternal(t *testing.T) {
+	inst := &mqlAwsEcsInstance{
+		Id:     plugin.TValue[string]{Data: "mi-0123456789abcdef0", State: plugin.StateIsSet},
+		Region: plugin.TValue[string]{Data: "us-west-2", State: plugin.StateIsSet},
+	}
+	res, err := inst.ec2Instance()
+	require.NoError(t, err)
+	assert.Nil(t, res)
+	assert.True(t, inst.Ec2Instance.IsNull())
 }
 
 // fakeEcsDescriber answers DescribeContainerInstances per cluster: an error,
@@ -317,4 +340,30 @@ func TestEcsManagedInstancesStorage(t *testing.T) {
 	assert.Equal(t, int32(120), aws.ToInt32(got.StorageSizeGiB))
 	assert.Equal(t, int32(6000), aws.ToInt32(got.Iops))
 	assert.Equal(t, int32(500), aws.ToInt32(got.ThroughputMiBps))
+}
+
+func TestEcsExecEncryptionNeedsADestination(t *testing.T) {
+	// Synthetic: AWS sends both encryption flags as false whether or not the
+	// destination they belong to is configured.
+	read := func(log *ecstypes.ExecuteCommandLogConfiguration) *mqlAwsEcsClusterExecuteCommandConfiguration {
+		res, err := newMqlEcsExecuteCommandConfiguration(testRuntime(),
+			"arn:aws:ecs:us-east-1:123456789012:cluster/web", "us-east-1", "123456789012",
+			&ecstypes.ClusterConfiguration{ExecuteCommandConfiguration: &ecstypes.ExecuteCommandConfiguration{LogConfiguration: log}})
+		require.NoError(t, err)
+		return res.(*mqlAwsEcsClusterExecuteCommandConfiguration)
+	}
+
+	none := read(nil)
+	assert.True(t, none.CloudWatchEncryptionEnabled.IsNull())
+	assert.True(t, none.S3EncryptionEnabled.IsNull())
+
+	logs := read(&ecstypes.ExecuteCommandLogConfiguration{CloudWatchLogGroupName: aws.String("exec")})
+	assert.False(t, logs.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, logs.CloudWatchEncryptionEnabled.Data)
+	assert.True(t, logs.S3EncryptionEnabled.IsNull())
+
+	bucket := read(&ecstypes.ExecuteCommandLogConfiguration{S3BucketName: aws.String("exec"), S3EncryptionEnabled: true})
+	assert.True(t, bucket.CloudWatchEncryptionEnabled.IsNull())
+	assert.False(t, bucket.S3EncryptionEnabled.IsNull())
+	assert.True(t, bucket.S3EncryptionEnabled.Data)
 }

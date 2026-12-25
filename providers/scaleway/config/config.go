@@ -16,7 +16,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "scaleway",
 	ID:      "go.mondoo.com/mql/providers/scaleway",
-	Version: "14.1.0",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -31,8 +31,11 @@ var Config = plugin.Provider{
 			Long: fmt.Sprintf(`
 Use the scaleway provider to query the organization, projects, IAM users,
 API keys, applications, groups and policies, the Instance servers, security
-groups, flexible IPs, volumes and snapshots, the Object Storage buckets, and
-the Container Registry namespaces and images of a Scaleway organization.
+groups, flexible IPs, volumes and snapshots, the Object Storage buckets, the
+Container Registry namespaces and images, the VPCs, Private Networks and
+Public Gateways, the Kubernetes Kapsule clusters and pools, the Load Balancers
+with their frontends, backends and certificates, and the managed databases
+(Database instances and Redis clusters) of a Scaleway organization.
 
 Authenticate with a Scaleway API key (access key and secret key):
 

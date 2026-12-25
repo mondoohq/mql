@@ -427,3 +427,67 @@ func TestNormalizeCapabilityNames(t *testing.T) {
 	assert.Equal(t, []string{"CAP_NET_BIND_SERVICE"}, normalizeCapabilityNames(inspect.HostConfig.CapAdd))
 	assert.Equal(t, []string{"ALL"}, normalizeCapabilityNames(inspect.HostConfig.CapDrop))
 }
+
+func TestDockerTopPids(t *testing.T) {
+	// Measured: GET /containers/{id}/top?ps_args=-o%20pid on a Linux Docker
+	// host (Docker Engine, amd64), 2026-12-22, for a container running one
+	// process. Its PID matched `docker top` and the host's process listing.
+	var top container.TopResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"Processes":[["3885"]],"Titles":["PID"]}`), &top))
+	pids, err := dockerTopPids(top.Titles, top.Processes)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{3885}, pids)
+
+	// Synthetic: the daemon's process list in the shapes ps writes it, for
+	// `-o pid` and for the default columns.
+	pids, err = dockerTopPids([]string{"PID"}, [][]string{{"4711"}, {"812"}, {"4711"}, {" 905"}})
+	require.NoError(t, err)
+	assert.Equal(t, []int64{812, 905, 4711}, pids, "sorted, each once, spaces trimmed")
+
+	pids, err = dockerTopPids(
+		[]string{"UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"},
+		[][]string{{"root", "2301", "2280", "0", "10:00", "?", "00:00:00", "sleep 3600"}},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{2301}, pids, "the PID column wherever it is")
+
+	pids, err = dockerTopPids([]string{"PID"}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{}, pids, "no processes is an empty list, not null")
+
+	_, err = dockerTopPids([]string{"UID", "CMD"}, [][]string{{"root", "sleep"}})
+	assert.ErrorIs(t, err, llx.ErrMalformedData, "no PID column")
+
+	_, err = dockerTopPids([]string{"PID"}, [][]string{{"abc"}})
+	assert.ErrorIs(t, err, llx.ErrMalformedData, "a PID that is not a number")
+
+	_, err = dockerTopPids([]string{"UID", "PID"}, [][]string{{"root"}})
+	assert.ErrorIs(t, err, llx.ErrMalformedData, "a row shorter than the titles")
+}
+
+func TestDockerContainerHasProcesses(t *testing.T) {
+	for _, state := range []string{"running", "paused", "restarting"} {
+		assert.True(t, dockerContainerHasProcesses(state), state)
+	}
+	for _, state := range []string{"created", "exited", "dead", "removing", ""} {
+		assert.False(t, dockerContainerHasProcesses(state), state)
+	}
+}
+
+func TestDockerChangeKind(t *testing.T) {
+	// The kinds of the daemon's /containers/<id>/changes, which docker diff
+	// prints as C, A and D.
+	for kind, want := range map[container.ChangeType]string{
+		container.ChangeModify: "changed",
+		container.ChangeAdd:    "added",
+		container.ChangeDelete: "deleted",
+	} {
+		got, err := dockerChangeKind(kind)
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+
+	// Synthetic: a kind this client does not know.
+	_, err := dockerChangeKind(container.ChangeType(7))
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+}

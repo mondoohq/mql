@@ -18,6 +18,7 @@ import (
 const (
 	ResourceElasticsearch                              string = "elasticsearch"
 	ResourceElasticsearchCluster                       string = "elasticsearch.cluster"
+	ResourceElasticsearchNode                          string = "elasticsearch.node"
 	ResourceElasticsearchSecurity                      string = "elasticsearch.security"
 	ResourceElasticsearchUser                          string = "elasticsearch.user"
 	ResourceElasticsearchRole                          string = "elasticsearch.role"
@@ -41,6 +42,10 @@ func init() {
 		"elasticsearch.cluster": {
 			Init:   initElasticsearchCluster,
 			Create: createElasticsearchCluster,
+		},
+		"elasticsearch.node": {
+			// to override args, implement: initElasticsearchNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createElasticsearchNode,
 		},
 		"elasticsearch.security": {
 			// to override args, implement: initElasticsearchSecurity(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -180,6 +185,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"elasticsearch.cluster.dataNodeCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetDataNodeCount()).ToDataRes(types.Int)
 	},
+	"elasticsearch.cluster.licenseType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetLicenseType()).ToDataRes(types.String)
+	},
+	"elasticsearch.cluster.licenseStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetLicenseStatus()).ToDataRes(types.String)
+	},
+	"elasticsearch.cluster.unassignedReplicaShardCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetUnassignedReplicaShardCount()).ToDataRes(types.Int)
+	},
+	"elasticsearch.cluster.indexCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetIndexCount()).ToDataRes(types.Int)
+	},
+	"elasticsearch.cluster.indexStoreSizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetIndexStoreSizeBytes()).ToDataRes(types.Int)
+	},
+	"elasticsearch.cluster.negotiatedTlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetNegotiatedTlsVersion()).ToDataRes(types.String)
+	},
+	"elasticsearch.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchCluster).GetNodes()).ToDataRes(types.Array(types.Resource("elasticsearch.node")))
+	},
 	"elasticsearch.cluster.security": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetSecurity()).ToDataRes(types.Resource("elasticsearch.security"))
 	},
@@ -203,6 +229,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"elasticsearch.cluster.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchCluster).GetCertificates()).ToDataRes(types.Array(types.Resource("elasticsearch.certificate")))
+	},
+	"elasticsearch.node.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetId()).ToDataRes(types.String)
+	},
+	"elasticsearch.node.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetName()).ToDataRes(types.String)
+	},
+	"elasticsearch.node.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetVersion()).ToDataRes(types.String)
+	},
+	"elasticsearch.node.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.node.httpBoundAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetHttpBoundAddresses()).ToDataRes(types.Array(types.String))
+	},
+	"elasticsearch.node.httpPublishAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlElasticsearchNode).GetHttpPublishAddress()).ToDataRes(types.String)
 	},
 	"elasticsearch.security.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlElasticsearchSecurity).GetEnabled()).ToDataRes(types.Bool)
@@ -488,6 +532,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlElasticsearchCluster).DataNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"elasticsearch.cluster.licenseType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).LicenseType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.licenseStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).LicenseStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.unassignedReplicaShardCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).UnassignedReplicaShardCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.indexCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).IndexCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.indexStoreSizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).IndexStoreSizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.negotiatedTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).NegotiatedTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchCluster).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"elasticsearch.cluster.security": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchCluster).Security, ok = plugin.RawToTValue[*mqlElasticsearchSecurity](v.Value, v.Error)
 		return
@@ -518,6 +590,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"elasticsearch.cluster.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlElasticsearchCluster).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).__id, ok = v.Value.(string)
+		return
+	},
+	"elasticsearch.node.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.httpBoundAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).HttpBoundAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"elasticsearch.node.httpPublishAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlElasticsearchNode).HttpPublishAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"elasticsearch.security.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -936,24 +1036,31 @@ func (c *mqlElasticsearch) MqlID() string {
 type mqlElasticsearchCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlElasticsearchClusterInternal it will be used here
-	Name                 plugin.TValue[string]
-	Uuid                 plugin.TValue[string]
-	Version              plugin.TValue[string]
-	Distribution         plugin.TValue[string]
-	BuildFlavor          plugin.TValue[string]
-	LuceneVersion        plugin.TValue[string]
-	HealthStatus         plugin.TValue[string]
-	NodeCount            plugin.TValue[int64]
-	DataNodeCount        plugin.TValue[int64]
-	Security             plugin.TValue[*mqlElasticsearchSecurity]
-	Users                plugin.TValue[[]any]
-	Roles                plugin.TValue[[]any]
-	RoleMappings         plugin.TValue[[]any]
-	ApiKeys              plugin.TValue[[]any]
-	ServiceAccounts      plugin.TValue[[]any]
-	SnapshotRepositories plugin.TValue[[]any]
-	Certificates         plugin.TValue[[]any]
+	mqlElasticsearchClusterInternal
+	Name                        plugin.TValue[string]
+	Uuid                        plugin.TValue[string]
+	Version                     plugin.TValue[string]
+	Distribution                plugin.TValue[string]
+	BuildFlavor                 plugin.TValue[string]
+	LuceneVersion               plugin.TValue[string]
+	HealthStatus                plugin.TValue[string]
+	NodeCount                   plugin.TValue[int64]
+	DataNodeCount               plugin.TValue[int64]
+	LicenseType                 plugin.TValue[string]
+	LicenseStatus               plugin.TValue[string]
+	UnassignedReplicaShardCount plugin.TValue[int64]
+	IndexCount                  plugin.TValue[int64]
+	IndexStoreSizeBytes         plugin.TValue[int64]
+	NegotiatedTlsVersion        plugin.TValue[string]
+	Nodes                       plugin.TValue[[]any]
+	Security                    plugin.TValue[*mqlElasticsearchSecurity]
+	Users                       plugin.TValue[[]any]
+	Roles                       plugin.TValue[[]any]
+	RoleMappings                plugin.TValue[[]any]
+	ApiKeys                     plugin.TValue[[]any]
+	ServiceAccounts             plugin.TValue[[]any]
+	SnapshotRepositories        plugin.TValue[[]any]
+	Certificates                plugin.TValue[[]any]
 }
 
 // createElasticsearchCluster creates a new instance of this resource
@@ -1022,6 +1129,58 @@ func (c *mqlElasticsearchCluster) GetNodeCount() *plugin.TValue[int64] {
 
 func (c *mqlElasticsearchCluster) GetDataNodeCount() *plugin.TValue[int64] {
 	return &c.DataNodeCount
+}
+
+func (c *mqlElasticsearchCluster) GetLicenseType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LicenseType, func() (string, error) {
+		return c.licenseType()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetLicenseStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LicenseStatus, func() (string, error) {
+		return c.licenseStatus()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetUnassignedReplicaShardCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UnassignedReplicaShardCount, func() (int64, error) {
+		return c.unassignedReplicaShardCount()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetIndexCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexCount, func() (int64, error) {
+		return c.indexCount()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetIndexStoreSizeBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IndexStoreSizeBytes, func() (int64, error) {
+		return c.indexStoreSizeBytes()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetNegotiatedTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NegotiatedTlsVersion, func() (string, error) {
+		return c.negotiatedTlsVersion()
+	})
+}
+
+func (c *mqlElasticsearchCluster) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("elasticsearch.cluster", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
 }
 
 func (c *mqlElasticsearchCluster) GetSecurity() *plugin.TValue[*mqlElasticsearchSecurity] {
@@ -1150,6 +1309,75 @@ func (c *mqlElasticsearchCluster) GetCertificates() *plugin.TValue[[]any] {
 
 		return c.certificates()
 	})
+}
+
+// mqlElasticsearchNode for the elasticsearch.node resource
+type mqlElasticsearchNode struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlElasticsearchNodeInternal it will be used here
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Version            plugin.TValue[string]
+	Roles              plugin.TValue[[]any]
+	HttpBoundAddresses plugin.TValue[[]any]
+	HttpPublishAddress plugin.TValue[string]
+}
+
+// createElasticsearchNode creates a new instance of this resource
+func createElasticsearchNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlElasticsearchNode{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("elasticsearch.node", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlElasticsearchNode) MqlName() string {
+	return "elasticsearch.node"
+}
+
+func (c *mqlElasticsearchNode) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlElasticsearchNode) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlElasticsearchNode) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlElasticsearchNode) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlElasticsearchNode) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlElasticsearchNode) GetHttpBoundAddresses() *plugin.TValue[[]any] {
+	return &c.HttpBoundAddresses
+}
+
+func (c *mqlElasticsearchNode) GetHttpPublishAddress() *plugin.TValue[string] {
+	return &c.HttpPublishAddress
 }
 
 // mqlElasticsearchSecurity for the elasticsearch.security resource

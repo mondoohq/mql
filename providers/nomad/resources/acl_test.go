@@ -168,6 +168,34 @@ func TestAclAuthMethod(t *testing.T) {
 	assert.Equal(t, "698fdad6-dcb3-79dd-dc72-b43374057dea", rules.Data[0].(*mqlNomadAclBindingRule).Id.Data)
 }
 
+// Measured: Nomad 2.1.1, 2026-12-21. The list and the detail of a cluster with
+// a JWT and an OIDC auth method, shortened to the fields read here. Without an
+// id of its own the second method reports the values of the first.
+func TestAclAuthMethodsKeepTheirOwnValues(t *testing.T) {
+	f := newFakeNomad(t)
+	f.respond("/v1/acl/auth-methods", 200, `[{"CreateIndex":23,"Default":true,"ModifyIndex":23,"Name":"jwt","Type":"JWT"},
+		{"CreateIndex":24,"Default":false,"ModifyIndex":24,"Name":"oidc","Type":"OIDC"}]`)
+	f.respond("/v1/acl/auth-method/jwt", 200, `{"MaxTokenTTL":"10m0s","Name":"jwt","Type":"JWT","TokenLocality":"local","Default":true,"Config":{"SigningAlgs":["ES256"]}}`)
+	f.respond("/v1/acl/auth-method/oidc", 200, `{"MaxTokenTTL":"1h0m0s","Name":"oidc","Type":"OIDC","TokenLocality":"global","Default":false,"Config":{"OIDCClientSecret":"redacted","SigningAlgs":["RS256"]}}`)
+
+	methods := testRoot(t, f).GetAclAuthMethods()
+	require.NoError(t, methods.Error)
+	require.Len(t, methods.Data, 2)
+
+	jwt := methods.Data[0].(*mqlNomadAclAuthMethod)
+	assert.Equal(t, "jwt", jwt.Name.Data)
+	assert.Equal(t, "local", jwt.GetTokenLocality().Data)
+	assert.False(t, jwt.GetOidcClientSecretSet().Data)
+
+	oidc := methods.Data[1].(*mqlNomadAclAuthMethod)
+	assert.Equal(t, "oidc", oidc.Name.Data)
+	assert.Equal(t, "OIDC", oidc.Type.Data)
+	assert.False(t, oidc.IsDefault.Data)
+	assert.Equal(t, "global", oidc.GetTokenLocality().Data)
+	assert.Equal(t, int64(3600), oidc.GetMaxTokenTtlSeconds().Data)
+	assert.True(t, oidc.GetOidcClientSecretSet().Data)
+}
+
 // Synthetic: an auth method without a client secret reports false.
 func TestAclAuthMethodNoSecret(t *testing.T) {
 	f := newFakeNomad(t)

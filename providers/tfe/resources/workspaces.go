@@ -186,7 +186,7 @@ func vcsRepoDict(v *tfe.VCSRepo) map[string]any {
 		"ingressSubmodules": v.IngressSubmodules,
 		"tagsRegex":         v.TagsRegex,
 		"serviceProvider":   v.ServiceProvider,
-		"repositoryHttpUrl": v.RepositoryHTTPURL,
+		"repositoryHttpUrl": urlWithoutUserinfo(v.RepositoryHTTPURL),
 	}
 }
 

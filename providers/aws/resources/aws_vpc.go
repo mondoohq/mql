@@ -147,25 +147,23 @@ func buildVpcResource(runtime *plugin.Runtime, region, accountID string, vpc vpc
 	name := tagsMap["Name"]
 	mqlVpc, err := CreateResource(runtime, ResourceAwsVpc,
 		map[string]*llx.RawData{
-			"arn":             llx.StringData(fmt.Sprintf(vpcArnPattern, region, accountID, convert.ToValue(vpc.VpcId))),
-			"cidrBlock":       llx.StringDataPtr(vpc.CidrBlock),
-			"dhcpOptionsId":   llx.StringDataPtr(vpc.DhcpOptionsId),
-			"id":              llx.StringDataPtr(vpc.VpcId),
-			"instanceTenancy": llx.StringData(string(vpc.InstanceTenancy)),
-			"isDefault":       llx.BoolData(convert.ToValue(vpc.IsDefault)),
-			"name":            llx.StringData(name),
-			"ownerId":         llx.StringDataPtr(vpc.OwnerId),
-			"region":          llx.StringData(region),
-			"state":           llx.StringData(string(vpc.State)),
-			"tags":            llx.MapData(toInterfaceMap(tagsMap), types.String),
+			"arn":                      llx.StringData(fmt.Sprintf(vpcArnPattern, region, accountID, convert.ToValue(vpc.VpcId))),
+			"cidrBlock":                llx.StringDataPtr(vpc.CidrBlock),
+			"dhcpOptionsId":            llx.StringDataPtr(vpc.DhcpOptionsId),
+			"id":                       llx.StringDataPtr(vpc.VpcId),
+			"instanceTenancy":          llx.StringData(string(vpc.InstanceTenancy)),
+			"internetGatewayBlockMode": blockPublicAccessData(vpc.BlockPublicAccessStates),
+			"isDefault":                llx.BoolData(convert.ToValue(vpc.IsDefault)),
+			"name":                     llx.StringData(name),
+			"ownerId":                  llx.StringDataPtr(vpc.OwnerId),
+			"region":                   llx.StringData(region),
+			"state":                    llx.StringData(string(vpc.State)),
+			"tags":                     llx.MapData(toInterfaceMap(tagsMap), types.String),
 		})
 	if err != nil {
 		return nil, err
 	}
 	mqlVpcRes := mqlVpc.(*mqlAwsVpc)
-	if vpc.BlockPublicAccessStates != nil {
-		mqlVpcRes.InternetGatewayBlockMode = plugin.TValue[string]{Data: string(vpc.BlockPublicAccessStates.InternetGatewayBlockMode), State: plugin.StateIsSet}
-	}
 	mqlVpcRes.cacheCidrBlockAssociations = vpc.CidrBlockAssociationSet
 	mqlVpcRes.cacheIpv6CidrBlockAssociations = vpc.Ipv6CidrBlockAssociationSet
 	mqlVpcRes.cacheNetworkFirewallAssociations = vpc.NetworkFirewallAssociations
@@ -1088,22 +1086,34 @@ func (a *mqlAwsVpc) routeTables() ([]any, error) {
 		}
 
 		for _, routeTable := range routeTables.RouteTables {
-			mqlRouteTable, err := CreateResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-				map[string]*llx.RawData{
-					"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, a.Region.Data, conn.AccountId(), convert.ToValue(routeTable.RouteTableId))),
-					"id":     llx.StringDataPtr(routeTable.RouteTableId),
-					"region": llx.StringData(a.Region.Data),
-					"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTable.Tags)), types.String),
-				})
+			mqlRouteTable, err := newMqlAwsVpcRoutetable(a.MqlRuntime, a.Region.Data, conn.AccountId(), routeTable)
 			if err != nil {
 				return nil, err
 			}
 			res = append(res, mqlRouteTable)
-			mqlRouteTable.(*mqlAwsVpcRoutetable).cacheAssociations = routeTable.Associations
-			mqlRouteTable.(*mqlAwsVpcRoutetable).cacheRoutes = routeTable.Routes
 		}
 	}
 	return res, nil
+}
+
+// newMqlAwsVpcRoutetable builds aws.vpc.routetable from a DescribeRouteTables
+// result. The resource has no init function, so every caller must set all of
+// its fields here.
+func newMqlAwsVpcRoutetable(runtime *plugin.Runtime, region, accountID string, routeTable vpctypes.RouteTable) (*mqlAwsVpcRoutetable, error) {
+	res, err := CreateResource(runtime, ResourceAwsVpcRoutetable,
+		map[string]*llx.RawData{
+			"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, region, accountID, convert.ToValue(routeTable.RouteTableId))),
+			"id":     llx.StringDataPtr(routeTable.RouteTableId),
+			"region": llx.StringData(region),
+			"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTable.Tags)), types.String),
+		})
+	if err != nil {
+		return nil, err
+	}
+	mqlRouteTable := res.(*mqlAwsVpcRoutetable)
+	mqlRouteTable.cacheAssociations = routeTable.Associations
+	mqlRouteTable.cacheRoutes = routeTable.Routes
+	return mqlRouteTable, nil
 }
 
 type mqlAwsVpcRoutetableInternal struct {
@@ -1527,6 +1537,7 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 					"defaultForAvailabilityZone":      llx.BoolDataPtr(subnet.DefaultForAz),
 					"id":                              llx.StringDataPtr(subnet.SubnetId),
 					"ipv6CidrBlock":                   llx.StringData(ipv6CidrBlock),
+					"internetGatewayBlockMode":        blockPublicAccessData(subnet.BlockPublicAccessStates),
 					"mapPublicIpOnLaunch":             llx.BoolDataPtr(subnet.MapPublicIpOnLaunch),
 					"name":                            llx.StringData(tagsMap["Name"]),
 					"ownerId":                         llx.StringDataPtr(subnet.OwnerId),
@@ -1538,14 +1549,21 @@ func (a *mqlAwsVpc) subnets() ([]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if subnet.BlockPublicAccessStates != nil {
-				subnetResource.(*mqlAwsVpcSubnet).InternetGatewayBlockMode = plugin.TValue[string]{Data: string(subnet.BlockPublicAccessStates.InternetGatewayBlockMode), State: plugin.StateIsSet}
-			}
 			subnetResource.(*mqlAwsVpcSubnet).cacheVpcId = vpcVal
 			res = append(res, subnetResource)
 		}
 	}
 	return res, nil
+}
+
+// blockPublicAccessData returns the internet gateway block mode of a VPC or a
+// subnet, or null when the response does not carry one. The field must be set
+// either way: a field that is never set is reported as a provider bug.
+func blockPublicAccessData(states *vpctypes.BlockPublicAccessStates) *llx.RawData {
+	if states == nil || states.InternetGatewayBlockMode == "" {
+		return llx.NilData
+	}
+	return llx.StringData(string(states.InternetGatewayBlockMode))
 }
 
 // subnetFirewallConnectivityData returns the subnet's internet gateway
@@ -1630,9 +1648,7 @@ func initAwsVpcSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 			ipv6CidrBlock = *subnet.Ipv6CidrBlockAssociationSet[0].Ipv6CidrBlock
 		}
 		args["ipv6CidrBlock"] = llx.StringData(ipv6CidrBlock)
-		if subnet.BlockPublicAccessStates != nil {
-			args["internetGatewayBlockMode"] = llx.StringData(string(subnet.BlockPublicAccessStates.InternetGatewayBlockMode))
-		}
+		args["internetGatewayBlockMode"] = blockPublicAccessData(subnet.BlockPublicAccessStates)
 		args["mapPublicIpOnLaunch"] = llx.BoolDataPtr(subnet.MapPublicIpOnLaunch)
 		args["name"] = llx.StringData(tagsMap["Name"])
 		args["ownerId"] = llx.StringDataPtr(subnet.OwnerId)
@@ -2338,18 +2354,37 @@ func (a *mqlAwsVpcEndpoint) securityGroups() ([]any, error) {
 	return a.securityGroupIdHandler.newSecurityGroupResources(a.MqlRuntime)
 }
 
+// routeTables describes the endpoint's route tables. aws.vpc.routetable has no
+// init function, so a resource created from the ARN alone had id, region and
+// tags unset.
 func (a *mqlAwsVpcEndpoint) routeTables() ([]any, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	rts := []any{}
-	for _, rtId := range a.cacheRouteTableIds {
-		mqlRt, err := NewResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-			map[string]*llx.RawData{
-				"arn": llx.StringData(fmt.Sprintf(routeTableArnPattern, a.region, conn.AccountId(), rtId)),
-			})
+	if len(a.cacheRouteTableIds) == 0 {
+		return rts, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Ec2(a.region)
+	ctx := context.Background()
+	paginator := ec2.NewDescribeRouteTablesPaginator(svc, &ec2.DescribeRouteTablesInput{RouteTableIds: a.cacheRouteTableIds})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				if !plugin.StructuredErrors() {
+					log.Warn().Str("endpoint", a.cacheEndpointId).Msg("no permission for ec2:DescribeRouteTables; cannot read the endpoint's route tables")
+					return []any{}, nil
+				}
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeRouteTables"))
+			}
 			return nil, err
 		}
-		rts = append(rts, mqlRt)
+		for _, routeTable := range page.RouteTables {
+			mqlRt, err := newMqlAwsVpcRoutetable(a.MqlRuntime, a.region, conn.AccountId(), routeTable)
+			if err != nil {
+				return nil, err
+			}
+			rts = append(rts, mqlRt)
+		}
 	}
 	return rts, nil
 }

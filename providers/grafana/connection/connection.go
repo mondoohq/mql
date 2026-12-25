@@ -5,15 +5,19 @@ package connection
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/logger/zerologadapter"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -125,8 +129,7 @@ func (c *GrafanaConnection) OrgID() string {
 // response. The caller is responsible for closing the response body and checking
 // the status code.
 func (c *GrafanaConnection) Get(ctx context.Context, path string) (*http.Response, error) {
-	url := c.baseURL + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("grafana: failed to create request for %s: %w", path, err)
 	}
@@ -157,13 +160,65 @@ func (c *GrafanaConnection) PlatformInfo() (*inventory.Platform, error) {
 	return grafanaOrgPlatform(), nil
 }
 
-// Identifier returns the platform MRN for this Grafana org connection.
-// If org-id is set in options it is appended; otherwise the path ends at "org".
-func (c *GrafanaConnection) Identifier() string {
-	base := "//platformid.api.mondoo.app/runtime/grafana/org"
-	orgID := c.OrgID()
-	if orgID != "" {
-		return base + "/" + orgID
+const platformIDPrefix = "//platformid.api.mondoo.app/runtime/grafana/address/"
+
+// Organization is the organization the credential is signed in to.
+type Organization struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// Organization fetches the organization that the asset stands for.
+func (c *GrafanaConnection) Organization(ctx context.Context) (*Organization, error) {
+	resp, err := c.Get(ctx, "/api/org")
+	if err != nil {
+		return nil, err
 	}
-	return base
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized:
+		return nil, llx.Unauthenticated(errors.New("grafana: GET /api/org returned status 401"))
+	case http.StatusForbidden:
+		return nil, llx.Forbidden(errors.New("grafana: GET /api/org returned status 403"), llx.WithPermissions("orgs:read"))
+	default:
+		return nil, fmt.Errorf("grafana: GET /api/org returned status %d", resp.StatusCode)
+	}
+	var org Organization
+	if err := json.NewDecoder(resp.Body).Decode(&org); err != nil {
+		return nil, fmt.Errorf("grafana: decoding /api/org response: %w", err)
+	}
+	return &org, nil
+}
+
+// Identifier returns the platform ID of an organization of this instance.
+// Organization IDs count up from 1 on every Grafana server, so the address of
+// the server is part of the ID. An orgID of 0 stands for an organization the
+// credential may not read.
+func (c *GrafanaConnection) Identifier(orgID int64) string {
+	id := platformIDPrefix + instanceAddress(c.baseURL)
+	if orgID != 0 {
+		id += "/org/" + strconv.FormatInt(orgID, 10)
+	}
+	return id
+}
+
+// instanceAddress reduces a base URL to the part that names the server, so the
+// scheme, the case of the host and the default port don't make another asset.
+// A base URL without a scheme never becomes a platform ID: the request for the
+// organization fails on it first, and the connection with it.
+func instanceAddress(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return strings.ToLower(baseURL)
+	}
+	host := strings.ToLower(u.Hostname())
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // an IPv6 literal
+	}
+	port := u.Port()
+	if port != "" && (u.Scheme != "http" || port != "80") && (u.Scheme != "https" || port != "443") {
+		host += ":" + port
+	}
+	return host + strings.TrimRight(u.EscapedPath(), "/")
 }

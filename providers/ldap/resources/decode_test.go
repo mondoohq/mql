@@ -39,8 +39,8 @@ func TestDecodeUserActiveDirectory(t *testing.T) {
 		"msDS-UserPasswordExpiryTimeComputed": {"134456772247011530"},
 	}), now)
 	assert.Equal(t, "carol", carol.UID)
-	assert.False(t, carol.Disabled)
-	assert.True(t, carol.Locked)
+	assert.False(t, *carol.Disabled)
+	assert.True(t, *carol.Locked)
 	require.NotNil(t, carol.LockedAt)
 	assert.Equal(t, mustTime(t, "2026-12-18T06:20:31.635287Z"), *carol.LockedAt)
 	require.NotNil(t, carol.PasswordChangedAt)
@@ -63,8 +63,8 @@ func TestDecodeUserActiveDirectory(t *testing.T) {
 		"msDS-User-Account-Control-Computed":  {"0"},
 		"msDS-UserPasswordExpiryTimeComputed": {"134456772248824490"},
 	}), now)
-	assert.True(t, dave.Disabled)
-	assert.False(t, dave.Locked)
+	assert.True(t, *dave.Disabled)
+	assert.False(t, *dave.Locked)
 	assert.Nil(t, dave.LockedAt)
 	assert.Nil(t, dave.AccountExpiresAt, "accountExpires of the maximum int64 means never")
 
@@ -88,10 +88,10 @@ func TestDecodeUserActiveDirectory(t *testing.T) {
 		"userAccountControl": {"66082"},
 		"pwdLastSet":         {"0"},
 	}), now)
-	assert.True(t, guest.Disabled)
+	assert.True(t, *guest.Disabled)
 	require.NotNil(t, guest.PasswordNotRequired)
 	assert.True(t, *guest.PasswordNotRequired)
-	assert.True(t, guest.MustChangePassword, "pwdLastSet 0 forces a change")
+	assert.True(t, *guest.MustChangePassword, "pwdLastSet 0 forces a change")
 	assert.Nil(t, guest.PasswordChangedAt)
 
 	admin := decodeUser(ldap.NewEntry("CN=Administrator,CN=Users,DC=corp,DC=example,DC=test", map[string][]string{
@@ -111,13 +111,33 @@ func TestDecodeUserActiveDirectoryLockoutTimeFallback(t *testing.T) {
 		"userAccountControl": {"512"},
 		"lockoutTime":        {"134420484316352870"},
 	}), time.Now())
-	assert.True(t, u.Locked)
+	assert.True(t, *u.Locked)
 
 	u = decodeUser(ldap.NewEntry("CN=x,DC=corp", map[string][]string{
 		"userAccountControl": {"512"},
 		"lockoutTime":        {"0"},
 	}), time.Now())
-	assert.False(t, u.Locked)
+	assert.False(t, *u.Locked)
+}
+
+func TestDecodeUserActiveDirectoryUnreadable(t *testing.T) {
+	// Measured: a Samba 4.22 account whose userAccountControl an access control
+	// entry denies to the bind DN, 2026-12-22.
+	u := decodeUser(ldap.NewEntry("CN=alice,DC=x", map[string][]string{
+		"objectClass":    {"top", "person", "organizationalPerson", "user"},
+		"sAMAccountName": {"alice"},
+		"cn":             {"alice"},
+	}), time.Now())
+	assert.Nil(t, u.Disabled)
+	assert.Nil(t, u.Locked)
+	assert.Nil(t, u.MustChangePassword)
+
+	// Measured: a Samba account with a uid of its own signs in as
+	// sAMAccountName, 2026-12-22.
+	u = decodeUser(ldap.NewEntry("CN=judy,DC=x", map[string][]string{
+		"sAMAccountName": {"judy"}, "uid": {"judy.unix"}, "userAccountControl": {"512"},
+	}), time.Now())
+	assert.Equal(t, "judy", u.UID)
 }
 
 // Measured: OpenLDAP slapd 2.6.10 with the ppolicy overlay (Ubuntu 24.04),
@@ -136,8 +156,8 @@ func TestDecodeUserOpenLDAP(t *testing.T) {
 		"pwdAccountLockedTime": {"000001010000Z"},
 	}), now)
 	assert.Equal(t, "bob", bob.UID)
-	assert.True(t, bob.Disabled)
-	assert.True(t, bob.Locked)
+	assert.True(t, *bob.Disabled)
+	assert.True(t, *bob.Locked)
 	assert.Nil(t, bob.LockedAt, "the permanent lock sentinel is not a time")
 	assert.Nil(t, bob.PPolicyLockedAt, "the permanent lock does not end with the lockout duration")
 	assert.Nil(t, bob.PasswordNeverExpires, "Active Directory only")
@@ -155,8 +175,8 @@ func TestDecodeUserOpenLDAP(t *testing.T) {
 	}), now)
 	require.NotNil(t, svc.UIDNumber)
 	assert.Equal(t, int64(0), *svc.UIDNumber, "uid 0 must read as 0, not null")
-	assert.False(t, svc.Disabled)
-	assert.False(t, svc.Locked)
+	assert.False(t, *svc.Disabled)
+	assert.False(t, *svc.Locked)
 	assert.Equal(t, "cn=service-accounts,ou=policies,dc=example,dc=org", svc.PolicyDN)
 	assert.Nil(t, svc.PasswordChangedAt)
 }
@@ -171,13 +191,13 @@ func TestDecodeUserOpenLDAPSynthetic(t *testing.T) {
 		"pwdEndTime":           {"20270101000000Z"},
 		"pwdLastSuccess":       {"20261217120000Z"},
 	}), time.Now())
-	assert.True(t, u.Locked)
-	assert.False(t, u.Disabled, "a timed lock is not an administrative disable")
+	assert.True(t, *u.Locked)
+	assert.False(t, *u.Disabled, "a timed lock is not an administrative disable")
 	require.NotNil(t, u.LockedAt)
 	assert.Equal(t, mustTime(t, "2026-12-18T10:00:00Z"), *u.LockedAt)
 	require.NotNil(t, u.PPolicyLockedAt, "a timed lock ends with the policy's lockout duration")
 	assert.Equal(t, *u.LockedAt, *u.PPolicyLockedAt)
-	assert.True(t, u.MustChangePassword)
+	assert.True(t, *u.MustChangePassword)
 	require.NotNil(t, u.AccountExpiresAt)
 	assert.Equal(t, mustTime(t, "2027-01-01T00:00:00Z"), *u.AccountExpiresAt)
 	require.NotNil(t, u.LastLoginAt)
@@ -206,22 +226,22 @@ func TestDecodeUser389(t *testing.T) {
 		"retryCountResetTime": {"20261218063052Z"},
 		"createTimestamp":     {"20261218062051Z"},
 	}), now)
-	assert.True(t, erin.Locked)
-	assert.False(t, erin.Disabled)
+	assert.True(t, *erin.Locked)
+	assert.False(t, *erin.Disabled)
 
 	// After the unlock time the account is no longer locked.
 	later := decodeUser(ldap.NewEntry("uid=erin,ou=people,dc=example,dc=com", map[string][]string{
 		"accountUnlockTime": {"20261218072052Z"},
 	}), mustTime(t, "2026-12-18T08:00:00Z"))
-	assert.False(t, later.Locked)
+	assert.False(t, *later.Locked)
 
 	frank := decodeUser(ldap.NewEntry("uid=frank,ou=people,dc=example,dc=com", map[string][]string{
 		"uid":             {"frank"},
 		"nsAccountLock":   {"TRUE"},
 		"createTimestamp": {"20261218062051Z"},
 	}), now)
-	assert.True(t, frank.Disabled)
-	assert.False(t, frank.Locked)
+	assert.True(t, *frank.Disabled)
+	assert.False(t, *frank.Locked)
 
 	gina := decodeUser(ldap.NewEntry("uid=gina,ou=groups,dc=example,dc=com", map[string][]string{
 		"pwdpolicysubentry": {`cn=cn\3DnsPwPolicyEntry_subtree\2Cou\3Dgroups\2Cdc\3Dexample\2Cdc\3Dcom,cn=nsPwPolicyContainer,ou=groups,dc=example,dc=com`},
@@ -234,11 +254,11 @@ func TestDecodeUser389(t *testing.T) {
 // target showed these.
 func TestDecodeUser389PasswordExpiration(t *testing.T) {
 	u := decodeUser(ldap.NewEntry("uid=x", map[string][]string{"passwordExpirationTime": {"19700101000000Z"}}), time.Now())
-	assert.True(t, u.MustChangePassword)
+	assert.True(t, *u.MustChangePassword)
 	assert.Nil(t, u.PasswordExpiresAt)
 
 	u = decodeUser(ldap.NewEntry("uid=x", map[string][]string{"passwordExpirationTime": {"20380119031407Z"}}), time.Now())
-	assert.False(t, u.MustChangePassword)
+	assert.False(t, *u.MustChangePassword)
 	assert.Nil(t, u.PasswordExpiresAt, "the 2038 sentinel means never")
 
 	u = decodeUser(ldap.NewEntry("uid=x", map[string][]string{"passwordExpirationTime": {"20270316062051Z"}}), time.Now())
@@ -246,7 +266,7 @@ func TestDecodeUser389PasswordExpiration(t *testing.T) {
 	assert.Equal(t, mustTime(t, "2027-03-16T06:20:51Z"), *u.PasswordExpiresAt)
 
 	u = decodeUser(ldap.NewEntry("uid=x", map[string][]string{"accountUnlockTime": {"19700101000000Z"}}), time.Now())
-	assert.True(t, u.Locked, "an unlock time of the epoch never unlocks")
+	assert.True(t, *u.Locked, "an unlock time of the epoch never unlocks")
 }
 
 // Measured: OpenLDAP slapd 2.6.10 groups, 2026-12-18.

@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/digitalocean/connection"
 )
 
 func TestSpacesBucketHost(t *testing.T) {
@@ -38,4 +41,11 @@ func TestCdnOriginIsBucket(t *testing.T) {
 		})
 	}
 	assert.False(t, cdnOriginIsBucket("", "", ""))
+}
+
+func TestSpacesBucketsWithoutCredentialsIsNull(t *testing.T) {
+	do := &mqlDigitalocean{MqlRuntime: &plugin.Runtime{Connection: &connection.DigitaloceanConnection{}}}
+	buckets := do.GetSpacesBuckets()
+	require.NoError(t, buckets.Error)
+	assert.True(t, buckets.IsNull(), "an account whose buckets were not listed must not report that it has none")
 }

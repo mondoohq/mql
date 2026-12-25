@@ -4,7 +4,11 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/service/wafv2"
+	waftypes "github.com/aws/aws-sdk-go-v2/service/wafv2/types"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,5 +117,76 @@ func TestParseWafv2WebAclArn(t *testing.T) {
 	} {
 		_, _, _, _, err := parseWafv2WebAclArn(bad)
 		assert.Error(t, err, bad)
+	}
+}
+
+// AMPLIFY_GEN_3 can only be associated with CLOUDFRONT-scope ACLs; asking for
+// it on a REGIONAL ACL fails with WAFInvalidParameterException.
+func TestWafRegionalResourceTypes(t *testing.T) {
+	types := wafRegionalResourceTypes
+	assert.NotContains(t, types, waftypes.ResourceTypeAmplifyGen3)
+	assert.Contains(t, types, waftypes.ResourceTypeApplicationLoadBalancer)
+	assert.Contains(t, types, waftypes.ResourceTypeAmplify)
+	assert.Len(t, types, len(waftypes.ResourceType("").Values())-1)
+}
+
+func TestWebAclForResource(t *testing.T) {
+	readers := map[string]struct {
+		arn               string
+		servicePermission string
+		read              func(rt *plugin.Runtime, arn string) *plugin.TValue[*mqlAwsWafAcl]
+	}{
+		"load balancer": {
+			arn:               "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/web/0123456789abcdef",
+			servicePermission: "elasticloadbalancing:GetLoadBalancerWebACL",
+			read: func(rt *plugin.Runtime, arn string) *plugin.TValue[*mqlAwsWafAcl] {
+				return (&mqlAwsElbLoadbalancer{MqlRuntime: rt, Region: setString("us-east-1"), Arn: setString(arn), ElbType: setString("application")}).GetWebAcl()
+			},
+		},
+		"user pool": {
+			arn:               "arn:aws:cognito-idp:us-east-1:123456789012:userpool/us-east-1_AbCdEf",
+			servicePermission: "cognito-idp:GetWebACLForResource",
+			read: func(rt *plugin.Runtime, arn string) *plugin.TValue[*mqlAwsWafAcl] {
+				return (&mqlAwsCognitoUserPool{MqlRuntime: rt, Region: setString("us-east-1"), Arn: setString(arn)}).GetWebAcl()
+			},
+		},
+	}
+	for name, r := range readers {
+		t.Run(name, func(t *testing.T) {
+			var acl *waftypes.WebACL
+			answer := func(params any) (any, error) {
+				in, ok := params.(*wafv2.GetWebACLForResourceInput)
+				if !ok {
+					return nil, fmt.Errorf("unexpected operation %T", params)
+				}
+				assert.Equal(t, r.arn, *in.ResourceArn)
+				return &wafv2.GetWebACLForResourceOutput{WebACL: acl}, nil
+			}
+
+			// Synthetic: no association, then one.
+			rt := testRuntime()
+			rt.Connection = stubAwsConn(t, answer)
+			got := r.read(rt, r.arn)
+			require.NoError(t, got.Error)
+			assert.True(t, got.IsNull())
+
+			aclArn, aclName := "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/edge/1", "edge"
+			acl = &waftypes.WebACL{ARN: &aclArn, Name: &aclName}
+			got = r.read(rt, r.arn)
+			require.NoError(t, got.Error)
+			require.NotNil(t, got.Data)
+			assert.Equal(t, "edge", got.Data.Name.Data)
+			assert.Equal(t, "REGIONAL", got.Data.Scope.Data)
+
+			// Synthetic: a refusal of the WAF action, then of the resource's own.
+			testRefusedRead(t, "wafv2:GetWebACLForResource", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsWafAcl] {
+				return r.read(rt, r.arn)
+			})
+			testRefusedRead(t, r.servicePermission, func(any) (any, error) {
+				return nil, awsAPIErr(400, "AccessDeniedException", "User is not authorized to perform: "+r.servicePermission)
+			}, func(rt *plugin.Runtime) *plugin.TValue[*mqlAwsWafAcl] {
+				return r.read(rt, r.arn)
+			})
+		})
 	}
 }

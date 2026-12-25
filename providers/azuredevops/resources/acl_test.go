@@ -169,3 +169,73 @@ func TestHeldByAPersonLeavesServiceIdentitiesOut(t *testing.T) {
 	assert.True(t, heldByAPerson(group, connection.GitPermissionForcePush))
 	assert.False(t, heldByAPerson(group, connection.GitPermissionCreateBranch))
 }
+
+// privilegesOf is the privileged identities of a branch by name.
+func privilegesOf(t *testing.T, b *mqlAzuredevopsBranch) map[string]*mqlAzuredevopsPrivilegedIdentity {
+	t.Helper()
+	list := rulesOf(t, b).GetPrivilegedIdentities()
+	require.NoError(t, list.Error)
+	require.False(t, list.IsNull())
+	out := map[string]*mqlAzuredevopsPrivilegedIdentity{}
+	for _, x := range list.Data {
+		id := x.(*mqlAzuredevopsPrivilegedIdentity)
+		out[id.Name.Data] = id
+	}
+	return out
+}
+
+func TestPrivilegedIdentitiesNamesWhoCanSkipThePolicies(t *testing.T) {
+	got := privilegesOf(t, branchOf(t, fakeado.RepoIacID, "main"))
+	require.Contains(t, got, `[scan-test]\Contributors`)
+	contributors := got[`[scan-test]\Contributors`]
+	assert.Equal(t, "group", contributors.Type.Data)
+	assert.True(t, contributors.BypassesPoliciesOnPush.Data)
+	assert.True(t, contributors.BypassesPoliciesOnPullRequest.Data)
+	assert.True(t, contributors.CanForcePush.Data)
+	assert.NotContains(t, got, `[scan-test]\Readers`)
+	assert.Len(t, got, 1, "the build service is left out")
+}
+
+func TestPrivilegedIdentitiesReadsTheBranchItselfAndItsFolders(t *testing.T) {
+	runtime, srv := newDiscoveryRuntime(t, nil, nil)
+	tokens := connection.BranchSecurityTokens(fakeado.ProjectScanTestID, fakeado.RepoAppID, "refs/heads/release/1.0")
+	require.Len(t, tokens, 3)
+	srv.GrantOnToken(tokens[1]+"/", fakeado.JaneDescriptor, connection.GitPermissionPolicyExempt)
+	srv.GrantOnToken(tokens[2]+"/", "Microsoft.TeamFoundation.Identity;S-1-9-gone", connection.GitPermissionForcePush)
+	branches := branchesOf(t, repositoriesOf(t, newOrganization(t, runtime))[fakeado.RepoAppID])
+
+	assert.Empty(t, privilegesOf(t, branches["main"]), "a grant on another branch does not reach main")
+
+	got := privilegesOf(t, branches["release/1.0"])
+	require.Len(t, got, 2)
+	jane := got["jane"]
+	require.NotNil(t, jane)
+	assert.Equal(t, "user", jane.Type.Data)
+	assert.True(t, jane.BypassesPoliciesOnPush.Data)
+	assert.False(t, jane.BypassesPoliciesOnPullRequest.Data)
+	assert.False(t, jane.CanForcePush.Data)
+
+	gone := got[""]
+	require.NotNil(t, gone)
+	assert.True(t, gone.Name.IsNull(), "an identity that is not found keeps its grant and has no name")
+	assert.True(t, gone.Type.IsNull())
+	assert.True(t, gone.CanForcePush.Data)
+}
+
+func TestPrivilegedIdentitiesThatCannotBeRead(t *testing.T) {
+	read := func(t *testing.T, prepare func(*fakeado.Server)) *plugin.TValue[[]any] {
+		runtime, srv := newDiscoveryRuntime(t, nil, nil)
+		prepare(srv)
+		b := branchesOf(t, repositoriesOf(t, newOrganization(t, runtime))[fakeado.RepoIacID])["main"]
+		require.NotNil(t, b)
+		return rulesOf(t, b).GetPrivilegedIdentities()
+	}
+	for _, path := range []string{"/accesscontrollists/" + connection.GitRepositoriesNamespace, "/_apis/identities"} {
+		assert.ErrorIs(t, read(t, func(s *fakeado.Server) { s.Deny(path) }).Error, llx.ErrForbidden, path)
+	}
+	got := read(t, func(s *fakeado.Server) {
+		s.DropAccessControlList(connection.ProjectSecurityToken(fakeado.ProjectScanTestID))
+	})
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull(), "unknown permissions are not an empty list")
+}

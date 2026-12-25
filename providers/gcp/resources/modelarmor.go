@@ -285,7 +285,7 @@ func newMqlModelArmorServiceTemplate(runtime *plugin.Runtime, projectId string, 
 		"piAndJailbreakFilterEnabled":   llx.BoolData(cfg.piAndJailbreakEnabled),
 		"piAndJailbreakConfidenceLevel": llx.StringData(cfg.piAndJailbreakConfidence),
 		"maliciousUriFilterEnabled":     llx.BoolData(cfg.maliciousUriEnabled),
-		"csamFilterEnabled":             llx.BoolData(cfg.csamEnabled),
+		"csamFilterEnabled":             llx.BoolDataPtr(cfg.csamEnabled),
 		"enforcementType":               llx.StringData(cfg.enforcementType),
 		"logSanitizeOperations":         llx.BoolData(template.GetTemplateMetadata().GetLogSanitizeOperations()),
 		"logTemplateOperations":         llx.BoolData(template.GetTemplateMetadata().GetLogTemplateOperations()),
@@ -312,7 +312,9 @@ type modelArmorRaiFilter struct {
 }
 
 // modelArmorTemplateConfig is the typed view of a template's filters. A
-// filter whose settings are absent is not enabled.
+// filter whose settings are absent is not enabled, except the CSAM filter:
+// Google turns it on by default in most locations, so csamEnabled is nil when
+// the template does not set it.
 type modelArmorTemplateConfig struct {
 	sdpBasicEnabled          bool
 	inspectTemplate          string
@@ -320,7 +322,7 @@ type modelArmorTemplateConfig struct {
 	piAndJailbreakEnabled    bool
 	piAndJailbreakConfidence string
 	maliciousUriEnabled      bool
-	csamEnabled              bool
+	csamEnabled              *bool
 	raiFilters               []modelArmorRaiFilter
 	enforcementType          string
 }
@@ -338,7 +340,12 @@ func modelArmorTemplateConfigOf(t *modelarmorpb.Template) modelArmorTemplateConf
 		c.piAndJailbreakConfidence = pi.GetConfidenceLevel().String()
 	}
 	c.maliciousUriEnabled = fc.GetMaliciousUriFilterSettings().GetFilterEnforcement() == modelarmorpb.MaliciousUriFilterSettings_ENABLED
-	c.csamEnabled = fc.GetCsamFilterSettings().GetFilterEnforcement() == modelarmorpb.CsamFilterSettings_ENABLED
+	switch fc.GetCsamFilterSettings().GetFilterEnforcement() {
+	case modelarmorpb.CsamFilterSettings_ENABLED:
+		c.csamEnabled = new(true)
+	case modelarmorpb.CsamFilterSettings_DISABLED:
+		c.csamEnabled = new(false)
+	}
 	c.raiFilters = []modelArmorRaiFilter{}
 	for _, f := range fc.GetRaiSettings().GetRaiFilters() {
 		if f == nil {
@@ -590,6 +597,9 @@ func initGcpProjectModelArmorServiceTemplate(runtime *plugin.Runtime, args map[s
 		return nil, nil, errors.New(`gcp.project.modelArmorService.template requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectModelArmorServiceTemplate, name); cached != nil {
+		return args, cached, nil
+	}
 	conn, ok := runtime.Connection.(*connection.GcpConnection)
 	if !ok {
 		return nil, nil, errors.New("invalid connection provided, it is not a GCP connection")

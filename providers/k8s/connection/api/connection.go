@@ -41,7 +41,7 @@ type Connection struct {
 	config             *rest.Config
 	namespace          string
 	nsFilter           shared.NamespaceFilter
-	clientset          *kubernetes.Clientset
+	clientset          kubernetes.Interface
 	currentClusterName string
 	// kubeconfig is what the kubeconfig says about the cluster, nil in the
 	// cluster
@@ -100,39 +100,38 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 
 	// Identify the cluster and credential before the helpers below replace a
 	// credential plugin with minted tokens, which differ on every mint.
-	cacheKey := resources.CredentialKey(config, "kubelogin="+strconv.FormatBool(kubelogin))
-
-	err = attemptKubeloginAuthFlow(asset, config)
-	if err != nil {
-		return nil, err
+	proxyURL := ""
+	if !inCluster {
+		proxyURL = clusterProxyURL(kubeConfig, contextName)
 	}
+	cacheKey := resources.CredentialKey(config,
+		"kubelogin="+strconv.FormatBool(kubelogin), "proxy-url="+proxyURL)
 
-	err = attemptGKEAuthFlow(config)
-	if err != nil {
-		return nil, err
-	}
+	// Every asset of the scan connects on its own, but to the same cluster as the
+	// same identity. The first connection authenticates and builds the clients,
+	// the others share them, so a token is minted once per cluster instead of
+	// once per asset.
+	d, err := discoveryCache.Get(cacheKey, func() (*rest.Config, error) {
+		if err := attemptKubeloginAuthFlow(asset, config); err != nil {
+			return nil, err
+		}
+		if err := attemptGKEAuthFlow(config); err != nil {
+			return nil, err
+		}
+		if err := attemptEKSAuthFlow(config); err != nil {
+			return nil, err
+		}
 
-	err = attemptEKSAuthFlow(config)
-	if err != nil {
-		return nil, err
-	}
-
-	// enable-client side throttling
-	// avoids the cli warning: Waited for 1.000907542s due to client-side throttling, not priority and fairness
-	config.QPS = 1000
-	config.Burst = 1000
-
-	// initialize api
-	d, err := discoveryCache.Get(cacheKey, config)
+		// enable-client side throttling
+		// avoids the cli warning: Waited for 1.000907542s due to client-side throttling, not priority and fairness
+		config.QPS = 1000
+		config.Burst = 1000
+		return config, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	log.Debug().Msg("loaded kubeconfig successfully")
-
-	clientset, err := kubernetes.NewForConfig(config)
-	if err != nil {
-		return nil, errors.Wrap(err, "could not create kubernetes clientset")
-	}
 
 	currentClusterName := ""
 	selectedContext := kubeConfig.CurrentContext
@@ -143,13 +142,9 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		currentClusterName = ctx.Cluster
 	} else {
 		// right now we use the name of the first node to identify the cluster
-		result, err := clientset.CoreV1().Nodes().List(context.Background(), metav1.ListOptions{})
+		currentClusterName, err = d.FirstNodeName(context.Background())
 		if err != nil {
 			return nil, err
-		}
-
-		if len(result.Items) > 0 {
-			currentClusterName = result.Items[0].GetName()
 		}
 	}
 
@@ -157,8 +152,8 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 		Connection:         plugin.NewConnection(id, asset),
 		asset:              asset,
 		d:                  d,
-		config:             config,
-		clientset:          clientset,
+		config:             d.Config,
+		clientset:          d.Clientset,
 		currentClusterName: currentClusterName,
 		kubeconfig:         kubeconfig,
 		inCluster:          inCluster,
@@ -209,21 +204,34 @@ func (c *Connection) InventoryConfig() *inventory.Config {
 	return c.asset.Connections[0]
 }
 
-func (c *Connection) ClusterName() (string, error) {
-	ctx := context.Background()
+// clusterProxyURL returns the proxy-url of the cluster that contextName, or the
+// current context without one, selects. It is "" when the kubeconfig sets none or
+// does not have the context or its cluster.
+func clusterProxyURL(kubeConfig *clientcmdapi.Config, contextName string) string {
+	if contextName == "" {
+		contextName = kubeConfig.CurrentContext
+	}
+	kubeContext := kubeConfig.Contexts[contextName]
+	if kubeContext == nil {
+		return ""
+	}
+	cluster := kubeConfig.Clusters[kubeContext.Cluster]
+	if cluster == nil {
+		return ""
+	}
+	return cluster.ProxyURL
+}
 
+func (c *Connection) ClusterName() (string, error) {
 	// right now we use the name of the first node to identify the cluster
-	result, err := c.clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	name, err := c.d.FirstNodeName(context.Background())
 	if err != nil {
 		return "", err
 	}
-
-	if len(result.Items) > 0 {
-		node := result.Items[0]
-		return node.GetName(), nil
+	if name == "" {
+		return "", fmt.Errorf("cannot determine cluster name")
 	}
-
-	return "", fmt.Errorf("cannot determine cluster name")
+	return name, nil
 }
 
 func (c *Connection) Name() string {
@@ -412,6 +420,20 @@ func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult
 		Resources:    objs,
 		AllNs:        true,
 	}, nil
+}
+
+// ListRefusal returns the classified error of the most recent cluster-wide list
+// of the kind when the API server refused it, and nil otherwise.
+func (c *Connection) ListRefusal(kind string) error {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil
+	}
+	return c.d.ListRefusal(*resType)
 }
 
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {

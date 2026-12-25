@@ -27,6 +27,9 @@ type esHealth struct {
 	Status            string `json:"status"`
 	NumberOfNodes     int64  `json:"number_of_nodes"`
 	NumberOfDataNodes int64  `json:"number_of_data_nodes"`
+	UnassignedShards  int64  `json:"unassigned_shards"`
+	// UnassignedPrimaryShards is nil on a release that does not report it.
+	UnassignedPrimaryShards *int64 `json:"unassigned_primary_shards"`
 }
 
 // initElasticsearchCluster fetches the cluster info and health once and
@@ -112,8 +115,10 @@ type esUsage struct {
 			HTTP      struct{ Enabled bool } `json:"http"`
 			Transport struct{ Enabled bool } `json:"transport"`
 		} `json:"ssl"`
-		Audit     struct{ Enabled bool } `json:"audit"`
-		Anonymous struct{ Enabled bool } `json:"anonymous"`
+		Audit struct{ Enabled bool } `json:"audit"`
+		// Anonymous is nil when the cluster leaves it out, which it does while
+		// the security features are off.
+		Anonymous *struct{ Enabled bool } `json:"anonymous"`
 	} `json:"security"`
 }
 
@@ -127,20 +132,35 @@ func (r *mqlElasticsearchCluster) security() (*mqlElasticsearchSecurity, error) 
 		}
 		return nil, refusal(err, "monitor")
 	}
-	s := usage.Security
-	res, err := CreateResource(r.MqlRuntime, "elasticsearch.security", map[string]*llx.RawData{
-		"__id":                   llx.StringData(r.__id + "/security"),
-		"enabled":                llx.BoolData(s.Enabled),
-		"available":              llx.BoolData(s.Available),
-		"anonymousAccessEnabled": llx.BoolData(s.Anonymous.Enabled),
-		"httpTlsEnabled":         llx.BoolData(s.SSL.HTTP.Enabled),
-		"transportTlsEnabled":    llx.BoolData(s.SSL.Transport.Enabled),
-		"auditLoggingEnabled":    llx.BoolData(s.Audit.Enabled),
-	})
+	args := securityArgs(usage)
+	args["__id"] = llx.StringData(r.__id + "/security")
+	res, err := CreateResource(r.MqlRuntime, "elasticsearch.security", args)
 	if err != nil {
 		return nil, err
 	}
 	return res.(*mqlElasticsearchSecurity), nil
+}
+
+// securityArgs maps the security part of the usage API to the fields of
+// elasticsearch.security. With the security features off the cluster reports
+// only available and enabled. TLS and audit logging then do not run, so they
+// read false. The anonymous setting has no effect either, but false would
+// claim that anonymous requests are refused while every request is served, so
+// it reads null.
+func securityArgs(usage esUsage) map[string]*llx.RawData {
+	s := usage.Security
+	anonymous := llx.NilData
+	if s.Anonymous != nil {
+		anonymous = llx.BoolData(s.Anonymous.Enabled)
+	}
+	return map[string]*llx.RawData{
+		"enabled":                llx.BoolData(s.Enabled),
+		"available":              llx.BoolData(s.Available),
+		"anonymousAccessEnabled": anonymous,
+		"httpTlsEnabled":         llx.BoolData(s.SSL.HTTP.Enabled),
+		"transportTlsEnabled":    llx.BoolData(s.SSL.Transport.Enabled),
+		"auditLoggingEnabled":    llx.BoolData(s.Audit.Enabled),
+	}
 }
 
 // isReserved reports whether a security object's metadata marks it as a

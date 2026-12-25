@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,6 +20,8 @@ func TestPolicyToData(t *testing.T) {
 			PolicyQuery: &cloudidentity.PolicyQuery{
 				OrgUnit: "orgUnits/03ph8a2z1xdnme9",
 				Query:   "entity.org_units.exists(...)",
+				// Synthetic: any order above zero.
+				SortOrder: 1.5,
 			},
 			Setting: &cloudidentity.Setting{
 				Type:  "settings/security.session_controls",
@@ -34,6 +37,8 @@ func TestPolicyToData(t *testing.T) {
 		require.Empty(t, d.Group)
 		require.Equal(t, "entity.org_units.exists(...)", d.Query)
 		require.Equal(t, map[string]any{"webSessionDuration": "36000s"}, d.Value)
+		require.NotNil(t, d.SortOrder)
+		require.Equal(t, 1.5, *d.SortOrder)
 	})
 
 	t.Run("group-scoped policy", func(t *testing.T) {
@@ -60,6 +65,16 @@ func TestPolicyToData(t *testing.T) {
 		require.Empty(t, d.OrgUnit)
 		require.Empty(t, d.Group)
 		require.Nil(t, d.Value)
+		require.Nil(t, d.SortOrder)
+	})
+
+	t.Run("a scope without a sort order is the lowest order", func(t *testing.T) {
+		// Synthetic: the API leaves a zero number out of the JSON.
+		var entry cloudidentity.Policy
+		require.NoError(t, json.Unmarshal([]byte(`{"name":"policies/d","type":"SYSTEM","policyQuery":{"orgUnit":"orgUnits/1"}}`), &entry))
+		d := policyToData(&entry)
+		require.NotNil(t, d.SortOrder)
+		require.Zero(t, *d.SortOrder)
 	})
 
 	t.Run("invalid JSON value leaves Value nil without erroring", func(t *testing.T) {

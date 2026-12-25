@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.20.1",
-  "generated_at": "2026-12-15T17:47:53-08:00",
+  "version": "14.23.1",
+  "generated_at": "2026-12-24T14:03:02-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -67,6 +67,7 @@
     "alloydb.users.list",
     "apikeys.keys.list",
     "artifactregistry.packages.list",
+    "artifactregistry.repositories.get",
     "artifactregistry.repositories.getIamPolicy",
     "artifactregistry.repositories.list",
     "artifactregistry.versions.list",
@@ -86,6 +87,7 @@
     "bigquery.reservationAssignments.list",
     "bigquery.reservations.list",
     "bigtable.appProfiles.list",
+    "bigtable.instances.list",
     "binaryauthorization.attestors.list",
     "binaryauthorization.policy.get",
     "certificatemanager.certissuanceconfigs.get",
@@ -123,6 +125,7 @@
     "cloudkms.cryptoKeys.list",
     "cloudkms.ekmConnections.list",
     "cloudkms.importJobs.list",
+    "cloudkms.keyRings.getIamPolicy",
     "cloudkms.keyRings.list",
     "cloudkms.locations.list",
     "cloudkms.protectedResources.search",
@@ -154,10 +157,13 @@
     "compute.firewallPolicies.list",
     "compute.firewalls.list",
     "compute.healthChecks.list",
+    "compute.images.get",
+    "compute.images.getFromFamily",
     "compute.images.getIamPolicy",
     "compute.images.list",
     "compute.instanceGroupManagers.list",
     "compute.instanceGroups.list",
+    "compute.instanceTemplates.get",
     "compute.instanceTemplates.list",
     "compute.instances.getEffectiveFirewalls",
     "compute.instances.getIamPolicy",
@@ -224,6 +230,7 @@
     "dataplex.lakes.list",
     "dataplex.zones.list",
     "dataproc.autoscalingPolicies.list",
+    "dataproc.clusters.get",
     "dataproc.clusters.getIamPolicy",
     "dataproc.clusters.list",
     "dataproc.jobs.list",
@@ -285,6 +292,7 @@
     "dlp.storedInfoTypes.list",
     "dlp.tableDataProfiles.list",
     "dns.dnsKeys.list",
+    "dns.managedZones.get",
     "dns.managedZones.getIamPolicy",
     "dns.managedZones.list",
     "dns.policies.list",
@@ -316,6 +324,8 @@
     "iap.tunnelDestGroups.list",
     "iap.web.getIamPolicy",
     "iap.web.getSettings",
+    "iap.webServices.getIamPolicy",
+    "iap.webTypes.getIamPolicy",
     "ids.endpoints.list",
     "logging.buckets.list",
     "logging.exclusions.list",
@@ -380,6 +390,13 @@
     "privilegedaccessmanager.grants.list",
     "pubsub.schemas.get",
     "pubsub.schemas.list",
+    "pubsub.snapshots.list",
+    "pubsub.subscriptions.get",
+    "pubsub.subscriptions.getIamPolicy",
+    "pubsub.subscriptions.list",
+    "pubsub.topics.get",
+    "pubsub.topics.getIamPolicy",
+    "pubsub.topics.list",
     "redis.backups.list",
     "redis.clusters.get",
     "redis.clusters.list",
@@ -821,6 +838,12 @@
       "source_file": "artifactregistry.go"
     },
     {
+      "permission": "artifactregistry.repositories.get",
+      "service": "artifactregistry",
+      "action": "GetRepository",
+      "source_file": "artifactregistry.go"
+    },
+    {
       "permission": "artifactregistry.repositories.getIamPolicy",
       "service": "artifactregistry",
       "action": "GetIamPolicy",
@@ -946,6 +969,12 @@
       "permission": "bigtable.appProfiles.list",
       "service": "bigtable",
       "action": "ListAppProfiles",
+      "source_file": "bigtable.go"
+    },
+    {
+      "permission": "bigtable.instances.list",
+      "service": "bigtable",
+      "action": "ListInstances",
       "source_file": "bigtable.go"
     },
     {
@@ -1183,6 +1212,12 @@
       "source_file": "kms.go"
     },
     {
+      "permission": "cloudkms.keyRings.getIamPolicy",
+      "service": "cloudkms",
+      "action": "GetIamPolicy",
+      "source_file": "kms.go"
+    },
+    {
       "permission": "cloudkms.keyRings.list",
       "service": "cloudkms",
       "action": "ListKeyRings",
@@ -1375,6 +1410,18 @@
       "source_file": "compute_enrichments.go"
     },
     {
+      "permission": "compute.images.get",
+      "service": "compute",
+      "action": "Images.Get",
+      "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.images.getFromFamily",
+      "service": "compute",
+      "action": "Images.GetFromFamily",
+      "source_file": "compute.go"
+    },
+    {
       "permission": "compute.images.getIamPolicy",
       "service": "compute",
       "action": "Images.GetIamPolicy",
@@ -1403,6 +1450,12 @@
       "service": "compute",
       "action": "InstanceGroups.ListInstances",
       "source_file": "compute_network_edges.go"
+    },
+    {
+      "permission": "compute.instanceTemplates.get",
+      "service": "compute",
+      "action": "RegionInstanceTemplates.Get",
+      "source_file": "compute_instance_templates.go"
     },
     {
       "permission": "compute.instanceTemplates.list",
@@ -1855,6 +1908,12 @@
       "source_file": "dataproc.go"
     },
     {
+      "permission": "dataproc.clusters.get",
+      "service": "dataproc",
+      "action": "Clusters.Get",
+      "source_file": "dataproc.go"
+    },
+    {
       "permission": "dataproc.clusters.getIamPolicy",
       "service": "dataproc",
       "action": "Clusters.GetIamPolicy",
@@ -2245,6 +2304,12 @@
       "source_file": "dns_dnskeys.go"
     },
     {
+      "permission": "dns.managedZones.get",
+      "service": "dns",
+      "action": "ManagedZones.Get",
+      "source_file": "dns.go"
+    },
+    {
       "permission": "dns.managedZones.getIamPolicy",
       "service": "dns",
       "action": "ManagedZones.GetIamPolicy",
@@ -2442,6 +2507,18 @@
       "permission": "iap.web.getSettings",
       "service": "iap",
       "action": "GetIapSettings",
+      "source_file": "iap.go"
+    },
+    {
+      "permission": "iap.webServices.getIamPolicy",
+      "service": "iap",
+      "action": "GetIamPolicy",
+      "source_file": "iap.go"
+    },
+    {
+      "permission": "iap.webTypes.getIamPolicy",
+      "service": "iap",
+      "action": "GetIamPolicy",
       "source_file": "iap.go"
     },
     {
@@ -2839,6 +2916,48 @@
       "permission": "pubsub.schemas.list",
       "service": "pubsub",
       "action": "ListSchemas",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.snapshots.list",
+      "service": "pubsub",
+      "action": "ListSnapshots",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.get",
+      "service": "pubsub",
+      "action": "GetSubscription",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.getIamPolicy",
+      "service": "pubsub",
+      "action": "GetIamPolicy",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.subscriptions.list",
+      "service": "pubsub",
+      "action": "ListSubscriptions",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.get",
+      "service": "pubsub",
+      "action": "GetTopic",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.getIamPolicy",
+      "service": "pubsub",
+      "action": "GetIamPolicy",
+      "source_file": "pubsub.go"
+    },
+    {
+      "permission": "pubsub.topics.list",
+      "service": "pubsub",
+      "action": "ListTopics",
       "source_file": "pubsub.go"
     },
     {

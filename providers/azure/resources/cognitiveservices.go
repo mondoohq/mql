@@ -433,7 +433,7 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) networkSecurityPer
 // group ancestors, so the result reflects effective RBAC access to the account
 // (not just assignments made directly on it).
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) roleAssignments() ([]any, error) {
-	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, "cognitive services account")
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) diagnosticSettings() ([]any, error) {

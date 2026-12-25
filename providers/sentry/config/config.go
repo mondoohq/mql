@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// The organization is the asset and the root of its tree (ADR 031).
 	Root:    "sentry.organization",
 	ID:      "go.mondoo.com/mql/providers/sentry",
-	Version: "14.0.1",
+	Version: "14.0.2",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},

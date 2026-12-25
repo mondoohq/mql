@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 
 	consulapi "github.com/hashicorp/consul/api"
@@ -12,26 +13,52 @@ import (
 )
 
 func TestDefaultIntentionPolicy(t *testing.T) {
-	// Synthetic: every pairing of ACL state and default policy.
 	tests := []struct {
-		name          string
-		aclEnabled    bool
-		defaultPolicy string
-		want          string
+		name  string
+		debug string
+		want  string
 	}{
-		// this is the pairing that makes intentions an allowlist
-		{"acls on and denying", true, "deny", intentionPolicyDeny},
-		{"acls on but allowing", true, "allow", intentionPolicyAllow},
-		// with ACLs off, every service in the mesh reaches every other one no
-		// matter what the configured default policy says
-		{"acls off", false, "deny", intentionPolicyAllow},
-		{"nothing configured", false, "", intentionPolicyAllow},
+		// Measured: Consul 2.1.1, 2026-12-21, one agent per case. The
+		// settings are copied from DebugConfig in /v1/agent/self, and the
+		// expected value is what /v1/connect/intentions/check answered for two
+		// services no intention names.
+		{
+			"intention policy allows although ACLs deny",
+			`{"ACLsEnabled":true,"ACLResolverSettings":{"ACLsEnabled":true,"ACLDefaultPolicy":"deny"},"DefaultIntentionPolicy":"allow"}`,
+			"allow",
+		},
+		{
+			"intention policy denies although ACLs allow",
+			`{"ACLsEnabled":true,"ACLResolverSettings":{"ACLsEnabled":true,"ACLDefaultPolicy":"allow"},"DefaultIntentionPolicy":"deny"}`,
+			"deny",
+		},
+		{
+			"intention policy denies with ACLs off",
+			`{"ACLsEnabled":false,"ACLResolverSettings":{"ACLsEnabled":false,"ACLDefaultPolicy":"allow"},"DefaultIntentionPolicy":"deny"}`,
+			"deny",
+		},
+		{
+			"no intention policy, ACLs deny",
+			`{"ACLsEnabled":true,"ACLResolverSettings":{"ACLsEnabled":true,"ACLDefaultPolicy":"deny"},"DefaultIntentionPolicy":""}`,
+			"deny",
+		},
+		// Synthetic: the remaining pairings without an intention policy.
+		{
+			"no intention policy, ACLs allow",
+			`{"ACLsEnabled":true,"ACLResolverSettings":{"ACLsEnabled":true,"ACLDefaultPolicy":"allow"}}`,
+			"allow",
+		},
+		{
+			"no intention policy, ACLs off with a configured deny",
+			`{"ACLsEnabled":false,"ACLResolverSettings":{"ACLsEnabled":false,"ACLDefaultPolicy":"deny"}}`,
+			"allow",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := defaultIntentionPolicy(tc.aclEnabled, tc.defaultPolicy)
-			assert.Equal(t, tc.want, got)
-			assert.Equal(t, tc.want == intentionPolicyDeny, got == intentionPolicyDeny)
+			var debug agentDebugConfig
+			require.NoError(t, json.Unmarshal([]byte(tc.debug), &debug))
+			assert.Equal(t, tc.want, debug.defaultIntentionPolicy())
 		})
 	}
 }

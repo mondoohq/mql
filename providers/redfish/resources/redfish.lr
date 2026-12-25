@@ -318,6 +318,8 @@ redfish.ethernetInterface @defaults("macAddress linkStatus") {
   // Negotiated link speed in Mbps
   speedMbps int
   // Whether the link runs in full duplex
+  //
+  // Null when the controller does not report it.
   fullDuplex bool
   // Link state
   //
@@ -326,6 +328,8 @@ redfish.ethernetInterface @defaults("macAddress linkStatus") {
   // but no link detected).
   linkStatus string
   // Whether the interface is administratively enabled
+  //
+  // Null when the controller does not report it.
   interfaceEnabled bool
 }
 
@@ -602,8 +606,12 @@ redfish.account @defaults("userName roleId enabled") {
   // Role assigned to the account, such as Administrator, Operator, or ReadOnly
   roleId string
   // Whether the account is enabled
+  //
+  // Null when the controller does not report it.
   enabled bool
   // Whether the account is locked out
+  //
+  // Null when the controller does not report it.
   locked bool
   // Account categories, such as Redfish, SNMP, or OEM
   accountTypes []string
@@ -894,8 +902,8 @@ redfish.certificate @defaults("subjectCommonName validNotAfter") {
 // controller. Covers whether the service accepts new sessions and how long an
 // idle or long-lived session stays open, so an audit can require that stale
 // management sessions close. Every field is null when the controller exposes
-// no session service, so an audit can tell an unsupported controller apart
-// from one that reports a disabled service or an unlimited timeout.
+// no session service or omits the property, so an audit can tell an unreported
+// setting apart from a disabled service or an unlimited timeout.
 redfish.sessionService @defaults("serviceEnabled sessionTimeout") {
   // Whether the session service accepts new sessions
   serviceEnabled() bool
@@ -950,6 +958,8 @@ redfish.softwareInventory @defaults("name version") {
   // Vendor assigned software identifier
   softwareId string
   // Whether the component can be updated through the service
+  //
+  // Null when the controller does not report it.
   updateable bool
   // Release date of the installed version
   releaseDate string

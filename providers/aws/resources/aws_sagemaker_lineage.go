@@ -141,6 +141,7 @@ func (a *mqlAwsSagemaker) getArtifacts(conn *connection.AwsConnection) []*jobpoo
 
 type mqlAwsSagemakerArtifactInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock          sync.Mutex
 	detailsFetched       bool
 	cacheProperties      map[string]any
@@ -173,6 +174,7 @@ func (a *mqlAwsSagemakerArtifact) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheLineageGroupArn = convert.ToValue(resp.LineageGroupArn)
 	a.cacheProperties = make(map[string]any, len(resp.Properties))
 	for k, v := range resp.Properties {
@@ -303,6 +305,7 @@ func (a *mqlAwsSagemaker) getActions(conn *connection.AwsConnection) []*jobpool.
 
 type mqlAwsSagemakerActionInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock          sync.Mutex
 	detailsFetched       bool
 	cacheDescription     string
@@ -336,6 +339,7 @@ func (a *mqlAwsSagemakerAction) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheDescription = convert.ToValue(resp.Description)
 	a.cacheLineageGroupArn = convert.ToValue(resp.LineageGroupArn)
 	a.cacheProperties = make(map[string]any, len(resp.Properties))
@@ -473,6 +477,7 @@ func (a *mqlAwsSagemaker) getContexts(conn *connection.AwsConnection) []*jobpool
 
 type mqlAwsSagemakerContextInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock          sync.Mutex
 	detailsFetched       bool
 	cacheDescription     string
@@ -506,6 +511,7 @@ func (a *mqlAwsSagemakerContext) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheDescription = convert.ToValue(resp.Description)
 	a.cacheLineageGroupArn = convert.ToValue(resp.LineageGroupArn)
 	a.cacheProperties = make(map[string]any, len(resp.Properties))
@@ -709,6 +715,7 @@ func (a *mqlAwsSagemaker) getLineageGroups(conn *connection.AwsConnection) []*jo
 
 type mqlAwsSagemakerLineageGroupInternal struct {
 	sagemakerTagsCache
+	sagemakerActors
 	detailsLock      sync.Mutex
 	detailsFetched   bool
 	cacheDescription string
@@ -740,6 +747,7 @@ func (a *mqlAwsSagemakerLineageGroup) fetchDetails() error {
 	if err != nil {
 		return err
 	}
+	a.setActors(resp.CreatedBy, resp.LastModifiedBy)
 	a.cacheDescription = convert.ToValue(resp.Description)
 	a.detailsFetched = true
 	return nil

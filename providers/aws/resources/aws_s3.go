@@ -222,6 +222,13 @@ func initAwsS3Bucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 	log.Debug().Str("arn", arnVal).Msg("init s3 bucket with arn")
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsS3Bucket, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	// A single HeadBucket confirms existence without listing every bucket in
 	// every region. It is possible for a resource to reference a
 	// non-existent/deleted bucket; recording exists=false lets per-bucket field
@@ -489,31 +496,132 @@ func (a *mqlAwsS3Bucket) policy() (*mqlAwsS3BucketPolicy, error) {
 }
 
 // enforceSslOnly reports whether the bucket policy denies any request that does
-// not use TLS, i.e. it contains a Deny statement conditioned on
-// `aws:SecureTransport` being false. It is false when the bucket has no policy.
+// not use TLS. The Deny statements together must cover the bucket and every
+// object in it, and each one counted must apply to every caller and every S3
+// action, so a Deny that leaves some request over HTTP possible does not
+// count.
 func (a *mqlAwsS3Bucket) enforceSslOnly() (bool, error) {
 	statements, err := a.policyStatements()
 	if err != nil {
 		return false, err
 	}
+	bucketCovered, objectsCovered := false, false
 	for _, raw := range statements {
 		stmt := raw.(*mqlAwsIamPolicyStatement)
-		effect := stmt.GetEffect()
-		if effect.Error != nil {
-			return false, effect.Error
+		denies, err := statementDeniesAllInsecureTransport(stmt)
+		if err != nil {
+			return false, err
 		}
-		if !strings.EqualFold(effect.Data, "Deny") {
+		if !denies {
 			continue
 		}
-		conditions := stmt.GetConditions()
-		if conditions.Error != nil {
-			return false, conditions.Error
+		resources := stmt.GetResources()
+		if resources.Error != nil {
+			return false, resources.Error
 		}
-		if conditionDeniesInsecureTransport(conditions.Data) {
-			return true, nil
+		bucket, objects := s3ResourcesCoverBucket(resources.Data, a.Name.Data)
+		bucketCovered = bucketCovered || bucket
+		objectsCovered = objectsCovered || objects
+	}
+	return bucketCovered && objectsCovered, nil
+}
+
+// statementDeniesAllInsecureTransport reports whether a statement denies every
+// S3 action to every caller on the sole condition that the request does not
+// use TLS. Any further condition exempts some requests from the Deny.
+func statementDeniesAllInsecureTransport(stmt *mqlAwsIamPolicyStatement) (bool, error) {
+	effect := stmt.GetEffect()
+	if effect.Error != nil {
+		return false, effect.Error
+	}
+	principals := stmt.GetPrincipals()
+	if principals.Error != nil {
+		return false, principals.Error
+	}
+	actions := stmt.GetActions()
+	if actions.Error != nil {
+		return false, actions.Error
+	}
+	conditions := stmt.GetConditions()
+	if conditions.Error != nil {
+		return false, conditions.Error
+	}
+	return strings.EqualFold(effect.Data, "Deny") &&
+		principalsIncludeEveryone(principals.Data) &&
+		(containsFold(actions.Data, "*") || containsFold(actions.Data, "s3:*")) &&
+		conditionIsSingleKey(conditions.Data) &&
+		conditionDeniesInsecureTransport(conditions.Data), nil
+}
+
+// principalsIncludeEveryone reports whether a statement's principals name every
+// AWS principal, anonymous callers included. The wildcard under another
+// principal type does not reach them.
+func principalsIncludeEveryone(principals map[string]any) bool {
+	aws, ok := principals["AWS"].([]any)
+	return ok && slices.Contains(aws, any("*"))
+}
+
+// conditionIsSingleKey reports whether a condition block tests one condition
+// key with one operator. Operators and keys are ANDed, so each further one
+// narrows the statement.
+func conditionIsSingleKey(conditions any) bool {
+	condMap, ok := conditions.(map[string]any)
+	if !ok || len(condMap) != 1 {
+		return false
+	}
+	for _, raw := range condMap {
+		keys, ok := raw.(map[string]any)
+		if !ok || len(keys) != 1 {
+			return false
 		}
 	}
-	return false, nil
+	return true
+}
+
+// s3ResourcesCoverBucket reports whether a statement's resources include the
+// bucket itself, which bucket-level actions such as listing apply to, and
+// whether they include every object in it.
+func s3ResourcesCoverBucket(resources []any, bucketName string) (bucket, objects bool) {
+	for _, raw := range resources {
+		pattern, ok := raw.(string)
+		if !ok {
+			continue
+		}
+		for _, partition := range []string{"aws", "aws-cn", "aws-us-gov"} {
+			arn := "arn:" + partition + ":s3:::" + bucketName
+			bucket = bucket || policyWildcardMatch(pattern, arn)
+			// A pattern ending in * that matches the empty key matches every key.
+			objects = objects || (strings.HasSuffix(pattern, "*") && policyWildcardMatch(pattern, arn+"/"))
+		}
+	}
+	return bucket, objects
+}
+
+// policyWildcardMatch matches s against a policy pattern, where * stands for
+// any run of characters and ? for exactly one. On a mismatch only the last *
+// is extended, which keeps the cost at len(pattern)*len(s) for any pattern: the
+// pattern comes from the bucket policy, where it can hold thousands of stars.
+func policyWildcardMatch(pattern, s string) bool {
+	p, i := 0, 0
+	// star is the position of the last * seen, and starEnd where the run of
+	// characters it stands for ends in s.
+	star, starEnd := -1, 0
+	for i < len(s) {
+		switch {
+		case p < len(pattern) && pattern[p] == '*':
+			star, starEnd = p, i
+			p++
+		case p < len(pattern) && (pattern[p] == '?' || pattern[p] == s[i]):
+			p++
+			i++
+		case star >= 0:
+			starEnd++
+			p, i = star+1, starEnd
+		default:
+			return false
+		}
+	}
+	return strings.Trim(pattern[p:], "*") == ""
 }
 
 // conditionDeniesInsecureTransport reports whether a statement condition map
@@ -770,6 +878,7 @@ func (a *mqlAwsS3Bucket) fetchPublicAccessBlock() (*s3types.PublicAccessBlockCon
 			return
 		}
 		if !ok {
+			a.publicAccessUnread = true
 			return
 		}
 		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
@@ -781,7 +890,12 @@ func (a *mqlAwsS3Bucket) fetchPublicAccessBlock() (*s3types.PublicAccessBlockCon
 			Bucket: &bucketname,
 		})
 		if err != nil {
+			if isNotFoundForS3(err) {
+				return
+			}
 			if isS3BucketInaccessible(err) {
+				a.publicAccessUnread = true
+				a.publicAccessDenied = err
 				return
 			}
 			a.publicAccessErr = err
@@ -792,11 +906,28 @@ func (a *mqlAwsS3Bucket) fetchPublicAccessBlock() (*s3types.PublicAccessBlockCon
 	return a.publicAccessConfig, a.publicAccessErr
 }
 
+// s3PublicAccessBlock returns the bucket's own Block Public Access
+// configuration, nil when it has none. When it could not be read, field is
+// null, or the error names the missing permission with structured errors on.
+func s3PublicAccessBlock[T any](a *mqlAwsS3Bucket, field *plugin.TValue[T]) (*s3types.PublicAccessBlockConfiguration, error) {
+	config, err := a.fetchPublicAccessBlock()
+	if err != nil {
+		return nil, err
+	}
+	if a.publicAccessUnread {
+		if a.publicAccessDenied != nil && plugin.StructuredErrors() {
+			return nil, llx.Forbidden(a.publicAccessDenied, llx.WithPermissions("s3:GetBucketPublicAccessBlock"))
+		}
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return config, nil
+}
+
 // s3PublicAccessBlockFlag resolves one block-public-access setting. When no
 // public access block configuration exists on the bucket, the protection is
 // not in effect, so each flag reports false.
-func (a *mqlAwsS3Bucket) s3PublicAccessBlockFlag(get func(*s3types.PublicAccessBlockConfiguration) *bool) (bool, error) {
-	config, err := a.fetchPublicAccessBlock()
+func (a *mqlAwsS3Bucket) s3PublicAccessBlockFlag(field *plugin.TValue[bool], get func(*s3types.PublicAccessBlockConfiguration) *bool) (bool, error) {
+	config, err := s3PublicAccessBlock(a, field)
 	if err != nil {
 		return false, err
 	}
@@ -807,23 +938,23 @@ func (a *mqlAwsS3Bucket) s3PublicAccessBlockFlag(get func(*s3types.PublicAccessB
 }
 
 func (a *mqlAwsS3Bucket) blockPublicAcls() (bool, error) {
-	return a.s3PublicAccessBlockFlag(func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.BlockPublicAcls })
+	return a.s3PublicAccessBlockFlag(&a.BlockPublicAcls, func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.BlockPublicAcls })
 }
 
 func (a *mqlAwsS3Bucket) blockPublicPolicy() (bool, error) {
-	return a.s3PublicAccessBlockFlag(func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.BlockPublicPolicy })
+	return a.s3PublicAccessBlockFlag(&a.BlockPublicPolicy, func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.BlockPublicPolicy })
 }
 
 func (a *mqlAwsS3Bucket) ignorePublicAcls() (bool, error) {
-	return a.s3PublicAccessBlockFlag(func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.IgnorePublicAcls })
+	return a.s3PublicAccessBlockFlag(&a.IgnorePublicAcls, func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.IgnorePublicAcls })
 }
 
 func (a *mqlAwsS3Bucket) restrictPublicBuckets() (bool, error) {
-	return a.s3PublicAccessBlockFlag(func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.RestrictPublicBuckets })
+	return a.s3PublicAccessBlockFlag(&a.RestrictPublicBuckets, func(c *s3types.PublicAccessBlockConfiguration) *bool { return c.RestrictPublicBuckets })
 }
 
 func (a *mqlAwsS3Bucket) blockPublicAccess() (*mqlAwsS3PublicAccessBlock, error) {
-	config, err := a.fetchPublicAccessBlock()
+	config, err := s3PublicAccessBlock(a, &a.BlockPublicAccess)
 	if err != nil {
 		return nil, err
 	}
@@ -836,7 +967,7 @@ func (a *mqlAwsS3Bucket) blockPublicAccess() (*mqlAwsS3PublicAccessBlock, error)
 }
 
 func (a *mqlAwsS3Bucket) publicAccessBlock() (any, error) {
-	config, err := a.fetchPublicAccessBlock()
+	config, err := s3PublicAccessBlock(a, &a.PublicAccessBlock)
 	if err != nil {
 		return nil, err
 	}
@@ -1114,8 +1245,12 @@ func (a *mqlAwsS3Bucket) cors() ([]any, error) {
 
 func (a *mqlAwsS3Bucket) logging() (map[string]any, error) {
 	region, ok, err := a.bucketRegion()
-	if err != nil || !ok {
+	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		a.Logging.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	bucketname := a.Name.Data
@@ -1126,8 +1261,14 @@ func (a *mqlAwsS3Bucket) logging() (map[string]any, error) {
 		Bucket: &bucketname,
 	})
 	if err != nil {
-		if isS3BucketInaccessible(err) {
+		// Null for a bucket that no longer exists: an empty map means that
+		// logging is off.
+		if isNotFoundForS3(err) {
+			a.Logging.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
+		}
+		if isS3BucketInaccessible(err) {
+			return refusedRead(err, "s3:GetBucketLogging", &a.Logging)
 		}
 		return nil, err
 	}
@@ -1198,6 +1339,11 @@ type mqlAwsS3BucketInternal struct {
 	publicAccessOnce   sync.Once
 	publicAccessConfig *s3types.PublicAccessBlockConfiguration
 	publicAccessErr    error
+	// publicAccessUnread records that the Block Public Access configuration was
+	// not read, as opposed to the bucket having none, and publicAccessDenied
+	// the refusal when there was one.
+	publicAccessUnread bool
+	publicAccessDenied error
 	objectLockOnce     sync.Once
 	objectLockConfig   *s3types.ObjectLockConfiguration
 	objectLockErr      error

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestBindingMembersInclude(t *testing.T) {
@@ -82,4 +84,49 @@ func TestIsDefaultComputeServiceAccount(t *testing.T) {
 	assert.False(t, isDefaultComputeServiceAccount("123456789012-compute@p1.iam.gserviceaccount.com"))
 	assert.False(t, isDefaultComputeServiceAccount("123456789012@cloudservices.gserviceaccount.com"))
 	assert.False(t, isDefaultComputeServiceAccount(""))
+}
+
+// Measured: the Redis service agent form, from a Memorystore instance's
+// persistenceIamIdentity, 2026-12-20 (number replaced). The other service
+// agent forms follow Google's documented patterns; the false cases are
+// synthetic: ordinary accounts and emails shaped like a service agent.
+func TestIsGoogleServiceAgent(t *testing.T) {
+	for email, want := range map[string]bool{
+		"service-123456789012@cloud-redis.iam.gserviceaccount.com":            true,
+		"service-123456789012@gcp-sa-aiplatform.iam.gserviceaccount.com":      true,
+		"service-org-123456789012@gcp-sa-ktd-hpsa.iam.gserviceaccount.com":    true,
+		"service-folder-123456789012@gcp-sa-ktd-hpsa.iam.gserviceaccount.com": true,
+		"123456789012@cloudservices.gserviceaccount.com":                      true,
+		"my-sa@my-project.iam.gserviceaccount.com":                            false,
+		"service-account@my-project.iam.gserviceaccount.com":                  false,
+		"123456789012-compute@developer.gserviceaccount.com":                  false,
+		"service-123456789012@example.com":                                    false,
+		"not-an-email":                                                        false,
+	} {
+		assert.Equal(t, want, isGoogleServiceAgent(email), email)
+	}
+}
+
+func TestServiceAccountCanBeImpersonated(t *testing.T) {
+	account := func(policy plugin.TValue[[]any]) *plugin.TValue[bool] {
+		return (&mqlGcpProjectIamServiceServiceAccount{IamPolicy: policy}).GetCanBeImpersonated()
+	}
+
+	// Synthetic: a refused policy read.
+	got := account(plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull})
+	require.NoError(t, got.Error)
+	assert.True(t, got.IsNull())
+
+	// An empty policy is an answer.
+	got = account(plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet})
+	require.NoError(t, got.Error)
+	assert.False(t, got.IsNull())
+	assert.False(t, got.Data)
+
+	got = account(plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{&mqlGcpResourcemanagerBinding{
+		Role:    plugin.TValue[string]{Data: "roles/iam.serviceAccountTokenCreator", State: plugin.StateIsSet},
+		Members: plugin.TValue[[]any]{Data: []any{"user:jane@example.com"}, State: plugin.StateIsSet},
+	}}})
+	require.NoError(t, got.Error)
+	assert.True(t, got.Data)
 }

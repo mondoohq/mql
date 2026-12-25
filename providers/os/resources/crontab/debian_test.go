@@ -128,3 +128,68 @@ func TestDebianCronLoads_FromSource(t *testing.T) {
 	// every line counts, not just the first
 	assert.False(t, DebianCronLoads("* * * * * root /bin/true\n61 * * * * root /bin/true\n", true))
 }
+
+// Measured: Ubuntu 26.04.1 arm64, cron 3.0pl1-200ubuntu1, 2026-12-23. Each
+// schedule was the first line of its own /etc/cron.d file, followed by
+// `* * * * * root logger CTnn`. The marker of an accepted file was logged every
+// minute, the rejected files never ran it. `-*/10`, `1/20`, `-5`, `5-*` and
+// `mon/2` are rejected on amd64 (TestDebianCronLoads_SystemSchedules).
+func TestDebianCronLoadsUnsignedChar(t *testing.T) {
+	const marker = " logger CT\n* * * * * root logger CT00\n"
+	for _, schedule := range []string{
+		"-*/10 * * * * root",
+		"1/20 * * * * root",
+		"-5 * * * * root",
+		"5-* * * * * root",
+		"* * * * mon/2 root",
+		"* * * * -1 root",
+		"-15 4 * * * root",
+	} {
+		assert.True(t, DebianCronLoadsUnsignedChar(schedule+marker, true), schedule)
+		assert.False(t, DebianCronLoads(schedule+marker, true), schedule)
+	}
+	for _, schedule := range []string{
+		"5-64/30 * * * * root",
+		"*/0 * * * * root",
+		"60 * * * * root",
+		"* 24 * * * root",
+		"* * 0 * * root",
+		"* * 32 * * root",
+		"* * * 13 * root",
+		"* * * * 8 root",
+		"* * * * monday root",
+		"*/5abc * * * * root",
+		"@foo root",
+		"@Daily root",
+		"1, * * * * root",
+		"* * * * root",
+		"jan * * * * root",
+		"0x5 * * * * root",
+		"99999999999 * * * * root",
+		"5- * * * * root",
+	} {
+		assert.False(t, DebianCronLoadsUnsignedChar(schedule+marker, true), schedule)
+	}
+
+	// Synthetic: valid lines read the same on both, whatever the spacing; no
+	// target showed these.
+	for _, line := range []string{
+		"*/5  1-3,7\t* jan mon-fri\troot  /bin/true\n",
+		"@daily root /bin/true\n",
+		"A = b\n5; * * * * root /bin/true\n",
+	} {
+		assert.True(t, DebianCronLoadsUnsignedChar(line, true), line)
+	}
+}
+
+// Measured: the arm64 name is what `uname -m` prints on Ubuntu 26.04.1 arm64.
+// Synthetic: the other names, from the architectures' Linux ABIs; no target
+// showed these.
+func TestUnsignedChar(t *testing.T) {
+	for _, arch := range []string{"aarch64", "arm64", "armv7l", "ppc64le", "s390x", "riscv64"} {
+		assert.True(t, UnsignedChar(arch), arch)
+	}
+	for _, arch := range []string{"x86_64", "amd64", "i386", ""} {
+		assert.False(t, UnsignedChar(arch), arch)
+	}
+}

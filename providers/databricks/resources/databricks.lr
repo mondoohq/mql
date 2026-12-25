@@ -129,6 +129,12 @@ databricks @root {
   // tokensEnabled field on workspaceSettings, which says whether tokens are
   // permitted at all: this list says who may create one once they are.
   tokenPermissions() []databricks.permission
+  // Administrators of the workspace
+  //
+  // The direct members of the workspace's built-in admins group, read from the
+  // workspace itself. A member that is a group is listed as a group, and its own
+  // members are not.
+  workspaceAdmins() []databricks.workspaceAdmin
   // Account console access controls and account-wide security defaults
   //
   // Read from the account console, so this requires an account connection. The
@@ -138,7 +144,9 @@ databricks @root {
   // Access rules attached to the account itself
   //
   // The grant rules on the account resource, naming the principals that hold
-  // account-level roles such as roles/account.admin.
+  // delegated roles such as roles/billing.admin or roles/marketplace.admin.
+  // Account admins are not among them: that role is account_admin in the roles
+  // field of a user, group, or service principal.
   accountRuleSet() databricks.ruleSet
 }
 
@@ -170,6 +178,9 @@ databricks.workspace @defaults("name workspaceId cloud") {
   // UNKNOWN.
   pricingTier string
   // Hosting cloud (aws, azure, or gcp)
+  //
+  // Empty when the account API does not report it, which happens for workspaces
+  // on AWS. The awsRegion field then still identifies the cloud.
   cloud string
   // AWS region hosting the workspace
   awsRegion string
@@ -188,8 +199,10 @@ databricks.workspace @defaults("name workspaceId cloud") {
   // Follows publicAccessEnabled on the workspace's private access settings. A
   // workspace on AWS or GCP without private access settings cannot use
   // front-end private connectivity, so it is reached over its public URL and
-  // this is true. Null for an Azure workspace, whose public network access is
-  // set on the Azure resource, and when the referenced settings cannot be read.
+  // this is true. A workspace that reports an AWS region but no cloud counts as
+  // AWS. Null for an Azure workspace, whose public network access is set on the
+  // Azure resource, for a workspace that reports neither a cloud nor an AWS
+  // region, and when the referenced settings cannot be read.
   publicNetworkAccess() bool
   // Whether the workspace accepts connections from the internet
   //
@@ -437,20 +450,21 @@ databricks.ipAccessList @defaults("label listType enabled") {
 // whether IP access lists are enforced, and whether legacy global init scripts
 // are enabled. A field is null when the corresponding conf key is unset, and
 // the fields read from the settings API are null when the setting could not be
-// read, which is distinct from a setting that is off.
+// read, which is distinct from a setting that is off. Reading the workspace
+// conf needs workspace admin rights.
 databricks.workspaceConf @defaults("tokensEnabled ipAccessListsEnabled") {
   // Whether personal access tokens may be created in the workspace
-  tokensEnabled bool
+  tokensEnabled() bool
   // Maximum lifetime in days for newly created personal access tokens
-  maxTokenLifetimeDays int
+  maxTokenLifetimeDays() int
   // Whether IP access lists are enforced for the workspace
-  ipAccessListsEnabled bool
+  ipAccessListsEnabled() bool
   // Whether legacy global init scripts are enabled
-  deprecatedGlobalInitScriptsEnabled bool
+  deprecatedGlobalInitScriptsEnabled() bool
   // Whether legacy cluster-named init scripts are enabled
-  deprecatedClusterNamedInitScriptsEnabled bool
+  deprecatedClusterNamedInitScriptsEnabled() bool
   // Whether interactive notebook results are stored in the customer's account
-  storeInteractiveNotebookResultsInCustomerAccount bool
+  storeInteractiveNotebookResultsInCustomerAccount() bool
   // Whether the compliance security profile is enabled on the workspace
   complianceSecurityProfileEnabled() bool
   // Compliance standards selected for the compliance security profile
@@ -1444,6 +1458,18 @@ databricks.servingEndpoint @defaults("name state task") {
   configUpdate string
   // Email of the user that created the endpoint
   creator string
+  // Workspace user who created the endpoint
+  //
+  // The workspace user whose userName matches creator. Null when a service
+  // principal created the endpoint, and when no user of that name is left in the
+  // workspace.
+  createdByUser() databricks.user
+  // Service principal that created the endpoint
+  //
+  // The workspace service principal whose applicationId matches creator.
+  // Null when a user created the endpoint, and when the service principal is no
+  // longer in the workspace.
+  createdByServicePrincipal() databricks.servicePrincipal
   // Task type served by the endpoint (such as llm/v1/chat or llm/v1/completions)
   task string
   // Whether route optimization is enabled for the endpoint
@@ -1890,6 +1916,18 @@ databricks.job @defaults("name runAs format") {
   createdTime time
   // User who created the job
   creatorUserName string
+  // Workspace user who created the job
+  //
+  // The workspace user whose userName matches creatorUserName. Null when a
+  // service principal created the job, and when no user of that name is left in the
+  // workspace. This is the creator, not the identity the job runs as.
+  createdByUser() databricks.user
+  // Service principal that created the job
+  //
+  // The workspace service principal whose applicationId matches creatorUserName.
+  // Null when a user created the job, and when the service principal is no
+  // longer in the workspace.
+  createdByServicePrincipal() databricks.servicePrincipal
   // Identity every run of the job executes as
   //
   // The user name, service principal application id, or group name the job runs
@@ -1901,6 +1939,22 @@ databricks.job @defaults("name runAs format") {
   //
   // One of USER, SERVICE_PRINCIPAL, or GROUP.
   runAsType string
+  // Workspace user the job runs as
+  //
+  // The user whose access every run carries. A job that sets no explicit
+  // identity runs as its current owner, which is resolved here and can differ
+  // from the creator that runAs reports for such a job. Null when the job runs
+  // as another kind of identity, and when the user is no longer in the
+  // workspace.
+  runAsUser() databricks.user
+  // Service principal the job runs as
+  //
+  // The service principal whose access every run carries. A job that sets no
+  // explicit identity runs as its current owner, which is resolved here and can
+  // differ from the creator that runAs reports for such a job. Null when the job
+  // runs as another kind of identity, and when the service principal is no
+  // longer in the workspace.
+  runAsServicePrincipal() databricks.servicePrincipal
   // Task layout of the job, SINGLE_TASK or MULTI_TASK
   format string
   // Whether the job definition can be edited, UI_LOCKED or EDITABLE
@@ -2012,6 +2066,12 @@ databricks.job @defaults("name runAs format") {
   // starts job code without anyone acting, so the sources listed here are the
   // full set of things that can set the job running.
   triggers() []databricks.job.trigger
+  // Most recent runs of the job, newest first
+  //
+  // At most the 100 most recent runs, active and completed. Older runs are left
+  // out, and Databricks itself removes runs after its retention period, so an
+  // empty list does not mean that the job never ran.
+  runs() []databricks.job.run
   // Reusable compute definitions shared by the job's tasks
   jobClusters() []databricks.clusterSpec
   // Whether the job's compute satisfies the policies its job clusters are created against
@@ -2099,6 +2159,57 @@ private databricks.job.task @defaults("taskKey taskType") {
   newCluster() databricks.clusterSpec
   // Pipeline the task triggers
   pipeline() databricks.pipeline
+}
+
+// Run of a Databricks job
+//
+// One execution of a job, selected by its numeric run id. Covers who created
+// the run, what started it, its state and termination code, and when it started
+// and ended. Run parameters, output, and error messages are not included.
+private databricks.job.run @defaults("id triggerType state startedAt") {
+  // Numeric run identifier, unique across all jobs of the workspace
+  id int
+  // Run name
+  name string
+  // User name or service principal application id of the run's creator
+  //
+  // Null when the API leaves it out, which it does once the creator has been
+  // deleted. This is the creator, not the identity the run executes as.
+  creatorUserName string
+  // Workspace user who created the run
+  //
+  // The workspace user whose userName matches creatorUserName. Null when a
+  // service principal created the run, and when no user of that name is left in
+  // the workspace.
+  createdByUser() databricks.user
+  // Service principal that created the run
+  //
+  // The workspace service principal whose applicationId matches creatorUserName.
+  // Null when a user created the run, and when the service principal is no
+  // longer in the workspace.
+  createdByServicePrincipal() databricks.servicePrincipal
+  // What started the run
+  //
+  // Such as PERIODIC for a schedule, ONE_TIME for a run started on demand,
+  // RETRY, RUN_JOB_TASK, FILE_ARRIVAL, TABLE, JOB_COMPLETION, CONTINUOUS, or
+  // CONTINUOUS_RESTART. Null when the API reports none.
+  triggerType string
+  // How the run was submitted, such as JOB_RUN, SUBMIT_RUN, or WORKFLOW_RUN
+  runType string
+  // Current state of the run
+  //
+  // Such as BLOCKED, PENDING, QUEUED, RUNNING, TERMINATING, TERMINATED, or
+  // WAITING. Null when the API reports none.
+  state string
+  // Why the run ended
+  //
+  // Such as SUCCESS, USER_CANCELED, or RUN_EXECUTION_ERROR. Null while the run
+  // has not reached TERMINATING or TERMINATED.
+  terminationCode string
+  // When the run started
+  startedAt time
+  // When the run ended, null while the run is active
+  endedAt time
 }
 
 // Trigger of a Databricks job
@@ -2216,11 +2327,35 @@ databricks.pipeline @defaults("name state runAs") {
   health string
   // User who created the pipeline
   creatorUserName string
+  // Workspace user who created the pipeline
+  //
+  // The workspace user whose userName matches creatorUserName. Null when a
+  // service principal created the pipeline, and when no user of that name is left in the
+  // workspace. This is the creator, not the identity the pipeline runs as.
+  createdByUser() databricks.user
+  // Service principal that created the pipeline
+  //
+  // The workspace service principal whose applicationId matches creatorUserName.
+  // Null when a user created the pipeline, and when the service principal is no
+  // longer in the workspace.
+  createdByServicePrincipal() databricks.servicePrincipal
   // Identity every update of the pipeline executes as
   //
   // The user name or service principal application id the pipeline runs as.
   // Defaults to the creator when the pipeline sets no explicit identity.
   runAs string
+  // Workspace user the pipeline runs as
+  //
+  // The workspace user whose userName matches runAs, whose access every update
+  // carries. Null when the pipeline runs as another kind of identity, and when no
+  // user of that name is left in the workspace.
+  runAsUser() databricks.user
+  // Service principal the pipeline runs as
+  //
+  // The workspace service principal whose applicationId matches runAs. Null when
+  // the pipeline runs as another kind of identity, and when the service principal
+  // is no longer in the workspace.
+  runAsServicePrincipal() databricks.servicePrincipal
   // Unity Catalog catalog the pipeline publishes into
   //
   // Empty when the pipeline publishes to the legacy Hive metastore instead, in
@@ -2634,6 +2769,19 @@ databricks.app @defaults("name computeState url") {
   url string
   // Email of the user that created the app
   creator string
+  // Workspace user who created the app
+  //
+  // The workspace user whose userName matches creator. Null when a service
+  // principal created the app, and when no user of that name is left in the
+  // workspace. This is the creator. The app runs as
+  // servicePrincipal.
+  createdByUser() databricks.user
+  // Service principal that created the app
+  //
+  // The workspace service principal whose applicationId matches creator.
+  // Null when a user created the app, and when the service principal is no
+  // longer in the workspace.
+  createdByServicePrincipal() databricks.servicePrincipal
   // Email of the user that last updated the app
   updater string
   // When the app was created
@@ -2858,6 +3006,22 @@ databricks.workspaceAssignment @defaults("principal principalType permissions") 
   // administration. UNKNOWN appears when the API reports a level this SDK
   // version does not model.
   permissions []string
+}
+
+// Databricks workspace administrator
+//
+// A direct member of the workspace's built-in admins group, which holds full
+// administrative rights over the workspace. Covers the member's name and
+// whether it is a user, a group, or a service principal.
+private databricks.workspaceAdmin @defaults("displayName principalType") {
+  // SCIM id of the member
+  id string
+  // Display name of the member, null when the workspace does not report one
+  displayName string
+  // Kind of principal, USER, GROUP, or SERVICE_PRINCIPAL
+  //
+  // Null when the workspace does not report what kind of principal the member is.
+  principalType string
 }
 
 // Databricks account console security settings

@@ -5,8 +5,11 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/cloudflare/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -87,48 +90,87 @@ func (c *mqlCloudflareAccountMember) id() (string, error) {
 	return "cloudflare/account/member/" + c.Id.Data, nil
 }
 
-func (c *mqlCloudflareAccount) members() ([]any, error) {
-	conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+// accountSettingsReadPermission is the token permission the members list needs.
+const accountSettingsReadPermission = "Account Settings Read"
 
-	members, err := cfGetPaged[accountMember](conn, fmt.Sprintf("accounts/%s/members", c.Id.Data))
+type mqlCloudflareAccountInternal struct {
+	membersOnce    sync.Once
+	cacheMembers   []accountMember
+	cacheMemberErr error
+}
+
+// fetchMembers lists the account's members once, so members() and memberByEmail
+// share one listing.
+func (c *mqlCloudflareAccount) fetchMembers() ([]accountMember, error) {
+	c.membersOnce.Do(func() {
+		conn := c.MqlRuntime.Connection.(*connection.CloudflareConnection)
+		c.cacheMembers, c.cacheMemberErr = cfGetPaged[accountMember](conn, fmt.Sprintf("accounts/%s/members", c.Id.Data))
+	})
+	return c.cacheMembers, c.cacheMemberErr
+}
+
+func (c *mqlCloudflareAccount) members() ([]any, error) {
+	members, err := c.fetchMembers()
 	if err != nil {
-		return degradedList(err)
+		return unreadList(err, &c.Members, accountSettingsReadPermission)
 	}
 
 	results := []any{}
 	for i := range members {
-		m := members[i]
-
-		roles := make([]any, 0, len(m.Roles))
-		for j := range m.Roles {
-			r := m.Roles[j]
-			role, err := NewResource(c.MqlRuntime, "cloudflare.account.role", map[string]*llx.RawData{
-				"id":          llx.StringData(r.ID),
-				"name":        llx.StringData(r.Name),
-				"description": llx.StringData(r.Description),
-				"permissions": rawJSONDict(string(r.Permissions)),
-			})
-			if err != nil {
-				return nil, err
-			}
-			roles = append(roles, role)
-		}
-
-		res, err := NewResource(c.MqlRuntime, "cloudflare.account.member", map[string]*llx.RawData{
-			"id":                             llx.StringData(m.ID),
-			"status":                         llx.StringData(m.Status),
-			"userId":                         llx.StringData(m.User.ID),
-			"email":                          llx.StringData(m.User.Email),
-			"firstName":                      llx.StringData(m.User.FirstName),
-			"lastName":                       llx.StringData(m.User.LastName),
-			"twoFactorAuthenticationEnabled": llx.BoolData(m.User.TwoFactorAuthenticationEnabled),
-			"roles":                          llx.ArrayData(roles, types.Resource("cloudflare.account.role")),
-			"policies":                       llx.ArrayData(memberPolicyDicts(m.Policies), types.Dict),
-		})
+		res, err := newAccountMember(c.MqlRuntime, members[i])
 		if err != nil {
 			return nil, err
 		}
 		results = append(results, res)
 	}
 	return results, nil
+}
+
+// memberByEmail returns the account member with the given email address, or nil
+// when the account has none. Unlike members() it returns a refused listing as an
+// error: an unreadable list does not show that nobody has the address.
+func (c *mqlCloudflareAccount) memberByEmail(email string) (*mqlCloudflareAccountMember, error) {
+	members, err := c.fetchMembers()
+	if err != nil {
+		return nil, classifyRefusal(err, accountSettingsReadPermission)
+	}
+	for i := range members {
+		if strings.EqualFold(members[i].User.Email, email) {
+			return newAccountMember(c.MqlRuntime, members[i])
+		}
+	}
+	return nil, nil
+}
+
+func newAccountMember(runtime *plugin.Runtime, m accountMember) (*mqlCloudflareAccountMember, error) {
+	roles := make([]any, 0, len(m.Roles))
+	for j := range m.Roles {
+		r := m.Roles[j]
+		role, err := NewResource(runtime, "cloudflare.account.role", map[string]*llx.RawData{
+			"id":          llx.StringData(r.ID),
+			"name":        llx.StringData(r.Name),
+			"description": llx.StringData(r.Description),
+			"permissions": rawJSONDict(string(r.Permissions)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		roles = append(roles, role)
+	}
+
+	res, err := NewResource(runtime, "cloudflare.account.member", map[string]*llx.RawData{
+		"id":                             llx.StringData(m.ID),
+		"status":                         llx.StringData(m.Status),
+		"userId":                         llx.StringData(m.User.ID),
+		"email":                          llx.StringData(m.User.Email),
+		"firstName":                      llx.StringData(m.User.FirstName),
+		"lastName":                       llx.StringData(m.User.LastName),
+		"twoFactorAuthenticationEnabled": llx.BoolData(m.User.TwoFactorAuthenticationEnabled),
+		"roles":                          llx.ArrayData(roles, types.Resource("cloudflare.account.role")),
+		"policies":                       llx.ArrayData(memberPolicyDicts(m.Policies), types.Dict),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlCloudflareAccountMember), nil
 }

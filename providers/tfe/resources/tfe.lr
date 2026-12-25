@@ -51,6 +51,11 @@ tfe.organization @defaults("name email") @root {
   collaboratorAuthPolicy string
   // Whether every member has two-factor authentication enabled
   twoFactorConformant bool
+  // Whether members must use two-factor authentication
+  //
+  // True when collaboratorAuthPolicy is `two_factor_mandatory`, false when it
+  // is `password`. Null when the instance reports no policy.
+  twoFactorRequired bool
   // Idle session timeout in minutes
   //
   // A value of 0 means the instance default (20160 minutes on HCP Terraform).

@@ -6,11 +6,14 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/yugabyte/connection"
 	"go.mondoo.com/mql/types"
 )
 
@@ -40,7 +43,62 @@ func (r *mqlYugabyteYsql) version() (string, error) {
 }
 
 func (r *mqlYugabyteYsql) authenticationEnabled() (bool, error) {
-	return tserverFlagEverywhere(r.MqlRuntime, "ysql_enable_auth")
+	enabled, err := tserverFlagEverywhere(r.MqlRuntime, "ysql_enable_auth")
+	if err != nil || enabled {
+		return enabled, err
+	}
+	custom, err := customHBARulesAnywhere(r.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	if custom {
+		// Without the flag, connections the rules do not match are trusted or
+		// refused depending on TLS, and those they match authenticate as the
+		// rules say. The flag alone does not answer.
+		r.AuthenticationEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return false, nil
+}
+
+func (r *mqlYugabyteYsql) customHbaRulesConfigured() (bool, error) {
+	return customHBARulesAnywhere(r.MqlRuntime)
+}
+
+// hbaFlags are the tablet server flags that hold host-based authentication
+// rules. ysql_hba_conf is the deprecated spelling.
+var hbaFlags = []string{"ysql_hba_conf_csv", "ysql_hba_conf"}
+
+// customHBARulesAnywhere reports whether any tablet server sets its own
+// host-based authentication rules. The rules can hold an LDAP bind password,
+// so the server masks the flag's value; whether it is set shows in its type.
+func customHBARulesAnywhere(runtime *plugin.Runtime) (bool, error) {
+	servers, err := tserverFlagSets(runtime)
+	if err != nil {
+		return false, err
+	}
+	return anyHasCustomHBARules(servers)
+}
+
+func anyHasCustomHBARules(servers [][]connection.Flag) (bool, error) {
+	if len(servers) == 0 {
+		return false, errors.New("the cluster reports no tablet servers to read ysql_hba_conf_csv from")
+	}
+	for _, flags := range servers {
+		reported := false
+		for _, f := range flags {
+			if !slices.Contains(hbaFlags, f.Name) {
+				continue
+			}
+			reported = true
+			if f.Type == "Custom" {
+				return true, nil
+			}
+		}
+		if !reported {
+			return false, errors.New("a tablet server does not report the ysql_hba_conf_csv flag")
+		}
+	}
+	return false, nil
 }
 
 func (r *mqlYugabyteYsql) tlsEnabled() (bool, error) {
@@ -137,19 +195,83 @@ func hbaArgs(row hbaRow, ordinal int) map[string]*llx.RawData {
 		"netmask":    llx.StringData(row.netmask),
 		"method":     llx.StringData(row.method),
 		"options":    llx.MapData(parseHBAOptions(row.options), types.String),
-		"error":      llx.StringData(row.err),
+		"error":      llx.StringData(redactHBAError(row.err)),
 	}
 }
 
+// redacted stands in for a value that is or may be a credential, as the
+// server itself masks sensitive flags.
+const redacted = "***"
+
+// publicHBAOptions are the method options whose value is not a credential.
+// ldapbindpasswd is the known one that is; an option missing here, such as one
+// a later version adds, is redacted too.
+var publicHBAOptions = map[string]struct{}{
+	"clientcert":             {},
+	"clientname":             {},
+	"compat_realm":           {},
+	"delegate_ident_mapping": {},
+	"include_realm":          {},
+	"issuer":                 {},
+	"jwt_audiences":          {},
+	"jwt_issuers":            {},
+	"jwt_jwks_path":          {},
+	"jwt_matching_claim_key": {},
+	"krb_realm":              {},
+	"ldapbasedn":             {},
+	"ldapbinddn":             {},
+	"ldapport":               {},
+	"ldapprefix":             {},
+	"ldapscheme":             {},
+	"ldapscope":              {},
+	"ldapsearchattribute":    {},
+	"ldapsearchfilter":       {},
+	"ldapserver":             {},
+	"ldapsuffix":             {},
+	"ldaptls":                {},
+	"map":                    {},
+	"pam_use_hostname":       {},
+	"pamservice":             {},
+	"scope":                  {},
+	"upn_username":           {},
+	"validator":              {},
+}
+
 // parseHBAOptions turns the name=value entries of pg_hba_file_rules.options
-// into a map. An entry without "=" maps to an empty value.
+// into a map. An entry without "=" maps to an empty value. The value of an
+// option not in publicHBAOptions is redacted.
 func parseHBAOptions(options []string) map[string]any {
 	out := make(map[string]any, len(options))
 	for _, opt := range options {
 		k, v, _ := strings.Cut(opt, "=")
+		// A badly quoted rule can put the password option inside the value of
+		// a public one.
+		if _, ok := publicHBAOptions[k]; v != "" && (!ok || strings.Contains(strings.ToLower(v), "passw")) {
+			v = redacted
+		}
 		out[k] = v
 	}
 	return out
+}
+
+// hbaErrorTail matches the messages that end in unquoted text of the rule.
+var hbaErrorTail = regexp.MustCompile(`(?s)^(authentication option not in name=value format|unsupported LDAP URL scheme): .*$`)
+
+// redactHBAError drops the text a parse error quotes from the rule. The parser
+// quotes whatever it could not read, which in a rule with a misplaced quote
+// can be a part of the LDAP bind password.
+func redactHBAError(msg string) string {
+	if m := hbaErrorTail.FindStringSubmatch(msg); m != nil {
+		return m[1] + ": " + redacted
+	}
+	first, last := strings.Index(msg, `"`), strings.LastIndex(msg, `"`)
+	if first < 0 {
+		return msg
+	}
+	if first == last {
+		return msg[:first] + redacted
+	}
+	return msg[:first] + `"` + redacted + `"` + msg[last+1:]
 }
 
 // ysqlDatabaseRow is one database from pg_database.

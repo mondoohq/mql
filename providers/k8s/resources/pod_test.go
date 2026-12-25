@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -206,4 +207,25 @@ func TestPodClaims(t *testing.T) {
 	claims := pod.GetResourceClaims()
 	require.NoError(t, claims.Error)
 	assert.Equal(t, []string{"apps/scratch-nic-x7k2p", "apps/shared-gpu"}, mqlResourceNames(t, claims.Data))
+}
+
+// Synthetic: the mirror of a static pod carries the config.mirror annotation,
+// and nothing in its spec turns the token off.
+func TestStaticPodMountsNoServiceAccountToken(t *testing.T) {
+	const pod = `apiVersion: v1
+kind: Pod
+metadata:
+  name: %s
+  annotations: {%s: "3f1c"}
+spec:
+  containers: [{name: main, image: registry.example.com/main:1}]
+`
+	content := fmt.Sprintf(pod, "static", "kubernetes.io/config.mirror") + "---\n" + fmt.Sprintf(pod, "plain", "example.com/note")
+	root, err := k8sRoot(manifestRuntime(t, manifest.WithManifestContent([]byte(content))))
+	require.NoError(t, err)
+	pods := root.GetPods()
+	require.NoError(t, pods.Error)
+	require.Len(t, pods.Data, 2)
+	assert.False(t, pods.Data[0].(*mqlK8sPod).GetAutomountServiceAccountToken().Data)
+	assert.True(t, pods.Data[1].(*mqlK8sPod).GetAutomountServiceAccountToken().Data)
 }

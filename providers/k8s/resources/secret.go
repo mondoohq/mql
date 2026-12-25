@@ -44,7 +44,7 @@ func (k *mqlK8s) secrets() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.secret", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -216,19 +216,18 @@ func (k *mqlK8sSecret) immutable() (bool, error) {
 	return k.obj.Immutable != nil && *k.obj.Immutable, nil
 }
 
-// secretValue returns the value of a key from data, or from stringData,
-// which a manifest may use instead.
+// secretValue returns the value of a key from stringData, which a manifest may
+// use instead of data, or from data. The API server writes stringData over the
+// same key in data.
 func (k *mqlK8sSecret) secretValue(key string) ([]byte, bool) {
 	if k.obj == nil {
 		return nil, false
 	}
-	if v, ok := k.obj.Data[key]; ok {
-		return v, true
-	}
 	if v, ok := k.obj.StringData[key]; ok {
 		return []byte(v), true
 	}
-	return nil, false
+	v, ok := k.obj.Data[key]
+	return v, ok
 }
 
 func (k *mqlK8sSecret) caCertificates() ([]any, error) {

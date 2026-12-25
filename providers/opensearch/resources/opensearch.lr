@@ -40,6 +40,22 @@ opensearch.cluster @defaults("name version healthStatus") {
   nodeCount int
   // Number of data nodes in the cluster
   dataNodeCount int
+  // Number of replica shards that no node holds
+  //
+  // Each one is a copy of the data that is missing, so losing the node that
+  // holds the primary shard loses data. A cluster with a single node cannot
+  // place any replica. Requires the cluster_monitor permission.
+  unassignedReplicaShardCount() int
+  // Number of indices in the cluster
+  //
+  // Includes system and hidden indices, but not an index that no node holds a
+  // shard of. Null when a node did not answer, which leaves the total unknown. Requires the cluster_monitor permission.
+  indexCount() int
+  // Size on disk of all shards in the cluster, in bytes
+  //
+  // Counts primary and replica shards. Null when a node did not answer, which
+  // leaves the total unknown. Requires the cluster_monitor permission.
+  indexStoreSizeBytes() int
   // Certificate chain the REST endpoint presented to the scan
   //
   // Certificates from the TLS handshake of the scan's own connection to the
@@ -67,6 +83,14 @@ opensearch.cluster @defaults("name version healthStatus") {
   // Null when the scan connects over plain HTTP, and for a TLS 1.2 session
   // with RSA key exchange, which uses no named group.
   negotiatedKeyExchangeGroup() string
+  // Whether the security plugin is active on the cluster
+  //
+  // False when the opensearch-security plugin is not installed or is turned
+  // off with plugins.security.disabled. A cluster without it accepts every
+  // request without authentication, and the security fields error because
+  // the security APIs do not exist there. Read from the security plugin's
+  // health endpoint, which needs no credentials.
+  securityPluginEnabled() bool
   // Security posture of the cluster
   security() opensearch.security
   // Internal-database users defined on the cluster
@@ -89,6 +113,23 @@ opensearch.cluster @defaults("name version healthStatus") {
   //
   // Read from the nodes info API. Requires the cluster_monitor permission.
   nodes() []opensearch.node
+  // Snapshot repositories registered on the cluster
+  //
+  // Requires the cluster:admin/repository/get permission.
+  snapshotRepositories() []opensearch.snapshotRepository
+}
+
+// OpenSearch snapshot repository
+//
+// A place the cluster can store snapshots in, by name and type. An empty list
+// means no snapshot can be taken through the snapshot API. The name field
+// selects the repository, for example
+// opensearch.cluster.snapshotRepositories.where(name == "nightly").
+opensearch.snapshotRepository @defaults("name type") {
+  // Repository name
+  name string
+  // Repository type, for example "fs", "s3", "azure", "gcs", or "url"
+  type string
 }
 
 // OpenSearch node
@@ -115,6 +156,17 @@ opensearch.node @defaults("name roles version") {
   roles []string
   // OpenSearch version the node runs
   version string
+  // Addresses and ports the REST API is bound to
+  //
+  // For example "127.0.0.1:9200", or "[::]:9200" when the node listens on every
+  // interface. Null when the node does not report its REST API.
+  httpBoundAddresses []string
+  // Address and port of the REST API the node publishes to clients
+  //
+  // For example "10.0.0.11:9200", or "node-0.example.com/10.0.0.11:9200" when
+  // the node is configured with a host name. Null when the node does not report
+  // its REST API.
+  httpPublishAddress string
   // Memory limit for indexing requests on the node, in bytes
   indexingPressureLimitBytes() int
   // Memory in use by indexing requests on the node, in bytes
@@ -175,8 +227,16 @@ opensearch.nodeCertificate @defaults("nodeName layer subjectDn notAfter") {
 //
 // Cluster-wide settings of the security plugin: whether anonymous access is
 // allowed, whether audit logging is enabled, whether the cluster hides
-// authorization failures, and which authentication realms are enabled. Read
-// from the security-plugin configuration APIs.
+// authorization failures, which authentication realms are enabled, the
+// brute-force protection of its auth failure listeners, the trusted proxies
+// of X-Forwarded-For handling, API token limits, and the password rule of
+// the internal user database. Read from the security-plugin configuration
+// APIs.
+//
+// Settings that live only in opensearch.yml, such as
+// plugins.security.authcz.admin_dn, plugins.security.audit.type, and
+// plugins.security.allow_unsafe_democertificates, are not readable over the
+// API: the security plugin filters them from the node settings it reports.
 opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   // Whether anonymous access is enabled
   //
@@ -187,7 +247,8 @@ opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   // The enabled flag of the audit configuration. It does not show whether an
   // audit sink is configured: plugins.security.audit.type in opensearch.yml
   // is not readable over the API, and without it the cluster writes no audit
-  // events even when this is true.
+  // events even when this is true. Null when the connecting user may not read
+  // the audit configuration.
   auditLoggingEnabled bool
   // Whether authorization failures are hidden
   //
@@ -197,6 +258,68 @@ opensearch.security @defaults("anonymousAccessEnabled auditLoggingEnabled") {
   doNotFailOnForbidden bool
   // Names of the enabled authentication realms, for example "basic_internal_auth_domain"
   enabledAuthRealms []string
+  // Auth failure listeners that block clients after failed logins
+  //
+  // Brute-force protection by client IP address or by user name. Empty when
+  // the cluster has none, which leaves logins unthrottled.
+  authFailureListeners []opensearch.security.authFailureListener
+  // Whether the cluster takes the client address from an X-Forwarded-For header
+  xffEnabled bool
+  // Proxies trusted to set the client address
+  //
+  // Java regular expression matched against the address of the proxy that
+  // sent the request, for example "10\.0\.0\.\d+". Only a matching proxy
+  // can set the client address with the remote IP header, so ".*" lets any
+  // client spoof its address.
+  xffInternalProxies string
+  // Header that carries the client address, for example "x-forwarded-for"
+  xffRemoteIpHeader string
+  // Whether users can create API tokens
+  //
+  // Null on a cluster whose security plugin has no API tokens (before
+  // OpenSearch 3.0).
+  apiTokensEnabled bool
+  // Longest lifetime an API token can have, in seconds
+  apiTokensMaxDurationSeconds int
+  // Largest number of API tokens the cluster allows
+  apiTokensMaxCount int
+  // Regular expression a new internal user password must match
+  //
+  // From plugins.security.restapi.password_validation_regex, as the cluster
+  // applies it, for example "(?=.*[A-Z])(?=.*[^a-zA-Z\d])(?=.*[0-9])(?=.*[a-z]).{8,}".
+  // Null when no regex is set. The minimum length and score-based strength
+  // settings are not readable over the API.
+  passwordValidationRegex() string
+}
+
+// Auth failure listener of the OpenSearch security plugin
+//
+// A brute-force protection rule: after `allowedTries` failed logins within
+// `timeWindowSeconds`, the client is blocked for `blockExpirySeconds`. `type`
+// is "ip" to count failures per client address or "username" to count them
+// per user name. The `name` field selects the listener, for example
+// `opensearch.cluster.security.authFailureListeners.where(type == "ip")`.
+// A setting the configuration leaves out is null; the security plugin then
+// applies its default (10 tries, 3600 seconds, 600 seconds, 100000 clients).
+opensearch.security.authFailureListener @defaults("name type allowedTries") {
+  // Listener name, for example "ip_rate_limiting"
+  name string
+  // What failures are counted per: "ip" or "username"
+  type string
+  // Authentication backend whose failures are counted, for example "intern"
+  //
+  // Set for "username" listeners. Null when unset.
+  authenticationBackend string
+  // Failed logins allowed within the time window before the client is blocked
+  allowedTries int
+  // Time window over which failed logins are counted, in seconds
+  timeWindowSeconds int
+  // How long a blocked client stays blocked, in seconds
+  blockExpirySeconds int
+  // Largest number of clients blocked at once
+  maxBlockedClients int
+  // Largest number of clients whose failures are tracked at once
+  maxTrackedClients int
 }
 
 // OpenSearch internal user
@@ -274,10 +397,23 @@ opensearch.roleMapping @defaults("name") {
   // Whether the mapping is hidden from the security APIs
   isHidden bool
   // Users the role is mapped to
+  //
+  // User names or patterns. "*" maps the role to every user that
+  // authenticates, including the anonymous user when anonymous access is on.
   users []string
   // Backend roles the role is mapped to
+  //
+  // Names or patterns. A user holding any one of them gets the role.
   backendRoles []string
+  // Backend roles a user must all hold to get the role
+  //
+  // Names or patterns. Unlike backendRoles, holding only some of them does not
+  // map the role. Empty when the mapping has no such condition.
+  andBackendRoles []string
   // Hosts the role is mapped to
+  //
+  // Client addresses, host names, or patterns. Every user that connects from a
+  // matching host gets the role.
   hosts []string
   // Human-readable description, when set
   description string

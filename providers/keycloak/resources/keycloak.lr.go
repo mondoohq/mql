@@ -25,6 +25,7 @@ const (
 	ResourceKeycloakRole                        string = "keycloak.role"
 	ResourceKeycloakGroup                       string = "keycloak.group"
 	ResourceKeycloakUser                        string = "keycloak.user"
+	ResourceKeycloakUserCredential              string = "keycloak.user.credential"
 	ResourceKeycloakIdentityProvider            string = "keycloak.identityProvider"
 	ResourceKeycloakAuthenticationFlow          string = "keycloak.authenticationFlow"
 	ResourceKeycloakAuthenticationFlowExecution string = "keycloak.authenticationFlow.execution"
@@ -75,6 +76,10 @@ func init() {
 		"keycloak.user": {
 			// to override args, implement: initKeycloakUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createKeycloakUser,
+		},
+		"keycloak.user.credential": {
+			// to override args, implement: initKeycloakUserCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createKeycloakUserCredential,
 		},
 		"keycloak.identityProvider": {
 			// to override args, implement: initKeycloakIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -194,6 +199,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"keycloak.serverUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloak).GetServerUrl()).ToDataRes(types.String)
+	},
+	"keycloak.serverUrlScheme": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloak).GetServerUrlScheme()).ToDataRes(types.String)
+	},
+	"keycloak.serverVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloak).GetServerVersion()).ToDataRes(types.String)
+	},
+	"keycloak.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloak).GetServerCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"keycloak.realm.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakRealm).GetId()).ToDataRes(types.String)
@@ -717,6 +731,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"keycloak.role.realm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakRole).GetRealm()).ToDataRes(types.Resource("keycloak.realm"))
 	},
+	"keycloak.role.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakRole).GetUsers()).ToDataRes(types.Array(types.Resource("keycloak.user")))
+	},
+	"keycloak.role.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakRole).GetGroups()).ToDataRes(types.Array(types.Resource("keycloak.group")))
+	},
 	"keycloak.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakGroup).GetId()).ToDataRes(types.String)
 	},
@@ -812,6 +832,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"keycloak.user.realm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakUser).GetRealm()).ToDataRes(types.Resource("keycloak.realm"))
+	},
+	"keycloak.user.credentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakUser).GetCredentials()).ToDataRes(types.Array(types.Resource("keycloak.user.credential")))
+	},
+	"keycloak.user.credential.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakUserCredential).GetId()).ToDataRes(types.String)
+	},
+	"keycloak.user.credential.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakUserCredential).GetType()).ToDataRes(types.String)
+	},
+	"keycloak.user.credential.userLabel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakUserCredential).GetUserLabel()).ToDataRes(types.String)
+	},
+	"keycloak.user.credential.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlKeycloakUserCredential).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"keycloak.identityProvider.internalId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKeycloakIdentityProvider).GetInternalId()).ToDataRes(types.String)
@@ -1170,6 +1205,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"keycloak.serverUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloak).ServerUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.serverUrlScheme": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloak).ServerUrlScheme, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.serverVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloak).ServerVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloak).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"keycloak.realm.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1892,6 +1939,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlKeycloakRole).Realm, ok = plugin.RawToTValue[*mqlKeycloakRealm](v.Value, v.Error)
 		return
 	},
+	"keycloak.role.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakRole).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"keycloak.role.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakRole).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"keycloak.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloakGroup).__id, ok = v.Value.(string)
 		return
@@ -2026,6 +2081,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"keycloak.user.realm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKeycloakUser).Realm, ok = plugin.RawToTValue[*mqlKeycloakRealm](v.Value, v.Error)
+		return
+	},
+	"keycloak.user.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUser).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"keycloak.user.credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUserCredential).__id, ok = v.Value.(string)
+		return
+	},
+	"keycloak.user.credential.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUserCredential).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.user.credential.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUserCredential).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.user.credential.userLabel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUserCredential).UserLabel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"keycloak.user.credential.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlKeycloakUserCredential).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"keycloak.identityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2529,10 +2608,13 @@ type mqlKeycloak struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlKeycloakInternal it will be used here
-	Realms       plugin.TValue[[]any]
-	Clients      plugin.TValue[[]any]
-	ClientScopes plugin.TValue[[]any]
-	ServerUrl    plugin.TValue[string]
+	Realms             plugin.TValue[[]any]
+	Clients            plugin.TValue[[]any]
+	ClientScopes       plugin.TValue[[]any]
+	ServerUrl          plugin.TValue[string]
+	ServerUrlScheme    plugin.TValue[string]
+	ServerVersion      plugin.TValue[string]
+	ServerCertificates plugin.TValue[[]any]
 }
 
 // createKeycloak creates a new instance of this resource
@@ -2623,6 +2705,34 @@ func (c *mqlKeycloak) GetClientScopes() *plugin.TValue[[]any] {
 func (c *mqlKeycloak) GetServerUrl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServerUrl, func() (string, error) {
 		return c.serverUrl()
+	})
+}
+
+func (c *mqlKeycloak) GetServerUrlScheme() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServerUrlScheme, func() (string, error) {
+		return c.serverUrlScheme()
+	})
+}
+
+func (c *mqlKeycloak) GetServerVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServerVersion, func() (string, error) {
+		return c.serverVersion()
+	})
+}
+
+func (c *mqlKeycloak) GetServerCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak", c.__id, "serverCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverCertificates()
 	})
 }
 
@@ -4100,6 +4210,8 @@ type mqlKeycloakRole struct {
 	Composites  plugin.TValue[[]any]
 	Client      plugin.TValue[*mqlKeycloakClient]
 	Realm       plugin.TValue[*mqlKeycloakRealm]
+	Users       plugin.TValue[[]any]
+	Groups      plugin.TValue[[]any]
 }
 
 // createKeycloakRole creates a new instance of this resource
@@ -4164,7 +4276,9 @@ func (c *mqlKeycloakRole) GetContainerId() *plugin.TValue[string] {
 }
 
 func (c *mqlKeycloakRole) GetAttributes() *plugin.TValue[any] {
-	return &c.Attributes
+	return plugin.GetOrCompute[any](&c.Attributes, func() (any, error) {
+		return c.attributes()
+	})
 }
 
 func (c *mqlKeycloakRole) GetComposites() *plugin.TValue[[]any] {
@@ -4212,6 +4326,38 @@ func (c *mqlKeycloakRole) GetRealm() *plugin.TValue[*mqlKeycloakRealm] {
 		}
 
 		return c.realm()
+	})
+}
+
+func (c *mqlKeycloakRole) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.role", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlKeycloakRole) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.role", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
 	})
 }
 
@@ -4284,7 +4430,9 @@ func (c *mqlKeycloakGroup) GetPath() *plugin.TValue[string] {
 }
 
 func (c *mqlKeycloakGroup) GetSubGroupCount() *plugin.TValue[int64] {
-	return &c.SubGroupCount
+	return plugin.GetOrCompute[int64](&c.SubGroupCount, func() (int64, error) {
+		return c.subGroupCount()
+	})
 }
 
 func (c *mqlKeycloakGroup) GetAttributes() *plugin.TValue[any] {
@@ -4404,6 +4552,7 @@ type mqlKeycloakUser struct {
 	Groups                 plugin.TValue[[]any]
 	ServiceAccountClient   plugin.TValue[*mqlKeycloakClient]
 	Realm                  plugin.TValue[*mqlKeycloakRealm]
+	Credentials            plugin.TValue[[]any]
 }
 
 // createKeycloakUser creates a new instance of this resource
@@ -4595,6 +4744,81 @@ func (c *mqlKeycloakUser) GetRealm() *plugin.TValue[*mqlKeycloakRealm] {
 
 		return c.realm()
 	})
+}
+
+func (c *mqlKeycloakUser) GetCredentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("keycloak.user", c.__id, "credentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.credentials()
+	})
+}
+
+// mqlKeycloakUserCredential for the keycloak.user.credential resource
+type mqlKeycloakUserCredential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlKeycloakUserCredentialInternal it will be used here
+	Id        plugin.TValue[string]
+	Type      plugin.TValue[string]
+	UserLabel plugin.TValue[string]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createKeycloakUserCredential creates a new instance of this resource
+func createKeycloakUserCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlKeycloakUserCredential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("keycloak.user.credential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlKeycloakUserCredential) MqlName() string {
+	return "keycloak.user.credential"
+}
+
+func (c *mqlKeycloakUserCredential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlKeycloakUserCredential) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlKeycloakUserCredential) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlKeycloakUserCredential) GetUserLabel() *plugin.TValue[string] {
+	return &c.UserLabel
+}
+
+func (c *mqlKeycloakUserCredential) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlKeycloakIdentityProvider for the keycloak.identityProvider resource

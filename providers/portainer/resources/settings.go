@@ -37,8 +37,9 @@ func initPortainerSettings(runtime *plugin.Runtime, args map[string]*llx.RawData
 	return args, settings.Data, nil
 }
 
-// reportedSettingsBools holds every boolean setting of portainer.settings as a
-// pointer, so that a key the server left out of GET /settings stays nil. The
+// reportedSettingsBools holds every boolean setting of portainer.settings, and
+// the settings derived from the agent secret and LDAP, as pointers, so that a
+// key the server left out of GET /settings stays nil. The
 // generated model decodes the same body into plain booleans, which turns an
 // omitted key into false. Field names match the server's keys; encoding/json
 // matches them without regard to case, as it does for the generated model.
@@ -59,6 +60,56 @@ type reportedSettingsBools struct {
 	EnforceEdgeID                             *bool
 	DisplayExternalContributors               *bool
 	IsDockerDesktopExtension                  *bool
+	ForceSecureCookies                        *bool
+
+	// AgentSecret is the shared secret itself. It is read only to tell
+	// whether one is set and never leaves decodeSettings.
+	AgentSecret  *string
+	LDAPSettings *reportedLDAPSettings
+}
+
+// reportedLDAPSettings is the transport-security part of the LDAP settings,
+// with pointers for the same reason as reportedSettingsBools.
+type reportedLDAPSettings struct {
+	URL           *string
+	StartTLS      *bool
+	AnonymousMode *bool
+	TLSConfig     *struct {
+		TLS           *bool
+		TLSSkipVerify *bool
+	}
+}
+
+// ldapFields reads the LDAP connection settings. Every field is null when the
+// server reports no LDAP settings.
+func ldapFields(l *reportedLDAPSettings) map[string]*llx.RawData {
+	res := map[string]*llx.RawData{
+		"ldapServer":               llx.NilData,
+		"ldapStartTlsEnabled":      llx.NilData,
+		"ldapTlsEnabled":           llx.NilData,
+		"ldapTlsSkipVerify":        llx.NilData,
+		"ldapAnonymousBindEnabled": llx.NilData,
+	}
+	if l == nil {
+		return res
+	}
+	res["ldapServer"] = llx.StringDataPtr(l.URL)
+	res["ldapStartTlsEnabled"] = llx.BoolDataPtr(l.StartTLS)
+	res["ldapAnonymousBindEnabled"] = llx.BoolDataPtr(l.AnonymousMode)
+	if l.TLSConfig != nil {
+		res["ldapTlsEnabled"] = llx.BoolDataPtr(l.TLSConfig.TLS)
+		res["ldapTlsSkipVerify"] = llx.BoolDataPtr(l.TLSConfig.TLSSkipVerify)
+	}
+	return res
+}
+
+// agentSecretSet reports whether a shared agent secret is configured, null
+// when the server does not report the setting.
+func agentSecretSet(secret *string) *llx.RawData {
+	if secret == nil {
+		return llx.NilData
+	}
+	return llx.BoolData(*secret != "")
 }
 
 // decodeSettings reads one GET /settings body into the resource's fields. The
@@ -79,7 +130,7 @@ func decodeSettings(body []byte) (map[string]*llx.RawData, error) {
 		requiredPasswordLength = settings.InternalAuthSettings.RequiredPasswordLength
 	}
 
-	return map[string]*llx.RawData{
+	res := map[string]*llx.RawData{
 		"authenticationMethod":                      llx.StringData(connection.AuthenticationMethod(settings.AuthenticationMethod)),
 		"requiredPasswordLength":                    llx.IntData(requiredPasswordLength),
 		"userSessionTimeout":                        llx.StringData(settings.UserSessionTimeout),
@@ -107,7 +158,13 @@ func decodeSettings(body []byte) (map[string]*llx.RawData, error) {
 		"logoUrl":                                   llx.StringData(settings.LogoURL),
 		"displayExternalContributors":               llx.BoolDataPtr(reported.DisplayExternalContributors),
 		"isDockerDesktopExtension":                  llx.BoolDataPtr(reported.IsDockerDesktopExtension),
-	}, nil
+		"forceSecureCookies":                        llx.BoolDataPtr(reported.ForceSecureCookies),
+		"agentSecretSet":                            agentSecretSet(reported.AgentSecret),
+	}
+	for k, v := range ldapFields(reported.LDAPSettings) {
+		res[k] = v
+	}
+	return res, nil
 }
 
 func (r *mqlPortainer) settings() (*mqlPortainerSettings, error) {

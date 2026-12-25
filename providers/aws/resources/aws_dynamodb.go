@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"golang.org/x/sync/errgroup"
 )
 
 func (a *mqlAwsDynamodb) id() (string, error) {
@@ -521,6 +523,7 @@ func (a *mqlAwsDynamodbTable) backups() ([]any, error) {
 }
 
 type mqlAwsDynamodbTableInternal struct {
+	cacheDescription    *ddtypes.TableDescription
 	cacheSseKmsKeyArn   *string
 	cacheSourceTableArn *string
 	fetched             bool
@@ -660,6 +663,80 @@ func (a *mqlAwsDynamodb) globalTables() ([]any, error) {
 		}
 		exclusiveStartGlobalTableName = listGlobalTablesResp.LastEvaluatedGlobalTableName
 	}
+
+	current, err := a.currentVersionGlobalTables(conn)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range current {
+		// a name listed as a legacy global table is already in res
+		if slices.ContainsFunc(res, func(r any) bool { return r.(*mqlAwsDynamodbGlobaltable).Name.Data == t.Name.Data }) {
+			continue
+		}
+		res = append(res, t)
+	}
+	return res, nil
+}
+
+// currentVersionGlobalTables returns the current-version (2019.11.21) global
+// tables. ListGlobalTables only returns legacy (2017.11.29) global tables, and
+// AWS no longer creates those. A current-version global table is a regular
+// table whose DescribeTable reports replicas; each replica region lists the
+// same table, so one global table is returned per name, anchored on the
+// replica in the first region in sort order.
+func (a *mqlAwsDynamodb) currentVersionGlobalTables(conn *connection.AwsConnection) ([]*mqlAwsDynamodbGlobaltable, error) {
+	tables := a.GetTables()
+	if tables.Error != nil {
+		return nil, tables.Error
+	}
+	all := make([]*mqlAwsDynamodbTable, 0, len(tables.Data))
+	for _, t := range tables.Data {
+		all = append(all, t.(*mqlAwsDynamodbTable))
+	}
+
+	// ListTables returns names only, so each table costs a DescribeTable.
+	g, _ := errgroup.WithContext(context.Background())
+	g.SetLimit(fetchTagsConcurrency)
+	for _, t := range all {
+		g.Go(func() error {
+			if err := t.fetchDetail(); err != nil {
+				log.Debug().Err(err).Str("table", t.Arn.Data).Msg("could not describe dynamodb table to check for replicas")
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	anchors := map[string]*mqlAwsDynamodbTable{}
+	for _, t := range all {
+		if t.fetchErr != nil || len(t.ReplicaRegions.Data) == 0 {
+			continue
+		}
+		if cur, ok := anchors[t.Name.Data]; !ok || t.Region.Data < cur.Region.Data {
+			anchors[t.Name.Data] = t
+		}
+	}
+
+	names := make([]string, 0, len(anchors))
+	for name := range anchors {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	res := make([]*mqlAwsDynamodbGlobaltable, 0, len(names))
+	for _, name := range names {
+		mqlTable, err := CreateResource(a.MqlRuntime, "aws.dynamodb.globaltable",
+			map[string]*llx.RawData{
+				"arn":  llx.StringData(fmt.Sprintf(dynamoGlobalTableArnPattern, conn.AccountId(), name)),
+				"name": llx.StringData(name),
+			})
+		if err != nil {
+			return nil, err
+		}
+		gt := mqlTable.(*mqlAwsDynamodbGlobaltable)
+		gt.replica = anchors[name]
+		res = append(res, gt)
+	}
 	return res, nil
 }
 
@@ -724,6 +801,12 @@ func (a *mqlAwsDynamodb) getTables(conn *connection.AwsConnection) []*jobpool.Jo
 				}
 				exclusiveStartTableName = listTablesResp.LastEvaluatedTableName
 			}
+			// ListTables returns names only; the tag filter needs a
+			// ListTagsOfResource per table, which GetTags caches for later reads.
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				tags := item.(*mqlAwsDynamodbTable).GetTags()
+				return tags.Data, tags.Error
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -753,6 +836,8 @@ func (a *mqlAwsDynamodbTable) fetchDetail() error {
 		a.fetched = true
 		return a.fetchErr
 	}
+
+	a.cacheDescription = table.Table
 
 	sseDict, err := convert.JsonToDict(table.Table.SSEDescription)
 	if err != nil {
@@ -928,7 +1013,7 @@ func (a *mqlAwsDynamodbTable) autoScalingEnabled() (bool, error) {
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			return false, nil
+			return refusedRead(err, "application-autoscaling:DescribeScalableTargets", &a.AutoScalingEnabled)
 		}
 		return false, err
 	}
@@ -1012,6 +1097,28 @@ type mqlAwsDynamodbGlobaltableInternal struct {
 	descFetched atomic.Bool
 	descCache   *ddtypes.GlobalTableDescription
 	descLock    sync.Mutex
+
+	// replica is set for a current-version (2019.11.21) global table: one of
+	// its regional tables. The legacy DescribeGlobalTable and
+	// DescribeGlobalTableSettings APIs do not know these tables.
+	replica *mqlAwsDynamodbTable
+}
+
+// replicaRegions returns the regions of a current-version global table: the
+// anchor replica's region and the regions DescribeTable lists as replicas.
+// It returns nil for a legacy global table, which has no anchor replica.
+func (a *mqlAwsDynamodbGlobaltable) replicaRegions() []string {
+	if a.replica == nil {
+		return nil
+	}
+	regions := []string{a.replica.Region.Data}
+	for _, r := range a.replica.ReplicaRegions.Data {
+		if region, ok := r.(string); ok && region != "" && !slices.Contains(regions, region) {
+			regions = append(regions, region)
+		}
+	}
+	slices.Sort(regions)
+	return regions
 }
 
 // description calls DescribeGlobalTable once for status, createdAt and
@@ -1037,6 +1144,10 @@ func (a *mqlAwsDynamodbGlobaltable) description() (*ddtypes.GlobalTableDescripti
 }
 
 func (a *mqlAwsDynamodbGlobaltable) status() (string, error) {
+	if a.replica != nil {
+		status := a.replica.GetStatus()
+		return status.Data, status.Error
+	}
 	desc, err := a.description()
 	if err != nil || desc == nil {
 		return "", err
@@ -1045,6 +1156,10 @@ func (a *mqlAwsDynamodbGlobaltable) status() (string, error) {
 }
 
 func (a *mqlAwsDynamodbGlobaltable) createdAt() (*time.Time, error) {
+	if a.replica != nil {
+		createdAt := a.replica.GetCreatedAt()
+		return createdAt.Data, createdAt.Error
+	}
 	desc, err := a.description()
 	if err != nil || desc == nil {
 		return nil, err
@@ -1056,20 +1171,26 @@ func (a *mqlAwsDynamodbGlobaltable) createdAt() (*time.Time, error) {
 // has the global table's name in its own region; its ARN is built from the
 // global table's partition and account, so no API call is made per table.
 func (a *mqlAwsDynamodbGlobaltable) replicaTables() ([]any, error) {
-	desc, err := a.description()
-	if err != nil || desc == nil {
-		return nil, err
+	var regions []string
+	if a.replica != nil {
+		regions = a.replicaRegions()
+	} else {
+		desc, err := a.description()
+		if err != nil || desc == nil {
+			return nil, err
+		}
+		for _, replica := range desc.ReplicationGroup {
+			if region := convert.ToValue(replica.RegionName); region != "" {
+				regions = append(regions, region)
+			}
+		}
 	}
 	parsed, err := arn.Parse(a.Arn.Data)
 	if err != nil {
 		return nil, err
 	}
 	res := []any{}
-	for _, replica := range desc.ReplicationGroup {
-		region := convert.ToValue(replica.RegionName)
-		if region == "" {
-			continue
-		}
+	for _, region := range regions {
 		tableArn := arn.ARN{
 			Partition: parsed.Partition,
 			Service:   "dynamodb",
@@ -1090,6 +1211,9 @@ func (a *mqlAwsDynamodbGlobaltable) replicaTables() ([]any, error) {
 func (a *mqlAwsDynamodbGlobaltable) replicaSettings() ([]any, error) {
 	tableName := a.Name.Data
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	if a.replica != nil {
+		return a.currentVersionReplicaSettings(conn)
+	}
 	svc := conn.Dynamodb("")
 	ctx := context.Background()
 
@@ -1236,10 +1360,87 @@ func (a *mqlAwsDynamodbTable) tableId() (string, error) {
 	return a.TableId.Data, nil
 }
 
+// resourcePolicy reads the policy attached to the table. DynamoDB answers a
+// table without one with PolicyNotFoundException, which is an empty policy.
+func (a *mqlAwsDynamodbTable) resourcePolicy() (string, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Dynamodb(a.Region.Data).GetResourcePolicy(context.Background(), &dynamodb.GetResourcePolicyInput{
+		ResourceArn: aws.String(a.Arn.Data),
+	})
+	if err != nil {
+		var noPolicy *ddtypes.PolicyNotFoundException
+		if errors.As(err, &noPolicy) {
+			return "", nil
+		}
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "dynamodb:GetResourcePolicy", &a.ResourcePolicy)
+		}
+		return "", err
+	}
+	return aws.ToString(resp.Policy), nil
+}
+
+func (a *mqlAwsDynamodbTable) policyStatements() ([]any, error) {
+	policy := a.GetResourcePolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
+}
+
 func (a *mqlAwsDynamodbTable) id() (string, error) {
 	return a.Arn.Data, nil
 }
 
 func (a *mqlAwsDynamodbLimit) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+// currentVersionReplicaSettings builds replicaSettings for a current-version
+// global table, which DescribeGlobalTableSettings does not know, from each
+// replica's own DescribeTable. The entries use the legacy keys.
+func (a *mqlAwsDynamodbGlobaltable) currentVersionReplicaSettings(conn *connection.AwsConnection) ([]any, error) {
+	regions := a.replicaRegions()
+	res := make([]any, len(regions))
+	g, ctx := errgroup.WithContext(context.Background())
+	for i, region := range regions {
+		g.Go(func() error {
+			// the anchor replica was already described when it was listed
+			table := a.replica.cacheDescription
+			if region != a.replica.Region.Data || table == nil {
+				resp, err := conn.Dynamodb(region).DescribeTable(ctx, &dynamodb.DescribeTableInput{TableName: &a.Name.Data})
+				if err != nil {
+					return errors.Wrap(err, "could not describe aws dynamodb replica table")
+				}
+				table = resp.Table
+			}
+			settings, err := currentVersionReplicaSetting(region, table)
+			if err != nil {
+				return err
+			}
+			res[i] = settings
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// currentVersionReplicaSetting maps one replica's table description to the
+// keys DescribeGlobalTableSettings reports for a legacy replica.
+func currentVersionReplicaSetting(region string, table *ddtypes.TableDescription) (map[string]any, error) {
+	setting := ddtypes.ReplicaSettingsDescription{RegionName: aws.String(region)}
+	if table != nil {
+		setting.ReplicaStatus = ddtypes.ReplicaStatus(table.TableStatus)
+		setting.ReplicaBillingModeSummary = table.BillingModeSummary
+		setting.ReplicaTableClassSummary = table.TableClassSummary
+		if pt := table.ProvisionedThroughput; pt != nil {
+			setting.ReplicaProvisionedReadCapacityUnits = pt.ReadCapacityUnits
+			setting.ReplicaProvisionedWriteCapacityUnits = pt.WriteCapacityUnits
+		}
+	}
+	return convert.JsonToDict(setting)
 }

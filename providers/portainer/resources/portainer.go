@@ -133,3 +133,29 @@ func grantedAuthorizations(auths map[string]bool) ([]any, bool) {
 	}
 	return res, true
 }
+
+func (r *mqlPortainer) address() (string, error) {
+	return r.MqlRuntime.Connection.(*connection.PortainerConnection).Address(), nil
+}
+
+func (r *mqlPortainer) edition() (string, error) {
+	return r.versionString(&r.Edition, func(v *connection.VersionInfo) string { return v.Edition })
+}
+
+func (r *mqlPortainer) releaseLine() (string, error) {
+	return r.versionString(&r.ReleaseLine, func(v *connection.VersionInfo) string { return v.Support })
+}
+
+// versionString reads one value of the version details. A value the server
+// left out is null.
+func (r *mqlPortainer) versionString(field *plugin.TValue[string], read func(*connection.VersionInfo) string) (string, error) {
+	info, err := r.MqlRuntime.Connection.(*connection.PortainerConnection).VersionInfo()
+	if err != nil {
+		return "", refusalError(err)
+	}
+	v := read(info)
+	if v == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return v, nil
+}

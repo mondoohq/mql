@@ -918,6 +918,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.namespace.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNamespace).GetCreated()).ToDataRes(types.Time)
 	},
+	"k8s.namespace.inferred": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNamespace).GetInferred()).ToDataRes(types.Bool)
+	},
 	"k8s.namespace.manifest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNamespace).GetManifest()).ToDataRes(types.Dict)
 	},
@@ -8791,6 +8794,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.namespace.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNamespace).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.namespace.inferred": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNamespace).Inferred, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.namespace.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20686,6 +20693,7 @@ type mqlK8sNamespace struct {
 	Uid                       plugin.TValue[string]
 	Name                      plugin.TValue[string]
 	Created                   plugin.TValue[*time.Time]
+	Inferred                  plugin.TValue[bool]
 	Manifest                  plugin.TValue[any]
 	Kind                      plugin.TValue[string]
 	Labels                    plugin.TValue[map[string]any]
@@ -20780,6 +20788,10 @@ func (c *mqlK8sNamespace) GetName() *plugin.TValue[string] {
 
 func (c *mqlK8sNamespace) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlK8sNamespace) GetInferred() *plugin.TValue[bool] {
+	return &c.Inferred
 }
 
 func (c *mqlK8sNamespace) GetManifest() *plugin.TValue[any] {

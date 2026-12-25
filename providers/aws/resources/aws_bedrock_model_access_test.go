@@ -5,14 +5,18 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	nethttp "net/http"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestFoundationModelRegion(t *testing.T) {
@@ -76,4 +80,52 @@ func TestIsBedrockRegionUnsupported(t *testing.T) {
 		Err:      errors.New("internal"),
 	}))
 	assert.False(t, isBedrockRegionUnsupported(errors.New("dial tcp: connection refused")))
+}
+
+func TestBedrockCustomModelDeployments(t *testing.T) {
+	const modelArn = "arn:aws:bedrock:us-east-1:123456789012:custom-model/m"
+	model := func(rt *plugin.Runtime) *mqlAwsBedrockCustomModel {
+		return &mqlAwsBedrockCustomModel{MqlRuntime: rt, Region: setString("us-east-1"), ModelArn: setString(modelArn)}
+	}
+	answer := func(t *testing.T, out any, err error) *plugin.Runtime {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, func(params any) (any, error) {
+			in, ok := params.(*bedrock.ListCustomModelDeploymentsInput)
+			if !ok {
+				return nil, fmt.Errorf("unexpected operation %T", params)
+			}
+			require.NotNil(t, in.ModelArnEquals, "the list must be filtered to the model")
+			assert.Equal(t, modelArn, *in.ModelArnEquals)
+			return out, err
+		})
+		return rt
+	}
+
+	// Synthetic: one deployment of the model.
+	t.Run("filtered to the model", func(t *testing.T) {
+		deploymentArn, name, servedArn := "arn:aws:bedrock:us-east-1:123456789012:custom-model-deployment/d", "prod", modelArn
+		got := model(answer(t, &bedrock.ListCustomModelDeploymentsOutput{ModelDeploymentSummaries: []bedrocktypes.CustomModelDeploymentSummary{
+			{CustomModelDeploymentArn: &deploymentArn, CustomModelDeploymentName: &name, ModelArn: &servedArn, Status: bedrocktypes.CustomModelDeploymentStatusActive},
+		}}, nil)).GetDeployments()
+		require.NoError(t, got.Error)
+		require.Len(t, got.Data, 1)
+		d := got.Data[0].(*mqlAwsBedrockCustomModelDeployment)
+		assert.Equal(t, "prod", d.Name.Data)
+		assert.Equal(t, "Active", d.Status.Data)
+		assert.Equal(t, modelArn, d.cacheModelArn)
+	})
+
+	// Synthetic: the 404 a region without the API answers with, see TestIsBedrockRegionUnsupported.
+	t.Run("region without the API", func(t *testing.T) {
+		got := model(answer(t, nil, awsAPIErr(404, "UnknownError", "UnknownError"))).GetDeployments()
+		require.NoError(t, got.Error)
+		assert.False(t, got.IsNull())
+		assert.Empty(t, got.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		testRefusedRead(t, "bedrock:ListCustomModelDeployments", refuseAll, func(rt *plugin.Runtime) *plugin.TValue[[]any] {
+			return model(rt).GetDeployments()
+		})
+	})
 }

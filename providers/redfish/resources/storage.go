@@ -54,10 +54,21 @@ func storageArgs(s *schemas.Storage) map[string]*llx.RawData {
 		"id":             llx.StringData(s.ID),
 		"name":           llx.StringData(s.Name),
 		"encryptionMode": llx.StringDataPtr(nonEmpty(string(s.EncryptionMode))),
-		"drivesCount":    llx.IntData(int64(s.DrivesCount)),
+		"drivesCount":    llx.IntData(drivesCount(s)),
 		"health":         llx.StringDataPtr(nonEmpty(string(s.Status.Health))),
 		"state":          llx.StringDataPtr(nonEmpty(string(s.Status.State))),
 	}
+}
+
+// drivesCount returns the number of drives of a subsystem. The count is an
+// optional annotation, so without it the drive links are counted.
+func drivesCount(s *schemas.Storage) int64 {
+	if s.DrivesCount == 0 {
+		if links := reported[[]odataRef](s.RawData, "Drives"); links != nil {
+			return int64(len(*links))
+		}
+	}
+	return int64(s.DrivesCount)
 }
 
 func (r *mqlRedfishStorage) system() (*mqlRedfishSystem, error) {

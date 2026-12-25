@@ -73,3 +73,17 @@ func TestParseCLIClientSecretFromEnv(t *testing.T) {
 	require.Len(t, conf.Credentials, 1)
 	assert.Empty(t, conf.Options[connection.OptionCredentialFile])
 }
+
+func TestParseCLIGeography(t *testing.T) {
+	clearHCPEnv(t)
+	t.Setenv("HCP_GEOGRAPHY", "us")
+
+	conf := parse(t, map[string]string{"client-id": "id", "geography": "eu"})
+	assert.Equal(t, "eu", conf.Options[connection.OptionGeography])
+
+	// The environment variable is read by the connection, not copied into
+	// the asset's options.
+	conf = parse(t, map[string]string{"client-id": "id"})
+	_, ok := conf.Options[connection.OptionGeography]
+	assert.False(t, ok)
+}

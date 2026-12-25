@@ -4,10 +4,9 @@
 package resources
 
 import (
-	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
-	"strings"
 
 	packer_service "github.com/hashicorp/hcp-sdk-go/clients/cloud-packer-service/stable/2023-01-01/client/packer_service"
 	packermodels "github.com/hashicorp/hcp-sdk-go/clients/cloud-packer-service/stable/2023-01-01/models"
@@ -24,32 +23,6 @@ type mqlHcpPackerBucketInternal struct {
 	cacheOrgID     string
 	cacheProjectID string
 	cacheName      string
-}
-
-// codeError is implemented by the SDK's go-openapi default error responses,
-// exposing the HTTP status code.
-type codeError interface{ Code() int }
-
-// isServiceUnavailable reports whether an SDK error means the product is simply
-// not available or entitled for this organization or project, so the caller can
-// degrade to an empty/null result rather than failing the whole scan. This
-// covers three shapes seen from live HCP APIs:
-//   - a 404 (no such resource, e.g. a project with no Packer registry)
-//   - a 403 (not entitled, e.g. a Waypoint namespace that is not activated)
-//   - an error body the generated client cannot decode, which surfaces as a
-//     go-openapi consumer error rather than a typed response (seen from Consul
-//     Dedicated, which is winding down, on organizations without it enabled)
-func isServiceUnavailable(err error) bool {
-	if err == nil {
-		return false
-	}
-	var ce codeError
-	if errors.As(err, &ce) {
-		return ce.Code() == 404 || ce.Code() == 403
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "GrpcGatewayRuntimeError") ||
-		strings.Contains(msg, "is not supported by the TextConsumer")
 }
 
 // parseVersionCount converts the API's string-encoded version count to an int,
@@ -79,11 +52,12 @@ func (r *mqlHcpProject) packerRegistry() (*mqlHcpPackerRegistry, error) {
 	params.LocationProjectID = r.Id.Data
 	resp, err := client.PackerServiceGetRegistry(params, nil)
 	if err != nil {
-		if isServiceUnavailable(err) {
+		// A 404 is a project without a registry, which is null in both modes.
+		if statusCode(err) == http.StatusNotFound || (!plugin.StructuredErrors() && isServiceUnavailable(err)) {
 			r.PackerRegistry.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, err
+		return nil, classifyServiceError(err)
 	}
 	if resp.Payload == nil || resp.Payload.Registry == nil {
 		r.PackerRegistry.State = plugin.StateIsSet | plugin.StateIsNull

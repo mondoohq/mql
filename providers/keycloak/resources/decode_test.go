@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"cmp"
 	"encoding/json"
 	"strconv"
 	"testing"
@@ -439,6 +440,7 @@ func TestRoleMappingsDecode(t *testing.T) {
 func TestHoldsAdminRole(t *testing.T) {
 	tests := []struct {
 		name  string
+		realm string
 		roles []RoleRef
 		want  bool
 	}{
@@ -449,8 +451,19 @@ func TestHoldsAdminRole(t *testing.T) {
 		},
 		{
 			name:  "the master realm superuser role",
+			realm: "master",
 			roles: []RoleRef{{Name: "admin"}},
 			want:  true,
+		},
+		{
+			// Measured: Keycloak 26.8.3 gives an account with a realm role named
+			// admin outside the master realm no administration role at all.
+			name:  "a role named admin in another realm",
+			roles: []RoleRef{{Name: "admin"}},
+		},
+		{
+			name:  "a client named after a realm means nothing outside the master realm",
+			roles: []RoleRef{{Name: "manage-realm", ClientRole: true, ClientID: "production-realm"}},
 		},
 		{
 			name:  "realm-admin on realm-management",
@@ -463,13 +476,37 @@ func TestHoldsAdminRole(t *testing.T) {
 			want:  true,
 		},
 		{
+			// Measured: Keycloak 26.8.3 lists manage-organizations among the
+			// realm-management roles.
+			name:  "manage-organizations on realm-management",
+			roles: []RoleRef{{Name: "manage-organizations", ClientRole: true, ClientID: "realm-management"}},
+			want:  true,
+		},
+		{
 			name:  "view-users is not administration",
 			roles: []RoleRef{{Name: "view-users", ClientRole: true, ClientID: "realm-management"}},
 		},
 		{
 			name:  "the master realm holds another realm's roles on a named client",
+			realm: "master",
 			roles: []RoleRef{{Name: "manage-realm", ClientRole: true, ClientID: "production-realm"}},
 			want:  true,
+		},
+		{
+			// Measured: Keycloak 26.8.3 keeps the master realm's own roles on
+			// master-realm, and manage-users there can list its users.
+			name:  "the master realm's own roles are on master-realm",
+			realm: "master",
+			roles: []RoleRef{{Name: "manage-users", ClientRole: true, ClientID: "master-realm"}},
+			want:  true,
+		},
+		{
+			// Measured: Keycloak 26.8.3 has no realm-management client in the
+			// master realm. The roles of one created by hand grant nothing, the
+			// admin API answers 403.
+			name:  "a realm-management client in the master realm grants nothing",
+			realm: "master",
+			roles: []RoleRef{{Name: "realm-admin", ClientRole: true, ClientID: "realm-management"}},
 		},
 		{
 			name:  "a role of the same name on an unrelated client does not count",
@@ -497,7 +534,7 @@ func TestHoldsAdminRole(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, HoldsAdminRole(tc.roles))
+			assert.Equal(t, tc.want, HoldsAdminRole(cmp.Or(tc.realm, "shop"), tc.roles))
 		})
 	}
 }
@@ -593,20 +630,23 @@ func TestGroupRecordDecode(t *testing.T) {
 
 	assert.Equal(t, "cluster-admins", rec.Name)
 	assert.Equal(t, "/platform/cluster-admins", rec.Path)
-	assert.Equal(t, int64(2), rec.SubGroupCount)
 	assert.Equal(t, []string{"platform-admin"}, rec.RealmRoles)
 	assert.Equal(t, []string{"realm-admin", "view-users"}, rec.ClientRoles["realm-management"])
 	assert.Equal(t, []string{"4711"}, rec.Attributes["cost-center"])
-	assert.Equal(t, int64(2), subGroupCount(&rec))
+	count, known := subGroupCount(&rec)
+	assert.True(t, known)
+	assert.Equal(t, int64(2), count)
 }
 
 func TestSubGroupCountFallsBackToTheEmbeddedGroups(t *testing.T) {
 	// An older server embeds the nested groups and reports no count.
-	rec := groupRecord{SubGroups: []groupRecord{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
-	assert.Equal(t, int64(3), subGroupCount(&rec))
+	count, known := subGroupCount(&groupRecord{SubGroups: []groupRecord{{ID: "a"}, {ID: "b"}, {ID: "c"}}})
+	assert.True(t, known)
+	assert.Equal(t, int64(3), count)
 
-	// A group with neither reports none.
-	assert.Equal(t, int64(0), subGroupCount(&groupRecord{}))
+	// A record with neither does not say that there are none.
+	_, known = subGroupCount(&groupRecord{})
+	assert.False(t, known)
 }
 
 func TestIdentityProviderRecordDecode(t *testing.T) {
@@ -888,11 +928,11 @@ func TestHoldsAdminRoleEvaluatesTheWholeList(t *testing.T) {
 	}
 	roles = append(roles, RoleRef{Name: "realm-admin", ClientRole: true, ClientID: "realm-management"})
 
-	assert.True(t, HoldsAdminRole(roles))
+	assert.True(t, HoldsAdminRole("shop", roles))
 
 	// The same list without the last entry must answer false, which shows the
 	// result comes from that entry and not from the ordinary ones.
-	assert.False(t, HoldsAdminRole(roles[:50]))
+	assert.False(t, HoldsAdminRole("shop", roles[:50]))
 }
 
 func TestHoldsAdminRoleOnASingleRef(t *testing.T) {
@@ -901,44 +941,30 @@ func TestHoldsAdminRoleOnASingleRef(t *testing.T) {
 	admin := RoleRef{Name: "manage-realm", ClientRole: true, ClientID: "realm-management"}
 	ordinary := RoleRef{Name: "developer"}
 
-	assert.True(t, HoldsAdminRole([]RoleRef{admin}))
-	assert.False(t, HoldsAdminRole([]RoleRef{ordinary}))
-	assert.True(t, HoldsAdminRole([]RoleRef{ordinary, admin}))
+	assert.True(t, HoldsAdminRole("shop", []RoleRef{admin}))
+	assert.False(t, HoldsAdminRole("shop", []RoleRef{ordinary}))
+	assert.True(t, HoldsAdminRole("shop", []RoleRef{ordinary, admin}))
 }
 
-func TestClientRoleMappingsCollectEveryClient(t *testing.T) {
-	// The client role picker must walk every client mapping. A group that
-	// grants realm-management roles through the second client would otherwise
-	// look harmless.
-	mappings := &roleMappingsRecord{
-		RealmMappings: []roleRecord{{ID: "r1", Name: "developer"}},
-		ClientMappings: map[string]clientRoleMappings{
-			"account": {
-				Client:   "account",
-				Mappings: []roleRecord{{ID: "c1", Name: "view-profile", ClientRole: true}},
-			},
-			"realm-management": {
-				Client:   "realm-management",
-				Mappings: []roleRecord{{ID: "c2", Name: "realm-admin", ClientRole: true}},
-			},
-		},
-	}
+func TestCredentialRecordDecode(t *testing.T) {
+	// Measured: Keycloak 26.8.3, GET /admin/realms/{realm}/users/{id}/credentials
+	// for a user with a password and a TOTP device.
+	const payload = `[
+  {"id":"1ef95399-cfe2-40f2-b955-38591435e48d","type":"password","createdDate":1797880317824,"credentialData":"{\"hashIterations\":5,\"algorithm\":\"argon2\"}"},
+  {"id":"e09954bd-84e2-4439-b71d-2710d33342b9","type":"otp","userLabel":"phone","createdDate":1797880317828,"credentialData":"{\"subType\":\"totp\",\"digits\":6,\"counter\":0,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
+]`
+	var recs []credentialRecord
+	require.NoError(t, json.Unmarshal([]byte(payload), &recs))
+	require.Len(t, recs, 2)
 
-	clientOnly := []roleRecord{}
-	for _, mapping := range mappings.ClientMappings {
-		clientOnly = append(clientOnly, mapping.Mappings...)
-	}
-	require.Len(t, clientOnly, 2)
+	assert.Equal(t, "1ef95399-cfe2-40f2-b955-38591435e48d", recs[0].ID)
+	assert.Equal(t, "password", recs[0].Type)
+	assert.Empty(t, recs[0].UserLabel)
+	assert.Equal(t, int64(1797880317824), recs[0].CreatedDate)
 
-	names := map[string]bool{}
-	for _, rec := range clientOnly {
-		names[rec.Name] = true
-		// The realm role must not leak into the client-only list.
-		assert.True(t, rec.ClientRole)
-	}
-	assert.True(t, names["realm-admin"])
-	assert.True(t, names["view-profile"])
-
-	// allRoles is the union, so it carries the realm role as well.
-	assert.Len(t, collectMappedRoles(mappings), 3)
+	assert.Equal(t, "otp", recs[1].Type)
+	assert.Equal(t, "phone", recs[1].UserLabel)
+	created := epochMillisToTime(recs[1].CreatedDate)
+	require.NotNil(t, created)
+	assert.Equal(t, time.UnixMilli(1797880317828).UTC(), *created)
 }

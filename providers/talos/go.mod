@@ -7,7 +7,7 @@ go 1.27.5
 require (
 	github.com/cosi-project/runtime v1.17.1
 	github.com/siderolabs/talos/pkg/machinery v1.14.8
-	go.mondoo.com/mql v0.0.0-20261220173118-d9a5541c0599
+	go.mondoo.com/mql v0.0.0-20261221065723-e23b97b9f5cf
 	go.yaml.in/yaml/v4 v4.0.0
 	google.golang.org/grpc v1.86.0
 )

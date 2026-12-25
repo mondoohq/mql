@@ -11,15 +11,22 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"math/big"
+	"net/http"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/aiplatform/apiv1/aiplatformpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/utils/syncx"
+	"google.golang.org/api/cloudresourcemanager/v3"
+	"google.golang.org/api/compute/v1"
+	"google.golang.org/api/iam/v1"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -596,4 +603,79 @@ func TestUrlHostScheme(t *testing.T) {
 	host, scheme = urlHostScheme("https://exa mple.com/%zz")
 	assert.Empty(t, host)
 	assert.Empty(t, scheme)
+}
+
+func TestParentFolderFromId(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	folderScopes := []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope}
+	folderEnv := func(t *testing.T, status int, body string) *testEnv {
+		env := setupTestEnv(t, folderScopes)
+		env.Mux.HandleFunc("/v3/folders/123", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		})
+		return env
+	}
+	// Synthetic: shaped like folders.get answers; ids and names invented.
+	readable := `{"name":"folders/123","displayName":"my-folder","parent":"organizations/456","state":"ACTIVE"}`
+	// Synthetic: the status and permission match the live 403 for an identity
+	// that can read a project but not its folder; the message is shortened.
+	denied := `{"error":{"code":403,"message":"Permission 'resourcemanager.folders.get' denied","status":"PERMISSION_DENIED"}}`
+
+	t.Run("readable folder", func(t *testing.T) {
+		f, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusOK, readable).Runtime)
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "123", f.Id.Data)
+		assert.Equal(t, "my-folder", f.Name.Data)
+	})
+
+	// Without structured errors an unreadable folder is null, so it does not
+	// fail every other field queried with it.
+	t.Run("unreadable folder", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		f, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusForbidden, denied).Runtime)
+		require.NoError(t, err)
+		assert.Nil(t, f)
+	})
+
+	t.Run("unreadable folder with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		_, err := parentFolderFromId("folders/123", folderEnv(t, http.StatusForbidden, denied).Runtime)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("parent is not a folder", func(t *testing.T) {
+		f, err := parentFolderFromId("organizations/456", nil)
+		require.NoError(t, err)
+		assert.Nil(t, f)
+	})
+}
+
+func TestCachedByResourceName(t *testing.T) {
+	const kind = ResourceGcpProjectVertexaiServiceEndpoint
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Callback: &testCallbacks{}}
+	add := func(kind, id string, res plugin.Resource) plugin.Resource {
+		runtime.Resources.Set(kind+"\x00"+id, res)
+		return res
+	}
+
+	// Measured: Vertex AI and Discovery Engine lists name resources by project
+	// number, 2026-12-24. Model Armor uses the project id.
+	byNumber := add(kind, "projects/123/locations/us-central1/endpoints/1", &mqlGcpProjectVertexaiServiceEndpoint{})
+	byId := add(kind, "projects/my-project/locations/us-central1/endpoints/2", &mqlGcpProjectVertexaiServiceEndpoint{})
+
+	const wantByNumber = "projects/my-project/locations/us-central1/endpoints/1"
+	assert.Nil(t, cachedByResourceName(runtime, kind, wantByNumber), "the project number is not known yet")
+
+	add(ResourceGcpProject, "my-project", &mqlGcpProject{
+		Number: plugin.TValue[string]{Data: "123", State: plugin.StateIsSet},
+	})
+	assert.Same(t, byNumber, cachedByResourceName(runtime, kind, wantByNumber))
+	assert.Same(t, byId, cachedByResourceName(runtime, kind, "projects/my-project/locations/us-central1/endpoints/2"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/my-project/locations/europe-west4/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, "projects/other/locations/us-central1/endpoints/1"))
+	assert.Nil(t, cachedByResourceName(runtime, kind, ""))
 }

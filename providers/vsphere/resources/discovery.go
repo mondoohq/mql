@@ -183,9 +183,14 @@ func discoverDatacenter(conn *connection.VsphereConnection, datacenterResource *
 				}
 			}
 
+			vmPlatform := &inventory.Platform{
+				TechnologyUrlSegments: []string{"vmware", "vm"},
+			}
+			connection.PlatformByName(connection.VmPlatform).Apply(vmPlatform)
+
 			assetList = append(assetList, &inventory.Asset{
 				Name:        vm.Name.Data,
-				Platform:    &inventory.Platform{},
+				Platform:    vmPlatform,
 				Connections: []*inventory.Config{clonedConfig},
 				Labels:      labels,
 				State:       vmGuestState(vm),

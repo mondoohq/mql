@@ -4,14 +4,20 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/compute/v1"
+	"google.golang.org/api/iam/v1"
 )
 
 // TestComputeAddressIsExternal drives the derived internet-facing predicate.
@@ -365,4 +371,145 @@ func TestComputeServiceProjectSshKeys(t *testing.T) {
 		assert.Empty(t, got)
 		assert.NotNil(t, got)
 	})
+}
+
+// A peer network in a project the identity cannot read, such as the
+// Google-managed producer network behind private services access.
+// Synthetic: the 403 status and permission match the live answer for a
+// servicenetworking tenant project; the project id and message are invented.
+func TestNetworkPeeringUnreadablePeerNetwork(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	peering := func(t *testing.T) *mqlGcpProjectComputeServiceNetworkPeering {
+		env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope})
+		env.Mux.HandleFunc("/v3/projects/tenant-tp", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":403,"message":"Permission 'resourcemanager.projects.get' denied","status":"PERMISSION_DENIED"}}`))
+		})
+		res, err := CreateResource(env.Runtime, "gcp.project.computeService.network.peering", map[string]*llx.RawData{
+			"id":   llx.StringData("gcloud.compute.network/1/peering/servicenetworking-googleapis-com"),
+			"name": llx.StringData("servicenetworking-googleapis-com"),
+		})
+		require.NoError(t, err)
+		p := res.(*mqlGcpProjectComputeServiceNetworkPeering)
+		p.cacheNetworkUrl = "https://www.googleapis.com/compute/v1/projects/tenant-tp/global/networks/servicenetworking"
+		return p
+	}
+
+	// Without structured errors the peer is null, so the other peerings in
+	// the list survive.
+	t.Run("null without structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		net := peering(t).GetNetwork()
+		require.NoError(t, net.Error)
+		assert.Nil(t, net.Data)
+		assert.True(t, net.IsNull())
+	})
+
+	t.Run("classified with structured errors", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		net := peering(t).GetNetwork()
+		require.Error(t, net.Error)
+		assert.True(t, errors.Is(net.Error, llx.ErrForbidden))
+	})
+}
+
+// A disk built from a public image must resolve sourceImage with images.get
+// in the image's project, without listing the services of that project, which
+// the caller cannot read.
+func TestDiskSourceImageFromPublicImageProject(t *testing.T) {
+	env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope})
+
+	// Synthetic: images.get response trimmed to the fields under test, named
+	// like debian-cloud's images.
+	env.Mux.HandleFunc("/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"1234567890","name":"debian-12-bookworm-v20261201","family":"debian-12","status":"READY"}`))
+	})
+	// Synthetic: an image in a project the caller cannot read; no target
+	// showed this.
+	env.Mux.HandleFunc("/compute/v1/projects/private-project/global/images/hidden", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":403,"message":"Required 'compute.images.get' permission","status":"PERMISSION_DENIED"}}`))
+	})
+
+	t.Run("public image", func(t *testing.T) {
+		disk := &mqlGcpProjectComputeServiceDisk{MqlRuntime: env.Runtime}
+		disk.cacheSourceImageUrl = "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201"
+		img, err := disk.sourceImage()
+		require.NoError(t, err)
+		require.NotNil(t, img)
+		assert.Equal(t, "debian-12-bookworm-v20261201", img.Name.Data)
+		assert.Equal(t, "debian-cloud", img.ProjectId.Data)
+		assert.Equal(t, "debian-12", img.Family.Data)
+	})
+
+	t.Run("unreadable image is null", func(t *testing.T) {
+		disk := &mqlGcpProjectComputeServiceDisk{MqlRuntime: env.Runtime}
+		disk.cacheSourceImageUrl = "https://www.googleapis.com/compute/v1/projects/private-project/global/images/hidden"
+		img, err := disk.sourceImage()
+		require.NoError(t, err)
+		assert.Nil(t, img)
+	})
+
+	t.Run("no source image is null", func(t *testing.T) {
+		disk := &mqlGcpProjectComputeServiceDisk{MqlRuntime: env.Runtime}
+		img, err := disk.sourceImage()
+		require.NoError(t, err)
+		assert.Nil(t, img)
+	})
+}
+
+// A deprecated image usually names an image family as its replacement; the
+// replacement is the family's latest image.
+func TestImageReplacementFromFamily(t *testing.T) {
+	env := setupTestEnv(t, []string{cloudresourcemanager.CloudPlatformReadOnlyScope, iam.CloudPlatformScope, compute.CloudPlatformScope})
+
+	// Measured: the replacement of an image deprecated with the debian-cloud
+	// debian-12 family resolved to debian-12-bookworm-v20261215, 2026-12-21;
+	// the response is trimmed to the fields under test.
+	env.Mux.HandleFunc("/compute/v1/projects/debian-cloud/global/images/family/debian-12", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"222","name":"debian-12-bookworm-v20261215","family":"debian-12","status":"READY"}`))
+	})
+	// Synthetic: a replacement named by image URL; no target showed this.
+	env.Mux.HandleFunc("/compute/v1/projects/my-project/global/images/my-image-v2", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"333","name":"my-image-v2","status":"READY"}`))
+	})
+
+	for name, tc := range map[string]struct {
+		url  string
+		want string
+	}{
+		"family url": {"https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/family/debian-12", "debian-12-bookworm-v20261215"},
+		"image url":  {"https://www.googleapis.com/compute/v1/projects/my-project/global/images/my-image-v2", "my-image-v2"},
+		"no url":     {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			img := &mqlGcpProjectComputeServiceImage{MqlRuntime: env.Runtime}
+			img.cacheReplacementUrl = tc.url
+			got, err := img.replacement()
+			require.NoError(t, err)
+			if tc.want == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tc.want, got.Name.Data)
+		})
+	}
+}
+
+// Synthetic: the URL forms the API uses for families, and an image URL.
+func TestComputeImageFamilyRef(t *testing.T) {
+	p, f := computeImageFamilyRef("https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/family/debian-12")
+	assert.Equal(t, "debian-cloud", p)
+	assert.Equal(t, "debian-12", f)
+	p, f = computeImageFamilyRef("projects/debian-cloud/global/images/family/debian-12")
+	assert.Equal(t, "debian-cloud", p)
+	assert.Equal(t, "debian-12", f)
+	p, _ = computeImageFamilyRef("https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm")
+	assert.Empty(t, p)
 }

@@ -358,11 +358,11 @@ func (k *mqlK8sRbacSubject) isClusterAdmin() (bool, error) {
 }
 
 func (k *mqlK8sRbacSubject) canEscalatePrivileges() (bool, error) {
-	rules, err := k.effectiveRules()
+	rules, clusterRules, err := k.scopedRules()
 	if err != nil {
 		return false, err
 	}
-	return rbacAllowsPrivilegeEscalation(rules), nil
+	return rbacAllowsPrivilegeEscalation(clusterRules) || rbacAllowsNamespacedPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sRbacSubject) canReadSecrets() (bool, error) {
@@ -477,10 +477,10 @@ func appendGrants(runtime *plugin.Runtime, res *whoCanResult, seenSubjects map[s
 		rbData          = llx.NilData
 	)
 	if crb != nil {
-		bindingSubjects, bindingKind, bindingName = crb.obj.Subjects, "ClusterRoleBinding", crb.obj.Name
+		bindingSubjects, bindingKind, bindingName = crb.obj.Subjects, "ClusterRoleBinding", crb.obj.Name+manifestIDSuffix(runtime, crb.obj)
 		crbData = llx.ResourceData(crb, crb.MqlName())
 	} else {
-		bindingSubjects, bindingKind, bindingNs, bindingName = rb.obj.Subjects, "RoleBinding", rb.obj.Namespace, rb.obj.Name
+		bindingSubjects, bindingKind, bindingNs, bindingName = rb.obj.Subjects, "RoleBinding", rb.obj.Namespace, rb.obj.Name+manifestIDSuffix(runtime, rb.obj)
 		fallbackNs = rb.obj.Namespace
 		rbData = llx.ResourceData(rb, rb.MqlName())
 	}
@@ -649,6 +649,13 @@ var builtinClusterScopedResources = map[string]struct{}{
 	"authorization.k8s.io/subjectaccessreviews":                      {},
 	"authorization.k8s.io/selfsubjectaccessreviews":                  {},
 	"authorization.k8s.io/selfsubjectrulesreviews":                   {},
+	// Identities an impersonate rule names. The API server serves no such
+	// resources, and checks them without a namespace (service accounts are
+	// the exception, checked in their own namespace).
+	"/users":                           {},
+	"/groups":                          {},
+	"authentication.k8s.io/uids":       {},
+	"authentication.k8s.io/userextras": {},
 }
 
 // isClusterScopedResource reports whether (group, resource) names a

@@ -70,7 +70,7 @@ func (k *mqlK8s) deviceClasses() ([]any, error) {
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.deviceclass", map[string]*llx.RawData{
-			"id":                      llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                      llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":                     llx.StringData(string(obj.GetUID())),
 			"resourceVersion":         llx.StringData(obj.GetResourceVersion()),
 			"name":                    llx.StringData(obj.GetName()),
@@ -112,7 +112,7 @@ func (k *mqlK8s) resourceSlices() ([]any, error) {
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.resourceslice", map[string]*llx.RawData{
-			"id":                     llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                     llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":                    llx.StringData(string(obj.GetUID())),
 			"resourceVersion":        llx.StringData(obj.GetResourceVersion()),
 			"name":                   llx.StringData(obj.GetName()),
@@ -172,7 +172,7 @@ func (k *mqlK8s) resourceClaims() ([]any, error) {
 		}
 
 		ts := obj.GetCreationTimestamp()
-		args["id"] = llx.StringData(objIdFromK8sObj(obj, objT))
+		args["id"] = llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT))
 		args["uid"] = llx.StringData(string(obj.GetUID()))
 		args["resourceVersion"] = llx.StringData(obj.GetResourceVersion())
 		args["name"] = llx.StringData(obj.GetName())
@@ -210,7 +210,7 @@ func (k *mqlK8s) resourceClaimTemplates() ([]any, error) {
 		}
 
 		ts := obj.GetCreationTimestamp()
-		args["id"] = llx.StringData(objIdFromK8sObj(obj, objT))
+		args["id"] = llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT))
 		args["uid"] = llx.StringData(string(obj.GetUID()))
 		args["resourceVersion"] = llx.StringData(obj.GetResourceVersion())
 		args["name"] = llx.StringData(obj.GetName())
@@ -438,7 +438,7 @@ func (k *mqlK8s) deviceTaintRules() ([]any, error) {
 
 		ts := obj.GetCreationTimestamp()
 		r, err := CreateResource(k.MqlRuntime, "k8s.deviceTaintRule", map[string]*llx.RawData{
-			"id":                llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":                llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":               llx.StringData(string(obj.GetUID())),
 			"resourceVersion":   llx.StringData(obj.GetResourceVersion()),
 			"name":              llx.StringData(obj.GetName()),

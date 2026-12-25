@@ -392,3 +392,41 @@ func TestWithLivepatchUnreadableState(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Nil(t, got[0].GetLivepatch())
 }
+
+// opam.packages and vcpkg.packages reach the SBOM like the other language
+// package lists: typed by ecosystem, with the purl and the file the package
+// was read from.
+//
+// Synthetic: a hand-written report. The package rows are the ones the opam
+// and vcpkg extractors produce for their own test fixtures.
+func TestOpamAndVcpkgPackagesInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/opam-vcpkg-packages.json")
+	require.NoError(t, err)
+
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+
+	byPurl := map[string]*sbom.Package{}
+	for _, pkg := range boms[0].Packages {
+		byPurl[pkg.Purl] = pkg
+	}
+
+	dune := byPurl["pkg:opam/dune@3.6.1"]
+	require.NotNil(t, dune)
+	assert.Equal(t, "dune", dune.Name)
+	assert.Equal(t, "3.6.1", dune.Version)
+	assert.Equal(t, "opam", dune.Type)
+	require.Len(t, dune.EvidenceList, 1)
+	assert.Equal(t, "/app/example.opam.locked", dune.EvidenceList[0].Value)
+
+	// a package without a pinned version keeps its versionless purl
+	plain := byPurl["pkg:opam/plain"]
+	require.NotNil(t, plain)
+	assert.Equal(t, "opam", plain.Type)
+	assert.Empty(t, plain.Version)
+
+	fmtPkg := byPurl["pkg:vcpkg/fmt@10.2.1"]
+	require.NotNil(t, fmtPkg)
+	assert.Equal(t, "fmt", fmtPkg.Name)
+	assert.Equal(t, "vcpkg", fmtPkg.Type)
+}

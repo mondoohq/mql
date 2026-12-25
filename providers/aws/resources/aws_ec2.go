@@ -1814,6 +1814,18 @@ func initAwsEc2Networkinterface(runtime *plugin.Runtime, args map[string]*llx.Ra
 	return buildNetworkInterfaceResource(runtime, region, resp.NetworkInterfaces[0])
 }
 
+// networkInterfaceIpv6Addresses returns the addresses of a network interface's
+// IPv6 assignments. An interface without any answers an empty list, not null.
+func networkInterfaceIpv6Addresses(assigned []ec2types.NetworkInterfaceIpv6Address) []any {
+	res := make([]any, 0, len(assigned))
+	for _, a := range assigned {
+		if addr := convert.ToValue(a.Ipv6Address); addr != "" {
+			res = append(res, addr)
+		}
+	}
+	return res
+}
+
 func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni ec2types.NetworkInterface) (map[string]*llx.RawData, plugin.Resource, error) {
 	var publicIp, publicDnsName string
 	var cacheElasticIp *string
@@ -1843,30 +1855,32 @@ func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni e
 	}
 
 	args := map[string]*llx.RawData{
-		"__id":                llx.StringDataPtr(eni.NetworkInterfaceId),
-		"availabilityZone":    llx.StringDataPtr(eni.AvailabilityZone),
-		"description":         llx.StringDataPtr(eni.Description),
-		"id":                  llx.StringDataPtr(eni.NetworkInterfaceId),
-		"ipv6Native":          llx.BoolDataPtr(eni.Ipv6Native),
-		"macAddress":          llx.StringDataPtr(eni.MacAddress),
-		"privateDnsName":      llx.StringDataPtr(eni.PrivateDnsName),
-		"privateIpAddress":    llx.StringDataPtr(eni.PrivateIpAddress),
-		"requesterManaged":    llx.BoolDataPtr(eni.RequesterManaged),
-		"sourceDestCheck":     llx.BoolDataPtr(eni.SourceDestCheck),
-		"status":              llx.StringData(string(eni.Status)),
-		"tags":                llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
-		"region":              llx.StringData(region),
-		"interfaceType":       llx.StringData(string(eni.InterfaceType)),
-		"publicIp":            llx.StringData(publicIp),
-		"publicDnsName":       llx.StringData(publicDnsName),
-		"attachmentStatus":    llx.StringData(attachmentStatus),
-		"attachmentTime":      llx.TimeDataPtr(attachmentTime),
-		"deviceIndex":         llx.IntDataPtr(deviceIndex),
-		"networkCardIndex":    llx.IntDataPtr(networkCardIndex),
-		"deleteOnTermination": llx.BoolData(deleteOnTermination),
-		"ownerId":             llx.StringDataPtr(eni.OwnerId),
-		"requesterId":         llx.StringDataPtr(eni.RequesterId),
-		"instanceOwnerId":     llx.StringDataPtr(instanceOwnerID),
+		"__id":                         llx.StringDataPtr(eni.NetworkInterfaceId),
+		"availabilityZone":             llx.StringDataPtr(eni.AvailabilityZone),
+		"description":                  llx.StringDataPtr(eni.Description),
+		"id":                           llx.StringDataPtr(eni.NetworkInterfaceId),
+		"ipv6Native":                   llx.BoolDataPtr(eni.Ipv6Native),
+		"ipv6Addresses":                llx.ArrayData(networkInterfaceIpv6Addresses(eni.Ipv6Addresses), types.String),
+		"internetGatewayTrafficDenied": llx.BoolDataPtr(eni.DenyAllIgwTraffic),
+		"macAddress":                   llx.StringDataPtr(eni.MacAddress),
+		"privateDnsName":               llx.StringDataPtr(eni.PrivateDnsName),
+		"privateIpAddress":             llx.StringDataPtr(eni.PrivateIpAddress),
+		"requesterManaged":             llx.BoolDataPtr(eni.RequesterManaged),
+		"sourceDestCheck":              llx.BoolDataPtr(eni.SourceDestCheck),
+		"status":                       llx.StringData(string(eni.Status)),
+		"tags":                         llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
+		"region":                       llx.StringData(region),
+		"interfaceType":                llx.StringData(string(eni.InterfaceType)),
+		"publicIp":                     llx.StringData(publicIp),
+		"publicDnsName":                llx.StringData(publicDnsName),
+		"attachmentStatus":             llx.StringData(attachmentStatus),
+		"attachmentTime":               llx.TimeDataPtr(attachmentTime),
+		"deviceIndex":                  llx.IntDataPtr(deviceIndex),
+		"networkCardIndex":             llx.IntDataPtr(networkCardIndex),
+		"deleteOnTermination":          llx.BoolData(deleteOnTermination),
+		"ownerId":                      llx.StringDataPtr(eni.OwnerId),
+		"requesterId":                  llx.StringDataPtr(eni.RequesterId),
+		"instanceOwnerId":              llx.StringDataPtr(instanceOwnerID),
 	}
 	res, err := CreateResource(runtime, ResourceAwsEc2Networkinterface, args)
 	if err != nil {
@@ -2863,18 +2877,19 @@ func initAwsEc2Volume(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsVolume); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil {
@@ -2935,13 +2950,13 @@ func buildVolumeResource(runtime *plugin.Runtime, region, accountID string, vol 
 			"createTime":                      llx.TimeDataPtr(vol.CreateTime),
 			"encrypted":                       llx.BoolDataPtr(vol.Encrypted),
 			"id":                              llx.StringDataPtr(vol.VolumeId),
-			"iops":                            llx.IntDataDefault(vol.Iops, 0),
+			"iops":                            llx.IntDataPtr(vol.Iops),
 			"multiAttachEnabled":              llx.BoolDataPtr(vol.MultiAttachEnabled),
 			"region":                          llx.StringData(region),
 			"size":                            llx.IntDataDefault(vol.Size, 0),
 			"state":                           llx.StringData(string(vol.State)),
 			"tags":                            llx.MapData(toInterfaceMap(ec2TagsToMap(vol.Tags)), types.String),
-			"throughput":                      llx.IntDataDefault(vol.Throughput, 0),
+			"throughput":                      llx.IntDataPtr(vol.Throughput),
 			"volumeType":                      llx.StringData(string(vol.VolumeType)),
 			"sseType":                         llx.StringData(deriveVolumeSseType(vol)),
 			"fastRestored":                    llx.BoolDataPtr(vol.FastRestored),
@@ -3085,6 +3100,35 @@ func (a *mqlAwsEc2Volume) snapshot() (*mqlAwsEc2Snapshot, error) {
 		return nil, nil
 	}
 	return mqlSnap.(*mqlAwsEc2Snapshot), nil
+}
+
+// snapshots lists the account's own snapshots of this volume. Discovery filters
+// do not apply: the list describes the volume, not the assets in scope.
+func (a *mqlAwsEc2Volume) snapshots() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	region := a.Region.Data
+	res := []any{}
+	paginator := ec2.NewDescribeSnapshotsPaginator(conn.Ec2(region), &ec2.DescribeSnapshotsInput{
+		OwnerIds: []string{"self"},
+		Filters:  []ec2types.Filter{{Name: aws.String("volume-id"), Values: []string{a.Id.Data}}},
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(context.Background())
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return refusedRead(err, "ec2:DescribeSnapshots", &a.Snapshots)
+			}
+			return nil, err
+		}
+		for _, snapshot := range page.Snapshots {
+			mqlSnap, err := buildSnapshotResource(a.MqlRuntime, region, conn.AccountId(), snapshot)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlSnap)
+		}
+	}
+	return res, nil
 }
 
 // sourceVolume resolves the volume this volume was copied from when it is still
@@ -3233,18 +3277,19 @@ func initAwsEc2Snapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsSnapshot); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil && args["id"] == nil {
@@ -3473,6 +3518,10 @@ func (a *mqlAwsEc2Snapshot) fetchCreateVolumePermissions() ([]ec2types.CreateVol
 		if err != nil {
 			if Is400AccessDeniedError(err) {
 				log.Debug().Str("snapshot", id).Msg("access denied when retrieving snapshot volume permissions")
+				if plugin.StructuredErrors() {
+					a.cvpErr = llx.Forbidden(err, llx.WithPermissions("ec2:DescribeSnapshotAttribute"))
+					return
+				}
 				a.cvpDenied = true
 				return
 			}
@@ -5745,6 +5794,11 @@ func (a *mqlAwsEc2Snapshot) sharedWithAccounts() ([]any, error) {
 	if perms.Error != nil {
 		return nil, perms.Error
 	}
+	if perms.IsNull() {
+		// The permissions were not readable, so nobody knows who has access.
+		a.SharedWithAccounts.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return accountIdsFromVolumePermissions(perms.Data), nil
 }
 
@@ -5752,6 +5806,10 @@ func (a *mqlAwsEc2Snapshot) sharedExternally() (bool, error) {
 	public := a.GetIsPublic()
 	if public.Error != nil {
 		return false, public.Error
+	}
+	if public.IsNull() {
+		a.SharedExternally.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	if public.Data {
 		return true, nil

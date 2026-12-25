@@ -525,3 +525,45 @@ func TestSubnetListComplete(t *testing.T) {
 	assert.False(t, subnetListComplete(1, 2), "a skipped subnet makes the list incomplete")
 	assert.True(t, subnetListComplete(0, 0))
 }
+
+func TestNeptuneClusterExposure(t *testing.T) {
+	instance := func(public plugin.TValue[bool]) any {
+		return &mqlAwsNeptuneInstance{PubliclyAccessible: public}
+	}
+	yes := plugin.TValue[bool]{Data: true, State: plugin.StateIsSet}
+	no := plugin.TValue[bool]{State: plugin.StateIsSet}
+	null := plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+	// Synthetic: the combinations of instance settings a cluster can have.
+	for _, tc := range []struct {
+		name          string
+		members       []any
+		memberIDs     []string
+		open          bool
+		wantPublic    bool
+		wantReachable bool
+		wantNull      bool
+	}{
+		{"private instances", []any{instance(no), instance(no)}, []string{"a", "b"}, true, false, false, false},
+		{"one public instance behind an open group", []any{instance(no), instance(yes)}, []string{"a", "b"}, true, true, true, false},
+		{"public instance behind a closed group", []any{instance(yes)}, []string{"a"}, false, true, false, false},
+		{"no instances", []any{}, nil, true, false, false, false},
+		{"instance not found", []any{instance(no)}, []string{"a", "b"}, true, false, false, true},
+		{"instance does not say", []any{instance(no), instance(null)}, []string{"a", "b"}, true, false, false, true},
+		{"public instance settles it", []any{instance(yes)}, []string{"a", "b"}, true, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := testRuntime()
+			c := &mqlAwsNeptuneCluster{MqlRuntime: rt}
+			c.Arn = setString("arn:aws:rds:us-east-1:123456789012:cluster:graph")
+			c.Members = plugin.TValue[[]any]{Data: tc.members, State: plugin.StateIsSet}
+			c.cacheMemberIdentifiers = tc.memberIDs
+			c.SecurityGroups = *securityGroupsTValue(rt, tc.open)
+			got, err := c.exposure()
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantPublic, got.PubliclyAccessible.Data)
+			assert.Equal(t, tc.wantNull, got.PubliclyAccessible.IsNull())
+			assert.Equal(t, tc.wantReachable, got.InternetReachable.Data)
+			assert.Equal(t, tc.wantNull, got.InternetReachable.IsNull())
+		})
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 func TestRateLimitRules(t *testing.T) {
@@ -69,7 +70,11 @@ func TestZoneRateLimitRulesRetiredAPI(t *testing.T) {
 		jsonResponse(w, `{"success":false,"errors":[{"code":10000,"message":"This API has been deprecated. Please use the Rulesets API instead."}],"result":null}`)
 	})
 
-	result, err := zone.rateLimitRules()
-	require.NoError(t, err)
-	assert.Empty(t, result)
+	result := zone.GetRateLimitRules()
+	require.NoError(t, result.Error)
+	assert.True(t, result.IsNull(), "a retired API does not say the zone has no limits")
+
+	enableStructuredErrors(t)
+	_, err := zone.rateLimitRules()
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_GONE, llx.KindOf(err))
 }

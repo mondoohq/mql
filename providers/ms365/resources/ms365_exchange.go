@@ -143,6 +143,10 @@ $EOPProtectionPolicyRule = $null
 try { $EOPProtectionPolicyRule = @(Get-EOPProtectionPolicyRule -ErrorAction Stop) } catch { $EOPProtectionPolicyRule = $null }
 $ATPProtectionPolicyRule = $null
 try { $ATPProtectionPolicyRule = @(Get-ATPProtectionPolicyRule -ErrorAction Stop) } catch { $ATPProtectionPolicyRule = $null }
+$SafeLinksRule = $null
+try { $SafeLinksRule = @(Get-SafeLinksRule -ErrorAction Stop) } catch { $SafeLinksRule = $null }
+$SafeAttachmentRule = $null
+try { $SafeAttachmentRule = @(Get-SafeAttachmentRule -ErrorAction Stop) } catch { $SafeAttachmentRule = $null }
 
 $exchangeOnline = New-Object PSObject
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name MalwareFilterPolicy -Value $MalwareFilterPolicy
@@ -176,6 +180,8 @@ Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name MailboxAu
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name EmailTenantSettings -Value $EmailTenantSettings
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name EOPProtectionPolicyRule -Value $EOPProtectionPolicyRule
 Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name ATPProtectionPolicyRule -Value $ATPProtectionPolicyRule
+Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeLinksRule -Value $SafeLinksRule
+Add-Member -InputObject $exchangeOnline -MemberType NoteProperty -Name SafeAttachmentRule -Value $SafeAttachmentRule
 
 Disconnect-ExchangeOnline -Confirm:$false
 
@@ -217,6 +223,8 @@ type ExchangeOnlineReport struct {
 	EmailTenantSettings     any   `json:"EmailTenantSettings"`
 	EOPProtectionPolicyRule []any `json:"EOPProtectionPolicyRule"`
 	ATPProtectionPolicyRule []any `json:"ATPProtectionPolicyRule"`
+	SafeLinksRule           []any `json:"SafeLinksRule"`
+	SafeAttachmentRule      []any `json:"SafeAttachmentRule"`
 }
 
 type MailboxAuditBypassAssociation struct {
@@ -280,6 +288,7 @@ type ReportSubmissionPolicy struct {
 	ReportJunkAddresses                         []string `json:"ReportJunkAddresses"`
 	ReportNotJunkAddresses                      []string `json:"ReportNotJunkAddresses"`
 	ReportPhishAddresses                        []string `json:"ReportPhishAddresses"`
+	ReportChatMessageAddresses                  []string `json:"ReportChatMessageAddresses"`
 	ReportChatMessageEnabled                    bool     `json:"ReportChatMessageEnabled"`
 	ReportChatMessageToCustomizedAddressEnabled bool     `json:"ReportChatMessageToCustomizedAddressEnabled"`
 	EnableReportToMicrosoft                     bool     `json:"EnableReportToMicrosoft"`
@@ -402,6 +411,7 @@ func convertReportSubmissionPolicy(r *mqlMs365Exchangeonline, data []*ReportSubm
 				"reportJunkAddresses":                         llx.ArrayData(llx.TArr2Raw(t.ReportJunkAddresses), types.Any),
 				"reportNotJunkAddresses":                      llx.ArrayData(llx.TArr2Raw(t.ReportNotJunkAddresses), types.Any),
 				"reportPhishAddresses":                        llx.ArrayData(llx.TArr2Raw(t.ReportPhishAddresses), types.Any),
+				"reportChatMessageAddresses":                  llx.ArrayData(llx.TArr2Raw(t.ReportChatMessageAddresses), types.String),
 				"reportChatMessageEnabled":                    llx.BoolData(t.ReportChatMessageEnabled),
 				"reportChatMessageToCustomizedAddressEnabled": llx.BoolData(t.ReportChatMessageToCustomizedAddressEnabled),
 				"enableReportToMicrosoft":                     llx.BoolData(t.EnableReportToMicrosoft),
@@ -876,6 +886,12 @@ func (r *mqlMs365Exchangeonline) getExchangeReport() error {
 	r.ProtectionPolicyRules = exchangeNullableList(
 		isAbsentSection(report.EOPProtectionPolicyRule) || isAbsentSection(report.ATPProtectionPolicyRule),
 		protectionPolicyRules, protectionPolicyRulesErr)
+
+	safeLinksRules, safeLinksRulesErr := convertSafeLinksRules(r, report.SafeLinksRule)
+	r.SafeLinksRules = exchangeNullableList(isAbsentSection(report.SafeLinksRule), safeLinksRules, safeLinksRulesErr)
+
+	safeAttachmentRules, safeAttachmentRulesErr := convertSafeAttachmentRules(r, report.SafeAttachmentRule)
+	r.SafeAttachmentRules = exchangeNullableList(isAbsentSection(report.SafeAttachmentRule), safeAttachmentRules, safeAttachmentRulesErr)
 
 	r.fetched = true
 	return nil

@@ -8,9 +8,27 @@ import (
 	"time"
 
 	"cloud.google.com/go/bigtable"
+	"cloud.google.com/go/bigtable/admin/apiv2/adminpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func TestBigtableCreateTimesFromInstances(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	got := bigtableCreateTimesFromInstances([]*adminpb.Instance{
+		{Name: "projects/my-project/instances/new", CreateTime: timestamppb.New(created)},
+		// Instances created before August 2021 report {seconds: 0, nanos: 1}.
+		{Name: "projects/my-project/instances/old", CreateTime: &timestamppb.Timestamp{Seconds: 0, Nanos: 1}},
+		{Name: "projects/my-project/instances/unset"},
+	})
+	assert.Equal(t, map[string]time.Time{"new": created}, got)
+}
 
 func TestBigtableAutomatedBackupPolicyDict(t *testing.T) {
 	t.Run("no policy", func(t *testing.T) {
@@ -98,4 +116,23 @@ func TestBigtableEditionToString(t *testing.T) {
 	assert.Equal(t, "ENTERPRISE", bigtableEditionToString(bigtable.Enterprise))
 	assert.Equal(t, "ENTERPRISE_PLUS", bigtableEditionToString(bigtable.EnterprisePlus))
 	assert.Equal(t, "EDITION_UNSPECIFIED", bigtableEditionToString(bigtable.EditionUnspecified))
+}
+
+func TestUnreadBigtableTable(t *testing.T) {
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	rerr := classifyRefusal(status.Error(codes.PermissionDenied, "denied"), "bigtable.tables.get")
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+	table, err := newUnreadBigtableTable(setupTestEnv(t).Runtime, testProjectId, "events", "clicks", rerr)
+	require.NoError(t, err)
+	assert.Equal(t, "clicks", table.Name.Data)
+	assert.NoError(t, table.GetDeletionProtection().Error)
+	assert.True(t, table.GetDeletionProtection().IsNull())
+	assert.True(t, table.GetEffectiveAutomatedBackupPolicy().IsNull())
+
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	table, err = newUnreadBigtableTable(setupTestEnv(t).Runtime, testProjectId, "events", "clicks", rerr)
+	require.NoError(t, err)
+	assert.Equal(t, "clicks", table.Name.Data)
+	assert.ErrorIs(t, table.GetDeletionProtection().Error, llx.ErrForbidden)
 }

@@ -65,6 +65,29 @@ consul @defaults("datacenter version server gossipEncrypted") @root {
   //
   // Reflects `auto_encrypt.allow_tls`, set on server agents.
   autoEncryptAllowTls() bool
+  // Addresses the HTTP API listens on without TLS
+  //
+  // Host and port, for example "127.0.0.1:8500", or "unix://" and a path for a
+  // socket. The default is the loopback address. Empty when the HTTP listener
+  // is off. Null when the agent does not report its listeners.
+  httpAddresses() []string
+  // Addresses the HTTP API listens on with TLS
+  //
+  // In the same form as httpAddresses. Empty when the HTTPS listener is off,
+  // which is the default. Null when the agent does not report its listeners.
+  httpsAddresses() []string
+  // Whether the agent serves the web UI
+  //
+  // Null when the agent does not report the setting.
+  uiEnabled() bool
+  // Whether health checks registered over the HTTP API may run scripts
+  //
+  // Reflects `enable_script_checks`. When true, whoever may register a service
+  // over the HTTP API can run commands on the machine of the agent. Script
+  // checks from the agent's own configuration files are a separate setting
+  // that this field does not cover. Null when the agent does not report the
+  // setting.
+  remoteScriptChecksEnabled() bool
   // TLS settings per listener
   //
   // Consul configures TLS separately for the internal RPC layer, the HTTPS
@@ -353,18 +376,19 @@ consul.acl.role @defaults("name description") {
 // The mesh side of a Consul datacenter: whether it is switched on, what
 // happens to a connection no intention matches, and the intentions themselves.
 // An intention names a source service and a destination service and says
-// whether traffic between them is allowed. What Consul does with a pair no
-// intention covers is decided by the ACL default policy rather than by the
-// mesh configuration, so a datacenter running ACLs in "allow" mode lets every
+// whether traffic between them is allowed. A pair no intention covers is
+// decided by `default_intention_policy`, and by the ACL default policy when
+// that is not set, so a datacenter that sets neither to "deny" lets every
 // service in the mesh reach every other one.
 consul.mesh @defaults("enabled defaultIntentionPolicy defaultDeny") {
   // Whether the service mesh is switched on for this agent
   enabled() bool
   // What happens to a connection no intention matches
   //
-  // Either "allow" or "deny". Follows the ACL default policy: with ACLs
-  // switched off, or switched on with a default policy of "allow", unmatched
-  // mesh traffic is allowed.
+  // Either "allow" or "deny". This is the agent's `default_intention_policy`
+  // when it is set, whether ACLs are on or off. When it is not set, the ACL
+  // default policy decides: with ACLs switched off, or switched on with a
+  // default policy of "allow", unmatched mesh traffic is allowed.
   defaultIntentionPolicy() string
   // Whether a connection no intention matches is denied
   //

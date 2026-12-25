@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrock"
 	bedrocktypes "github.com/aws/aws-sdk-go-v2/service/bedrock/types"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagent"
+	"github.com/aws/smithy-go"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -121,6 +123,17 @@ func (a *mqlAwsBedrock) importedModels() ([]any, error) {
 	return bedrockCollectRegionJobs(jobpool.CreatePool(a.getImportedModels(conn), 5))
 }
 
+// isBedrockModelImportNotOfferedError reports the answer Bedrock gives in a
+// region without Custom Model Import: an AccessDeniedException about the
+// account, whatever the caller's permissions are. A denial by a policy names the
+// principal and the action instead ("User: ... is not authorized to perform:
+// bedrock:ListImportedModels").
+func isBedrockModelImportNotOfferedError(err error) bool {
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	return ok && apiErr.ErrorCode() == "AccessDeniedException" &&
+		strings.Contains(apiErr.ErrorMessage(), "Your account is not authorized to invoke this API operation")
+}
+
 func (a *mqlAwsBedrock) getImportedModels(conn *connection.AwsConnection) []*jobpool.Job {
 	tasks := make([]*jobpool.Job, 0)
 	regions, err := conn.Regions()
@@ -136,12 +149,14 @@ func (a *mqlAwsBedrock) getImportedModels(conn *connection.AwsConnection) []*job
 			for paginator.HasMorePages() {
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
-					if Is400AccessDeniedError(err) {
-						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+					// Asked before Is400AccessDeniedError, which matches it too.
+					if isBedrockModelImportNotOfferedError(err) || IsServiceNotAvailableInRegionError(err) {
+						log.Debug().Err(err).Str("region", region).Msg("bedrock custom model import is not available in region")
 						return res, nil
 					}
-					if IsServiceNotAvailableInRegionError(err) {
-						log.Debug().Str("region", region).Msg("bedrock is not available in region")
+					if Is400AccessDeniedError(err) {
+						log.Warn().Err(err).Str("region", region).Str("permission", "bedrock:ListImportedModels").
+							Msg("access denied listing bedrock imported models, skipping region")
 						return res, nil
 					}
 					return nil, err
@@ -211,6 +226,13 @@ func initAwsBedrockImportedModel(runtime *plugin.Runtime, args map[string]*llx.R
 		return nil, nil, err
 	}
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockImportedModel, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	detail, err := svc.GetImportedModel(context.Background(), &bedrock.GetImportedModelInput{ModelIdentifier: &arnVal})
@@ -272,6 +294,57 @@ func (a *mqlAwsBedrockImportedModel) fetchDetail() (*bedrock.GetImportedModelOut
 	return a.detail, nil
 }
 
+// importJob resolves the job that imported the model with one
+// GetModelImportJob call, and keeps the response as the job's detail.
+func (a *mqlAwsBedrockImportedModel) importJob() (*mqlAwsBedrockModelImportJob, error) {
+	model, err := a.fetchDetail()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetImportedModel", &a.ImportJob)
+		}
+		return nil, err
+	}
+	jobArn := convert.ToValue(model.JobArn)
+	if jobArn == "" {
+		a.ImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	region := a.Region.Data
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	job, err := conn.Bedrock(region).GetModelImportJob(context.Background(), &bedrock.GetModelImportJobInput{JobIdentifier: &jobArn})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return refusedRead(err, "bedrock:GetModelImportJob", &a.ImportJob)
+		}
+		if isResourceNotFoundError(err) {
+			a.ImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	res, err := CreateResource(a.MqlRuntime, "aws.bedrock.modelImportJob", map[string]*llx.RawData{
+		"__id":             llx.StringData(jobArn),
+		"jobArn":           llx.StringData(jobArn),
+		"jobName":          llx.StringDataPtr(job.JobName),
+		"region":           llx.StringData(region),
+		"status":           llx.StringData(string(job.Status)),
+		"importedModelArn": llx.StringDataPtr(job.ImportedModelArn),
+		"createdAt":        llx.TimeDataPtr(job.CreationTime),
+		"lastModifiedTime": llx.TimeDataPtr(job.LastModifiedTime),
+		"endTime":          llx.TimeDataPtr(job.EndTime),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlJob := res.(*mqlAwsBedrockModelImportJob)
+	// Does nothing when a job from the list already read its detail.
+	mqlJob.detailOnce.Do(func() {
+		mqlJob.cacheRegion = region
+		mqlJob.detail = job
+	})
+	return mqlJob, nil
+}
+
 func (a *mqlAwsBedrockImportedModel) kmsKey() (*mqlAwsKmsKey, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {
@@ -287,6 +360,51 @@ func (a *mqlAwsBedrockImportedModel) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return res.(*mqlAwsKmsKey), nil
+}
+
+// importedModelS3Uri returns the S3 URI an imported model came from, empty when
+// GetImportedModel reports no S3 source.
+func importedModelS3Uri(detail *bedrock.GetImportedModelOutput) string {
+	if detail == nil {
+		return ""
+	}
+	src, ok := detail.ModelDataSource.(*bedrocktypes.ModelDataSourceMemberS3DataSource)
+	if !ok || src == nil {
+		return ""
+	}
+	return convert.ToValue(src.Value.S3Uri)
+}
+
+func (a *mqlAwsBedrockImportedModel) modelDataSourceUri() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ModelDataSourceUri)
+	}
+	return nullOnEmpty(&a.ModelDataSourceUri, importedModelS3Uri(detail))
+}
+
+func (a *mqlAwsBedrockImportedModel) modelDataBucket() (*mqlAwsS3Bucket, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ModelDataBucket)
+	}
+	return s3BucketRefFromUri(a.MqlRuntime, importedModelS3Uri(detail), &a.ModelDataBucket)
+}
+
+func (a *mqlAwsBedrockImportedModel) importJobName() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ImportJobName)
+	}
+	return nullOnEmpty(&a.ImportJobName, convert.ToValue(detail.JobName))
+}
+
+func (a *mqlAwsBedrockImportedModel) importJobArn() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return readError(err, "bedrock:GetImportedModel", &a.ImportJobArn)
+	}
+	return nullOnEmpty(&a.ImportJobArn, convert.ToValue(detail.JobArn))
 }
 
 // --- Prompts ---

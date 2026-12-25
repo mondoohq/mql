@@ -136,3 +136,24 @@ func TestSslCertPEM(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+// Measured: which targets nmap 7.992 scans with and without -6, 2026-12-23. A
+// target of "-oN=/tmp/x" made it write that file.
+func TestTargetOptions(t *testing.T) {
+	args := func(target string) []string {
+		opts, err := targetOptions(target)
+		require.NoError(t, err)
+		scanner, err := nmap.NewScanner(t.Context(), append(opts, nmap.WithBinaryPath("nmap"))...)
+		require.NoError(t, err)
+		return scanner.Args()
+	}
+	assert.Equal(t, []string{"10.213.77.4/31"}, args("10.213.77.4/31"))
+	assert.Equal(t, []string{"db.example.com"}, args("db.example.com"))
+	assert.Equal(t, []string{"fd00:dd77::5", "-6"}, args("fd00:dd77::5"))
+	assert.Equal(t, []string{"fd00:dd77::/64", "-6"}, args("fd00:dd77::/64"))
+
+	for _, target := range []string{"", "-oN=/tmp/x", "--script=x.nse"} {
+		_, err := targetOptions(target)
+		assert.Error(t, err, target)
+	}
+}

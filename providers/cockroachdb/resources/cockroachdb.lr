@@ -75,6 +75,9 @@ cockroachdb.cluster @defaults("id version") {
   // key exchange, which uses no named group.
   negotiatedKeyExchangeGroup() string
   // Cluster settings
+  //
+  // CockroachDB shows a user with only the MODIFYSQLCLUSTERSETTING privilege
+  // the sql.defaults settings, without an error for the rest.
   settings() []cockroachdb.setting
   // Host-based authentication rules, in the order CockroachDB evaluates them
   //
@@ -151,8 +154,13 @@ cockroachdb.hbaRule @defaults("connectionType users address method") {
   // Authentication method, for example "cert", "password", "cert-password", "cert-scram-sha-256", "scram-sha-256", "trust", "reject", "gss", or "ldap"
   method string
   // Method options, as name=value pairs
+  //
+  // The value of ldapbindpasswd is "***", and so is all of an option that is
+  // not known to be free of credentials, name included.
   options map[string]string
   // The rule as written in the configuration
+  //
+  // Option values that are redacted in options are redacted here too.
   line string
 }
 
@@ -182,6 +190,9 @@ cockroachdb.role @defaults("name canLogin isAdmin") {
   // SHOW USERS reads system.users, which needs the admin role.
   options() []string
   // Time after which the role's password stops being valid, from the VALID UNTIL option
+  //
+  // Null when the password does not expire: the option is not set, or set to
+  // infinity.
   validUntil time
   // Roles this role is a direct member of
   memberOf() []cockroachdb.role
@@ -200,7 +211,8 @@ cockroachdb.role @defaults("name canLogin isAdmin") {
   //
   // Set with ALTER ROLE ... SET, for example idle_in_session_timeout. A value
   // set for this role takes precedence over one set with ALTER ROLE ALL.
-  // Defaults that apply only in one database are not included. Read from
+  // Defaults that apply only in one database are not included. Empty for root,
+  // to which CockroachDB applies no defaults. Read from
   // system.database_role_settings, which needs the admin role.
   defaultSessionVariables() map[string]string
 }

@@ -6,9 +6,10 @@ package resources
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -174,6 +175,19 @@ func classifyReadErr(err error, what, scope string) error {
 	return err
 }
 
+// unreadList decides what a listing GitHub would not hand out reports. The list
+// is null when it may not be read or does not exist for the scope, never empty:
+// GitHub answers 404 as well as 403 to a token without the access an endpoint
+// needs, so no entries were seen, which is not the same as there being none.
+// classifyReadErr says which failures stay errors.
+func unreadList(err error, field *plugin.TValue[[]any], what, scope string) ([]any, error) {
+	if err := classifyReadErr(err, what, scope); err != nil {
+		return nil, err
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 // collectCursorPages walks a cursor-paginated GitHub listing, which hands out
 // an opaque `after` cursor in the Link header instead of a page number. A
 // cursor seen before ends the walk, so a server that hands back the same
@@ -225,4 +239,62 @@ func githubUserRef(runtime *plugin.Runtime, user *github.User) (plugin.Resource,
 		"id":    llx.IntDataDefault(user.ID, 0),
 		"login": llx.StringDataPtr(user.Login),
 	})
+}
+
+// githubUserRefs builds a github.user for every account of a list.
+func githubUserRefs(runtime *plugin.Runtime, users []*github.User) ([]any, error) {
+	res := make([]any, 0, len(users))
+	for _, u := range users {
+		r, err := githubUserRef(runtime, u)
+		if err != nil {
+			return nil, err
+		}
+		if r != nil {
+			res = append(res, r)
+		}
+	}
+	return res, nil
+}
+
+// githubTeamRefs builds a github.team for every team embedded in another
+// response of the organization.
+func githubTeamRefs(runtime *plugin.Runtime, orgLogin string, teams []*github.Team) ([]any, error) {
+	res := make([]any, 0, len(teams))
+	org := llx.NilData
+	if len(teams) > 0 {
+		org = organizationResource(runtime, orgLogin)
+	}
+	for _, t := range teams {
+		if t == nil || t.ID == nil {
+			continue
+		}
+		r, err := newMqlGithubTeam(runtime, t, org, false)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// repositoryByID resolves a repository another response names only by its id.
+// The field is null without an id and when the repository is not readable.
+func repositoryByID(runtime *plugin.Runtime, id *int64, field *plugin.TValue[*mqlGithubRepository]) (*mqlGithubRepository, error) {
+	if id == nil || *id == 0 {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	repo, err := memoized(runtime, "repo-id-"+strconv.FormatInt(*id, 10), func() (any, error) {
+		conn := runtime.Connection.(*connection.GithubConnection)
+		repo, _, err := conn.Client().Repositories.GetByID(conn.Context(), *id)
+		return repo, err
+	})
+	if err != nil {
+		if err := classifyReadErr(err, "repository", strconv.FormatInt(*id, 10)); err != nil {
+			return nil, err
+		}
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMqlGithubRepositoryFromGet(runtime, repo.(*github.Repository))
 }

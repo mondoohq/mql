@@ -49,9 +49,10 @@ func (a *mqlAtlassianConfluence) users() ([]any, error) {
 			}
 			mqlUser, err := CreateResource(a.MqlRuntime, "atlassian.confluence.user",
 				map[string]*llx.RawData{
-					"id":   llx.StringData(hit.User.AccountID),
-					"type": llx.StringData(hit.User.AccountType),
-					"name": llx.StringData(hit.User.DisplayName),
+					"id":    llx.StringData(hit.User.AccountID),
+					"type":  llx.StringData(hit.User.AccountType),
+					"name":  llx.StringData(hit.User.DisplayName),
+					"email": llx.StringDataPtr(nilIfEmpty(hit.User.Email)),
 				})
 			if err != nil {
 				return nil, err
@@ -267,7 +268,7 @@ func confluenceUserRef(runtime *plugin.Runtime, index map[string]*mqlAtlassianCo
 		return user, nil
 	}
 	return NewResource(runtime, "atlassian.confluence.user",
-		map[string]*llx.RawData{"id": llx.StringData(accountID)})
+		map[string]*llx.RawData{"id": llx.StringData(accountID), "email": llx.NilData})
 }
 
 // permissionUsers returns the distinct typed atlassian.confluence.user resources
@@ -525,9 +526,10 @@ func mqlConfluenceUserFromContent(runtime *plugin.Runtime, user *models.ContentU
 	}
 	mqlUser, err := NewResource(runtime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(user.AccountID),
-			"name": llx.StringData(user.DisplayName),
-			"type": llx.StringData(user.AccountType),
+			"id":    llx.StringData(user.AccountID),
+			"name":  llx.StringData(user.DisplayName),
+			"type":  llx.StringData(user.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(user.Email)),
 		})
 	if err != nil {
 		return nil, err
@@ -697,9 +699,10 @@ func (a *mqlAtlassianConfluencePage) createdBy() (*mqlAtlassianConfluenceUser, e
 	}
 	mqlUser, err := NewResource(a.MqlRuntime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(a.cacheCreatedBy.AccountID),
-			"name": llx.StringData(a.cacheCreatedBy.DisplayName),
-			"type": llx.StringData(a.cacheCreatedBy.AccountType),
+			"id":    llx.StringData(a.cacheCreatedBy.AccountID),
+			"name":  llx.StringData(a.cacheCreatedBy.DisplayName),
+			"type":  llx.StringData(a.cacheCreatedBy.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(a.cacheCreatedBy.Email)),
 		})
 	if err != nil {
 		return nil, err
@@ -717,9 +720,10 @@ func (a *mqlAtlassianConfluencePage) updatedBy() (*mqlAtlassianConfluenceUser, e
 	}
 	mqlUser, err := NewResource(a.MqlRuntime, "atlassian.confluence.user",
 		map[string]*llx.RawData{
-			"id":   llx.StringData(a.cacheUpdatedBy.AccountID),
-			"name": llx.StringData(a.cacheUpdatedBy.DisplayName),
-			"type": llx.StringData(a.cacheUpdatedBy.AccountType),
+			"id":    llx.StringData(a.cacheUpdatedBy.AccountID),
+			"name":  llx.StringData(a.cacheUpdatedBy.DisplayName),
+			"type":  llx.StringData(a.cacheUpdatedBy.AccountType),
+			"email": llx.StringDataPtr(nilIfEmpty(a.cacheUpdatedBy.Email)),
 		})
 	if err != nil {
 		return nil, err

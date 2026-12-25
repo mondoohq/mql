@@ -41,7 +41,7 @@ func (k *mqlK8s) clusterrolebindings() ([]any, error) {
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.rbac.clusterrolebinding", map[string]*llx.RawData{
-			"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
+			"id":              llx.StringData(objIdFromK8sObj(k.MqlRuntime, obj, objT)),
 			"uid":             llx.StringData(string(obj.GetUID())),
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
@@ -111,7 +111,7 @@ func (k *mqlK8sRbacClusterrolebinding) clusterRole() (*mqlK8sRbacClusterrole, er
 
 // referencedRules returns the policy rules of the ClusterRole this binding
 // grants. It resolves to nil (no rules) when the roleRef is missing or the
-// referenced ClusterRole cannot be found, so the rollups below report false
+// referenced ClusterRole cannot be found (see unlistedClusterRoleRules), so the rollups below report false
 // rather than erroring on a dangling reference.
 func (k *mqlK8sRbacClusterrolebinding) referencedRules() ([]rbacv1.PolicyRule, error) {
 	cr := k.GetClusterRole()
@@ -119,7 +119,7 @@ func (k *mqlK8sRbacClusterrolebinding) referencedRules() ([]rbacv1.PolicyRule, e
 		return nil, cr.Error
 	}
 	if cr.Data == nil {
-		return nil, nil
+		return unlistedClusterRoleRules(k.MqlRuntime, k.obj.RoleRef), nil
 	}
 	return cr.Data.grantedRules()
 }

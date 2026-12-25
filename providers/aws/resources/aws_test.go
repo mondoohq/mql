@@ -14,6 +14,9 @@ import (
 
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aws/connection"
 )
 
@@ -401,4 +404,54 @@ func TestArnService(t *testing.T) {
 			assert.Equal(t, tc.want, arnService(tc.arn))
 		})
 	}
+}
+
+func TestRegionRefusals(t *testing.T) {
+	var r regionRefusals
+	refused := errors.New("AccessDenied")
+	r.record("pipelines", "us-east-1", refused)
+
+	// Synthetic: a refusal is remembered for its own list and region only.
+	err := r.check("pipelines", "us-east-1", "sagemaker:ListPipelines")
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorIs(t, err, refused)
+	assert.NoError(t, r.check("pipelines", "us-west-2", "sagemaker:ListPipelines"))
+	assert.NoError(t, r.check("domains", "us-east-1", "sagemaker:ListDomains"))
+}
+
+// testRefusedRead checks a field whose AWS call is refused: null while
+// structured errors are off, a Forbidden error naming the permission with them
+// on. read gets a runtime whose clients answer from answer.
+func testRefusedRead[T any](t *testing.T, permission string, answer func(params any) (any, error), read func(rt *plugin.Runtime) *plugin.TValue[T]) {
+	t.Helper()
+	newRuntime := func(t *testing.T) *plugin.Runtime {
+		rt := testRuntime()
+		rt.Connection = stubAwsConn(t, answer)
+		return rt
+	}
+	t.Run("structured errors off", func(t *testing.T) {
+		requireStructuredErrorsOff(t)
+		got := read(newRuntime(t))
+		require.NoError(t, got.Error)
+		assert.True(t, got.IsSet())
+		assert.True(t, got.IsNull(), "a refused read must not look like a setting")
+	})
+	t.Run("structured errors on", func(t *testing.T) {
+		enableStructuredErrors(t)
+		requireForbidden(t, read(newRuntime(t)).Error, permission)
+	})
+}
+
+// refuseAll refuses every operation the way AWS words a missing permission.
+func refuseAll(any) (any, error) {
+	return nil, awsAPIErr(403, "AccessDeniedException", "User is not authorized to perform this action")
+}
+
+// Synthetic: only a refusal becomes a null; any other failure stays an error.
+func TestReadErrorKeepsOtherFailures(t *testing.T) {
+	throttled := awsAPIErr(400, "ThrottlingException", "Rate exceeded")
+	var field plugin.TValue[string]
+	_, err := readError(throttled, "athena:GetWorkGroup", &field)
+	assert.ErrorIs(t, err, throttled)
+	assert.False(t, field.IsNull())
 }

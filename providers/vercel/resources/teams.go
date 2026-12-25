@@ -39,6 +39,7 @@ type teamRecord struct {
 	Saml                               *samlRecord        `json:"saml"`
 	EmailDomain                        *string            `json:"emailDomain"`
 	InviteCode                         string             `json:"inviteCode"`
+	Membership                         *teamMembership    `json:"membership"`
 	DpAccessRequestsMode               *string            `json:"dpAccessRequestsMode"`
 	RequireVerifiedCommits             *bool              `json:"requireVerifiedCommits"`
 	DisableRepositoryDispatchEvents    *bool              `json:"disableRepositoryDispatchEvents"`
@@ -196,7 +197,7 @@ func newVercelTeam(runtime *plugin.Runtime, rec *teamRecord) (*mqlVercelTeam, er
 		"directorySyncConnectedAt":           llx.TimeDataPtr(dirConnectedAt),
 		"directoryLastSyncedAt":              llx.TimeDataPtr(dirLastSynced),
 		"emailDomain":                        llx.StringDataPtr(rec.EmailDomain),
-		"inviteCodeConfigured":               llx.BoolData(rec.InviteCode != ""),
+		"inviteCodeConfigured":               llx.BoolDataPtr(inviteCodeConfigured(rec)),
 		"dpAccessRequestsMode":               llx.StringDataPtr(rec.DpAccessRequestsMode),
 		"requireVerifiedCommits":             llx.BoolData(rec.RequireVerifiedCommits != nil && *rec.RequireVerifiedCommits),
 		"disableRepositoryDispatchEvents":    llx.BoolData(rec.DisableRepositoryDispatchEvents != nil && *rec.DisableRepositoryDispatchEvents),
@@ -234,6 +235,21 @@ func newVercelTeam(runtime *plugin.Runtime, rec *teamRecord) (*mqlVercelTeam, er
 	team := res.(*mqlVercelTeam)
 	team.cacheOrgRootTeamID = rec.OrgRootTeamID
 	return team, nil
+}
+
+// teamMembership is how the token's user belongs to the team.
+type teamMembership struct {
+	Role string `json:"role"`
+}
+
+// inviteCodeConfigured reports whether the team has an invite code. Vercel
+// sends the code to owners only, so a missing one means none only to an owner.
+func inviteCodeConfigured(rec *teamRecord) *bool {
+	configured := rec.InviteCode != ""
+	if !configured && (rec.Membership == nil || rec.Membership.Role != "OWNER") {
+		return nil
+	}
+	return &configured
 }
 
 // billingPlan returns the subscribed plan, or an empty string when the billing
@@ -306,6 +322,43 @@ func initVercelTeam(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		return nil, nil, err
 	}
 	return args, team, nil
+}
+
+// resolveTeam returns the team with the given ID out of the root resource's
+// team list, so that resolving it from many deployments costs one call. The list
+// is narrowed by the --team option, so a miss is looked up directly.
+func resolveTeam(runtime *plugin.Runtime, teamID string) (*mqlVercelTeam, error) {
+	root, err := CreateResource(runtime, "vercel", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	// An unreadable list is a miss too: the direct lookup gives the error.
+	for _, it := range root.(*mqlVercel).GetTeams().Data {
+		if team, ok := it.(*mqlVercelTeam); ok && team.Id.Data == teamID {
+			return team, nil
+		}
+	}
+
+	res, err := NewResource(runtime, "vercel.team", map[string]*llx.RawData{
+		"id": llx.StringData(teamID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVercelTeam), nil
+}
+
+// findTeamMember returns the member with the given user ID.
+func findTeamMember(members []any, uid string) *mqlVercelTeamMember {
+	if uid == "" {
+		return nil
+	}
+	for _, it := range members {
+		if member, ok := it.(*mqlVercelTeamMember); ok && member.Uid.Data == uid {
+			return member
+		}
+	}
+	return nil
 }
 
 func (c *mqlVercelTeam) id() (string, error) {
