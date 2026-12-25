@@ -945,3 +945,15 @@ func TestPostgresqlTLSFile(t *testing.T) {
 	assert.Equal(t, "/var/lib/pgsql/data/server.crt",
 		postgresqlTLSFile("/var/lib/pgsql/data/postgresql.conf", map[string]string{"ssl": "on"}, "/var/lib/pgsql/data", "ssl_cert_file", "server.crt"))
 }
+
+// pgrep that fails to run used to read as "listed, no postmasters", which
+// skipped the /proc walk and lost every running cluster.
+func TestRunningPostmasters_PgrepCannotRun(t *testing.T) {
+	rt := testRuntime(t, &failingCommandConn{fsConnWithFiles(t, map[string]string{
+		"/proc/1/cmdline":    "/sbin/init\x00",
+		"/proc/4242/cmdline": "/usr/lib/postgresql/16/bin/postgres\x00-D\x00/var/lib/postgresql/16/main\x00",
+	})})
+
+	insts := runningPostmasters(rt)
+	require.Len(t, insts, 1)
+}
