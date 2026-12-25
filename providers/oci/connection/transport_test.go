@@ -47,8 +47,12 @@ func TestEveryClientUsesTheSharedTransport(t *testing.T) {
 		require.NotNil(t, base, name)
 		httpClient, ok := base.HTTPClient.(*http.Client)
 		require.True(t, ok, name)
-		assert.IsType(t, &apiTraceTransport{}, httpClient.Transport, name)
-		assert.Same(t, sharedTransport, httpClient.Transport, name)
+		transport := httpClient.Transport
+		if retry, ok := transport.(*throttleRetryTransport); ok {
+			transport = retry.base
+		}
+		assert.IsType(t, &apiTraceTransport{}, transport, name)
+		assert.Same(t, sharedTransport, transport, name)
 	}
 }
 
