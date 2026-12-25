@@ -24897,6 +24897,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.route53.record.resourceRecords": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Record).GetResourceRecords()).ToDataRes(types.Array(types.String))
 	},
+	"aws.route53.record.awsAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53Record).GetAwsAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"aws.route53.record.aliasTarget": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Record).GetAliasTarget()).ToDataRes(types.Dict)
 	},
@@ -27800,6 +27803,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.eips": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetEips()).ToDataRes(types.Array(types.Resource("aws.ec2.eip")))
+	},
+	"aws.ec2.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2).GetNetworkInterfaces()).ToDataRes(types.Array(types.Resource("aws.ec2.networkinterface")))
 	},
 	"aws.ec2.images": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetImages()).ToDataRes(types.Array(types.Resource("aws.ec2.image")))
@@ -77835,6 +77841,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRoute53Record).ResourceRecords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.route53.record.awsAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53Record).AwsAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.route53.record.aliasTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Record).AliasTarget, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -82025,6 +82035,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.eips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2).Eips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -186785,6 +186799,7 @@ type mqlAwsRoute53Record struct {
 	Type                        plugin.TValue[string]
 	Ttl                         plugin.TValue[int64]
 	ResourceRecords             plugin.TValue[[]any]
+	AwsAddresses                plugin.TValue[[]any]
 	AliasTarget                 plugin.TValue[any]
 	IsAlias                     plugin.TValue[bool]
 	AliasTargetDnsName          plugin.TValue[string]
@@ -186873,6 +186888,12 @@ func (c *mqlAwsRoute53Record) GetTtl() *plugin.TValue[int64] {
 func (c *mqlAwsRoute53Record) GetResourceRecords() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ResourceRecords, func() ([]any, error) {
 		return c.resourceRecords()
+	})
+}
+
+func (c *mqlAwsRoute53Record) GetAwsAddresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AwsAddresses, func() ([]any, error) {
+		return c.awsAddresses()
 	})
 }
 
@@ -197026,6 +197047,7 @@ type mqlAwsEc2 struct {
 	SecondaryNetworkAcls             plugin.TValue[[]any]
 	Keypairs                         plugin.TValue[[]any]
 	Eips                             plugin.TValue[[]any]
+	NetworkInterfaces                plugin.TValue[[]any]
 	Images                           plugin.TValue[[]any]
 	TransitGateways                  plugin.TValue[[]any]
 	LaunchTemplates                  plugin.TValue[[]any]
@@ -197299,6 +197321,22 @@ func (c *mqlAwsEc2) GetEips() *plugin.TValue[[]any] {
 		}
 
 		return c.eips()
+	})
+}
+
+func (c *mqlAwsEc2) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2", c.__id, "networkInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkInterfaces()
 	})
 }
 
