@@ -3538,12 +3538,6 @@ shadow.entry.reserved 9.0.1
 shadow.entry.user 9.0.1
 shadow.entry.warndays 9.0.1
 shadow.list 9.0.1
-shellHistory.command 13.40.10
-shellHistory.command.command 13.40.10
-shellHistory.command.file 13.40.10
-shellHistory.command.line 13.40.10
-shellHistory.command.time 13.40.10
-shellHistory.command.user 13.40.10
 snmpd 13.24.1
 snmpd.config 13.24.1
 snmpd.config.agentAddresses 13.24.1
@@ -4069,7 +4063,6 @@ user.loggedIn 13.7.1
 user.name 9.0.0
 user.ntuserDat 13.29.1
 user.shell 9.0.0
-user.shellHistory 13.40.10
 user.sid 9.0.0
 user.sshkeys 9.0.0
 user.uid 9.0.0

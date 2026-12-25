@@ -29,44 +29,6 @@ func TestParseEtcTable(t *testing.T) {
 	assert.Equal(t, []string{"10.0.0.5", "host.example.com", "host"}, rows[2].fields)
 }
 
-func TestParsePlainHistory(t *testing.T) {
-	// bash without HISTTIMEFORMAT: plain lines, no timestamps
-	cmds := parsePlainHistory("ls -la\ncd /tmp\n")
-	require.Len(t, cmds, 2)
-	assert.Equal(t, "ls -la", cmds[0].command)
-	assert.Nil(t, cmds[0].ts)
-
-	// bash with HISTTIMEFORMAT: "#<epoch>" applies to the next command
-	cmds = parsePlainHistory("#1700000000\nwhoami\nid\n")
-	require.Len(t, cmds, 2)
-	assert.Equal(t, "whoami", cmds[0].command)
-	require.NotNil(t, cmds[0].ts)
-	assert.Equal(t, int64(1700000000), cmds[0].ts.Unix())
-	assert.Equal(t, "id", cmds[1].command)
-	assert.Nil(t, cmds[1].ts) // marker only applies to the immediately following command
-}
-
-func TestParseZshHistory(t *testing.T) {
-	// EXTENDED_HISTORY carries an epoch; a plain line does not
-	cmds := parseZshHistory(": 1700000000:0;git status\nls\n")
-	require.Len(t, cmds, 2)
-	assert.Equal(t, "git status", cmds[0].command)
-	require.NotNil(t, cmds[0].ts)
-	assert.Equal(t, int64(1700000000), cmds[0].ts.Unix())
-	assert.Equal(t, "ls", cmds[1].command)
-	assert.Nil(t, cmds[1].ts)
-}
-
-func TestParseFishHistory(t *testing.T) {
-	cmds := parseFishHistory("- cmd: echo hi\n  when: 1700000000\n- cmd: pwd\n")
-	require.Len(t, cmds, 2)
-	assert.Equal(t, "echo hi", cmds[0].command)
-	require.NotNil(t, cmds[0].ts)
-	assert.Equal(t, int64(1700000000), cmds[0].ts.Unix())
-	assert.Equal(t, "pwd", cmds[1].command)
-	assert.Nil(t, cmds[1].ts)
-}
-
 func TestParseDriverDate(t *testing.T) {
 	// PS 5.1 / .NET "/Date(ms)/" with a timezone offset
 	ts := parseDriverDate(json.RawMessage(`"/Date(1150848000000+0000)/"`))

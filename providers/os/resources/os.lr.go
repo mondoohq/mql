@@ -67,7 +67,6 @@ const (
 	ResourceUser                                          string = "user"
 	ResourceKnownhosts                                    string = "knownhosts"
 	ResourceKnownhostsEntry                               string = "knownhosts.entry"
-	ResourceShellHistoryCommand                           string = "shellHistory.command"
 	ResourcePrivatekey                                    string = "privatekey"
 	ResourceUsers                                         string = "users"
 	ResourceAuthorizedkeys                                string = "authorizedkeys"
@@ -848,10 +847,6 @@ func init() {
 		"knownhosts.entry": {
 			// to override args, implement: initKnownhostsEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createKnownhostsEntry,
-		},
-		"shellHistory.command": {
-			// to override args, implement: initShellHistoryCommand(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
-			Create: createShellHistoryCommand,
 		},
 		"privatekey": {
 			Init:   initPrivatekey,
@@ -3937,9 +3932,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"user.knownHosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetKnownHosts()).ToDataRes(types.Resource("knownhosts"))
 	},
-	"user.shellHistory": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlUser).GetShellHistory()).ToDataRes(types.Array(types.Resource("shellHistory.command")))
-	},
 	"knownhosts.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKnownhosts).GetPath()).ToDataRes(types.String)
 	},
@@ -3966,21 +3958,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"knownhosts.entry.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlKnownhostsEntry).GetKey()).ToDataRes(types.String)
-	},
-	"shellHistory.command.user": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlShellHistoryCommand).GetUser()).ToDataRes(types.String)
-	},
-	"shellHistory.command.line": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlShellHistoryCommand).GetLine()).ToDataRes(types.Int)
-	},
-	"shellHistory.command.command": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlShellHistoryCommand).GetCommand()).ToDataRes(types.String)
-	},
-	"shellHistory.command.time": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlShellHistoryCommand).GetTime()).ToDataRes(types.Time)
-	},
-	"shellHistory.command.file": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlShellHistoryCommand).GetFile()).ToDataRes(types.String)
 	},
 	"privatekey.pem": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPrivatekey).GetPem()).ToDataRes(types.String)
@@ -18311,10 +18288,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlUser).KnownHosts, ok = plugin.RawToTValue[*mqlKnownhosts](v.Value, v.Error)
 		return
 	},
-	"user.shellHistory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlUser).ShellHistory, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
 	"knownhosts.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKnownhosts).__id, ok = v.Value.(string)
 		return
@@ -18357,30 +18330,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"knownhosts.entry.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlKnownhostsEntry).Key, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"shellHistory.command.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).__id, ok = v.Value.(string)
-		return
-	},
-	"shellHistory.command.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"shellHistory.command.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
-	"shellHistory.command.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"shellHistory.command.time": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).Time, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
-		return
-	},
-	"shellHistory.command.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlShellHistoryCommand).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"privatekey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42208,7 +42157,6 @@ type mqlUser struct {
 	LoggedIn       plugin.TValue[bool]
 	NtuserDat      plugin.TValue[string]
 	KnownHosts     plugin.TValue[*mqlKnownhosts]
-	ShellHistory   plugin.TValue[[]any]
 }
 
 // createUser creates a new instance of this resource
@@ -42372,27 +42320,6 @@ func (c *mqlUser) GetKnownHosts() *plugin.TValue[*mqlKnownhosts] {
 	})
 }
 
-func (c *mqlUser) GetShellHistory() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.ShellHistory, func() ([]any, error) {
-		if c.MqlRuntime.HasRecording {
-			d, err := c.MqlRuntime.FieldResourceFromRecording("user", c.__id, "shellHistory")
-			if err != nil {
-				return nil, err
-			}
-			if d != nil {
-				return d.Value.([]any), nil
-			}
-		}
-
-		vargHome := c.GetHome()
-		if vargHome.Error != nil {
-			return nil, vargHome.Error
-		}
-
-		return c.shellHistory(vargHome.Data)
-	})
-}
-
 // mqlKnownhosts for the knownhosts resource
 type mqlKnownhosts struct {
 	MqlRuntime *plugin.Runtime
@@ -42545,75 +42472,6 @@ func (c *mqlKnownhostsEntry) GetType() *plugin.TValue[string] {
 
 func (c *mqlKnownhostsEntry) GetKey() *plugin.TValue[string] {
 	return &c.Key
-}
-
-// mqlShellHistoryCommand for the shellHistory.command resource
-type mqlShellHistoryCommand struct {
-	MqlRuntime *plugin.Runtime
-	__id       string
-	// optional: if you define mqlShellHistoryCommandInternal it will be used here
-	User    plugin.TValue[string]
-	Line    plugin.TValue[int64]
-	Command plugin.TValue[string]
-	Time    plugin.TValue[*time.Time]
-	File    plugin.TValue[string]
-}
-
-// createShellHistoryCommand creates a new instance of this resource
-func createShellHistoryCommand(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
-	res := &mqlShellHistoryCommand{
-		MqlRuntime: runtime,
-	}
-
-	err := SetAllData(res, args)
-	if err != nil {
-		return res, err
-	}
-
-	if res.__id == "" {
-		res.__id, err = res.id()
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if runtime.HasRecording {
-		args, err = runtime.ResourceFromRecording("shellHistory.command", res.__id)
-		if err != nil || args == nil {
-			return res, err
-		}
-		return res, SetAllData(res, args)
-	}
-
-	return res, nil
-}
-
-func (c *mqlShellHistoryCommand) MqlName() string {
-	return "shellHistory.command"
-}
-
-func (c *mqlShellHistoryCommand) MqlID() string {
-	return c.__id
-}
-
-func (c *mqlShellHistoryCommand) GetUser() *plugin.TValue[string] {
-	return &c.User
-}
-
-func (c *mqlShellHistoryCommand) GetLine() *plugin.TValue[int64] {
-	return &c.Line
-}
-
-func (c *mqlShellHistoryCommand) GetCommand() *plugin.TValue[string] {
-	return &c.Command
-}
-
-func (c *mqlShellHistoryCommand) GetTime() *plugin.TValue[*time.Time] {
-	return &c.Time
-}
-
-func (c *mqlShellHistoryCommand) GetFile() *plugin.TValue[string] {
-	return &c.File
 }
 
 // mqlPrivatekey for the privatekey resource

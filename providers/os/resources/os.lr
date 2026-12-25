@@ -941,8 +941,6 @@ user @defaults("name uid gid") {
   ntuserDat(home) string
   // Parsed ~/.ssh/known_hosts for this user
   knownHosts(home) knownhosts
-  // Shell command history for this user
-  shellHistory(home) []shellHistory.command
 }
 
 // SSH known_hosts
@@ -971,20 +969,6 @@ knownhosts.entry @defaults("host type") {
   type string
   // Base64-encoded host key material
   key string
-}
-
-// A single shell history command
-shellHistory.command @defaults("command") {
-  // User the command belongs to
-  user string
-  // Position of the command in its history file (1-based)
-  line int
-  // The command line
-  command string
-  // Timestamp when recorded by the shell (zsh EXTENDED_HISTORY / fish); zero otherwise
-  time time
-  // History file the command came from
-  file string
 }
 
 // Private key on disk
