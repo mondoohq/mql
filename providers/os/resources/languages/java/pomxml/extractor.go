@@ -113,7 +113,8 @@ func (p *pomProject) Direct() languages.Packages {
 }
 
 // Transitive returns all declared dependencies (direct only — pom.xml does not
-// resolve transitives without downloading the full dependency tree).
+// resolve transitives without downloading the full dependency tree). Test
+// dependencies are included and carry dev scope.
 func (p *pomProject) Transitive() languages.Packages {
 	var all languages.Packages
 	for _, dep := range p.Dependencies {
@@ -152,22 +153,41 @@ func (p *pomProject) depToPackage(dep pomDependency) *languages.Package {
 	// one is not optional.
 	optional := strings.EqualFold(strings.TrimSpace(p.resolve(dep.Optional)), "true")
 
-	// A POM only declares the project's own dependencies; what those pull in is
-	// resolved from their POMs. Test scope is the one Maven keeps off every
-	// classpath but the test one. A provided dependency is still what the code
-	// runs against, so it stays production.
-	scope := languages.PackageScopeProd
-	if p.effectiveScope(dep) == "test" {
-		scope = languages.PackageScopeDev
-	}
 	return &languages.Package{
 		Name:         name,
 		Version:      version,
-		Scope:        scope,
+		Scope:        p.packageScope(dep),
 		Direct:       languages.DirectFlag(true),
 		Optional:     optional,
 		Purl:         java.NewPackageUrl(groupId, artifactId, version),
 		Cpes:         java.NewCpes(groupId, artifactId, version),
 		EvidenceList: java.NewEvidenceList(p.evidence),
 	}
+}
+
+// packageScope maps a dependency's Maven scope onto the package scope: `test`
+// is a development dependency, everything else is production.
+//
+// Only `test` is development. Maven does not compile or package the main
+// artifact against a test-scoped dependency, so it cannot ship. `provided` is
+// not on the classpath the build packages either, but it is live in
+// production: the container or the JDK supplies it, so a `provided`
+// servlet-api stays production. So do `runtime`, `system` and a scope written
+// as a property that does not resolve, which is not the literal `test`.
+//
+// A coordinate declared more than once is production if any declaration is:
+// the jar at compile scope and its test-jar at test scope are one package, and
+// it ships.
+func (p *pomProject) packageScope(dep pomDependency) string {
+	if p.effectiveScope(dep) != "test" {
+		return languages.PackageScopeProd
+	}
+	groupId, artifactId := p.resolve(dep.GroupId), p.resolve(dep.ArtifactId)
+	for _, other := range p.Dependencies {
+		if p.resolve(other.GroupId) == groupId && p.resolve(other.ArtifactId) == artifactId &&
+			p.effectiveScope(other) != "test" {
+			return languages.PackageScopeProd
+		}
+	}
+	return languages.PackageScopeDev
 }

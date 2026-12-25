@@ -9,6 +9,9 @@ type goMod struct {
 	Module string
 	// GoVersion is the Go version from the go directive.
 	GoVersion string
+	// Toolchain is the Go toolchain from the toolchain directive (e.g.
+	// "go1.23.6"), or empty when the module declares none.
+	Toolchain string
 	// Require is the list of required dependencies.
 	Require []goModRequire
 	// Replace maps original module paths to their replacements.

@@ -89,12 +89,16 @@ func parseGoMod(r io.Reader) (*goMod, error) {
 
 		// Single-line directives
 		if val, ok := strings.CutPrefix(line, "module "); ok {
-			mod.Module = val
+			mod.Module = unquote(stripComment(val))
 			continue
 		}
 
 		if val, ok := strings.CutPrefix(line, "go "); ok {
-			mod.GoVersion = val
+			mod.GoVersion = stripComment(val)
+			continue
+		}
+		if val, ok := strings.CutPrefix(line, "toolchain "); ok {
+			mod.Toolchain = stripComment(val)
 			continue
 		}
 
@@ -121,6 +125,27 @@ func parseGoMod(r io.Reader) (*goMod, error) {
 	return mod, nil
 }
 
+// stripComment removes a trailing `// ...` comment from a directive's value.
+func stripComment(val string) string {
+	if idx := strings.Index(val, "//"); idx != -1 {
+		val = val[:idx]
+	}
+	return strings.TrimSpace(val)
+}
+
+// unquote strips the quoting go.mod permits around a module path or version.
+// A token may be bare, double-quoted or backquoted, and the go command accepts
+// all three: `require "github.com/creack/pty" v1.1.9` is a valid line. A path
+// that keeps its quotes names no module. Only matching quotes are stripped.
+func unquote(tok string) string {
+	if len(tok) >= 2 {
+		if (tok[0] == '"' && tok[len(tok)-1] == '"') || (tok[0] == '`' && tok[len(tok)-1] == '`') {
+			return tok[1 : len(tok)-1]
+		}
+	}
+	return tok
+}
+
 // parseRequireLine parses a single require entry like "github.com/pkg/errors v0.9.1 // indirect"
 func parseRequireLine(line string) goModRequire {
 	// Remove inline comments but detect // indirect first
@@ -137,8 +162,8 @@ func parseRequireLine(line string) goModRequire {
 	}
 
 	return goModRequire{
-		Path:     parts[0],
-		Version:  parts[1],
+		Path:     unquote(parts[0]),
+		Version:  unquote(parts[1]),
 		Indirect: indirect,
 	}
 }
@@ -157,13 +182,13 @@ func parseReplaceLine(line string, mod *goMod) {
 		return
 	}
 
-	origPath := original[0]
+	origPath := unquote(original[0])
 
 	repReq := goModRequire{
-		Path: replacement[0],
+		Path: unquote(replacement[0]),
 	}
 	if len(replacement) >= 2 {
-		repReq.Version = replacement[1]
+		repReq.Version = unquote(replacement[1])
 	}
 
 	mod.Replace[origPath] = repReq
@@ -184,7 +209,9 @@ func (m *goMod) Root() *languages.Package {
 	}
 }
 
-// Direct returns direct dependencies (those not marked as indirect).
+// Direct returns direct dependencies (those not marked as indirect), followed
+// by the Go standard library and toolchain: a module depends on its own
+// runtime by definition, not through another module.
 func (m *goMod) Direct() languages.Packages {
 	var direct languages.Packages
 	for _, req := range m.Require {
@@ -201,10 +228,11 @@ func (m *goMod) Direct() languages.Packages {
 			Direct:       languages.DirectFlag(true),
 		})
 	}
-	return direct
+	return append(direct, m.runtimePackages()...)
 }
 
-// Transitive returns all dependencies (both direct and indirect).
+// Transitive returns all dependencies (both direct and indirect), followed by
+// the Go standard library and toolchain.
 func (m *goMod) Transitive() languages.Packages {
 	var all languages.Packages
 	for _, req := range m.Require {
@@ -220,7 +248,7 @@ func (m *goMod) Transitive() languages.Packages {
 			Direct: languages.DirectFlag(!req.Indirect),
 		})
 	}
-	return all
+	return append(all, m.runtimePackages()...)
 }
 
 // resolveReplace checks if a module has a replace directive and returns the

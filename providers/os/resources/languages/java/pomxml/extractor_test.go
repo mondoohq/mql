@@ -46,18 +46,28 @@ func TestPomXmlExtractorSimple(t *testing.T) {
 	p = direct.Find("com.google.guava:guava")
 	require.NotNil(t, p)
 	assert.Equal(t, "31.1-jre", p.Version)
+	assert.Equal(t, languages.PackageScopeProd, p.Scope)
 
 	// Transitive includes all 4 deps (including test and provided)
 	transitive := info.Transitive()
 	assert.Equal(t, 4, len(transitive))
 
+	// A test-scoped dependency is a development dependency
 	p = transitive.Find("junit:junit")
 	require.NotNil(t, p)
 	assert.Equal(t, "4.13.2", p.Version)
+	assert.Equal(t, languages.PackageScopeDev, p.Scope)
 
+	// A provided dependency is supplied by the runtime environment, so it is
+	// still a production dependency
 	p = transitive.Find("javax.servlet:javax.servlet-api")
 	require.NotNil(t, p)
 	assert.Equal(t, "4.0.1", p.Version)
+	assert.Equal(t, languages.PackageScopeProd, p.Scope)
+
+	p = transitive.Find("org.apache.commons:commons-lang3")
+	require.NotNil(t, p)
+	assert.Equal(t, languages.PackageScopeProd, p.Scope)
 }
 
 // A version written as ${jackson.version} is how a Maven project keeps a family
@@ -490,6 +500,71 @@ func TestPomXmlManagedMatchUsesTypeAndClassifier(t *testing.T) {
 </project>`)
 		assert.Equal(t, "2.0", packagesByName(p.Transitive())["g:a"].Version)
 	})
+}
+
+// Only the `test` scope is a development dependency. It is read the way Maven
+// applies it: off the dependency, else off <dependencyManagement>, with
+// property references resolved.
+func TestPomXmlTestScopeIsDevScope(t *testing.T) {
+	p := parsePom(t, `<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <groupId>com.example</groupId><artifactId>app</artifactId><version>1.0.0</version>
+  <properties><test.scope>test</test.scope></properties>
+  <dependencyManagement><dependencies>
+    <dependency><groupId>org.mockito</groupId><artifactId>mockito-core</artifactId><version>5.14.2</version><scope>test</scope></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
+  </dependencies></dependencyManagement>
+  <dependencies>
+    <dependency><groupId>org.mockito</groupId><artifactId>mockito-core</artifactId></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><scope>compile</scope></dependency>
+    <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><version>3.26.3</version><scope>${test.scope}</scope></dependency>
+    <dependency><groupId>org.hamcrest</groupId><artifactId>hamcrest</artifactId><version>3.0</version><scope>${undefined.scope}</scope></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.4</version><scope>runtime</scope></dependency>
+    <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.1.0</version><scope>provided</scope></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>33.3.1-jre</version></dependency>
+  </dependencies>
+</project>`)
+
+	want := map[string]string{
+		"org.mockito:mockito-core":            languages.PackageScopeDev,  // managed test scope
+		"junit:junit":                         languages.PackageScopeProd, // own scope overrides the managed one
+		"org.assertj:assertj-core":            languages.PackageScopeDev,  // scope stated as a property
+		"org.hamcrest:hamcrest":               languages.PackageScopeProd, // unresolved property is not `test`
+		"org.postgresql:postgresql":           languages.PackageScopeProd,
+		"jakarta.servlet:jakarta.servlet-api": languages.PackageScopeProd,
+		"com.google.guava:guava":              languages.PackageScopeProd,
+	}
+	transitive := p.Transitive()
+	require.Len(t, transitive, len(want))
+	for _, pkg := range transitive {
+		assert.Equal(t, want[pkg.Name], pkg.Scope, pkg.Name)
+	}
+
+	// Direct holds no test dependency, so nothing in it is a development
+	// dependency.
+	for _, pkg := range p.Direct() {
+		assert.Equal(t, languages.PackageScopeProd, pkg.Scope, pkg.Name)
+	}
+}
+
+// The same coordinate declared at test scope and at a shipping scope (a jar and
+// its test-jar) is one package, and it ships.
+func TestPomXmlTestScopeYieldsToAProductionDeclaration(t *testing.T) {
+	p := parsePom(t, `<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <groupId>com.example</groupId><artifactId>app</artifactId><version>1.0.0</version>
+  <dependencies>
+    <dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId><version>3.9.0</version><type>test-jar</type><scope>test</scope></dependency>
+    <dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId><version>3.9.0</version></dependency>
+    <dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-streams-test-utils</artifactId><version>3.9.0</version><scope>test</scope></dependency>
+  </dependencies>
+</project>`)
+
+	transitive := p.Transitive()
+	require.Len(t, transitive, 3)
+	assert.Equal(t, "org.apache.kafka:kafka-clients", transitive[0].Name)
+	assert.Equal(t, languages.PackageScopeProd, transitive[0].Scope)
+	assert.Equal(t, languages.PackageScopeProd, transitive[1].Scope)
+	assert.Equal(t, "org.apache.kafka:kafka-streams-test-utils", transitive[2].Name)
+	assert.Equal(t, languages.PackageScopeDev, transitive[2].Scope)
 }
 
 // The managed scope is read off the same key, so an incomplete key leaks a test
