@@ -84,9 +84,10 @@ import (
 // be mutated after it is published. BaseClient.Call takes a value receiver and
 // prepareRequest writes nothing back to the client, so concurrent requests are
 // safe - but SetRegion, SetCustomClientConfiguration and the HTTPClient swaps in
-// useSharedTransport and failFastOnUnreachableRegion all write to the client. Those happen inside the
-// build closure below, before the client is ever visible to another goroutine,
-// and nothing outside this file touches a client afterwards.
+// useSharedTransport and failFastOnUnreachableRegion all write to the client.
+// Those happen inside the build closure below, before the client is ever
+// visible to another goroutine, and nothing outside this file touches a client
+// afterwards.
 
 // cachedClient returns the client stored under key, building it on first use.
 //
