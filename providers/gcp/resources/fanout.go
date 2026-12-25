@@ -3,7 +3,10 @@
 
 package resources
 
-import "golang.org/x/sync/errgroup"
+import (
+	"go.mondoo.com/mql/utils/syncx"
+	"golang.org/x/sync/errgroup"
+)
 
 // locationFanOutLimit bounds how many locations one lister asks at a time.
 const locationFanOutLimit = 10
@@ -23,15 +26,17 @@ type fanOutResult[T any] struct {
 // the field.
 func fanOut[S, T any](items []S, list func(S) ([]T, error)) []fanOutResult[T] {
 	results := make([]fanOutResult[T], len(items))
+	var panics syncx.Panics
 	var grp errgroup.Group
 	grp.SetLimit(locationFanOutLimit)
 	for i, item := range items {
 		grp.Go(func() error {
-			results[i].items, results[i].err = list(item)
+			panics.Catch(func() { results[i].items, results[i].err = list(item) })
 			return nil
 		})
 	}
 	_ = grp.Wait()
+	panics.Rethrow()
 	return results
 }
 
