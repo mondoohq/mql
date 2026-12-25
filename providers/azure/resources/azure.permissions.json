@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.26.1",
-  "generated_at": "2026-12-23T23:22:19+01:00",
+  "version": "14.27.0",
+  "generated_at": "2026-12-25T12:07:54-08:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -399,6 +399,7 @@
     "Microsoft.Web/certificates/read",
     "Microsoft.Web/hostingEnvironments/read",
     "Microsoft.Web/serverfarms/read",
+    "Microsoft.Web/sites/basicPublishingCredentialsPolicies/read",
     "Microsoft.Web/sites/functions/read",
     "Microsoft.Web/sites/hostNameBindings/read",
     "Microsoft.Web/sites/networkSecurityPerimeterConfigurations/read",
@@ -2841,6 +2842,12 @@
       "permission": "Microsoft.Web/serverfarms/read",
       "service": "Microsoft.Web",
       "action": "NewListPager",
+      "source_file": "web.go"
+    },
+    {
+      "permission": "Microsoft.Web/sites/basicPublishingCredentialsPolicies/read",
+      "service": "Microsoft.Web",
+      "action": "NewListBasicPublishingCredentialsPoliciesPager",
       "source_file": "web.go"
     },
     {
