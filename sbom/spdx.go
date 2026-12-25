@@ -82,16 +82,19 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 	// shares a purl, so emit it once (matching the CycloneDX renderer). Without
 	// this, duplicate SPDX packages are written and refToID is silently
 	// overwritten (with a possibly different id, since Hash() may differ).
-	emitted := map[string]bool{}
+	// It is keyed by spdxPackageKey, so one package spelled two ways is also
+	// written once, and both spellings resolve to its id.
+	emitted := map[string]spdx.ElementID{}
 
 	for i := range bom.Packages {
 		pkg := bom.Packages[i]
 
 		ref := BomRefFor(pkg)
-		if emitted[ref] {
+		key := spdxPackageKey(ref)
+		if id, ok := emitted[key]; ok {
+			refToID[ref] = id
 			continue
 		}
-		emitted[ref] = true
 
 		refs := []*spdx.PackageExternalReference{}
 
@@ -116,6 +119,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 
 		id := NewSPDXPackageID(pkg)
 		refToID[ref] = id
+		emitted[key] = id
 
 		// Integrity digests → SPDX checksums. Alg is CycloneDX spelling
 		// ("SHA-512"); SPDX uses the dash-free form ("SHA512").
@@ -192,6 +196,7 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 	// Emit the package→package dependency graph as SPDX DEPENDS_ON relationships,
 	// skipping any edge whose endpoints are not in this document.
 	edges := map[spdx.ElementID][]spdx.ElementID{}
+	related := map[[2]spdx.ElementID]bool{}
 	for _, dep := range bom.Dependencies {
 		fromID, ok := refToID[dep.Ref]
 		if !ok {
@@ -199,9 +204,10 @@ func (s *Spdx) convertToSpdx(bom *Sbom) *spdx.Document {
 		}
 		for _, to := range dep.DependencyRefs {
 			toID, ok := refToID[to]
-			if !ok {
+			if !ok || related[[2]spdx.ElementID{fromID, toID}] {
 				continue
 			}
+			related[[2]spdx.ElementID{fromID, toID}] = true
 			edges[fromID] = append(edges[fromID], toID)
 			doc.Relationships = append(doc.Relationships, &spdx.Relationship{
 				RefA:         common.MakeDocElementID("", string(fromID)),
@@ -297,6 +303,18 @@ func spdxRootID(subject string) spdx.ElementID {
 }
 
 var expr = regexp.MustCompile("[^a-zA-Z0-9.-]")
+
+// spdxPackageKey is the identity two packages must share to be written as one
+// SPDX package. It is the bom-ref, except that a NuGet package id is case
+// insensitive (Verify.Xunit and Verify.XUnit are one package on nuget.org), so
+// a NuGet purl is compared without case. The first spelling is the one
+// written.
+func spdxPackageKey(ref string) string {
+	if strings.HasPrefix(strings.ToLower(ref), "pkg:nuget/") {
+		return strings.ToLower(ref)
+	}
+	return ref
+}
 
 // NewSPDXPackageID creates a new SPDX ID for a package
 // see https://spdx.github.io/spdx-spec/v2.3/relationships-between-SPDX-elements/
