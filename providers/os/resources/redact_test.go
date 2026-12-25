@@ -6,6 +6,7 @@ package resources
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -329,4 +330,107 @@ func TestRedactEnvMapNonStringValues(t *testing.T) {
 func TestRedactStringGoogleKeyAnywhere(t *testing.T) {
 	// Synthetic: a Google API key pasted into a free-form string.
 	assert.Equal(t, "key is <redacted>", redactString("key is "+fakeGoogleAPIKey))
+}
+
+// Synthetic: commands with a secret in the places people put them. Every
+// secret contains "Fixture", so what is left of one is easy to find. FAKE stands
+// for a secret and CURL for the command, as secret scanners report the full text.
+func TestRedactCommandLineSecrets(t *testing.T) {
+	const r = redactedValue
+	for in, want := range map[string]string{
+		// variables
+		"export API_TOKEN=FAKE":                         "export API_TOKEN=" + r,
+		"PGPASSWORD='Fixture 1' psql -h db":             "PGPASSWORD=" + r + " psql -h db",
+		"DB_PASS=a'Fixture 1'b ./run":                   "DB_PASS=" + r + " ./run",
+		`MYSQL_PWD=Fix\ FAKE mysqldump shop`:            "MYSQL_PWD=" + r + " mysqldump shop",
+		"set -gx GITHUB_TOKEN FAKE":                     "set -gx GITHUB_TOKEN " + r, // fish
+		`docker run -e "DB_PASSWORD=FAKE" -p 80:80 app`: `docker run -e "DB_PASSWORD=` + r + `" -p 80:80 app`,
+		// flags
+		"tool --password FAKE --port 22":                               "tool --password " + r + " --port 22",
+		"tool --api-key=FAKE x":                                        "tool --api-key=" + r + " x",
+		"mysql -u root -pFAKE shop":                                    "mysql -u root -p" + r + " shop",
+		"sudo docker exec db mysqldump -pFAKE a":                       "sudo docker exec db mysqldump -p" + r + " a",
+		"sshpass -p 'FAKE' ssh root@h":                                 "sshpass -p '" + r + "' ssh root@h",
+		"/usr/bin/redis-cli -a FAKE ping":                              "/usr/bin/redis-cli -a " + r + " ping",
+		"CURL -u admin:FAKE https://h/":                                "CURL -u admin:" + r + " https://h/",
+		"CURL -uadmin:FAKE https://h/":                                 "CURL -uadmin:" + r + " https://h/",
+		"docker login -u me -p FAKE reg.example.com":                   "docker login -u me -p " + r + " reg.example.com",
+		"smbclient //h/s -U me%FAKE":                                   "smbclient //h/s -U me%" + r,
+		"openssl rsa -passin pass:FAKE -in k.pem":                      "openssl rsa -passin " + r + " -in k.pem",
+		"ssh-keygen -t ed25519 -N FAKE -f k":                           "ssh-keygen -t ed25519 -N " + r + " -f k",
+		"htpasswd -b /etc/nginx/users me FAKE":                         "htpasswd -b /etc/nginx/users me " + r,
+		"rabbitmqctl add_user me FAKE":                                 "rabbitmqctl add_user me " + r,
+		"sqlplus me/FAKE@db":                                           "sqlplus me/" + r,
+		"vault login FAKE":                                             "vault login " + r,
+		"aws configure set aws_secret_access_key FAKE":                 "aws configure set aws_secret_access_key " + r,
+		"kubectl create secret generic s --from-literal=password=FAKE": "kubectl create secret generic s --from-literal=password=" + r,
+		// input of another command
+		"echo FAKE | sudo -S apt update":               "echo " + r + " | sudo -S apt update",
+		"echo 'root:FAKE' | chpasswd":                  "echo '" + r + "' | chpasswd",
+		"echo FAKE | docker login --password-stdin -u": "echo " + r + " | docker login --password-stdin -u",
+		"passwd --stdin me <<< FAKE":                   "passwd --stdin me <<< " + r,
+		// text
+		`curl -H "Authorization: Bearer FAKEx" h`:            `curl -H "Authorization: ` + r + `" h`,
+		`curl -H 'X-Api-Key: FAKE' h`:                        `curl -H 'X-Api-Key: ` + r + `' h`,
+		`curl -d '{"user":"me","password":"Fixture \"1"}' h`: `curl -d '{"user":"me","password":"` + r + `"}' h`,
+		`curl -d "user=me&password=FAKE&x=1" h`:              `curl -d "user=me&password=` + r + `&x=1" h`,
+		`mysql -e "CREATE USER a IDENTIFIED BY 'FAKE'"`:      `mysql -e "CREATE USER a IDENTIFIED BY '` + r + `'"`,
+		`psql -c "ALTER ROLE a WITH PASSWORD 'FAKE';"`:       `psql -c "ALTER ROLE a WITH PASSWORD '` + r + `';"`,
+		"ssh host 'mysql -pFAKE -e \"select 1\"'":            "ssh host 'mysql -p" + r + " -e \"select 1\"'",
+		"x=$(CURL -u me:FAKE https://h/)":                    "x=$(CURL -u me:" + r + " https://h/)",
+		"export TOKEN=$(CURL -u me:FAKE https://h/)":         "export TOKEN=$(CURL -u me:" + r + " https://h/)",
+		"cat > .env <<EOF\nUSER=me\nDB_PASSWORD=FAKE\nEOF":   "cat > .env <<EOF\nUSER=me\nDB_PASSWORD=" + r + "\nEOF",
+		"second'; mysql -pFAKE":                              "second'; mysql -p" + r,
+		"psql " + credURL("postgres", "me", "FAKE", "db/a"):  "psql " + credURL("postgres", "me", r, "db/a"),
+		"curl https://hooks.slack.com/services/T0/B0/FAKE":   "curl https://hooks.slack.com/services/" + r,
+		"usermod -aG x me -p '$6$salt$FAKEFAKEFAKE'":         "usermod -aG x me -p '" + r + "'",
+		"foo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.FAKEx bar": "foo " + r + " bar",
+		// a password entered instead of a command
+		"Fixture-1!":  r,
+		"Fixture2026": r,
+	} {
+		fill := strings.NewReplacer("FAKE", "Fixture1", "CURL", "curl")
+		in, want = fill.Replace(in), fill.Replace(want)
+		got, masked := redactCommandLine(in)
+		assert.Equal(t, want, got)
+		assert.True(t, masked, in)
+		assert.NotContains(t, got, "Fixture", in)
+	}
+}
+
+// Synthetic: ordinary commands, including ones that only refer to a secret.
+func TestRedactCommandLineKeepsCommands(t *testing.T) {
+	for _, in := range []string{
+		"ls -la /tmp", "cd ..", "exit", "git commit -m 'rotate the token'", "docker run -p 8080:80 -it nginx",
+		"docker pull registry.example.com/my-secret:latest", "mysql -u root -p shop", "mysql -P 3306 -h db",
+		"ssh -p 2222 root@host", "mkdir -p a/b", "ps -p 1", "curl -u admin https://h/", "cp -p a b",
+		`mysql -p"$DB_PASSWORD" shop`, "export TOKEN=$(vault kv get -field=token kv/x)", "PGPASSWORD=${PW} psql",
+		`curl -H "Authorization: Bearer $TOKEN" https://h/`, "tool --password-file /run/secrets/pw",
+		"echo $PATH | grep bin", "echo hello | tee x", "cat x | docker login --password-stdin -u me",
+		"curl --key client.pem --cert c.pem https://h/", "ssh-keygen -t ed25519 -N '' -f k", "PWD=/tmp make",
+		"kubectl get secret app-token -o yaml", "for i in 1 2; do echo $i; done", "tool --max-tokens 100",
+		"apt-get install -y python3-keyring=1.2", "psql -c 'select primary_key from t'", "sudo systemctl restart ssh",
+		"helm install -f values.yaml x y", "echo 'first\nsecond'", "a && b || c; d &", "echo \"it's\"",
+		"python3.11", "./Install2026.sh", "apt-get2", "7zz", "!42", "git-credential-manager", "https://example.com/a?b=c&a=d",
+		"unterminated 'quote", "echo $(date", "", "openssl x509 -in c.pem -noout", "tar -xzf a.tgz -C /opt",
+	} {
+		got, masked := redactCommandLine(in)
+		assert.Equal(t, in, got)
+		assert.False(t, masked, in)
+	}
+}
+
+// Synthetic: lines built to make the work quadratic, and one that is too long.
+func TestRedactCommandLineBounds(t *testing.T) {
+	for _, part := range []string{"$(", "'", `"`, "`", "a_token=$(", "$('", "(", `\`, "x_password: "} {
+		start := time.Now()
+		redactCommandLine(strings.Repeat(part, 1<<20/len(part)))
+		assert.Less(t, time.Since(start), 5*time.Second, part)
+	}
+	got, _ := redactCommandLine("echo " + strings.Repeat("ab ", maxCommandLength))
+	assert.LessOrEqual(t, len(got), maxCommandLength)
+	assert.True(t, strings.HasPrefix(got, "echo ab ab"))
+	// one word: nothing to cut at, so nothing is returned
+	got, _ = redactCommandLine(strings.Repeat("x", maxCommandLength+1))
+	assert.Empty(t, got)
 }

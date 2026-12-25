@@ -69,6 +69,8 @@ const (
 	ResourceUsers                                          string = "users"
 	ResourceSessions                                       string = "sessions"
 	ResourceSession                                        string = "session"
+	ResourceShellHistory                                   string = "shellHistory"
+	ResourceShellCommand                                   string = "shellCommand"
 	ResourceAuthorizedkeys                                 string = "authorizedkeys"
 	ResourceAuthorizedkeysEntry                            string = "authorizedkeys.entry"
 	ResourceGroup                                          string = "group"
@@ -1173,6 +1175,14 @@ func init() {
 		"session": {
 			// to override args, implement: initSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSession,
+		},
+		"shellHistory": {
+			// to override args, implement: initShellHistory(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createShellHistory,
+		},
+		"shellCommand": {
+			// to override args, implement: initShellCommand(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createShellCommand,
 		},
 		"authorizedkeys": {
 			Init:   initAuthorizedkeys,
@@ -5609,6 +5619,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"user.sshkeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetSshkeys()).ToDataRes(types.Array(types.Resource("privatekey")))
 	},
+	"user.shellHistory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUser).GetShellHistory()).ToDataRes(types.Resource("shellHistory"))
+	},
 	"user.group": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetGroup()).ToDataRes(types.Resource("group"))
 	},
@@ -5689,6 +5702,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"session.sources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSession).GetSources()).ToDataRes(types.Array(types.String))
+	},
+	"shellHistory.truncated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellHistory).GetTruncated()).ToDataRes(types.Bool)
+	},
+	"shellHistory.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellHistory).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"shellHistory.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellHistory).GetList()).ToDataRes(types.Array(types.Resource("shellCommand")))
+	},
+	"shellCommand.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellCommand).GetCommand()).ToDataRes(types.String)
+	},
+	"shellCommand.possibleSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellCommand).GetPossibleSecret()).ToDataRes(types.Bool)
+	},
+	"shellCommand.executedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellCommand).GetExecutedAt()).ToDataRes(types.Time)
+	},
+	"shellCommand.shell": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlShellCommand).GetShell()).ToDataRes(types.String)
 	},
 	"authorizedkeys.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeys).GetPath()).ToDataRes(types.String)
@@ -29684,6 +29718,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlUser).Sshkeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"user.shellHistory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUser).ShellHistory, ok = plugin.RawToTValue[*mqlShellHistory](v.Value, v.Error)
+		return
+	},
 	"user.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUser).Group, ok = plugin.RawToTValue[*mqlGroup](v.Value, v.Error)
 		return
@@ -29806,6 +29844,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"session.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSession).Sources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shellHistory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellHistory).__id, ok = v.Value.(string)
+		return
+	},
+	"shellHistory.truncated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellHistory).Truncated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"shellHistory.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellHistory).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shellHistory.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellHistory).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"shellCommand.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellCommand).__id, ok = v.Value.(string)
+		return
+	},
+	"shellCommand.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellCommand).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"shellCommand.possibleSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellCommand).PossibleSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"shellCommand.executedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellCommand).ExecutedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"shellCommand.shell": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlShellCommand).Shell, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"authorizedkeys.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -67972,6 +68046,7 @@ type mqlUser struct {
 	Enabled        plugin.TValue[bool]
 	Authorizedkeys plugin.TValue[*mqlAuthorizedkeys]
 	Sshkeys        plugin.TValue[[]any]
+	ShellHistory   plugin.TValue[*mqlShellHistory]
 	Group          plugin.TValue[*mqlGroup]
 	LoggedIn       plugin.TValue[bool]
 	NtuserDat      plugin.TValue[string]
@@ -68079,6 +68154,22 @@ func (c *mqlUser) GetSshkeys() *plugin.TValue[[]any] {
 		}
 
 		return c.sshkeys()
+	})
+}
+
+func (c *mqlUser) GetShellHistory() *plugin.TValue[*mqlShellHistory] {
+	return plugin.GetOrCompute[*mqlShellHistory](&c.ShellHistory, func() (*mqlShellHistory, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("user", c.__id, "shellHistory")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlShellHistory), nil
+			}
+		}
+
+		return c.shellHistory()
 	})
 }
 
@@ -68450,6 +68541,145 @@ func (c *mqlSession) GetState() *plugin.TValue[string] {
 
 func (c *mqlSession) GetSources() *plugin.TValue[[]any] {
 	return &c.Sources
+}
+
+// mqlShellHistory for the shellHistory resource
+type mqlShellHistory struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlShellHistoryInternal
+	Truncated plugin.TValue[bool]
+	Files     plugin.TValue[[]any]
+	List      plugin.TValue[[]any]
+}
+
+// createShellHistory creates a new instance of this resource
+func createShellHistory(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlShellHistory{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("shellHistory", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlShellHistory) MqlName() string {
+	return "shellHistory"
+}
+
+func (c *mqlShellHistory) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlShellHistory) GetTruncated() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Truncated, func() (bool, error) {
+		return c.truncated()
+	})
+}
+
+func (c *mqlShellHistory) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shellHistory", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.files()
+	})
+}
+
+func (c *mqlShellHistory) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("shellHistory", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlShellCommand for the shellCommand resource
+type mqlShellCommand struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlShellCommandInternal it will be used here
+	Command        plugin.TValue[string]
+	PossibleSecret plugin.TValue[bool]
+	ExecutedAt     plugin.TValue[*time.Time]
+	Shell          plugin.TValue[string]
+}
+
+// createShellCommand creates a new instance of this resource
+func createShellCommand(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlShellCommand{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("shellCommand", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlShellCommand) MqlName() string {
+	return "shellCommand"
+}
+
+func (c *mqlShellCommand) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlShellCommand) GetCommand() *plugin.TValue[string] {
+	return &c.Command
+}
+
+func (c *mqlShellCommand) GetPossibleSecret() *plugin.TValue[bool] {
+	return &c.PossibleSecret
+}
+
+func (c *mqlShellCommand) GetExecutedAt() *plugin.TValue[*time.Time] {
+	return &c.ExecutedAt
+}
+
+func (c *mqlShellCommand) GetShell() *plugin.TValue[string] {
+	return &c.Shell
 }
 
 // mqlAuthorizedkeys for the authorizedkeys resource

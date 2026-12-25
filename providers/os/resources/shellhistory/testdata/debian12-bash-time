@@ -1,0 +1,23 @@
+#1798177740
+echo one
+#1798177741
+echo 'first
+second'
+#1798177742
+for i in 1 2; do echo $i; done
+#1798177743
+echo größe 日本
+#1798177743
+echo back\\slash
+#1798177744
+#1700000000
+#1798177744
+echo endtail
+#1798177745
+  echo leading-space
+#1798177745
+mysql -u root -pFixturePw1 shop
+#1798177746
+export API_TOKEN=fixture-token-1
+#1798177746
+exit

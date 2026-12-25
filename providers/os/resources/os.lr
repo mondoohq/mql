@@ -1630,6 +1630,8 @@ user @defaults("name uid gid") {
   authorizedkeys(home) authorizedkeys
   // Private SSH keys discovered in the user's home directory
   sshkeys() []privatekey
+  // Commands the user entered at a shell prompt, as saved by the shell
+  shellHistory() shellHistory
   // The user's primary group
   group(gid) group
   // Whether the user currently has an active login session
@@ -1840,6 +1842,55 @@ session @defaults("userName tty remoteHost loginTime") {
   // `logind`, `utmp` (`who`) or `windows` (`query user`). A Linux login that
   // both logind and utmp record lists both.
   sources []string
+}
+
+// Saved shell history of a user
+//
+// Commands that bash, zsh, fish, ksh and ash saved in the user's home
+// directory, oldest first per shell. Secrets in the commands are masked, and
+// `possibleSecret` marks the commands that had one, for example
+// `users.all(shellHistory.none(possibleSecret))`. The list is empty when there
+// is no history file, or when it is linked to /dev/null. Files at a place set
+// with HISTFILE, commands of sessions that are still open and PowerShell
+// history are not included.
+private shellHistory {
+  []shellCommand
+  // Whether older commands were left out
+  //
+  // The newest 10000 commands per user are listed, from at most the last
+  // 32 MiB of each file.
+  truncated() bool
+  // History files of the user
+  //
+  // Everyone who can read one of these files can read the secrets in it, for
+  // example `shellHistory.files.none(permissions.other_readable)`.
+  files() []file
+}
+
+// Command in a shell history
+private shellCommand @defaults("command executedAt") {
+  // Command as entered, with secrets replaced by `<redacted>`
+  //
+  // Masked are the values of variables, flags, headers and fields named like a
+  // secret, passwords in URLs and in flags of common tools such as `mysql -p`
+  // and `curl -u`, tokens with a known format, text piped into a command that
+  // reads a password, and a password entered instead of a command. A secret
+  // that looks like any other argument is not recognized and stays readable.
+  // A command longer than 16 KiB is cut.
+  command string
+  // Whether the command had a secret that is masked in command
+  //
+  // The history file has that secret in clear text, so it should be changed,
+  // and the command removed from the file. False when the command only refers
+  // to a variable or another command, such as `--password "$DB_PASSWORD"`.
+  possibleSecret bool
+  // Time the command was started
+  //
+  // Null when the shell did not save it. fish always does, zsh with
+  // EXTENDED_HISTORY and bash with HISTTIMEFORMAT.
+  executedAt time
+  // Shell that saved the command: `bash`, `zsh`, `fish`, `ksh` or `ash`
+  shell string
 }
 
 // SSH authorized_keys file
