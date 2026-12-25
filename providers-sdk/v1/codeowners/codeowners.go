@@ -107,7 +107,7 @@ func (e *LineError) Error() string {
 // Linux. It bounds the time and the recursion depth of a match.
 const maxPatternBytes = 4096
 
-var errPatternTooLong = fmt.Sprintf("the pattern is longer than %d bytes, ignored", maxPatternBytes)
+var patternTooLong = fmt.Sprintf("the pattern is longer than %d bytes, ignored", maxPatternBytes)
 
 // Parse parses a CODEOWNERS file.
 //
@@ -271,7 +271,7 @@ func parseGitHub(content string) ([]Rule, error) {
 func githubUnsupported(pattern string) string {
 	switch {
 	case len(pattern) > maxPatternBytes:
-		return errPatternTooLong
+		return patternTooLong
 	case strings.HasPrefix(pattern, `\#`):
 		return "escaping a leading # is not supported"
 	case strings.HasPrefix(pattern, "!"):
@@ -385,7 +385,7 @@ func parseGitLab(content string) ([]Rule, error) {
 		}
 
 		if len(pattern) > maxPatternBytes {
-			addErr(n, "%s", errPatternTooLong)
+			addErr(n, "%s", patternTooLong)
 			continue
 		}
 		k := key{strings.ToLower(current.name), normalizeGitLab(pattern)}
