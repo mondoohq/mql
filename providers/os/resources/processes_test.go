@@ -5,6 +5,8 @@ package resources
 
 import (
 	"bytes"
+	"encoding/base64"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/processes"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -239,4 +242,74 @@ func TestProcessUser(t *testing.T) {
 			assert.True(t, user.IsNull())
 		})
 	}
+}
+
+// Synthetic: a process with a password in its arguments; the dump has the form
+// of the measured ones in processes/testdata.
+func TestProcessCommandMasksSecrets(t *testing.T) {
+	argv := []string{"mysql", "--password", "Fixture one", "--port", "3306", "-p" + "Fixture2"}
+	raw := strings.Join(argv, "\x00") + "\x00"
+	entry := func(pid, cmdline string) string {
+		return "P" + pid + "\x00" + base64.StdEncoding.EncodeToString([]byte(cmdline)) + "\x00\x00Name:\tmysql\nState:\tS (sleeping)\nUid:\t0\t0\t0\t0\n\x00"
+	}
+	base, err := mock.New(0, &inventory.Asset{})
+	require.NoError(t, err)
+	conn := &procCmdConn{Connection: base, procDump: entry("7", raw) + entry("8", "sleep\x00100\x00")}
+
+	check := func(t *testing.T, secret, plain *mqlProcess) {
+		masked := "mysql --password " + redactedValue + " --port 3306 -p" + redactedValue
+		assert.Equal(t, masked, secret.GetCommand().Data)
+		assert.True(t, secret.GetPossibleSecret().Data)
+		assert.Equal(t, map[string]any{"password": redactedValue, "port": "3306", "p" + redactedValue: ""}, secret.GetFlags().Data)
+		command, err := secret.rawCommand()
+		require.NoError(t, err)
+		assert.Equal(t, strings.Join(argv, " "), command)
+
+		assert.Equal(t, "sleep 100", plain.GetCommand().Data)
+		possible := plain.GetPossibleSecret()
+		require.NoError(t, possible.Error)
+		assert.False(t, possible.Data)
+	}
+
+	t.Run("listed", func(t *testing.T) {
+		runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		obj, err := CreateResource(runtime, ResourceProcesses, nil)
+		require.NoError(t, err)
+		list := obj.(*mqlProcesses).GetList()
+		require.NoError(t, list.Error)
+		require.Len(t, list.Data, 2)
+		check(t, list.Data[0].(*mqlProcess), list.Data[1].(*mqlProcess))
+	})
+
+	// a process that a query looks up by its pid
+	t.Run("single", func(t *testing.T) {
+		original := resolveProcessManager
+		t.Cleanup(func() { resolveProcessManager = original })
+		resolveProcessManager = func(shared.Connection) (processes.OSProcessManager, error) {
+			return singleProcessManager{
+				7: {Pid: 7, Command: strings.Join(argv, " "), Argv: argv},
+				8: {Pid: 8, Command: "sleep 100"},
+			}, nil
+		}
+		runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		var procs []*mqlProcess
+		for _, pid := range []int64{7, 8} {
+			obj, err := CreateResource(runtime, "process", map[string]*llx.RawData{"pid": llx.IntData(pid)})
+			require.NoError(t, err)
+			procs = append(procs, obj.(*mqlProcess))
+		}
+		check(t, procs[0], procs[1])
+	})
+}
+
+type singleProcessManager map[int64]*processes.OSProcess
+
+func (m singleProcessManager) Name() string                                    { return "test" }
+func (m singleProcessManager) Exists(pid int64) (bool, error)                  { return m[pid] != nil, nil }
+func (m singleProcessManager) Process(pid int64) (*processes.OSProcess, error) { return m[pid], nil }
+func (m singleProcessManager) List() ([]*processes.OSProcess, error) {
+	return nil, errors.New("unused")
+}
+func (m singleProcessManager) ListSocketInodesByProcess() (map[int64]plugin.TValue[[]int64], error) {
+	return nil, errors.New("unused")
 }

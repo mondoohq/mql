@@ -1001,14 +1001,14 @@ func findCrioCommand(runtime *plugin.Runtime) string {
 	for _, p := range list.Data {
 		proc := p.(*mqlProcess)
 		exe := proc.GetExecutable()
-		command := proc.GetCommand()
-		if exe.Error != nil || command.Error != nil || path.Base(exe.Data) != "crio" {
+		command, err := proc.rawCommand()
+		if exe.Error != nil || err != nil || path.Base(exe.Data) != "crio" {
 			continue
 		}
 		// any user can start a process named crio, with a --listen of their
 		// choosing, so the same admission rules as for the kubelet apply
 		if kubeletProcessAllowed(runtime, proc) {
-			return command.Data
+			return command
 		}
 	}
 	return ""

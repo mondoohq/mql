@@ -345,12 +345,12 @@ func (j *mqlJboss) jbossProcesses(afs *afero.Afero) []jbossProcess {
 		if !ok {
 			continue
 		}
-		cmd := proc.GetCommand()
-		if cmd.Error != nil || !jboss.IsJBossCommand(cmd.Data) {
+		cmd, err := proc.rawCommand()
+		if err != nil || !jboss.IsJBossCommand(cmd) {
 			continue
 		}
 
-		home := jboss.HomeFromCommand(cmd.Data)
+		home := jboss.HomeFromCommand(cmd)
 		if home == "" {
 			// The process environment is authoritative where it is readable.
 			if pid := proc.GetPid(); pid.Error == nil {
@@ -360,7 +360,7 @@ func (j *mqlJboss) jbossProcesses(afs *afero.Afero) []jbossProcess {
 				}
 			}
 		}
-		res = append(res, jbossProcess{command: cmd.Data, home: home})
+		res = append(res, jbossProcess{command: cmd, home: home})
 	}
 	return res
 }

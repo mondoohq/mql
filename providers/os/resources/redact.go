@@ -519,6 +519,7 @@ var commandURLPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>]+
 // secret on a command line, in addition to isSecretKey.
 var shellSecretSegments = map[string]bool{
 	"pass": true, "pwd": true, "pw": true, "pat": true, "passcode": true, "psk": true, "passwort": true,
+	"requirepass": true, "masterauth": true, "storepass": true, "keypass": true,
 }
 
 // identifierKeySegments precede "key" in names of something that is no secret.
@@ -539,6 +540,25 @@ func isShellSecretName(name string) bool {
 		return false
 	}
 	return shellSecretSegments[last] || isSecretKey(name)
+}
+
+// plainPathPattern matches the path of a file. The first directory has to look
+// like one, as a random token can start with a slash.
+var plainPathPattern = regexp.MustCompile(`^(?:(?:~|\.\.?)/|/[a-z][a-z0-9_.-]*/|/(?:Users|Library|Applications|System|Volumes)/|[A-Za-z]:[\\/])[^\s=+]*$`)
+
+// digestNamePattern matches the name of a digest: openvpn --auth SHA256.
+var digestNamePattern = regexp.MustCompile(`(?i)^(?:rsa-)?(?:sha|md|blake|ripemd)[0-9][0-9a-z-]*$`)
+
+// isPlainValue reports whether the value of something named like a secret is a
+// setting rather than a secret: a switch (--use-credentials=true), the path of a
+// file that has the secret, or the name of a digest.
+func isPlainValue(name, value string) bool {
+	switch strings.ToLower(value) {
+	case "true", "false", "yes", "no", "on", "off", "null", "none":
+		return true
+	}
+	return plainPathPattern.MatchString(value) || isKeyFile(name, value) ||
+		strings.HasSuffix(strings.ToLower(name), "auth") && digestNamePattern.MatchString(value)
 }
 
 // isKeyFile reports whether the value of something named a key is the path of a
@@ -624,6 +644,9 @@ var secretTools = map[string]secretTool{
 	"rabbitmqctl": {after: map[string]int{"add_user": 1, "change_password": 1}},
 	"vault":       {after: map[string]int{"login": 0}},
 	"gh":          {next: []string{"-b"}, with: []string{"secret"}},
+	"consul":      {attached: []string{"-encrypt="}, next: []string{"-encrypt"}},
+	"nomad":       {attached: []string{"-encrypt="}, next: []string{"-encrypt"}},
+	"serf":        {attached: []string{"-encrypt="}, next: []string{"-encrypt"}},
 }
 
 // stdinSecretWords are words of a command that reads a secret from its input.
@@ -661,6 +684,87 @@ func redactCommandLine(line string) (string, bool) {
 	}
 	out := redactShellText(line, 0)
 	return out, out != line
+}
+
+// redactProcessCommand masks the secrets in the command line of a process, and
+// reports whether there were any. It recognizes what redactCommandLine does,
+// except for a password entered instead of a command, and cuts nothing.
+//
+// argv is the command line split into its arguments, nil when it is not known.
+// Then an argument that has spaces cannot be told from several arguments, and
+// only the first word of a password with spaces is masked.
+func redactProcessCommand(command string, argv []string) (string, bool) {
+	if len(argv) < 2 {
+		// also a process that replaced its arguments with a title
+		out := forLongText(command, func(s string) string {
+			return redactKnownText(redactNamedValues(strings.Join(redactArguments(strings.Fields(s)), " ")))
+		})
+		if out == strings.Join(strings.Fields(command), " ") {
+			return command, false
+		}
+		return out, true
+	}
+
+	out := redactArguments(argv)
+	changed := false
+	kept := out[:0]
+	for i, arg := range out {
+		arg = redactKnownText(redactNamedValues(arg))
+		changed = changed || arg != argv[i]
+		// as procfs.ParseProcessCmdline joins them
+		if arg = strings.TrimSpace(arg); arg != "" {
+			kept = append(kept, arg)
+		}
+	}
+	if !changed {
+		return command, false
+	}
+	return strings.Join(kept, " "), true
+}
+
+// redactArguments returns the arguments of one command with the secrets masked
+// that redactCommand recognizes.
+func redactArguments(args []string) []string {
+	line := strings.Join(args, "\x00")
+	words := make([]shellhistory.Word, len(args))
+	pos := 0
+	for i, arg := range args {
+		words[i] = shellhistory.Word{Start: pos, End: pos + len(arg), Value: arg}
+		pos += len(arg) + 1
+	}
+	edits := redactCommand(line, words, nil, 0, true)
+	out := make([]string, len(args))
+	for i, w := range words {
+		out[i] = w.Value
+		if len(edits) > 0 && edits[0].start == w.Start {
+			out[i], edits = edits[0].text, edits[1:]
+		}
+	}
+	return out
+}
+
+// forLongText applies f to a text in parts of at most maxCommandLength, split
+// between words, as f takes too long for one long text. An option stays in the
+// same part as the word after it.
+func forLongText(s string, f func(string) string) string {
+	var out strings.Builder
+	for len(s) > maxCommandLength {
+		end := strings.LastIndexAny(s[:maxCommandLength], " \t\n")
+		if end <= 0 {
+			// one long word
+			if end = strings.IndexAny(s[1:], " \t\n") + 1; end == 0 {
+				break
+			}
+		}
+		if prev := strings.LastIndexAny(s[:end], " \t\n"); prev > 0 && strings.HasPrefix(s[prev+1:], "-") {
+			end = prev
+		}
+		out.WriteString(f(s[:end]))
+		out.WriteByte(s[end])
+		s = s[end+1:]
+	}
+	out.WriteString(f(s))
+	return out.String()
 }
 
 // looksLikeEnteredPassword reports whether a command of a single word is more
@@ -709,7 +813,7 @@ func redactShellText(s string, depth int) string {
 			}
 			pipedTo = words[end+1 : next]
 		}
-		edits = append(edits, redactCommand(s, words[i:end], pipedTo, depth)...)
+		edits = append(edits, redactCommand(s, words[i:end], pipedTo, depth, false)...)
 		i = end + 1
 	}
 
@@ -728,10 +832,12 @@ func isCommandSeparator(w shellhistory.Word) bool {
 	return w.Operator && !strings.ContainsAny(w.Value, "<>")
 }
 
-// redactCommand returns the replacements for one command, in order.
-func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int) []redaction {
+// redactCommand returns the replacements for one command, in order. With argv the
+// words are the arguments of a process, which have no quotes.
+func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int, argv bool) []redaction {
 	var edits []redaction
 	var tool secretTool
+	applies := map[string]bool{}
 	countdown := -1 // words to go until the secret of an "after" rule
 	next := ""      // what the next word is: "secret", "userinfo" or nothing
 	nextName := ""
@@ -760,7 +866,7 @@ func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int) []re
 		named := afterSet && !isFlag
 		afterSet = v == "set" || afterSet && isFlag
 		switch {
-		case kind == "secret" && (!isFlag || strings.ContainsAny(v, " ")) && !isKeyFile(nextName, v):
+		case kind == "secret" && (!isFlag || strings.ContainsAny(v, " ")) && !isPlainValue(nextName, v):
 			replace(redactShellSecret(v, depth))
 			continue
 		case kind == "userinfo" && !isFlag:
@@ -769,8 +875,14 @@ func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int) []re
 		}
 
 		base := v[strings.LastIndexByte(v, '/')+1:]
-		if t, ok := secretTools[base]; ok && toolApplies(t, words) {
-			tool, countdown = t, -1
+		if t, ok := secretTools[base]; ok && !isFlag {
+			// once per tool, as this looks at every word
+			if _, known := applies[base]; !known {
+				applies[base] = toolApplies(t, words)
+			}
+			if applies[base] {
+				tool, countdown = t, -1
+			}
 		}
 		if n, ok := tool.after[base]; ok && countdown < 0 {
 			countdown = n
@@ -812,7 +924,7 @@ func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int) []re
 		name, value, assigned := strings.Cut(v, "=")
 		switch {
 		case assigned && isAssignmentName(name) && (isShellSecretName(name) || isFlag && isSecretFlag(strings.TrimLeft(name, "-"))):
-			if !isKeyFile(name, value) {
+			if !isPlainValue(name, value) {
 				replace(name + "=" + redactShellSecret(value, depth))
 			}
 			continue
@@ -829,9 +941,9 @@ func redactCommand(s string, words, pipedTo []shellhistory.Word, depth int) []re
 		if depth >= maxCommandNesting {
 			continue
 		}
-		if s[w.Start:w.End] != v && strings.ContainsAny(v, " \t\n=:") {
+		if s[w.Start:w.End] != v && strings.ContainsAny(v, " \t\n=:") || argv && strings.ContainsAny(v, " \t\n") {
 			// a quoted text can be a command line, JSON or a header
-			replace(redactShellText(v, depth+1))
+			replace(forLongText(v, func(s string) string { return redactShellText(s, depth+1) }))
 		} else {
 			replace(redactSubstitutions(v, depth))
 		}
@@ -964,7 +1076,7 @@ func redactNamedValues(s string) string {
 		header := strings.HasSuffix(s[:start], " ") && strings.Contains(s[pos-(m[1]-m[3]):start], ":")
 		end := namedValueEnd(s, start, header)
 		value := strings.Trim(s[start:end], `"'\`)
-		if value == "" || isShellReference(value) || isVarRef(value) || isKeyFile(name, value) || value == "true" || value == "false" || value == "null" {
+		if value == "" || isShellReference(value) || isVarRef(value) || isPlainValue(name, value) {
 			continue
 		}
 		if q := s[start]; q == '"' || q == '\'' {

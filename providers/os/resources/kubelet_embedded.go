@@ -56,11 +56,11 @@ func processKubeletHost(proc *mqlProcess) kubeletHost {
 	if exe.Error != nil {
 		return kubeletStandalone
 	}
-	command := proc.GetCommand()
-	if command.Error != nil {
+	command, err := proc.rawCommand()
+	if err != nil {
 		return kubeletHostOf(exe.Data, "")
 	}
-	return kubeletHostOf(exe.Data, command.Data)
+	return kubeletHostOf(exe.Data, command)
 }
 
 // k3sDefaultDataDir is where K3s keeps its state when run as root.
@@ -200,11 +200,11 @@ func microk8sSnapVersion(snapYAML string) string {
 // kubelet from the snap.yaml of that snap revision
 // (/snap/microk8s/<revision>/meta/snap.yaml next to /snap/microk8s/<revision>/kubelite).
 func (m *mqlKubelet) microk8sVersion(proc *mqlProcess) (string, error) {
-	command := proc.GetCommand()
-	if command.Error != nil {
-		return "", command.Error
+	command, err := proc.rawCommand()
+	if err != nil {
+		return "", err
 	}
-	fields := strings.Fields(command.Data)
+	fields := strings.Fields(command)
 	if len(fields) == 0 {
 		return "", nil
 	}

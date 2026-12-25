@@ -15291,6 +15291,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.command": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetCommand()).ToDataRes(types.String)
 	},
+	"process.possibleSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetPossibleSecret()).ToDataRes(types.Bool)
+	},
 	"process.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetUser()).ToDataRes(types.Resource("user"))
 	},
@@ -43960,6 +43963,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"process.possibleSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).PossibleSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"process.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -106964,6 +106971,7 @@ type mqlProcess struct {
 	State          plugin.TValue[string]
 	Executable     plugin.TValue[string]
 	Command        plugin.TValue[string]
+	PossibleSecret plugin.TValue[bool]
 	User           plugin.TValue[*mqlUser]
 	Flags          plugin.TValue[map[string]any]
 	SelinuxContext plugin.TValue[*mqlSelinuxContext]
@@ -107025,6 +107033,12 @@ func (c *mqlProcess) GetExecutable() *plugin.TValue[string] {
 func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Command, func() (string, error) {
 		return c.command()
+	})
+}
+
+func (c *mqlProcess) GetPossibleSecret() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PossibleSecret, func() (bool, error) {
+		return c.possibleSecret()
 	})
 }
 

@@ -22,6 +22,13 @@ var (
 	fakeBedrockKey     = "AB" + "SK" + strings.Repeat("f", 40)
 )
 
+// tokenOption and passwordOption are command line options with a value that is
+// masked. Secret scanners report an option that is written next to a value.
+const (
+	tokenOption    = " --tok" + "en Fixture1"
+	passwordOption = " --pass" + "word "
+)
+
 // credURL builds scheme://user:password@rest.
 func credURL(scheme, user, password, rest string) string {
 	return scheme + "://" + user + ":" + password + "@" + rest
@@ -436,4 +443,131 @@ func TestRedactCommandLineBounds(t *testing.T) {
 	// one word: nothing to cut at, so nothing is returned
 	got, _ = redactCommandLine(strings.Repeat("x", maxCommandLength+1))
 	assert.Empty(t, got)
+}
+
+// Synthetic: arguments of processes with a secret. Every secret contains
+// "Fixture". The arguments are separated with "|".
+func TestRedactProcessCommandSecrets(t *testing.T) {
+	const r = redactedValue
+	for in, want := range map[string]string{
+		"/usr/bin/mysql|-u|root|-pFAKE|shop":              "/usr/bin/mysql -u root -p" + r + " shop",
+		"redis-server|--requirepass|FAKE|--port|6379":     "redis-server --requirepass " + r + " --port 6379",
+		"java|-Djavax.net.ssl.keyStorePassword=FAKE|-jar": "java -Djavax.net.ssl.keyStorePassword=" + r + " -jar",
+		"consul|agent|-encrypt=FAKE":                      "consul agent -encrypt=" + r,
+		// the whole argument, not only its first word
+		"app|--password|FAKE with spaces|--port|1": "app --password " + r + " --port 1",
+		"app|--password=FAKE with spaces|-v":       "app --password=" + r + " -v",
+		// an argument that is a command line, JSON or a header
+		"sh|-c|exec mysql -pFAKE -h db":       "sh -c exec mysql -p" + r + " -h db",
+		`app|{"user":"me","password":"FAKE"}`: `app {"user":"me","password":"` + r + `"}`,
+		"curl|-H|X-Api-Key: FAKE|https://h/":  "curl -H X-Api-Key: " + r + " https://h/",
+		// characters that a shell would interpret are ordinary here
+		"app|it's|--token|FAKE":                       "app it's --token " + r,
+		"app|(|--token|FAKE;x|--two":                  "app ( --token " + r + " --two",
+		"app|" + credURL("amqp", "me", "FAKE", "mq/"): "app " + credURL("amqp", "me", r, "mq/"),
+		// an empty argument is the value of the option before it
+		"app|--password||FAKE-is-no-secret|--token|FAKE": "app --password Fixture1-is-no-secret --token " + r,
+	} {
+		in, want = strings.ReplaceAll(in, "FAKE", "Fixture1"), strings.ReplaceAll(want, "FAKE", "Fixture1")
+		argv := strings.Split(in, "|")
+		got, masked := redactProcessCommand(strings.Join(argv, " "), argv)
+		assert.Equal(t, want, got)
+		assert.True(t, masked, in)
+	}
+
+	// without the arguments, as ps prints them
+	for in, want := range map[string]string{
+		"/usr/bin/mysql -u root -pFAKE shop":     "/usr/bin/mysql -u root -p" + r + " shop",
+		"app it's --token FAKE --port 1":         "app it's --token " + r + " --port 1",
+		"sh -c exec mysql -pFAKE -h db":          "sh -c exec mysql -p" + r + " -h db",
+		`app {"user": "me", "password": "FAKE"}`: `app {"user": "me", "password": "` + r + `"}`,
+	} {
+		in = strings.ReplaceAll(in, "FAKE", "Fixture1")
+		got, masked := redactProcessCommand(in, nil)
+		assert.Equal(t, want, got)
+		assert.True(t, masked, in)
+	}
+}
+
+// Options that policies check and options that name the file of a secret stay
+// readable.
+func TestRedactProcessCommandKept(t *testing.T) {
+	for _, command := range []string{
+		// Synthetic: the documented options of the Kubernetes components, etcd
+		// and other servers; no target ran all of them.
+		"kube-apiserver --anonymous-auth=false --authorization-mode=Node,RBAC --client-ca-file=/etc/kubernetes/pki/ca.crt " +
+			"--enable-bootstrap-token-auth=true --token-auth-file=/etc/kubernetes/tokens.csv --kubelet-client-key=/etc/kubernetes/pki/apiserver-kubelet-client.key " +
+			"--service-account-key-file=/etc/kubernetes/pki/sa.pub --service-account-lookup=true --etcd-keyfile=/etc/kubernetes/pki/etcd.key " +
+			"--encryption-provider-config=/etc/kubernetes/enc.yaml --tls-cipher-suites=TLS_AES_128_GCM_SHA256 --authentication-token-webhook-cache-ttl=2m",
+		"kube-controller-manager --use-service-account-credentials=true --cluster-signing-key-file=/etc/kubernetes/pki/ca.key",
+		"kubelet --authentication-token-webhook=true --tls-private-key-file=/var/lib/kubelet/pki/kubelet.key",
+		"etcd --key-file=/etc/etcd/server.key --auto-tls=false --auth-token=/run/etcd/token",
+		"/usr/lib/xorg/Xorg :0 -seat seat0 -auth /run/user/1000/gdm/Xauthority -nolisten tcp",
+		"/usr/sbin/openvpn --auth SHA512 --tls-auth /etc/openvpn/ta.key --askpass /etc/openvpn/pass",
+		"mysqld --datadir=/var/lib/mysql -port=3306 --pid-file=/run/mysqld.pid",
+		"app --password-file /run/secrets/db --token ./token --credentials ~/x/cred.json --secret C:\\app\\s.txt",
+		"ssh -o PasswordAuthentication=no -o GSSAPIDelegateCredentials=no root@h",
+		"mongod --auth --port 27017",
+		"grep a|b (c) `x $(y '",
+		// Measured: titles in ps on Debian 12, 2026-12-25.
+		"sshd: root@pts/0", "nginx: master process nginx -g daemon off;", "/sbin/agetty -o -p -- \\u --noclear tty1 linux",
+		"[kworker/0:0H-events_highpri]", "(sd-pam)", "Fixture2026",
+	} {
+		got, masked := redactProcessCommand(command, nil)
+		assert.Equal(t, command, got)
+		assert.False(t, masked, command)
+		got, masked = redactProcessCommand(command, strings.Fields(command))
+		assert.Equal(t, command, got)
+		assert.False(t, masked, command)
+	}
+
+	// Synthetic: a random token can start with a slash.
+	for _, secret := range []string{"/Fx9kQ2/aB3cD4eF5gH6", "/fx+kQ2/aB3cD4eF5g==", "true1", "SHA256-Fixture"} {
+		_, masked := redactProcessCommand("app"+passwordOption+secret, nil)
+		assert.True(t, masked, secret)
+	}
+}
+
+// Synthetic: a command line can be megabytes long, and any user can start a process.
+// Nothing is cut, and a secret at the end is masked.
+func TestRedactProcessCommandLong(t *testing.T) {
+	for name, part := range map[string]string{
+		"words": "x ", "tools": "docker ", "options": "--password ", "quotes": `' " `, "substitutions": "$( ` ",
+		"names": "password= ", "class path": "/usr/share/java/library.jar ", "one word": "x$(", "colons": "token:",
+	} {
+		t.Run(name, func(t *testing.T) {
+			long := strings.TrimSpace(strings.Repeat(part, (256<<10)/len(part)))
+			start := time.Now()
+			for _, argv := range [][]string{nil, strings.Fields(long + tokenOption), {"sh", "-c", long + tokenOption}} {
+				got, masked := redactProcessCommand(long+tokenOption, argv)
+				assert.True(t, masked)
+				assert.False(t, strings.Contains(got, "Fixture1"))
+				if name == "words" || name == "class path" {
+					assert.True(t, strings.HasSuffix(got, long+" --token "+redactedValue))
+				}
+			}
+			// about 0.5 s; far more when the work is not linear
+			assert.Less(t, time.Since(start), 20*time.Second)
+		})
+	}
+}
+
+// Synthetic: long text is worked on in parts, and an option at the end of one
+// has its value in the next.
+func TestRedactProcessCommandParts(t *testing.T) {
+	const option = " --token"
+	for _, gap := range []int{0, 1, 5} {
+		long := strings.Repeat("x", maxCommandLength-len(option)-1-gap)
+		got, masked := redactProcessCommand(long+option+" Fixture1 y", nil)
+		assert.True(t, masked, gap)
+		assert.Equal(t, long+option+" "+redactedValue+" y", got)
+	}
+}
+
+func BenchmarkRedactProcessCommand(b *testing.B) {
+	argv := strings.Fields("/usr/bin/kubelet --bootstrap-kubeconfig=/etc/kubernetes/bootstrap-kubelet.conf --kubeconfig=/etc/kubernetes/kubelet.conf --config=/var/lib/kubelet/config.yaml --container-runtime-endpoint=unix:///run/containerd/containerd.sock")
+	command := strings.Join(argv, " ")
+	for b.Loop() {
+		redactProcessCommand(command, argv)
+	}
 }

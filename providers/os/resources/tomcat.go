@@ -277,8 +277,8 @@ func (t *mqlTomcat) pathsFromProcesses(afs *afero.Afero) (string, string) {
 		if !ok {
 			continue
 		}
-		cmd := proc.GetCommand()
-		if cmd.Error != nil || !tomcat.IsCatalinaCommand(cmd.Data) {
+		cmd, err := proc.rawCommand()
+		if err != nil || !tomcat.IsCatalinaCommand(cmd) {
 			continue
 		}
 
@@ -293,7 +293,7 @@ func (t *mqlTomcat) pathsFromProcesses(afs *afero.Afero) (string, string) {
 			}
 		}
 
-		if home, base := tomcat.PathsFromCommand(cmd.Data); home != "" || base != "" {
+		if home, base := tomcat.PathsFromCommand(cmd); home != "" || base != "" {
 			return home, base
 		}
 	}
@@ -374,8 +374,8 @@ func (t *mqlTomcat) runningJVMOptions(afs *afero.Afero, p tomcat.Paths) ([]strin
 		if !ok {
 			continue
 		}
-		cmd := proc.GetCommand()
-		if cmd.Error != nil || !strings.Contains(cmd.Data, tomcat.BootstrapClass) {
+		cmd, err := proc.rawCommand()
+		if err != nil || !strings.Contains(cmd, tomcat.BootstrapClass) {
 			continue
 		}
 		pid := proc.GetPid()
@@ -383,7 +383,7 @@ func (t *mqlTomcat) runningJVMOptions(afs *afero.Afero, p tomcat.Paths) ([]strin
 			continue
 		}
 
-		opts, ok := tomcat.JVMOptionsFromArgs(processArgs(afs, pid.Data, cmd.Data))
+		opts, ok := tomcat.JVMOptionsFromArgs(processArgs(afs, pid.Data, cmd))
 		if !ok {
 			continue
 		}
