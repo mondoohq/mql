@@ -13,6 +13,7 @@ import (
 )
 
 func TestNormalizeRegion(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	for in, want := range map[string]string{"": "us", "us": "us", "EU": "eu", " eu ": "eu"} {
 		got, err := NormalizeRegion(in)
 		require.NoError(t, err, in)
@@ -23,6 +24,7 @@ func TestNormalizeRegion(t *testing.T) {
 }
 
 func TestNewConnectionPicksTheInstance(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	t.Setenv("DIGICERT_API_KEY", "")
 	t.Setenv("DIGICERT_REGION", "")
 	conf := &inventory.Config{
@@ -37,6 +39,7 @@ func TestNewConnectionPicksTheInstance(t *testing.T) {
 }
 
 func TestNewConnectionFallsBackToTheEnvironment(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	t.Setenv("DIGICERT_API_KEY", "from-env")
 	t.Setenv("DIGICERT_REGION", "eu")
 	conn, err := NewDigicertConnection(1, &inventory.Asset{}, &inventory.Config{})
@@ -51,12 +54,14 @@ func TestNewConnectionFallsBackToTheEnvironment(t *testing.T) {
 }
 
 func TestNewConnectionNeedsAKey(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	t.Setenv("DIGICERT_API_KEY", "")
 	_, err := NewDigicertConnection(1, &inventory.Asset{}, &inventory.Config{})
 	assert.ErrorContains(t, err, "API key is required")
 }
 
 func TestAccountIdentifierNamesTheInstance(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	// Account IDs are assigned per instance, so the same number on two
 	// instances must not be one asset.
 	assert.Equal(t, "//platformid.api.mondoo.app/runtime/digicert/eu/account/42", NewAccountIdentifier("eu", 42))
@@ -67,6 +72,7 @@ func TestAccountIdentifierNamesTheInstance(t *testing.T) {
 }
 
 func TestNewConnectionAPIURLOption(t *testing.T) {
+	// Synthetic: connection options and environment; no target is involved.
 	t.Setenv("DIGICERT_API_KEY", "k")
 	t.Setenv("DIGICERT_REGION", "")
 	conn, err := NewDigicertConnection(1, &inventory.Asset{}, &inventory.Config{

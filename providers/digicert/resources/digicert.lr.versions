@@ -25,7 +25,7 @@ digicert.certificate.dnsNames 14.0.0
 digicert.certificate.id 14.0.0
 digicert.certificate.issuedAt 14.0.0
 digicert.certificate.issuerName 14.0.0
-digicert.certificate.keySize 14.0.0
+digicert.certificate.keySizeBits 14.0.0
 digicert.certificate.notAfter 14.0.0
 digicert.certificate.notBefore 14.0.0
 digicert.certificate.order 14.0.0

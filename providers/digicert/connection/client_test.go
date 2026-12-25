@@ -34,6 +34,8 @@ const (
 )
 
 func TestGetSendsTheKeyHeader(t *testing.T) {
+	// Synthetic: a stand-in server that checks the header the client sends;
+	// the instance measured accepts the key in X-DC-DEVKEY.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "test-key", r.Header.Get("X-DC-DEVKEY"))
 		assert.Equal(t, "/account", r.URL.Path)
@@ -122,6 +124,8 @@ func TestGetPagedStopsWhenTheTotalNeverComesTrue(t *testing.T) {
 }
 
 func TestInvalidKeyIsUnauthenticatedForTheAsset(t *testing.T) {
+	// Measured: certcentral.digicert.eu, 2026-12-24. Status 403 with
+	// invalidKeyBody is what the instance returned for an unknown key.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		fmt.Fprint(w, invalidKeyBody)
@@ -180,6 +184,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassifiersRejectTransportErrors(t *testing.T) {
+	// Synthetic: an error that never reached the API; no target showed this.
 	err := errors.New("dial tcp: connection refused")
 	assert.False(t, IsInvalidKey(err))
 	assert.False(t, IsForbidden(err))

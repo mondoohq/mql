@@ -349,8 +349,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"digicert.certificate.signatureHash": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigicertCertificate).GetSignatureHash()).ToDataRes(types.String)
 	},
-	"digicert.certificate.keySize": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlDigicertCertificate).GetKeySize()).ToDataRes(types.Int)
+	"digicert.certificate.keySizeBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDigicertCertificate).GetKeySizeBits()).ToDataRes(types.Int)
 	},
 	"digicert.certificate.thumbprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDigicertCertificate).GetThumbprint()).ToDataRes(types.String)
@@ -708,8 +708,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDigicertCertificate).SignatureHash, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"digicert.certificate.keySize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlDigicertCertificate).KeySize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+	"digicert.certificate.keySizeBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDigicertCertificate).KeySizeBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"digicert.certificate.thumbprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1601,7 +1601,7 @@ type mqlDigicertCertificate struct {
 	CommonName        plugin.TValue[string]
 	DnsNames          plugin.TValue[[]any]
 	SignatureHash     plugin.TValue[string]
-	KeySize           plugin.TValue[int64]
+	KeySizeBits       plugin.TValue[int64]
 	Thumbprint        plugin.TValue[string]
 	SerialNumber      plugin.TValue[string]
 	IssuerName        plugin.TValue[string]
@@ -1660,9 +1660,9 @@ func (c *mqlDigicertCertificate) GetSignatureHash() *plugin.TValue[string] {
 	return &c.SignatureHash
 }
 
-func (c *mqlDigicertCertificate) GetKeySize() *plugin.TValue[int64] {
-	return plugin.GetOrCompute[int64](&c.KeySize, func() (int64, error) {
-		return c.keySize()
+func (c *mqlDigicertCertificate) GetKeySizeBits() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.KeySizeBits, func() (int64, error) {
+		return c.keySizeBits()
 	})
 }
 

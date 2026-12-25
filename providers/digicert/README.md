@@ -60,10 +60,10 @@ mql> digicert.certificates.where(notAfter - time.now < 30 * time.day) { commonNa
 
 **Issued certificates with a key smaller than 3000 bits or a SHA-1 signature**
 
-`keySize` is read from each order, one request per order.
+`keySizeBits` is read from each order, one request per order.
 
 ```shell
-mql> digicert.orders.where(status == "issued") { certificate { commonName keySize signatureHash issuerName } }
+mql> digicert.orders.where(status == "issued") { certificate { commonName keySizeBits signatureHash issuerName } }
 ```
 
 **Domains whose validation for OV certificates has run out**
@@ -97,6 +97,6 @@ means CertCentral does not know the key on that instance: check the key and
   belongs to the other instance. Set `--region`.
 - **`request_limit_exceeded` (429)**: CertCentral limits each key to 1000
   requests per 3 minutes and 100 per 5 seconds. Fields read from the single
-  order (`keySize`, `thumbprint`, `serialNumber`, `notBefore`, `issuedAt`,
+  order (`keySizeBits`, `thumbprint`, `serialNumber`, `notBefore`, `issuedAt`,
   `issuerName`, `validationType`, `autoRenewEnabled`, `dcvMethod`,
   `createdBy`, `expiresAt`) cost one request per order.

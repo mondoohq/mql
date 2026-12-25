@@ -290,14 +290,14 @@ func (r *mqlDigicertCertificate) order() (*mqlDigicertOrder, error) {
 	return r.cacheOrder, nil
 }
 
-func (r *mqlDigicertCertificate) keySize() (int64, error) {
+func (r *mqlDigicertCertificate) keySizeBits() (int64, error) {
 	d, err := r.cacheOrder.fetchDetail()
 	if err != nil {
 		return 0, err
 	}
 	if d.Certificate.KeySize == 0 {
 		// The order has no value yet: null, not an empty one.
-		r.KeySize.State = plugin.StateIsSet | plugin.StateIsNull
+		r.KeySizeBits.State = plugin.StateIsSet | plugin.StateIsNull
 	}
 	return int64(d.Certificate.KeySize), nil
 }

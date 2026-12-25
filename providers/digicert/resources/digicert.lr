@@ -166,9 +166,9 @@ private digicert.domain @defaults("name active") {
 
 // DigiCert CertCentral certificate order
 //
-// Order for a certificate, with the product that was bought, its status and
-// the certificate it issued. Fields that the order list does not carry, such
-// as `validationType` and `autoRenewEnabled`, are read from the single order.
+// Order for a certificate, with the product that was bought, its status, the
+// validation type, the renewal setting, the organization and the certificate
+// it issued.
 private digicert.order @defaults("id status productNameId") {
   // Order ID
   id int
@@ -205,8 +205,8 @@ private digicert.order @defaults("id status productNameId") {
 // DigiCert CertCentral certificate
 //
 // Primary certificate of an order: its names, validity, signature hash and
-// issuing CA. Fields that the order list does not carry, such as `thumbprint`,
-// `serialNumber`, `keySize` and `notBefore`, are read from the single order.
+// issuing CA. The thumbprint, the serial number and the key size identify the
+// certificate and its key.
 private digicert.certificate @defaults("commonName notAfter") {
   // Certificate ID
   id int
@@ -217,7 +217,7 @@ private digicert.certificate @defaults("commonName notAfter") {
   // Hash of the signature algorithm, for example `sha256` or `sha384`
   signatureHash string
   // Size of the public key in bits
-  keySize() int
+  keySizeBits() int
   // SHA-1 thumbprint
   thumbprint() string
   // Serial number
