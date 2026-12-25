@@ -90,7 +90,7 @@ mql run ejbca https://ca.example.com:8443 -c "ejbca.certificates { subjectDn cer
 Profiles that accept 1024 bit keys:
 
 ```shell
-mql run ejbca https://ca.example.com:8443 -c "ejbca.certificateProfiles.where(keySizes.contains(1024)) { name validity }"
+mql run ejbca https://ca.example.com:8443 -c "ejbca.certificateProfiles.where(keySizesBits.contains(1024)) { name validity }"
 ```
 
 ## Notes

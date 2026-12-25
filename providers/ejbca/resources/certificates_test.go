@@ -134,8 +134,14 @@ func TestCertificateProfiles(t *testing.T) {
 	assert.Contains(t, server.GetKeyAlgorithms().Data, "RSA")
 	assert.Contains(t, server.GetKeyAlgorithms().Data, "ML-DSA-65")
 	// The stock profile accepts 1024 bit keys.
-	assert.Contains(t, server.GetKeySizes().Data, int64(1024))
-	assert.Contains(t, server.GetKeySizes().Data, int64(4096))
+	assert.Contains(t, server.GetKeySizesBits().Data, int64(1024))
+	assert.Contains(t, server.GetKeySizesBits().Data, int64(4096))
+	// Measured: EJBCA Community container, 2026-12-25. The SERVER profile names
+	// ANY_CA, and certificateAuthorities returned both CAs of the instance.
+	all := root.GetCertificateAuthorities()
+	require.NoError(t, all.Error)
+	require.NotEmpty(t, all.Data)
+	assert.Equal(t, all.Data, server.GetCertificateAuthorities().Data)
 
 	profileRequests := 0
 	for _, r := range requests {
@@ -258,4 +264,18 @@ func TestParseCRL(t *testing.T) {
 	_, err = parseCRL("AAAA")
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, errNoCRL)
+}
+
+// Synthetic: a profile that names CAs; the profiles measured all name ANY_CA.
+func TestCasNamed(t *testing.T) {
+	root := fixtureRoot(t, nil)
+	all := root.GetCertificateAuthorities()
+	require.NoError(t, all.Error)
+	require.GreaterOrEqual(t, len(all.Data), 2)
+	first := all.Data[0].(*mqlEjbcaCertificateAuthority)
+
+	assert.Equal(t, []any{first}, casNamed([]string{"Not Shown CA", first.Name.Data}, all.Data))
+	assert.Empty(t, casNamed([]string{"Not Shown CA"}, all.Data))
+	assert.Empty(t, casNamed(nil, all.Data))
+	assert.Equal(t, all.Data, casNamed([]string{anyCA}, all.Data))
 }
