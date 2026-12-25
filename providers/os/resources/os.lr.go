@@ -760,6 +760,10 @@ const (
 	ResourceWireguard                                      string = "wireguard"
 	ResourceWireguardInterface                             string = "wireguard.interface"
 	ResourceWireguardPeer                                  string = "wireguard.peer"
+	ResourcePkcs11                                         string = "pkcs11"
+	ResourcePkcs11Module                                   string = "pkcs11.module"
+	ResourcePkcs11Token                                    string = "pkcs11.token"
+	ResourcePkcs11Object                                   string = "pkcs11.object"
 	ResourceZfs                                            string = "zfs"
 	ResourceZfsPool                                        string = "zfs.pool"
 	ResourceZfsPoolVdev                                    string = "zfs.pool.vdev"
@@ -3937,6 +3941,22 @@ func init() {
 		"wireguard.peer": {
 			// to override args, implement: initWireguardPeer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createWireguardPeer,
+		},
+		"pkcs11": {
+			// to override args, implement: initPkcs11(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPkcs11,
+		},
+		"pkcs11.module": {
+			Init:   initPkcs11Module,
+			Create: createPkcs11Module,
+		},
+		"pkcs11.token": {
+			// to override args, implement: initPkcs11Token(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPkcs11Token,
+		},
+		"pkcs11.object": {
+			// to override args, implement: initPkcs11Object(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPkcs11Object,
 		},
 		"zfs": {
 			// to override args, implement: initZfs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -23200,6 +23220,108 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"wireguard.peer.allowedIps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWireguardPeer).GetAllowedIps()).ToDataRes(types.Array(types.String))
+	},
+	"pkcs11.modules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11).GetModules()).ToDataRes(types.Array(types.Resource("pkcs11.module")))
+	},
+	"pkcs11.module.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetPath()).ToDataRes(types.String)
+	},
+	"pkcs11.module.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetName()).ToDataRes(types.String)
+	},
+	"pkcs11.module.cryptokiVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetCryptokiVersion()).ToDataRes(types.String)
+	},
+	"pkcs11.module.manufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetManufacturer()).ToDataRes(types.String)
+	},
+	"pkcs11.module.libraryDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetLibraryDescription()).ToDataRes(types.String)
+	},
+	"pkcs11.module.libraryVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetLibraryVersion()).ToDataRes(types.String)
+	},
+	"pkcs11.module.tokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Module).GetTokens()).ToDataRes(types.Array(types.Resource("pkcs11.token")))
+	},
+	"pkcs11.token.slotId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetSlotId()).ToDataRes(types.String)
+	},
+	"pkcs11.token.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetLabel()).ToDataRes(types.String)
+	},
+	"pkcs11.token.manufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetManufacturer()).ToDataRes(types.String)
+	},
+	"pkcs11.token.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetModel()).ToDataRes(types.String)
+	},
+	"pkcs11.token.serial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetSerial()).ToDataRes(types.String)
+	},
+	"pkcs11.token.hardwareVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetHardwareVersion()).ToDataRes(types.String)
+	},
+	"pkcs11.token.firmwareVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetFirmwareVersion()).ToDataRes(types.String)
+	},
+	"pkcs11.token.initialized": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetInitialized()).ToDataRes(types.Bool)
+	},
+	"pkcs11.token.loginRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetLoginRequired()).ToDataRes(types.Bool)
+	},
+	"pkcs11.token.flags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetFlags()).ToDataRes(types.Array(types.String))
+	},
+	"pkcs11.token.pinMinLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetPinMinLength()).ToDataRes(types.Int)
+	},
+	"pkcs11.token.pinMaxLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetPinMaxLength()).ToDataRes(types.Int)
+	},
+	"pkcs11.token.uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetUri()).ToDataRes(types.String)
+	},
+	"pkcs11.token.mechanisms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetMechanisms()).ToDataRes(types.Array(types.Dict))
+	},
+	"pkcs11.token.objects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Token).GetObjects()).ToDataRes(types.Array(types.Resource("pkcs11.object")))
+	},
+	"pkcs11.object.class": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetClass()).ToDataRes(types.String)
+	},
+	"pkcs11.object.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetKeyType()).ToDataRes(types.String)
+	},
+	"pkcs11.object.keyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetKeyBits()).ToDataRes(types.Int)
+	},
+	"pkcs11.object.curveOid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetCurveOid()).ToDataRes(types.String)
+	},
+	"pkcs11.object.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetLabel()).ToDataRes(types.String)
+	},
+	"pkcs11.object.objectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetObjectId()).ToDataRes(types.String)
+	},
+	"pkcs11.object.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetUsage()).ToDataRes(types.Array(types.String))
+	},
+	"pkcs11.object.access": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetAccess()).ToDataRes(types.Array(types.String))
+	},
+	"pkcs11.object.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetSubject()).ToDataRes(types.String)
+	},
+	"pkcs11.object.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"pkcs11.object.uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPkcs11Object).GetUri()).ToDataRes(types.String)
 	},
 	"zfs.version": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZfs).GetVersion()).ToDataRes(types.String)
@@ -55918,6 +56040,158 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"wireguard.peer.allowedIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWireguardPeer).AllowedIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11).__id, ok = v.Value.(string)
+		return
+	},
+	"pkcs11.modules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11).Modules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).__id, ok = v.Value.(string)
+		return
+	},
+	"pkcs11.module.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.cryptokiVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).CryptokiVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.manufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).Manufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.libraryDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).LibraryDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.libraryVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).LibraryVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.module.tokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Module).Tokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).__id, ok = v.Value.(string)
+		return
+	},
+	"pkcs11.token.slotId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).SlotId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.manufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Manufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.serial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Serial, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.hardwareVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).HardwareVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.firmwareVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).FirmwareVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.initialized": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Initialized, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.loginRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).LoginRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.pinMinLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).PinMinLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.pinMaxLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).PinMaxLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.mechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Mechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.token.objects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Token).Objects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).__id, ok = v.Value.(string)
+		return
+	},
+	"pkcs11.object.class": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Class, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.keyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).KeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.curveOid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).CurveOid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.objectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).ObjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Usage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.access": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Access, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"pkcs11.object.uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPkcs11Object).Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"zfs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -141539,6 +141813,383 @@ func (c *mqlWireguardPeer) GetEndpoint() *plugin.TValue[string] {
 
 func (c *mqlWireguardPeer) GetAllowedIps() *plugin.TValue[[]any] {
 	return &c.AllowedIps
+}
+
+// mqlPkcs11 for the pkcs11 resource
+type mqlPkcs11 struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPkcs11Internal it will be used here
+	Modules plugin.TValue[[]any]
+}
+
+// createPkcs11 creates a new instance of this resource
+func createPkcs11(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPkcs11{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("pkcs11", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPkcs11) MqlName() string {
+	return "pkcs11"
+}
+
+func (c *mqlPkcs11) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPkcs11) GetModules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Modules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("pkcs11", c.__id, "modules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modules()
+	})
+}
+
+// mqlPkcs11Module for the pkcs11.module resource
+type mqlPkcs11Module struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlPkcs11ModuleInternal
+	Path               plugin.TValue[string]
+	Name               plugin.TValue[string]
+	CryptokiVersion    plugin.TValue[string]
+	Manufacturer       plugin.TValue[string]
+	LibraryDescription plugin.TValue[string]
+	LibraryVersion     plugin.TValue[string]
+	Tokens             plugin.TValue[[]any]
+}
+
+// createPkcs11Module creates a new instance of this resource
+func createPkcs11Module(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPkcs11Module{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("pkcs11.module", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPkcs11Module) MqlName() string {
+	return "pkcs11.module"
+}
+
+func (c *mqlPkcs11Module) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPkcs11Module) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlPkcs11Module) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlPkcs11Module) GetCryptokiVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CryptokiVersion, func() (string, error) {
+		return c.cryptokiVersion()
+	})
+}
+
+func (c *mqlPkcs11Module) GetManufacturer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Manufacturer, func() (string, error) {
+		return c.manufacturer()
+	})
+}
+
+func (c *mqlPkcs11Module) GetLibraryDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LibraryDescription, func() (string, error) {
+		return c.libraryDescription()
+	})
+}
+
+func (c *mqlPkcs11Module) GetLibraryVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LibraryVersion, func() (string, error) {
+		return c.libraryVersion()
+	})
+}
+
+func (c *mqlPkcs11Module) GetTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("pkcs11.module", c.__id, "tokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tokens()
+	})
+}
+
+// mqlPkcs11Token for the pkcs11.token resource
+type mqlPkcs11Token struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlPkcs11TokenInternal
+	SlotId          plugin.TValue[string]
+	Label           plugin.TValue[string]
+	Manufacturer    plugin.TValue[string]
+	Model           plugin.TValue[string]
+	Serial          plugin.TValue[string]
+	HardwareVersion plugin.TValue[string]
+	FirmwareVersion plugin.TValue[string]
+	Initialized     plugin.TValue[bool]
+	LoginRequired   plugin.TValue[bool]
+	Flags           plugin.TValue[[]any]
+	PinMinLength    plugin.TValue[int64]
+	PinMaxLength    plugin.TValue[int64]
+	Uri             plugin.TValue[string]
+	Mechanisms      plugin.TValue[[]any]
+	Objects         plugin.TValue[[]any]
+}
+
+// createPkcs11Token creates a new instance of this resource
+func createPkcs11Token(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPkcs11Token{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("pkcs11.token", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPkcs11Token) MqlName() string {
+	return "pkcs11.token"
+}
+
+func (c *mqlPkcs11Token) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPkcs11Token) GetSlotId() *plugin.TValue[string] {
+	return &c.SlotId
+}
+
+func (c *mqlPkcs11Token) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlPkcs11Token) GetManufacturer() *plugin.TValue[string] {
+	return &c.Manufacturer
+}
+
+func (c *mqlPkcs11Token) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlPkcs11Token) GetSerial() *plugin.TValue[string] {
+	return &c.Serial
+}
+
+func (c *mqlPkcs11Token) GetHardwareVersion() *plugin.TValue[string] {
+	return &c.HardwareVersion
+}
+
+func (c *mqlPkcs11Token) GetFirmwareVersion() *plugin.TValue[string] {
+	return &c.FirmwareVersion
+}
+
+func (c *mqlPkcs11Token) GetInitialized() *plugin.TValue[bool] {
+	return &c.Initialized
+}
+
+func (c *mqlPkcs11Token) GetLoginRequired() *plugin.TValue[bool] {
+	return &c.LoginRequired
+}
+
+func (c *mqlPkcs11Token) GetFlags() *plugin.TValue[[]any] {
+	return &c.Flags
+}
+
+func (c *mqlPkcs11Token) GetPinMinLength() *plugin.TValue[int64] {
+	return &c.PinMinLength
+}
+
+func (c *mqlPkcs11Token) GetPinMaxLength() *plugin.TValue[int64] {
+	return &c.PinMaxLength
+}
+
+func (c *mqlPkcs11Token) GetUri() *plugin.TValue[string] {
+	return &c.Uri
+}
+
+func (c *mqlPkcs11Token) GetMechanisms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Mechanisms, func() ([]any, error) {
+		return c.mechanisms()
+	})
+}
+
+func (c *mqlPkcs11Token) GetObjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Objects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("pkcs11.token", c.__id, "objects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.objects()
+	})
+}
+
+// mqlPkcs11Object for the pkcs11.object resource
+type mqlPkcs11Object struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPkcs11ObjectInternal it will be used here
+	Class        plugin.TValue[string]
+	KeyType      plugin.TValue[string]
+	KeyBits      plugin.TValue[int64]
+	CurveOid     plugin.TValue[string]
+	Label        plugin.TValue[string]
+	ObjectId     plugin.TValue[string]
+	Usage        plugin.TValue[[]any]
+	Access       plugin.TValue[[]any]
+	Subject      plugin.TValue[string]
+	SerialNumber plugin.TValue[string]
+	Uri          plugin.TValue[string]
+}
+
+// createPkcs11Object creates a new instance of this resource
+func createPkcs11Object(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPkcs11Object{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("pkcs11.object", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPkcs11Object) MqlName() string {
+	return "pkcs11.object"
+}
+
+func (c *mqlPkcs11Object) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPkcs11Object) GetClass() *plugin.TValue[string] {
+	return &c.Class
+}
+
+func (c *mqlPkcs11Object) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlPkcs11Object) GetKeyBits() *plugin.TValue[int64] {
+	return &c.KeyBits
+}
+
+func (c *mqlPkcs11Object) GetCurveOid() *plugin.TValue[string] {
+	return &c.CurveOid
+}
+
+func (c *mqlPkcs11Object) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlPkcs11Object) GetObjectId() *plugin.TValue[string] {
+	return &c.ObjectId
+}
+
+func (c *mqlPkcs11Object) GetUsage() *plugin.TValue[[]any] {
+	return &c.Usage
+}
+
+func (c *mqlPkcs11Object) GetAccess() *plugin.TValue[[]any] {
+	return &c.Access
+}
+
+func (c *mqlPkcs11Object) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlPkcs11Object) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlPkcs11Object) GetUri() *plugin.TValue[string] {
+	return &c.Uri
 }
 
 // mqlZfs for the zfs resource
