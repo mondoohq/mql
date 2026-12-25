@@ -250,15 +250,17 @@ type cliTokenKey struct {
 }
 
 func (c *cachedCliCredential) GetToken(ctx context.Context, opts policy.TokenRequestOptions) (azcore.AccessToken, error) {
-	// Claims come with a challenge, which means that the service has refused the
-	// token we hold.
-	if opts.Claims != "" {
-		return c.inner.GetToken(ctx, opts)
-	}
-
 	key := cliTokenKey{scopes: strings.Join(opts.Scopes, " "), tenant: opts.TenantID}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	// Claims come with a challenge, which means that the service has refused the
+	// token we hold. Drop it, so that a new `az login` takes effect.
+	if opts.Claims != "" {
+		delete(c.tokens, key)
+		return c.inner.GetToken(ctx, opts)
+	}
+
 	if tk, ok := c.tokens[key]; ok && time.Until(tk.ExpiresOn) > cliTokenExpiryMargin {
 		return tk, nil
 	}

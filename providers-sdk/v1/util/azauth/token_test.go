@@ -337,12 +337,23 @@ func TestCachedCliCredential(t *testing.T) {
 		assert.Equal(t, "token-2", get(t, cred, arm))
 	})
 
-	t.Run("a claims challenge is not answered from the cache", func(t *testing.T) {
-		cred := &cachedCliCredential{inner: &countingCredential{lifetime: time.Hour}}
+	t.Run("a claims challenge drops the refused token", func(t *testing.T) {
+		inner := &countingCredential{lifetime: time.Hour}
+		cred := &cachedCliCredential{inner: inner}
 		assert.Equal(t, "token-1", get(t, cred, arm))
+		assert.Equal(t, "token-2", get(t, cred, vault))
+
+		// the Azure CLI credential answers every challenge with an error that
+		// asks for a new `az login`
+		inner.err = errors.New("az login")
 		challenged := arm
 		challenged.Claims = `{"access_token":{}}`
-		assert.Equal(t, "token-2", get(t, cred, challenged))
+		_, err := cred.GetToken(ctx, challenged)
+		require.Error(t, err)
+
+		inner.err = nil
+		assert.Equal(t, "token-4", get(t, cred, arm), "the refused token must not come back")
+		assert.Equal(t, "token-2", get(t, cred, vault), "tokens of other scopes stay")
 	})
 
 	t.Run("a failure is not remembered", func(t *testing.T) {
