@@ -7439,7 +7439,7 @@ private microsoft.powerbi.artifactAccess @defaults("artifactId displayName artif
 // transport rules, Safe Links and Safe Attachments policies, DKIM signing
 // configuration, authentication policies, Outlook on the web mailbox policies,
 // mailbox audit settings, quarantine policies, retention policies, journal
-// rules, report submission policies, Teams protection policies, and
+// rules, report submission policies, Teams protection policies, spoofed senders, and
 // organization-wide configuration.
 ms365.exchangeonline {
   // Malware filter policies as raw dictionaries
@@ -7623,6 +7623,78 @@ ms365.exchangeonline {
   // default policy has no rule and covers every recipient that no other
   // policy covers.
   antiPhishRules() []ms365.exchangeonline.antiPhishRule
+  // Spoofed senders that spoof intelligence detected in the last 30 days
+  //
+  // One entry per spoofed sender and sending infrastructure, for mail this
+  // organization received. Two kinds of mail are missing here: mail that fails
+  // DMARC where the domain's own policy is quarantine or reject, and senders an
+  // administrator already decided about, which are in
+  // `tenantAllowBlockListSpoofItems` instead.
+  spoofIntelligenceInsights() []ms365.exchangeonline.spoofIntelligenceInsight
+  // Spoofed senders an administrator allowed or blocked
+  //
+  // The spoofed sender entries of the Tenant Allow/Block List. They override
+  // what spoof intelligence decides and never expire.
+  tenantAllowBlockListSpoofItems() []ms365.exchangeonline.tenantAllowBlockListSpoofItem
+}
+
+// Exchange Online spoof intelligence insight
+//
+// Sender returned by Get-SpoofIntelligenceInsight that used a domain without
+// passing email authentication, selected by `spoofedDomain` and
+// `sendingInfrastructure`. `spoofType` tells the organization's own domains
+// (Internal) from the domains of others (External), `action` reports whether
+// spoof intelligence allows or blocks the sender, and `messageCount` and
+// `lastSeenAt` report how much mail arrived and when it last did.
+private ms365.exchangeonline.spoofIntelligenceInsight @defaults("spoofedDomain sendingInfrastructure action") {
+  // Sender that was spoofed
+  //
+  // The email address when the domain belongs to the organization, which can
+  // name a person, and only the domain when it does not. Use `spoofedDomain`
+  // when the address is not needed.
+  spoofedUser string
+  // Domain of the sender that was spoofed
+  spoofedDomain string
+  // Where the mail really came from
+  //
+  // A domain, from the reverse DNS name of the sending server or from a
+  // verified DKIM signature, or the server's network when there is no domain.
+  sendingInfrastructure string
+  // Whether the spoofed domain belongs to the organization (Internal, External)
+  spoofType string
+  // What spoof intelligence does with the sender (Allow, Block)
+  action string
+  // Number of messages received
+  messageCount int
+  // When the sender was last seen
+  lastSeenAt time
+}
+
+// Exchange Online spoofed sender entry of the Tenant Allow/Block List
+//
+// Decision of an administrator about a pair of spoofed sender and sending
+// infrastructure, returned by Get-TenantAllowBlockListSpoofItems and selected
+// by `spoofedDomain` and `sendingInfrastructure`. An entry whose `action` is
+// Allow lets mail in that did not pass email authentication, so an entry with
+// a wildcard on either side deserves a review.
+private ms365.exchangeonline.tenantAllowBlockListSpoofItem @defaults("spoofedDomain sendingInfrastructure action") {
+  // Entry identity
+  identity string
+  // Sender the entry is about
+  //
+  // An email address, which can name a person, a domain, or `*` for every
+  // sender. Use `spoofedDomain` when the address is not needed.
+  spoofedUser string
+  // Domain of the sender the entry is about, or `*` for every sender
+  spoofedDomain string
+  // Where the mail comes from
+  //
+  // A domain, a network such as `192.0.2.0/24`, or `*` for every source.
+  sendingInfrastructure string
+  // Whether the spoofed domain belongs to the organization (Internal, External)
+  spoofType string
+  // What happens to the mail (Allow, Block)
+  action string
 }
 
 // Exchange Online preset security policy rule

@@ -238,6 +238,8 @@ const (
 	ResourceMicrosoftPowerbiCapacity                                                                     string = "microsoft.powerbi.capacity"
 	ResourceMicrosoftPowerbiArtifactAccess                                                               string = "microsoft.powerbi.artifactAccess"
 	ResourceMs365Exchangeonline                                                                          string = "ms365.exchangeonline"
+	ResourceMs365ExchangeonlineSpoofIntelligenceInsight                                                  string = "ms365.exchangeonline.spoofIntelligenceInsight"
+	ResourceMs365ExchangeonlineTenantAllowBlockListSpoofItem                                             string = "ms365.exchangeonline.tenantAllowBlockListSpoofItem"
 	ResourceMs365ExchangeonlineProtectionPolicyRule                                                      string = "ms365.exchangeonline.protectionPolicyRule"
 	ResourceMs365ExchangeonlineMailboxAuditBypassAssociation                                             string = "ms365.exchangeonlineMailboxAuditBypassAssociation"
 	ResourceMs365ExchangeonlineSecurityAndCompliance                                                     string = "ms365.exchangeonline.securityAndCompliance"
@@ -1173,6 +1175,14 @@ func init() {
 		"ms365.exchangeonline": {
 			// to override args, implement: initMs365Exchangeonline(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMs365Exchangeonline,
+		},
+		"ms365.exchangeonline.spoofIntelligenceInsight": {
+			// to override args, implement: initMs365ExchangeonlineSpoofIntelligenceInsight(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMs365ExchangeonlineSpoofIntelligenceInsight,
+		},
+		"ms365.exchangeonline.tenantAllowBlockListSpoofItem": {
+			// to override args, implement: initMs365ExchangeonlineTenantAllowBlockListSpoofItem(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMs365ExchangeonlineTenantAllowBlockListSpoofItem,
 		},
 		"ms365.exchangeonline.protectionPolicyRule": {
 			// to override args, implement: initMs365ExchangeonlineProtectionPolicyRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -7310,6 +7320,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ms365.exchangeonline.antiPhishRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365Exchangeonline).GetAntiPhishRules()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.antiPhishRule")))
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsights": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365Exchangeonline).GetSpoofIntelligenceInsights()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.spoofIntelligenceInsight")))
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItems": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365Exchangeonline).GetTenantAllowBlockListSpoofItems()).ToDataRes(types.Array(types.Resource("ms365.exchangeonline.tenantAllowBlockListSpoofItem")))
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofedUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetSpoofedUser()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofedDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetSpoofedDomain()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.sendingInfrastructure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetSendingInfrastructure()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetSpoofType()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetAction()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.messageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetMessageCount()).ToDataRes(types.Int)
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.lastSeenAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).GetLastSeenAt()).ToDataRes(types.Time)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.identity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetIdentity()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofedUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetSpoofedUser()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofedDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetSpoofedDomain()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.sendingInfrastructure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetSendingInfrastructure()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetSpoofType()).ToDataRes(types.String)
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).GetAction()).ToDataRes(types.String)
 	},
 	"ms365.exchangeonline.protectionPolicyRule.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMs365ExchangeonlineProtectionPolicyRule).GetIdentity()).ToDataRes(types.String)
@@ -17501,6 +17556,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ms365.exchangeonline.antiPhishRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMs365Exchangeonline).AntiPhishRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsights": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365Exchangeonline).SpoofIntelligenceInsights, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItems": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365Exchangeonline).TenantAllowBlockListSpoofItems, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).__id, ok = v.Value.(string)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofedUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).SpoofedUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofedDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).SpoofedDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.sendingInfrastructure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).SendingInfrastructure, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.spoofType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).SpoofType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.messageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).MessageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.spoofIntelligenceInsight.lastSeenAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineSpoofIntelligenceInsight).LastSeenAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).__id, ok = v.Value.(string)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).Identity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofedUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).SpoofedUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofedDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).SpoofedDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.sendingInfrastructure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).SendingInfrastructure, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.spoofType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).SpoofType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ms365.exchangeonline.tenantAllowBlockListSpoofItem.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ms365.exchangeonline.protectionPolicyRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42134,6 +42257,8 @@ type mqlMs365Exchangeonline struct {
 	SafeLinksRules                   plugin.TValue[[]any]
 	SafeAttachmentRules              plugin.TValue[[]any]
 	AntiPhishRules                   plugin.TValue[[]any]
+	SpoofIntelligenceInsights        plugin.TValue[[]any]
+	TenantAllowBlockListSpoofItems   plugin.TValue[[]any]
 }
 
 // createMs365Exchangeonline creates a new instance of this resource
@@ -42738,6 +42863,181 @@ func (c *mqlMs365Exchangeonline) GetAntiPhishRules() *plugin.TValue[[]any] {
 
 		return c.antiPhishRules()
 	})
+}
+
+func (c *mqlMs365Exchangeonline) GetSpoofIntelligenceInsights() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SpoofIntelligenceInsights, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline", c.__id, "spoofIntelligenceInsights")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.spoofIntelligenceInsights()
+	})
+}
+
+func (c *mqlMs365Exchangeonline) GetTenantAllowBlockListSpoofItems() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TenantAllowBlockListSpoofItems, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ms365.exchangeonline", c.__id, "tenantAllowBlockListSpoofItems")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tenantAllowBlockListSpoofItems()
+	})
+}
+
+// mqlMs365ExchangeonlineSpoofIntelligenceInsight for the ms365.exchangeonline.spoofIntelligenceInsight resource
+type mqlMs365ExchangeonlineSpoofIntelligenceInsight struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMs365ExchangeonlineSpoofIntelligenceInsightInternal it will be used here
+	SpoofedUser           plugin.TValue[string]
+	SpoofedDomain         plugin.TValue[string]
+	SendingInfrastructure plugin.TValue[string]
+	SpoofType             plugin.TValue[string]
+	Action                plugin.TValue[string]
+	MessageCount          plugin.TValue[int64]
+	LastSeenAt            plugin.TValue[*time.Time]
+}
+
+// createMs365ExchangeonlineSpoofIntelligenceInsight creates a new instance of this resource
+func createMs365ExchangeonlineSpoofIntelligenceInsight(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMs365ExchangeonlineSpoofIntelligenceInsight{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ms365.exchangeonline.spoofIntelligenceInsight", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) MqlName() string {
+	return "ms365.exchangeonline.spoofIntelligenceInsight"
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetSpoofedUser() *plugin.TValue[string] {
+	return &c.SpoofedUser
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetSpoofedDomain() *plugin.TValue[string] {
+	return &c.SpoofedDomain
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetSendingInfrastructure() *plugin.TValue[string] {
+	return &c.SendingInfrastructure
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetSpoofType() *plugin.TValue[string] {
+	return &c.SpoofType
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetMessageCount() *plugin.TValue[int64] {
+	return &c.MessageCount
+}
+
+func (c *mqlMs365ExchangeonlineSpoofIntelligenceInsight) GetLastSeenAt() *plugin.TValue[*time.Time] {
+	return &c.LastSeenAt
+}
+
+// mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem for the ms365.exchangeonline.tenantAllowBlockListSpoofItem resource
+type mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMs365ExchangeonlineTenantAllowBlockListSpoofItemInternal it will be used here
+	Identity              plugin.TValue[string]
+	SpoofedUser           plugin.TValue[string]
+	SpoofedDomain         plugin.TValue[string]
+	SendingInfrastructure plugin.TValue[string]
+	SpoofType             plugin.TValue[string]
+	Action                plugin.TValue[string]
+}
+
+// createMs365ExchangeonlineTenantAllowBlockListSpoofItem creates a new instance of this resource
+func createMs365ExchangeonlineTenantAllowBlockListSpoofItem(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ms365.exchangeonline.tenantAllowBlockListSpoofItem", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) MqlName() string {
+	return "ms365.exchangeonline.tenantAllowBlockListSpoofItem"
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetIdentity() *plugin.TValue[string] {
+	return &c.Identity
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetSpoofedUser() *plugin.TValue[string] {
+	return &c.SpoofedUser
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetSpoofedDomain() *plugin.TValue[string] {
+	return &c.SpoofedDomain
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetSendingInfrastructure() *plugin.TValue[string] {
+	return &c.SendingInfrastructure
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetSpoofType() *plugin.TValue[string] {
+	return &c.SpoofType
+}
+
+func (c *mqlMs365ExchangeonlineTenantAllowBlockListSpoofItem) GetAction() *plugin.TValue[string] {
+	return &c.Action
 }
 
 // mqlMs365ExchangeonlineProtectionPolicyRule for the ms365.exchangeonline.protectionPolicyRule resource
