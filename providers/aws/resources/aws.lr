@@ -19678,9 +19678,8 @@ private aws.route53.record @defaults("name type") {
   // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
   // for other record types, for alias records and for addresses outside AWS.
   // An AWS address that the account no longer holds can be allocated by
-  // someone else, who then receives the traffic for this name. The ranges are
-  // downloaded once per scan; the field returns an error when the download
-  // fails.
+  // someone else, who then receives the traffic for this name. Returns an
+  // error when the published ranges cannot be read.
   awsAddresses() []string
   // Alias target configuration for AWS resource aliases
   //
