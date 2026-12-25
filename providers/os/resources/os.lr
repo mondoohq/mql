@@ -11338,6 +11338,21 @@ docker.container @defaults("names.first status"){
   // Set by the container or, when it sets none, by the image's `USER`, for
   // example `1000:1000` or `nginx`.
   user() string
+  // Environment variables of the container, mapped to their values
+  //
+  // The variables set for the container and those of its image, which its main
+  // process starts with. Secrets are replaced with `<redacted>`: the values of
+  // variables that are named like a secret (`POSTGRES_PASSWORD`), and passwords
+  // and tokens inside another value, such as a URL. A secret that is not
+  // recognized is shown. `environmentSecrets` lists the variables that were
+  // masked.
+  environment() map[string]string
+  // Names of the environment variables with a secret that was masked in `environment`
+  //
+  // Everyone who can use the container engine can read these secrets, also
+  // after the container stopped. Pass them in a file instead, for example as a
+  // mounted secret with `POSTGRES_PASSWORD_FILE`.
+  environmentSecrets() []string
   // Network mode (e.g., bridge, host, none, container:<id>)
   networkMode() string
   // PID namespace mode, `host` when it shares the host's processes, empty when private
@@ -12869,6 +12884,21 @@ podman.container @defaults("name state imageName") {
   readOnlyRootfs() bool
   // Account the main process runs as, empty when it runs as root
   user() string
+  // Environment variables of the container, mapped to their values
+  //
+  // The variables set for the container and those of its image, which its main
+  // process starts with. Secrets are replaced with `<redacted>`: the values of
+  // variables that are named like a secret (`POSTGRES_PASSWORD`), and passwords
+  // and tokens inside another value, such as a URL. A secret that is not
+  // recognized is shown. `environmentSecrets` lists the variables that were
+  // masked.
+  environment() map[string]string
+  // Names of the environment variables with a secret that was masked in `environment`
+  //
+  // Everyone who can use the container engine can read these secrets, also
+  // after the container stopped. Pass them in a file instead, for example as a
+  // mounted secret with `POSTGRES_PASSWORD_FILE`.
+  environmentSecrets() []string
   // Network mode (e.g., bridge, host, none, container:<id>)
   networkMode() string
   // PID namespace mode (e.g., private, host)
@@ -14834,6 +14864,23 @@ process @defaults("executable pid state") {
   // input instead. `processes.where(possibleSecret)` finds these processes.
   // False when a secret was not recognized.
   possibleSecret() bool
+  // Environment variables the process was started with, mapped to their values
+  //
+  // Secrets are replaced with `<redacted>`: the values of variables that are
+  // named like a secret (`DB_PASSWORD`), and passwords and tokens inside
+  // another value, such as a URL. A secret that is not recognized is shown.
+  // `environmentSecrets` lists the variables that were masked. Changes a
+  // process made to its own environment after the start are not included.
+  //
+  // Read on Linux from `/proc/<pid>/environ`, which only the user of the
+  // process and root can read. Other systems report an error.
+  environment() map[string]string
+  // Names of the environment variables with a secret that was masked in `environment`
+  //
+  // A process passes its environment on to the programs it starts, and
+  // programs often write it to logs and crash reports. For example
+  // `processes.where(environmentSecrets != empty) { executable environmentSecrets }`.
+  environmentSecrets() []string
   // User the process runs as
   //
   // The account with the effective user ID of the process. Null when no

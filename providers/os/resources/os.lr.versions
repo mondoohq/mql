@@ -1710,6 +1710,8 @@ docker.container.device.containerPath 14.17.1
 docker.container.device.hostPath 14.17.1
 docker.container.device.permissions 14.17.1
 docker.container.devices 14.17.1
+docker.container.environment 14.78.3
+docker.container.environmentSecrets 14.78.3
 docker.container.hasHealthcheck 14.17.1
 docker.container.healthStatus 14.17.1
 docker.container.healthcheckInterval 14.17.1
@@ -5541,6 +5543,8 @@ podman.container.device.hostPath 14.17.1
 podman.container.device.permissions 14.17.1
 podman.container.devices 14.17.1
 podman.container.effectiveCapabilities 13.40.5
+podman.container.environment 14.78.3
+podman.container.environmentSecrets 14.78.3
 podman.container.exitCode 13.40.5
 podman.container.hasHealthcheck 14.17.1
 podman.container.healthStatus 14.17.1
@@ -5769,6 +5773,8 @@ privatekey.publicKeyBits 13.34.4
 privatekey.spkiSha256 14.78.3
 process 9.0.1
 process.command 9.0.1
+process.environment 14.78.3
+process.environmentSecrets 14.78.3
 process.executable 9.0.1
 process.flags 9.0.1
 process.pid 9.0.1
