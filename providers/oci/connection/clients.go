@@ -84,10 +84,10 @@ import (
 // be mutated after it is published. BaseClient.Call takes a value receiver and
 // prepareRequest writes nothing back to the client, so concurrent requests are
 // safe - but SetRegion, SetCustomClientConfiguration and the HTTPClient swaps in
-// useSharedTransport and failFastOnUnreachableRegion all write to the client.
-// Those happen inside the build closure below, before the client is ever
-// visible to another goroutine, and nothing outside this file touches a client
-// afterwards.
+// useSharedTransport, retryThrottled and failFastOnUnreachableRegion all write
+// to the client. Those happen inside the build closure below, before the client
+// is ever visible to another goroutine, and nothing outside this file touches a
+// client afterwards.
 
 // cachedClient returns the client stored under key, building it on first use.
 //
@@ -153,6 +153,7 @@ func regionalClient[T any, PT ociClient[T]](
 		}
 		regioned := PT(&client)
 		useSharedTransport(regioned)
+		retryThrottled(regioned)
 		regioned.SetRegion(region)
 		return regioned, nil
 	})
@@ -231,6 +232,7 @@ func (c *OciConnection) IdentityDomainsClient(endpoint string) (*identitydomains
 			return nil, err
 		}
 		useSharedTransport(&client)
+		retryThrottled(&client)
 		client.Interceptor = collapseScimAttributeSets
 		return &client, nil
 	})
@@ -463,6 +465,7 @@ func (c *OciConnection) KmsManagementClient(endpoint string) (*keymanagement.Kms
 			return nil, err
 		}
 		useSharedTransport(&client)
+		retryThrottled(&client)
 		return &client, nil
 	})
 }
