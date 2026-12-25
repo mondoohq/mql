@@ -1342,6 +1342,15 @@ func findProviders(path string) ([]*Provider, error) {
 		return nil, errors.New("path is overly permissive, make sure it is not writable to others or the group: " + path)
 	}
 
+	checked := []string{path}
+	if path == SystemPath {
+		// whoever can change the parent folder can replace this one
+		checked = append(checked, filepath.Dir(path))
+	}
+	if err := config.CheckPathPermissions(checked...); err != nil {
+		return nil, err
+	}
+
 	log.Debug().Str("path", path).Msg("searching providers in path")
 	files, err := afero.ReadDir(config.AppFs, path)
 	if err != nil {
@@ -1359,6 +1368,10 @@ func findProviders(path string) ([]*Provider, error) {
 	var res []*Provider
 	for name := range candidates {
 		pdir := filepath.Join(path, name)
+		if err := checkProviderFiles(pdir); err != nil {
+			log.Error().Err(err).Str("path", pdir).Msg("refusing to load provider")
+			continue
+		}
 		provider, err := readProviderDir(pdir)
 		if err != nil {
 			return nil, err
@@ -1369,6 +1382,12 @@ func findProviders(path string) ([]*Provider, error) {
 	}
 
 	return res, nil
+}
+
+// checkProviderFiles checks the permissions of a provider's folder and files.
+func checkProviderFiles(pdir string) error {
+	file := filepath.Join(pdir, filepath.Base(pdir))
+	return config.CheckPathPermissions(pdir, file+".exe", file+".json", file+".resources.json")
 }
 
 func readProviderDir(pdir string) (*Provider, error) {
