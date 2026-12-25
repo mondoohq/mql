@@ -296,6 +296,7 @@ use (
    ./mql/providers/clickhousedb
    ./mql/providers/cloudflare
    ./mql/providers/cloudformation
+   ./mql/providers/cloudfoundry
    ./mql/providers/cockroachdb
    ./mql/providers/codesphere
    ./mql/providers/consul

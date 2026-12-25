@@ -1,0 +1,111 @@
+{
+  "pagination": {
+    "total_results": 2,
+    "total_pages": 1,
+    "next": null
+  },
+  "resources": [
+    {
+      "guid": "35ca2641-7e43-4183-a1ec-c9aa83e22f4c",
+      "protocol": "http",
+      "port": null,
+      "host": "web",
+      "path": "",
+      "url": "web.apps-127-0-0-1.nip.io",
+      "destinations": [
+        {
+          "guid": "911c0691-f67b-474b-9a51-4d591199e98a",
+          "app": {
+            "guid": "f7a8eb38-0fc5-49df-99e3-5214679461d1",
+            "process": {
+              "type": "web"
+            }
+          },
+          "weight": null,
+          "port": 8080,
+          "protocol": "http1"
+        }
+      ],
+      "created_at": "2026-12-24T16:35:15Z",
+      "updated_at": "2026-12-24T16:35:19Z",
+      "relationships": {
+        "domain": {
+          "data": {
+            "guid": "default-domain"
+          }
+        },
+        "space": {
+          "data": {
+            "guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b"
+          }
+        }
+      },
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-15",
+          "korifi.cloudfoundry.org/domain-guid": "default-domain",
+          "korifi.cloudfoundry.org/guid": "35ca2641-7e43-4183-a1ec-c9aa83e22f4c",
+          "korifi.cloudfoundry.org/route-host": "web",
+          "korifi.cloudfoundry.org/space-guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b",
+          "korifi.cloudfoundry.org/unmapped": "false",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-19"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/app-guids": "f7a8eb38-0fc5-49df-99e3-5214679461d1",
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+        }
+      }
+    },
+    {
+      "guid": "45b47586-e4a9-4ba5-891b-21c5ff2ed19e",
+      "protocol": "http",
+      "port": null,
+      "host": "api",
+      "path": "",
+      "url": "api.apps-127-0-0-1.nip.io",
+      "destinations": [
+        {
+          "guid": "d741f3b0-f346-4fc1-9ebc-2dad11654d7f",
+          "app": {
+            "guid": "565960a2-50c4-44d5-9994-5aa97446dd89",
+            "process": {
+              "type": "web"
+            }
+          },
+          "weight": null,
+          "port": null,
+          "protocol": null
+        }
+      ],
+      "created_at": "2026-12-24T16:35:41Z",
+      "updated_at": "2026-12-24T16:35:41Z",
+      "relationships": {
+        "domain": {
+          "data": {
+            "guid": "default-domain"
+          }
+        },
+        "space": {
+          "data": {
+            "guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c"
+          }
+        }
+      },
+      "metadata": {
+        "labels": {
+          "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-41",
+          "korifi.cloudfoundry.org/domain-guid": "default-domain",
+          "korifi.cloudfoundry.org/guid": "45b47586-e4a9-4ba5-891b-21c5ff2ed19e",
+          "korifi.cloudfoundry.org/route-host": "api",
+          "korifi.cloudfoundry.org/space-guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c",
+          "korifi.cloudfoundry.org/unmapped": "false",
+          "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-41"
+        },
+        "annotations": {
+          "korifi.cloudfoundry.org/app-guids": "565960a2-50c4-44d5-9994-5aa97446dd89",
+          "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+        }
+      }
+    }
+  ]
+}

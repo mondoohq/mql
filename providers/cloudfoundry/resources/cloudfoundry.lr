@@ -1,0 +1,401 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+option provider = "go.mondoo.com/mql/providers/cloudfoundry"
+option go_package = "go.mondoo.com/mql/providers/cloudfoundry/resources"
+option root = "cloudfoundry"
+
+// Cloud Foundry foundation
+//
+// A Cloud Foundry foundation as its Cloud Controller API (v3) shows it to the
+// login of the scan: organizations, spaces, apps, routes, domains, service
+// instances and their bindings, buildpacks, stacks, roles, security groups and
+// feature flags. Orgs and spaces outside the roles of the login are left out.
+// Audits include apps on outdated buildpacks or stacks, apps with SSH access,
+// routes without an app, and who holds which role.
+cloudfoundry @root {
+  // Name of the foundation, as its operator set it
+  name() string
+  // Build of the platform, as its operator set it
+  build() string
+  // Description of the foundation
+  description() string
+  // Version of the Cloud Controller API
+  apiVersion() string
+  // Organizations
+  organizations() []cloudfoundry.organization
+  // Spaces of all organizations
+  spaces() []cloudfoundry.space
+  // Apps of all spaces
+  apps() []cloudfoundry.app
+  // Routes of all spaces
+  routes() []cloudfoundry.route
+  // Domains that routes can use
+  domains() []cloudfoundry.domain
+  // Service instances of all spaces
+  serviceInstances() []cloudfoundry.serviceInstance
+  // Bindings of service instances to apps, and service keys
+  serviceBindings() []cloudfoundry.serviceBinding
+  // Buildpacks the foundation offers
+  buildpacks() []cloudfoundry.buildpack
+  // Stacks the foundation offers
+  stacks() []cloudfoundry.stack
+  // Role assignments in organizations and spaces
+  roles() []cloudfoundry.role
+  // Users the login can see
+  users() []cloudfoundry.user
+  // Application security groups
+  securityGroups() []cloudfoundry.securityGroup
+  // Feature flags of the foundation
+  featureFlags() []cloudfoundry.featureFlag
+}
+
+// Cloud Foundry organization
+private cloudfoundry.organization @defaults("name") {
+  // GUID of the organization
+  id string
+  // Name of the organization
+  name string
+  // Whether the organization is suspended
+  suspended bool
+  // Time the organization was created
+  createdAt time
+  // Time the organization was last changed
+  updatedAt time
+  // Labels
+  labels map[string]string
+  // Annotations
+  annotations map[string]string
+  // Spaces of the organization
+  spaces() []cloudfoundry.space
+  // Role assignments in the organization
+  roles() []cloudfoundry.role
+}
+
+// Cloud Foundry space
+private cloudfoundry.space @defaults("name") {
+  // GUID of the space
+  id string
+  // Name of the space
+  name string
+  // Time the space was created
+  createdAt time
+  // Time the space was last changed
+  updatedAt time
+  // Labels
+  labels map[string]string
+  // Annotations
+  annotations map[string]string
+  // Organization of the space
+  organization() cloudfoundry.organization
+  // Apps of the space
+  apps() []cloudfoundry.app
+  // Routes of the space
+  routes() []cloudfoundry.route
+  // Service instances of the space
+  serviceInstances() []cloudfoundry.serviceInstance
+  // Role assignments in the space
+  roles() []cloudfoundry.role
+}
+
+// Cloud Foundry app
+private cloudfoundry.app @defaults("name state") {
+  // GUID of the app
+  id string
+  // Name of the app
+  name string
+  // Desired state
+  //
+  // STARTED or STOPPED.
+  state string
+  // How the app is built
+  //
+  // One of buildpack, cnb or docker.
+  lifecycleType string
+  // Buildpacks the app asks for
+  //
+  // Empty when the foundation picks the buildpack, and for docker apps.
+  buildpackNames []string
+  // Stack the app asks for
+  stackName string
+  // Time the app was created
+  createdAt time
+  // Time the app was last changed
+  updatedAt time
+  // Labels
+  labels map[string]string
+  // Annotations
+  annotations map[string]string
+  // Space of the app
+  space() cloudfoundry.space
+  // Processes of the app
+  processes() []cloudfoundry.process
+  // Routes that lead to the app
+  routes() []cloudfoundry.route
+  // Bindings of service instances to the app
+  serviceBindings() []cloudfoundry.serviceBinding
+  // Droplet the app runs
+  droplet() cloudfoundry.droplet
+  // Whether SSH access to the app's containers is possible
+  sshEnabled() bool
+  // Names of the environment variables set on the app
+  //
+  // Only the names. The values often hold credentials and are not read into results.
+  environmentVariableNames() []string
+}
+
+// Cloud Foundry process
+private cloudfoundry.process @defaults("type instances") {
+  // GUID of the process
+  id string
+  // Type of the process, for example web or worker
+  type string
+  // Number of instances asked for
+  instances int
+  // Memory limit of an instance in megabytes
+  memoryMb int
+  // Disk limit of an instance in megabytes
+  diskMb int
+  // Kind of health check
+  //
+  // One of port, process or http.
+  healthCheckType string
+  // Time the process was created
+  createdAt time
+  // Time the process was last changed
+  updatedAt time
+  // App of the process
+  app() cloudfoundry.app
+}
+
+// Cloud Foundry droplet
+private cloudfoundry.droplet @defaults("id state") {
+  // GUID of the droplet
+  id string
+  // State of the droplet, for example STAGED
+  state string
+  // Container image, for a docker app
+  image string
+  // Stack the droplet was built on
+  stackName string
+  // Buildpacks that built the droplet
+  //
+  // Each entry holds `name`, `version`, `buildpackName` and `detectOutput`.
+  buildpacks []dict
+  // Time the droplet was created
+  createdAt time
+}
+
+// Cloud Foundry route
+private cloudfoundry.route @defaults("url") {
+  // GUID of the route
+  id string
+  // Host name part of the route
+  host string
+  // Path of the route
+  path string
+  // Address of the route: host, domain, port and path
+  url string
+  // Protocol of the route
+  //
+  // http or tcp.
+  protocol string
+  // Port of a tcp route
+  port int
+  // Destinations of the route
+  //
+  // Each entry holds `appId`, `processType`, `port` and `protocol`.
+  destinations []dict
+  // Time the route was created
+  createdAt time
+  // Time the route was last changed
+  updatedAt time
+  // Domain of the route
+  domain() cloudfoundry.domain
+  // Space of the route
+  space() cloudfoundry.space
+  // Apps the route leads to
+  apps() []cloudfoundry.app
+}
+
+// Cloud Foundry domain
+private cloudfoundry.domain @defaults("name") {
+  // GUID of the domain
+  id string
+  // Name of the domain
+  name string
+  // Whether the domain is only reachable between apps
+  internal bool
+  // Protocols routes on the domain can use
+  supportedProtocols []string
+  // Time the domain was created
+  createdAt time
+  // Time the domain was last changed
+  updatedAt time
+  // Organization that owns the domain
+  //
+  // Null for a domain shared with all organizations.
+  organization() cloudfoundry.organization
+}
+
+// Cloud Foundry service instance
+private cloudfoundry.serviceInstance @defaults("name type") {
+  // GUID of the service instance
+  id string
+  // Name of the service instance
+  name string
+  // Kind of service instance
+  //
+  // managed or user-provided.
+  type string
+  // Tags
+  tags []string
+  // State of the last operation
+  //
+  // One of initial, in progress, succeeded or failed.
+  state string
+  // Time the service instance was created
+  createdAt time
+  // Time the service instance was last changed
+  updatedAt time
+  // Space of the service instance
+  space() cloudfoundry.space
+  // Bindings of the service instance
+  bindings() []cloudfoundry.serviceBinding
+}
+
+// Cloud Foundry service credential binding
+private cloudfoundry.serviceBinding @defaults("type") {
+  // GUID of the binding
+  id string
+  // Name of the binding
+  name string
+  // Kind of binding
+  //
+  // app for a binding to an app, key for a service key.
+  type string
+  // Time the binding was created
+  createdAt time
+  // Time the binding was last changed
+  updatedAt time
+  // App the binding belongs to
+  //
+  // Null for a service key.
+  app() cloudfoundry.app
+  // Service instance the binding belongs to
+  serviceInstance() cloudfoundry.serviceInstance
+}
+
+// Cloud Foundry buildpack
+private cloudfoundry.buildpack @defaults("name") {
+  // GUID of the buildpack
+  //
+  // Null on a foundation that gives buildpacks no GUID.
+  id string
+  // Name of the buildpack
+  name string
+  // Stack the buildpack is for
+  stackName string
+  // File the buildpack was uploaded as, which usually names its version
+  filename string
+  // Position in the order in which buildpacks are tried
+  position int
+  // Whether the buildpack can be used for staging
+  enabled bool
+  // Whether the buildpack is locked against updates
+  locked bool
+  // Time the buildpack was created
+  createdAt time
+  // Time the buildpack was last changed
+  updatedAt time
+}
+
+// Cloud Foundry stack
+private cloudfoundry.stack @defaults("name") {
+  // GUID of the stack
+  //
+  // Null on a foundation that gives stacks no GUID.
+  id string
+  // Name of the stack
+  name string
+  // Description of the stack
+  description string
+  // Time the stack was created
+  createdAt time
+  // Time the stack was last changed
+  updatedAt time
+}
+
+// Cloud Foundry role assignment
+private cloudfoundry.role @defaults("type") {
+  // GUID of the role assignment
+  id string
+  // Role
+  //
+  // For example organization_manager, organization_auditor, space_developer or space_auditor.
+  type string
+  // Time the role was assigned
+  createdAt time
+  // User who holds the role
+  user() cloudfoundry.user
+  // Organization the role is for
+  //
+  // Null for a role in a space.
+  organization() cloudfoundry.organization
+  // Space the role is for
+  //
+  // Null for a role in an organization.
+  space() cloudfoundry.space
+}
+
+// Cloud Foundry user
+private cloudfoundry.user @defaults("id name") {
+  // GUID of the user
+  id string
+  // Name of the user
+  //
+  // Null for a UAA client, and when the foundation does not show it to the login.
+  name string
+  // Name to show for the user
+  //
+  // The user name, or the client ID for a UAA client.
+  presentationName string
+  // Identity provider the user comes from
+  origin string
+  // Role assignments of the user
+  roles() []cloudfoundry.role
+}
+
+// Cloud Foundry application security group
+private cloudfoundry.securityGroup @defaults("name") {
+  // GUID of the security group
+  id string
+  // Name of the security group
+  name string
+  // Whether the group applies to running apps in all spaces
+  globallyEnabledRunning bool
+  // Whether the group applies to staging apps in all spaces
+  globallyEnabledStaging bool
+  // Egress rules
+  //
+  // Each entry holds `protocol`, `destination`, `ports`, `type`, `code`, `description` and `log`.
+  rules []dict
+  // Time the security group was created
+  createdAt time
+  // Time the security group was last changed
+  updatedAt time
+  // Spaces in which the group applies to running apps
+  runningSpaces() []cloudfoundry.space
+  // Spaces in which the group applies to staging apps
+  stagingSpaces() []cloudfoundry.space
+}
+
+// Cloud Foundry feature flag
+private cloudfoundry.featureFlag @defaults("name enabled") {
+  // Name of the feature flag
+  name string
+  // Whether the feature is on
+  enabled bool
+  // Time the feature flag was last changed
+  updatedAt time
+}

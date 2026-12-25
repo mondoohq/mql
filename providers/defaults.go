@@ -426,6 +426,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"cloudfoundry": {
+		Provider: &plugin.Provider{
+			Name:            "cloudfoundry",
+			ID:              "go.mondoo.com/mql/providers/cloudfoundry",
+			ConnectionTypes: []string{"cloudfoundry"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "cloudfoundry",
+					Use:   "cloudfoundry API_URL",
+					Short: "a Cloud Foundry foundation",
+				},
+			},
+		},
+	},
+
 	"cockroachdb": {
 		Provider: &plugin.Provider{
 			Name:            "cockroachdb",

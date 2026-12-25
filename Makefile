@@ -244,6 +244,7 @@ PROVIDERS := \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cloudfoundry \
 	cockroachdb \
 	codesphere \
 	consul \

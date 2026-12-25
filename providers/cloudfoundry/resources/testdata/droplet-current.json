@@ -1,0 +1,41 @@
+{
+  "guid": "ba1860a2-1084-4e70-84ae-e160b0de9667",
+  "created_at": "2026-12-24T16:35:15Z",
+  "updated_at": "2026-12-24T16:35:17Z",
+  "state": "STAGED",
+  "error": null,
+  "lifecycle": {
+    "type": "docker",
+    "data": {
+      "buildpacks": []
+    }
+  },
+  "execution_metadata": "",
+  "checksum": null,
+  "buildpacks": [],
+  "process_types": {},
+  "stack": "",
+  "image": "nginxinc/nginx-unprivileged:1.27",
+  "relationships": {
+    "app": {
+      "data": {
+        "guid": "f7a8eb38-0fc5-49df-99e3-5214679461d1"
+      }
+    }
+  },
+  "metadata": {
+    "labels": {
+      "korifi.cloudfoundry.org/app-guid": "f7a8eb38-0fc5-49df-99e3-5214679461d1",
+      "korifi.cloudfoundry.org/build-state": "STAGED",
+      "korifi.cloudfoundry.org/created_at": "2026-12-24T16-35-15",
+      "korifi.cloudfoundry.org/droplet-guid": "ba1860a2-1084-4e70-84ae-e160b0de9667",
+      "korifi.cloudfoundry.org/guid": "ba1860a2-1084-4e70-84ae-e160b0de9667",
+      "korifi.cloudfoundry.org/package-guid": "a7ad6e63-ff24-4fcd-9295-3d5e3f34f42d",
+      "korifi.cloudfoundry.org/space-guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b",
+      "korifi.cloudfoundry.org/updated_at": "2026-12-24T16-35-17"
+    },
+    "annotations": {
+      "korifi.cloudfoundry.org/creation-version": "v0.18.0"
+    }
+  }
+}
