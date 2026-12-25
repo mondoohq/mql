@@ -582,7 +582,79 @@ func decodeEffectiveNsgGroups(body io.Reader) ([]effectiveNsgGroup, error) {
 	return groups, nil
 }
 
+// flowLogs returns the flow logs of the watcher. They are read together with
+// those of the subscription's other watchers.
 func (a *mqlAzureSubscriptionNetworkServiceWatcher) flowLogs() ([]any, error) {
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService", map[string]*llx.RawData{
+		"subscriptionId": llx.StringData(resourceID.SubscriptionID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	byWatcher, err := res.(*mqlAzureSubscriptionNetworkService).flowLogsByWatcher()
+	if err != nil {
+		return nil, err
+	}
+	if logs, ok := byWatcher[strings.ToLower(a.Id.Data)]; ok {
+		return logs.flowLogs, logs.err
+	}
+	return a.listFlowLogs()
+}
+
+// watcherFlowLogs is what one watcher answered when asked for its flow logs.
+type watcherFlowLogs struct {
+	flowLogs []any
+	err      error
+}
+
+// watcherFanOutLimit bounds how many network watchers are asked for their flow
+// logs at a time.
+const watcherFanOutLimit = 10
+
+// flowLogsByWatcher reads the flow logs of every network watcher of the
+// subscription, once, by lowercased watcher id. Azure creates a watcher in each
+// region that has a virtual network, and flow logs are only listed per watcher,
+// so asking one watcher after the other takes one round trip per region.
+func (a *mqlAzureSubscriptionNetworkService) flowLogsByWatcher() (map[string]watcherFlowLogs, error) {
+	a.watcherFlowLogsOnce.Do(func() {
+		watchers := a.GetWatchers()
+		if watchers.Error != nil {
+			a.watcherFlowLogsErr = watchers.Error
+			return
+		}
+		a.watcherFlowLogs = collectWatcherFlowLogs(watchers.Data, (*mqlAzureSubscriptionNetworkServiceWatcher).listFlowLogs)
+	})
+	return a.watcherFlowLogs, a.watcherFlowLogsErr
+}
+
+// collectWatcherFlowLogs calls list for each watcher, at most watcherFanOutLimit
+// at a time. A watcher that fails keeps its own error, the others their data.
+func collectWatcherFlowLogs(watchers []any, list func(*mqlAzureSubscriptionNetworkServiceWatcher) ([]any, error)) map[string]watcherFlowLogs {
+	answers := make([]watcherFlowLogs, len(watchers))
+	var grp errgroup.Group
+	grp.SetLimit(watcherFanOutLimit)
+	for i := range watchers {
+		watcher := watchers[i].(*mqlAzureSubscriptionNetworkServiceWatcher)
+		grp.Go(func() error {
+			answers[i].flowLogs, answers[i].err = list(watcher)
+			return nil
+		})
+	}
+	_ = grp.Wait()
+
+	res := make(map[string]watcherFlowLogs, len(watchers))
+	for i := range watchers {
+		id := watchers[i].(*mqlAzureSubscriptionNetworkServiceWatcher).Id.Data
+		res[strings.ToLower(id)] = answers[i]
+	}
+	return res
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceWatcher) listFlowLogs() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
 	token := conn.Token()
@@ -6235,6 +6307,10 @@ type mqlAzureSubscriptionNetworkServiceInternal struct {
 	flowLogIndex     map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog
 	flowLogIndexErr  error
 
+	watcherFlowLogsOnce sync.Once
+	watcherFlowLogs     map[string]watcherFlowLogs
+	watcherFlowLogsErr  error
+
 	gatewayGroupsOnce sync.Once
 	// resource group names by lowercased gateway type; nil when they are unknown
 	gatewayGroups map[string][]string
@@ -6242,72 +6318,34 @@ type mqlAzureSubscriptionNetworkServiceInternal struct {
 
 // flowLogIndexByTargetResourceId lazily builds, once per networkService
 // instance, a map from a (lowercased) target resource id to the Network Watcher
-// flow log that targets it. The subscription's watchers and their flow logs are
-// enumerated a single time so that per-NSG lookups are in-memory.
+// flow log that targets it, so that per-NSG lookups are in-memory. It fails when
+// any watcher fails: a target it does not hold must mean that no flow log exists.
 func (a *mqlAzureSubscriptionNetworkService) flowLogIndexByTargetResourceId() (map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog, error) {
 	a.flowLogIndexOnce.Do(func() {
-		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-		ctx := context.Background()
-		token := conn.Token()
-		subId := a.SubscriptionId.Data
-
-		index := map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog{}
-
-		watchersClient, err := network.NewWatchersClient(subId, token, &arm.ClientOptions{
-			ClientOptions: conn.ClientOptions(),
-		})
+		byWatcher, err := a.flowLogsByWatcher()
 		if err != nil {
 			a.flowLogIndexErr = err
 			return
 		}
-		flowLogsClient, err := network.NewFlowLogsClient(subId, token, &arm.ClientOptions{
-			ClientOptions: conn.ClientOptions(),
-		})
-		if err != nil {
-			a.flowLogIndexErr = err
-			return
-		}
-
-		watcherPager := watchersClient.NewListAllPager(&network.WatchersClientListAllOptions{})
-		for watcherPager.More() {
-			page, err := watcherPager.NextPage(ctx)
-			if err != nil {
-				a.flowLogIndexErr = err
-				return
-			}
-			for _, watcher := range page.Value {
-				if watcher == nil || watcher.ID == nil || watcher.Name == nil {
-					continue
-				}
-				watcherID, err := ParseResourceID(*watcher.ID)
-				if err != nil {
-					a.flowLogIndexErr = err
-					return
-				}
-				flowLogPager := flowLogsClient.NewListPager(watcherID.ResourceGroup, *watcher.Name, &network.FlowLogsClientListOptions{})
-				for flowLogPager.More() {
-					flowLogPage, err := flowLogPager.NextPage(ctx)
-					if err != nil {
-						a.flowLogIndexErr = err
-						return
-					}
-					for _, flowLog := range flowLogPage.Value {
-						if flowLog == nil || flowLog.Properties == nil || flowLog.Properties.TargetResourceID == nil {
-							continue
-						}
-						mqlFlowLog, err := flowLogToMql(a.MqlRuntime, *flowLog)
-						if err != nil {
-							a.flowLogIndexErr = err
-							return
-						}
-						index[strings.ToLower(*flowLog.Properties.TargetResourceID)] = mqlFlowLog
-					}
-				}
-			}
-		}
-		a.flowLogIndex = index
+		a.flowLogIndex, a.flowLogIndexErr = indexFlowLogsByTarget(byWatcher)
 	})
 	return a.flowLogIndex, a.flowLogIndexErr
+}
+
+func indexFlowLogsByTarget(byWatcher map[string]watcherFlowLogs) (map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog, error) {
+	index := map[string]*mqlAzureSubscriptionNetworkServiceWatcherFlowlog{}
+	for _, logs := range byWatcher {
+		if logs.err != nil {
+			return nil, logs.err
+		}
+		for _, entry := range logs.flowLogs {
+			flowLog := entry.(*mqlAzureSubscriptionNetworkServiceWatcherFlowlog)
+			if target := flowLog.TargetResourceId.Data; target != "" {
+				index[strings.ToLower(target)] = flowLog
+			}
+		}
+	}
+	return index, nil
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceSecurityGroup) interfaces() ([]any, error) {
