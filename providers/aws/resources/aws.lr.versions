@@ -5300,6 +5300,7 @@ aws.ec2.managedPrefixList.tags 13.6.3
 aws.ec2.managedPrefixList.version 13.6.3
 aws.ec2.managedPrefixLists 13.6.3
 aws.ec2.networkAcls 11.15.2
+aws.ec2.networkInterfaces 14.31.2
 aws.ec2.networkacl 11.15.2
 aws.ec2.networkacl.arn 11.15.2
 aws.ec2.networkacl.association 11.15.2
@@ -12506,6 +12507,7 @@ aws.route53.record.aliasLoadBalancer 13.43.1
 aws.route53.record.aliasTarget 11.15.3
 aws.route53.record.aliasTargetDnsName 11.15.3
 aws.route53.record.aliasTargetHostedZoneId 11.15.3
+aws.route53.record.awsAddresses 14.31.2
 aws.route53.record.cidrRoutingConfig 11.15.3
 aws.route53.record.failover 11.15.3
 aws.route53.record.geoLocation 11.15.3
