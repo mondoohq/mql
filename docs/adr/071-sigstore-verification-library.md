@@ -233,6 +233,47 @@ another call. Errors are never cached.
 - **Regression budget.** No caller exists yet, so no scan pays anything until
   the resources land; they are to stay behind an opt-in until measured on 100
   public digests.
+- **Package-init cost.** *Added 2026-11-29.* Importing the package costs every
+  binary that links it about 1.2 MiB of allocation at package init, before any
+  verification runs. Measured with `GODEBUG=inittrace=1` (Go 1.27.4,
+  linux/amd64): a program that only imports this package allocates 2.92 MB at
+  init in total; in a larger downstream binary, linking the package added
+  1.39 MiB of init allocation in new packages, 1.20 MiB of it in rekor v1's
+  go-swagger stack. The two that dominate:
+
+  | Package | Init allocation | Linked through |
+  |---|---|---|
+  | `github.com/asaskevich/govalidator` | 0.95 MB, 6,170 allocs (package-level regexps) | sigstore-go `pkg/tlog` → rekor `pkg/types/{hashedrekord,dsse,intoto}` → rekor `pkg/pki/x509` (one call, `govalidator.IsEmail`) |
+  | `github.com/go-openapi/strfmt` (and `internal/countries`) | 0.15 to 0.26 MB, by strfmt version | sigstore-go `pkg/tlog` and rekor `pkg/generated/models` |
+
+  The edge is inside sigstore-go: `pkg/bundle` and `pkg/verify` both import
+  `pkg/tlog`, which parses a Rekor v1 entry body through rekor's generated
+  models and verifies inclusion through rekor's `pkg/verify` (which imports the
+  generated client and go-openapi's runtime). Any use of sigstore-go's bundle or
+  verifier links them, so no split of this package into subpackages removes the
+  cost for a caller that verifies anything. Newer releases do not help: the
+  latest sigstore-go (v1.4.1) still imports the same packages from `pkg/tlog`,
+  and the latest rekor (v1.6.5) still imports govalidator from `pkg/pki/x509`.
+  A `replace` in this module does not reach the modules that depend on it.
+
+  The package is unchanged for now, because each way to remove the cost is a
+  decision this record does not take on its own:
+
+  1. *Upstream.* rekor replacing `govalidator.IsEmail` (for example with
+     `net/mail`) removes about 0.95 MB, and sigstore-go parsing Rekor v1 bodies
+     without the generated models removes the rest. Once released, this
+     module requires those versions and every dependent picks them up.
+  2. *Own the Rekor v1 path.* Keep a copy of sigstore-go's `bundle`, `verify`
+     and `tlog` in this module, with only the Rekor v1 body parsing and
+     inclusion check rewritten on protobuf-specs types and
+     `transparency-dev/merkle`. This removes all of the 1.2 MiB, but it is a
+     second copy of security-critical code that must follow every upstream
+     fix, which is what "Port a hand-written cosign verifier" below rejects.
+  3. *Accept the cost* in the dependent's own budget.
+
+  None of these may change the security decisions above: exact signer and
+  issuer matching, subject digest binding, no acceptance in the cache,
+  downgrade detection, and the trust-root order with rollback refusal.
 
 ## Consequences
 
@@ -256,6 +297,8 @@ another call. Errors are never cached.
 - Cross-check `VerifyModel` against a bundle produced by the reference model
   signing tool, and the OCI layouts against recorded public images.
 - Move to a newer sigstore-go with a dependency update across provider modules.
+- Remove the rekor v1 go-swagger stack from the init path (see
+  "Package-init cost"), upstream or in this module.
 
 ## Alternatives considered
 
