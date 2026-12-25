@@ -120,3 +120,30 @@ func TestMcpServersToMql(t *testing.T) {
 	assert.False(t, srvB.Enabled.Data)
 	assert.NotEqual(t, srvA.MqlID(), srvB.MqlID())
 }
+
+// Both policies come from one list, so once it was read each one is answered
+// from the resource cache. The connection of the test runtime reaches no Azure.
+//
+// Measured: ids and names of an app's publishing credentials policies,
+// 2026-12-25, with the subscription, group and app replaced. The app allowed
+// both; that scm is refused is synthetic, to tell the two apart.
+func TestSitePublishingPolicyIsReadFromTheCache(t *testing.T) {
+	const siteID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Web/sites/app"
+	runtime := runtimeForAsset(t, nil)
+	for name, allow := range map[string]bool{"ftp": true, "scm": false} {
+		_, err := publishingPolicyToMql(runtime, &web.CsmPublishingCredentialsPoliciesEntity{
+			ID:         to.Ptr(siteID + "/basicPublishingCredentialsPolicies/" + name),
+			Name:       to.Ptr(name),
+			Properties: &web.CsmPublishingCredentialsPoliciesEntityProperties{Allow: to.Ptr(allow)},
+		})
+		require.NoError(t, err)
+	}
+
+	ftp, err := sitePublishingPolicy(runtime, siteID, "ftp")
+	require.NoError(t, err)
+	assert.True(t, ftp.Allow.Data)
+
+	scm, err := sitePublishingPolicy(runtime, siteID, "scm")
+	require.NoError(t, err)
+	assert.False(t, scm.Allow.Data)
+}
