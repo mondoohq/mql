@@ -172,6 +172,10 @@ func scoreCallV2(e *blockExecutor, f *Function, ref uint64) (*RawData, uint64, e
 		return res, dref, err
 	}
 
+	if res.Value == nil {
+		return &RawData{Type: types.Score, Error: res.Error}, 0, nil
+	}
+
 	var b []byte
 	switch res.Type {
 	case types.Int:
@@ -182,6 +186,9 @@ func scoreCallV2(e *blockExecutor, f *Function, ref uint64) (*RawData, uint64, e
 
 	case types.String:
 		b, err = scoreString(res.Value.(string))
+
+	default:
+		return nil, 0, errors.New("called `score` with a value of type " + res.Type.Label() + ", expected a number or a string")
 	}
 
 	if err != nil {

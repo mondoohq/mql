@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/hokaccha/go-prettyjson"
 	"github.com/rs/zerolog/log"
@@ -60,7 +61,7 @@ func DebugDumpJSON(name string, obj any) {
 		log.Error().Err(err).Msg("failed to dump JSON")
 	}
 
-	err = os.WriteFile(DumpLocal+name+".json", []byte(raw), 0o644)
+	err = writeDump(DumpLocal+name+".json", raw)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to dump JSON")
 	}
@@ -88,8 +89,30 @@ func DebugDumpYAML(name string, obj any) {
 		log.Error().Err(err).Msg("failed to dump YAML")
 	}
 
-	err = os.WriteFile(DumpLocal+name+".yaml", []byte(raw), 0o644)
+	err = writeDump(DumpLocal+name+".yaml", raw)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to dump JSON")
 	}
+}
+
+// writeDump replaces the file at path with data, readable and writable by its
+// owner only. It writes a new file and renames it into place, so a dump left by
+// an earlier run does not pass its mode on, and a link at path is replaced
+// rather than followed.
+func writeDump(path string, data []byte) error {
+	// os.CreateTemp creates the file with mode 0600.
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

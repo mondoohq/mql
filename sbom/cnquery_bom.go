@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 )
 
 var _ Decoder = &CnqueryBOM{}
@@ -61,6 +62,11 @@ func (ccx *CnqueryBOM) Parse(r io.ReadSeeker) (*Sbom, error) {
 	if s.Asset == nil {
 		return nil, fmt.Errorf("unable to parse cnquery SBOM: missing asset information")
 	}
+	if s.Asset.Platform == nil {
+		s.Asset.Platform = &Platform{}
+	}
+	s.Packages = slices.DeleteFunc(s.Packages, func(pkg *Package) bool { return pkg == nil })
+	s.HistoricalPackages = slices.DeleteFunc(s.HistoricalPackages, func(pkg *HistoricalPackage) bool { return pkg == nil })
 
 	return &s, nil
 }

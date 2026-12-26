@@ -157,9 +157,7 @@ type Result struct {
 }
 
 func (o *Options) withDefaults() {
-	if o.HTTPClient == nil {
-		o.HTTPClient = http.DefaultClient
-	}
+	o.HTTPClient = checkedClient(o.HTTPClient, o.Insecure)
 	if o.Out == nil {
 		o.Out = os.Stderr
 	}

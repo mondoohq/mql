@@ -105,6 +105,32 @@ func checkTransport(raw string, insecure bool, warn bool) error {
 	}
 }
 
+// maxRedirects is how many redirects a request follows, as in net/http.
+const maxRedirects = 10
+
+// checkedClient returns a copy of client that applies checkTransport to every
+// redirect target too. A nil client is http.DefaultClient.
+func checkedClient(client *http.Client, insecure bool) *http.Client {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	checked := *client
+	next := client.CheckRedirect
+	checked.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkTransport(req.URL.String(), insecure, false); err != nil {
+			return err
+		}
+		if next != nil {
+			return next(req, via)
+		}
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		return nil
+	}
+	return &checked
+}
+
 // ProtectedResourcePath is the RFC 9728 protected resource metadata location.
 // The API endpoint may publish there which login server protects it.
 const ProtectedResourcePath = "/.well-known/oauth-protected-resource"
@@ -128,9 +154,7 @@ func Discover(ctx context.Context, client *http.Client, endpoint string, insecur
 	if err := checkTransport(base, insecure, true); err != nil {
 		return nil, err
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	issuer, err := loginServer(ctx, client, base, insecure)
 	if err != nil {
 		return nil, err
@@ -150,9 +174,7 @@ func DiscoverIssuer(ctx context.Context, client *http.Client, issuer string, ins
 	if err := checkTransport(base, insecure, true); err != nil {
 		return nil, err
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = checkedClient(client, insecure)
 	return readMetadata(ctx, client, base, insecure)
 }
 

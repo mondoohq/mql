@@ -509,6 +509,10 @@ func TestScore_Methods(t *testing.T) {
 			Code:        "score(\"CVSS:3.1/AV:P/AC:H/PR:L/UI:N/S:U/C:H/I:L/A:H\")",
 			Expectation: []byte{0x01, 0x03, 0x01, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00},
 		},
+		{
+			Code:        "score(null)",
+			Expectation: nil,
+		},
 	})
 }
 
@@ -537,6 +541,10 @@ func TestTypeof_Methods(t *testing.T) {
 func TestArray_Access(t *testing.T) {
 	x := testutils.InitTester(testutils.LinuxMock())
 	x.TestSimpleErrors(t, []testutils.SimpleTest{
+		{
+			Code:        "'NaN'.inRange(1, 3)",
+			ResultIndex: 0, Expectation: "can only check `inRange` on numbers",
+		},
 		{
 			Code:        "[0,1,2][100000]",
 			Expectation: "array index out of bound (trying to access element 100000, max: 2)",
@@ -740,6 +748,27 @@ func TestArray(t *testing.T) {
 		},
 		{
 			Code:        "parse.json(content: '[\"a\",\"b\"]').params.containsAll(['a','a','b'])",
+			ResultIndex: 1, Expectation: true,
+		},
+		// Synthetic: numbers in JSON data are floats, the arguments are ints.
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([1])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([3])",
+			Expectation: []any{int64(3)},
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1, 2])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1])",
+			Expectation: []any{float64(2)},
+		},
+		{
+			Code:        "parse.json(content: '[{\"a\": 1}]').params.containsOnly(parse.json(content: '[{\"a\": 1}]').params)",
 			ResultIndex: 1, Expectation: true,
 		},
 		{
@@ -1011,6 +1040,16 @@ func TestMap(t *testing.T) {
 		{
 			Code:        m + ".c.inRange(0,3)",
 			ResultIndex: 0, Expectation: true,
+		},
+		{
+			// string bounds
+			Code:        "1.5.inRange('2', '3')",
+			ResultIndex: 0, Expectation: false,
+		},
+		{
+			// JSON numbers are floats
+			Code:        "parse.json(content: '[1, 2]').params.containsNone([1])",
+			ResultIndex: 1, Expectation: false,
 		},
 		{
 			// works with nil value
@@ -1555,6 +1594,7 @@ func TestIP(t *testing.T) {
 			{Code: "ip('192.2.3.4').inRange('192.2.3.255/24')", Expectation: true},
 			{Code: "ip('192.2.3.4').inRange('192.2.3.0/16')", Expectation: false},
 			{Code: "ip('10.0.0.5').inRange(167772160)", Expectation: true},
+			{Code: "ip('10.0.0.0/8').inRange('10.0.0.0/16')", Expectation: false},
 		})
 	})
 

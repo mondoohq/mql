@@ -218,15 +218,14 @@ func (s *Service) Disconnect(req *DisconnectReq) (*DisconnectRes, error) {
 			Msg("provider memory stats after disconnect")
 
 		if remaining == 0 {
-			path := fmt.Sprintf("/tmp/provider_heap_%d_conn%d.pprof", os.Getpid(), req.Connection)
-			f, err := os.Create(path)
+			f, err := os.CreateTemp("", fmt.Sprintf("provider_heap_%d_conn%d_*.pprof", os.Getpid(), req.Connection))
 			if err != nil {
-				log.Error().Err(err).Str("path", path).Msg("failed to create heap profile file")
+				log.Error().Err(err).Msg("failed to create heap profile file")
 			} else {
 				if err := pprof.WriteHeapProfile(f); err != nil {
 					log.Error().Err(err).Msg("failed to write heap profile")
 				} else {
-					log.Info().Str("path", path).Msg("wrote heap profile after disconnect")
+					log.Info().Str("path", f.Name()).Msg("wrote heap profile after disconnect")
 				}
 				f.Close()
 			}

@@ -5,9 +5,15 @@ package xml
 
 import (
 	"encoding/xml"
+	"fmt"
 	"io"
 	"strings"
 )
+
+// maxDepth limits how deep elements may be nested. Converting a document
+// recurses once per level. encoding/xml applies the same limit when it
+// unmarshals into structs.
+const maxDepth = 10000
 
 func Parse(data []byte) (any, error) {
 	if len(data) == 0 {
@@ -69,6 +75,9 @@ func (x *xmlElem) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement) err
 			parent := path[len(path)-1]
 			parent.children = append(parent.children, nu)
 			path = append(path, nu)
+			if len(path) > maxDepth {
+				return fmt.Errorf("xml: elements are nested deeper than %d levels", maxDepth)
+			}
 		case xml.EndElement:
 			path = path[:len(path)-1]
 		case xml.CharData:
@@ -93,22 +102,17 @@ func (x *xmlElem) _params() (string, bool, map[string]any) {
 		res["@"+k] = v
 	}
 
+	// Collected and joined once at the end: a text split by many child elements
+	// or comments arrives in many chunks.
+	var texts []string
+
 	for i := range x.children {
 		child := x.children[i]
 		data, isElem, params := child._params()
 
 		// text data is added flat
 		if !isElem {
-			field := "__text"
-			if cur, ok := res[field]; ok {
-				if cur.(string) != "" {
-					res[field] = cur.(string) + "\n" + data
-				} else {
-					res[field] = data
-				}
-			} else {
-				res[field] = data
-			}
+			texts = append(texts, data)
 			continue
 		}
 
@@ -148,6 +152,10 @@ func (x *xmlElem) _params() (string, bool, map[string]any) {
 			arr = []any{cur, params}
 		}
 		res[data] = arr
+	}
+
+	if len(texts) > 0 {
+		res["__text"] = strings.Join(texts, "\n")
 	}
 
 	return x.data, true, res

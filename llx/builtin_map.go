@@ -1594,7 +1594,7 @@ func dictDifferenceV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 	res := make([]any, 0)
 	var skip bool
 	for i := range org {
-		skip = slices.Contains(filters, org[i])
+		skip = containsValue(filters, org[i], func(filter, v any) bool { return dictValuesEqual(v, filter) })
 
 		if !skip {
 			res = append(res, org[i])
@@ -1636,7 +1636,7 @@ func dictContainsAll(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 		// filters = []any{arg.Value}
 	}
 
-	return &RawData{Type: bind.Type, Value: missingValues(org, argFilters, rawValuesEqual)}, 0, nil
+	return &RawData{Type: bind.Type, Value: missingValues(org, argFilters, dictValuesEqual)}, 0, nil
 }
 
 func dictContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
@@ -1674,7 +1674,11 @@ func dictContainsNone(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64)
 	res := make([]any, 0)
 	var skip bool
 	for i := range org {
-		skip = !slices.Contains(filters, org[i])
+		skip = !slices.ContainsFunc(filters, func(f any) bool {
+			// dictScalarEqual so that the numbers in JSON data, which are floats,
+			// match int arguments, as they do with ==.
+			return dictValuesEqual(org[i], f)
+		})
 
 		if !skip {
 			res = append(res, org[i])
@@ -1915,6 +1919,13 @@ func dictScalarNotInArray(e *blockExecutor, bind *RawData, chunk *Chunk, ref uin
 		return BoolTrue, rref, err
 	}
 	return res, rref, err
+}
+
+// dictValuesEqual compares an element of a dict list with an element of the list
+// given as the argument. Lists and maps compare by content, scalars like ==: the
+// numbers in JSON data are floats and match an int.
+func dictValuesEqual(bindVal, arrVal any) bool {
+	return rawValuesEqual(bindVal, arrVal) || dictScalarEqual(bindVal, arrVal)
 }
 
 func dictScalarEqual(bindVal, arrVal any) bool {
