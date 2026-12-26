@@ -109,3 +109,11 @@ func TestPrimitiveNil(t *testing.T) {
 		assert.False(t, p.IsNil())
 	})
 }
+
+// Synthetic: newlines and tabs, their spelled-out form, and control characters.
+func TestPrettyPrintString(t *testing.T) {
+	assert.Equal(t, "\"a\nb\tc\"", PrettyPrintString("a\nb\tc"))
+	assert.Equal(t, `"C:\\new\\temp"`, PrettyPrintString(`C:\new\temp`))
+	assert.Equal(t, "\"\\\\\n\"", PrettyPrintString("\\\n"))
+	assert.Equal(t, `"\x1b[2J\r\u009b\""`, PrettyPrintString("\x1b[2J\r\u009b\""))
+}

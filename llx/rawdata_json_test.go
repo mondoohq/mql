@@ -10,6 +10,7 @@ import (
 	"math"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -307,4 +308,45 @@ func TestRawDataJson_shadowEntryBlock(t *testing.T) {
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(res.Bytes(), &got))
 	assert.Equal(t, map[string]any{"user": "root", "maxdays": float64(99999), "inactivedays": "Infinity"}, got)
+}
+
+// Synthetic: DEL, the C1 range, and the characters just outside of it, in every
+// place a string can be.
+func TestRawDataJson_controlCharacters(t *testing.T) {
+	value := "a\x7f\u0080\u009b2J\u009f\u00a0é\u20ac\u0430"
+	bundle := &CodeBundle{Labels: &Labels{Labels: map[string]string{"abc": value}}}
+
+	for name, data := range map[string]*RawData{
+		"string":  StringData(value),
+		"version": {Type: types.Version, Value: value},
+		"dict":    DictData(map[string]any{value: value}),
+		"map":     MapData(map[string]any{value: value}, types.String),
+		"error":   {Error: errors.New(value)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			field := string(data.JSONfield("abc", bundle))
+			assert.Contains(t, field, `a\u007f\u0080\u009b2J\u009f`+"\u00a0é\u20ac\u0430")
+			for _, r := range field {
+				assert.False(t, unicode.IsControl(r), "%U is not escaped", r)
+			}
+
+			var got map[string]any
+			require.NoError(t, json.Unmarshal([]byte("{"+field+"}"), &got))
+			switch name {
+			case "string", "version":
+				assert.Equal(t, value, got[value])
+			case "error":
+				assert.Equal(t, map[string]any{"error": value}, got[value])
+			default:
+				assert.Equal(t, map[string]any{value: value}, got[value])
+			}
+		})
+	}
+}
+
+// Synthetic: 0xc2 without a continuation byte, which encoding/json never writes.
+// Only 0xc2 followed by 0x80 to 0x9f is a C1 control character.
+func TestEscapeControlJSON_loneLeadByte(t *testing.T) {
+	assert.Equal(t, "\"\xc2a\"", string(escapeControlJSON([]byte("\"\xc2a\""))))
+	assert.Equal(t, `"\u0080"`, string(escapeControlJSON([]byte("\"\xc2\x80\""))))
 }

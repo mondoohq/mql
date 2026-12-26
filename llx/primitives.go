@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -378,11 +379,29 @@ func (p *Primitive) LabelV2(code *CodeV2) string {
 	}
 }
 
+// PrettyPrintString quotes s like a Go string literal, except that newlines and
+// tabs stay as they are. A backslash followed by an n or t in s stays escaped.
 func PrettyPrintString(s string) string {
-	res := fmt.Sprintf("%#v", s)
-	res = strings.ReplaceAll(res, "\\n", "\n")
-	res = strings.ReplaceAll(res, "\\t", "\t")
-	return res
+	quoted := strconv.Quote(s)
+	var res strings.Builder
+	for i := 0; i < len(quoted); i++ {
+		if quoted[i] != '\\' {
+			res.WriteByte(quoted[i])
+			continue
+		}
+		// strconv.Quote never ends in the middle of an escape sequence.
+		i++
+		switch quoted[i] {
+		case 'n':
+			res.WriteByte('\n')
+		case 't':
+			res.WriteByte('\t')
+		default:
+			res.WriteByte('\\')
+			res.WriteByte(quoted[i])
+		}
+	}
+	return res.String()
 }
 
 // Estimation based on https://go.dev/src/runtime/slice.go
