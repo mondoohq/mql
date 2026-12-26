@@ -561,6 +561,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"digicert": {
+		Provider: &plugin.Provider{
+			Name:            "digicert",
+			ID:              "go.mondoo.com/mql/providers/digicert",
+			ConnectionTypes: []string{"digicert"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "digicert",
+					Use:   "digicert",
+					Short: "a DigiCert CertCentral account",
+				},
+			},
+		},
+	},
+
 	"digitalocean": {
 		Provider: &plugin.Provider{
 			Name:            "digitalocean",
