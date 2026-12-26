@@ -199,8 +199,11 @@ func TestBuildpacksAndStacks(t *testing.T) {
 	require.Len(t, stacks.Data, 1)
 	assert.Same(t, stacks.Data[0], java.GetStack().Data)
 
-	// Synthetic: an app that names buildpacks; the apps measured are docker
-	// apps or let the foundation pick. No target showed this.
+	// Measured: Korifi 0.18.0, 2026-12-26. Apps that name buildpacks get them
+	// in the order of the names, a name that is a URL selects nothing, an app
+	// without a stack matches by name, and a stack the foundation does not
+	// have selects nothing. The names asked for here differ from the apps on
+	// that foundation; the buildpacks are the ones recorded from it.
 	all, err := resourcesOf[*mqlCloudfoundryBuildpack](buildpacks)
 	require.NoError(t, err)
 	goBp, ruby := buildpacks.Data[1], buildpacks.Data[3]
