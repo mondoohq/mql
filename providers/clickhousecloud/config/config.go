@@ -62,6 +62,7 @@ Examples:
 					Long:        "ask-secret",
 					Type:        plugin.FlagType_Bool,
 					Default:     "false",
+					Option:      plugin.FlagOption_AskInput,
 					Desc:        "Prompt for the API key secret",
 					ConfigEntry: "-",
 				},
