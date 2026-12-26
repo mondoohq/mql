@@ -161,6 +161,15 @@ func TestWritePrivateFile(t *testing.T) {
 		require.NoError(t, WritePrivateFile(path, []byte("new")))
 		assert.Equal(t, os.FileMode(0o200), modeOf(t, path))
 	})
+
+	t.Run("shorter content", func(t *testing.T) {
+		path := filepath.Join(dir, "shorter.yml")
+		require.NoError(t, os.WriteFile(path, []byte("longer content"), 0o600))
+		require.NoError(t, WritePrivateFile(path, []byte("new")))
+		got, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, "new", string(got))
+	})
 }
 
 // The migration rewrites through a temp file and a rename. A world-readable

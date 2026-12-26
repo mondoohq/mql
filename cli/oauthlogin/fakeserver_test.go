@@ -147,6 +147,30 @@ func (f *fakeAS) deviceAuthorization(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// followStart plays the browser on the URL it is opened with: it returns the
+// authorize URL that page redirects to.
+func followStart(startURL string) (string, error) {
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(startURL)
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		return "", fmt.Errorf("the start page answered %s", resp.Status)
+	}
+	return resp.Header.Get("Location"), nil
+}
+
+// open plays the browser from the start page to the redirect URI.
+func (f *fakeAS) open(startURL string, tamper func(q url.Values)) error {
+	authURL, err := followStart(startURL)
+	if err != nil {
+		return err
+	}
+	return f.authorize(authURL, tamper)
+}
+
 // authorize plays the browser: it validates the authorize URL, then calls the
 // redirect URI with the given overrides.
 func (f *fakeAS) authorize(authURL string, tamper func(q url.Values)) error {

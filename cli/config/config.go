@@ -590,17 +590,11 @@ func (c *CommonOpts) IsOAuthSession() bool {
 	return c.Authentication != nil && c.Authentication.Method == AUTH_METHOD_OAUTH
 }
 
-// ClearCredentials drops every credential field, keeping unrelated settings.
-func (c *CommonOpts) ClearCredentials() {
-	c.AgentMrn = ""
-	c.ServiceAccountMrn = ""
-	c.PrivateKey = ""
-	c.Certificate = ""
-	c.Token = ""
-	c.SpaceMrn = ""
-	c.ScopeMrn = ""
-	c.ParentMrn = ""
-	c.Authentication = nil
+// SessionKeys are the config keys that an interactive login stores: the
+// credential and what it belongs to.
+var SessionKeys = []string{
+	"agent_mrn", "mrn", "private_key", "certificate", "token",
+	"space_mrn", "scope_mrn", "parent_mrn", "auth",
 }
 
 // HasCredentials reports whether the config holds anything to authenticate

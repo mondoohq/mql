@@ -34,6 +34,14 @@ func TestOnDefaultBranch(t *testing.T) {
 		}
 	}
 
+	workflowRun := func(name, event, headBranch string) map[string]string {
+		path := filepath.Join(t.TempDir(), name+".json")
+		require.NoError(t, os.WriteFile(path, []byte(`{"repository":{"default_branch":"main"},"workflow_run":{"event":"`+event+`","head_branch":"`+headBranch+`"}}`), 0o644))
+		env := github("workflow_run", "branch", "main")
+		env["GITHUB_EVENT_PATH"] = path
+		return env
+	}
+
 	with := func(env map[string]string, kv ...string) map[string]string {
 		for i := 0; i < len(kv); i += 2 {
 			env[kv[i]] = kv[i+1]
@@ -63,6 +71,16 @@ func TestOnDefaultBranch(t *testing.T) {
 		{"github push to feature", github("push", "branch", "feature"), false},
 		{"github tag", github("push", "tag", "main"), false},
 		{"github pull request", github("pull_request", "branch", "main"), false},
+		{"github schedule", github("schedule", "branch", "main"), true},
+		{"github manual run", github("workflow_dispatch", "branch", "main"), true},
+		// Synthetic, after GitHub's list of events: these have the default
+		// branch as their ref, whatever the workflow checks out.
+		{"github pull request target", github("pull_request_target", "branch", "main"), false},
+		{"github issue comment", github("issue_comment", "branch", "main"), false},
+		{"github repository dispatch", github("repository_dispatch", "branch", "main"), false},
+		{"github run after a pull request", workflowRun("pr", "pull_request", "main"), false},
+		{"github run after a push to feature", workflowRun("feature", "push", "feature"), false},
+		{"github run after a push to default", workflowRun("push", "push", "main"), true},
 		{"gitlab default", map[string]string{"GITLAB_CI": "true", "CI_COMMIT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main"}, true},
 		{"gitlab feature", map[string]string{"GITLAB_CI": "true", "CI_COMMIT_BRANCH": "x", "CI_DEFAULT_BRANCH": "main"}, false},
 		{"gitlab merge request", map[string]string{"GITLAB_CI": "true", "CI_DEFAULT_BRANCH": "main"}, false},

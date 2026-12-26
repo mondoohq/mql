@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/pprof"
 	"strings"
 	"sync/atomic"
@@ -243,4 +244,39 @@ func TestStartLowersTheLogLevelAndStopRestoresIt(t *testing.T) {
 
 	res := Start(Options{LogLevel: "loud"})
 	assert.Contains(t, res.Warnings, "unknown log level loud")
+}
+
+// A profile replaces what is at its path. It does not write to a file a link
+// points to, and does not keep the mode of an earlier file.
+func TestCreateProfileReplacesWhatIsThere(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "os-1-cpu.pprof")
+	require.NoError(t, os.WriteFile(path, []byte("earlier"), 0o644))
+	write := func() {
+		f, err := createProfile(path)
+		require.NoError(t, err)
+		_, err = f.WriteString("new")
+		require.NoError(t, err)
+		require.NoError(t, f.Close())
+		info, err := os.Lstat(path)
+		require.NoError(t, err)
+		assert.True(t, info.Mode().IsRegular())
+		if runtime.GOOS != "windows" {
+			assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+		}
+	}
+	write()
+
+	other := filepath.Join(dir, "other")
+	require.NoError(t, os.WriteFile(other, []byte("other"), 0o600))
+	require.NoError(t, os.Remove(path))
+	err := os.Symlink(other, path)
+	if err != nil && runtime.GOOS == "windows" {
+		t.Skip("this account cannot create a symlink: ", err)
+	}
+	require.NoError(t, err)
+	write()
+	got, err := os.ReadFile(other)
+	require.NoError(t, err)
+	assert.Equal(t, "other", string(got))
 }

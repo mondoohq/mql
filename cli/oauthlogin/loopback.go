@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -60,10 +61,16 @@ func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Con
 		manualURL = c.AuthCodeURL(state, authParams...)
 	}
 
+	// The browser is opened with a page of the local listener that redirects
+	// to the authorize URL, because the command line of the program that opens
+	// the browser is in the process list and the authorize URL holds the state.
+	startPath := "/start/" + randomString(16)
+	startURL := fmt.Sprintf("http://127.0.0.1:%d%s", port, startPath)
+
 	results := make(chan callbackResult, 1)
-	// The mux answers every path but callbackPath with 404; only callbackPath
-	// takes part in the login.
+	// The mux answers every path but startPath and callbackPath with 404.
 	mux := http.NewServeMux()
+	mux.Handle(startPath, &startHandler{authURL: authURL, path: startPath, cookie: randomString(32), results: results})
 	mux.HandleFunc(callbackPath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -99,7 +106,7 @@ func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Con
 	// The loopback URL only works in a browser on this machine, so it is not
 	// shown to the user.
 	log.Debug().Str("url", authURL).Msg("browser login authorize URL")
-	openErr := o.OpenBrowser(authURL)
+	openErr := o.OpenBrowser(startURL)
 	if openErr != nil && manualCfg == nil {
 		// Login switches to the device flow.
 		return nil, &browserNotOpenedError{err: openErr}
@@ -143,6 +150,47 @@ func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Con
 		return nil, tokenError(err)
 	}
 	return tok, nil
+}
+
+// startCookie is the cookie that names the browser the login was started in.
+const startCookie = "mondoo_login"
+
+var errStartedTwice = errors.New("the login page was opened in more than one browser, please log in again")
+
+// startHandler redirects the browser to the authorize URL. The first browser
+// that asks for it gets it, and gets it again when the page is reloaded. A
+// request from another browser ends the login, because there is no telling
+// which of the two the user is in.
+type startHandler struct {
+	authURL string
+	path    string
+	cookie  string
+	started atomic.Bool
+	results chan<- callbackResult
+}
+
+func (h *startHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	c, err := r.Cookie(startCookie)
+	reload := err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(h.cookie)) == 1
+	if !reload && h.started.Swap(true) {
+		writeResultPage(w, http.StatusConflict, false, errStartedTwice.Error())
+		select {
+		case h.results <- callbackResult{err: errStartedTwice}:
+		default:
+		}
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: startCookie, Value: h.cookie, Path: h.path,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, h.authURL, http.StatusFound)
 }
 
 var errLoopbackTimeout = errors.New("timed out waiting for the browser login to complete")

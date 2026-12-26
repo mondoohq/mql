@@ -43,7 +43,7 @@ var credentialKeys = []string{"private_key", "token"}
 // Both formats key off the struct's json tags (sigs.k8s.io/yaml marshals via
 // JSON under the hood), so the on-disk key names are identical regardless of
 // format.
-func MarshalConfig(path string, cfg *Config) ([]byte, error) {
+func MarshalConfig(path string, cfg any) ([]byte, error) {
 	if strings.EqualFold(filepath.Ext(path), ".json") {
 		return json.MarshalIndent(cfg, "", "  ")
 	}
@@ -57,35 +57,97 @@ func privateMode(mode os.FileMode) os.FileMode {
 	return mode.Perm() & PrivateFileMode
 }
 
-// TightenFileMode removes group and other permissions from an existing file at
-// path, so a credentials file is no longer readable by other users. Stricter
-// modes are preserved. A missing file is not an error.
-//
-// On Windows, os.Chmod only toggles the read-only attribute and access is
-// governed by ACLs, so this is effectively a no-op there.
-func TightenFileMode(path string) error {
-	info, err := os.Stat(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if mode := privateMode(info.Mode()); mode != info.Mode().Perm() {
-		return os.Chmod(path, mode)
-	}
-	return nil
-}
-
 // WritePrivateFile writes data to path for a file that may hold credentials. A
 // new file is created with PrivateFileMode. An existing file is tightened to
 // PrivateFileMode (keeping stricter modes) before any data is written, so the
 // new content is never readable by other users.
-func WritePrivateFile(path string, data []byte) error {
-	if err := TightenFileMode(path); err != nil {
+//
+// The file is written in place. A symbolic link at path is resolved first (see
+// resolveLink); a link that points nowhere is an error.
+func WritePrivateFile(path string, data []byte) (err error) {
+	path, err = resolveLink(path)
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, PrivateFileMode)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|openNoFollow, PrivateFileMode)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+	}()
+
+	// Mode, size and content are all set on the open file.
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.Newf("refusing to write %s: it is not a regular file", path)
+	}
+	if mode := privateMode(info.Mode()); mode != info.Mode().Perm() {
+		if err := f.Chmod(mode); err != nil {
+			return err
+		}
+	}
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return err
+}
+
+// resolveLink returns the file that a symbolic link at path points to, and path
+// itself when it is not a link or points nowhere. Packaged and container
+// layouts commonly link the config to a file elsewhere.
+//
+// A link that belongs to another user than root, the current user and the owner
+// of the file it points to is an error.
+func resolveLink(path string) (string, error) {
+	link, err := os.Lstat(path)
+	if err != nil || link.Mode()&fs.ModeSymlink == 0 {
+		return path, nil
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return path, nil
+	}
+	target, err := os.Lstat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !linkOwnerAccepted(link, target) {
+		return "", errors.Newf("refusing to write %s: the symbolic link and the file it points to (%s) belong to different users", path, resolved)
+	}
+	return resolved, nil
+}
+
+// RemoveConfigKeys removes top-level keys from the config file at path and
+// keeps every other key, including the ones Config has no field for. The file
+// keeps its format (see MarshalConfig) and is written with WritePrivateFile.
+func RemoveConfigKeys(path string, keys ...string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	// JSON is valid YAML, so this reads both formats.
+	settings := map[string]any{}
+	if err := yaml.Unmarshal(data, &settings); err != nil {
+		return errors.Wrapf(err, "failed to parse %s", path)
+	}
+	for key := range settings {
+		// viper reads config keys without regard to case
+		if slices.ContainsFunc(keys, func(k string) bool { return strings.EqualFold(k, key) }) {
+			delete(settings, key)
+		}
+	}
+	data, err = MarshalConfig(path, settings)
+	if err != nil {
+		return err
+	}
+	return WritePrivateFile(path, data)
 }
 
 // ensureConfigDir creates dir if it does not exist. The directory that holds
@@ -128,33 +190,22 @@ func StoreConfig() error {
 		return storeOwnerOnly(path)
 	}
 
-	// create new file if it does not exist
+	data, err := encodeSettings(path)
+	if err != nil {
+		return errors.Wrap(err, "failed to save mondoo config")
+	}
+
+	// create the directory if it does not exist
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		log.Info().Str("path", path).Msg("config file does not exist, create a new one")
-		// create the directory if it does not exist
 		if err := ensureConfigDir(filepath.Dir(path)); err != nil {
-			return errors.Wrap(err, "failed to save mondoo config")
-		}
-
-		// write file; the config holds the service account's private key, so
-		// it must not be readable by other users
-		if err := os.WriteFile(path, []byte{}, PrivateFileMode); err != nil {
 			return errors.Wrap(err, "failed to save mondoo config")
 		}
 	} else if err != nil {
 		return errors.Wrap(err, "failed to check stats for mondoo config")
 	}
 
-	// An existing config may have been written world-readable by an older
-	// version. Tighten it before viper writes the credentials into it: viper
-	// rewrites the file in place (O_TRUNC) and keeps the existing mode.
-	if err := TightenFileMode(path); err != nil {
-		return errors.Wrap(err, "failed to restrict permissions of mondoo config")
-	}
-
-	// Should viper create the file itself, it must use the private mode too.
-	viper.SetConfigPermissions(PrivateFileMode)
-	return viper.WriteConfig()
+	return errors.Wrap(WritePrivateFile(path, data), "failed to save mondoo config")
 }
 
 func hasCredential() bool {
@@ -181,6 +232,11 @@ func storeOwnerOnly(path string) error {
 
 // encodeSettings serializes the loaded configuration in the format of path's
 // extension, as viper.WriteConfig does.
+//
+// The automatic update setting is left out unless the flag, the environment or
+// the config file sets it. viper reports the default of a bound flag as a
+// value, and storing that default as auto_update would override an auto-update
+// key in the same file (see GetAutoUpdate).
 func encodeSettings(path string) ([]byte, error) {
 	format := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
 	if format == "" {
@@ -189,9 +245,15 @@ func encodeSettings(path string) ([]byte, error) {
 	if !slices.Contains(viper.SupportedExts, format) {
 		return nil, viper.UnsupportedConfigError(format)
 	}
-	v := viper.New()
+	settings := viper.AllSettings()
+	if !viper.IsSet(KeyAutoUpdate) {
+		delete(settings, KeyAutoUpdate)
+	}
+	// the same delimiter as InitViperConfig, so a key with a dot in it, such as
+	// the name of an annotation, stays one key
+	v := viper.NewWithOptions(viper.KeyDelimiter("\\"))
 	v.SetConfigType(format)
-	if err := v.MergeConfigMap(viper.AllSettings()); err != nil {
+	if err := v.MergeConfigMap(settings); err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
@@ -207,15 +269,15 @@ func encodeSettings(path string) ([]byte, error) {
 // over path, so path never holds partial content. An existing file keeps its
 // owner where the platform allows it.
 //
-// A symbolic link at path is resolved first: the file it points to is
-// replaced, next to itself, and the link stays a link. Packaged and container
-// layouts commonly link the config to a file elsewhere.
+// A symbolic link at path is resolved first (see resolveLink): the file it
+// points to is replaced, next to itself, and the link stays a link.
 //
 // It refuses to write when the resolved path is not a regular file (including
 // a link that points nowhere), and when owner-only access cannot be set.
 func WriteOwnerOnlyFile(path string, data []byte) error {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+	path, err := resolveLink(path)
+	if err != nil {
+		return err
 	}
 
 	var existing fs.FileInfo
@@ -261,11 +323,11 @@ func WriteOwnerOnlyFile(path string, data []byte) error {
 		tmp.Close()
 		return errors.Wrap(err, "failed to save mondoo config")
 	}
+	if existing != nil {
+		preserveOwner(tmp, existing)
+	}
 	if err := tmp.Close(); err != nil {
 		return errors.Wrap(err, "failed to save mondoo config")
-	}
-	if existing != nil {
-		preserveOwner(tmpName, existing)
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		return errors.Wrap(err, "failed to save mondoo config")
