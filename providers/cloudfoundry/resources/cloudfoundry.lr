@@ -116,8 +116,17 @@ private cloudfoundry.app @defaults("name state") {
   //
   // Empty when the foundation picks the buildpack, and for docker apps.
   buildpackNames []string
-  // Stack the app asks for
+  // Buildpacks of the foundation that the app asks for
+  //
+  // The buildpacks that `buildpackNames` names, for the app's stack. A name
+  // that is a URL, or that the foundation no longer has, selects nothing.
+  buildpacks() []cloudfoundry.buildpack
+  // Name of the stack the app asks for
   stackName string
+  // Stack the app asks for
+  //
+  // Null when the app names no stack or the foundation no longer has it.
+  stack() cloudfoundry.stack
   // Time the app was created
   createdAt time
   // Time the app was last changed
@@ -145,13 +154,17 @@ private cloudfoundry.app @defaults("name state") {
 }
 
 // Cloud Foundry process
-private cloudfoundry.process @defaults("type instances") {
+private cloudfoundry.process @defaults("type instanceCount") {
   // GUID of the process
   id string
   // Type of the process, for example web or worker
   type string
   // Number of instances asked for
-  instances int
+  instanceCount int
+  // Number of instances asked for
+  //
+  // Deprecated in favor of `instanceCount`.
+  instances @maturity("deprecated") @replaced_by("cloudfoundry.process.instanceCount") int
   // Memory limit of an instance in megabytes
   memoryMb int
   // Disk limit of an instance in megabytes
@@ -176,8 +189,12 @@ private cloudfoundry.droplet @defaults("id state") {
   state string
   // Container image, for a docker app
   image string
-  // Stack the droplet was built on
+  // Name of the stack the droplet was built on
   stackName string
+  // Stack the droplet was built on
+  //
+  // Null for a docker app and when the foundation no longer has the stack.
+  stack() cloudfoundry.stack
   // Buildpacks that built the droplet
   //
   // Each entry holds `name`, `version`, `buildpackName` and `detectOutput`.
@@ -294,8 +311,12 @@ private cloudfoundry.buildpack @defaults("name") {
   id string
   // Name of the buildpack
   name string
-  // Stack the buildpack is for
+  // Name of the stack the buildpack is for
   stackName string
+  // Stack the buildpack is for
+  //
+  // Null for a buildpack that names no stack.
+  stack() cloudfoundry.stack
   // File the buildpack was uploaded as, which usually names its version
   filename string
   // Position in the order in which buildpacks are tried

@@ -193,12 +193,31 @@ func TestBuildpacksAndStacks(t *testing.T) {
 	java := buildpacks.Data[0].(*mqlCloudfoundryBuildpack)
 	assert.True(t, java.Id.State&plugin.StateIsNull != 0)
 	assert.Equal(t, "io.buildpacks.stacks.jammy", java.StackName.Data)
+	// The buildpack's stack is the entry of the foundation's stack list.
+	stacks := root.GetStacks()
+	require.NoError(t, stacks.Error)
+	require.Len(t, stacks.Data, 1)
+	assert.Same(t, stacks.Data[0], java.GetStack().Data)
+
+	// Measured: Korifi 0.18.0, 2026-12-26. Apps that name buildpacks get them
+	// in the order of the names, a name that is a URL selects nothing, an app
+	// without a stack matches by name, and a stack the foundation does not
+	// have selects nothing. The names asked for here differ from the apps on
+	// that foundation; the buildpacks are the ones recorded from it.
+	all, err := resourcesOf[*mqlCloudfoundryBuildpack](buildpacks)
+	require.NoError(t, err)
+	goBp, ruby := buildpacks.Data[1], buildpacks.Data[3]
+	asked := []any{"paketo-buildpacks/ruby", "https://github.com/example/buildpack", "paketo-buildpacks/go"}
+	assert.Equal(t, []any{ruby, goBp}, buildpacksNamed(asked, "io.buildpacks.stacks.jammy", all))
+	assert.Equal(t, []any{ruby, goBp}, buildpacksNamed(asked, "", all))
+	assert.Empty(t, buildpacksNamed(asked, "cflinuxfs4", all))
+	assert.Empty(t, buildpacksNamed(nil, "", all))
 	assert.Equal(t, "paketo-buildpacks/java@25.0.0", java.Filename.Data)
 	assert.Equal(t, int64(1), java.Position.Data)
 	assert.True(t, java.Enabled.Data)
 	assert.False(t, java.Locked.Data)
 
-	stacks := root.GetStacks()
+	stacks = root.GetStacks()
 	require.NoError(t, stacks.Error)
 	require.Len(t, stacks.Data, 1)
 	assert.Equal(t, "io.buildpacks.stacks.jammy", stacks.Data[0].(*mqlCloudfoundryStack).Name.Data)
