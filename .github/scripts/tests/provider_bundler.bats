@@ -66,6 +66,35 @@ STUB
   [ ! -e providers/example/rsrc_windows_arm64.syso ]
 }
 
+@test "without cosign the archives have no signature" {
+  run bash "$SCRIPT" example
+  [ "$status" -eq 0 ]
+  ! grep -q 'example.sigstore.json' "$TOOL_LOG"
+}
+
+@test "cosign signs the checksums of every archive" {
+  cat > tools/cosign <<'STUB'
+#!/usr/bin/env bash
+printf 'COSIGN\n' >> "$TOOL_LOG"
+while [ "$1" != --bundle ]; do shift; done
+printf '{}' > "$2"
+# the checksums have to match the files that go into the archive
+cd "$(dirname "$3")" && cp ../example.json ../example.resources.json . && shasum -a 256 -c "$3"
+STUB
+  chmod +x tools/cosign
+  COSIGN="$REPO/tools/cosign" run bash "$SCRIPT" example
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^COSIGN' "$TOOL_LOG")" -eq 10 ]
+  [ "$(grep -c ' example example.sha256 example.sigstore.json ' "$TOOL_LOG")" -eq 8 ]
+  [ "$(grep -c '^TAR .* example.exe example.sha256 example.sigstore.json ' "$TOOL_LOG")" -eq 2 ]
+}
+
+@test "a failed signature fails the build" {
+  COSIGN=false run bash "$SCRIPT" example
+  [ "$status" -ne 0 ]
+  [ ! -e dist/example_1.2.3_SHA256SUMS ]
+}
+
 @test "compression override reaches every archive" {
   PROVIDER_XZ_LEVEL=9 run bash "$SCRIPT" example
   [ "$status" -eq 0 ]

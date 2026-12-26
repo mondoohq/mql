@@ -158,9 +158,19 @@ const (
 	// status: new
 	VMExecutor Feature = 29
 
+	// On Windows, load the system config and the providers only from folders that no other user can change: the folder and its files have to belong to SYSTEM, Administrators, TrustedInstaller or the current user, and nobody else may write to them. A folder in ProgramData that inherits the default permissions does not pass, since those let every user add files. Set it with MONDOO_FEATURES to cover the system config too: set only in that config, it can be removed there by whoever can write to it.
+	// start:  v14.x
+	// status: new
+	WindowsPathPermissions Feature = 30
+
+	// Install and start only providers that Mondoo's release workflow signed. A provider archive carries the checksums of its files and a Sigstore signature of these checksums; both are checked before the files are installed and again before the provider is started, on every system and without a network connection. Providers without a signature are refused, which includes the ones you build yourself and versions released before providers were signed. Builtin providers are part of the binary and not affected.
+	// start:  v14.x
+	// status: new
+	SignedProvidersOnly Feature = 31
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 30
+	MAX_FEATURES byte = 32
 )
 
 var FeaturesValue = map[string]Feature{
@@ -193,6 +203,8 @@ var FeaturesValue = map[string]Feature{
 	"AssessmentLeafFields":         AssessmentLeafFields,
 	"PolicyFiltersV2":              PolicyFiltersV2,
 	"VMExecutor":                   VMExecutor,
+	"WindowsPathPermissions":       WindowsPathPermissions,
+	"SignedProvidersOnly":          SignedProvidersOnly,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -222,4 +234,6 @@ var AvailableFeatures = Features{
 	byte(AssessmentLeafFields),
 	byte(PolicyFiltersV2),
 	byte(VMExecutor),
+	byte(WindowsPathPermissions),
+	byte(SignedProvidersOnly),
 }
