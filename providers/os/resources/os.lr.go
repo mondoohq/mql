@@ -9886,6 +9886,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"traefik.config.accessLogHeadersMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikConfig).GetAccessLogHeadersMode()).ToDataRes(types.String)
 	},
+	"traefik.config.accessLogHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikConfig).GetAccessLogHeaders()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"traefik.config.metricsExporters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikConfig).GetMetricsExporters()).ToDataRes(types.Array(types.String))
 	},
@@ -10138,6 +10141,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"traefik.router.middlewareNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikRouter).GetMiddlewareNames()).ToDataRes(types.Array(types.String))
 	},
+	"traefik.router.effectiveMiddlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikRouter).GetEffectiveMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
+	},
 	"traefik.router.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikRouter).GetTlsEnabled()).ToDataRes(types.Bool)
 	},
@@ -10224,6 +10230,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"traefik.middleware.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikMiddleware).GetSettings()).ToDataRes(types.Dict)
+	},
+	"traefik.middleware.middlewares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTraefikMiddleware).GetMiddlewares()).ToDataRes(types.Array(types.Resource("traefik.middleware")))
 	},
 	"traefik.serversTransport.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraefikServersTransport).GetName()).ToDataRes(types.String)
@@ -36129,6 +36138,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTraefikConfig).AccessLogHeadersMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"traefik.config.accessLogHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikConfig).AccessLogHeaders, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"traefik.config.metricsExporters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTraefikConfig).MetricsExporters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -36485,6 +36498,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTraefikRouter).MiddlewareNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"traefik.router.effectiveMiddlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikRouter).EffectiveMiddlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"traefik.router.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTraefikRouter).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -36607,6 +36624,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"traefik.middleware.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTraefikMiddleware).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"traefik.middleware.middlewares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTraefikMiddleware).Middlewares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"traefik.serversTransport.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -84827,6 +84848,7 @@ type mqlTraefikConfig struct {
 	AccessLogFilePath                     plugin.TValue[string]
 	AccessLogFormat                       plugin.TValue[string]
 	AccessLogHeadersMode                  plugin.TValue[string]
+	AccessLogHeaders                      plugin.TValue[map[string]any]
 	MetricsExporters                      plugin.TValue[[]any]
 	TracingEnabled                        plugin.TValue[bool]
 	CheckNewVersion                       plugin.TValue[bool]
@@ -85052,6 +85074,12 @@ func (c *mqlTraefikConfig) GetAccessLogFormat() *plugin.TValue[string] {
 func (c *mqlTraefikConfig) GetAccessLogHeadersMode() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AccessLogHeadersMode, func() (string, error) {
 		return c.accessLogHeadersMode()
+	})
+}
+
+func (c *mqlTraefikConfig) GetAccessLogHeaders() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.AccessLogHeaders, func() (map[string]any, error) {
+		return c.accessLogHeaders()
 	})
 }
 
@@ -85733,23 +85761,24 @@ type mqlTraefikRouter struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTraefikRouterInternal
-	Name            plugin.TValue[string]
-	Protocol        plugin.TValue[string]
-	Provider        plugin.TValue[string]
-	File            plugin.TValue[*mqlFile]
-	Container       plugin.TValue[*mqlDockerContainer]
-	EntryPoints     plugin.TValue[[]any]
-	Rule            plugin.TValue[string]
-	Priority        plugin.TValue[int64]
-	Service         plugin.TValue[*mqlTraefikService]
-	ServiceName     plugin.TValue[string]
-	Middlewares     plugin.TValue[[]any]
-	MiddlewareNames plugin.TValue[[]any]
-	TlsEnabled      plugin.TValue[bool]
-	TlsPassthrough  plugin.TValue[bool]
-	TlsCertResolver plugin.TValue[*mqlTraefikCertificateResolver]
-	TlsOptions      plugin.TValue[*mqlTraefikTlsOption]
-	TlsDomains      plugin.TValue[[]any]
+	Name                 plugin.TValue[string]
+	Protocol             plugin.TValue[string]
+	Provider             plugin.TValue[string]
+	File                 plugin.TValue[*mqlFile]
+	Container            plugin.TValue[*mqlDockerContainer]
+	EntryPoints          plugin.TValue[[]any]
+	Rule                 plugin.TValue[string]
+	Priority             plugin.TValue[int64]
+	Service              plugin.TValue[*mqlTraefikService]
+	ServiceName          plugin.TValue[string]
+	Middlewares          plugin.TValue[[]any]
+	MiddlewareNames      plugin.TValue[[]any]
+	EffectiveMiddlewares plugin.TValue[[]any]
+	TlsEnabled           plugin.TValue[bool]
+	TlsPassthrough       plugin.TValue[bool]
+	TlsCertResolver      plugin.TValue[*mqlTraefikCertificateResolver]
+	TlsOptions           plugin.TValue[*mqlTraefikTlsOption]
+	TlsDomains           plugin.TValue[[]any]
 }
 
 // createTraefikRouter creates a new instance of this resource
@@ -85890,6 +85919,22 @@ func (c *mqlTraefikRouter) GetMiddlewares() *plugin.TValue[[]any] {
 
 func (c *mqlTraefikRouter) GetMiddlewareNames() *plugin.TValue[[]any] {
 	return &c.MiddlewareNames
+}
+
+func (c *mqlTraefikRouter) GetEffectiveMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveMiddlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.router", c.__id, "effectiveMiddlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.effectiveMiddlewares()
+	})
 }
 
 func (c *mqlTraefikRouter) GetTlsEnabled() *plugin.TValue[bool] {
@@ -86113,13 +86158,14 @@ type mqlTraefikMiddleware struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTraefikMiddlewareInternal
-	Name      plugin.TValue[string]
-	Protocol  plugin.TValue[string]
-	Provider  plugin.TValue[string]
-	File      plugin.TValue[*mqlFile]
-	Container plugin.TValue[*mqlDockerContainer]
-	Type      plugin.TValue[string]
-	Settings  plugin.TValue[any]
+	Name        plugin.TValue[string]
+	Protocol    plugin.TValue[string]
+	Provider    plugin.TValue[string]
+	File        plugin.TValue[*mqlFile]
+	Container   plugin.TValue[*mqlDockerContainer]
+	Type        plugin.TValue[string]
+	Settings    plugin.TValue[any]
+	Middlewares plugin.TValue[[]any]
 }
 
 // createTraefikMiddleware creates a new instance of this resource
@@ -86204,6 +86250,22 @@ func (c *mqlTraefikMiddleware) GetType() *plugin.TValue[string] {
 
 func (c *mqlTraefikMiddleware) GetSettings() *plugin.TValue[any] {
 	return &c.Settings
+}
+
+func (c *mqlTraefikMiddleware) GetMiddlewares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Middlewares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("traefik.middleware", c.__id, "middlewares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.middlewares()
+	})
 }
 
 // mqlTraefikServersTransport for the traefik.serversTransport resource

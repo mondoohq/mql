@@ -7057,6 +7057,7 @@ traefik.config 14.70.1
 traefik.config.accessLogEnabled 14.70.1
 traefik.config.accessLogFilePath 14.70.1
 traefik.config.accessLogFormat 14.70.1
+traefik.config.accessLogHeaders 14.79.1
 traefik.config.accessLogHeadersMode 14.70.1
 traefik.config.apiDashboard 14.70.1
 traefik.config.apiDebug 14.70.1
@@ -7119,6 +7120,7 @@ traefik.entryPoint.writeTimeout 14.70.1
 traefik.middleware 14.70.1
 traefik.middleware.container 14.70.1
 traefik.middleware.file 14.70.1
+traefik.middleware.middlewares 14.79.1
 traefik.middleware.name 14.70.1
 traefik.middleware.protocol 14.70.1
 traefik.middleware.provider 14.70.1
@@ -7147,6 +7149,7 @@ traefik.provider.tlsInsecureSkipVerify 14.70.1
 traefik.provider.watch 14.70.1
 traefik.router 14.70.1
 traefik.router.container 14.70.1
+traefik.router.effectiveMiddlewares 14.79.1
 traefik.router.entryPoints 14.70.1
 traefik.router.file 14.70.1
 traefik.router.middlewareNames 14.70.1

@@ -7286,8 +7286,16 @@ traefik.config {
   //
   // One of drop (the default), keep or redact; empty when access logs are
   // off. With keep, access logs record headers such as Authorization and
-  // Cookie.
+  // Cookie. Traefik treats a value it does not know, such as `Drop`, as keep.
   accessLogHeadersMode() string
+  // How access logs record the headers that have their own mode
+  //
+  // Header name to drop, keep or redact, for example
+  // `accessLogHeaders["Authorization"] == "drop"`. Names have their canonical
+  // form (`Authorization`, `X-Api-Key`) however they are configured. Headers
+  // that are not listed use accessLogHeadersMode. Empty when access logs are
+  // off.
+  accessLogHeaders() map[string]string
   // Metrics exporters that are enabled: prometheus, datadog, statsD, influxDB2 or otlp
   metricsExporters() []string
   // Whether tracing is enabled
@@ -7387,10 +7395,16 @@ private traefik.entryPoint @defaults("name address protocol") {
   // IP addresses and ranges whose PROXY protocol header is trusted
   proxyProtocolTrustedIPs []string
   // Seconds Traefik waits to read a whole request, 0 for no limit (60 unless configured)
+  //
+  // A timeout under one second is 1.
   readTimeout int
   // Seconds Traefik waits to write a response, 0 for no limit (the default)
+  //
+  // A timeout under one second is 1.
   writeTimeout int
   // Seconds an idle keep-alive connection stays open, 0 for no limit (180 unless configured)
+  //
+  // A timeout under one second is 1.
   idleTimeout int
   // Whether HTTP/3 is enabled
   http3Enabled bool
@@ -7414,9 +7428,18 @@ private traefik.provider @defaults("name") {
   watch bool
   // Whether the provider skips verifying the TLS certificate of its endpoint
   tlsInsecureSkipVerify bool
-  // Whether resources may reference resources in other Kubernetes namespaces, which they may not unless configured
+  // Whether resources may reference resources in other Kubernetes namespaces
+  //
+  // Set for kubernetesCRD, where they may not unless configured, and for
+  // kubernetesIngressNGINX when `allowCrossNamespaceResources` is configured.
+  // Null for other providers: kubernetesGateway has no such option, and
+  // Gateway API ReferenceGrant objects govern its references.
   allowCrossNamespace bool
-  // Whether Kubernetes services of type ExternalName may be routed to, which they may not unless configured
+  // Whether Kubernetes services of type ExternalName may be routed to
+  //
+  // For kubernetesCRD and kubernetesIngress they may not unless configured.
+  // For kubernetesIngressNGINX they may unless `disableSvcExternalName` is
+  // set. Null for other providers.
   allowExternalNameServices bool
   // Kubernetes namespaces the provider watches, empty for all
   namespaces []string
@@ -7520,6 +7543,14 @@ private traefik.router @defaults("name protocol rule") {
   middlewares() []traefik.middleware
   // Middlewares applied in order, as configured, including those of other providers
   middlewareNames []string
+  // Middlewares every request to the router passes, in the order Traefik applies them
+  //
+  // The middlewares of the router's entry points, then the router's own, with
+  // each chain replaced by the middlewares it wraps. A router on several
+  // entry points lists an entry point middleware only when all of them have
+  // it, because requests on the others do not pass it. Middlewares of other
+  // providers are left out.
+  effectiveMiddlewares() []traefik.middleware
   // Whether the router serves TLS
   //
   // A router on an entry point that serves TLS for every router serves TLS
@@ -7603,6 +7634,8 @@ private traefik.middleware @defaults("name type") {
   // which keeps the strength of the hash checkable, and passwords, tokens and
   // private keys with `<redacted>`.
   settings dict
+  // Middlewares a chain middleware applies, in order; empty for other types
+  middlewares() []traefik.middleware
 }
 
 // Traefik servers transport

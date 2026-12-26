@@ -4,6 +4,7 @@
 package traefik
 
 import (
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,6 +55,9 @@ type Inventory struct {
 
 	AccessLogEnabled                                         bool
 	AccessLogFilePath, AccessLogFormat, AccessLogHeadersMode string
+	// AccessLogHeaders are the modes of the headers that have their own, by
+	// canonical header name.
+	AccessLogHeaders map[string]string
 
 	MetricsExporters []string
 	TracingEnabled   bool
@@ -165,6 +169,17 @@ func (k Keys) str(key, def string) string {
 	return def
 }
 
+// headersMode is the mode Traefik applies for a configured one. It compares
+// case-sensitively and uses def for a value it does not know, which for the
+// default mode is keep: `Drop` records the headers.
+func headersMode(v, def string) string {
+	switch v {
+	case "keep", "drop", "redact":
+		return v
+	}
+	return def
+}
+
 // NewInventory reads the static configuration, filling in Traefik's
 // defaults and the entry points Traefik adds itself. names gives the names
 // of entry points, resolvers and plugins as written, see NameCase.
@@ -191,7 +206,13 @@ func NewInventory(k Keys, names NameCase) Inventory {
 		inv.AccessLogEnabled = true
 		inv.AccessLogFilePath = k["accesslog.filepath"]
 		inv.AccessLogFormat = k.str("accesslog.format", DefaultAccessLogFormat)
-		inv.AccessLogHeadersMode = strings.ToLower(k.str("accesslog.fields.headers.defaultmode", DefaultHeadersMode))
+		inv.AccessLogHeadersMode = headersMode(k.str("accesslog.fields.headers.defaultmode", DefaultHeadersMode), "keep")
+		inv.AccessLogHeaders = map[string]string{}
+		for key, v := range k {
+			if name, ok := strings.CutPrefix(key, "accesslog.fields.headers.names."); ok {
+				inv.AccessLogHeaders[textproto.CanonicalMIMEHeaderKey(name)] = headersMode(v, inv.AccessLogHeadersMode)
+			}
+		}
 	}
 	for _, m := range []string{"prometheus", "datadog", "statsD", "influxDB2", "otlp"} {
 		if k.Enabled("metrics." + strings.ToLower(m)) {
@@ -366,11 +387,19 @@ func newProviders(k Keys, names NameCase) []Provider {
 				pr.Endpoints = []string{v}
 			}
 			pr.Namespaces = k.List(p + ".namespaces")
-			if name == "kubernetesCRD" || name == "kubernetesGateway" {
+			switch name {
+			case "kubernetesCRD":
 				pr.AllowCrossNamespace = boolPtr(k.Bool(p+".allowcrossnamespace", false))
-			}
-			if name == "kubernetesCRD" || name == "kubernetesIngress" {
 				pr.AllowExternalNameServices = boolPtr(k.Bool(p+".allowexternalnameservices", false))
+			case "kubernetesIngress":
+				pr.AllowExternalNameServices = boolPtr(k.Bool(p+".allowexternalnameservices", false))
+			case "kubernetesIngressNGINX":
+				// Traefik 3.6 and earlier do not have this option, so it
+				// has no value to report when it is not configured.
+				if o := p + ".allowcrossnamespaceresources"; k.Has(o) {
+					pr.AllowCrossNamespace = boolPtr(k.Bool(o, false))
+				}
+				pr.AllowExternalNameServices = boolPtr(!k.Bool(p+".disablesvcexternalname", false))
 			}
 		case "consulCatalog", "nomad":
 			if v := k[p+".endpoint.address"]; v != "" {

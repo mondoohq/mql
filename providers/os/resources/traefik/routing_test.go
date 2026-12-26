@@ -211,3 +211,37 @@ func TestSplitRef(t *testing.T) {
 		assert.Equal(t, tc.from, from, tc.ref)
 	}
 }
+
+// Synthetic, from Traefik's middleware builder: names in a chain belong to the
+// chain's provider, and a chain that contains itself is an error there.
+func TestExpandChains(t *testing.T) {
+	r := NewRouting(Keys{
+		"http.middlewares.outer.chain.middlewares[0]": "hdr",
+		"http.middlewares.outer.chain.middlewares[1]": "inner@docker",
+		"http.middlewares.loop.chain.middlewares":     "hdr, loop",
+		"http.middlewares.hdr.headers.framedeny":      "true",
+	}, nil)
+	chains := map[MiddlewareRef][]string{{"inner", "docker"}: {"auth"}}
+	for _, mw := range r.Middlewares {
+		if mw.Type == "chain" {
+			chains[MiddlewareRef{mw.Name, "file"}] = mw.Chain
+		}
+	}
+	expand := func(refs ...string) []MiddlewareRef {
+		return ExpandChains(refs, "file", func(ref MiddlewareRef) ([]string, bool) { c, ok := chains[ref]; return c, ok })
+	}
+	assert.Equal(t, []MiddlewareRef{{"hdr", "file"}, {"auth", "docker"}, {"last", "file"}}, expand("outer", "last", "hdr"))
+	assert.Equal(t, []MiddlewareRef{{"hdr", "file"}}, expand("loop"))
+}
+
+// Measured: traefik 3.8.2 (darwin/arm64), 2026-12-26. A router on two entry
+// points, one with basicAuth, answered 401 on that one and served the other.
+func TestEffectiveMiddlewares(t *testing.T) {
+	auth, hdr, own := MiddlewareRef{"auth", "file"}, MiddlewareRef{"hdr", "file"}, MiddlewareRef{"own", "file"}
+	list := func(refs ...MiddlewareRef) []MiddlewareRef { return refs }
+
+	assert.Equal(t, list(auth, own), EffectiveMiddlewares([][]MiddlewareRef{{auth}}, list(own, auth)))
+	assert.Equal(t, list(own), EffectiveMiddlewares([][]MiddlewareRef{{auth}, {}}, list(own)))
+	assert.Equal(t, list(hdr, own), EffectiveMiddlewares([][]MiddlewareRef{{auth, hdr}, {hdr}}, list(own)))
+	assert.Equal(t, list(own), EffectiveMiddlewares(nil, list(own)))
+}
