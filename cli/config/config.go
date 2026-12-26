@@ -188,6 +188,8 @@ func InitViperConfig() {
 			Str("universeDomain", viper.GetString("universeDomain")).
 			Msg("configured WIF authentication from config file")
 	}
+
+	exportSystemProxyOptOut()
 }
 
 func DisplayUsedConfig() {
@@ -663,11 +665,22 @@ func (c *CommonOpts) GetFeatures() mql.Features {
 // If no service credential is defined, it will return nil.
 func (c *CommonOpts) GetServiceCredential() *upstream.ServiceAccountCredentials {
 	// If we have an authentication method defined, use it
+	var exchangeClient upstream.ExchangeOption
 	if c.Authentication != nil {
+		switch c.Authentication.Method {
+		case AUTH_METHOD_SSH, AUTH_METHOD_WIF:
+			httpClient, err := c.GetHttpClient()
+			if err != nil {
+				log.Error().Err(err).Msg("could not set up the client for the credential exchange")
+				return nil
+			}
+			exchangeClient = upstream.WithExchangeHTTPClient(httpClient)
+		}
+
 		switch c.Authentication.Method {
 		case AUTH_METHOD_SSH:
 			log.Info().Msg("using ssh authentication method, generate temporary credentials")
-			serviceAccount, err := upstream.ExchangeSSHKey(c.UpstreamApiEndpoint(), c.ServiceAccountMrn, c.GetParentMrn())
+			serviceAccount, err := upstream.ExchangeSSHKey(c.UpstreamApiEndpoint(), c.ServiceAccountMrn, c.GetParentMrn(), exchangeClient)
 			if err != nil {
 				log.Error().Err(err).Msg("could not exchange ssh key")
 				return nil
@@ -677,7 +690,7 @@ func (c *CommonOpts) GetServiceCredential() *upstream.ServiceAccountCredentials 
 			log.Info().Msg("using wif authentication method, generate temporary credentials")
 
 			tokenResponse := c.GetFeatures().IsActive(mql.ExchangeTokenForToken)
-			serviceAccount, err := upstream.ExchangeExternalToken(c.UpstreamApiEndpoint(), c.Audience, c.IssuerURI, c.JWTToken, tokenResponse)
+			serviceAccount, err := upstream.ExchangeExternalToken(c.UpstreamApiEndpoint(), c.Audience, c.IssuerURI, c.JWTToken, tokenResponse, exchangeClient)
 			if err != nil {
 				log.Error().Err(err).Msg("could not exchange external (wif) token")
 				return nil

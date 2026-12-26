@@ -42,6 +42,10 @@ const (
 	// no per-kind limit counts: one with no kind set, or a kind from a newer
 	// producer, which can be as small as zero bytes.
 	MaxRecords = MaxEntities + MaxFields + MaxStoreRelationships + MaxUnresolvedStores + MaxFlows
+	// MaxDatasetBytes is the largest total encoded size of all records. Read
+	// returns every record at once, so this bounds the memory it needs. It
+	// leaves more than 1,200 bytes for each of MaxRecords records.
+	MaxDatasetBytes = 256 << 20
 )
 
 // ErrLimit is returned, wrapped, when a dataset is over one of the limits.
@@ -216,6 +220,17 @@ func compareRecords(a, b *Record) int {
 // while a dataset is written or read.
 type counter struct {
 	records, entities, fields, storeRelationships, unresolvedStores, flows int
+	bytes                                                                  int
+}
+
+// addBytes counts the encoded size of record i, before the record is written
+// or read.
+func (c *counter) addBytes(i int, size int) error {
+	c.bytes += size
+	if c.bytes > MaxDatasetBytes {
+		return fmt.Errorf("%w: the first %d records are more than %d bytes", ErrLimit, i+1, MaxDatasetBytes)
+	}
+	return nil
 }
 
 func (c *counter) add(r *Record) error {
@@ -286,6 +301,9 @@ func Write(w io.Writer, records []*Record) (string, error) {
 		if len(data) > MaxRecordBytes {
 			return "", fmt.Errorf("%w: record %d is %d bytes, more than %d", ErrLimit, i, len(data), MaxRecordBytes)
 		}
+		if err := c.addBytes(i, len(data)); err != nil {
+			return "", err
+		}
 		n := binary.PutUvarint(prefix[:], uint64(len(data)))
 		if _, err := out.Write(prefix[:n]); err != nil {
 			return "", err
@@ -298,9 +316,9 @@ func Write(w io.Writer, records []*Record) (string, error) {
 }
 
 // Read reads a dataset written by Write. It refuses a record whose length
-// prefix is over MaxRecordBytes before reading it, and a dataset over any
-// per-kind limit or with a store record that ValidateStoreRelationship or
-// ValidateUnresolvedStore refuses. A dataset that ends inside a record is an error.
+// prefix is over MaxRecordBytes, or takes the dataset over MaxDatasetBytes,
+// before reading it, and a dataset over any per-kind limit or with a store
+// record that ValidateStoreRelationship or ValidateUnresolvedStore refuses. A dataset that ends inside a record is an error.
 func Read(r io.Reader) ([]*Record, error) {
 	br := bufio.NewReader(r)
 	var c counter
@@ -318,6 +336,9 @@ func Read(r io.Reader) ([]*Record, error) {
 		}
 		if size > MaxRecordBytes {
 			return nil, fmt.Errorf("%w: record %d is %d bytes, more than %d", ErrLimit, i, size, MaxRecordBytes)
+		}
+		if err := c.addBytes(i, int(size)); err != nil {
+			return nil, err
 		}
 		data := make([]byte, size)
 		if _, err := io.ReadFull(br, data); err != nil {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"time"
@@ -21,8 +22,36 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func ExchangeSSHKey(apiEndpoint string, identityMrn string, resourceMrn string) (*ServiceAccountCredentials, error) {
-	stsClient, err := NewSecureTokenServiceClient(apiEndpoint, DefaultHttpClient())
+// ExchangeOption configures a credential exchange.
+type ExchangeOption func(*exchangeConfig)
+
+type exchangeConfig struct {
+	httpClient *http.Client
+}
+
+// WithExchangeHTTPClient sets the HTTP client that sends the exchange request.
+// A caller that has read the client configuration passes a client built from
+// it, so the exchange uses the configured proxy. The default is
+// DefaultHttpClient.
+func WithExchangeHTTPClient(client *http.Client) ExchangeOption {
+	return func(c *exchangeConfig) {
+		c.httpClient = client
+	}
+}
+
+func newExchangeClient(apiEndpoint string, opts []ExchangeOption) (*SecureTokenServiceClient, error) {
+	var conf exchangeConfig
+	for _, opt := range opts {
+		opt(&conf)
+	}
+	if conf.httpClient == nil {
+		conf.httpClient = DefaultHttpClient()
+	}
+	return NewSecureTokenServiceClient(apiEndpoint, conf.httpClient)
+}
+
+func ExchangeSSHKey(apiEndpoint string, identityMrn string, resourceMrn string, opts ...ExchangeOption) (*ServiceAccountCredentials, error) {
+	stsClient, err := newExchangeClient(apiEndpoint, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +87,7 @@ func ExchangeSSHKey(apiEndpoint string, identityMrn string, resourceMrn string) 
 	}, nil
 }
 
-func ExchangeExternalToken(apiEndpoint, audience, issuerURI, jwtToken string, tokenResponse bool) (*ServiceAccountCredentials, error) {
+func ExchangeExternalToken(apiEndpoint, audience, issuerURI, jwtToken string, tokenResponse bool, opts ...ExchangeOption) (*ServiceAccountCredentials, error) {
 	if jwtToken == "" {
 		// Try to fetch the token from an environment variable
 		jwtToken = os.Getenv("JWT_TOKEN")
@@ -83,7 +112,7 @@ func ExchangeExternalToken(apiEndpoint, audience, issuerURI, jwtToken string, to
 		return nil, fmt.Errorf("no identity token to use for an external exchange")
 	}
 
-	stsClient, err := NewSecureTokenServiceClient(apiEndpoint, DefaultHttpClient())
+	stsClient, err := newExchangeClient(apiEndpoint, opts)
 	if err != nil {
 		return nil, err
 	}

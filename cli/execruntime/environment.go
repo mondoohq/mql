@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/utils/urlx"
 )
 
 var (
@@ -85,7 +86,8 @@ func (c *RuntimeEnv) Labels() map[string]string {
 	// iterate over all known ENV variables and fetch the data
 	for i := range c.Variables {
 		key := c.Variables[i].Name
-		val := environmentProvider.Getenv(key)
+		// a repository URL can carry the credentials the CI system clones with
+		val := urlx.WithoutUserinfo(environmentProvider.Getenv(key))
 		log.Debug().Msgf("cicd asset env var> %s : %q", key, val)
 
 		// only store data if a value is set

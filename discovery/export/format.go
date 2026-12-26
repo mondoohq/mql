@@ -46,8 +46,8 @@ func ParseFormat(s string) (Format, error) {
 var marshalOpts = protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: false}
 
 // WriteAssets serializes assets into w using the requested format. Connection
-// credentials are stripped before encoding so the resulting file is safe to
-// share or commit.
+// credentials, and connection options that hold a credential, are stripped
+// before encoding so the resulting file is safe to share or commit.
 //
 // json/yaml emit a single Mondoo inventory document with the assets nested
 // under .spec.assets — the result is directly re-feedable to mql via
@@ -60,7 +60,7 @@ func WriteAssets(w io.Writer, assets []*inventory.Asset, format Format) error {
 
 	redacted := make([]*inventory.Asset, 0, len(assets))
 	for _, a := range assets {
-		redacted = append(redacted, RedactCredentials(a))
+		redacted = append(redacted, withoutSecretOptions(RedactCredentials(a)))
 	}
 
 	bw := bufio.NewWriter(w)

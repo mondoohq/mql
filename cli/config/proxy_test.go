@@ -5,7 +5,10 @@ package config
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -220,4 +223,64 @@ func TestGetAPIProxyStaysCompatible(t *testing.T) {
 	p, err = (&CommonOpts{APIProxy: "struct-proxy:3128"}).GetAPIProxy()
 	require.NoError(t, err)
 	assert.Equal(t, "http://struct-proxy:3128", p.String())
+}
+
+func TestInitViperConfigExportsSystemProxyOptOut(t *testing.T) {
+	load := func(t *testing.T, content string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "mondoo.yml")
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		savedPath, savedSource, savedLoaded, savedUser := Path, Source, LoadedConfig, UserProvidedPath
+		t.Cleanup(func() {
+			Path, Source, LoadedConfig, UserProvidedPath = savedPath, savedSource, savedLoaded, savedUser
+		})
+		t.Setenv("MONDOO_CONFIG_BASE64", "")
+		UserProvidedPath = path
+		InitViperConfig()
+	}
+
+	t.Run("system_proxy: false applies to every platform client", func(t *testing.T) {
+		clearProxyEnv(t)
+		load(t, "system_proxy: false\n")
+		assert.False(t, sysproxy.Enabled())
+	})
+
+	t.Run("unset leaves the system settings on", func(t *testing.T) {
+		clearProxyEnv(t)
+		load(t, "api_endpoint: https://api.example.com\n")
+		assert.True(t, sysproxy.Enabled())
+	})
+
+	t.Run("the environment has precedence", func(t *testing.T) {
+		clearProxyEnv(t)
+		t.Setenv(sysproxy.EnvSystemProxy, "true")
+		load(t, "system_proxy: false\n")
+		assert.True(t, sysproxy.Enabled())
+	})
+}
+
+// Synthetic: the credential exchange of the wif and ssh methods, with a proxy
+// that only the config file names.
+func TestGetServiceCredentialExchangeUsesAPIProxy(t *testing.T) {
+	for _, method := range []string{AUTH_METHOD_WIF, AUTH_METHOD_SSH} {
+		t.Run(method, func(t *testing.T) {
+			clearProxyEnv(t)
+			t.Setenv("SSH_AUTH_SOCK", "")
+			var hosts []string
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hosts = append(hosts, r.URL.Host)
+				w.WriteHeader(http.StatusBadRequest)
+			}))
+			defer proxy.Close()
+
+			opts := &CommonOpts{
+				APIEndpoint:    "http://api.example.invalid",
+				APIProxy:       proxy.URL,
+				Authentication: &CliConfigAuthentication{Method: method},
+			}
+			opts.JWTToken = "external.jwt"
+			assert.Nil(t, opts.GetServiceCredential(), "the proxy refuses the exchange")
+			assert.Contains(t, hosts, "api.example.invalid")
+		})
+	}
 }

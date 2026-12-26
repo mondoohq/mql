@@ -5,8 +5,37 @@ package urlx
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
+
+// reUserinfo matches the scheme and the user information of a URL. The user
+// information reaches to the last @ before the path, query or fragment.
+var reUserinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*)://([^/?#\s]*)@`)
+
+// WithoutUserinfo returns text without the user information of the URLs in it,
+// for URLs that are displayed, logged or stored. A token can be the user name
+// as well as the password of an http or https URL, so both are dropped there.
+// Other schemes keep the user name, which is part of an address such as
+// ssh://git@example.com/repo, and lose only the password. The text can be one
+// URL, a list of URLs or anything else, and it does not have to parse.
+func WithoutUserinfo(text string) string {
+	if !strings.Contains(text, "@") {
+		return text
+	}
+	return reUserinfo.ReplaceAllStringFunc(text, func(match string) string {
+		parts := reUserinfo.FindStringSubmatch(match)
+		scheme, userinfo := parts[1], parts[2]
+		if strings.Contains(strings.ToLower(scheme), "http") {
+			return scheme + "://"
+		}
+		user, _, _ := strings.Cut(userinfo, ":")
+		if user == "" {
+			return scheme + "://"
+		}
+		return scheme + "://" + user + "@"
+	})
+}
 
 // ParseGitSshUrl retrieves the provider, org, and repo of a git/ssh-url
 func ParseGitSshUrl(url string) (string, string, string, error) {

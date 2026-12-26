@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/spf13/viper"
+	"go.mondoo.com/mql/utils/urlx"
 	"sigs.k8s.io/yaml"
 )
 
@@ -18,7 +19,8 @@ import (
 type ProvidersURLMigration struct {
 	// Migrated is true when updates_url was written to the config file.
 	Migrated bool
-	// UpdatesURL is the value written, or the value that would be written.
+	// UpdatesURL is the value written, or the value that would be written,
+	// without its user name and password: this value is for display.
 	UpdatesURL string
 	// Path is the config file that was, or would be, edited.
 	Path string
@@ -56,7 +58,7 @@ func MigrateProvidersURL() (ProvidersURLMigration, error) {
 		return res, nil
 	}
 	if existing := strings.TrimSpace(viper.GetString("updates_url")); existing != "" {
-		res.Skipped = "updates_url is already set to " + existing
+		res.Skipped = "updates_url is already set to " + urlx.WithoutUserinfo(existing)
 		return res, nil
 	}
 
@@ -90,7 +92,7 @@ func MigrateProvidersURL() (ProvidersURLMigration, error) {
 		res.Skipped = "providers_url is not an http(s) URL"
 		return res, nil
 	}
-	res.UpdatesURL = updatesURL
+	res.UpdatesURL = urlx.WithoutUserinfo(updatesURL)
 
 	if err := appendConfigKey(path, "updates_url", updatesURL); err != nil {
 		return res, err

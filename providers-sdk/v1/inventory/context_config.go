@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	yamlv2 "go.yaml.in/yaml/v2"
 	"sigs.k8s.io/yaml"
 )
 
@@ -24,6 +25,10 @@ const (
 
 	// maxContextConfigSize caps how much of an untrusted file is read.
 	maxContextConfigSize = 1 << 20
+
+	// maxExpandedContextConfigSize caps the size of the content after every
+	// YAML alias is replaced with the text it points to.
+	maxExpandedContextConfigSize = 4 * maxContextConfigSize
 )
 
 // ContextConfigKeys are the top-level keys a context config may carry. Context
@@ -73,7 +78,11 @@ func FilterContextConfig(data []byte) (*FilteredContextConfig, error) {
 
 	// The content is filtered through JSON, which is valid YAML, using the YAML
 	// library this package already depends on. That keeps every provider module
-	// that imports the package free of a further YAML dependency.
+	// that imports the package free of a further YAML dependency (yaml/v2 is the
+	// decoder that library uses itself).
+	if err := checkExpandedSize(data); err != nil {
+		return nil, err
+	}
 	js, err := yaml.YAMLToJSON(data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse %s: %w", ContextConfigFilename, err)
@@ -109,6 +118,49 @@ func FilterContextConfig(data []byte) (*FilteredContextConfig, error) {
 	}
 	res.Content = out
 	return res, nil
+}
+
+// checkExpandedSize returns an error when the text of the document is larger
+// than maxExpandedContextConfigSize once its aliases are expanded. Decoded
+// aliases of a string share its memory, but the JSON encoding holds one copy
+// for each of them. Aliases of maps and lists are decoded again; the decoder's
+// own alias limit and maxContextConfigSize on the input bound that.
+func checkExpandedSize(data []byte) error {
+	if !bytes.ContainsRune(data, '*') {
+		return nil
+	}
+	var doc any
+	if err := yamlv2.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("failed to parse %s: %w", ContextConfigFilename, err)
+	}
+	if remainingSize(doc, maxExpandedContextConfigSize) < 0 {
+		return fmt.Errorf("%s is larger than %d bytes with its aliases expanded", ContextConfigFilename, maxExpandedContextConfigSize)
+	}
+	return nil
+}
+
+// remainingSize returns what is left of budget after the size of value, and a
+// negative number as soon as nothing is left.
+func remainingSize(value any, budget int) int {
+	budget--
+	switch v := value.(type) {
+	case string:
+		budget -= len(v)
+	case []any:
+		for i := 0; i < len(v) && budget >= 0; i++ {
+			budget = remainingSize(v[i], budget)
+		}
+	case map[any]any:
+		for key, val := range v {
+			if budget = remainingSize(key, budget); budget < 0 {
+				break
+			}
+			if budget = remainingSize(val, budget); budget < 0 {
+				break
+			}
+		}
+	}
+	return budget
 }
 
 // ReadContextConfigFile reads the context config in dir. It returns nil, nil
