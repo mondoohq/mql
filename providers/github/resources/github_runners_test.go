@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -157,7 +157,7 @@ func TestRunnerScopeOwner(t *testing.T) {
 // resolve, and must not reach for the organization.
 func TestRunnerGroupWithoutGroupID(t *testing.T) {
 	runtime := prefetchRuntime()
-	res, err := runnersToMql(runtime, "orgs/acme", []*ghRunnerExt{{ID: github.Ptr(int64(5)), Name: github.Ptr("a")}})
+	res, err := runnersToMql(runtime, "orgs/acme", []*ghRunnerExt{{ID: new(int64(5)), Name: new("a")}})
 	require.NoError(t, err)
 	require.Len(t, res, 1)
 

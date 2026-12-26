@@ -426,6 +426,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"cloudfoundry": {
+		Provider: &plugin.Provider{
+			Name:            "cloudfoundry",
+			ID:              "go.mondoo.com/mql/providers/cloudfoundry",
+			ConnectionTypes: []string{"cloudfoundry"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "cloudfoundry",
+					Use:   "cloudfoundry API_URL",
+					Short: "a Cloud Foundry foundation",
+				},
+			},
+		},
+	},
+
 	"cockroachdb": {
 		Provider: &plugin.Provider{
 			Name:            "cockroachdb",
@@ -619,6 +635,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "duo",
 					Use:   "duo",
 					Short: "a Cisco Duo account",
+				},
+			},
+		},
+	},
+
+	"ejbca": {
+		Provider: &plugin.Provider{
+			Name:            "ejbca",
+			ID:              "go.mondoo.com/mql/providers/ejbca",
+			ConnectionTypes: []string{"ejbca"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ejbca",
+					Use:   "ejbca URL",
+					Short: "an EJBCA certificate authority instance",
 				},
 			},
 		},

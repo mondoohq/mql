@@ -1,0 +1,84 @@
+{
+  "pagination": {
+    "total_results": 5,
+    "total_pages": 1,
+    "next": null
+  },
+  "resources": [
+    {
+      "guid": "",
+      "created_at": "2026-12-24T16:33:49Z",
+      "updated_at": "2026-12-24T16:34:11Z",
+      "name": "paketo-buildpacks/java",
+      "filename": "paketo-buildpacks/java@25.0.0",
+      "stack": "io.buildpacks.stacks.jammy",
+      "position": 1,
+      "enabled": true,
+      "locked": false,
+      "metadata": {
+        "labels": {},
+        "annotations": {}
+      }
+    },
+    {
+      "guid": "",
+      "created_at": "2026-12-24T16:33:49Z",
+      "updated_at": "2026-12-24T16:34:11Z",
+      "name": "paketo-buildpacks/go",
+      "filename": "paketo-buildpacks/go@4.25.0",
+      "stack": "io.buildpacks.stacks.jammy",
+      "position": 2,
+      "enabled": true,
+      "locked": false,
+      "metadata": {
+        "labels": {},
+        "annotations": {}
+      }
+    },
+    {
+      "guid": "",
+      "created_at": "2026-12-24T16:33:49Z",
+      "updated_at": "2026-12-24T16:34:11Z",
+      "name": "paketo-buildpacks/nodejs",
+      "filename": "paketo-buildpacks/nodejs@11.2.0",
+      "stack": "io.buildpacks.stacks.jammy",
+      "position": 3,
+      "enabled": true,
+      "locked": false,
+      "metadata": {
+        "labels": {},
+        "annotations": {}
+      }
+    },
+    {
+      "guid": "",
+      "created_at": "2026-12-24T16:33:49Z",
+      "updated_at": "2026-12-24T16:34:11Z",
+      "name": "paketo-buildpacks/ruby",
+      "filename": "paketo-buildpacks/ruby@3.7.1",
+      "stack": "io.buildpacks.stacks.jammy",
+      "position": 4,
+      "enabled": true,
+      "locked": false,
+      "metadata": {
+        "labels": {},
+        "annotations": {}
+      }
+    },
+    {
+      "guid": "",
+      "created_at": "2026-12-24T16:33:49Z",
+      "updated_at": "2026-12-24T16:34:11Z",
+      "name": "paketo-buildpacks/procfile",
+      "filename": "paketo-buildpacks/procfile@5.15.10",
+      "stack": "io.buildpacks.stacks.jammy",
+      "position": 5,
+      "enabled": true,
+      "locked": false,
+      "metadata": {
+        "labels": {},
+        "annotations": {}
+      }
+    }
+  ]
+}

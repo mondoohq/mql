@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 // SCHEDULED_TASKS projects every registered Task Scheduler task into a stable
@@ -192,24 +194,17 @@ type WindowsScheduledTaskInfo struct {
 // round-trip ("o") for stable parsing.
 func ScheduledTaskInfoScript(taskPath, taskName string) string {
 	var b strings.Builder
-	b.WriteString("Get-ScheduledTaskInfo -TaskPath '")
-	b.WriteString(escapePSSingleQuote(taskPath))
-	b.WriteString("' -TaskName '")
-	b.WriteString(escapePSSingleQuote(taskName))
-	b.WriteString("' | ForEach-Object { [PSCustomObject]@{")
+	b.WriteString("Get-ScheduledTaskInfo -TaskPath ")
+	b.WriteString(powershell.SingleQuote(taskPath))
+	b.WriteString(" -TaskName ")
+	b.WriteString(powershell.SingleQuote(taskName))
+	b.WriteString(" | ForEach-Object { [PSCustomObject]@{")
 	b.WriteString(" LastRunTime = if ($_.LastRunTime) { $_.LastRunTime.ToString('o') } else { $null };")
 	b.WriteString(" NextRunTime = if ($_.NextRunTime) { $_.NextRunTime.ToString('o') } else { $null };")
 	b.WriteString(" LastTaskResult = $_.LastTaskResult;")
 	b.WriteString(" NumberOfMissedRuns = $_.NumberOfMissedRuns")
 	b.WriteString(" } } | ConvertTo-Json")
 	return b.String()
-}
-
-// escapePSSingleQuote escapes a value for inclusion inside a PowerShell
-// single-quoted string literal, where the only metacharacter is the single
-// quote itself (doubled to escape).
-func escapePSSingleQuote(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
 }
 
 // ParseWindowsScheduledTaskInfo decodes the JSON emitted by

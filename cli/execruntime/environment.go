@@ -88,7 +88,7 @@ func (c *RuntimeEnv) Labels() map[string]string {
 		key := c.Variables[i].Name
 		// a repository URL can carry the credentials the CI system clones with
 		val := urlx.WithoutUserinfo(environmentProvider.Getenv(key))
-		log.Debug().Msgf("cicd asset env var> %s : %s", key, val)
+		log.Debug().Msgf("cicd asset env var> %s : %q", key, val)
 
 		// only store data if a value is set
 		if len(val) > 0 {

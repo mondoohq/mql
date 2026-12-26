@@ -170,3 +170,11 @@ func TestSPDXDecoderKeepsAConclusionWithNoDeclaration(t *testing.T) {
 	assert.Equal(t, "Apache-2.0", licenses[0].GetSpdxId())
 	assert.Equal(t, "Apache-2.0", back.Packages[0].License, "the scalar falls back to the conclusion")
 }
+
+// Synthetic: a license reference with a line break; no target showed this.
+func TestSPDXLicenseReferenceWithALineBreak(t *testing.T) {
+	extracted := extractedLicenseSet{}
+	assert.Equal(t, "MIT OR LicenseRef-a-b", spdxListedExpression("MIT OR LicenseRef-a\nb", extracted))
+	assert.Equal(t, extractedLicenseSet{"LicenseRef-a-b": "LicenseRef-a\nb"}, extracted)
+	assert.Equal(t, "LicenseRef-a_b", spdxListedExpression("LicenseRef-a_b", extracted))
+}

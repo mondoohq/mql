@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gobwas/glob"
 	"github.com/pkg/errors"
@@ -523,76 +524,18 @@ func discoverAssets(
 	od *PlatformIdOwnershipIndex,
 	imgFilter FilterOpts,
 ) ([]*inventory.Asset, error) {
+	prefetchDiscoveryLists(k8s, invConfig.Discover.Targets, resFilters)
+
 	var assets []*inventory.Asset
 	var err error
 	for _, target := range invConfig.Discover.Targets {
 		var list []*inventory.Asset
-		if target == DiscoveryPods || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverPods(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("pods", err); err != nil {
-				return nil, err
+		for _, w := range discoveredWorkloads {
+			if !w.selected([]string{target}, resFilters) {
+				continue
 			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryJobs || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("jobs", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryCronJobs || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverCronJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("cronjobs", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryServices || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverServices(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("services", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryStatefulSets || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverStatefulSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("statefulsets", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryDeployments || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverDeployments(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("deployments", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryReplicaSets || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverReplicaSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("replicasets", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryDaemonSets || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverDaemonSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("daemonsets", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryIngresses || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverIngresses(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("ingresses", err); err != nil {
-				return nil, err
-			}
-			assets = append(assets, list...)
-		}
-		if target == DiscoveryGateways || target == DiscoveryAuto || target == DiscoveryAll {
-			list, err = discoverGateways(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err = skipRefusedDiscovery("gateways", err); err != nil {
+			list, err = w.assets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
+			if err = skipRefusedDiscovery(w.target, err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
@@ -613,6 +556,67 @@ func discoverAssets(
 		}
 	}
 	return assets, nil
+}
+
+// discoveredWorkload is a namespaced kind that discovery turns into assets:
+// its target, the name a resource filter selects it by, the list its assets are
+// built from, and the function that builds them.
+type discoveredWorkload struct {
+	target     string
+	filterType string
+	list       func(*mqlK8s) *plugin.TValue[[]any]
+	assets     func(
+		conn shared.Connection,
+		invConfig *inventory.Config,
+		clusterId string,
+		k8s *mqlK8s,
+		od *PlatformIdOwnershipIndex,
+		nsFilter FilterOpts,
+		resFilter *ResourceFilters,
+		labelFilters *LabelSelectorFilters,
+	) ([]*inventory.Asset, error)
+}
+
+// discoveredWorkloads holds the kinds of the auto and all targets, in the
+// order their assets are reported.
+var discoveredWorkloads = []discoveredWorkload{
+	{DiscoveryPods, "pod", (*mqlK8s).GetPods, discoverPods},
+	{DiscoveryJobs, "job", (*mqlK8s).GetJobs, discoverJobs},
+	{DiscoveryCronJobs, "cronjob", (*mqlK8s).GetCronjobs, discoverCronJobs},
+	{DiscoveryServices, "service", (*mqlK8s).GetServices, discoverServices},
+	{DiscoveryStatefulSets, "statefulset", (*mqlK8s).GetStatefulsets, discoverStatefulSets},
+	{DiscoveryDeployments, "deployment", (*mqlK8s).GetDeployments, discoverDeployments},
+	{DiscoveryReplicaSets, "replicaset", (*mqlK8s).GetReplicasets, discoverReplicaSets},
+	{DiscoveryDaemonSets, "daemonset", (*mqlK8s).GetDaemonsets, discoverDaemonSets},
+	{DiscoveryIngresses, "ingress", (*mqlK8s).GetIngresses, discoverIngresses},
+	{DiscoveryGateways, "gateway", (*mqlK8s).GetGateways, discoverGateways},
+}
+
+// selected reports whether discovery looks for objects of the kind: a target
+// names it, and a resource filter, when there is one, names an object of it.
+func (w discoveredWorkload) selected(targets []string, resFilters *ResourceFilters) bool {
+	if !resFilters.IsEmpty() && resFilters.IsEmptyForType(w.filterType) {
+		return false
+	}
+	return stringx.ContainsAnyOf(targets, w.target, DiscoveryAuto, DiscoveryAll)
+}
+
+// prefetchDiscoveryLists reads the lists the targets need at the same time
+// instead of one after another. Staged discovery reads them again for every
+// namespace, one namespace after another, so a scan waits for each round trip
+// here. It adds no request: k8s keeps each list, and any error, for the
+// discovery function that reads it next.
+//
+// Every goroutine fills a different field of k8s, which is what makes this
+// safe: a field must not be computed by two goroutines at once.
+func prefetchDiscoveryLists(k8s *mqlK8s, targets []string, resFilters *ResourceFilters) {
+	var wg sync.WaitGroup
+	for _, w := range discoveredWorkloads {
+		if w.selected(targets, resFilters) {
+			wg.Go(func() { w.list(k8s) })
+		}
+	}
+	wg.Wait()
 }
 
 // skipRefusedDiscovery keeps one kind the scan may not list from failing the

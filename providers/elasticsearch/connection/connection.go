@@ -91,11 +91,18 @@ func NewElasticsearchConnection(id uint32, asset *inventory.Asset, conf *invento
 		case vault.CredentialType_password:
 			conn.user = cred.User
 			conn.password = string(cred.Secret)
+		case vault.CredentialType_bearer:
+			// The API key (the encoded key, base64 of id:api_key). It is a
+			// credential of its own, so it can stand beside basic auth or
+			// replace it, and a vault can hold it.
+			conn.apiKey = string(cred.Secret)
 		}
 	}
-	// The API key is carried as an option rather than a credential so it can
-	// coexist with (or replace) basic auth.
-	conn.apiKey = conf.Options[OptionAPIKey]
+	// Inventories written before the API key became a credential carry it as
+	// the api-key option.
+	if conn.apiKey == "" {
+		conn.apiKey = conf.Options[OptionAPIKey]
+	}
 
 	if conn.host == "" {
 		return nil, status.Error(codes.InvalidArgument, "missing host for elasticsearch connection")

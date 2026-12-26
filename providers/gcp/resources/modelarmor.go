@@ -597,6 +597,9 @@ func initGcpProjectModelArmorServiceTemplate(runtime *plugin.Runtime, args map[s
 		return nil, nil, errors.New(`gcp.project.modelArmorService.template requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectModelArmorServiceTemplate, name); cached != nil {
+		return args, cached, nil
+	}
 	conn, ok := runtime.Connection.(*connection.GcpConnection)
 	if !ok {
 		return nil, nil, errors.New("invalid connection provided, it is not a GCP connection")

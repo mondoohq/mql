@@ -31,6 +31,7 @@ certificate.sanExtension 9.1.2
 certificate.serial 9.0.0
 certificate.signature 9.0.0
 certificate.signingAlgorithm 9.0.0
+certificate.spkiSha256 14.7.1
 certificate.subject 9.0.0
 certificate.subjectKeyID 9.0.0
 certificate.version 9.0.0
@@ -301,6 +302,7 @@ socket 9.0.0
 socket.address 9.0.0
 socket.port 9.0.0
 socket.protocol 9.0.0
+socket.startTls 14.7.1
 tls 9.0.0
 tls.certificateMatchesDomain 13.0.8
 tls.certificates 9.0.0

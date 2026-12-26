@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"slices"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -12,7 +14,8 @@ import (
 )
 
 // Discover enumerates the clusters and nodes managed by a Prism Central
-// instance and returns one asset per discovered cluster and node.
+// instance and returns one asset per discovered cluster and node. The entry for
+// Prism Central itself gets no cluster asset.
 func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inventory, error) {
 	conn := runtime.Connection.(*connection.NutanixConnection)
 	conf := conn.Asset().Connections[0]
@@ -37,6 +40,9 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 			}
 			for _, ic := range clusters {
 				cluster := ic.(*mqlNutanixCluster)
+				if isPrismCentralOnly(cluster) {
+					continue
+				}
 				id := cluster.Id.Data
 				asset := &inventory.Asset{
 					PlatformIds: []string{connection.NewClusterIdentifier(id)},
@@ -70,6 +76,15 @@ func Discover(runtime *plugin.Runtime, opts map[string]string) (*inventory.Inven
 	}
 
 	return in, nil
+}
+
+// isPrismCentralOnly reports whether a cluster record is Prism Central itself.
+// ListClusters returns Prism Central as one of its clusters, but it is already
+// the asset discovery runs on. An entry that also has the AOS function stores
+// data and runs VMs, so it keeps its own cluster asset.
+func isPrismCentralOnly(cluster *mqlNutanixCluster) bool {
+	functions := cluster.Functions.Data
+	return slices.Contains(functions, any("PRISM_CENTRAL")) && !slices.Contains(functions, any("AOS"))
 }
 
 func handleTargets(targets []string) []string {

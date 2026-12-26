@@ -2612,7 +2612,8 @@ private aws.kms.key @defaults("id region aliases description") {
   // Null when the key policy withholds kms:GetKeyRotationStatus, which
   // AWS-managed keys such as alias/aws/acm do even for an account
   // administrator. Null means the rotation state could not be read, not that
-  // rotation is off.
+  // rotation is off. False for a key in a custom key store (CloudHSM or
+  // external), which KMS cannot rotate.
   keyRotationEnabled() bool
   // Raw key metadata as returned by the KMS DescribeKey API
   //
@@ -2689,7 +2690,10 @@ private aws.kms.key @defaults("id region aliases description") {
   origin() string
   // Identifier of the current key material version backing the key
   currentKeyMaterialId() string
-  // CloudHSM cluster hosting the key's material (null unless the key origin is AWS_CLOUDHSM)
+  // CloudHSM cluster hosting the key's material
+  //
+  // Null unless the key origin is AWS_CLOUDHSM, and null when the cluster no
+  // longer exists.
   cloudHsmCluster() aws.cloudhsm.cluster
   // Custom key store that hosts the key's material (null when AWS-managed)
   customKeyStore() aws.kms.customKeyStore
@@ -19668,6 +19672,15 @@ private aws.route53.record @defaults("name type") {
   ttl int
   // List of resource record values (IP addresses, domain names, etc.)
   resourceRecords() []string
+  // Values of this record that are addresses in the address ranges AWS publishes
+  //
+  // Lists the IPv4 and IPv6 values of a non-alias A or AAAA record that lie
+  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
+  // for other record types, for alias records and for addresses outside AWS.
+  // An AWS address that the account no longer holds can be allocated by
+  // someone else, who then receives the traffic for this name. Returns an
+  // error when the published ranges cannot be read.
+  awsAddresses() []string
   // Alias target configuration for AWS resource aliases
   //
   // Deprecated in favor of aliasTargetDnsName, aliasTargetHostedZoneId, and
@@ -22829,6 +22842,13 @@ aws.ec2 {
   keypairs() []aws.ec2.keypair
   // List of Elastic IPs (EIPs)
   eips() []aws.ec2.eip
+  // List of network interfaces in all regions
+  //
+  // Every public IPv4 address in use in the account sits on a network
+  // interface, whether it is an Elastic IP or an address AWS assigned
+  // automatically, so `publicIp` over this list gives the addresses the
+  // account currently holds.
+  networkInterfaces() []aws.ec2.networkinterface
   // List of AMI images owned by the account
   images() []aws.ec2.image
   // List of transit gateways
@@ -25322,6 +25342,19 @@ private aws.ec2.networkinterface @defaults("id privateIpAddress macAddress") {
   effectiveIngress() []aws.network.effectiveIngress
   // Whether this is an IPv6 only network interface
   ipv6Native bool
+  // IPv6 addresses assigned to the network interface
+  //
+  // Empty when the interface has none. A VPC assigns IPv6 addresses from
+  // globally unique ranges or from private ranges (such as `fd00::/8`), so an
+  // address alone does not mean the interface is reachable from the internet.
+  // Prefixes delegated to the interface are not included.
+  ipv6Addresses []string
+  // Whether inbound internet traffic to an interface with IPv6 addresses is dropped
+  //
+  // When true, the interface is reachable from peered VPCs and networks connected
+  // through a transit gateway, but not from the internet, and no Elastic IP can be
+  // assigned to it. Null when AWS does not report the setting.
+  internetGatewayTrafficDenied bool
   // MAC address of the network interface
   macAddress string
   // Private DNS name of the network interface (IPv4)

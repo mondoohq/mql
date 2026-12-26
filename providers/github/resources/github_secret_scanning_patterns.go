@@ -6,7 +6,7 @@ package resources
 import (
 	"strconv"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -68,9 +68,9 @@ func (g *mqlGithubOrganization) secretScanningCustomPatterns() ([]any, error) {
 	}
 	orgLogin := g.Login.Data
 
-	all, err := collectPages(func(opts *github.ListOptions) ([]*github.SecretScanningCustomPattern, *github.Response, error) {
+	all, err := collectCursorPages(func(after string) ([]*github.SecretScanningCustomPattern, *github.Response, error) {
 		return conn.Client().SecretScanning.ListCustomPatternsForOrg(conn.Context(), orgLogin,
-			&github.SecretScanningCustomPatternListOptions{ListOptions: *opts})
+			&github.SecretScanningCustomPatternListOptions{After: after})
 	})
 	if err != nil {
 		if err := classifyReadErr(err, "secret scanning custom patterns", orgLogin); err != nil {
@@ -89,9 +89,9 @@ func (g *mqlGithubRepository) secretScanningCustomPatterns() ([]any, error) {
 		return nil, err
 	}
 
-	all, err := collectPages(func(opts *github.ListOptions) ([]*github.SecretScanningCustomPattern, *github.Response, error) {
+	all, err := collectCursorPages(func(after string) ([]*github.SecretScanningCustomPattern, *github.Response, error) {
 		return conn.Client().SecretScanning.ListCustomPatternsForRepo(conn.Context(), owner, repo,
-			&github.SecretScanningCustomPatternListOptions{ListOptions: *opts})
+			&github.SecretScanningCustomPatternListOptions{After: after})
 	})
 	if err != nil {
 		if err := classifyReadErr(err, "secret scanning custom patterns", owner+"/"+repo); err != nil {

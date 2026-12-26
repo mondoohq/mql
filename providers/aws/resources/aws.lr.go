@@ -24897,6 +24897,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.route53.record.resourceRecords": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Record).GetResourceRecords()).ToDataRes(types.Array(types.String))
 	},
+	"aws.route53.record.awsAddresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53Record).GetAwsAddresses()).ToDataRes(types.Array(types.String))
+	},
 	"aws.route53.record.aliasTarget": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Record).GetAliasTarget()).ToDataRes(types.Dict)
 	},
@@ -27801,6 +27804,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.eips": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetEips()).ToDataRes(types.Array(types.Resource("aws.ec2.eip")))
 	},
+	"aws.ec2.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2).GetNetworkInterfaces()).ToDataRes(types.Array(types.Resource("aws.ec2.networkinterface")))
+	},
 	"aws.ec2.images": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetImages()).ToDataRes(types.Array(types.Resource("aws.ec2.image")))
 	},
@@ -30269,6 +30275,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.networkinterface.ipv6Native": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Networkinterface).GetIpv6Native()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.networkinterface.ipv6Addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Networkinterface).GetIpv6Addresses()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.networkinterface.internetGatewayTrafficDenied": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Networkinterface).GetInternetGatewayTrafficDenied()).ToDataRes(types.Bool)
 	},
 	"aws.ec2.networkinterface.macAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Networkinterface).GetMacAddress()).ToDataRes(types.String)
@@ -77829,6 +77841,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRoute53Record).ResourceRecords, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.route53.record.awsAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53Record).AwsAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.route53.record.aliasTarget": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Record).AliasTarget, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -82021,6 +82037,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2).Eips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -85587,6 +85607,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.networkinterface.ipv6Native": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2Networkinterface).Ipv6Native, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.networkinterface.ipv6Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Networkinterface).Ipv6Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.networkinterface.internetGatewayTrafficDenied": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Networkinterface).InternetGatewayTrafficDenied, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.networkinterface.macAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -186771,6 +186799,7 @@ type mqlAwsRoute53Record struct {
 	Type                        plugin.TValue[string]
 	Ttl                         plugin.TValue[int64]
 	ResourceRecords             plugin.TValue[[]any]
+	AwsAddresses                plugin.TValue[[]any]
 	AliasTarget                 plugin.TValue[any]
 	IsAlias                     plugin.TValue[bool]
 	AliasTargetDnsName          plugin.TValue[string]
@@ -186859,6 +186888,12 @@ func (c *mqlAwsRoute53Record) GetTtl() *plugin.TValue[int64] {
 func (c *mqlAwsRoute53Record) GetResourceRecords() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ResourceRecords, func() ([]any, error) {
 		return c.resourceRecords()
+	})
+}
+
+func (c *mqlAwsRoute53Record) GetAwsAddresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AwsAddresses, func() ([]any, error) {
+		return c.awsAddresses()
 	})
 }
 
@@ -197012,6 +197047,7 @@ type mqlAwsEc2 struct {
 	SecondaryNetworkAcls             plugin.TValue[[]any]
 	Keypairs                         plugin.TValue[[]any]
 	Eips                             plugin.TValue[[]any]
+	NetworkInterfaces                plugin.TValue[[]any]
 	Images                           plugin.TValue[[]any]
 	TransitGateways                  plugin.TValue[[]any]
 	LaunchTemplates                  plugin.TValue[[]any]
@@ -197285,6 +197321,22 @@ func (c *mqlAwsEc2) GetEips() *plugin.TValue[[]any] {
 		}
 
 		return c.eips()
+	})
+}
+
+func (c *mqlAwsEc2) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkInterfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2", c.__id, "networkInterfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkInterfaces()
 	})
 }
 
@@ -205565,36 +205617,38 @@ type mqlAwsEc2Networkinterface struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEc2NetworkinterfaceInternal
-	Id                  plugin.TValue[string]
-	Arn                 plugin.TValue[string]
-	Description         plugin.TValue[string]
-	Subnet              plugin.TValue[*mqlAwsVpcSubnet]
-	Vpc                 plugin.TValue[*mqlAwsVpc]
-	Status              plugin.TValue[string]
-	SourceDestCheck     plugin.TValue[bool]
-	RequesterManaged    plugin.TValue[bool]
-	Tags                plugin.TValue[map[string]any]
-	AvailabilityZone    plugin.TValue[string]
-	SecurityGroups      plugin.TValue[[]any]
-	EffectiveIngress    plugin.TValue[[]any]
-	Ipv6Native          plugin.TValue[bool]
-	MacAddress          plugin.TValue[string]
-	PrivateDnsName      plugin.TValue[string]
-	PrivateIpAddress    plugin.TValue[string]
-	Region              plugin.TValue[string]
-	InterfaceType       plugin.TValue[string]
-	PublicIp            plugin.TValue[string]
-	PublicDnsName       plugin.TValue[string]
-	ElasticIp           plugin.TValue[*mqlAwsEc2Eip]
-	Instance            plugin.TValue[*mqlAwsEc2Instance]
-	AttachmentStatus    plugin.TValue[string]
-	AttachmentTime      plugin.TValue[*time.Time]
-	NetworkCardIndex    plugin.TValue[int64]
-	DeviceIndex         plugin.TValue[int64]
-	DeleteOnTermination plugin.TValue[bool]
-	OwnerId             plugin.TValue[string]
-	RequesterId         plugin.TValue[string]
-	InstanceOwnerId     plugin.TValue[string]
+	Id                           plugin.TValue[string]
+	Arn                          plugin.TValue[string]
+	Description                  plugin.TValue[string]
+	Subnet                       plugin.TValue[*mqlAwsVpcSubnet]
+	Vpc                          plugin.TValue[*mqlAwsVpc]
+	Status                       plugin.TValue[string]
+	SourceDestCheck              plugin.TValue[bool]
+	RequesterManaged             plugin.TValue[bool]
+	Tags                         plugin.TValue[map[string]any]
+	AvailabilityZone             plugin.TValue[string]
+	SecurityGroups               plugin.TValue[[]any]
+	EffectiveIngress             plugin.TValue[[]any]
+	Ipv6Native                   plugin.TValue[bool]
+	Ipv6Addresses                plugin.TValue[[]any]
+	InternetGatewayTrafficDenied plugin.TValue[bool]
+	MacAddress                   plugin.TValue[string]
+	PrivateDnsName               plugin.TValue[string]
+	PrivateIpAddress             plugin.TValue[string]
+	Region                       plugin.TValue[string]
+	InterfaceType                plugin.TValue[string]
+	PublicIp                     plugin.TValue[string]
+	PublicDnsName                plugin.TValue[string]
+	ElasticIp                    plugin.TValue[*mqlAwsEc2Eip]
+	Instance                     plugin.TValue[*mqlAwsEc2Instance]
+	AttachmentStatus             plugin.TValue[string]
+	AttachmentTime               plugin.TValue[*time.Time]
+	NetworkCardIndex             plugin.TValue[int64]
+	DeviceIndex                  plugin.TValue[int64]
+	DeleteOnTermination          plugin.TValue[bool]
+	OwnerId                      plugin.TValue[string]
+	RequesterId                  plugin.TValue[string]
+	InstanceOwnerId              plugin.TValue[string]
 }
 
 // createAwsEc2Networkinterface creates a new instance of this resource
@@ -205729,6 +205783,14 @@ func (c *mqlAwsEc2Networkinterface) GetEffectiveIngress() *plugin.TValue[[]any] 
 
 func (c *mqlAwsEc2Networkinterface) GetIpv6Native() *plugin.TValue[bool] {
 	return &c.Ipv6Native
+}
+
+func (c *mqlAwsEc2Networkinterface) GetIpv6Addresses() *plugin.TValue[[]any] {
+	return &c.Ipv6Addresses
+}
+
+func (c *mqlAwsEc2Networkinterface) GetInternetGatewayTrafficDenied() *plugin.TValue[bool] {
+	return &c.InternetGatewayTrafficDenied
 }
 
 func (c *mqlAwsEc2Networkinterface) GetMacAddress() *plugin.TValue[string] {

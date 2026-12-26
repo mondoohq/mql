@@ -244,6 +244,7 @@ PROVIDERS := \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cloudfoundry \
 	cockroachdb \
 	codesphere \
 	consul \
@@ -255,6 +256,7 @@ PROVIDERS := \
 	doppler \
 	dropbox \
 	duo \
+	ejbca \
 	elasticsearch \
 	env0 \
 	exoscale \
@@ -584,8 +586,10 @@ test: test/go test/lint
 race/go:
 	go test -race go.mondoo.com/mql/internal/workerpool
 
+# Generates the mocks the tests need. The other generators under providers/ write
+# committed files, and one of them downloads its input, so they run by hand.
 test/generate: prep/tools/mockgen
-	go generate ./providers/...
+	go generate -run mockgen ./providers/...
 
 test/go: mql/generate test/generate test/go/plain
 

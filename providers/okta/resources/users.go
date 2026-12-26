@@ -196,48 +196,39 @@ func (o *mqlOktaUser) id() (string, error) {
 }
 
 func (o *mqlOktaUser) roles() ([]any, error) {
-	conn := o.MqlRuntime.Connection.(*connection.OktaConnection)
-	client := conn.Client()
-
-	ctx := context.Background()
 	if o.Id.Error != nil {
 		return nil, o.Id.Error
 	}
-	roles, resp, err := client.RoleAssignmentAUserAPI.ListAssignedRolesForUser(ctx, o.Id.Data).Execute()
-	if err != nil {
-		return nil, err
-	}
-	res := []any{}
+	return listOktaUserRoles(o.MqlRuntime, o.Id.Data)
+}
 
-	appendEntry := func(datalist []okta.ListGroupAssignedRoles200ResponseInner) error {
-		for i := range datalist {
-			mqlOktaRole, err := newMqlOktaAssignedRole(o.MqlRuntime, &datalist[i], "user", o.Id.Data)
-			if err != nil {
-				return err
-			}
-			if mqlOktaRole == nil {
-				log.Warn().Str("user", o.Id.Data).
-					Msg("skipping a role assignment of an unrecognized kind")
-				continue
-			}
-			res = append(res, mqlOktaRole)
-		}
-		return nil
+// listOktaUserRoles lists the administrator roles one account holds.
+func listOktaUserRoles(runtime *plugin.Runtime, userID string) ([]any, error) {
+	conn := runtime.Connection.(*connection.OktaConnection)
+	client := conn.Client()
+
+	ctx := context.Background()
+	slice, resp, err := client.RoleAssignmentAUserAPI.ListAssignedRolesForUser(ctx, userID).Execute()
+	if err != nil {
+		return nil, oktaClassifiedError(resp, err, "okta.roles.read")
 	}
-	err = appendEntry(roles)
+	roles, err := oktaCollectPages(slice, resp)
 	if err != nil {
 		return nil, err
 	}
-	for resp != nil && resp.HasNextPage() {
-		var userRoles []okta.ListGroupAssignedRoles200ResponseInner
-		resp, err = resp.Next(&userRoles)
+
+	res := []any{}
+	for i := range roles {
+		mqlOktaRole, err := newMqlOktaAssignedRole(runtime, &roles[i], "user", userID)
 		if err != nil {
 			return nil, err
 		}
-		err = appendEntry(userRoles)
-		if err != nil {
-			return nil, err
+		if mqlOktaRole == nil {
+			log.Warn().Str("user", userID).
+				Msg("skipping a role assignment of an unrecognized kind")
+			continue
 		}
+		res = append(res, mqlOktaRole)
 	}
 	return res, nil
 }

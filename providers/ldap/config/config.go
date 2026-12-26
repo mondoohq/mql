@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// The directory is the provider's only asset, and its root (ADR 031).
 	Root:    "ldap",
 	ID:      "go.mondoo.com/mql/providers/ldap",
-	Version: "14.0.3",
+	Version: "14.0.4",
 	// Every root carries `asset`, which core owns (ADR 042). The server's TLS
 	// certificates are network.certificate resources.
 	Requires: []plugin.ProviderDep{

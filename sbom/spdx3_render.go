@@ -177,7 +177,7 @@ func (w *spdx3Writer) pkg(pkg *Package) *software.Package {
 	// software_packageUrl is the property SPDX 3 gives a package's purl. It is
 	// also written as a packageUrl identifier, which is where some readers
 	// look for it.
-	if purl := pkg.GetPurl(); purl != "" {
+	if purl := emittablePurl(pkg); purl != "" {
 		p.PackageUrl = purl
 		p.ExternalIdentifier = append(p.ExternalIdentifier, spdx3Identifier(core.ExternalIdentifierTypePackageUrl, purl))
 	}

@@ -15,7 +15,7 @@ Arguments:
 - `--scheme` - `http` or `https` (default `https`; Elasticsearch 8+ enables HTTPS by default).
 - `--user` (`-u`) - the user for basic authentication.
 - `--password` (`-p`) - the password, or `--ask-pass` to be prompted.
-- `--api-key` - an API key to authenticate with instead of basic auth (base64 of `id:api_key`).
+- `--api-key` - an API key to authenticate with instead of basic auth (base64 of `id:api_key`). In an inventory file it is a `bearer` credential whose secret is the encoded key; the older `api-key` connection option is still read when no such credential is given.
 - `--tls-ca` - path to a CA certificate to verify an `https` cluster with a private CA.
 - `--tls-insecure` - skip TLS certificate verification (testing only).
 

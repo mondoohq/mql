@@ -80379,7 +80379,7 @@ func (c *mqlGcpProjectPubsubService) GetSchemas() *plugin.TValue[[]any] {
 type mqlGcpProjectPubsubServiceTopic struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceTopicInternal it will be used here
+	mqlGcpProjectPubsubServiceTopicInternal
 	ProjectId     plugin.TValue[string]
 	Project       plugin.TValue[*mqlGcpProject]
 	Name          plugin.TValue[string]
@@ -80771,7 +80771,7 @@ func (c *mqlGcpProjectPubsubServiceTopicConfigMessagestoragepolicy) GetEnforceIn
 type mqlGcpProjectPubsubServiceSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectPubsubServiceSubscriptionInternal it will be used here
+	mqlGcpProjectPubsubServiceSubscriptionInternal
 	ProjectId plugin.TValue[string]
 	Project   plugin.TValue[*mqlGcpProject]
 	Name      plugin.TValue[string]

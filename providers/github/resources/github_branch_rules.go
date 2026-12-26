@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/github/connection"
@@ -34,6 +34,14 @@ type branchRulesSummary struct {
 	requiresCodeScanning           bool
 	requiresMergeQueue             bool
 	rulesetIDs                     []int64
+
+	requireExtraApprovalForUnattributedChanges bool
+	requiresCodeQuality                        bool
+	codeQualitySeverity                        *string
+	requiresCodeCoverage                       bool
+	minimumCodeCoverage                        *float64
+	maximumCodeCoverageDrop                    *float64
+	requiresLicenseComplianceScanning          bool
 }
 
 // summarizeBranchRules merges the rules of every ruleset that applies: a rule
@@ -64,6 +72,7 @@ func summarizeBranchRules(r *github.BranchRules) branchRulesSummary {
 		s.dismissStaleReviewsOnPush = s.dismissStaleReviewsOnPush || p.DismissStaleReviewsOnPush
 		s.requireLastPushApproval = s.requireLastPushApproval || p.RequireLastPushApproval
 		s.requiredReviewThreadResolution = s.requiredReviewThreadResolution || p.RequiredReviewThreadResolution
+		s.requireExtraApprovalForUnattributedChanges = s.requireExtraApprovalForUnattributedChanges || p.RequireExtraApprovalForUnattributedChanges
 	}
 	checks := map[string]bool{}
 	for _, x := range r.RequiredStatusChecks {
@@ -138,11 +147,51 @@ func summarizeBranchRules(r *github.BranchRules) branchRulesSummary {
 		note(x.BranchRuleMetadata)
 		s.requiresMergeQueue = true
 	}
+	for _, x := range r.CodeQuality {
+		if x == nil {
+			continue
+		}
+		note(x.BranchRuleMetadata)
+		s.requiresCodeQuality = true
+		severity := string(x.Parameters.Severity)
+		if s.codeQualitySeverity == nil || codeQualityRank[severity] > codeQualityRank[*s.codeQualitySeverity] {
+			s.codeQualitySeverity = &severity
+		}
+	}
+	for _, x := range r.CodeCoverage {
+		if x == nil {
+			continue
+		}
+		note(x.BranchRuleMetadata)
+		s.requiresCodeCoverage = true
+		if v := x.Parameters.MinimumCoverage; v != nil && (s.minimumCodeCoverage == nil || *v > *s.minimumCodeCoverage) {
+			s.minimumCodeCoverage = v
+		}
+		if v := x.Parameters.MaxCoverageDrop; v != nil && (s.maximumCodeCoverageDrop == nil || *v < *s.maximumCodeCoverageDrop) {
+			s.maximumCodeCoverageDrop = v
+		}
+	}
+	for _, x := range r.LicenseComplianceScanning {
+		if x == nil {
+			continue
+		}
+		note(*x)
+		s.requiresLicenseComplianceScanning = true
+	}
 	for id := range ids {
 		s.rulesetIDs = append(s.rulesetIDs, id)
 	}
 	sort.Slice(s.rulesetIDs, func(i, j int) bool { return s.rulesetIDs[i] < s.rulesetIDs[j] })
 	return s
+}
+
+// codeQualityRank orders the code quality severities by how much they block:
+// "errors" blocks on errors only, "all" on every finding.
+var codeQualityRank = map[string]int{
+	string(github.CodeQualitySeverityErrors):   1,
+	string(github.CodeQualitySeverityWarnings): 2,
+	string(github.CodeQualitySeverityNotes):    3,
+	string(github.CodeQualitySeverityAll):      4,
 }
 
 func (g *mqlGithubBranch) rules() (*mqlGithubBranchRules, error) {
@@ -214,6 +263,14 @@ func (g *mqlGithubBranch) rules() (*mqlGithubBranchRules, error) {
 		"requiresCodeScanning":           llx.BoolData(s.requiresCodeScanning),
 		"requiresMergeQueue":             llx.BoolData(s.requiresMergeQueue),
 		"rulesetIds":                     llx.ArrayData(ids, types.Int),
+
+		"requireExtraApprovalForUnattributedChanges": llx.BoolData(s.requireExtraApprovalForUnattributedChanges),
+		"requiresCodeQuality":                        llx.BoolData(s.requiresCodeQuality),
+		"codeQualitySeverity":                        llx.StringDataPtr(s.codeQualitySeverity),
+		"requiresCodeCoverage":                       llx.BoolData(s.requiresCodeCoverage),
+		"minimumCodeCoverage":                        llx.FloatDataPtr(s.minimumCodeCoverage),
+		"maximumCodeCoverageDrop":                    llx.FloatDataPtr(s.maximumCodeCoverageDrop),
+		"requiresLicenseComplianceScanning":          llx.BoolData(s.requiresLicenseComplianceScanning),
 	})
 	if err != nil {
 		return nil, err
@@ -234,4 +291,7 @@ func appendBranchRules(all, page *github.BranchRules) {
 	all.RequiredStatusChecks = append(all.RequiredStatusChecks, page.RequiredStatusChecks...)
 	all.NonFastForward = append(all.NonFastForward, page.NonFastForward...)
 	all.CodeScanning = append(all.CodeScanning, page.CodeScanning...)
+	all.CodeQuality = append(all.CodeQuality, page.CodeQuality...)
+	all.CodeCoverage = append(all.CodeCoverage, page.CodeCoverage...)
+	all.LicenseComplianceScanning = append(all.LicenseComplianceScanning, page.LicenseComplianceScanning...)
 }

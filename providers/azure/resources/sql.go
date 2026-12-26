@@ -50,6 +50,8 @@ type mqlAzureSubscriptionSqlServiceServerInternal struct {
 	encryptionProtectorErr  error
 
 	cachePrimaryUserAssignedIdentityId string
+	// nil when the server record does not say
+	cacheEntraOnlyAuthentication *bool
 }
 
 func (a *mqlAzureSubscriptionSqlServiceServer) diagnosticSettings() ([]any, error) {
@@ -242,6 +244,7 @@ func (a *mqlAzureSubscriptionSqlService) servers() ([]any, error) {
 			if primaryUserAssignedIdentityId != nil {
 				mqlServer.cachePrimaryUserAssignedIdentityId = *primaryUserAssignedIdentityId
 			}
+			mqlServer.cacheEntraOnlyAuthentication = listedEntraOnlyAuthentication(dbServer)
 			res = append(res, mqlAzureDbServer)
 		}
 	}
@@ -617,7 +620,21 @@ func (a *mqlAzureSubscriptionSqlServiceServer) encryptionProtectorKey() (*mqlAzu
 	return nil, nil
 }
 
+// listedEntraOnlyAuthentication returns the Entra-only setting from a server's
+// record. The record names it with the server's Entra administrator, and leaves
+// it out for a server that has none and for one that was given one just now.
+func listedEntraOnlyAuthentication(server *sql.Server) *bool {
+	if server.Properties == nil || server.Properties.Administrators == nil {
+		return nil
+	}
+	return server.Properties.Administrators.AzureADOnlyAuthentication
+}
+
 func (a *mqlAzureSubscriptionSqlServiceServer) azureAdOnlyAuthentication() (bool, error) {
+	if a.cacheEntraOnlyAuthentication != nil {
+		return *a.cacheEntraOnlyAuthentication, nil
+	}
+
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	ctx := context.Background()
 	token := conn.Token()

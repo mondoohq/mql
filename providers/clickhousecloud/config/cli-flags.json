@@ -21,7 +21,10 @@
         {
           "long": "ask-secret",
           "type": "Bool",
-          "default": "false"
+          "default": "false",
+          "options": [
+            "AskInput"
+          ]
         },
         {
           "long": "organization-id",
