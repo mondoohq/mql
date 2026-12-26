@@ -32,7 +32,7 @@ func TestClassifyFDTarget(t *testing.T) {
 		{"/etc", "/etc", FDKindFile, false},
 		{"socket:[14865]", "socket:[14865]", FDKindSocket, false},
 		{"pipe:[14864]", "pipe:[14864]", FDKindPipe, false},
-		{"/memfd:payload (deleted)", "/memfd:payload", FDKindMemfd, true},
+		{"/memfd:payload (deleted)", "/memfd:payload", FDKindMemfd, false},
 		{"/var/tmp/pr3-deleted.txt (deleted)", "/var/tmp/pr3-deleted.txt", FDKindFile, true},
 		// Synthetic: anonymous inodes as proc_pid_fd(5) documents them; no
 		// target showed one.
@@ -65,6 +65,37 @@ func requireForbidden(t *testing.T, v plugin.TValue[[]OpenFile]) {
 	require.Error(t, v.Error)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(v.Error))
 	assert.Nil(t, v.Data)
+}
+
+func TestClassifyRegionPath(t *testing.T) {
+	for _, tt := range []struct {
+		target, path, kind string
+		deleted            bool
+	}{
+		// Measured: testdata/openfiles/python3.13.maps and alpine3.20-sleep.maps
+		{"/bin/busybox", "/bin/busybox", RegionKindFile, false},
+		{"/var/tmp/pr3-deleted.txt (deleted)", "/var/tmp/pr3-deleted.txt", RegionKindFile, true},
+		{"/memfd:payload (deleted)", "/memfd:payload", RegionKindMemfd, false},
+		{"[heap]", "[heap]", RegionKindKernel, false},
+		{"", "", RegionKindAnonymous, false},
+		// Measured: /proc/<pid>/maps of a python 3.11 process in debian:12 with a
+		// System V segment and anonymous shared memory, Linux 7.0, 2026-12-26
+		{"/SYSV0052e2c1 (deleted)", "/SYSV0052e2c1", RegionKindSharedMemory, false},
+		{"/dev/zero (deleted)", "/dev/zero", RegionKindSharedMemory, false},
+		// Synthetic: the name in the kernel's fs/aio.c, and files with a similar name;
+		// no target showed these.
+		{"/dev/zero", "/dev/zero", RegionKindFile, false},
+		{"/[aio] (deleted)", "/[aio]", RegionKindOther, false},
+		{"/SYSVinit (deleted)", "/SYSVinit", RegionKindFile, true},
+		{"/dev/shm/app (deleted)", "/dev/shm/app", RegionKindFile, true},
+	} {
+		t.Run(tt.target, func(t *testing.T) {
+			path, kind, deleted := ClassifyRegionPath(tt.target)
+			assert.Equal(t, tt.path, path)
+			assert.Equal(t, tt.kind, kind)
+			assert.Equal(t, tt.deleted, deleted)
+		})
+	}
 }
 
 func TestParseOpenFilesDump(t *testing.T) {
@@ -185,9 +216,10 @@ func TestParseMemoryMap(t *testing.T) {
 		assert.Equal(t, int64(2070), memfd.Inode)
 		assert.Equal(t, "r--s", byPath["/var/tmp/pr3-deleted.txt (deleted)"].Permissions)
 
-		path, deleted := SplitMappedPath(memfd.Path)
+		path, kind, deleted := ClassifyRegionPath(memfd.Path)
 		assert.Equal(t, "/memfd:payload", path)
-		assert.True(t, deleted)
+		assert.Equal(t, RegionKindMemfd, kind)
+		assert.False(t, deleted, "a memfd never had a file")
 	})
 
 	// Measured: a kernel thread (kthreadd) has an empty maps file.

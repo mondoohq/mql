@@ -15317,6 +15317,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"process.openFile.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcessOpenFile).GetFile()).ToDataRes(types.Resource("file"))
 	},
+	"process.memoryRegion.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcessMemoryRegion).GetType()).ToDataRes(types.String)
+	},
 	"process.memoryRegion.address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcessMemoryRegion).GetAddress()).ToDataRes(types.String)
 	},
@@ -44117,6 +44120,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.memoryRegion.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcessMemoryRegion).__id, ok = v.Value.(string)
+		return
+	},
+	"process.memoryRegion.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcessMemoryRegion).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"process.memoryRegion.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -107362,6 +107369,7 @@ type mqlProcessMemoryRegion struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlProcessMemoryRegionInternal
+	Type        plugin.TValue[string]
 	Address     plugin.TValue[string]
 	SizeBytes   plugin.TValue[int64]
 	Permissions plugin.TValue[string]
@@ -107403,6 +107411,10 @@ func (c *mqlProcessMemoryRegion) MqlName() string {
 
 func (c *mqlProcessMemoryRegion) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlProcessMemoryRegion) GetType() *plugin.TValue[string] {
+	return &c.Type
 }
 
 func (c *mqlProcessMemoryRegion) GetAddress() *plugin.TValue[string] {

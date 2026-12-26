@@ -76,12 +76,13 @@ const deletedSuffix = " (deleted)"
 // ClassifyFDTarget splits an fd link target into its path, its kind and
 // whether the file was deleted. A memfd is anonymous memory with a name that
 // a process can execute, which the kernel shows as "/memfd:<name> (deleted)";
-// its path is returned as the kernel shows it, without the suffix.
+// its path is returned as the kernel shows it, without the suffix, and it does
+// not count as deleted, because it never had a file.
 func ClassifyFDTarget(target string) (path string, kind string, deleted bool) {
 	path, deleted = strings.CutSuffix(target, deletedSuffix)
 	switch {
 	case strings.HasPrefix(path, "/memfd:"):
-		return path, FDKindMemfd, deleted
+		return path, FDKindMemfd, false
 	case strings.HasPrefix(path, "/"):
 		return path, FDKindFile, deleted
 	case strings.HasPrefix(target, "socket:["):
@@ -95,10 +96,49 @@ func ClassifyFDTarget(target string) (path string, kind string, deleted bool) {
 	}
 }
 
-// SplitMappedPath splits the path of a memory region into the path and
-// whether the mapped file was deleted.
-func SplitMappedPath(path string) (string, bool) {
-	return strings.CutSuffix(path, deletedSuffix)
+// Kinds of memory regions.
+const (
+	RegionKindFile         = "file"
+	RegionKindMemfd        = "memfd"
+	RegionKindSharedMemory = "sharedMemory"
+	RegionKindAnonymous    = "anonymous"
+	RegionKindKernel       = "kernel"
+	RegionKindOther        = "other"
+)
+
+// ClassifyRegionPath splits the path of a memory region into the path, the kind
+// of the region and whether the mapped file was deleted. The kernel backs shared
+// memory with files on an internal tmpfs that are never linked, so it shows them
+// as deleted: "/SYSV<key>" for System V segments and "/dev/zero" for anonymous
+// shared memory. They are no deleted files. A real /dev/zero has no suffix.
+func ClassifyRegionPath(target string) (path string, kind string, deleted bool) {
+	path, deleted = strings.CutSuffix(target, deletedSuffix)
+	switch {
+	case path == "":
+		return path, RegionKindAnonymous, false
+	case strings.HasPrefix(target, "["):
+		return target, RegionKindKernel, false
+	case !strings.HasPrefix(path, "/"):
+		return target, RegionKindOther, false
+	case strings.HasPrefix(path, "/memfd:"):
+		return path, RegionKindMemfd, false
+	case deleted && (path == "/dev/zero" || isSysVSegment(path)):
+		return path, RegionKindSharedMemory, false
+	case deleted && (path == "/[aio]" || path == "/anon_hugepage"):
+		return path, RegionKindOther, false
+	default:
+		return path, RegionKindFile, deleted
+	}
+}
+
+// isSysVSegment reports whether path is /SYSV and the key in 8 hex digits.
+func isSysVSegment(path string) bool {
+	key, ok := strings.CutPrefix(path, "/SYSV")
+	if !ok || len(key) != 8 {
+		return false
+	}
+	_, err := strconv.ParseUint(key, 16, 32)
+	return err == nil
 }
 
 // fdsUnreadable is the error of a process whose descriptors cannot be

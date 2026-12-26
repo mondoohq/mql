@@ -49,9 +49,9 @@ Add two fields to `process`, both Linux only:
 
 ```
 openFiles() []process.openFile          // fd, type, path, deleted, file()
-memoryRegions() []process.memoryRegion  // address, sizeBytes, permissions,
-                                        // offset, device, inode, path,
-                                        // deleted, file()
+memoryRegions() []process.memoryRegion  // type, address, sizeBytes,
+                                        // permissions, offset, device, inode,
+                                        // path, deleted, file()
 ```
 
 1. **Open files of all processes are read once.** The first `openFiles` of a
@@ -66,14 +66,20 @@ memoryRegions() []process.memoryRegion  // address, sizeBytes, permissions,
    ` (deleted)`, which becomes the `deleted` boolean. `type` is derived from the
    target's form: `file`, `socket`, `pipe`, `anonymous`, `memfd` or `other`.
    `address` stays the hexadecimal range as printed, because the vsyscall
-   page lies above the largest int64.
+   page lies above the largest int64. A memory region has a `type` as well:
+   the kernel marks memfds and shared memory (`/SYSV<key>`, `/dev/zero`) as
+   deleted although they never had a file, so `deleted` is only true for a
+   `file`. Otherwise every process with shared memory, such as a PostgreSQL
+   server, would look as if it ran a deleted file.
 3. **A refusal is an error, never an empty list.** When the scan may not read
    a process's descriptors or map, the field is a `Forbidden` error for that
    process, as ADR 046 requires. An empty list would claim the process holds
    nothing. The descriptor dump marks a process whose directory cannot be
    listed, and one whose links cannot be resolved (the kernel allows all of a
    process's links or none), and both become the same error. A process that
-   exits while it is read is left out; its own field then answers `NotFound`.
+   exited after it was listed holds nothing, so its field is an empty list;
+   over SSH that is always so for the `ps` that made the list. A process that
+   started after the descriptors were read is a `NotFound` error.
 4. **`file` resolves only when the path names the scanned file.** It is null
    for anything that is not a file, for a deleted file, and for a process in
    another mount namespace than the scan. A container's process seen from the
@@ -130,9 +136,12 @@ memoryRegions() []process.memoryRegion  // address, sizeBytes, permissions,
   implementations.
 - A scan without root, or a container scan without CAP_SYS_PTRACE, gets errors
   for other users' processes. That is the correct answer, and it makes
-  `processes.all(openFiles...)` fail on such scans rather than pass.
+  `processes.all(openFiles.none(...))` fail on such scans rather than pass.
+  `processes.where(openFiles.any(...))` and `processes.none(...)` leave out a
+  process whose field is an error, so a check has to use the `all` form.
 - `file` is null for every process in another mount namespace, even when the
-  file happens to be shared (a bind mount).
+  file happens to be shared (a bind mount). On a host that includes systemd
+  services with a sandbox such as `PrivateTmp`, whose binaries are the host's.
 
 ### Follow-up
 

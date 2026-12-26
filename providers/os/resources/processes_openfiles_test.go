@@ -97,6 +97,7 @@ func TestProcessOpenFiles(t *testing.T) {
 			// Synthetic: a process whose descriptors were refused.
 			30: {Error: llx.Forbidden(errors.New("cannot read the open files of process 30")), State: plugin.StateIsSet},
 		},
+		mapsErr:       map[int64]error{50: llx.NotFound(errors.New("process 50 no longer exists"))},
 		sharesMountNs: map[int64]bool{10493: true, 20: false},
 	}
 	rt := newFileReadingRuntime(t, pm)
@@ -105,7 +106,7 @@ func TestProcessOpenFiles(t *testing.T) {
 	files := p.GetOpenFiles()
 	require.NoError(t, files.Error)
 	assert.Equal(t, []string{
-		"3 memfd /memfd:payload deleted",
+		"3 memfd /memfd:payload",
 		"5 file /var/tmp/pr3-deleted.txt deleted",
 		"8 pipe pipe:[14864]",
 		"10 socket socket:[14865]",
@@ -136,9 +137,15 @@ func TestProcessOpenFiles(t *testing.T) {
 	refused := newProcessResource(t, rt, 30).GetOpenFiles()
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(refused.Error))
 
-	// started after the open files were read
+	// Synthetic: started after the open files were read, so nothing is known
 	missing := newProcessResource(t, rt, 40).GetOpenFiles()
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_FOUND, llx.KindOf(missing.Error))
+
+	// Synthetic: exited after it was listed
+	exited := newProcessResource(t, rt, 50).GetOpenFiles()
+	require.NoError(t, exited.Error)
+	assert.False(t, exited.IsNull())
+	assert.Empty(t, exited.Data)
 }
 
 func TestProcessMemoryRegions(t *testing.T) {
@@ -154,6 +161,7 @@ func TestProcessMemoryRegions(t *testing.T) {
 		}},
 		mapsErr: map[int64]error{
 			8: llx.Forbidden(errors.New("cannot read the memory map of process 8")),
+			9: llx.NotFound(errors.New("process 9 no longer exists")),
 		},
 		sharesMountNs: map[int64]bool{7: true},
 	}
@@ -175,7 +183,8 @@ func TestProcessMemoryRegions(t *testing.T) {
 
 	memfd := regions.Data[3].(*mqlProcessMemoryRegion)
 	assert.Equal(t, "/memfd:payload", memfd.Path.Data)
-	assert.True(t, memfd.Deleted.Data)
+	assert.Equal(t, "memfd", memfd.Type.Data)
+	assert.False(t, memfd.Deleted.Data)
 
 	// the heap, anonymous memory and the memfd map no file
 	for i := 1; i < 4; i++ {
@@ -183,6 +192,12 @@ func TestProcessMemoryRegions(t *testing.T) {
 		require.NoError(t, f.Error)
 		assert.Nil(t, f.Data, i)
 	}
+
+	// Synthetic: exited after it was listed
+	exited := newProcessResource(t, rt, 9).GetMemoryRegions()
+	require.NoError(t, exited.Error)
+	assert.False(t, exited.IsNull())
+	assert.Empty(t, exited.Data)
 
 	refused := newProcessResource(t, rt, 8).GetMemoryRegions()
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(refused.Error))

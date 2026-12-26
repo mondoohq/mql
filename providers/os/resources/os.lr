@@ -14796,18 +14796,23 @@ process @defaults("executable pid state") {
   // regular files and directories, sockets, pipes, anonymous inodes and
   // memfd files. Reading another user's process needs root, and in a
   // container also CAP_SYS_PTRACE; without it this is an error, not an empty
-  // list. Null on systems other than Linux. For example
-  // `processes.where(openFiles.any(type == "file" && deleted))` finds
-  // processes that still hold a deleted file open.
+  // list. Empty for a process that has exited. Null on systems other than
+  // Linux. For example `processes.where(openFiles.any(type == "file" && deleted))`
+  // finds processes that still hold a deleted file open. It leaves out a
+  // process that could not be read; a check that must not pass in that case is
+  // `processes.all(openFiles.none(type == "file" && deleted))`.
   openFiles() []process.openFile
   // Memory regions the process has mapped
   //
   // One entry per line of `/proc/<pid>/maps` on Linux: the executable, its
   // shared libraries, the heap and stack, and anonymous memory. Kernel
-  // threads have none. Reading another user's process needs root, and in a
-  // container also CAP_SYS_PTRACE. Null on systems other than Linux. For
-  // example `processes.where(memoryRegions.any(permissions == /^rwx/))` finds
-  // processes with memory that is both writable and executable.
+  // threads and processes that have exited have none. Reading another user's
+  // process needs root, and in a container also CAP_SYS_PTRACE; without it
+  // this is an error. Null on systems other than Linux. For example
+  // `processes.where(memoryRegions.any(permissions == /^rwx/))` finds processes
+  // with memory that is both writable and executable, and
+  // `processes.all(memoryRegions.none(permissions == /^rwx/))` checks that there
+  // are none and fails for a process that could not be read.
   memoryRegions() []process.memoryRegion
 }
 
@@ -14830,17 +14835,27 @@ private process.openFile @defaults("fd type path") {
   // `pipe:[67890]` or `anon_inode:[eventfd]`.
   path string
   // Whether the file was removed while the process held it open
+  //
+  // Always false for a memfd, which never had a file.
   deleted bool
   // File the descriptor refers to
   //
-  // Null for anything but a file, for a deleted file, and for a process that
-  // sees another filesystem than the scan, such as one running in a
-  // container on the scanned host.
+  // Null for anything but a file, for a deleted file, and for a process in
+  // another mount namespace than the scan: one in a container on the scanned
+  // host, or a systemd service with a sandbox such as `PrivateTmp`.
   file() file
 }
 
 // Memory region of a process
 private process.memoryRegion @defaults("address permissions path") {
+  // Kind of memory
+  //
+  // One of `file` (a mapped file), `memfd` (anonymous memory with a name, which
+  // a process can execute without writing a file), `sharedMemory` (System V or
+  // anonymous memory shared between processes), `anonymous` (private memory
+  // without a name), `kernel` (a region the kernel names, such as `[heap]` or
+  // `[vdso]`) or `other` (memory of a kernel subsystem, such as `/[aio]`).
+  type string
   // Address range, as start-end in hexadecimal
   address string
   // Size of the region in bytes
@@ -14864,12 +14879,15 @@ private process.memoryRegion @defaults("address permissions path") {
   // its path without the ` (deleted)` the kernel adds.
   path string
   // Whether the mapped file was removed while it was mapped
+  //
+  // False for regions of any type but `file`: the kernel marks shared memory
+  // and memfds as deleted as well, although they never had a file.
   deleted bool
   // File the region maps
   //
-  // Null for anonymous memory and the kernel's own regions, for a deleted
-  // file, and for a process that sees another filesystem than the scan, such
-  // as one running in a container on the scanned host.
+  // Null for regions of any type but `file`, for a deleted file, and for a
+  // process in another mount namespace than the scan: one in a container on the
+  // scanned host, or a systemd service with a sandbox such as `PrivateTmp`.
   file() file
 }
 

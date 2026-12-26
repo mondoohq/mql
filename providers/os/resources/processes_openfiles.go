@@ -81,6 +81,12 @@ func (p *mqlProcess) openFiles() ([]any, error) {
 	pid := p.Pid.Data
 	entry, ok := all[pid]
 	if !ok {
+		// A process that exited after it was listed holds nothing open; over SSH
+		// that is always so for the ps that made the list. One that started after
+		// the open files were read was not looked at, which is an error.
+		if _, err := reader.MemoryMap(pid); errors.Is(err, llx.ErrNotFound) {
+			return []any{}, nil
+		}
 		return nil, llx.NotFound(fmt.Errorf("process %d was not running when the open files were read", pid))
 	}
 	if entry.Error != nil {
@@ -121,15 +127,20 @@ func (p *mqlProcess) memoryRegions() ([]any, error) {
 		p.MemoryRegions.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	if errors.Is(err, llx.ErrNotFound) {
+		// the process exited after it was listed, so it maps nothing
+		return []any{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	res := make([]any, 0, len(regions))
 	for _, r := range regions {
-		path, deleted := processes.SplitMappedPath(r.Path)
+		path, kind, deleted := processes.ClassifyRegionPath(r.Path)
 		o, err := CreateResource(p.MqlRuntime, "process.memoryRegion", map[string]*llx.RawData{
 			"__id":        llx.StringData(strconv.FormatInt(pid, 10) + "/" + r.Address),
+			"type":        llx.StringData(kind),
 			"address":     llx.StringData(r.Address),
 			"sizeBytes":   llx.IntData(r.Size),
 			"permissions": llx.StringData(r.Permissions),
@@ -197,6 +208,5 @@ func (f *mqlProcessOpenFile) file() (*mqlFile, error) {
 }
 
 func (r *mqlProcessMemoryRegion) file() (*mqlFile, error) {
-	isFile := len(r.Path.Data) > 0 && r.Path.Data[0] == '/'
-	return processFile(r.MqlRuntime, r.process, r.Path.Data, isFile, r.Deleted.Data, &r.File)
+	return processFile(r.MqlRuntime, r.process, r.Path.Data, r.Type.Data == processes.RegionKindFile, r.Deleted.Data, &r.File)
 }
