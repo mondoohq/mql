@@ -21,7 +21,9 @@ import (
 )
 
 // OAuth scopes a call needs. An API key carries every scope; an OAuth token
-// may carry only some.
+// may carry only some. Account information (GET /account and its features)
+// needs identity: read and read-protected both exclude it
+// (devcenter.heroku.com/articles/oauth, Scopes).
 const (
 	ScopeRead          = "read"
 	ScopeReadProtected = "read-protected"
