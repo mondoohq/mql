@@ -29,6 +29,12 @@ type mqlProcessInternal struct {
 	// list (runningBinaries). Its details come from the processes listing,
 	// one read for all of them, instead of one lookup per process.
 	fromListing bool
+
+	// mountNs is whether the process sees the scan's filesystem, see
+	// sharesFilesystem.
+	mountNsLock sync.Mutex
+	mountNs     plugin.TValue[bool]
+
 	// uid is the effective user ID the process manager read, nil when it
 	// reads none
 	uid *int64
@@ -227,6 +233,9 @@ type mqlProcessesInternal struct {
 	// bySocketID maps a socket inode to the process holding it, see bySocket.
 	socketsLock sync.Mutex
 	bySocketID  plugin.TValue[map[int64]*mqlProcess]
+
+	// openFiles holds the open files of every process, see allOpenFiles.
+	openFiles openFilesCache
 }
 
 func (p *mqlProcesses) list() ([]any, error) {
