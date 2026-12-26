@@ -302,6 +302,7 @@ func (r *mqlCloudfoundry) allProcesses() ([]*mqlCloudfoundryProcess, error) {
 			"id":              llx.StringData(rec.GUID),
 			"type":            llx.StringData(rec.Type),
 			"instanceCount":   llx.IntData(rec.Instances),
+			"instances":       llx.IntData(rec.Instances),
 			"memoryMb":        llx.IntData(rec.MemoryInMB),
 			"diskMb":          llx.IntData(rec.DiskInMB),
 			"healthCheckType": llx.StringData(rec.HealthCheck.Type),

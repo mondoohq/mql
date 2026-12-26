@@ -154,13 +154,17 @@ private cloudfoundry.app @defaults("name state") {
 }
 
 // Cloud Foundry process
-private cloudfoundry.process @defaults("type instances") {
+private cloudfoundry.process @defaults("type instanceCount") {
   // GUID of the process
   id string
   // Type of the process, for example web or worker
   type string
   // Number of instances asked for
   instanceCount int
+  // Number of instances asked for
+  //
+  // Deprecated in favor of `instanceCount`.
+  instances @maturity("deprecated") @replaced_by("cloudfoundry.process.instanceCount") int
   // Memory limit of an instance in megabytes
   memoryMb int
   // Disk limit of an instance in megabytes

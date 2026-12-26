@@ -48,6 +48,8 @@ func TestApps(t *testing.T) {
 	p := procs.Data[0].(*mqlCloudfoundryProcess)
 	assert.Equal(t, "web", p.Type.Data)
 	assert.Equal(t, int64(2), p.InstanceCount.Data)
+	// The deprecated name still answers with the same number.
+	assert.Equal(t, int64(2), p.Instances.Data)
 	assert.Equal(t, int64(128), p.MemoryMb.Data)
 	assert.Equal(t, int64(1024), p.DiskMb.Data)
 	assert.Equal(t, "port", p.HealthCheckType.Data)

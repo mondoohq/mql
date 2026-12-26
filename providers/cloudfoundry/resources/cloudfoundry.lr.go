@@ -350,6 +350,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"cloudfoundry.process.instanceCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryProcess).GetInstanceCount()).ToDataRes(types.Int)
 	},
+	"cloudfoundry.process.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCloudfoundryProcess).GetInstances()).ToDataRes(types.Int)
+	},
 	"cloudfoundry.process.memoryMb": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCloudfoundryProcess).GetMemoryMb()).ToDataRes(types.Int)
 	},
@@ -874,6 +877,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"cloudfoundry.process.instanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCloudfoundryProcess).InstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"cloudfoundry.process.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCloudfoundryProcess).Instances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"cloudfoundry.process.memoryMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2073,6 +2080,7 @@ type mqlCloudfoundryProcess struct {
 	Id              plugin.TValue[string]
 	Type            plugin.TValue[string]
 	InstanceCount   plugin.TValue[int64]
+	Instances       plugin.TValue[int64]
 	MemoryMb        plugin.TValue[int64]
 	DiskMb          plugin.TValue[int64]
 	HealthCheckType plugin.TValue[string]
@@ -2123,6 +2131,10 @@ func (c *mqlCloudfoundryProcess) GetType() *plugin.TValue[string] {
 
 func (c *mqlCloudfoundryProcess) GetInstanceCount() *plugin.TValue[int64] {
 	return &c.InstanceCount
+}
+
+func (c *mqlCloudfoundryProcess) GetInstances() *plugin.TValue[int64] {
+	return &c.Instances
 }
 
 func (c *mqlCloudfoundryProcess) GetMemoryMb() *plugin.TValue[int64] {
