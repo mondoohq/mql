@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"context"
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
@@ -59,6 +60,10 @@ type MssqlConnection struct {
 	clientOnce sync.Once
 	client     *sql.DB
 	clientErr  error
+
+	versionOnce sync.Once
+	version     string
+	versionErr  error
 
 	// what the scanning login may see in the catalog views, read once
 	accessOnce sync.Once
@@ -194,6 +199,21 @@ func (c *MssqlConnection) Client() (*sql.DB, error) {
 		c.client, c.clientErr = c.dial()
 	})
 	return c.client, c.clientErr
+}
+
+// Version returns the product version of the instance, read once per
+// connection.
+func (c *MssqlConnection) Version() (string, error) {
+	c.versionOnce.Do(func() {
+		client, err := c.Client()
+		if err != nil {
+			c.versionErr = err
+			return
+		}
+		c.versionErr = client.QueryRowContext(context.Background(),
+			"SELECT CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128))").Scan(&c.version)
+	})
+	return c.version, c.versionErr
 }
 
 func (c *MssqlConnection) dial() (*sql.DB, error) {
