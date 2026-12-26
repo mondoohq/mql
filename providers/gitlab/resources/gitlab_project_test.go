@@ -433,6 +433,46 @@ func TestProtectedBranchCodeOwnerApproval(t *testing.T) {
 	assert.True(t, branches.Data[2].(*mqlGitlabProjectProtectedBranch).CodeOwnerApproval.Data)
 }
 
+func TestProtectedBranchDefaultBranch(t *testing.T) {
+	// Synthetic: rule names chosen to cover the matching GitLab's RefMatcher does.
+	const body = `[{"id": 1, "name": %q, "allow_force_push": true}]`
+	for _, tc := range []struct {
+		name          string
+		rule          string
+		defaultBranch string
+		want          bool
+	}{
+		{"exact name", "main", "main", true},
+		{"other name", "release", "main", false},
+		{"catch-all", "*", "main", true},
+		{"prefix", "ma*", "main", true},
+		{"suffix", "*in", "main", true},
+		{"middle", "m*n", "main", true},
+		{"star matches nothing", "main*", "main", true},
+		{"star crosses slashes", "release/*", "release/1/x", true},
+		{"several stars", "*lea*/*", "release/1", true},
+		{"backtracks to the last suffix", "*-x", "a-x-x", true},
+		{"anchored at the start", "ai*", "main", false},
+		{"anchored at the end", "*ai", "main", false},
+		{"prefix and suffix may not overlap", "mai*ain", "main", false},
+		{"case-sensitive", "MA*", "main", false},
+		{"question mark is literal", "?ain", "main", false},
+		{"question mark is literal beside a star", "?ai*", "main", false},
+		{"dot is literal", "v.*", "v1x", false},
+		{"no default branch", "*", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := newAnswerProject(t, fmt.Sprintf(body, tc.rule))
+			project.DefaultBranch = plugin.TValue[string]{Data: tc.defaultBranch, State: plugin.StateIsSet}
+
+			branches := project.GetProtectedBranches()
+			require.NoError(t, branches.Error)
+			require.Len(t, branches.Data, 1)
+			assert.Equal(t, tc.want, branches.Data[0].(*mqlGitlabProjectProtectedBranch).DefaultBranch.Data)
+		})
+	}
+}
+
 func TestDecodeProjectSecuritySettings(t *testing.T) {
 	// Synthetic: the attribute under its current name, its name before GitLab
 	// 17.9, and neither.
