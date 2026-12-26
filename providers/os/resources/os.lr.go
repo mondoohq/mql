@@ -69,6 +69,9 @@ const (
 	ResourceUsers                                          string = "users"
 	ResourceSessions                                       string = "sessions"
 	ResourceSession                                        string = "session"
+	ResourceLogins                                         string = "logins"
+	ResourceLogin                                          string = "login"
+	ResourceLoginFailure                                   string = "loginFailure"
 	ResourceAuthorizedkeys                                 string = "authorizedkeys"
 	ResourceAuthorizedkeysEntry                            string = "authorizedkeys.entry"
 	ResourceGroup                                          string = "group"
@@ -1177,6 +1180,18 @@ func init() {
 		"session": {
 			// to override args, implement: initSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSession,
+		},
+		"logins": {
+			Init:   initLogins,
+			Create: createLogins,
+		},
+		"login": {
+			// to override args, implement: initLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLogin,
+		},
+		"loginFailure": {
+			// to override args, implement: initLoginFailure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLoginFailure,
 		},
 		"authorizedkeys": {
 			Init:   initAuthorizedkeys,
@@ -5709,6 +5724,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"session.sources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSession).GetSources()).ToDataRes(types.Array(types.String))
+	},
+	"logins.since": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetSince()).ToDataRes(types.Time)
+	},
+	"logins.max": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetMax()).ToDataRes(types.Int)
+	},
+	"logins.truncated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetTruncated()).ToDataRes(types.Bool)
+	},
+	"logins.failures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetFailures()).ToDataRes(types.Array(types.Resource("loginFailure")))
+	},
+	"logins.failuresTruncated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetFailuresTruncated()).ToDataRes(types.Bool)
+	},
+	"logins.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogins).GetList()).ToDataRes(types.Array(types.Resource("login")))
+	},
+	"login.userName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetUserName()).ToDataRes(types.String)
+	},
+	"login.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"login.tty": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetTty()).ToDataRes(types.String)
+	},
+	"login.remoteHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetRemoteHost()).ToDataRes(types.String)
+	},
+	"login.loggedInAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetLoggedInAt()).ToDataRes(types.Time)
+	},
+	"login.loggedOutAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetLoggedOutAt()).ToDataRes(types.Time)
+	},
+	"login.sources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLogin).GetSources()).ToDataRes(types.Array(types.String))
+	},
+	"loginFailure.userName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetUserName()).ToDataRes(types.String)
+	},
+	"loginFailure.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetUser()).ToDataRes(types.Resource("user"))
+	},
+	"loginFailure.possiblePassword": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetPossiblePassword()).ToDataRes(types.Bool)
+	},
+	"loginFailure.nextLogin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetNextLogin()).ToDataRes(types.Resource("login"))
+	},
+	"loginFailure.tty": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetTty()).ToDataRes(types.String)
+	},
+	"loginFailure.remoteHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetRemoteHost()).ToDataRes(types.String)
+	},
+	"loginFailure.attemptedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLoginFailure).GetAttemptedAt()).ToDataRes(types.Time)
 	},
 	"authorizedkeys.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeys).GetPath()).ToDataRes(types.String)
@@ -29931,6 +30006,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"session.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSession).Sources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"logins.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).__id, ok = v.Value.(string)
+		return
+	},
+	"logins.since": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).Since, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"logins.max": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).Max, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"logins.truncated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).Truncated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"logins.failures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).Failures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"logins.failuresTruncated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).FailuresTruncated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"logins.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogins).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"login.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).__id, ok = v.Value.(string)
+		return
+	},
+	"login.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"login.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"login.tty": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).Tty, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"login.remoteHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).RemoteHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"login.loggedInAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).LoggedInAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"login.loggedOutAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).LoggedOutAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"login.sources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLogin).Sources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"loginFailure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).__id, ok = v.Value.(string)
+		return
+	},
+	"loginFailure.userName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).UserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"loginFailure.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).User, ok = plugin.RawToTValue[*mqlUser](v.Value, v.Error)
+		return
+	},
+	"loginFailure.possiblePassword": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).PossiblePassword, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"loginFailure.nextLogin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).NextLogin, ok = plugin.RawToTValue[*mqlLogin](v.Value, v.Error)
+		return
+	},
+	"loginFailure.tty": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).Tty, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"loginFailure.remoteHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).RemoteHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"loginFailure.attemptedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLoginFailure).AttemptedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"authorizedkeys.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68731,6 +68898,294 @@ func (c *mqlSession) GetState() *plugin.TValue[string] {
 
 func (c *mqlSession) GetSources() *plugin.TValue[[]any] {
 	return &c.Sources
+}
+
+// mqlLogins for the logins resource
+type mqlLogins struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLoginsInternal
+	Since             plugin.TValue[*time.Time]
+	Max               plugin.TValue[int64]
+	Truncated         plugin.TValue[bool]
+	Failures          plugin.TValue[[]any]
+	FailuresTruncated plugin.TValue[bool]
+	List              plugin.TValue[[]any]
+}
+
+// createLogins creates a new instance of this resource
+func createLogins(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLogins{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("logins", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLogins) MqlName() string {
+	return "logins"
+}
+
+func (c *mqlLogins) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLogins) GetSince() *plugin.TValue[*time.Time] {
+	return &c.Since
+}
+
+func (c *mqlLogins) GetMax() *plugin.TValue[int64] {
+	return &c.Max
+}
+
+func (c *mqlLogins) GetTruncated() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Truncated, func() (bool, error) {
+		return c.truncated()
+	})
+}
+
+func (c *mqlLogins) GetFailures() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Failures, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("logins", c.__id, "failures")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.failures()
+	})
+}
+
+func (c *mqlLogins) GetFailuresTruncated() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FailuresTruncated, func() (bool, error) {
+		return c.failuresTruncated()
+	})
+}
+
+func (c *mqlLogins) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("logins", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlLogin for the login resource
+type mqlLogin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLoginInternal it will be used here
+	UserName    plugin.TValue[string]
+	User        plugin.TValue[*mqlUser]
+	Tty         plugin.TValue[string]
+	RemoteHost  plugin.TValue[string]
+	LoggedInAt  plugin.TValue[*time.Time]
+	LoggedOutAt plugin.TValue[*time.Time]
+	Sources     plugin.TValue[[]any]
+}
+
+// createLogin creates a new instance of this resource
+func createLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLogin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("login", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLogin) MqlName() string {
+	return "login"
+}
+
+func (c *mqlLogin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLogin) GetUserName() *plugin.TValue[string] {
+	return &c.UserName
+}
+
+func (c *mqlLogin) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("login", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlLogin) GetTty() *plugin.TValue[string] {
+	return &c.Tty
+}
+
+func (c *mqlLogin) GetRemoteHost() *plugin.TValue[string] {
+	return &c.RemoteHost
+}
+
+func (c *mqlLogin) GetLoggedInAt() *plugin.TValue[*time.Time] {
+	return &c.LoggedInAt
+}
+
+func (c *mqlLogin) GetLoggedOutAt() *plugin.TValue[*time.Time] {
+	return &c.LoggedOutAt
+}
+
+func (c *mqlLogin) GetSources() *plugin.TValue[[]any] {
+	return &c.Sources
+}
+
+// mqlLoginFailure for the loginFailure resource
+type mqlLoginFailure struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLoginFailureInternal
+	UserName         plugin.TValue[string]
+	User             plugin.TValue[*mqlUser]
+	PossiblePassword plugin.TValue[bool]
+	NextLogin        plugin.TValue[*mqlLogin]
+	Tty              plugin.TValue[string]
+	RemoteHost       plugin.TValue[string]
+	AttemptedAt      plugin.TValue[*time.Time]
+}
+
+// createLoginFailure creates a new instance of this resource
+func createLoginFailure(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLoginFailure{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("loginFailure", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLoginFailure) MqlName() string {
+	return "loginFailure"
+}
+
+func (c *mqlLoginFailure) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLoginFailure) GetUserName() *plugin.TValue[string] {
+	return &c.UserName
+}
+
+func (c *mqlLoginFailure) GetUser() *plugin.TValue[*mqlUser] {
+	return plugin.GetOrCompute[*mqlUser](&c.User, func() (*mqlUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("loginFailure", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlLoginFailure) GetPossiblePassword() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PossiblePassword, func() (bool, error) {
+		return c.possiblePassword()
+	})
+}
+
+func (c *mqlLoginFailure) GetNextLogin() *plugin.TValue[*mqlLogin] {
+	return plugin.GetOrCompute[*mqlLogin](&c.NextLogin, func() (*mqlLogin, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("loginFailure", c.__id, "nextLogin")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLogin), nil
+			}
+		}
+
+		return c.nextLogin()
+	})
+}
+
+func (c *mqlLoginFailure) GetTty() *plugin.TValue[string] {
+	return &c.Tty
+}
+
+func (c *mqlLoginFailure) GetRemoteHost() *plugin.TValue[string] {
+	return &c.RemoteHost
+}
+
+func (c *mqlLoginFailure) GetAttemptedAt() *plugin.TValue[*time.Time] {
+	return &c.AttemptedAt
 }
 
 // mqlAuthorizedkeys for the authorizedkeys resource

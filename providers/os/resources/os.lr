@@ -17,6 +17,7 @@ alias os.base.packages = packages
 alias os.base.service = service
 alias os.base.services = services
 alias os.base.sessions = sessions
+alias os.linux.logins = logins
 alias os.base.firmware = firmware
 alias os.unix.ssh = ssh
 alias os.unix.sshd = sshd
@@ -1841,6 +1842,110 @@ session @defaults("userName tty remoteHost loginTime") {
   // `logind`, `utmp` (`who`) or `windows` (`query user`). A Linux login that
   // both logind and utmp record lists both.
   sources []string
+}
+
+// Login history
+//
+// The logins the system recorded, newest first, and the failed attempts in
+// `failures`. Read on Linux from /var/log/wtmp and, where the distribution
+// uses it, the wtmpdb database; a login in both appears once. The files can be
+// read on a running system, an image or a mounted disk. Rotated files are not
+// read, so the history starts at the last rotation. A command run over SSH
+// without a terminal is not recorded by the system. For the logins open right
+// now, use `sessions`.
+//
+// The `since` and `max` arguments bound the list, for example
+// `logins(since: time.now - 7*time.day).where(remoteHost != empty)`.
+logins {
+  []login
+  // Earliest login time included
+  //
+  // Null for no limit.
+  since time
+  // Most entries returned by the list and by `failures`, each
+  //
+  // The newest are kept. Defaults to 10000.
+  max int
+  // Whether older logins were left out because of `max` or the size of the file
+  //
+  // When true, an assertion over the list covers only the newest logins.
+  truncated() bool
+  // Failed login attempts, newest first
+  //
+  // Read from /var/log/btmp, which only root can read. An empty list means
+  // that no attempt was recorded there, not that none was made: some
+  // distributions build their SSH server without btmp support, for example
+  // Debian 13.
+  failures() []loginFailure
+  // Whether older failed attempts were left out because of `max` or the size of the file
+  failuresTruncated() bool
+}
+
+// Recorded login
+private login @defaults("userName tty remoteHost loggedInAt loggedOutAt") {
+  // Name of the user who logged in
+  //
+  // Set even when the name has no local account.
+  userName string
+  // Account of the user who logged in
+  //
+  // Null when userName has no local account.
+  user() user
+  // Terminal of the login, for example `pts/0` or `tty1`
+  tty string
+  // Host the user logged in from
+  //
+  // As the login service recorded it: an address or a hostname. Null for a
+  // local login.
+  remoteHost string
+  // Time of login
+  loggedInAt time
+  // Time of logout
+  //
+  // The recorded logout, or the clean shutdown that ended the login. Null when
+  // the system recorded neither: the user is still logged in, the system
+  // crashed, or the login service does not record logouts.
+  loggedOutAt time
+  // Where the login was read from: `wtmp`, `wtmpdb` or both
+  sources []string
+}
+
+// Recorded failed login attempt
+private loginFailure @defaults("userName tty remoteHost attemptedAt possiblePassword") {
+  // Name of the account the attempt was for
+  //
+  // Only the name of an account that is known: one with a local account, or
+  // one that has logged in before. Null for anything else, because people type
+  // their password at the user name prompt by mistake and the system records
+  // it. What was entered is then not reported.
+  userName string
+  // Account the attempt was for
+  //
+  // Null when userName has no local account.
+  user() user
+  // Whether a password may have been entered as the user name
+  //
+  // The system then stores that password in clear text in /var/log/btmp, so it
+  // should be changed. True when the entered name is not a known account and
+  // either is written like a password (for example with spaces, punctuation or
+  // mixed letters and digits), or was followed within two minutes by a
+  // successful login from the same place and is not a misspelling of that
+  // user's name. `nextLogin` then shows whose password it may be. A password
+  // that reads like a name, with no login after it, is not detected.
+  possiblePassword() bool
+  // Next login from the same place within two minutes of the attempt
+  //
+  // From the same remote host, or on the same terminal for a local attempt.
+  // Null when there is none.
+  nextLogin() login
+  // Terminal of the attempt, for example `tty1`, or `ssh:notty` for SSH
+  tty string
+  // Host the attempt came from
+  //
+  // Null for a local attempt.
+  remoteHost string
+  // Time of the attempt
+  attemptedAt time
 }
 
 // SSH authorized_keys file
