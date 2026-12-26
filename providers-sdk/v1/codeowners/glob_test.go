@@ -89,3 +89,38 @@ func TestDoubleStarBacktrackingSparse(t *testing.T) {
 	assert.True(t, m.matchFrom(0, 0, splitPath(deep+"b"), sparse()))
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
+
+// Synthetic: runs of `**` segments; no real file showed this.
+func TestConsecutiveDoubleStars(t *testing.T) {
+	for _, d := range []Dialect{GitHub, GitLab} {
+		for one, run := range map[string]string{"/a/**/b": "/a/**/**/**/b", "/a/**/**": "/a/**/**/**", "/**/b": "/**/**/b"} {
+			want := mustParse(t, one+" @o\n", d)
+			got := mustParse(t, run+" @o\n", d)
+			assert.Equal(t, want[0].m, got[0].m, "%s %s", d, run)
+		}
+	}
+}
+
+// Synthetic: a bracket without a closing one, repeated; no real file showed
+// this.
+func TestUnclosedBrackets(t *testing.T) {
+	seg := compileSegment(`a[[?`, true)
+	assert.True(t, seg.match("a[[x"))
+	assert.False(t, seg.match("a[["))
+	seg = compileSegment(`[[]a[b]c[`, true)
+	assert.True(t, seg.match("[abc["))
+
+	start := time.Now()
+	compileSegment("a"+strings.Repeat("[", 200_000), true)
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+// Synthetic: the longest pattern Parse accepts on a path as deep as a path can
+// be; no real file showed this.
+func TestLongestPattern(t *testing.T) {
+	pattern := "/" + strings.Repeat("**/a/", maxPatternBytes/5-1) + "b"
+	rules := mustParse(t, pattern+" @o\n", GitHub)
+	start := time.Now()
+	assert.Empty(t, MatchRules(rules, strings.Repeat("a/", 2000)+"c", GitHub))
+	assert.Less(t, time.Since(start), 10*time.Second)
+}

@@ -5,7 +5,10 @@ package codeowners
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -502,5 +505,41 @@ func BenchmarkMatch(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// Synthetic: repeated patterns between others; no real file showed this. The
+// rule that stays is the later one, in its own position.
+func TestGitLabReplacedRulesKeepOrder(t *testing.T) {
+	rules := mustParse(t, "a @1\nb @2\na @3\nc @4\nb @5\na @6\n", GitLab)
+	var lines []int
+	for _, r := range rules {
+		lines = append(lines, r.Line)
+	}
+	assert.Equal(t, []int{4, 5, 6}, lines)
+
+	var b strings.Builder
+	for range 2 {
+		for i := range 50_000 {
+			b.WriteString(strconv.Itoa(i) + " @o\n")
+		}
+	}
+	start := time.Now()
+	assert.Len(t, mustParse(t, b.String(), GitLab), 50_000)
+	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
+// Synthetic: patterns around the length limit; no real file showed this.
+func TestPatternLengthLimit(t *testing.T) {
+	for _, d := range []Dialect{GitHub, GitLab} {
+		longest := strings.Repeat("a", maxPatternBytes)
+		assert.Len(t, mustParse(t, longest+" @o\n", d), 1, d.String())
+
+		rules, err := Parse(longest+"a @o\nb @o\n", d)
+		var le *LineError
+		require.ErrorAs(t, err, &le, d.String())
+		assert.Equal(t, 1, le.Line)
+		require.Len(t, rules, 1, "the other rules stay")
+		assert.Equal(t, "b", rules[0].Pattern)
 	}
 }
