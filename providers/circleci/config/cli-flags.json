@@ -1,0 +1,13 @@
+{
+  "connectors": [
+    {
+      "name": "circleci",
+      "flags": [
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
