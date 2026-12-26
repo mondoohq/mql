@@ -1,0 +1,98 @@
+{
+  "assets": {
+    "//explorer.api.mondoo.com/assets/app": {
+      "mrn": "//explorer.api.mondoo.com/assets/app",
+      "name": "app:latest",
+      "trace_id": "trace-app"
+    }
+  },
+  "data": {
+    "//explorer.api.mondoo.com/assets/app": {
+      "values": {
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-asset": {
+          "content": {
+            "asset": {
+              "version": "3.19.0",
+              "arch": "aarch64",
+              "platform": "alpine",
+              "ids": ["//platformid.api.mondoo.app/runtime/docker/images/app"],
+              "name": "app:latest"
+            }
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-php-packages": {
+          "content": {
+            "php.packages.list": [
+              {
+                "name": "monolog/monolog",
+                "version": "3.5.0",
+                "purl": "pkg:composer/monolog/monolog@3.5.0",
+                "scope": "prod",
+                "direct": null,
+                "files.map": ["/app/composer.lock"]
+              },
+              {
+                "name": "phpunit/phpunit",
+                "version": "10.5.5",
+                "purl": "pkg:composer/phpunit/phpunit@10.5.5",
+                "scope": "dev",
+                "direct": null,
+                "files.map": ["/app/composer.lock"]
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-npm-packages": {
+          "content": {
+            "npm.packages.list": [
+              {
+                "name": "foo",
+                "version": "1.2.3",
+                "purl": "pkg:npm/foo@1.2.3",
+                "scope": "prod",
+                "direct": true,
+                "files.map": ["/app/package-lock.json"]
+              },
+              {
+                "name": "bar",
+                "version": "2.3.4",
+                "purl": "pkg:npm/bar@2.3.4",
+                "scope": "prod",
+                "direct": false,
+                "files.map": ["/app/package-lock.json"]
+              },
+              {
+                "name": "lint",
+                "version": "3.1.0",
+                "purl": "pkg:npm/lint@3.1.0",
+                "scope": "dev",
+                "direct": true,
+                "files.map": ["/app/package-lock.json"]
+              },
+              {
+                "name": "legacy",
+                "version": "0.9.0",
+                "purl": "pkg:npm/legacy@0.9.0",
+                "files.map": ["/app/package-lock.json"]
+              }
+            ]
+          }
+        },
+        "//local.cnquery.io/run/local-execution/queries/mondoo-sbom-elixir-packages": {
+          "content": {
+            "elixir.packages.list": [
+              {
+                "name": "jason",
+                "version": "1.4.1",
+                "purl": "pkg:hex/jason@1.4.1",
+                "scope": "",
+                "direct": null,
+                "files.map": ["/app/mix.lock"]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

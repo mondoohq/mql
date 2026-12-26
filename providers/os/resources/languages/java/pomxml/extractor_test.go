@@ -250,6 +250,16 @@ func TestPomXmlManagedScopeKeepsTestDependenciesOutOfDirect(t *testing.T) {
 	all := packagesByName(p.Transitive())
 	require.NotNil(t, all["junit:junit"])
 	assert.Equal(t, "4.13.2", all["junit:junit"].Version)
+
+	// The managed scope reaches the package: test is development scope. A
+	// provided dependency is what the code runs against, so it is not.
+	assert.Equal(t, languages.PackageScopeDev, all["junit:junit"].Scope)
+	assert.Equal(t, languages.PackageScopeProd, all["jakarta.servlet:jakarta.servlet-api"].Scope)
+	assert.Equal(t, languages.PackageScopeProd, all["com.google.guava:guava"].Scope)
+	// A POM only declares the project's own dependencies.
+	for name, pkg := range all {
+		assert.Equal(t, languages.DirectFlag(true), pkg.Direct, name)
+	}
 }
 
 // A dependency's own scope wins over the managed one, which is what lets a

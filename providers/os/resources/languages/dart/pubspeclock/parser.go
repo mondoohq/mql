@@ -3,6 +3,12 @@
 
 package pubspeclock
 
+import (
+	"strings"
+
+	"go.mondoo.com/mql/providers/os/resources/languages"
+)
+
 // pubspecLock represents a parsed pubspec.lock file.
 type pubspecLock struct {
 	Packages map[string]pubspecPackage `yaml:"packages"`
@@ -43,6 +49,33 @@ func (d *pubspecDescription) UnmarshalYAML(unmarshal func(any) error) error {
 	}
 	*d = pubspecDescription(p)
 	return nil
+}
+
+// direct maps the entry's "dependency" value to whether pubspec.yaml lists the
+// package itself: "direct main", "direct dev" and "direct overridden" do,
+// "transitive" does not. Nil for a value pub does not write.
+func (p *pubspecPackage) direct() *bool {
+	switch {
+	case strings.HasPrefix(p.Dependency, "direct "):
+		return languages.DirectFlag(true)
+	case p.Dependency == "transitive":
+		return languages.DirectFlag(false)
+	}
+	return nil
+}
+
+// scope maps the entry's "dependency" value to a scope: "direct main" is under
+// dependencies, "direct dev" under dev_dependencies. pubspec.lock does not say
+// which of the two a transitive or an overridden package was resolved for, so
+// those have no scope.
+func (p *pubspecPackage) scope() string {
+	switch p.Dependency {
+	case "direct main":
+		return languages.PackageScopeProd
+	case "direct dev":
+		return languages.PackageScopeDev
+	}
+	return ""
 }
 
 // isDirectMain returns true if this is a direct production dependency.

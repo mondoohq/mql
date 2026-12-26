@@ -162,6 +162,10 @@ func (p *packageJson) Transitive() languages.Packages {
 			Purl:         javascript.NewPackageUrl(k, v),
 			Cpes:         javascript.NewCpes(k, v),
 			EvidenceList: javascript.NewEvidenceList(p.evidence),
+			// Read from `dependencies`, which the project declares itself and
+			// installs in production.
+			Scope:  languages.PackageScopeProd,
+			Direct: languages.DirectFlag(true),
 		})
 	}
 

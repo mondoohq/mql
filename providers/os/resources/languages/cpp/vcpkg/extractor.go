@@ -184,6 +184,7 @@ func (m *vcpkgManifest) Direct() languages.Packages {
 				Purl:         cpp.NewVcpkgPackageUrlWithQualifiers(dep.Name, version, qualifiers),
 				EvidenceList: cpp.NewEvidenceList(m.evidence),
 				Scope:        scope,
+				Direct:       languages.DirectFlag(true),
 			})
 		}
 	}

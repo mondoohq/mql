@@ -152,9 +152,19 @@ func (p *pomProject) depToPackage(dep pomDependency) *languages.Package {
 	// one is not optional.
 	optional := strings.EqualFold(strings.TrimSpace(p.resolve(dep.Optional)), "true")
 
+	// A POM only declares the project's own dependencies; what those pull in is
+	// resolved from their POMs. Test scope is the one Maven keeps off every
+	// classpath but the test one. A provided dependency is still what the code
+	// runs against, so it stays production.
+	scope := languages.PackageScopeProd
+	if p.effectiveScope(dep) == "test" {
+		scope = languages.PackageScopeDev
+	}
 	return &languages.Package{
 		Name:         name,
 		Version:      version,
+		Scope:        scope,
+		Direct:       languages.DirectFlag(true),
 		Optional:     optional,
 		Purl:         java.NewPackageUrl(groupId, artifactId, version),
 		Cpes:         java.NewCpes(groupId, artifactId, version),

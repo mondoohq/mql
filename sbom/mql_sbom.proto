@@ -524,6 +524,14 @@ message Package {
   // it were installed, which reports what was fixed after it. Unset means the
   // version was resolved.
   optional bool version_is_floor = 40;
+
+  // 'direct' says whether the project names the package as a dependency
+  // itself (true) or the package is only present because another package
+  // requires it (false). Unset when the manifest the package was read from
+  // does not say, which is not the same as false: a lockfile that lists every
+  // resolved package in one flat set cannot tell the two apart. Independent of
+  // 'scope': a development dependency of the project is direct too.
+  optional bool direct = 41;
 }
 
 // IdentityEvidence is how one field of a package's identity was concluded,

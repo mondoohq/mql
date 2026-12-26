@@ -132,6 +132,7 @@ func makePackage(name string, pkg packagesLockPackage, all map[string]packagesLo
 	return &languages.Package{
 		Name:         name,
 		Version:      version,
+		Direct:       pkg.direct(),
 		Purl:         dotnet.NewPackageUrl(name, version),
 		Cpes:         dotnet.NewCpes(name, version),
 		EvidenceList: dotnet.NewEvidenceList(evidence),

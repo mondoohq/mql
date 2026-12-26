@@ -112,8 +112,18 @@ func (p *project) versionOf(ref packageReference) string {
 	return ref.versionOverride()
 }
 
+// makePackage reports one PackageReference. A project file only lists what the
+// project references itself, so every entry is a direct dependency. A reference
+// with PrivateAssets="all" is consumed at build time and not passed on (an
+// analyzer, a test adapter, a build tool), which is development scope.
 func makePackage(ref packageReference, version string, evidence []string) *languages.Package {
+	scope := languages.PackageScopeProd
+	if ref.isDev() {
+		scope = languages.PackageScopeDev
+	}
 	return &languages.Package{
+		Scope:        scope,
+		Direct:       languages.DirectFlag(true),
 		Name:         ref.Include,
 		Version:      version,
 		Purl:         dotnet.NewPackageUrl(ref.Include, version),

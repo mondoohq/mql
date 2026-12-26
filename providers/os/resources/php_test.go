@@ -9,7 +9,9 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -85,4 +87,77 @@ func TestPhpDefaultsSUSEDocroot(t *testing.T) {
 	assert.Equal(t, "1.5.14", pkg.Version.Data)
 	require.Len(t, r.Files.Data, 1)
 	assert.Equal(t, "/srv/www/htdocs/composer.lock", r.Files.Data[0].(*mqlPkgFileInfo).Path.Data)
+}
+
+// composer.lock keeps what require-dev pulled in under "packages-dev", and the
+// extractor reports that as the scope. Until php.package carried the field a
+// query could not tell a test framework from a library the application ships.
+// The lock lists everything it resolved as one set, so whether a package is a
+// direct dependency is null there, not false. composer.json is the file that
+// names the direct ones.
+func TestPhpPackageScopeAndDirect(t *testing.T) {
+	const lock = `{
+  "packages": [
+    {"name": "monolog/monolog", "version": "3.5.0"},
+    {"name": "psr/log", "version": "3.0.0"}
+  ],
+  "packages-dev": [
+    {"name": "phpunit/phpunit", "version": "10.5.5"}
+  ]
+}`
+	const manifest = `{
+  "name": "acme/app",
+  "require": {"monolog/monolog": "3.5.0"},
+  "require-dev": {"phpunit/phpunit": "10.5.5"}
+}`
+
+	list := func(t *testing.T, files map[string]string, path string) map[string]*mqlPhpPackage {
+		t.Helper()
+		memFs := afero.NewMemMapFs()
+		for name, content := range files {
+			require.NoError(t, afero.WriteFile(memFs, name, []byte(content), 0o644))
+		}
+		conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, memFs)
+		require.NoError(t, err)
+
+		r := &mqlPhpPackages{MqlRuntime: &plugin.Runtime{
+			Resources:  &syncx.Map[plugin.Resource]{},
+			Connection: conn,
+			Callback:   &providerCallbacks{},
+		}}
+		r.Path = plugin.TValue[string]{Data: path, State: plugin.StateIsSet}
+		require.NoError(t, r.gatherData())
+
+		byName := map[string]*mqlPhpPackage{}
+		for _, item := range r.List.Data {
+			pkg := item.(*mqlPhpPackage)
+			byName[pkg.Name.Data] = pkg
+		}
+		return byName
+	}
+
+	t.Run("composer.lock", func(t *testing.T) {
+		pkgs := list(t, map[string]string{"/app/composer.lock": lock}, "/app/composer.lock")
+		require.Len(t, pkgs, 3)
+
+		assert.Equal(t, languages.PackageScopeProd, pkgs["monolog/monolog"].Scope.Data)
+		assert.Equal(t, languages.PackageScopeProd, pkgs["psr/log"].Scope.Data)
+		assert.Equal(t, languages.PackageScopeDev, pkgs["phpunit/phpunit"].Scope.Data)
+		for name, pkg := range pkgs {
+			assert.True(t, pkg.Direct.IsSet(), name)
+			assert.True(t, pkg.Direct.IsNull(), "%s: composer.lock does not say which packages are direct", name)
+		}
+	})
+
+	t.Run("composer.json", func(t *testing.T) {
+		pkgs := list(t, map[string]string{"/app/composer.json": manifest}, "/app/composer.json")
+		require.Len(t, pkgs, 2)
+
+		assert.Equal(t, languages.PackageScopeProd, pkgs["monolog/monolog"].Scope.Data)
+		assert.Equal(t, languages.PackageScopeDev, pkgs["phpunit/phpunit"].Scope.Data)
+		for name, pkg := range pkgs {
+			assert.False(t, pkg.Direct.IsNull(), name)
+			assert.True(t, pkg.Direct.Data, name)
+		}
+	})
 }

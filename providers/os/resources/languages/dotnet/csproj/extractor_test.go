@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 )
 
 func TestCsprojExtractor(t *testing.T) {
@@ -33,6 +34,14 @@ func TestCsprojExtractor(t *testing.T) {
 	assert.Equal(t, 4, len(transitive))
 	assert.NotNil(t, transitive.Find("coverlet.collector"))
 	assert.NotNil(t, transitive.Find("xunit"))
+
+	// PrivateAssets="all" is development scope. A project file only lists
+	// what the project references itself.
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("Serilog").Scope)
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("xunit").Scope)
+	for _, p := range transitive {
+		assert.Equal(t, languages.DirectFlag(true), p.Direct, p.Name)
+	}
 
 	p := transitive.Find("Newtonsoft.Json")
 	require.NotNil(t, p)

@@ -31,6 +31,35 @@ func scopeOf(pkg packageLockPackage) string {
 	return languages.PackageScopeProd
 }
 
+// directPaths returns the `packages` keys of the packages the project declares
+// itself: the root entry's dependencies, devDependencies and
+// optionalDependencies, which npm installs at node_modules/<name>. It returns
+// nil when the lockfile has no root entry (lockfileVersion 1), in which case
+// which packages are direct is not known.
+func (p *packageLock) directPaths() map[string]bool {
+	root, ok := p.Packages[""]
+	if !ok {
+		return nil
+	}
+	paths := map[string]bool{}
+	for _, deps := range []map[string]string{root.Dependencies, root.DevDependencies, root.OptionalDependencies} {
+		for name := range deps {
+			paths["node_modules/"+name] = true
+		}
+	}
+	return paths
+}
+
+// directOf reports whether the package at a `packages` key is one the project
+// declares itself. Nil when the lockfile does not say, and for the root entry,
+// which is the project and not a dependency of it.
+func directOf(directPaths map[string]bool, path string) *bool {
+	if directPaths == nil || path == "" {
+		return nil
+	}
+	return languages.DirectFlag(directPaths[path])
+}
+
 // maxNodeModulesDepth bounds the resolveDepPurl walk-up. Real npm trees nest only
 // a handful of levels (hoisting flattens most to the root); this ceiling stops a
 // crafted lockfile with a pathologically deep `.../node_modules/x/node_modules/x`
@@ -135,6 +164,11 @@ type packageLockPackage struct {
 	Dev          bool              `json:"dev"`
 	DevOptional  bool              `json:"devOptional"`
 	Dependencies map[string]string `json:"dependencies"`
+	// DevDependencies and OptionalDependencies are only read from the root
+	// entry, where together with Dependencies they are what the project's
+	// package.json declares.
+	DevDependencies      map[string]string `json:"devDependencies"`
+	OptionalDependencies map[string]string `json:"optionalDependencies"`
 }
 
 type packageLockLicense []string

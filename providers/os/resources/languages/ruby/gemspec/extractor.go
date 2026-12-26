@@ -172,7 +172,15 @@ func makeDepPackage(dep gemDep, evidence []string) *languages.Package {
 		purlVersion = extractPinnedVersion(dep.Constraint)
 	}
 
+	// A gemspec only declares the gem's own dependencies, so each is direct.
+	// add_development_dependency is the development scope.
+	scope := languages.PackageScopeProd
+	if dep.IsDev {
+		scope = languages.PackageScopeDev
+	}
 	return &languages.Package{
+		Scope:        scope,
+		Direct:       languages.DirectFlag(true),
 		Name:         dep.Name,
 		Version:      version,
 		Purl:         ruby.NewPackageUrl(dep.Name, purlVersion),

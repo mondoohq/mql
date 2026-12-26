@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 )
 
 func TestPackagesConfigExtractor(t *testing.T) {
@@ -33,6 +34,14 @@ func TestPackagesConfigExtractor(t *testing.T) {
 	assert.Equal(t, 4, len(transitive))
 	assert.NotNil(t, transitive.Find("NUnit"))
 	assert.NotNil(t, transitive.Find("Moq"))
+
+	// developmentDependency="true" is development scope. packages.config
+	// lists referenced and pulled-in packages alike, so direct is not known.
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("Castle.Core").Scope)
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("NUnit").Scope)
+	for _, p := range transitive {
+		assert.Nil(t, p.Direct, p.Name)
+	}
 
 	p := transitive.Find("Newtonsoft.Json")
 	require.NotNil(t, p)

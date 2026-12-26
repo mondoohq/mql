@@ -944,3 +944,83 @@ func TestDefaultNpmPaths_windowsSystemProfile(t *testing.T) {
 	// which is not under C:\Users
 	assert.Contains(t, npmSearchPaths(true), `C:\Windows\System32\config\systemprofile\AppData\Roaming\npm`)
 }
+
+// npm.package reports the scope and whether the project declares the package,
+// as the lockfile states them. A devDependency is direct and dev, a package it
+// pulls in is dev and not direct. Before the fields existed a query could not
+// tell a linter from a library the application ships.
+func TestNpmPackageScopeAndDirect(t *testing.T) {
+	const lock = `{
+  "name": "app", "version": "1.0.0", "lockfileVersion": 3,
+  "packages": {
+    "": { "name": "app", "version": "1.0.0",
+          "dependencies": { "foo": "^1.0.0" },
+          "devDependencies": { "lint": "^3.0.0" } },
+    "node_modules/foo": { "version": "1.2.3", "dependencies": { "bar": "^2.0.0" } },
+    "node_modules/bar": { "version": "2.3.4" },
+    "node_modules/lint": { "version": "3.1.0", "dev": true, "dependencies": { "glob": "^9.0.0" } },
+    "node_modules/glob": { "version": "9.0.1", "dev": true }
+  }
+}`
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mockFS, "/srv/app/package-lock.json", []byte(lock), 0o644))
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	r := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+	raw, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"path": llx.StringData("/srv/app"),
+	})
+	require.NoError(t, err)
+	pkgs := raw.(*mqlNpmPackages)
+	require.NoError(t, pkgs.gatherData())
+
+	byName := map[string]*mqlNpmPackage{}
+	for _, p := range pkgs.List.Data {
+		pkg := p.(*mqlNpmPackage)
+		byName[pkg.Name.Data] = pkg
+	}
+
+	tests := []struct {
+		name   string
+		scope  string
+		direct bool
+	}{
+		{"foo", languages.PackageScopeProd, true},
+		{"bar", languages.PackageScopeProd, false},
+		{"lint", languages.PackageScopeDev, true},
+		{"glob", languages.PackageScopeDev, false},
+	}
+	for _, tt := range tests {
+		pkg := byName[tt.name]
+		require.NotNil(t, pkg, tt.name)
+		assert.Equal(t, tt.scope, pkg.Scope.Data, tt.name)
+		assert.False(t, pkg.Direct.IsNull(), tt.name)
+		assert.Equal(t, tt.direct, pkg.Direct.Data, tt.name)
+	}
+}
+
+// A package read from its own package.json in node_modules is installed, and
+// nothing there says what declared it: the scope is empty and direct is null,
+// both set so a query reads them rather than failing.
+func TestNpmPackageWithoutScopeOrDirect(t *testing.T) {
+	runtime := &plugin.Runtime{
+		Resources: &syncx.Map[plugin.Resource]{},
+		Callback:  &providerCallbacks{},
+	}
+
+	pkg, err := newNpmPackage(runtime, &languages.Package{
+		Name:    "yosay",
+		Version: "2.0.2",
+		Purl:    "pkg:npm/yosay@2.0.2",
+	})
+	require.NoError(t, err)
+
+	require.True(t, pkg.Scope.IsSet())
+	require.Empty(t, pkg.Scope.Data)
+	require.True(t, pkg.Direct.IsSet())
+	require.True(t, pkg.Direct.IsNull(), "unknown is null, not false")
+}

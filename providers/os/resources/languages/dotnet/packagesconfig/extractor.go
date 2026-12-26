@@ -62,8 +62,17 @@ func (c *packagesConfig) Transitive() languages.Packages {
 	return all
 }
 
+// makePackage reports one package. packages.config marks a package the project
+// only needs at development time with developmentDependency="true". It lists
+// the packages a project references and the ones those pulled in as one flat
+// set, so whether a package is a direct dependency is not known.
 func makePackage(pkg configPackage, evidence []string) *languages.Package {
+	scope := languages.PackageScopeProd
+	if pkg.isDev() {
+		scope = languages.PackageScopeDev
+	}
 	return &languages.Package{
+		Scope:        scope,
 		Name:         pkg.Id,
 		Version:      pkg.Version,
 		Purl:         dotnet.NewPackageUrl(pkg.Id, pkg.Version),

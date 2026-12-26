@@ -38,6 +38,7 @@ func TestGoModExtractorSimple(t *testing.T) {
 		Purl:         "pkg:golang/github.com/pkg/errors@v0.9.1",
 		Cpes:         p.Cpes, // CPE generation is tested separately
 		EvidenceList: []*sbom.Evidence{{Type: sbom.EvidenceType_EVIDENCE_TYPE_FILE, Value: "path/to/go.mod"}},
+		Direct:       languages.DirectFlag(true),
 	}, p)
 
 	p = direct.Find("github.com/rs/zerolog")
@@ -125,4 +126,32 @@ func TestGoModExtractorWithLocalReplace(t *testing.T) {
 
 	// ...and the filesystem path is never used as a package name.
 	assert.Nil(t, direct.Find("./staging/apimachinery"), "the replacement directory must not be a package name")
+}
+
+// go.mod marks the requirements the module does not import itself with an
+// "// indirect" comment, so every package says whether it is direct. It has no
+// notion of a development dependency, so no package carries a scope.
+func TestGoModDirectAndScope(t *testing.T) {
+	f, err := os.Open("./testdata/simple.go.mod")
+	require.NoError(t, err)
+	defer f.Close()
+
+	info, err := (&Extractor{}).Parse(f, "path/to/go.mod")
+	require.NoError(t, err)
+
+	direct := map[string]bool{}
+	for _, p := range info.Direct() {
+		direct[p.Name] = true
+	}
+
+	indirect := 0
+	for _, p := range info.Transitive() {
+		require.NotNil(t, p.Direct, p.Name)
+		assert.Equal(t, direct[p.Name], *p.Direct, p.Name)
+		assert.Empty(t, p.Scope, p.Name)
+		if !*p.Direct {
+			indirect++
+		}
+	}
+	assert.Equal(t, 3, indirect)
 }

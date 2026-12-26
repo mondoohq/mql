@@ -73,8 +73,19 @@ type Package struct {
 	// PackageScopeDev (development/test-only, e.g. an npm devDependency or its
 	// closure), or "" when the manifest does not distinguish (e.g. Go go.mod).
 	// Lets a consumer rank a CVE in a dev-only tool differently from a runtime
-	// one. Populated by parsers whose lockfile carries the flag (npm today).
+	// one. Populated by parsers whose manifest or lockfile separates the two.
 	Scope string `json:"scope,omitempty"`
+	// Direct reports whether the project names this package as a dependency
+	// itself (true) or the package is only there because another dependency
+	// needs it (false). Nil when the manifest does not say: a lockfile that
+	// lists every resolved package in one flat set (composer.lock, yarn.lock,
+	// Cargo.lock) cannot tell the two apart. A third state is needed because
+	// "not direct" and "not known" lead a consumer to different conclusions.
+	//
+	// It is independent of Scope: a devDependency of the project is direct and
+	// dev. It is also not the same as membership in Bom.Direct(), which several
+	// extractors narrow to production dependencies.
+	Direct *bool `json:"direct,omitempty"`
 	// Optional reports that a dependent may be built and run WITHOUT this
 	// package: Maven's <optional>true</optional>, and the same idea in npm's
 	// optionalDependencies and Cargo's optional features.
@@ -117,6 +128,12 @@ const (
 	// runtime).
 	PackageScopeDev = "dev"
 )
+
+// DirectFlag returns the value for Package.Direct of a package whose manifest
+// states whether the project depends on it directly.
+func DirectFlag(direct bool) *bool {
+	return &direct
+}
 
 // SortFn is a helper function for slices.SortFunc to sort a slice of Package
 // by name and version. Use it like this: slices.SortFunc(packages, sbom.SortFn)

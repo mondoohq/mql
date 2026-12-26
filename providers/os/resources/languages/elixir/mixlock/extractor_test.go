@@ -39,4 +39,11 @@ func TestMixLockExtractor(t *testing.T) {
 	p = transitive.Find("telemetry")
 	require.NotNil(t, p)
 	assert.Equal(t, "1.2.1", p.Version)
+
+	// mix.lock is a flat map of every resolved package. It neither separates
+	// the :dev and :test environments nor says which packages mix.exs names.
+	for _, p := range transitive {
+		assert.Empty(t, p.Scope, p.Name)
+		assert.Nil(t, p.Direct, p.Name)
+	}
 }
