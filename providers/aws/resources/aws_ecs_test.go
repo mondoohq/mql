@@ -367,3 +367,22 @@ func TestEcsExecEncryptionNeedsADestination(t *testing.T) {
 	assert.False(t, bucket.S3EncryptionEnabled.IsNull())
 	assert.True(t, bucket.S3EncryptionEnabled.Data)
 }
+
+func TestEcsTaskSetIds(t *testing.T) {
+	// Synthetic: made-up IDs in the form `ecs-svc/<digits>` that DescribeServices
+	// returned for the one task set measured in eu-west-3 on 2026-12-25; entries
+	// without an ID were not seen on a target.
+	t.Run("a service without task sets yields no IDs", func(t *testing.T) {
+		assert.Empty(t, ecsTaskSetIds(nil))
+	})
+
+	t.Run("IDs are returned in order and entries without one are skipped", func(t *testing.T) {
+		ids := ecsTaskSetIds([]ecstypes.TaskSet{
+			{Id: aws.String("ecs-svc/1111111111111111111")},
+			{},
+			{Id: aws.String("")},
+			{Id: aws.String("ecs-svc/2222222222222222222")},
+		})
+		assert.Equal(t, []string{"ecs-svc/1111111111111111111", "ecs-svc/2222222222222222222"}, ids)
+	})
+}

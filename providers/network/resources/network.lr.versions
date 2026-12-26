@@ -327,6 +327,7 @@ socket 9.0.0
 socket.address 9.0.0
 socket.port 9.0.0
 socket.protocol 9.0.0
+socket.startTls 14.7.1
 tls 9.0.0
 tls.certificateMatchesDomain 13.0.8
 tls.certificates 9.0.0

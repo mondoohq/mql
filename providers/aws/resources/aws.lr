@@ -19672,6 +19672,15 @@ private aws.route53.record @defaults("name type") {
   ttl int
   // List of resource record values (IP addresses, domain names, etc.)
   resourceRecords() []string
+  // Values of this record that are addresses in the address ranges AWS publishes
+  //
+  // Lists the IPv4 and IPv6 values of a non-alias A or AAAA record that lie
+  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
+  // for other record types, for alias records and for addresses outside AWS.
+  // An AWS address that the account no longer holds can be allocated by
+  // someone else, who then receives the traffic for this name. Returns an
+  // error when the published ranges cannot be read.
+  awsAddresses() []string
   // Alias target configuration for AWS resource aliases
   //
   // Deprecated in favor of aliasTargetDnsName, aliasTargetHostedZoneId, and
@@ -22833,6 +22842,13 @@ aws.ec2 {
   keypairs() []aws.ec2.keypair
   // List of Elastic IPs (EIPs)
   eips() []aws.ec2.eip
+  // List of network interfaces in all regions
+  //
+  // Every public IPv4 address in use in the account sits on a network
+  // interface, whether it is an Elastic IP or an address AWS assigned
+  // automatically, so `publicIp` over this list gives the addresses the
+  // account currently holds.
+  networkInterfaces() []aws.ec2.networkinterface
   // List of AMI images owned by the account
   images() []aws.ec2.image
   // List of transit gateways

@@ -312,6 +312,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"socket.address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSocket).GetAddress()).ToDataRes(types.String)
 	},
+	"socket.startTls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSocket).GetStartTls()).ToDataRes(types.String)
+	},
 	"http.get.url": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetUrl()).ToDataRes(types.Resource("url"))
 	},
@@ -1319,6 +1322,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"socket.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSocket).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"socket.startTls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSocket).StartTls, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"http.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2825,6 +2832,7 @@ type mqlSocket struct {
 	Protocol plugin.TValue[string]
 	Port     plugin.TValue[int64]
 	Address  plugin.TValue[string]
+	StartTls plugin.TValue[string]
 }
 
 // createSocket creates a new instance of this resource
@@ -2874,6 +2882,12 @@ func (c *mqlSocket) GetPort() *plugin.TValue[int64] {
 
 func (c *mqlSocket) GetAddress() *plugin.TValue[string] {
 	return &c.Address
+}
+
+func (c *mqlSocket) GetStartTls() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.StartTls, func() (string, error) {
+		return c.startTls()
+	})
 }
 
 // mqlHttp for the http resource

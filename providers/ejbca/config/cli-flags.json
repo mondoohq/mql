@@ -1,0 +1,27 @@
+{
+  "connectors": [
+    {
+      "name": "ejbca",
+      "flags": [
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-cert",
+          "type": "String"
+        },
+        {
+          "long": "client-key",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}

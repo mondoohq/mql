@@ -197,6 +197,10 @@ splitted = "splitted"
 # exempts the named identifier only, rather than every occurrence of the
 # fragment inside it.
 [default.extend-identifiers]
+# JSON keys of the EJBCA REST API, as EJBCA spells them: the certificate
+# search returns "udpateTime" and a certificate profile "available_bit_lenghts".
+udpateTime = "udpateTime"
+available_bit_lenghts = "available_bit_lenghts"
 # Java standard algorithm names <digest>withRSAandMGF1 (RSASSA-PSS), as Red
 # Hat's crypto-policies java.config lists them in jdk.tls.disabledAlgorithms.
 SHA1withRSAandMGF1 = "SHA1withRSAandMGF1"

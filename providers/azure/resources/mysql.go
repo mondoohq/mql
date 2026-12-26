@@ -332,11 +332,34 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 // mysqlConfigurationsReadPermission is what reading a server parameter needs.
 const mysqlConfigurationsReadPermission = "Microsoft.DBforMySQL/flexibleServers/configurations/read"
 
+// listedServerParameter returns the value of a server parameter from the
+// server's configuration field. It reports false when that list was not read, or
+// does not name the parameter, and the parameter has to be asked for.
+func listedServerParameter(configuration *plugin.TValue[[]any], name string) (*string, bool) {
+	if !configuration.IsSet() || configuration.Error != nil {
+		return nil, false
+	}
+	for _, entry := range configuration.Data {
+		parameter, ok := entry.(*mqlAzureSubscriptionSqlServiceConfiguration)
+		if !ok || !strings.EqualFold(parameter.Name.Data, name) {
+			continue
+		}
+		if parameter.Value.IsNull() {
+			return nil, true
+		}
+		return &parameter.Value.Data, true
+	}
+	return nil, false
+}
+
 // serverParameter reads one server parameter of the flexible server. It returns
 // nil when the server does not know the parameter (404). Any other failure, a
 // refusal included, is returned as is, so a setting that could not be read is
 // never reported with a value.
 func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) serverParameter(name string) (*string, error) {
+	if value, ok := listedServerParameter(&a.Configuration, name); ok {
+		return value, nil
+	}
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	resourceID, err := ParseResourceID(a.Id.Data)
 	if err != nil {

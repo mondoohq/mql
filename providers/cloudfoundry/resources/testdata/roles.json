@@ -1,0 +1,189 @@
+{
+  "pagination": {
+    "total_results": 10,
+    "total_pages": 1,
+    "next": null
+  },
+  "resources": [
+    {
+      "guid": "6b00055e-ba28-40cd-8f72-b38a29d4229d",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "organization_user",
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "3d29c479-c055-4242-bea0-874f96216ba4"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "583972a6-d736-4a2e-96f3-474a07bd7a77",
+      "created_at": "2026-12-24T16:36:06Z",
+      "updated_at": "2026-12-24T16:36:06Z",
+      "type": "organization_user",
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "3d29c479-c055-4242-bea0-874f96216ba4"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "system:serviceaccount:cf:mql-auditor"
+          }
+        }
+      }
+    },
+    {
+      "guid": "1318583b-fb76-4708-97e0-d515cf73a687",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "organization_user",
+      "relationships": {
+        "organization": {
+          "data": {
+            "guid": "574749e9-5723-42fa-b7f6-c60242b3dfde"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "ca26d114-2589-4298-b9d3-33f661b13abc",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_manager",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "064c97a1-f699-4800-92c1-5796c7195903"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "cbce8e18-4371-4862-b269-7b8bd25fa825",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_developer",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "064c97a1-f699-4800-92c1-5796c7195903"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "e7f76d45-d846-4c80-88aa-516083405758",
+      "created_at": "2026-12-24T16:36:06Z",
+      "updated_at": "2026-12-24T16:36:06Z",
+      "type": "space_auditor",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "system:serviceaccount:cf:mql-auditor"
+          }
+        }
+      }
+    },
+    {
+      "guid": "03f0bd87-ff02-4d35-97e2-79beafa6b456",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_manager",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "a4812dbb-5120-4130-802e-eef548fa56b4",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_developer",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "71800a1f-3119-49bb-b0aa-ff1588c6a33b"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "a4aa8b2d-8449-4ca5-ab7b-d33d9ec82c61",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_manager",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    },
+    {
+      "guid": "7590709d-87eb-4f9f-9a52-847a48270fcb",
+      "created_at": "2026-12-24T16:35:14Z",
+      "updated_at": "2026-12-24T16:35:14Z",
+      "type": "space_developer",
+      "relationships": {
+        "space": {
+          "data": {
+            "guid": "bccaf4a1-2fa0-4318-8171-5b92b4069c7c"
+          }
+        },
+        "user": {
+          "data": {
+            "guid": "kubernetes-admin"
+          }
+        }
+      }
+    }
+  ]
+}
