@@ -552,3 +552,28 @@ func TestHeartbeatWatchdog_StopsOnShutdown(t *testing.T) {
 	case <-time.After(minHeartbeatPollInterval * 3):
 	}
 }
+
+type testResource struct{ bound bool }
+
+func (r *testResource) MqlID() string         { return "id" }
+func (r *testResource) MqlName() string       { return "test" }
+func (r *testResource) ConnectionBound() bool { return r.bound }
+
+func TestFindResourceInRuntimes_ConnectionBound(t *testing.T) {
+	const key = "test\x00id"
+	s := NewService()
+	resources := []*testResource{{bound: true}, {bound: false}}
+	for i, res := range resources {
+		rt := NewRuntime(nil, nil, false, nil, nil, nil, nil, nil)
+		rt.Resources.Set(key, res)
+		s.addRuntime(uint32(i+1), rt)
+	}
+
+	found, ok := s.findResourceInRuntimes(3, key)
+	require.True(t, ok)
+	assert.Same(t, resources[1], found)
+
+	s.disconnectRuntime(2)
+	_, ok = s.findResourceInRuntimes(3, key)
+	assert.False(t, ok, "a resource bound to another connection is not returned")
+}

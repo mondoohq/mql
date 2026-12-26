@@ -6,6 +6,7 @@ package plugin
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp/capability"
@@ -139,4 +140,14 @@ var wrapGitTransportsOnce sync.Once
 // that clones; every later call only reads the map.
 func installGitTransport() {
 	wrapGitTransportsOnce.Do(wrapGitTransports)
+}
+
+// gitCloneTimeout is how long downloading a repository and its submodules may
+// take. A clone has no limit of its own, so a server that stops in the middle
+// of its answer would hold the connect call open for good. A variable for tests.
+var gitCloneTimeout = time.Hour
+
+// gitCloneContext is the context of one clone.
+func gitCloneContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), gitCloneTimeout)
 }

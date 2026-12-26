@@ -145,7 +145,9 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 	secrets, userinfoNames := urlSecrets(gitUrl)
 
 	log.Info().Str("url", infoUrl).Str("path", cloneDir).Msg("git clone")
-	repo, err := git.PlainClone(cloneDir, false, &git.CloneOptions{
+	ctx, cancel := gitCloneContext()
+	defer cancel()
+	repo, err := git.PlainCloneContext(ctx, cloneDir, false, &git.CloneOptions{
 		URL:               gitUrl,
 		Auth:              gitServerAuthFor(cfg.server),
 		Progress:          os.Stderr,

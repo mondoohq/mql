@@ -5,6 +5,8 @@ package discovery
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/recording"
 )
 
 // TestMergeConnectionFeatures verifies that connection features are the union of
@@ -581,4 +584,31 @@ func TestAssetExplorerConnectsOutsideTheLock(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, AssetConnected, flaky.State)
 	})
+}
+
+// Synthetic: an inventory that lists the same asset twice.
+func TestNewAssetExplorerDuplicateRoot(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recording.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"assets":[]}`), 0o600))
+	root := func(name string) *inventory.Asset {
+		return &inventory.Asset{
+			Name:        name,
+			PlatformIds: []string{"//platformid.api.mondoo.app/hostname/duplicate-root"},
+			Platform:    &inventory.Platform{Name: "debian"},
+			Connections: []*inventory.Config{{Type: "recording", Path: path}},
+		}
+	}
+
+	e, err := NewAssetExplorer(t.Context(), AssetExplorerConfig{
+		Inventory: inventory.New(inventory.WithAssets(root("first"), root("second"))),
+		Recording: recording.Null{},
+	})
+	require.NoError(t, err)
+	defer e.Shutdown()
+
+	require.Len(t, e.Connected(), 1)
+	assert.Equal(t, "first", e.Connected()[0].Asset.Name)
+	require.Len(t, e.Errors(), 1)
+	assert.Equal(t, "second", e.Errors()[0].Asset.Name)
+	assert.ErrorIs(t, e.Errors()[0].Err, ErrDuplicateAsset)
 }
