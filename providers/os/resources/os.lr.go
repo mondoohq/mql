@@ -729,6 +729,13 @@ const (
 	ResourceCloudInstance                                  string = "cloudInstance"
 	ResourceIpAddress                                      string = "ipAddress"
 	ResourceNetwork                                        string = "network"
+	ResourceNetworkHosts                                   string = "networkHosts"
+	ResourceNetworkHost                                    string = "networkHost"
+	ResourceNetworkServices                                string = "networkServices"
+	ResourceNetworkService                                 string = "networkService"
+	ResourceNetworkProtocols                               string = "networkProtocols"
+	ResourceNetworkProtocol                                string = "networkProtocol"
+	ResourceNetworkResolver                                string = "networkResolver"
 	ResourceNetworkNeighbor                                string = "networkNeighbor"
 	ResourceNetworkInterface                               string = "networkInterface"
 	ResourceNetworkRoutes                                  string = "networkRoutes"
@@ -3817,6 +3824,34 @@ func init() {
 		"network": {
 			// to override args, implement: initNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNetwork,
+		},
+		"networkHosts": {
+			// to override args, implement: initNetworkHosts(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkHosts,
+		},
+		"networkHost": {
+			// to override args, implement: initNetworkHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkHost,
+		},
+		"networkServices": {
+			// to override args, implement: initNetworkServices(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkServices,
+		},
+		"networkService": {
+			// to override args, implement: initNetworkService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkService,
+		},
+		"networkProtocols": {
+			// to override args, implement: initNetworkProtocols(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkProtocols,
+		},
+		"networkProtocol": {
+			// to override args, implement: initNetworkProtocol(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkProtocol,
+		},
+		"networkResolver": {
+			// to override args, implement: initNetworkResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNetworkResolver,
 		},
 		"networkNeighbor": {
 			// to override args, implement: initNetworkNeighbor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -22608,6 +22643,81 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"network.neighbors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetwork).GetNeighbors()).ToDataRes(types.Array(types.Resource("networkNeighbor")))
+	},
+	"network.hosts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetwork).GetHosts()).ToDataRes(types.Resource("networkHosts"))
+	},
+	"network.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetwork).GetServices()).ToDataRes(types.Resource("networkServices"))
+	},
+	"network.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetwork).GetProtocols()).ToDataRes(types.Resource("networkProtocols"))
+	},
+	"network.resolver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetwork).GetResolver()).ToDataRes(types.Resource("networkResolver"))
+	},
+	"networkHosts.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHosts).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"networkHosts.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHosts).GetList()).ToDataRes(types.Array(types.Resource("networkHost")))
+	},
+	"networkHost.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetAddress()).ToDataRes(types.IP)
+	},
+	"networkHost.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetName()).ToDataRes(types.String)
+	},
+	"networkHost.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetAliases()).ToDataRes(types.Array(types.String))
+	},
+	"networkServices.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkServices).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"networkServices.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkServices).GetList()).ToDataRes(types.Array(types.Resource("networkService")))
+	},
+	"networkService.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkService).GetName()).ToDataRes(types.String)
+	},
+	"networkService.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkService).GetPort()).ToDataRes(types.Int)
+	},
+	"networkService.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkService).GetProtocol()).ToDataRes(types.String)
+	},
+	"networkService.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkService).GetAliases()).ToDataRes(types.Array(types.String))
+	},
+	"networkProtocols.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkProtocols).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"networkProtocols.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkProtocols).GetList()).ToDataRes(types.Array(types.Resource("networkProtocol")))
+	},
+	"networkProtocol.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkProtocol).GetName()).ToDataRes(types.String)
+	},
+	"networkProtocol.number": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkProtocol).GetNumber()).ToDataRes(types.Int)
+	},
+	"networkProtocol.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkProtocol).GetAliases()).ToDataRes(types.Array(types.String))
+	},
+	"networkResolver.nameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkResolver).GetNameservers()).ToDataRes(types.Array(types.String))
+	},
+	"networkResolver.searchDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkResolver).GetSearchDomains()).ToDataRes(types.Array(types.String))
+	},
+	"networkResolver.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkResolver).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"networkResolver.sortlist": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkResolver).GetSortlist()).ToDataRes(types.Array(types.String))
+	},
+	"networkResolver.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkResolver).GetFile()).ToDataRes(types.Resource("file"))
 	},
 	"networkNeighbor.ip": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkNeighbor).GetIp()).ToDataRes(types.IP)
@@ -55103,6 +55213,134 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"network.neighbors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNetwork).Neighbors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"network.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetwork).Hosts, ok = plugin.RawToTValue[*mqlNetworkHosts](v.Value, v.Error)
+		return
+	},
+	"network.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetwork).Services, ok = plugin.RawToTValue[*mqlNetworkServices](v.Value, v.Error)
+		return
+	},
+	"network.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetwork).Protocols, ok = plugin.RawToTValue[*mqlNetworkProtocols](v.Value, v.Error)
+		return
+	},
+	"network.resolver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetwork).Resolver, ok = plugin.RawToTValue[*mqlNetworkResolver](v.Value, v.Error)
+		return
+	},
+	"networkHosts.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHosts).__id, ok = v.Value.(string)
+		return
+	},
+	"networkHosts.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHosts).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"networkHosts.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHosts).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkHost.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).__id, ok = v.Value.(string)
+		return
+	},
+	"networkHost.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Address, ok = plugin.RawToTValue[llx.RawIP](v.Value, v.Error)
+		return
+	},
+	"networkHost.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkHost.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkServices.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkServices).__id, ok = v.Value.(string)
+		return
+	},
+	"networkServices.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkServices).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"networkServices.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkServices).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkService).__id, ok = v.Value.(string)
+		return
+	},
+	"networkService.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkService).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkService.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkService).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"networkService.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkService).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkService.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkService).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkProtocols.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocols).__id, ok = v.Value.(string)
+		return
+	},
+	"networkProtocols.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocols).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"networkProtocols.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocols).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkProtocol.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocol).__id, ok = v.Value.(string)
+		return
+	},
+	"networkProtocol.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocol).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"networkProtocol.number": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocol).Number, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"networkProtocol.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkProtocol).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkResolver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).__id, ok = v.Value.(string)
+		return
+	},
+	"networkResolver.nameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).Nameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkResolver.searchDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).SearchDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkResolver.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"networkResolver.sortlist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).Sortlist, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"networkResolver.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkResolver).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
 		return
 	},
 	"networkNeighbor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -139053,6 +139291,10 @@ type mqlNetwork struct {
 	PrimaryIPv4 plugin.TValue[llx.RawIP]
 	PrimaryIPv6 plugin.TValue[llx.RawIP]
 	Neighbors   plugin.TValue[[]any]
+	Hosts       plugin.TValue[*mqlNetworkHosts]
+	Services    plugin.TValue[*mqlNetworkServices]
+	Protocols   plugin.TValue[*mqlNetworkProtocols]
+	Resolver    plugin.TValue[*mqlNetworkResolver]
 }
 
 // createNetwork creates a new instance of this resource
@@ -139156,6 +139398,532 @@ func (c *mqlNetwork) GetNeighbors() *plugin.TValue[[]any] {
 		}
 
 		return c.neighbors()
+	})
+}
+
+func (c *mqlNetwork) GetHosts() *plugin.TValue[*mqlNetworkHosts] {
+	return plugin.GetOrCompute[*mqlNetworkHosts](&c.Hosts, func() (*mqlNetworkHosts, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network", c.__id, "hosts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkHosts), nil
+			}
+		}
+
+		return c.hosts()
+	})
+}
+
+func (c *mqlNetwork) GetServices() *plugin.TValue[*mqlNetworkServices] {
+	return plugin.GetOrCompute[*mqlNetworkServices](&c.Services, func() (*mqlNetworkServices, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkServices), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
+func (c *mqlNetwork) GetProtocols() *plugin.TValue[*mqlNetworkProtocols] {
+	return plugin.GetOrCompute[*mqlNetworkProtocols](&c.Protocols, func() (*mqlNetworkProtocols, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network", c.__id, "protocols")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkProtocols), nil
+			}
+		}
+
+		return c.protocols()
+	})
+}
+
+func (c *mqlNetwork) GetResolver() *plugin.TValue[*mqlNetworkResolver] {
+	return plugin.GetOrCompute[*mqlNetworkResolver](&c.Resolver, func() (*mqlNetworkResolver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("network", c.__id, "resolver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlNetworkResolver), nil
+			}
+		}
+
+		return c.resolver()
+	})
+}
+
+// mqlNetworkHosts for the networkHosts resource
+type mqlNetworkHosts struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkHostsInternal it will be used here
+	File plugin.TValue[*mqlFile]
+	List plugin.TValue[[]any]
+}
+
+// createNetworkHosts creates a new instance of this resource
+func createNetworkHosts(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkHosts{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkHosts", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkHosts) MqlName() string {
+	return "networkHosts"
+}
+
+func (c *mqlNetworkHosts) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkHosts) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkHosts", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlNetworkHosts) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkHosts", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlNetworkHost for the networkHost resource
+type mqlNetworkHost struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkHostInternal it will be used here
+	Address plugin.TValue[llx.RawIP]
+	Name    plugin.TValue[string]
+	Aliases plugin.TValue[[]any]
+}
+
+// createNetworkHost creates a new instance of this resource
+func createNetworkHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkHost{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkHost", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkHost) MqlName() string {
+	return "networkHost"
+}
+
+func (c *mqlNetworkHost) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkHost) GetAddress() *plugin.TValue[llx.RawIP] {
+	return &c.Address
+}
+
+func (c *mqlNetworkHost) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNetworkHost) GetAliases() *plugin.TValue[[]any] {
+	return &c.Aliases
+}
+
+// mqlNetworkServices for the networkServices resource
+type mqlNetworkServices struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkServicesInternal it will be used here
+	File plugin.TValue[*mqlFile]
+	List plugin.TValue[[]any]
+}
+
+// createNetworkServices creates a new instance of this resource
+func createNetworkServices(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkServices{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkServices", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkServices) MqlName() string {
+	return "networkServices"
+}
+
+func (c *mqlNetworkServices) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkServices) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkServices", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlNetworkServices) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkServices", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlNetworkService for the networkService resource
+type mqlNetworkService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkServiceInternal it will be used here
+	Name     plugin.TValue[string]
+	Port     plugin.TValue[int64]
+	Protocol plugin.TValue[string]
+	Aliases  plugin.TValue[[]any]
+}
+
+// createNetworkService creates a new instance of this resource
+func createNetworkService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkService) MqlName() string {
+	return "networkService"
+}
+
+func (c *mqlNetworkService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkService) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNetworkService) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlNetworkService) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlNetworkService) GetAliases() *plugin.TValue[[]any] {
+	return &c.Aliases
+}
+
+// mqlNetworkProtocols for the networkProtocols resource
+type mqlNetworkProtocols struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkProtocolsInternal it will be used here
+	File plugin.TValue[*mqlFile]
+	List plugin.TValue[[]any]
+}
+
+// createNetworkProtocols creates a new instance of this resource
+func createNetworkProtocols(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkProtocols{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkProtocols", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkProtocols) MqlName() string {
+	return "networkProtocols"
+}
+
+func (c *mqlNetworkProtocols) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkProtocols) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkProtocols", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlNetworkProtocols) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkProtocols", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlNetworkProtocol for the networkProtocol resource
+type mqlNetworkProtocol struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkProtocolInternal it will be used here
+	Name    plugin.TValue[string]
+	Number  plugin.TValue[int64]
+	Aliases plugin.TValue[[]any]
+}
+
+// createNetworkProtocol creates a new instance of this resource
+func createNetworkProtocol(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkProtocol{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkProtocol", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkProtocol) MqlName() string {
+	return "networkProtocol"
+}
+
+func (c *mqlNetworkProtocol) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkProtocol) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNetworkProtocol) GetNumber() *plugin.TValue[int64] {
+	return &c.Number
+}
+
+func (c *mqlNetworkProtocol) GetAliases() *plugin.TValue[[]any] {
+	return &c.Aliases
+}
+
+// mqlNetworkResolver for the networkResolver resource
+type mqlNetworkResolver struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNetworkResolverInternal it will be used here
+	Nameservers   plugin.TValue[[]any]
+	SearchDomains plugin.TValue[[]any]
+	Options       plugin.TValue[map[string]any]
+	Sortlist      plugin.TValue[[]any]
+	File          plugin.TValue[*mqlFile]
+}
+
+// createNetworkResolver creates a new instance of this resource
+func createNetworkResolver(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNetworkResolver{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("networkResolver", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNetworkResolver) MqlName() string {
+	return "networkResolver"
+}
+
+func (c *mqlNetworkResolver) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNetworkResolver) GetNameservers() *plugin.TValue[[]any] {
+	return &c.Nameservers
+}
+
+func (c *mqlNetworkResolver) GetSearchDomains() *plugin.TValue[[]any] {
+	return &c.SearchDomains
+}
+
+func (c *mqlNetworkResolver) GetOptions() *plugin.TValue[map[string]any] {
+	return &c.Options
+}
+
+func (c *mqlNetworkResolver) GetSortlist() *plugin.TValue[[]any] {
+	return &c.Sortlist
+}
+
+func (c *mqlNetworkResolver) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("networkResolver", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
 	})
 }
 
