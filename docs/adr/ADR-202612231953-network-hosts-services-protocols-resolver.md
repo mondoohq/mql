@@ -43,7 +43,7 @@ The files are present but not always where expected. Measured on 2026-12-23:
 Add four fields to `network`, each returning a private resource:
 
 ```
-network.hosts       []networkHost      ip, name, aliases          + file
+network.hosts       []networkHost      address, name, aliases      + file
 network.services    []networkService   name, port, protocol, aliases + file
 network.protocols   []networkProtocol  name, number, aliases      + file
 network.resolver    networkResolver    nameservers, searchDomains,
@@ -80,7 +80,7 @@ network.resolver    networkResolver    nameservers, searchDomains,
    `network`, as `networkRoutes` is. The existing `services` resource (system
    services) keeps its name.
 
-`networkHost.ip` uses the `ip` type, which has no zone: `fe80::1%eth0` keeps
+`networkHost.address` uses the `ip` type, which has no zone: `fe80::1%eth0` keeps
 the address and drops the zone. Nameservers stay strings, because there the
 zone decides which interface is used.
 

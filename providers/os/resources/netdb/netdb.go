@@ -166,20 +166,24 @@ type ResolvConf struct {
 
 // ParseResolvConf parses resolv.conf. Unlike the other files, a comment
 // starts only at the beginning of a line, with `#` or `;`, so it is not read
-// with records. Unknown keywords are ignored, as the resolver ignores them.
+// with records. Ignored, as the resolver ignores them: unknown keywords, a keyword
+// that does not start in the first column, and a nameserver that is no address.
 func ParseResolvConf(r io.Reader) (*ResolvConf, error) {
 	res := &ResolvConf{Nameservers: []string{}, SearchDomains: []string{}, Options: map[string]string{}, Sortlist: []string{}}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || strings.HasPrefix(fields[0], ";") {
+		text := scanner.Text()
+		fields := strings.Fields(text)
+		if len(fields) == 0 || !strings.HasPrefix(text, fields[0]) || text[0] == '#' || text[0] == ';' {
 			continue
 		}
 		switch fields[0] {
 		case "nameserver":
 			if len(fields) > 1 {
-				res.Nameservers = append(res.Nameservers, fields[1])
+				if _, err := netip.ParseAddr(fields[1]); err == nil {
+					res.Nameservers = append(res.Nameservers, fields[1])
+				}
 			}
 		case "search", "domain":
 			if len(fields) > 1 {

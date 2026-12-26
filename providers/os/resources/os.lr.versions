@@ -4719,8 +4719,8 @@ network.resolver 14.79.1
 network.routes 11.3.42
 network.services 14.79.1
 networkHost 14.79.1
+networkHost.address 14.79.1
 networkHost.aliases 14.79.1
-networkHost.ip 14.79.1
 networkHost.name 14.79.1
 networkHosts 14.79.1
 networkHosts.file 14.79.1
