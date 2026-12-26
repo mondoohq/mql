@@ -141,7 +141,8 @@ func TestParseResolvConf(t *testing.T) {
 
 	// Synthetic: resolv.conf(5) rules no target showed: search and domain
 	// replace each other and the last wins, domain takes one name, options
-	// accumulate, `;` starts a comment.
+	// accumulate, `;` starts a comment. glibc and musl match a keyword only at the
+	// start of the line and skip a nameserver that is no address.
 	t.Run("rules", func(t *testing.T) {
 		rc, err := ParseResolvConf(strings.NewReader(strings.Join([]string{
 			"; comment",
@@ -155,6 +156,10 @@ func TestParseResolvConf(t *testing.T) {
 			"sortlist 130.155.160.0/255.255.240.0 130.155.0.0",
 			"unknown keyword",
 			"nameserver",
+			"nameserver dns.example",
+			"  nameserver 192.0.2.1",
+			"\tsearch indented.example",
+			" # comment",
 		}, "\n")))
 		require.NoError(t, err)
 		assert.Equal(t, &ResolvConf{

@@ -4937,3 +4937,15 @@ func TestDict_MapGivesTheValueOfItsBlock(t *testing.T) {
 		{Code: doc + `["l"].map(_)`, ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3)}},
 	})
 }
+
+// The queries in the documentation of network.hosts. The entries have a field of
+// type ip, which hides the ip() conversion if the field is called ip as well.
+func TestNetworkHostsDocumentedQueries(t *testing.T) {
+	for _, query := range []string{
+		`network.hosts.none(name == "update.example.com" && address != ip("203.0.113.10"))`,
+		`network.hosts.where(address == ip("0.0.0.0"))`,
+	} {
+		_, err := x.Compile(query)
+		assert.NoError(t, err, query)
+	}
+}

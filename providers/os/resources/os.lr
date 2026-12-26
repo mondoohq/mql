@@ -25973,8 +25973,8 @@ network {
   //
   // The entries of `/etc/hosts`, which the resolver consults before DNS on
   // most systems. For example
-  // `network.hosts.none(name == "update.example.com" && ip != "203.0.113.10")`
-  // finds a redirected update server, and `network.hosts.where(ip == "0.0.0.0")`
+  // `network.hosts.none(name == "update.example.com" && address != ip("203.0.113.10"))`
+  // finds a redirected update server, and `network.hosts.where(address == ip("0.0.0.0"))`
   // lists blocked names. Null on Windows.
   hosts() networkHosts
   // Registered network services
@@ -25991,7 +25991,9 @@ network {
   // DNS resolver configuration
   //
   // The nameservers, search domains, options and sortlist of
-  // `/etc/resolv.conf`. Null when the file is absent, and on Windows.
+  // `/etc/resolv.conf`. Null when the file is absent, when it is a link to a file
+  // that does not exist, as in an image whose resolv.conf is written at boot, and
+  // on Windows.
   resolver() networkResolver
 }
 
@@ -26006,12 +26008,12 @@ private networkHosts {
 //
 // One line of the hosts file. Lines the resolver ignores, such as one whose
 // first field is not an address, are left out.
-private networkHost @defaults("ip name") {
+private networkHost @defaults("address name") {
   // Address the names resolve to
   //
   // An IPv6 address with a zone, such as `fe80::1%eth0`, keeps the address
   // and drops the zone.
-  ip ip
+  address ip
   // Canonical host name
   name string
   // Other names for the host
@@ -26070,6 +26072,7 @@ private networkProtocol @defaults("name number") {
 private networkResolver @defaults("nameservers") {
   // Nameservers, in the order they are listed
   //
+  // An entry that is not an address is left out, as the resolver leaves it out.
   // The resolver queries at most the first three. An IPv6 address may carry
   // a zone, such as `fe80::1%eth0`.
   nameservers []string

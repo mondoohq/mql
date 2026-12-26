@@ -156,7 +156,7 @@ func (h *mqlNetworkHosts) list() ([]any, error) {
 		}
 		o, err := CreateResource(h.MqlRuntime, "networkHost", map[string]*llx.RawData{
 			"__id":    llx.StringData(netdb.HostsPath + ":" + strconv.Itoa(host.Line)),
-			"ip":      llx.IPData(llx.ParseIP(addr.WithZone("").String())),
+			"address": llx.IPData(llx.ParseIP(addr.WithZone("").String())),
 			"name":    llx.StringData(host.Name),
 			"aliases": llx.ArrayData(llx.TArr2Raw(host.Aliases), types.String),
 		})

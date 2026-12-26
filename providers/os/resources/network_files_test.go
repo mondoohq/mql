@@ -48,7 +48,7 @@ func TestNetworkHosts(t *testing.T) {
 	got := []string{}
 	for _, x := range list.Data {
 		h := x.(*mqlNetworkHost)
-		got = append(got, h.Ip.Data.String()+" "+h.Name.Data)
+		got = append(got, h.Address.Data.String()+" "+h.Name.Data)
 	}
 	// the two 127.0.0.1 lines stay two entries
 	assert.Equal(t, []string{"127.0.0.1 localhost", "172.17.0.2 95eaf3a39879", "fe80::1 router", "127.0.0.1 other"}, got)

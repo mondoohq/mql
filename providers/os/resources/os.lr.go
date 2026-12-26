@@ -22639,8 +22639,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"networkHosts.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHosts).GetList()).ToDataRes(types.Array(types.Resource("networkHost")))
 	},
-	"networkHost.ip": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlNetworkHost).GetIp()).ToDataRes(types.IP)
+	"networkHost.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNetworkHost).GetAddress()).ToDataRes(types.IP)
 	},
 	"networkHost.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNetworkHost).GetName()).ToDataRes(types.String)
@@ -55112,8 +55112,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNetworkHost).__id, ok = v.Value.(string)
 		return
 	},
-	"networkHost.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlNetworkHost).Ip, ok = plugin.RawToTValue[llx.RawIP](v.Value, v.Error)
+	"networkHost.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNetworkHost).Address, ok = plugin.RawToTValue[llx.RawIP](v.Value, v.Error)
 		return
 	},
 	"networkHost.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -139241,7 +139241,7 @@ type mqlNetworkHost struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlNetworkHostInternal it will be used here
-	Ip      plugin.TValue[llx.RawIP]
+	Address plugin.TValue[llx.RawIP]
 	Name    plugin.TValue[string]
 	Aliases plugin.TValue[[]any]
 }
@@ -139278,8 +139278,8 @@ func (c *mqlNetworkHost) MqlID() string {
 	return c.__id
 }
 
-func (c *mqlNetworkHost) GetIp() *plugin.TValue[llx.RawIP] {
-	return &c.Ip
+func (c *mqlNetworkHost) GetAddress() *plugin.TValue[llx.RawIP] {
+	return &c.Address
 }
 
 func (c *mqlNetworkHost) GetName() *plugin.TValue[string] {
