@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -510,12 +511,29 @@ func newMqlProtectedBranch(runtime *plugin.Runtime, projectID int64, projectPath
 		"__id":                  llx.StringData(prefix),
 		"name":                  llx.StringData(b.Name),
 		"allowForcePush":        llx.BoolData(b.AllowForcePush),
-		"defaultBranch":         llx.BoolData(b.Name == defaultBranchName),
+		"defaultBranch":         llx.BoolData(protectedBranchCovers(b.Name, defaultBranchName)),
 		"codeOwnerApproval":     llx.BoolData(b.CodeOwnerApprovalRequired),
 		"pushAccessLevels":      llx.ArrayData(push, types.Resource("gitlab.protectedBranch.accessLevel")),
 		"mergeAccessLevels":     llx.ArrayData(merge, types.Resource("gitlab.protectedBranch.accessLevel")),
 		"unprotectAccessLevels": llx.ArrayData(unprotect, types.Resource("gitlab.protectedBranch.accessLevel")),
 	})
+}
+
+// protectedBranchCovers reports whether the protection rule named rule applies
+// to branch, the way GitLab matches them: `*` stands for any run of characters,
+// slashes included, and is the only wildcard. Everything else is literal and
+// case-sensitive. A project without a repository has no default branch, so an
+// empty branch is covered by no rule, not even `*`.
+func protectedBranchCovers(rule, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	if !strings.Contains(rule, "*") {
+		return rule == branch
+	}
+	pattern := strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, `.*`)
+	matched, err := regexp.MatchString(`\A`+pattern+`\z`, branch)
+	return err == nil && matched
 }
 
 // approvalRuleProtectedBranches constructs the per-branch sub-resources

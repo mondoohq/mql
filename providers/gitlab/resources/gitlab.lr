@@ -2107,11 +2107,17 @@ private gitlab.project.approvalSetting @defaults("approvalsBeforeMerge requirePa
 // whether history-rewriting pushes are permitted and whether Code Owner
 // sign-off is required before merging.
 private gitlab.project.protectedBranch @defaults("name allowForcePush") {
-  // Branch name
+  // Branch name or wildcard pattern
+  //
+  // A pattern uses `*` for any run of characters, for example `release/*`.
   name string
   // Whether force push is allowed
   allowForcePush bool
-  // Whether this is the default branch
+  // Whether the rule applies to the default branch
+  //
+  // True for the rule that names the default branch and for every wildcard rule
+  // that matches it, so more than one rule can be true. GitLab allows a force
+  // push to the default branch when any of these rules allows it.
   defaultBranch bool
   // Whether code owner approval is required
   //
