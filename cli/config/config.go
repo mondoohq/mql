@@ -161,6 +161,14 @@ func InitViperConfig() {
 	// read in environment variables that match
 	viper.AutomaticEnv()
 
+	// The feature can be set in the environment or in the config, so this comes
+	// after both are read and before anything uses them.
+	if LoadedConfig && Source == "default" && Path == SystemConfigPath(DefaultConfigFile) {
+		if err := CheckPathPermissions(filepath.Dir(Path), Path); err != nil {
+			log.Fatal().Err(err).Msg("refusing to use the system config")
+		}
+	}
+
 	// Check if this is a WIF config file
 	if viper.GetString("type") == "external_account" {
 		log.Debug().Msg("detected WIF config format")
