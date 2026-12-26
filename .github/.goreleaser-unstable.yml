@@ -46,7 +46,7 @@ builds:
       - -s -w -X go.mondoo.com/mql.Version={{.Version}} -X go.mondoo.com/mql.Build={{.ShortCommit}} -X go.mondoo.com/mql.Date={{.Date}}
     hooks:
       post:
-        - cmd: /tmp/quill sign-and-notarize "{{ .Path }}" -vv || true
+        - cmd: /tmp/quill sign-and-notarize "{{ .Path }}" -vv
           env:
             - QUILL_LOG_FILE=/tmp/quill-{{ .Target }}.log
   - id: windows
