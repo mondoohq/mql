@@ -750,6 +750,27 @@ func TestArray(t *testing.T) {
 			Code:        "parse.json(content: '[\"a\",\"b\"]').params.containsAll(['a','a','b'])",
 			ResultIndex: 1, Expectation: true,
 		},
+		// Synthetic: numbers in JSON data are floats, the arguments are ints.
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([1])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsAll([3])",
+			Expectation: []any{int64(3)},
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1, 2])",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "parse.json(content: '[1, 2]').params.containsOnly([1])",
+			Expectation: []any{float64(2)},
+		},
+		{
+			Code:        "parse.json(content: '[{\"a\": 1}]').params.containsOnly(parse.json(content: '[{\"a\": 1}]').params)",
+			ResultIndex: 1, Expectation: true,
+		},
 		{
 			Code:        "parse.json(content: '[\"a\"]').params.containsAll(['b','a','b'])",
 			Expectation: []any{"b"},

@@ -169,3 +169,31 @@ func TestAssetCategoryUnmarshalJSON(t *testing.T) {
 		assert.Contains(t, err.Error(), "unknown asset category value")
 	})
 }
+
+// The option names are those that providers declare in their connection packages.
+func TestCloneWithoutCredentials_Options(t *testing.T) {
+	secret := []string{
+		"token", "user-token", "admin-token", "scim-token", "admin-auth-token", "refresh-token", "oidc-token",
+		"api-key", "app-key", "application-key", "integration-key", "secret-key", "access-key", "service-account-key",
+		"password", "ycql-password", "api-secret", "client-secret", "shared-secret", "access-key-secret",
+		"application-credential-secret", "secret-id", "private-key", "app-private-key-content", "API_TOKEN",
+	}
+	kept := map[string]string{
+		"identity-token-file": "/run/token", "api-key-file": "/run/key", "private-key-path": "/run/key",
+		"private-key-id": "id", "access-key-id": "id", "public-key": "public", "tls-key": "/run/tls.key", "sslkey": "/run/ssl.key",
+		"auth-method": "certificate", "base-url": "https://api.example.com/v1?a=b", "contact": "ops@example.com",
+	}
+	options := map[string]string{"http-url": "https://user:the-value@git.example.com/repo.git", "url": "https://user:the-value@bad host/"}
+	for _, name := range secret {
+		options[name] = "the-value"
+	}
+	for name, value := range kept {
+		options[name] = value
+	}
+	asset := &Asset{RelatedAssets: []*Asset{{Connections: []*Config{{Options: options}}}}}
+
+	got := asset.CloneWithoutCredentials().RelatedAssets[0].Connections[0].Options
+	kept["http-url"] = "https://git.example.com/repo.git"
+	assert.Equal(t, kept, got)
+	assert.Equal(t, "the-value", options["token"], "the asset is not changed")
+}

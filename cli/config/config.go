@@ -219,7 +219,11 @@ func displayUsedConfig(missingFileOK bool) {
 			log.Warn().Msg("could not load configuration file " + UserProvidedPath)
 		}
 	} else if LoadedConfig {
-		log.Info().Msg("loaded configuration from " + viper.ConfigFileUsed() + " " + describeSource(Source))
+		used := viper.ConfigFileUsed()
+		if used == "" {
+			used = Path // a remote configuration has no file
+		}
+		log.Info().Msg("loaded configuration from " + used + " " + describeSource(Source))
 	} else if Source == configSourceBase64 {
 		log.Info().Msg("loaded configuration from " + Source)
 	} else {
