@@ -12,6 +12,7 @@ import (
 	goplugin "github.com/hashicorp/go-plugin"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/cli/config"
 	"go.mondoo.com/mql/cli/printer"
 	"go.mondoo.com/mql/cli/reporter"
@@ -232,8 +233,9 @@ func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtim
 			code, assetResults, err = sh.RunOnce(conf.Command)
 		}
 		if err != nil {
-			if code == nil && !stderrors.Is(err, mqlc.ErrRootMismatch) {
-				// The query does not compile, which no other asset changes.
+			if code == nil && !stderrors.Is(err, mqlc.ErrRootMismatch) && !mql.Features(conf.Features).IsActive(mql.RootedNamespace) {
+				// The query does not compile, which no other asset changes. With
+				// rooted namespaces it can: names resolve from the asset's root.
 				return &runAbortError{errors.Wrap(err, "failed to run")}
 			}
 			return err
