@@ -227,6 +227,11 @@ type mqlProcessesInternal struct {
 	// bySocketID maps a socket inode to the process holding it, see bySocket.
 	socketsLock sync.Mutex
 	bySocketID  plugin.TValue[map[int64]*mqlProcess]
+
+	// details backs the process fields the listing does not read, see
+	// processes_detail.go.
+	detailsLock sync.Mutex
+	details     plugin.TValue[map[int64]*processes.ProcessDetail]
 }
 
 func (p *mqlProcesses) list() ([]any, error) {

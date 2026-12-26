@@ -5808,12 +5808,17 @@ privatekey.publicKeyBits 13.34.4
 privatekey.spkiSha256 14.78.3
 process 9.0.1
 process.command 9.0.1
+process.cpuTime 14.76.1
 process.executable 9.0.1
 process.flags 9.0.1
+process.parent 14.76.1
 process.pid 9.0.1
+process.residentMemory 14.76.1
 process.selinuxContext 14.68.2
+process.startTime 14.76.1
 process.state 9.0.1
 process.user 14.75.1
+process.workingDirectory 14.76.1
 processes 9.0.1
 processes.list 9.0.1
 prolog.package 13.13.1

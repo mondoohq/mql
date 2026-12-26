@@ -14790,6 +14790,35 @@ process @defaults("executable pid state") {
   // `processes.none(selinuxContext.type == "unconfined_service_t")` finds
   // services that run in the unconfined service domain.
   selinuxContext() selinux.context
+  // Process that started this one
+  //
+  // When the original parent exits first, the process it was handed to,
+  // usually `init` (pid 1) or a subreaper. Null for a process without a
+  // parent, such as `init` itself and the kernel's thread daemon, for a parent
+  // that `processes` does not list, such as the runtime that started a
+  // container's first process, and on Windows.
+  parent() process
+  // Working directory of this process
+  //
+  // Read on Linux from `/proc/<pid>/cwd`. Reading another user's process
+  // needs root, so a scan without it reads only its own user's. Null where it
+  // cannot be read, on systems other than Linux, and on Windows.
+  workingDirectory() string
+  // Time this process started
+  //
+  // On Linux, from the boot time and the start offset the kernel records, to
+  // a hundredth of a second. On other systems, from the elapsed time `ps`
+  // reports, to the second. Null on Windows.
+  startTime() time
+  // Resident memory of this process, in bytes
+  //
+  // The memory the process holds in RAM, its resident set size. Null for
+  // kernel threads on Linux, and on Windows.
+  residentMemory() int
+  // CPU time this process has used
+  //
+  // User and system time together, as a duration. Null on Windows.
+  cpuTime() time
 }
 
 // All processes running on the system
