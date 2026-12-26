@@ -58,8 +58,10 @@ func NewMssqlInstancePlatform(instanceID string) *inventory.Platform {
 
 // NewMssqlDatabasePlatform returns the platform for a single-database asset
 // discovered under an instance.
-func NewMssqlDatabasePlatform(instanceID, database string) *inventory.Platform {
+// The version is that of the instance: a database has none of its own.
+func NewMssqlDatabasePlatform(instanceID, database, version string) *inventory.Platform {
 	pf := &inventory.Platform{
+		Version:               version,
 		TechnologyUrlSegments: []string{"db", "mssql", "instance", instanceID, "database", database},
 	}
 	PlatformByName("mssql-database").Apply(pf)

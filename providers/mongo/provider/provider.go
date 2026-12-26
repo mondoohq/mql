@@ -15,7 +15,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/mongo/connection"
 	"go.mondoo.com/mql/providers/mongo/resources"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 const (
@@ -183,28 +182,25 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.MongoConnection) error {
 	serverID := conn.ServerID()
+	version, err := conn.Version()
+	if err != nil {
+		return err
+	}
 
 	if db := conn.ScopedDatabase(); db != "" {
 		id := connection.NewMongoDatabaseIdentifier(serverID, db)
 		asset.Id = id
 		asset.Name = db
-		asset.Platform = connection.NewMongoDatabasePlatform(serverID, db)
+		asset.Platform = connection.NewMongoDatabasePlatform(serverID, db, version)
 		asset.PlatformIds = []string{id}
 		return nil
-	}
-
-	var buildInfo bson.M
-	if err := conn.RunAdminCommand(bson.D{{Key: "buildInfo", Value: 1}}, &buildInfo); err != nil {
-		return err
 	}
 
 	id := connection.NewMongoServerIdentifier(serverID)
 	asset.Id = id
 	asset.Name = conn.DisplayName()
 	asset.Platform = connection.NewMongoServerPlatform(serverID)
-	if v, ok := buildInfo["version"].(string); ok {
-		asset.Platform.Version = v
-	}
+	asset.Platform.Version = version
 	asset.PlatformIds = []string{id}
 	return nil
 }

@@ -203,22 +203,21 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.MssqlConnectio
 		if err := checkScopedDatabase(conn, db); err != nil {
 			return err
 		}
+		version, err := conn.Version()
+		if err != nil {
+			return err
+		}
 		id := connection.NewMssqlDatabaseIdentifier(instanceID, db)
 		asset.Id = id
 		asset.Name = db
-		asset.Platform = connection.NewMssqlDatabasePlatform(instanceID, db)
+		asset.Platform = connection.NewMssqlDatabasePlatform(instanceID, db, version)
 		asset.PlatformIds = []string{id}
 		return nil
 	}
 
 	// Confirm reachability and enrich the platform with the product version.
-	client, err := conn.Client()
+	version, err := conn.Version()
 	if err != nil {
-		return err
-	}
-	var version string
-	if err := client.QueryRowContext(context.Background(),
-		"SELECT CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128))").Scan(&version); err != nil {
 		return err
 	}
 

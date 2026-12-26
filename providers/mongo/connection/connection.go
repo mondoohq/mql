@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/ranger-rpc/codes"
 	"go.mondoo.com/ranger-rpc/status"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -45,6 +46,10 @@ type MongoConnection struct {
 	clientOnce sync.Once
 	client     *mongo.Client
 	clientErr  error
+
+	versionOnce sync.Once
+	version     string
+	versionErr  error
 
 	// tlsProbeConfig is a copy of the TLS configuration given to the driver,
 	// or nil when the connection does not use TLS.
@@ -243,6 +248,19 @@ func (c *MongoConnection) Client() (*mongo.Client, error) {
 		c.client = client
 	})
 	return c.client, c.clientErr
+}
+
+// Version returns the server version, read once per connection. It is empty
+// when the server does not report one.
+func (c *MongoConnection) Version() (string, error) {
+	c.versionOnce.Do(func() {
+		var buildInfo struct {
+			Version string `bson:"version"`
+		}
+		c.versionErr = c.RunAdminCommand(bson.D{{Key: "buildInfo", Value: 1}}, &buildInfo)
+		c.version = buildInfo.Version
+	})
+	return c.version, c.versionErr
 }
 
 // Close disconnects the shared client.
