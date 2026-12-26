@@ -4,6 +4,7 @@
 package llx
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -56,4 +57,48 @@ func TestCompareTime(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Synthetic: text with more elements than the limit is an error, and the most
+// that is allowed is not.
+func TestTextElementLimit(t *testing.T) {
+	call := func(f func(*blockExecutor, *RawData, *Chunk, uint64) (*RawData, uint64, error), text string, args ...*Primitive) *RawData {
+		t.Helper()
+		res, _, err := f(&blockExecutor{}, StringData(text), &Chunk{Function: &Function{Args: args}}, 0)
+		require.NoError(t, err)
+		return res
+	}
+	tooMany := strings.Repeat("\n", maxTextElements)
+
+	res := call(stringLinesV2, tooMany)
+	require.ErrorContains(t, res.Error, "cannot call 'lines'")
+	assert.Nil(t, res.Value)
+	res = call(stringLinesV2, tooMany[1:])
+	require.NoError(t, res.Error)
+	assert.Len(t, res.Value, maxTextElements)
+
+	res = call(stringSplitV2, tooMany, StringPrimitive("\n"))
+	require.ErrorContains(t, res.Error, "cannot call 'split'")
+	res = call(stringFindV2, tooMany+"\n", StringPrimitive("\\s"))
+	require.ErrorContains(t, res.Error, "cannot call 'find'")
+	res = call(stringJsonV2, "["+strings.Repeat("0,", maxTextElements)+"0]")
+	require.ErrorContains(t, res.Error, "cannot call 'json'")
+}
+
+// Synthetic: only what separates values counts, not what is inside a string.
+func TestJsonExceeds(t *testing.T) {
+	tests := []struct {
+		doc   string
+		count int
+	}{
+		{`[1, 2, 3]`, 3},
+		{`{"a": 1, "b": [{}]}`, 4},
+		{`["a,b", "[{,", "\",[", "\\", 1]`, 5},
+	}
+	for _, tc := range tests {
+		t.Run(tc.doc, func(t *testing.T) {
+			assert.False(t, jsonExceeds(tc.doc, tc.count))
+			assert.True(t, jsonExceeds(tc.doc, tc.count-1))
+		})
+	}
 }

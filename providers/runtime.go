@@ -54,8 +54,11 @@ type Runtime struct {
 	coordinator ProvidersCoordinator
 	// providers for with open connections
 	providers map[string]*ConnectedProvider
-	isClosed  bool
-	close     sync.Once
+	// onlyConnected keeps queries from starting another provider, see
+	// UseOnlyConnectedProviders.
+	onlyConnected bool
+	isClosed      bool
+	close         sync.Once
 	// translations is the downgrade catalog, built on first use so a compile
 	// that needs no fallbacks never starts a provider to ask.
 	translations     llx.TranslationSource
@@ -295,6 +298,24 @@ func (r *Runtime) UseInProcessProvider(config plugin.Provider, schema resources.
 	connected.Connection = conn
 	r.AddConnectedProvider(connected)
 	return nil
+}
+
+// UseOnlyConnectedProviders keeps this runtime to the providers it has now. A
+// resource or field of any other provider is an error, where the runtime would
+// otherwise start that provider and connect it to its asset. Call it before the
+// runtime is used by a query. It is meant for a runtime without an asset, on
+// which another provider has nothing to connect to.
+func (r *Runtime) UseOnlyConnectedProviders() {
+	r.onlyConnected = true
+}
+
+// newProviderAllowed returns an error if a query may not start the provider
+// that answers what it asks for.
+func (r *Runtime) newProviderAllowed(what string, providerID string) error {
+	if !r.onlyConnected {
+		return nil
+	}
+	return errors.New("cannot use " + what + ": it needs the provider '" + path.Base(providerID) + "', which is not connected and is not started here")
 }
 
 // ConnectedProviderIDs returns the IDs of all connected providers
@@ -1464,6 +1485,10 @@ func (r *Runtime) lookupResourceProvider(resource string) (*ConnectedProvider, *
 		return r.Provider, info, r.Provider.ConnectionError
 	}
 
+	if err := r.newProviderAllowed("resource '"+resource+"'", info.Provider); err != nil {
+		return nil, nil, err
+	}
+
 	providerConn := r.Provider.Instance.ID
 	crossProviderList := []string{
 		"go.mondoo.com/mql/providers/core",
@@ -1680,6 +1705,10 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 
 	if provider := r.providers[fieldInfo.Provider]; provider != nil {
 		return provider, resourceInfo, fieldInfo, provider.ConnectionError
+	}
+
+	if err := r.newProviderAllowed("field '"+resource+"."+field+"'", fieldInfo.Provider); err != nil {
+		return nil, nil, nil, err
 	}
 
 	// ADR 042 step 3: the same predicate as the resource path, but **log-only**

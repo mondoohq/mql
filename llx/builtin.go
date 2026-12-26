@@ -902,7 +902,7 @@ func runResourceFunction(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint
 		// so the next chunk in the chain has to keep asking the same runtime.
 		data := shortCircuitNull(chunk, &RawData{
 			Type:         fieldType,
-			Value:        bindResourceValues(fieldData, foreign),
+			Value:        BindResourceValues(fieldData, foreign),
 			Error:        fieldError,
 			CoverageGaps: coverageGaps,
 		})

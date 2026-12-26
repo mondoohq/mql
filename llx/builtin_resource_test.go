@@ -3,6 +3,7 @@
 package llx_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -75,6 +76,46 @@ func TestResourceWhereV2_InsideBlock(t *testing.T) {
 		got := blockValues(t, `[0, 1000] { x = _; users.all(uid >= x) }`, "users.all()")
 		assert.Equal(t, []any{true, false}, got)
 	})
+}
+
+// otherAssetRuntime answers everything it creates with target, the way a query
+// reads an asset it reached through another one. It answers nothing itself.
+type otherAssetRuntime struct {
+	llx.Runtime
+	target llx.Runtime
+}
+
+func (r *otherAssetRuntime) CreateResource(name string, args map[string]*llx.Primitive) (llx.Resource, error) {
+	res, err := r.target.CreateResource(name, args)
+	if err != nil {
+		return nil, err
+	}
+	return llx.BindResource(res, r.target), nil
+}
+
+func (r *otherAssetRuntime) CloneResource(llx.Resource, string, []string, map[string]*llx.Primitive) (llx.Resource, error) {
+	return nil, errors.New("the filter result was stored with the asset of the query")
+}
+
+func (r *otherAssetRuntime) WatchAndUpdate(res llx.Resource, field string, _ string, _ func(any, error)) error {
+	return errors.New("read " + res.MqlName() + "." + field + " from the asset of the query")
+}
+
+// Synthetic: a list resource of another asset is filtered on that asset, and
+// so is what is read from the filter result.
+func TestResourceWhereV2_OtherAsset(t *testing.T) {
+	for _, query := range []string{
+		`users.where(name == "root").list.map(name)`,
+		`users.where(name == "root").where(uid == 0).map(name)`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			rt := testutils.LinuxMock()
+			result, err := exec.Exec(query, &otherAssetRuntime{Runtime: rt, target: rt}, testutils.Features, nil)
+			require.NoError(t, err)
+			require.NoError(t, result.Error)
+			assert.Equal(t, []any{"root"}, result.Value)
+		})
+	}
 }
 
 // cloneRecorder is a runtime that only records the ids that filter results
