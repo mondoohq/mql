@@ -100,7 +100,7 @@ func TestNetworkServicesAndProtocols(t *testing.T) {
 
 		plist := n.GetProtocols().Data.GetList()
 		require.NoError(t, plist.Error)
-		assert.Len(t, plist.Data, 57)
+		require.Len(t, plist.Data, 57)
 	})
 
 	// Synthetic: an unreadable file is an error, never an empty list.

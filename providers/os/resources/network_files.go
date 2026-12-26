@@ -136,8 +136,11 @@ func (h *mqlNetworkHosts) file() (*mqlFile, error) {
 
 func (h *mqlNetworkHosts) list() ([]any, error) {
 	data, exists, err := readNetdbFile(h.MqlRuntime, netdb.HostsPath)
-	if err != nil || !exists {
-		return []any{}, err
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return []any{}, nil
 	}
 	hosts, err := netdb.ParseHosts(bytes.NewReader(data))
 	if err != nil {
@@ -171,8 +174,11 @@ func (s *mqlNetworkServices) file() (*mqlFile, error) {
 
 func (s *mqlNetworkServices) list() ([]any, error) {
 	data, exists, err := readNetdbFile(s.MqlRuntime, netdb.ServicesPath)
-	if err != nil || !exists {
-		return []any{}, err
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return []any{}, nil
 	}
 	services, err := netdb.ParseServices(bytes.NewReader(data))
 	if err != nil {
@@ -201,8 +207,11 @@ func (p *mqlNetworkProtocols) file() (*mqlFile, error) {
 
 func (p *mqlNetworkProtocols) list() ([]any, error) {
 	data, exists, err := readNetdbFile(p.MqlRuntime, netdb.ProtocolsPath)
-	if err != nil || !exists {
-		return []any{}, err
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return []any{}, nil
 	}
 	protocols, err := netdb.ParseProtocols(bytes.NewReader(data))
 	if err != nil {

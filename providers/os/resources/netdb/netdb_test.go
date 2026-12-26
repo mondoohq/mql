@@ -111,7 +111,7 @@ func TestParseProtocols(t *testing.T) {
 			byName[p.Name] = p
 		}
 		// getent protocols 58: ipv6-icmp 58 IPv6-ICMP
-		assert.Equal(t, Protocol{Line: byName["ipv6-icmp"].Line, Name: "ipv6-icmp", Number: 58, Aliases: []string{"IPv6-ICMP"}}, byName["ipv6-icmp"])
+		assert.Equal(t, Protocol{Line: 38, Name: "ipv6-icmp", Number: 58, Aliases: []string{"IPv6-ICMP"}}, byName["ipv6-icmp"])
 		assert.Equal(t, int64(0), byName["ip"].Number)
 		// getent protocols mptcp: mptcp 262 MPTCP
 		assert.Equal(t, int64(262), byName["mptcp"].Number)
