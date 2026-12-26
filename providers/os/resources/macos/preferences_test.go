@@ -77,3 +77,20 @@ func TestParsePreferencesBinaryWideDate(t *testing.T) {
 	assert.Equal(t, "3168875851-09-07T09:46:40Z", res["FarFuture"])
 	assert.Equal(t, "test", res["Name"])
 }
+
+func TestPreferencesQuotesDomains(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>k</key><string>v</string></dict></plist>`
+	// Synthetic: domain names that a shell or defaults would not take as one
+	// name.
+	m, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"defaults domains":                {Stdout: "com.example.a, My App;x, -g\n"},
+		"defaults export com.example.a -": {Stdout: doc},
+		"defaults export 'My App;x' -":    {Stdout: doc},
+		"defaults export -g -":            {Stdout: doc},
+	}}))
+	require.NoError(t, err)
+
+	preferences, err := NewPreferences(m).UserPreferences()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]map[string]any{"com.example.a": {"k": "v"}, "My App;x": {"k": "v"}}, preferences)
+}

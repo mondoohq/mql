@@ -183,6 +183,18 @@ var singleQuoteEscaper = strings.NewReplacer(
 	"‛", "‛‛",
 )
 
+// DoubleQuote renders v as "v" while PowerShell takes every character of it
+// literally inside double quotes, and as SingleQuote(v) otherwise. It is for
+// scripts that have always used double quotes, so their text, which recordings
+// are keyed on, stays the same. PowerShell reads the typographic quotes U+201C
+// to U+201E as double quotes too.
+func DoubleQuote(v string) string {
+	if strings.ContainsAny(v, "\"$`\u201c\u201d\u201e") {
+		return SingleQuote(v)
+	}
+	return `"` + v + `"`
+}
+
 // Encode encodes a long powershell script as base64 and returns the wrapped command
 //
 // wraps a script to deactivate progress listener

@@ -56,3 +56,9 @@ func TestWindowsIdentifyFetchesTokenOnce(t *testing.T) {
 	assert.Equal(t, 1, n, "the identity document and the name tag share one token")
 	assert.Len(t, conn.commands, 3)
 }
+
+func TestWindowsCurlCmdQuotesPath(t *testing.T) {
+	assert.Contains(t, windowsCurlCmd("token", identityURLPath), `-Uri "http://169.254.169.254/latest/`+identityURLPath+`" -Use`)
+	// Synthetic: PowerShell expands $ inside double quotes.
+	assert.Contains(t, windowsCurlCmd("token", "meta-data/a$b"), `-Uri 'http://169.254.169.254/latest/meta-data/a$b' -Use`)
+}

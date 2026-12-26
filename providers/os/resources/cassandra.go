@@ -313,7 +313,7 @@ func (c *mqlCassandra) version() (string, error) {
 // cassandraVersionFrom runs `<bin> -v` and returns the version it prints, or
 // the empty string when the command fails or prints none.
 func cassandraVersionFrom(conn shared.Connection, bin string) string {
-	res, err := conn.RunCommand(bin + " -v")
+	res, err := conn.RunCommand(shared.ShellEscape(bin) + " -v")
 	if err != nil || res.ExitStatus != 0 {
 		return ""
 	}

@@ -33,3 +33,13 @@ func TestParseShowProperties(t *testing.T) {
 		assert.Equal(t, "no", props["Accept"])
 	})
 }
+
+func TestBuildSystemdShowCommandLeadingDash(t *testing.T) {
+	assert.Equal(t, "systemctl show --property=Unit a.timer", buildShowPropertyCommand("Unit", "a.timer"))
+	assert.Equal(t, "systemctl show --property=Id a.service b.service",
+		buildSystemdShowCommandWith("Id", []string{"a.service", "b.service"}))
+	// Synthetic: systemctl reads a leading dash as an option.
+	assert.Equal(t, "systemctl show --property=Unit -- -a.timer", buildShowPropertyCommand("Unit", "-a.timer"))
+	assert.Equal(t, "systemctl show --property=Id -- a.service -b.service",
+		buildSystemdShowCommandWith("Id", []string{"a.service", "-b.service"}))
+}

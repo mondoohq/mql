@@ -401,6 +401,17 @@ func ShellEscape(s string) string {
 	return s
 }
 
+// ShellDoubleQuote renders s as "s" while a shell takes every character of it
+// literally inside double quotes, and as ShellEscape(s) otherwise. It is for
+// command lines that have always used double quotes, so their text, which
+// recordings are keyed on, stays the same.
+func ShellDoubleQuote(s string) string {
+	if strings.ContainsAny(s, "\"$`\\") {
+		return ShellEscape(s)
+	}
+	return `"` + s + `"`
+}
+
 // shellReservedWords are the words a shell treats as syntax when they open a
 // command line. sudo would look for a program with that name.
 var shellReservedWords = map[string]bool{
