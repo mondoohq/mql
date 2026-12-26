@@ -319,3 +319,38 @@ func TestVerifyOCI_RegistryForbidden(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
 }
+
+// Synthetic: layers that are each within the bound of one layer; no target
+// showed this.
+func TestVerifyOCI_TotalLayerBytesAreBounded(t *testing.T) {
+	c := newOCICase(t)
+	layer := [2]any{[]byte(strings.Repeat("a", 600)), map[string]string{}}
+	c.pushCosign(t, c.digest, "att", "application/vnd.dsse.envelope.v1+json", layer, layer)
+	bound := func(n int64) Option {
+		return func(c *config) error { c.maxTotal = n; return nil }
+	}
+	rs, err := VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust), bound(1200))
+	require.NoError(t, err)
+	assert.Len(t, rs, 2)
+	_, err = VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust), bound(1199))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err), err)
+}
+
+// Synthetic: a layer the registry does not serve, with a URL to read it from;
+// no target showed this.
+func TestVerifyOCI_LayerWithURLs(t *testing.T) {
+	c := newOCICase(t)
+	blob := []byte("layer")
+	const mt = types.OCIRestrictedLayer
+	layer := static.NewLayer(blob, mt)
+	img, err := mutate.Append(empty.Image,
+		mutate.Addendum{Layer: layer, URLs: []string{"http://127.0.0.1:1/layer"}},
+		mutate.Addendum{Layer: layer})
+	require.NoError(t, err)
+	// The restricted layer type is not uploaded with the manifest.
+	require.NoError(t, remote.Write(c.repo.Tag(strings.Replace(c.digest.DigestStr(), ":", "-", 1)+".att"), img))
+
+	_, err = VerifyOCI(context.Background(), c.digest, Policy{}, WithTrustRoot(c.s.trust))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err), err)
+	assert.ErrorContains(t, err, "outside the registry")
+}

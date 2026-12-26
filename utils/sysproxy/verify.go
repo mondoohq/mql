@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -210,6 +211,10 @@ func (v *verifier) fallbackReason(u *url.URL) string {
 	return ""
 }
 
+// maxConnectResponse bounds the status line and headers of a proxy's answer
+// to CONNECT, as net/http bounds the headers of a response.
+const maxConnectResponse = 1 << 20
+
 // networkProbe connects to the proxy, asks it to tunnel to the destination,
 // and completes a TLS handshake with the destination through that tunnel, so
 // an unreachable proxy, a 407, a destination the proxy refuses, and an
@@ -255,9 +260,13 @@ func (v *verifier) networkProbe(ctx context.Context, proxy, target *url.URL) err
 	if err := req.Write(conn); err != nil {
 		return fmt.Errorf("send CONNECT to proxy: %w", err)
 	}
-	br := bufio.NewReader(conn)
+	limited := &io.LimitedReader{R: conn, N: maxConnectResponse}
+	br := bufio.NewReader(limited)
 	resp, err := http.ReadResponse(br, req)
 	if err != nil {
+		if limited.N <= 0 {
+			return fmt.Errorf("the CONNECT response from the proxy is longer than %d bytes", maxConnectResponse)
+		}
 		return fmt.Errorf("read CONNECT response from proxy: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {

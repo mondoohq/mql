@@ -4,6 +4,8 @@
 package dnssec
 
 import (
+	"bytes"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +71,10 @@ func TestDigestTypeName(t *testing.T) {
 }
 
 func TestPublicKeyBits(t *testing.T) {
+	encode := func(parts ...[]byte) string {
+		return base64.StdEncoding.EncodeToString(bytes.Join(parts, nil))
+	}
+	ones := func(n int) []byte { return bytes.Repeat([]byte{0xff}, n) }
 	cases := []struct {
 		name      string
 		algorithm int
@@ -132,6 +138,22 @@ func TestPublicKeyBits(t *testing.T) {
 			key:       "CAEC",
 			want:      0,
 		},
+		{
+			// Synthetic: a 512-bit modulus behind 192 zero bytes; no zone
+			// showed this.
+			name:      "RSA modulus with leading zero bytes reports unknown",
+			algorithm: 8,
+			key:       encode([]byte{1, 3}, make([]byte, 192), ones(64)),
+			want:      0,
+		},
+		// Synthetic: keys of another length than the algorithm defines.
+		{name: "long ECDSAP256SHA256 key", algorithm: 13, key: encode(ones(96)), want: 0},
+		{name: "short ECDSAP384SHA384 key", algorithm: 14, key: encode(ones(64)), want: 0},
+		{name: "long ED25519 key", algorithm: 15, key: encode(ones(57)), want: 0},
+		{name: "ED448 key", algorithm: 16, key: encode(ones(57)), want: 456},
+		{name: "short ED448 key", algorithm: 16, key: encode(ones(56)), want: 0},
+		{name: "GOST key", algorithm: 12, key: encode(ones(64)), want: 256},
+		{name: "long SM2 key", algorithm: 17, key: encode(ones(128)), want: 0},
 	}
 
 	for _, tc := range cases {

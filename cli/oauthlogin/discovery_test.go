@@ -89,6 +89,38 @@ func TestDiscover_RefusesABadPointer(t *testing.T) {
 	}
 }
 
+// statusTransport answers every request with one status line.
+type statusTransport struct {
+	code   int
+	status string
+}
+
+func (s statusTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: s.code, Status: s.status, Body: http.NoBody, Request: r}, nil
+}
+
+// Synthetic: control characters in the status line; no server showed this.
+func TestDiscover_ErrorsCarryNoControlCharacters(t *testing.T) {
+	client := &http.Client{Transport: statusTransport{code: 500, status: "500 a\x1b[2Jb"}}
+	_, err := Discover(context.Background(), client, "https://login.example.com", false)
+	require.Error(t, err)
+	assert.Equal(t, "protected resource metadata request failed: 500 a[2Jb", err.Error())
+
+	_, err = DiscoverIssuer(context.Background(), client, "https://login.example.com", false)
+	require.Error(t, err)
+	assert.Equal(t, "authorization server metadata request failed: 500 a[2Jb", err.Error())
+}
+
+// Synthetic: an authorization endpoint whose fragment holds a control character,
+// which url.Parse accepts; no server showed this.
+func TestDiscover_RefusesAnEndpointWithControlCharacters(t *testing.T) {
+	f := newFakeAS(t)
+	f.authorizeFragment = "#\u009b2J"
+	_, err := DiscoverIssuer(context.Background(), f.srv.Client(), f.issuer(), false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not allowed in a URL")
+}
+
 // A whole login where the login server is another host than the API. The
 // login requests go to the login server. What is stored keeps the two apart:
 // api_endpoint is the API, the issuer is the login server.

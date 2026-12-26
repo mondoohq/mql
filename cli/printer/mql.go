@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 	"go.mondoo.com/mql/utils/sortx"
+	"go.mondoo.com/mql/utils/stringx"
 	"golang.org/x/exp/slices"
 )
 
@@ -126,7 +127,7 @@ func (print *Printer) assessment(assessment *llx.AssessmentItem, indent string, 
 		res.WriteString("\n")
 		res.WriteString(nextIndent)
 		res.WriteString("error: ")
-		res.WriteString(assessment.Error)
+		res.WriteString(indentBlock(stringx.EscapeControlBlock(assessment.Error), nextIndent+"  "))
 		return res.String()
 	}
 
@@ -447,11 +448,11 @@ func (print *Printer) refMap(data map[string]any, checksum string, indent string
 		// than the provider. Dimmed rather than red, and it still says which
 		// version would supply it.
 		if llx.IsUnavailable(val.Error) {
-			res.WriteString("  " + label + print.Disabled(val.Error.Error()) + "\n")
+			res.WriteString("  " + label + print.Disabled(stringx.EscapeControl(val.Error.Error())) + "\n")
 			continue
 		}
 		if val.Error != nil {
-			res.WriteString("  " + label + print.fieldError(val.Error) + " ")
+			res.WriteString("  " + label + indentBlock(print.fieldError(val.Error), indent+"  ") + " ")
 			continue
 		}
 
@@ -542,11 +543,11 @@ func (print *Printer) refMap(data map[string]any, checksum string, indent string
 				continue
 			}
 			if llx.IsUnavailable(val.Error) {
-				res.WriteString(indent + "  " + label + print.Disabled(val.Error.Error()) + "\n")
+				res.WriteString(indent + "  " + label + print.Disabled(stringx.EscapeControl(val.Error.Error())) + "\n")
 				continue
 			}
 			if val.Error != nil {
-				res.WriteString(indent + "  " + label + print.fieldError(val.Error) + "\n")
+				res.WriteString(indent + "  " + label + indentBlock(print.fieldError(val.Error), indent+"    ") + "\n")
 				continue
 			}
 
@@ -581,7 +582,7 @@ func (print *Printer) stringMap(typ types.Type, data map[string]any, indent stri
 	for _, k := range keys {
 		v := data[k]
 		val := print.data(typ.Child(), v, k, indent+"  ", cache)
-		fmt.Fprintf(&res, indent+"  %s: %s\n", k, val)
+		fmt.Fprintf(&res, indent+"  %s: %s\n", stringx.EscapeControl(k), val)
 	}
 
 	res.WriteString(indent + "}")
@@ -607,7 +608,7 @@ func (print *Printer) dict(typ types.Type, raw any, indent string, cache *printC
 		return print.Secondary(fmt.Sprintf("%f", data))
 
 	case string:
-		return print.Secondary(llx.PrettyPrintString(data))
+		return print.Secondary(stringText(data, indent))
 
 	case time.Time:
 		return print.Secondary(data.String())
@@ -642,14 +643,14 @@ func (print *Printer) dict(typ types.Type, raw any, indent string, cache *printC
 		keys := sortx.Keys(data)
 		for _, k := range keys {
 			s := print.dict(typ, data[k], indent+"  ", cache)
-			fmt.Fprintf(&res, indent+"  %s: %s\n", k, s)
+			fmt.Fprintf(&res, indent+"  %s: %s\n", stringx.EscapeControl(k), s)
 		}
 
 		res.WriteString(indent + "}")
 		return res.String()
 
 	default:
-		return print.Secondary(fmt.Sprintf("%+v", raw))
+		return print.Secondary(stringx.EscapeControl(fmt.Sprintf("%+v", raw)))
 	}
 }
 
@@ -679,7 +680,7 @@ func (print *Printer) resourceContext(data any, checksum string, indent string, 
 			res.WriteString(sc.Range.String())
 		}
 	} else {
-		res.WriteString(sc.Path)
+		res.WriteString(stringx.EscapeControl(sc.Path))
 		if !sc.Range.IsEmpty() {
 			res.WriteByte(':')
 			res.WriteString(sc.Range.String())
@@ -688,7 +689,7 @@ func (print *Printer) resourceContext(data any, checksum string, indent string, 
 	if sc.Content != "" {
 		res.WriteByte('\n')
 		res.WriteString(indent)
-		res.WriteString(indentBlock(sc.Content, indent))
+		res.WriteString(indentBlock(stringx.EscapeControlBlock(sc.Content), indent))
 	}
 
 	r := res.String()
@@ -799,7 +800,7 @@ func (print *Printer) autoExpand(blockRef uint64, data any, indent string, cache
 				fieldIndent := indent + "  "
 				res.WriteByte('\n')
 				res.WriteString(fieldIndent)
-				res.WriteString(indentBlock(strings.TrimRight(s, "\n"), fieldIndent))
+				res.WriteString(indentBlock(strings.TrimRight(stringx.EscapeControlBlock(s), "\n"), fieldIndent))
 				first = false
 				continue
 			}
@@ -879,12 +880,12 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		if data == nil {
 			return print.Secondary("null")
 		}
-		return print.Secondary(llx.PrettyPrintString(data.(string)))
+		return print.Secondary(stringText(data.(string), indent))
 	case types.Regex:
 		if data == nil {
 			return print.Secondary("null")
 		}
-		return print.Secondary(fmt.Sprintf("/%s/", data))
+		return print.Secondary(stringx.EscapeControl(fmt.Sprintf("/%s/", data)))
 	case types.Time:
 		return print.Secondary(llx.StringifyValue(data, types.Time))
 
@@ -908,7 +909,7 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 		if data == nil {
 			return print.Secondary("null")
 		}
-		return print.Secondary(data.(string))
+		return print.Secondary(stringx.EscapeControl(data.(string)))
 
 	case types.IP:
 		if data == nil {
@@ -941,7 +942,7 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 
 		r := data.(llx.Resource)
 		if id := r.MqlID(); id != "" {
-			return id
+			return stringx.EscapeControl(id)
 		}
 		return r.MqlName()
 
@@ -1004,7 +1005,7 @@ func (print *Printer) DataWithLabel(r *llx.RawData, checksum string, bundle *llx
 	b := strings.Builder{}
 	errs := filterErrors(r.Error)
 	if errs != nil {
-		b.WriteString(print.fieldError(errs))
+		b.WriteString(indentBlock(print.fieldError(errs), indent+"  "))
 		b.WriteByte('\n')
 	}
 
@@ -1173,6 +1174,13 @@ func (print *Printer) primitive(primitive *llx.Primitive, checksum string, inden
 	}
 	raw := primitive.RawData()
 	return print.data(raw.Type, raw.Value, checksum, indent, cache)
+}
+
+// stringText quotes a string value. A value can span several lines; every line
+// after the first is indented below the value's label, so that it does not read
+// as an entry of its own.
+func stringText(s string, indent string) string {
+	return indentBlock(llx.PrettyPrintString(s), indent+"  ")
 }
 
 func indentBlock(text string, indent string) string {

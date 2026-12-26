@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -57,7 +58,8 @@ type TrustOptions struct {
 	// PrivateRoot is a trusted_root.json for a private Sigstore instance.
 	PrivateRoot []byte
 	// CacheDir holds the TUF cache and the highest version used. Empty is
-	// the user's cache directory.
+	// the user's cache directory, or .cache in the home directory when no
+	// variable names one.
 	CacheDir string
 	// TUFRoot is the TUF bootstrap root.json. Empty is the public-good root.
 	TUFRoot []byte
@@ -136,11 +138,11 @@ func LoadTrustRoot(ctx context.Context, o TrustOptions) (*TrustRoot, error) {
 	}
 
 	if o.CacheDir == "" {
-		dir, err := os.UserCacheDir()
+		dir, err := defaultCacheDir()
 		if err != nil {
-			dir = os.TempDir()
+			return nil, err
 		}
-		o.CacheDir = filepath.Join(dir, "mondoo", "sigstore")
+		o.CacheDir = dir
 	}
 	if len(o.TUFRoot) == 0 {
 		o.TUFRoot = tuf.DefaultRoot()
@@ -204,6 +206,21 @@ func LoadTrustRoot(ctx context.Context, o TrustOptions) (*TrustRoot, error) {
 		return &TrustRoot{Material: tr, Source: TrustEmbedded, Version: o.EmbeddedVersion, ID: sha(o.Embedded)}, nil
 	}
 	return nil, llx.Unavailable(fmt.Errorf("%w: %v", ErrNoTrustRoot, refreshErr))
+}
+
+// defaultCacheDir is the user's cache directory. A service may run without
+// the variables that name it, so the home directory in the user database is
+// the second choice. A directory other users can write to never is.
+func defaultCacheDir() (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		u, uerr := user.Current()
+		if uerr != nil || !filepath.IsAbs(u.HomeDir) {
+			return "", fmt.Errorf("no cache directory for the trust root, set TrustOptions.CacheDir: %w", err)
+		}
+		dir = filepath.Join(u.HomeDir, ".cache")
+	}
+	return filepath.Join(dir, "mondoo", "sigstore"), nil
 }
 
 // tufOptions are the TUF client options; cacheOnly reads the cache without
@@ -312,9 +329,21 @@ func writeTrustState(cacheDir string, s trustState) {
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
 		return
 	}
-	tmp := trustStatePath(cacheDir) + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, trustStatePath(cacheDir))
+	// CreateTemp makes a new file with mode 0600 and never opens one that
+	// exists.
+	f, err := os.CreateTemp(cacheDir, "trust-state-*.tmp")
+	if err != nil {
+		return
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), trustStatePath(cacheDir))
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
 	}
 }
 

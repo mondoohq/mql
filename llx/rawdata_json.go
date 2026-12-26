@@ -64,7 +64,31 @@ func string2json(s string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return string(b), nil
+	return string(escapeControlJSON(b)), nil
+}
+
+// escapeControlJSON writes DEL and the C1 control characters in encoded JSON as
+// \u escapes. encoding/json leaves them as they are, and some terminals act on
+// them. Valid JSON holds them only inside strings, where both forms decode to
+// the same value.
+func escapeControlJSON(b []byte) []byte {
+	// In UTF-8, C1 is 0xc2 followed by 0x80 to 0x9f.
+	if bytes.IndexByte(b, 0x7f) < 0 && bytes.IndexByte(b, 0xc2) < 0 {
+		return b
+	}
+	res := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		switch {
+		case b[i] == 0x7f:
+			res = append(res, `\u007f`...)
+		case b[i] == 0xc2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9f:
+			i++
+			res = fmt.Appendf(res, `\u%04x`, b[i])
+		default:
+			res = append(res, b[i])
+		}
+	}
+	return res
 }
 
 func label(ref string, bundle *CodeBundle, isResource bool) string {
@@ -499,7 +523,7 @@ func (r *RawData) JSON(codeID string, bundle *CodeBundle) []byte {
 	if err := rawDataJSON(r.Type, r.Value, codeID, bundle, &res); err != nil {
 		return JSONerror(err)
 	}
-	return res.Bytes()
+	return escapeControlJSON(res.Bytes())
 }
 
 func (r *RawData) JSONfield(codeID string, bundle *CodeBundle) []byte {
