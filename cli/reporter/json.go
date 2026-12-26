@@ -32,7 +32,8 @@ func CodeBundleToJSON(code *llx.CodeBundle, results map[string]*llx.RawResult, o
 	for j, checksum := range checksums {
 		result := results[checksum]
 		if result == nil {
-			llx.JSONerror(errors.New("cannot find result for this query"))
+			missing := llx.RawData{Error: errors.New("cannot find result for this query")}
+			_, _ = out.Write(missing.JSONfield(checksum, code))
 		} else {
 			jsonData := result.Data.JSONfield(checksum, code)
 			_, _ = out.Write(jsonData)

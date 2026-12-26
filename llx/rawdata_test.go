@@ -6,6 +6,7 @@ package llx
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -263,4 +264,39 @@ func TestRawData_JSON(t *testing.T) {
 			assert.Equal(t, o, &res)
 		})
 	}
+}
+
+// Synthetic: floats a YAML file can hold as .nan and .inf; no target showed
+// this.
+func TestRawData_NonFiniteFloatsSurviveJSON(t *testing.T) {
+	roundTrip := func(in *RawData) *RawData {
+		b, err := json.Marshal(in)
+		require.NoError(t, err)
+		var out RawData
+		require.NoError(t, json.Unmarshal(b, &out))
+		require.NoError(t, out.Error)
+		return &out
+	}
+	for _, f := range []float64{math.Inf(1), math.Inf(-1), 1.5} {
+		assert.Equal(t, FloatData(f), roundTrip(FloatData(f)))
+	}
+	assert.True(t, math.IsNaN(roundTrip(FloatData(math.NaN())).Value.(float64)))
+
+	value := map[string]any{"list": []any{math.Inf(1), "NaN", 2.0}, "s": "Infinity", "f": math.Inf(-1), "nil": nil}
+	in := DictData(value)
+	assert.Equal(t, in, roundTrip(in))
+	assert.Equal(t, math.Inf(-1), value["f"], "the value itself does not change")
+	in = ArrayData([]any{math.Inf(1), 2.5}, types.Float)
+	assert.Equal(t, in, roundTrip(in))
+}
+
+// Synthetic: a map that looks like the object for a non-finite float; no
+// target showed this. The value of a map type must stay a map.
+func TestRawDataJSON_MapLikeNonFinite(t *testing.T) {
+	want := MapData(map[string]any{"_float": "NaN"}, types.String)
+	b, err := json.Marshal(want)
+	require.NoError(t, err)
+	var got RawData
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.Equal(t, want.Value, got.Value)
 }

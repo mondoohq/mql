@@ -12,6 +12,7 @@ import (
 	goplugin "github.com/hashicorp/go-plugin"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/cli/config"
 	"go.mondoo.com/mql/cli/printer"
 	"go.mondoo.com/mql/cli/reporter"
@@ -55,7 +56,7 @@ func init() {
 
 type mqlPlugin struct{}
 
-func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtime, out iox.OutputHelper) error {
+func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtime, out iox.OutputHelper) (rerr error) {
 	if conf.Command == "" && conf.Input == "" {
 		return errors.New("No command provided, nothing to do.")
 	}
@@ -149,31 +150,36 @@ func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtim
 		return err
 	}
 
-	if conf.Format == "json" {
-		_ = out.WriteString("[")
-	}
-
-	// anyResultFailed is a flag that will be switched on if any query result failed,
-	// if the flag `exit-1-on-failure` is provided and anyResultFailed is true, we
-	// will exit the program with the exit code `1`
-	anyResultFailed := false
-	// Assets the query does not apply to. Counted rather than ignored: a run
-	// where every asset was skipped produced no answers, and saying nothing
-	// would let that read as a clean pass.
-	skipped := 0
-	// we defer this check since we want it to be the last thing to be evaluated
+	summary := runSummary{}
+	// If any query result failed and the flag `exit-1-on-failure` is provided, we
+	// exit the program with the exit code `1`. We defer this check since we want
+	// it to be the last thing to be evaluated. An error exits with 1 as well, once
+	// the caller has printed it.
 	defer func() {
-		if conf.GetExit_1OnFailure() && anyResultFailed {
+		if rerr == nil && conf.GetExit_1OnFailure() && summary.anyFailed() {
 			os.Exit(1)
 		}
 	}()
 
-	for i, tracked := range allAssets {
+	results := jsonArray{out: out}
+	if conf.Format == "json" {
+		results.open()
+		defer results.close()
+	}
+
+	// The runtimes stay open until every asset is done.
+	var closers []func()
+	defer func() {
+		for i := len(closers) - 1; i >= 0; i-- {
+			closers[i]()
+		}
+	}()
+
+	queryAsset := func(tracked *discovery.TrackedAsset) error {
 		if len(tracked.Asset.Connections) > 0 && tracked.Asset.Connections[0].DelayDiscovery {
 			discoveredAsset, err := discovery.HandleDelayedDiscovery(ctx, tracked.Asset, tracked.Runtime)
 			if err != nil {
-				log.Error().Err(err).Str("asset", tracked.Asset.Name).Msg("failed to handle delayed discovery for asset")
-				continue
+				return &assetConnectError{err}
 			}
 			tracked.Asset = discoveredAsset
 		}
@@ -199,33 +205,139 @@ func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtim
 		}
 
 		sh := shell.NewShell(tracked.Runtime, shellOptions...)
-		defer func() {
+		closers = append(closers, func() {
 			// prevent the recording from being closed multiple times
-			err = tracked.Runtime.SetRecording(recording.Null{})
+			err := tracked.Runtime.SetRecording(recording.Null{})
 			if err != nil {
 				log.Error().Err(err).Msg("failed to set the recording layer to null")
 			}
 			sh.Close()
-		}()
+		})
 
+		var err error
 		var code *llx.CodeBundle
-		var results map[string]*llx.RawResult
+		var assetResults map[string]*llx.RawResult
 		if conf.Input != "" {
 			var raw []byte
 			raw, err = os.ReadFile(conf.Input)
 			if err != nil {
-				return errors.Wrap(err, "failed to read code bundle from file")
+				return &runAbortError{errors.Wrap(err, "failed to read code bundle from file")}
 			}
 			var b llx.CodeBundle
 			if err = proto.Unmarshal(raw, &b); err != nil {
-				return errors.Wrap(err, "failed to unmarshal code bundle")
+				return &runAbortError{errors.Wrap(err, "failed to unmarshal code bundle")}
 			}
 			code = &b
-			results, err = sh.RunOnceBundle(code)
+			assetResults, err = sh.RunOnceBundle(code)
 		} else {
-			code, results, err = sh.RunOnce(conf.Command)
+			code, assetResults, err = sh.RunOnce(conf.Command)
 		}
 		if err != nil {
+			if code == nil && !stderrors.Is(err, mqlc.ErrRootMismatch) && !mql.Features(conf.Features).IsActive(mql.RootedNamespace) {
+				// The query does not compile, which no other asset changes. With
+				// rooted namespaces it can: names resolve from the asset's root.
+				return &runAbortError{errors.Wrap(err, "failed to run")}
+			}
+			return err
+		}
+
+		if anyResultFailed(assetResults) {
+			summary.resultFailed = true
+		}
+
+		if conf.Format == "llx" && conf.Output != "" {
+			out, err := code.MarshalVT()
+			if err != nil {
+				return &runAbortError{errors.Wrap(err, "failed to marshal code bundle")}
+			}
+			err = os.WriteFile(conf.Output, out, 0o644)
+			if err != nil {
+				return &runAbortError{errors.Wrap(err, "failed to save code bundle")}
+			}
+			// The code bundle is the same for every asset.
+			return errRunDone
+		}
+
+		if conf.Format != "json" {
+			sh.PrintResults(code, assetResults)
+		} else {
+			results.next()
+			_ = reporter.CodeBundleToJSON(code, assetResults, out)
+		}
+		return nil
+	}
+
+	return summary.run(allAssets, queryAsset)
+}
+
+// jsonArray writes the elements of one JSON array as they become available.
+type jsonArray struct {
+	out      iox.OutputHelper
+	elements int
+}
+
+func (a *jsonArray) open() { _ = a.out.WriteString("[") }
+
+// next is called before each element.
+func (a *jsonArray) next() {
+	if a.elements > 0 {
+		_ = a.out.WriteString(",")
+	}
+	a.elements++
+}
+
+func (a *jsonArray) close() { _ = a.out.WriteString("]") }
+
+// errRunDone ends a run early without an error.
+var errRunDone = stderrors.New("run is done")
+
+// runAbortError is a failure that every other asset would have too.
+type runAbortError struct{ error }
+
+// assetConnectError is a failure to connect to one asset.
+type assetConnectError struct{ error }
+
+// runSummary counts how a query went over all assets.
+type runSummary struct {
+	total int
+	// skipped are assets the query does not apply to. Counted rather than
+	// ignored: a run where every asset was skipped produced no answers, and
+	// saying nothing would let that read as a clean pass.
+	skipped int
+	queried int
+	// unconnected are assets whose delayed discovery failed.
+	unconnected []*discovery.AssetWithError
+	// failed are assets on which the execution of the query failed.
+	failed []*discovery.AssetWithError
+	// resultFailed is set when a result is false or an error.
+	resultFailed bool
+}
+
+func (s *runSummary) anyFailed() bool {
+	return s.resultFailed || len(s.unconnected) > 0 || len(s.failed) > 0
+}
+
+// run calls query for each asset. The failure of one asset is logged and does
+// not end the run; what it means for the run is decided once all are done.
+func (s *runSummary) run(assets []*discovery.TrackedAsset, query func(*discovery.TrackedAsset) error) error {
+	s.total = len(assets)
+	for _, tracked := range assets {
+		err := query(tracked)
+		asset := tracked.Asset
+
+		var abort *runAbortError
+		var unconnected *assetConnectError
+		switch {
+		case err == nil:
+			s.queried++
+		case err == errRunDone:
+			return nil
+		case stderrors.As(err, &abort):
+			return abort.error
+		case stderrors.As(err, &unconnected):
+			log.Error().Err(unconnected.error).Str("asset", asset.GetName()).Msg("failed to handle delayed discovery for asset")
+			s.unconnected = append(s.unconnected, &discovery.AssetWithError{Asset: asset, Err: unconnected.error})
+		case stderrors.Is(err, mqlc.ErrRootMismatch):
 			// A query that does not fit this asset's root is a statement about
 			// which assets it targets, not a failure (ADR 031). Over a mixed
 			// set - a k8s manifest yields a cluster, a namespace and a
@@ -233,61 +345,61 @@ func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtim
 			// mismatch would throw away every asset the query does apply to.
 			// Skip it, and say so, so a skipped asset is never mistaken for one
 			// that passed.
-			if stderrors.Is(err, mqlc.ErrRootMismatch) {
-				skipped++
-				log.Info().Str("asset", tracked.Asset.GetName()).Err(err).
-					Msg("skipping asset: this query does not apply to it")
-				continue
+			s.skipped++
+			log.Info().Str("asset", asset.GetName()).Err(err).
+				Msg("skipping asset: this query does not apply to it")
+		default:
+			if s.total > 1 {
+				log.Error().Err(err).Str("asset", asset.GetName()).Msg("failed to run the query on asset")
 			}
-			return errors.Wrap(err, "failed to run")
-		}
-
-		// check if any result failed
-		for _, result := range results {
-			if result == nil || result.Data == nil {
-				continue
-			}
-
-			if truthy, ok := result.Data.IsTruthy(); ok && !truthy {
-				anyResultFailed = true
-			}
-		}
-
-		if conf.Format == "llx" && conf.Output != "" {
-			out, err := code.MarshalVT()
-			if err != nil {
-				return errors.Wrap(err, "failed to marshal code bundle")
-			}
-			err = os.WriteFile(conf.Output, out, 0o644)
-			if err != nil {
-				return errors.Wrap(err, "failed to save code bundle")
-			}
-			return nil
-		}
-
-		if conf.Format != "json" {
-			sh.PrintResults(code, results)
-		} else {
-			_ = reporter.CodeBundleToJSON(code, results, out)
-			if i < len(allAssets)-1 {
-				_ = out.WriteString(",")
-			}
+			s.failed = append(s.failed, &discovery.AssetWithError{Asset: asset, Err: err})
 		}
 	}
+	return s.err()
+}
 
-	if conf.Format == "json" {
-		_ = out.WriteString("]")
+// err is the error of a run that ended.
+func (s *runSummary) err() error {
+	if n := len(s.failed); n > 0 {
+		if s.total == 1 {
+			return errors.Wrap(s.failed[0].Err, "failed to run")
+		}
+		return errors.Wrapf(s.failed[0].Err, "failed to run on %d of %d assets, first failure on %s", n, s.total, assetErrorName(s.failed[0]))
 	}
-
-	if skipped == len(allAssets) && skipped > 0 {
-		return errors.Errorf("this query does not apply to any of the %d assets found", skipped)
+	if err := noUsableAssetsError(s.queried, s.unconnected); err != nil {
+		return err
 	}
-	if skipped > 0 {
-		log.Info().Int("skipped", skipped).Int("total", len(allAssets)).
+	if s.skipped == s.total && s.skipped > 0 {
+		return errors.Errorf("this query does not apply to any of the %d assets found", s.skipped)
+	}
+	if s.skipped > 0 {
+		log.Info().Int("skipped", s.skipped).Int("total", s.total).
 			Msg("some assets were skipped because the query does not apply to them")
 	}
-
 	return nil
+}
+
+// anyResultFailed reports whether a result is false or could not be read.
+func anyResultFailed(results map[string]*llx.RawResult) bool {
+	for _, result := range results {
+		if result == nil || result.Data == nil {
+			continue
+		}
+		if result.Data.Error != nil {
+			return true
+		}
+		if truthy, ok := result.Data.IsTruthy(); ok && !truthy {
+			return true
+		}
+	}
+	return false
+}
+
+func assetErrorName(e *discovery.AssetWithError) string {
+	if name := e.Asset.GetName(); name != "" {
+		return name
+	}
+	return "<unnamed asset>"
 }
 
 // noUsableAssetsError reports the error to surface when not a single asset
@@ -303,10 +415,7 @@ func noUsableAssetsError(connected int, assetErrors []*discovery.AssetWithError)
 	}
 
 	first := assetErrors[0]
-	name := first.Asset.GetName()
-	if name == "" {
-		name = "<unnamed asset>"
-	}
+	name := assetErrorName(first)
 	if len(assetErrors) == 1 {
 		return errors.Wrapf(first.Err, "could not connect to asset %s", name)
 	}
