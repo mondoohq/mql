@@ -330,3 +330,132 @@ func (d denyFs) Open(name string) (afero.File, error) {
 	}
 	return d.Fs.Open(name)
 }
+
+// linkedModel writes the signed files into a real directory.
+func linkedModel(t *testing.T) (*testSigstore, string, []byte) {
+	s := newTestSigstore(t)
+	dir := t.TempDir()
+	for name, content := range modelFiles {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+	}
+	sg := s.keyless(identity{SAN: "publisher@models.example.com", Issuer: "https://accounts.example.com"})
+	return s, dir, s.dsseBundle(sg, modelStatement(t, modelResources(modelFiles)), bundleOpts{})
+}
+
+// Synthetic: ".." behind a symlink to a directory; no target showed this. The
+// file that is hashed must be the one opening the name reads.
+func TestVerifyModel_ParentOfALinkedDirectory(t *testing.T) {
+	s, dir, b := linkedModel(t)
+	weights := filepath.Join(dir, "model.safetensors")
+	require.NoError(t, os.Rename(weights, filepath.Join(dir, "LICENSE")))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "d", "e"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "d", "LICENSE"), []byte("other weights"), 0o644))
+	require.NoError(t, os.Symlink(filepath.Join("d", "e"), filepath.Join(dir, "link")))
+	require.NoError(t, os.Symlink("link/../LICENSE", weights))
+	opened, err := os.ReadFile(weights)
+	require.NoError(t, err)
+	require.Equal(t, "other weights", string(opened))
+
+	r, err := VerifyModel(context.Background(), afero.NewOsFs(), dir, b, WithTrustRoot(s.trust))
+	require.NoError(t, err)
+	assert.Equal(t, ModelInvalid, r.Status)
+	assert.Equal(t, []string{"model.safetensors"}, r.MismatchedFiles)
+}
+
+// Synthetic: the forms a symlink target can take; no target showed this.
+func TestResolvePath(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	root := filepath.Join(base, "root")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "d", "e"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "d", "w"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "outside"), nil, 0o644))
+	for name, target := range map[string]string{
+		"dir": "d/e", "parent": "dir/../w", "absolute": filepath.Join(root, "d", "w"), "back": "../root/d/w",
+		"leaves": "../outside", "leavesMissing": "../nothing", "broken": "nothing", "loop": "loop", "throughFile": "d/w/../w",
+	} {
+		require.NoError(t, os.Symlink(target, filepath.Join(root, name)))
+	}
+	w := filepath.Join(root, "d", "w")
+	for name, want := range map[string]string{"d/w": w, "parent": w, "absolute": w, "back": w, "dir": filepath.Join(root, "d", "e")} {
+		got, err := resolvePath(afero.NewOsFs(), root, name, root)
+		require.NoError(t, err, name)
+		assert.Equal(t, want, got, name)
+	}
+	for name, want := range map[string]error{
+		"leaves": errUnsafeLink, "leavesMissing": errUnsafeLink, "loop": errUnsafeLink,
+		"broken": os.ErrNotExist, "throughFile": os.ErrNotExist,
+	} {
+		_, err := resolvePath(afero.NewOsFs(), root, name, root)
+		assert.ErrorIs(t, err, want, name)
+	}
+}
+
+// Synthetic: a model directory given as a relative path; no target showed this.
+func TestVerifyModel_RelativeDirectory(t *testing.T) {
+	s, dir, b := linkedModel(t)
+	t.Chdir(dir)
+	for _, rel := range []string{".", filepath.Join("..", filepath.Base(dir))} {
+		r, err := VerifyModel(context.Background(), afero.NewOsFs(), rel, b, WithTrustRoot(s.trust))
+		require.NoError(t, err, rel)
+		assert.Equal(t, ModelVerified, r.Status, "%s: %s", rel, r.Reason)
+	}
+}
+
+// Synthetic: links around a signed model; no target showed this.
+func TestVerifyModel_ExtraFilesBehindLinks(t *testing.T) {
+	verify := func(s *testSigstore, dir string, b []byte) ModelResult {
+		r, err := VerifyModel(context.Background(), afero.NewOsFs(), dir, b, WithTrustRoot(s.trust))
+		require.NoError(t, err)
+		return r
+	}
+	t.Run("a link to a directory of code", func(t *testing.T) {
+		s, dir, b := linkedModel(t)
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git", "code"), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(".git", "code"), filepath.Join(dir, "docs.md")))
+		r := verify(s, dir, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"docs.md"}, r.ExtraFiles)
+	})
+	t.Run("a link to the model directory", func(t *testing.T) {
+		s, dir, b := linkedModel(t)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "extra.py"), nil, 0o644))
+		link := filepath.Join(t.TempDir(), "model")
+		require.NoError(t, os.Symlink(dir, link))
+		r := verify(s, link, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"extra.py"}, r.ExtraFiles)
+	})
+	t.Run("signed files in a linked directory", func(t *testing.T) {
+		s, dir, _ := linkedModel(t)
+		files := map[string]string{"model.safetensors": modelFiles["model.safetensors"], "sub/a.bin": "a"}
+		require.NoError(t, os.Remove(filepath.Join(dir, "config.json")))
+		require.NoError(t, os.Remove(filepath.Join(dir, "tokenizer.json")))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git", "sub"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "sub", "a.bin"), []byte("a"), 0o644))
+		require.NoError(t, os.Symlink(filepath.Join(".git", "sub"), filepath.Join(dir, "sub")))
+		sg := s.keyless(identity{SAN: "publisher@models.example.com", Issuer: "https://accounts.example.com"})
+		b := s.dsseBundle(sg, modelStatement(t, modelResources(files)), bundleOpts{})
+		r := verify(s, dir, b)
+		assert.Equal(t, ModelVerified, r.Status, r.Reason)
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "sub", "b.py"), nil, 0o644))
+		r = verify(s, dir, b)
+		assert.Equal(t, ModelInvalid, r.Status)
+		assert.Equal(t, []string{"sub/b.py"}, r.ExtraFiles)
+	})
+}
+
+// Synthetic: file names model loaders and publishers use; not read from one
+// published model.
+func TestIsModelDocumentation(t *testing.T) {
+	for _, name := range []string{"README.md", "sub/LICENSE", "LICENSE.txt", "NOTICE", "CITATION.cff", "images/plot.PNG"} {
+		assert.True(t, isModelDocumentation(name), name)
+	}
+	for _, name := range []string{
+		"adapter_config.json", "tokenizer_config.json", "chat_template.jinja", "kernel.so", "kernel.pyd",
+		"vocab.txt", "merges.txt", "requirements.txt", "extra.pkl", "license.py", "Makefile",
+	} {
+		assert.False(t, isModelDocumentation(name), name)
+	}
+}
