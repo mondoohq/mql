@@ -669,8 +669,10 @@ func newImage(runtime *plugin.Runtime, img *instance.Image) (*mqlScalewayInstanc
 
 func instanceImageArgs(img *instance.Image) map[string]*llx.RawData {
 	rootSize := llx.NilData
-	if img.RootVolume != nil {
-		rootSize = llx.IntData(sizeInGB(img.RootVolume.Size))
+	// The Instance API does not know the size of a Block Storage snapshot and
+	// sends 0 for it.
+	if v := img.RootVolume; v != nil && (v.Size > 0 || v.VolumeType != instance.VolumeVolumeTypeSbsSnapshot) {
+		rootSize = llx.IntData(sizeInGB(v.Size))
 	}
 	return map[string]*llx.RawData{
 		"__id":             llx.StringData("scaleway.instance.image/" + img.ID),

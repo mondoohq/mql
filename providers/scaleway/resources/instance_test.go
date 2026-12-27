@@ -200,6 +200,23 @@ func TestInstanceImageArgs(t *testing.T) {
 	assert.Nil(t, scratch["rootVolumeSizeGb"].Value)
 }
 
+func TestInstanceImageBlockStorageRootSize(t *testing.T) {
+	// Synthetic: an image whose root volume is a Block Storage snapshot, without
+	// and with a size, and a local volume of size 0; no target showed this.
+	for _, tc := range []struct {
+		volume string
+		want   any
+	}{
+		{`{"id":"snap-1","size":0,"volume_type":"sbs_snapshot"}`, nil},
+		{`{"id":"snap-1","size":30000000000,"volume_type":"sbs_snapshot"}`, int64(30)},
+		{`{"id":"snap-1","size":0,"volume_type":"l_ssd"}`, int64(0)},
+	} {
+		var img instance.Image
+		require.NoError(t, json.Unmarshal([]byte(`{"id":"img-3","root_volume":`+tc.volume+`}`), &img))
+		assert.Equal(t, tc.want, instanceImageArgs(&img)["rootVolumeSizeGb"].Value, tc.volume)
+	}
+}
+
 func TestServerImage(t *testing.T) {
 	runtime := testRuntime()
 	newServer := func(id string, img *instance.Image) *mqlScalewayInstanceServer {

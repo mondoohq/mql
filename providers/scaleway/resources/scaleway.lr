@@ -1849,7 +1849,10 @@ private scaleway.instance.image @defaults("name arch public zone") {
   createdAt time
   // When the image was last updated
   updatedAt time
-  // Size of the root volume in GB; null when the image has no root volume
+  // Size of the root volume in GB
+  //
+  // Null when the image has no root volume, or when its root volume is a Block
+  // Storage snapshot whose size the image does not state.
   rootVolumeSizeGb int
   // Server the image was made from; null when it was not made from one of the organization's servers
   fromServer() scaleway.instance.server
