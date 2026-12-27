@@ -224,6 +224,8 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Running containers            | `docker`                   | `mql shell docker CONTAINER_ID`                                                                                                                 |
 | Redfish controller (BMC)      | `redfish`                  | `mql shell redfish USER@HOST --ask-pass --insecure`                                                                                            |
 | Redis or Valkey server        | `redisdb`                  | `mql shell redisdb localhost --ask-pass`                                                                                                        |
+| Salesforce orgs               | `salesforce`               | `mql shell salesforce --instance-url https://ORG.my.salesforce.com --client-id CLIENT_ID --client-secret CLIENT_SECRET`                         |
+| SAP BTP global accounts       | `sapbtp`                   | `mql shell sapbtp --service-key SERVICE_KEY_FILE`                                                                                               |
 | Scaleway organizations        | `scaleway`                 | `mql shell scaleway --access-key SCW_ACCESS_KEY --secret-key SCW_SECRET_KEY`                                                                    |
 | Sentry organization           | `sentry`                   | `mql shell sentry ORG_SLUG --token AUTH_TOKEN`                                                                                                  |
 | Shodan organization           | `shodan`                   | `mql shell shodan`                                                                                                                              |
