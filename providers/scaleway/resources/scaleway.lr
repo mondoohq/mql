@@ -396,11 +396,11 @@ private scaleway.instance.server @defaults("name zone state") {
   // ID of the image the server was created from
   //
   // Deprecated in favor of image, reachable as `image.id`.
-  imageId @maturity("deprecated") string
+  imageId @maturity("deprecated") @replaced_by("scaleway.instance.image.id") string
   // Name of the image the server was created from
   //
   // Deprecated in favor of image, reachable as `image.name`.
-  imageName @maturity("deprecated") string
+  imageName @maturity("deprecated") @replaced_by("scaleway.instance.image.name") string
   // Image the server was created from; null when the server has none
   image() scaleway.instance.image
   // Tags
