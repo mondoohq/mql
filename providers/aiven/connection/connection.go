@@ -25,26 +25,13 @@ const (
 	DefaultAPIURL = "https://api.aiven.io"
 )
 
-// Platforms is the static catalog of platforms this provider emits. The build
-// exports it into dist/aiven.json, and `cnspec policy lint` reads it.
-var Platforms = []*plugin.PlatformInfo{
-	{Name: "aiven", Title: "Aiven", Family: []string{"aiven"}, Kind: []string{"api"}, Runtime: []string{"aiven"}},
-}
-
-var platformsByName = plugin.PlatformsByName(Platforms)
-
-// PlatformByName returns the catalog entry for the given platform name.
-func PlatformByName(name string) *plugin.PlatformInfo {
-	return platformsByName[name]
-}
-
 type AivenConnection struct {
 	plugin.Connection
 	Conf  *inventory.Config
 	asset *inventory.Asset
 
 	client aiven.Client
-	cache  sync.Map // key -> *cacheEntry
+	cache  *sync.Map // key -> *cacheEntry
 }
 
 type cacheEntry struct {
@@ -84,6 +71,7 @@ func NewAivenConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 		Conf:       conf,
 		asset:      asset,
 		client:     client,
+		cache:      &sync.Map{},
 	}, nil
 }
 
@@ -109,6 +97,7 @@ func NewTestConnection(client aiven.Client) *AivenConnection {
 		Conf:       &inventory.Config{},
 		asset:      asset,
 		client:     client,
+		cache:      &sync.Map{},
 	}
 }
 
@@ -118,6 +107,26 @@ func (c *AivenConnection) Name() string {
 
 func (c *AivenConnection) Asset() *inventory.Asset {
 	return c.asset
+}
+
+// Project returns the project a discovered project or service asset is scoped
+// to, or the empty string for the account asset.
+func (c *AivenConnection) Project() string {
+	return c.Conf.GetOptions()[OptionProject]
+}
+
+// Service returns the service a discovered service asset is scoped to, or the
+// empty string.
+func (c *AivenConnection) Service() string {
+	return c.Conf.GetOptions()[OptionService]
+}
+
+// ShareCache makes this connection use the parent's cached API reads. A
+// discovered asset authenticates with its parent's token, so every list the
+// parent has read is valid for it too; without this each project and service
+// asset would list all projects again. Call it before the first query.
+func (c *AivenConnection) ShareCache(parent *AivenConnection) {
+	c.cache = parent.cache
 }
 
 // Client returns the Aiven API client.

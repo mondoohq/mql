@@ -13,6 +13,7 @@ import (
 
 	"github.com/aiven/go-client-codegen/handler/organization"
 	"github.com/aiven/go-client-codegen/handler/project"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/aiven/connection"
@@ -50,6 +51,7 @@ func listProjects(conn *connection.AivenConnection) ([]project.ProjectOut, error
 		if res == nil {
 			return nil, nil
 		}
+		warnIfCapped(len(res.Projects), "projects", "")
 		return res.Projects, nil
 	})
 }
@@ -61,6 +63,26 @@ func findProject(conn *connection.AivenConnection, name string) (*project.Projec
 		return nil, err
 	}
 	return byName[name], nil
+}
+
+// sdkListLimit is the limit the SDK adds to every request that sets none.
+const sdkListLimit = 999
+
+// isCapped reports whether a list is as long as the SDK's request limit, so
+// that it may have been cut off.
+func isCapped(n int) bool {
+	return n >= sdkListLimit
+}
+
+// warnIfCapped logs a list that may be incomplete. The API documents no paging
+// for these lists and its responses carry no cursor or total, so there is no
+// next page to ask for; a shorter list must at least not pass unnoticed,
+// since it satisfies every assertion made about its members.
+func warnIfCapped(n int, what, scope string) {
+	if isCapped(n) {
+		log.Warn().Int("count", n).Str("scope", scope).
+			Msgf("aiven> the list of %s reached the API client's limit of %d and may be incomplete", what, sdkListLimit)
+	}
 }
 
 // cachedIndex maps a cached list by key, built once per connection under the

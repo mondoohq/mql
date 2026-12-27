@@ -74,6 +74,71 @@ aiven.organization @defaults("name tier") {
   permissions() []aiven.organization.permission
   // Projects that belong to the organization
   projects() []aiven.project
+  // Organizational units of the organization
+  units() []aiven.organization.unit
+  // Recent events of the organization
+  //
+  // Events of the last 30 days, newest first, at most 10,000. Covers the
+  // organization itself, its units, billing groups, projects and services.
+  events() []aiven.organization.event
+}
+
+// Aiven organizational unit
+//
+// A unit that groups projects inside an organization, with its parent unit,
+// the projects it holds and the roles granted on it. A role granted on a unit
+// applies to the projects in it, and the Aiven Console does not show it.
+private aiven.organization.unit @defaults("name") {
+  // Organizational unit ID
+  id string
+  // Organizational unit name
+  name string
+  // When the unit was created
+  createdAt time
+  // When the unit was last updated
+  updatedAt time
+  // Organization the unit belongs to
+  organization() aiven.organization
+  // Unit that contains this unit
+  //
+  // Null when the unit is directly under the organization.
+  parent() aiven.organization.unit
+  // Roles granted on the unit
+  permissions() []aiven.organization.permission
+  // Projects directly in the unit
+  projects() []aiven.project
+}
+
+// Event in an Aiven organization's event log
+private aiven.organization.event @defaults("type actor createdAt") {
+  // Event ID
+  id string
+  // Who initiated the event
+  actor string
+  // Event type
+  //
+  // For example `organization_create` or `unit_create`.
+  type string
+  // Event description
+  description string
+  // Name of the project the event concerns, if any
+  //
+  // Set even after the project is deleted.
+  projectName string
+  // Name of the service the event concerns, if any
+  //
+  // Set even after the service is deleted.
+  serviceName string
+  // When the event happened
+  createdAt time
+  // User who initiated the event, when still a member of the organization
+  user() aiven.organization.user
+  // Project the event concerns, when it still exists
+  project() aiven.project
+  // Service the event concerns, when it still exists
+  service() aiven.service
+  // Organizational unit the event concerns, when it still exists
+  unit() aiven.organization.unit
 }
 
 // Aiven organization authentication method
@@ -291,8 +356,8 @@ private aiven.organization.applicationUser.token @defaults("description expiresA
 
 // Aiven permission grant
 //
-// Roles granted to a user or user group on an organization or project. The
-// principal is either a user or a user group; `user` or `userGroup` holds it.
+// Roles granted to a user or user group on an organization, an organizational
+// unit or a project. The principal is either a user or a user group; `user` or `userGroup` holds it.
 private aiven.organization.permission @defaults("principalType permissions") {
   // Type of the resource the roles are granted on
   //
@@ -300,7 +365,7 @@ private aiven.organization.permission @defaults("principalType permissions") {
   resourceType string
   // ID of the resource the roles are granted on
   //
-  // The organization ID, or the project name.
+  // The organization ID, the organizational unit ID, or the project name.
   resourceId string
   // Type of the principal
   //
@@ -324,10 +389,14 @@ private aiven.organization.permission @defaults("principalType permissions") {
   //
   // Null unless resourceType is `project`.
   project() aiven.project
-  // Organization or organization unit the roles are granted on
+  // Organization the roles are granted on
   //
-  // Null unless resourceType is `organization` or `organization_unit`.
+  // Null unless resourceType is `organization`.
   organization() aiven.organization
+  // Organizational unit the roles are granted on
+  //
+  // Null unless resourceType is `organization_unit`.
+  unit() aiven.organization.unit
 }
 
 // Aiven billing group
@@ -362,7 +431,7 @@ private aiven.billingGroup @defaults("name") {
 // project-level permissions, VPCs, static IPs, services and recent events.
 // The `name` field is the selection key, for example
 // `aiven.project(name: "my-project")`.
-aiven.project @defaults("name defaultCloud") {
+aiven.project @defaults("name defaultCloud") @root {
   // Project name
   name string
   // Default cloud for new services
@@ -377,6 +446,10 @@ aiven.project @defaults("name defaultCloud") {
   paymentMethod string
   // Organization the project belongs to
   organization() aiven.organization
+  // Organizational unit the project is in
+  //
+  // Null when the project is directly under the organization.
+  unit() aiven.organization.unit
   // Billing group the project is charged to
   billingGroup() aiven.billingGroup
   // Roles granted on the project
@@ -508,7 +581,7 @@ private aiven.project.event @defaults("type actor createdAt") {
 // topics. The `name` field is the selection key, for example
 // `aiven.service(name: "pg-prod")`; the name must be unique across the
 // projects the token can read.
-aiven.service @defaults("name type plan state") {
+aiven.service @defaults("name type plan state") @root {
   // Service name
   name string
   // Service type

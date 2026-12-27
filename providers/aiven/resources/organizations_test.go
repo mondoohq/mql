@@ -272,6 +272,13 @@ func TestOrganizationUserGroupsAndPermissions(t *testing.T) {
 	routes["/v1/organization/org1/permissions/project/prod"] = route{body: `{"permissions":[
 		{"principal_id":"u2","principal_type":"user","permissions":["developer"]},
 		{"principal_id":"ug2","principal_type":"user_group","permissions":["read_only"]}]}`}
+	routes["/v1/account"] = route{body: `{"accounts":[
+		{"account_id":"a1","account_name":"Acme","organization_id":"org1"},
+		{"account_id":"a2","account_name":"Payments","organization_id":"org1","parent_account_id":"a1"},
+		{"account_id":"a3","account_name":"Closed","organization_id":"org1","parent_account_id":"a1"}]}`}
+	routes["/v1/organization/org1/permissions/organization_unit/a2"] = route{body: `{"permissions":[
+		{"principal_id":"u2","principal_type":"user","permissions":["operator"]}]}`}
+	routes["/v1/organization/org1/permissions/organization_unit/a3"] = route{status: 403, body: `{"message":"Forbidden","errors":[{"message":"Forbidden","status":403}]}`}
 	routes["/v1/organization/org1/permissions/project/secret"] = route{status: 403, body: `{"message":"Forbidden","errors":[{"message":"Forbidden","status":403}]}`}
 	api, org := testOrganization(t, routes)
 
@@ -304,14 +311,34 @@ func TestOrganizationUserGroupsAndPermissions(t *testing.T) {
 	assert.Equal(t, 1, api.hitCount("/v1/organization/org1/user-groups/ug2/members"))
 
 	perms, err := bob.permissions()
-	require.NoError(t, err, "a project refusing its grants is skipped, not fatal")
-	require.Len(t, perms, 1, "only grants naming the user directly")
-	p := perms[0].(*mqlAivenOrganizationPermission)
+	require.NoError(t, err, "a project or unit refusing its grants is skipped, not fatal")
+	require.Len(t, perms, 2, "only grants naming the user directly")
+	onUnit := perms[0].(*mqlAivenOrganizationPermission)
+	assert.Equal(t, "organization_unit", onUnit.ResourceType.Data)
+	unit, err := onUnit.unit()
+	require.NoError(t, err)
+	require.NotNil(t, unit)
+	assert.Equal(t, "Payments", unit.Name.Data)
+	p := perms[1].(*mqlAivenOrganizationPermission)
 	assert.Equal(t, "project", p.ResourceType.Data)
 	assert.Equal(t, "prod", p.ResourceId.Data)
 	assert.Equal(t, []any{"developer"}, p.Permissions.Data)
 
 	perms, err = alice.permissions()
+	require.NoError(t, err)
+	require.Len(t, perms, 1)
+	assert.Equal(t, "organization", perms[0].(*mqlAivenOrganizationPermission).ResourceType.Data)
+}
+
+// Synthetic: a token that may not list accounts; no live account showed this.
+func TestOrganizationUserPermissionsWithoutUnits(t *testing.T) {
+	routes := orgRoutes()
+	routes["/v1/project"] = route{body: `{"projects":[]}`}
+	routes["/v1/account"] = route{status: 403, body: `{"message":"Forbidden","errors":[]}`}
+	_, org := testOrganization(t, routes)
+	users, err := org.users()
+	require.NoError(t, err)
+	perms, err := users[0].(*mqlAivenOrganizationUser).permissions()
 	require.NoError(t, err)
 	require.Len(t, perms, 1)
 	assert.Equal(t, "organization", perms[0].(*mqlAivenOrganizationPermission).ResourceType.Data)

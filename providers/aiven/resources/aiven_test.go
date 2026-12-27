@@ -195,3 +195,8 @@ func TestForEachBoundedRunsEveryIndexWithinTheBound(t *testing.T) {
 
 	forEachBounded(0, func(int) { t.Fatal("no call for zero items") })
 }
+
+func TestIsCapped(t *testing.T) {
+	assert.False(t, isCapped(998))
+	assert.True(t, isCapped(999))
+}

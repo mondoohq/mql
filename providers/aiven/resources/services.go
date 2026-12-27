@@ -34,6 +34,7 @@ func listServices(conn *connection.AivenConnection, projectName string) ([]servi
 		if err != nil {
 			return nil, connection.Classify(err)
 		}
+		warnIfCapped(len(res), "services", projectName)
 		out := make([]serviceRecord, len(res))
 		for i := range res {
 			out[i] = compactService(projectName, &res[i])
@@ -337,6 +338,17 @@ func initAivenService(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return args, nil, nil
 	}
 	name, ok := stringArg(args, "name")
+	if conn := aivenConn(runtime); !ok && conn.Service() != "" {
+		// On a discovered service asset, aiven.service is that service.
+		svc, err := serviceByName(runtime, conn.Project(), conn.Service())
+		if err != nil {
+			return nil, nil, err
+		}
+		if svc == nil {
+			return nil, nil, fmt.Errorf("aiven.service %q in project %q not found", conn.Service(), conn.Project())
+		}
+		return args, svc, nil
+	}
 	if !ok {
 		return nil, nil, fmt.Errorf(`aiven.service needs a name, for example aiven.service(name: "pg-prod")`)
 	}
@@ -639,6 +651,7 @@ func (s *mqlAivenService) kafkaTopics() ([]any, error) {
 	if err != nil {
 		return nil, connection.Classify(err)
 	}
+	warnIfCapped(len(topics), "Kafka topics", s.projectName+"/"+s.Name.Data)
 	res := make([]any, 0, len(topics))
 	for i := range topics {
 		t := topics[i]

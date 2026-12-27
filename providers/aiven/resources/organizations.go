@@ -37,6 +37,7 @@ const (
 	permDomainsWrite  = "organization:domains:write"
 	permPermsRead     = "project:permissions:read"
 	permAuditLogsRead = "project:audit_logs:read"
+	permEventLogsRead = "organization:event_logs:read"
 )
 
 // --- cached reads ----------------------------------------------------------
@@ -44,6 +45,7 @@ const (
 func listOrgUsers(conn *connection.AivenConnection, orgID string) ([]organizationuser.UserOut, error) {
 	return connection.Cached(conn, "orgusers/"+orgID, func() ([]organizationuser.UserOut, error) {
 		res, err := conn.Client().OrganizationUserList(context.Background(), orgID)
+		warnIfCapped(len(res), "users", orgID)
 		return res, connection.Classify(err, permUsersRead)
 	})
 }
@@ -73,6 +75,7 @@ func getAuthConfig(conn *connection.AivenConnection, orgID string) (*organizatio
 func listGroupMembers(conn *connection.AivenConnection, orgID, groupID string) ([]usergroup.MemberOut, error) {
 	return connection.Cached(conn, "groupmembers/"+orgID+"/"+groupID, func() ([]usergroup.MemberOut, error) {
 		res, err := conn.Client().UserGroupMemberList(context.Background(), orgID, groupID)
+		warnIfCapped(len(res), "user group members", orgID+"/"+groupID)
 		return res, connection.Classify(err, permGroupsRead)
 	})
 }
@@ -118,7 +121,8 @@ func indexMembership(groups []usergroup.UserGroupOut, members [][]usergroup.Memb
 	return byUser
 }
 
-// listPermissions reads the roles granted on an organization or a project.
+// listPermissions reads the roles granted on an organization, an
+// organizational unit or a project.
 func listPermissions(conn *connection.AivenConnection, orgID string, resourceType organization.ResourceType, resourceID string) ([]organization.PermissionOut, error) {
 	return connection.Cached(conn, "permissions/"+orgID+"/"+string(resourceType)+"/"+resourceID, func() ([]organization.PermissionOut, error) {
 		res, err := conn.Client().PermissionsGet(context.Background(), orgID, resourceType, resourceID)
@@ -560,9 +564,9 @@ func (u *mqlAivenOrganizationUser) groups() ([]any, error) {
 }
 
 // permissions lists the grants naming the user directly, on the organization
-// and on each of its projects. The project grant lists are read a few at a
-// time. A project whose grants the token may not read is skipped and logged,
-// so one restricted project does not hide the grants of the others.
+// and on each of its units and projects. The grant lists are read a few at a
+// time. A unit or project whose grants the token may not read is skipped and
+// logged, so one restricted project does not hide the grants of the others.
 func (u *mqlAivenOrganizationUser) permissions() ([]any, error) {
 	conn := aivenConn(u.MqlRuntime)
 	orgPerms, err := listPermissions(conn, u.orgID, organization.ResourceTypeOrganization, u.orgID)
@@ -574,30 +578,43 @@ func (u *mqlAivenOrganizationUser) permissions() ([]any, error) {
 		return nil, err
 	}
 
+	type target struct {
+		kind organization.ResourceType
+		id   string
+	}
+	var targets []target
+	units, err := listUnits(conn, u.orgID)
+	if errors.Is(err, llx.ErrForbidden) {
+		log.Debug().Err(err).Str("organization", u.orgID).Msg("aiven> skipping organizational units, which cannot be listed")
+	} else if err != nil {
+		return nil, err
+	}
+	for i := range units {
+		targets = append(targets, target{organization.ResourceTypeOrganizationUnit, units[i].AccountId})
+	}
 	projects, err := listProjects(conn)
 	if err != nil {
 		return nil, err
 	}
-	var names []string
 	for i := range projects {
 		if projects[i].OrganizationId == u.orgID {
-			names = append(names, projects[i].ProjectName)
+			targets = append(targets, target{organization.ResourceTypeProject, projects[i].ProjectName})
 		}
 	}
-	perms := make([][]organization.PermissionOut, len(names))
-	errs := make([]error, len(names))
-	forEachBounded(len(names), func(i int) {
-		perms[i], errs[i] = listPermissions(conn, u.orgID, organization.ResourceTypeProject, names[i])
+	perms := make([][]organization.PermissionOut, len(targets))
+	errs := make([]error, len(targets))
+	forEachBounded(len(targets), func(i int) {
+		perms[i], errs[i] = listPermissions(conn, u.orgID, targets[i].kind, targets[i].id)
 	})
-	for i, name := range names {
+	for i, t := range targets {
 		if errs[i] != nil {
 			if errors.Is(errs[i], llx.ErrForbidden) {
-				log.Debug().Err(errs[i]).Str("project", name).Msg("aiven> skipping project whose permissions cannot be read")
+				log.Debug().Err(errs[i]).Str(string(t.kind), t.id).Msg("aiven> skipping resource whose permissions cannot be read")
 				continue
 			}
 			return nil, errs[i]
 		}
-		grants, err := newPermissions(u.MqlRuntime, u.orgID, string(organization.ResourceTypeProject), name, userGrants(perms[i], u.Id.Data))
+		grants, err := newPermissions(u.MqlRuntime, u.orgID, string(t.kind), t.id, userGrants(perms[i], u.Id.Data))
 		if err != nil {
 			return nil, err
 		}
@@ -824,7 +841,7 @@ func (p *mqlAivenOrganizationPermission) project() (*mqlAivenProject, error) {
 
 func (p *mqlAivenOrganizationPermission) organization() (*mqlAivenOrganization, error) {
 	switch p.ResourceType.Data {
-	case string(organization.ResourceTypeOrganization), string(organization.ResourceTypeOrganizationUnit):
+	case string(organization.ResourceTypeOrganization):
 	default:
 		setNull(&p.Organization)
 		return nil, nil

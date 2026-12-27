@@ -25,8 +25,8 @@ github.com/ProtonMail/go-crypto v1.5.2 h1:cucYnvqcY7UOXVD//mSyjeaPY0SSN3v5cDkYPx
 github.com/ProtonMail/go-crypto v1.5.2/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
 github.com/agext/levenshtein v1.2.3 h1:YB2fHEn0UJagG8T1rrWknE3ZQzWM06O8AMAatNn7lmo=
 github.com/agext/levenshtein v1.2.3/go.mod h1:JEDfjyjHDjOF/1e4FlBE/PkbqA9OfWu2ki2W0IB5558=
-github.com/aiven/go-client-codegen v0.248.0 h1:4WR5os0vA37wCekWyjp5/tB5eQcXXQXCGPD+nnlOjS4=
-github.com/aiven/go-client-codegen v0.248.0/go.mod h1:Fl19HyaeXf6cgxrkGh5LKnrtgv5aevNTyjLxHgPyvo0=
+github.com/aiven/go-client-codegen v0.249.0 h1:p/+++ai4YeoEqmWN3t2ECG3oK4kOOw+vsWbhEfxZbx4=
+github.com/aiven/go-client-codegen v0.249.0/go.mod h1:Fl19HyaeXf6cgxrkGh5LKnrtgv5aevNTyjLxHgPyvo0=
 github.com/alecthomas/participle v0.3.0 h1:e8vhrYR1nDjzDxyDwpLO27TWOYWilaT+glkwbPadj50=
 github.com/alecthomas/participle v0.3.0/go.mod h1:SW6HZGeZgSIpcUWX3fXpfZhuaWHnmoD5KCVaqSaNTkk=
 github.com/alecthomas/participle/v2 v2.1.4 h1:W/H79S8Sat/krZ3el6sQMvMaahJ+XcM9WSI2naI7w2U=

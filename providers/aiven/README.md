@@ -42,7 +42,8 @@ for those:
 | `aiven.organization.userGroups`, `aiven.organization.userGroup.members`, `aiven.organization.user.groups` | `organization:groups:read` |
 | `aiven.organization.applicationUsers` and their tokens | `organization:app_users:write` |
 | `aiven.organization.domains` | `organization:domains:write` |
-| `aiven.organization.permissions`, `aiven.project.permissions`, `aiven.organization.user.permissions` | `project:permissions:read` |
+| `aiven.organization.permissions`, `aiven.project.permissions`, `aiven.organization.unit.permissions`, `aiven.organization.user.permissions` | `project:permissions:read` |
+| `aiven.organization.events` | `organization:event_logs:read` |
 | `aiven.project.events` | `project:audit_logs:read` |
 
 A refused read reports an error naming the permission rather than an empty list.
@@ -90,11 +91,47 @@ aiven.projects { services.where(type == "kafka") { users.where(accessCertNotAfte
 aiven.project(name: "my-project") { services { name state } }
 aiven.organization(name: "Acme") { twoFactorRequired }
 aiven.service(name: "pg-prod") { plan version }
+
+# Roles granted on organizational units, which the Aiven Console does not show
+aiven.organizations { units { name permissions { principalType permissions user { email } userGroup { name } } } }
+
+# Who changed what in the organization in the last week
+aiven.organizations { events.where(createdAt > time.now - 7 * time.day) { createdAt actor type description } }
 ```
+
+## Discovery
+
+The account the token belongs to is always an asset. `--discover` adds child assets:
+
+| Target | Assets |
+|---|---|
+| `projects` | One `aiven-project` asset per project |
+| `services` | One `aiven-service` asset per service |
+| `auto` (default) | `projects` |
+| `all` | `projects` and `services` |
+
+```bash
+cnspec scan aiven --token <api_token> --discover services
+```
+
+On a project asset `aiven.project` is that project, and on a service asset
+`aiven.service` is that service:
+
+```coffee
+aiven.project.services.all(terminationProtection == true)
+aiven.service.ipFilters.none(_ == "0.0.0.0/0")
+```
+
+## Limits
+
+- `aiven.organization.events` covers the last 30 days, newest first, at most 10,000 events.
+- Aiven documents no paging for its project, service, user and topic lists, and the API
+  client asks for at most 999 entries. A list that reaches that length is logged as
+  possibly incomplete.
 
 ## Asset identity
 
-The asset is identified by the token's user, so its platform ID stays the same
+The account asset is identified by the token's user, so its platform ID stays the same
 when that user joins or leaves an organization. It is named after the
 organization when the user belongs to exactly one, and after the user otherwise.
 
@@ -105,6 +142,7 @@ The resources follow the Aiven Terraform provider:
 | mql resource | Terraform resource |
 |---|---|
 | `aiven.organization` | `aiven_organization` |
+| `aiven.organization.unit` | `aiven_organizational_unit` |
 | `aiven.organization.userGroup` (`members`) | `aiven_organization_user_group` (`aiven_organization_user_group_member`) |
 | `aiven.organization.user` | `aiven_organization_user` |
 | `aiven.organization.permission` | `aiven_organization_permission` |

@@ -40,6 +40,7 @@ func listStaticIPs(conn *connection.AivenConnection, projectName string) ([]stat
 
 type mqlAivenProjectInternal struct {
 	orgID            string
+	accountID        string
 	billingGroupID   string
 	billingGroupName string
 }
@@ -62,6 +63,7 @@ func newProject(runtime *plugin.Runtime, p *project.ProjectOut) (*mqlAivenProjec
 	}
 	proj := res.(*mqlAivenProject)
 	proj.orgID = p.OrganizationId
+	proj.accountID = p.AccountId
 	proj.billingGroupID = p.BillingGroupId
 	proj.billingGroupName = p.BillingGroupName
 	return proj, nil
@@ -88,6 +90,11 @@ func initAivenProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 	}
 	name, ok := stringArg(args, "name")
 	if !ok {
+		// On a discovered project or service asset, aiven.project is the
+		// project the asset belongs to.
+		name = aivenConn(runtime).Project()
+	}
+	if name == "" {
 		return nil, nil, fmt.Errorf(`aiven.project needs a name, for example aiven.project(name: "my-project")`)
 	}
 	proj, err := projectByName(runtime, name)
@@ -109,6 +116,17 @@ func (p *mqlAivenProject) organization() (*mqlAivenOrganization, error) {
 		setNull(&p.Organization)
 	}
 	return o, nil
+}
+
+func (p *mqlAivenProject) unit() (*mqlAivenOrganizationUnit, error) {
+	u, err := unitByID(p.MqlRuntime, p.orgID, p.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		setNull(&p.Unit)
+	}
+	return u, nil
 }
 
 func (p *mqlAivenProject) billingGroup() (*mqlAivenBillingGroup, error) {

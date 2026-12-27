@@ -30,11 +30,17 @@ var Config = plugin.Provider{
 Examples:
   mql shell aiven --token <api_token>
   cnspec scan aiven --token <api_token>
+  cnspec scan aiven --token <api_token> --discover services
 
 Notes:
   If you set the AIVEN_TOKEN environment variable, you can omit the token flag.
 `,
-			Discovery: []string{},
+			Discovery: []string{
+				connection.DiscoveryAuto,
+				connection.DiscoveryAll,
+				connection.DiscoveryProjects,
+				connection.DiscoveryServices,
+			},
 			Flags: []plugin.Flag{
 				{
 					Long:    "token",

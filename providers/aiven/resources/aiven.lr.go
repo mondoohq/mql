@@ -18,6 +18,8 @@ import (
 const (
 	ResourceAiven                                 string = "aiven"
 	ResourceAivenOrganization                     string = "aiven.organization"
+	ResourceAivenOrganizationUnit                 string = "aiven.organization.unit"
+	ResourceAivenOrganizationEvent                string = "aiven.organization.event"
 	ResourceAivenOrganizationAuthenticationMethod string = "aiven.organization.authenticationMethod"
 	ResourceAivenOrganizationDomain               string = "aiven.organization.domain"
 	ResourceAivenOrganizationUser                 string = "aiven.organization.user"
@@ -51,6 +53,14 @@ func init() {
 		"aiven.organization": {
 			Init:   initAivenOrganization,
 			Create: createAivenOrganization,
+		},
+		"aiven.organization.unit": {
+			// to override args, implement: initAivenOrganizationUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAivenOrganizationUnit,
+		},
+		"aiven.organization.event": {
+			// to override args, implement: initAivenOrganizationEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAivenOrganizationEvent,
 		},
 		"aiven.organization.authenticationMethod": {
 			// to override args, implement: initAivenOrganizationAuthenticationMethod(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -271,6 +281,69 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aiven.organization.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenOrganization).GetProjects()).ToDataRes(types.Array(types.Resource("aiven.project")))
+	},
+	"aiven.organization.units": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganization).GetUnits()).ToDataRes(types.Array(types.Resource("aiven.organization.unit")))
+	},
+	"aiven.organization.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganization).GetEvents()).ToDataRes(types.Array(types.Resource("aiven.organization.event")))
+	},
+	"aiven.organization.unit.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetId()).ToDataRes(types.String)
+	},
+	"aiven.organization.unit.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetName()).ToDataRes(types.String)
+	},
+	"aiven.organization.unit.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aiven.organization.unit.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aiven.organization.unit.organization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetOrganization()).ToDataRes(types.Resource("aiven.organization"))
+	},
+	"aiven.organization.unit.parent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetParent()).ToDataRes(types.Resource("aiven.organization.unit"))
+	},
+	"aiven.organization.unit.permissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetPermissions()).ToDataRes(types.Array(types.Resource("aiven.organization.permission")))
+	},
+	"aiven.organization.unit.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationUnit).GetProjects()).ToDataRes(types.Array(types.Resource("aiven.project")))
+	},
+	"aiven.organization.event.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetId()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.actor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetActor()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetType()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetDescription()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.projectName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetProjectName()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetServiceName()).ToDataRes(types.String)
+	},
+	"aiven.organization.event.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aiven.organization.event.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetUser()).ToDataRes(types.Resource("aiven.organization.user"))
+	},
+	"aiven.organization.event.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetProject()).ToDataRes(types.Resource("aiven.project"))
+	},
+	"aiven.organization.event.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetService()).ToDataRes(types.Resource("aiven.service"))
+	},
+	"aiven.organization.event.unit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationEvent).GetUnit()).ToDataRes(types.Resource("aiven.organization.unit"))
 	},
 	"aiven.organization.authenticationMethod.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenOrganizationAuthenticationMethod).GetId()).ToDataRes(types.String)
@@ -518,6 +591,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aiven.organization.permission.organization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenOrganizationPermission).GetOrganization()).ToDataRes(types.Resource("aiven.organization"))
 	},
+	"aiven.organization.permission.unit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenOrganizationPermission).GetUnit()).ToDataRes(types.Resource("aiven.organization.unit"))
+	},
 	"aiven.billingGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenBillingGroup).GetId()).ToDataRes(types.String)
 	},
@@ -553,6 +629,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aiven.project.organization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenProject).GetOrganization()).ToDataRes(types.Resource("aiven.organization"))
+	},
+	"aiven.project.unit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAivenProject).GetUnit()).ToDataRes(types.Resource("aiven.organization.unit"))
 	},
 	"aiven.project.billingGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAivenProject).GetBillingGroup()).ToDataRes(types.Resource("aiven.billingGroup"))
@@ -1035,6 +1114,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAivenOrganization).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aiven.organization.units": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganization).Units, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganization).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).__id, ok = v.Value.(string)
+		return
+	},
+	"aiven.organization.unit.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.organization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Organization, ok = plugin.RawToTValue[*mqlAivenOrganization](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Parent, ok = plugin.RawToTValue[*mqlAivenOrganizationUnit](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.permissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.unit.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationUnit).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).__id, ok = v.Value.(string)
+		return
+	},
+	"aiven.organization.event.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.actor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Actor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.projectName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).ProjectName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).User, ok = plugin.RawToTValue[*mqlAivenOrganizationUser](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Project, ok = plugin.RawToTValue[*mqlAivenProject](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Service, ok = plugin.RawToTValue[*mqlAivenService](v.Value, v.Error)
+		return
+	},
+	"aiven.organization.event.unit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationEvent).Unit, ok = plugin.RawToTValue[*mqlAivenOrganizationUnit](v.Value, v.Error)
+		return
+	},
 	"aiven.organization.authenticationMethod.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAivenOrganizationAuthenticationMethod).__id, ok = v.Value.(string)
 		return
@@ -1395,6 +1566,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAivenOrganizationPermission).Organization, ok = plugin.RawToTValue[*mqlAivenOrganization](v.Value, v.Error)
 		return
 	},
+	"aiven.organization.permission.unit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenOrganizationPermission).Unit, ok = plugin.RawToTValue[*mqlAivenOrganizationUnit](v.Value, v.Error)
+		return
+	},
 	"aiven.billingGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAivenBillingGroup).__id, ok = v.Value.(string)
 		return
@@ -1449,6 +1624,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aiven.project.organization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAivenProject).Organization, ok = plugin.RawToTValue[*mqlAivenOrganization](v.Value, v.Error)
+		return
+	},
+	"aiven.project.unit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAivenProject).Unit, ok = plugin.RawToTValue[*mqlAivenOrganizationUnit](v.Value, v.Error)
 		return
 	},
 	"aiven.project.billingGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2111,6 +2290,8 @@ type mqlAivenOrganization struct {
 	ApplicationUsers                       plugin.TValue[[]any]
 	Permissions                            plugin.TValue[[]any]
 	Projects                               plugin.TValue[[]any]
+	Units                                  plugin.TValue[[]any]
+	Events                                 plugin.TValue[[]any]
 }
 
 // createAivenOrganization creates a new instance of this resource
@@ -2328,6 +2509,307 @@ func (c *mqlAivenOrganization) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlAivenOrganization) GetUnits() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Units, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization", c.__id, "units")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.units()
+	})
+}
+
+func (c *mqlAivenOrganization) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
+// mqlAivenOrganizationUnit for the aiven.organization.unit resource
+type mqlAivenOrganizationUnit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAivenOrganizationUnitInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Organization plugin.TValue[*mqlAivenOrganization]
+	Parent       plugin.TValue[*mqlAivenOrganizationUnit]
+	Permissions  plugin.TValue[[]any]
+	Projects     plugin.TValue[[]any]
+}
+
+// createAivenOrganizationUnit creates a new instance of this resource
+func createAivenOrganizationUnit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAivenOrganizationUnit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aiven.organization.unit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAivenOrganizationUnit) MqlName() string {
+	return "aiven.organization.unit"
+}
+
+func (c *mqlAivenOrganizationUnit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAivenOrganizationUnit) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAivenOrganizationUnit) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAivenOrganizationUnit) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAivenOrganizationUnit) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAivenOrganizationUnit) GetOrganization() *plugin.TValue[*mqlAivenOrganization] {
+	return plugin.GetOrCompute[*mqlAivenOrganization](&c.Organization, func() (*mqlAivenOrganization, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.unit", c.__id, "organization")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganization), nil
+			}
+		}
+
+		return c.organization()
+	})
+}
+
+func (c *mqlAivenOrganizationUnit) GetParent() *plugin.TValue[*mqlAivenOrganizationUnit] {
+	return plugin.GetOrCompute[*mqlAivenOrganizationUnit](&c.Parent, func() (*mqlAivenOrganizationUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.unit", c.__id, "parent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganizationUnit), nil
+			}
+		}
+
+		return c.parent()
+	})
+}
+
+func (c *mqlAivenOrganizationUnit) GetPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Permissions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.unit", c.__id, "permissions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.permissions()
+	})
+}
+
+func (c *mqlAivenOrganizationUnit) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.unit", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+// mqlAivenOrganizationEvent for the aiven.organization.event resource
+type mqlAivenOrganizationEvent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAivenOrganizationEventInternal
+	Id          plugin.TValue[string]
+	Actor       plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Description plugin.TValue[string]
+	ProjectName plugin.TValue[string]
+	ServiceName plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	User        plugin.TValue[*mqlAivenOrganizationUser]
+	Project     plugin.TValue[*mqlAivenProject]
+	Service     plugin.TValue[*mqlAivenService]
+	Unit        plugin.TValue[*mqlAivenOrganizationUnit]
+}
+
+// createAivenOrganizationEvent creates a new instance of this resource
+func createAivenOrganizationEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAivenOrganizationEvent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aiven.organization.event", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAivenOrganizationEvent) MqlName() string {
+	return "aiven.organization.event"
+}
+
+func (c *mqlAivenOrganizationEvent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAivenOrganizationEvent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAivenOrganizationEvent) GetActor() *plugin.TValue[string] {
+	return &c.Actor
+}
+
+func (c *mqlAivenOrganizationEvent) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAivenOrganizationEvent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAivenOrganizationEvent) GetProjectName() *plugin.TValue[string] {
+	return &c.ProjectName
+}
+
+func (c *mqlAivenOrganizationEvent) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlAivenOrganizationEvent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAivenOrganizationEvent) GetUser() *plugin.TValue[*mqlAivenOrganizationUser] {
+	return plugin.GetOrCompute[*mqlAivenOrganizationUser](&c.User, func() (*mqlAivenOrganizationUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.event", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganizationUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlAivenOrganizationEvent) GetProject() *plugin.TValue[*mqlAivenProject] {
+	return plugin.GetOrCompute[*mqlAivenProject](&c.Project, func() (*mqlAivenProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.event", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlAivenOrganizationEvent) GetService() *plugin.TValue[*mqlAivenService] {
+	return plugin.GetOrCompute[*mqlAivenService](&c.Service, func() (*mqlAivenService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.event", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlAivenOrganizationEvent) GetUnit() *plugin.TValue[*mqlAivenOrganizationUnit] {
+	return plugin.GetOrCompute[*mqlAivenOrganizationUnit](&c.Unit, func() (*mqlAivenOrganizationUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.event", c.__id, "unit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganizationUnit), nil
+			}
+		}
+
+		return c.unit()
 	})
 }
 
@@ -3059,6 +3541,7 @@ type mqlAivenOrganizationPermission struct {
 	UserGroup     plugin.TValue[*mqlAivenOrganizationUserGroup]
 	Project       plugin.TValue[*mqlAivenProject]
 	Organization  plugin.TValue[*mqlAivenOrganization]
+	Unit          plugin.TValue[*mqlAivenOrganizationUnit]
 }
 
 // createAivenOrganizationPermission creates a new instance of this resource
@@ -3185,6 +3668,22 @@ func (c *mqlAivenOrganizationPermission) GetOrganization() *plugin.TValue[*mqlAi
 	})
 }
 
+func (c *mqlAivenOrganizationPermission) GetUnit() *plugin.TValue[*mqlAivenOrganizationUnit] {
+	return plugin.GetOrCompute[*mqlAivenOrganizationUnit](&c.Unit, func() (*mqlAivenOrganizationUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.organization.permission", c.__id, "unit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganizationUnit), nil
+			}
+		}
+
+		return c.unit()
+	})
+}
+
 // mqlAivenBillingGroup for the aiven.billingGroup resource
 type mqlAivenBillingGroup struct {
 	MqlRuntime *plugin.Runtime
@@ -3273,6 +3772,7 @@ type mqlAivenProject struct {
 	TechnicalEmails plugin.TValue[[]any]
 	PaymentMethod   plugin.TValue[string]
 	Organization    plugin.TValue[*mqlAivenOrganization]
+	Unit            plugin.TValue[*mqlAivenOrganizationUnit]
 	BillingGroup    plugin.TValue[*mqlAivenBillingGroup]
 	Permissions     plugin.TValue[[]any]
 	Vpcs            plugin.TValue[[]any]
@@ -3346,6 +3846,22 @@ func (c *mqlAivenProject) GetOrganization() *plugin.TValue[*mqlAivenOrganization
 		}
 
 		return c.organization()
+	})
+}
+
+func (c *mqlAivenProject) GetUnit() *plugin.TValue[*mqlAivenOrganizationUnit] {
+	return plugin.GetOrCompute[*mqlAivenOrganizationUnit](&c.Unit, func() (*mqlAivenOrganizationUnit, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aiven.project", c.__id, "unit")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAivenOrganizationUnit), nil
+			}
+		}
+
+		return c.unit()
 	})
 }
 

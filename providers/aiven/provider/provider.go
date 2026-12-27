@@ -56,6 +56,15 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options[connection.OptionAPIURL] = string(x.Value)
 	}
 
+	discoverTargets := []string{connection.DiscoveryAuto}
+	if x, ok := flags["discover"]; ok && len(x.Array) != 0 {
+		discoverTargets = discoverTargets[:0]
+		for i := range x.Array {
+			discoverTargets = append(discoverTargets, string(x.Array[i].Value))
+		}
+	}
+	conf.Discover = &inventory.Discovery{Targets: discoverTargets}
+
 	asset := inventory.Asset{
 		Connections: []*inventory.Config{conf},
 	}
@@ -80,13 +89,42 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 	}
 
+	inv, err := s.discover(conn)
+	if err != nil {
+		return nil, err
+	}
+
 	return &plugin.ConnectRes{
 		Id:        conn.ID(),
 		Name:      conn.Name(),
 		Asset:     req.Asset,
-		Inventory: nil,
-		Root:      "aiven",
+		Inventory: inv,
+		Root:      assetRoot(req.Asset.GetPlatform()),
 	}, nil
+}
+
+func (s *Service) discover(conn *connection.AivenConnection) (*inventory.Inventory, error) {
+	if conn.Conf.GetDiscover() == nil {
+		return nil, nil
+	}
+	runtime, err := s.GetRuntime(conn.ID())
+	if err != nil {
+		return nil, err
+	}
+	return resources.Discover(runtime)
+}
+
+// assetRoot returns the resource that roots this asset's tree, chosen from the
+// platform the connection reports (ADR 031).
+func assetRoot(platform *inventory.Platform) string {
+	switch platform.GetName() {
+	case connection.PlatformProject:
+		return "aiven.project"
+	case connection.PlatformService:
+		return "aiven.service"
+	default:
+		return "aiven"
+	}
 }
 
 func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*connection.AivenConnection, error) {
@@ -131,17 +169,41 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		return nil, err
 	}
 
-	return runtime.Connection.(*connection.AivenConnection), nil
+	conn := runtime.Connection.(*connection.AivenConnection)
+	// A parent that is already closed leaves the child with its own cache.
+	if parentID := conn.ParentID(); parentID > 0 {
+		if parent, err := s.GetRuntime(parentID); err == nil {
+			if parentConn, ok := parent.Connection.(*connection.AivenConnection); ok {
+				conn.ShareCache(parentConn)
+			}
+		}
+	}
+	return conn, nil
 }
 
 func (s *Service) detect(asset *inventory.Asset, conn *connection.AivenConnection) error {
+	// A connection scoped to a discovered project or service names its own
+	// asset, without an API call.
+	if project := conn.Project(); project != "" {
+		if service := conn.Service(); service != "" {
+			asset.Name = service
+			asset.Platform = connection.NewServicePlatform(project, service)
+			asset.PlatformIds = []string{connection.ServicePlatformID(project, service)}
+			return nil
+		}
+		asset.Name = project
+		asset.Platform = connection.NewProjectPlatform(project)
+		asset.PlatformIds = []string{connection.ProjectPlatformID(project)}
+		return nil
+	}
+
 	id, err := connection.DetectIdentity(context.Background(), conn.Client())
 	if err != nil {
 		return err
 	}
 	asset.Name = id.Name
 	asset.Platform = &inventory.Platform{}
-	connection.PlatformByName("aiven").Apply(asset.Platform)
+	connection.PlatformByName(connection.PlatformAccount).Apply(asset.Platform)
 	asset.PlatformIds = []string{id.PlatformID}
 	return nil
 }
