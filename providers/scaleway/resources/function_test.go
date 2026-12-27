@@ -83,3 +83,15 @@ func TestFunctionArgs(t *testing.T) {
 	assert.Nil(t, priv["readyAt"].Value)
 	assert.Equal(t, []any{}, priv["environmentVariableNames"].Value)
 }
+
+func TestFunctionArgsWithoutStatus(t *testing.T) {
+	// Synthetic: an answer without a status, which the SDK fills with its
+	// placeholder "unknown"; no target showed this.
+	var f function.Function
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"f3","status":""}`), &f))
+	assert.Equal(t, "", functionArgs(&f)["status"].Value)
+
+	var ns function.Namespace
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"ns2","status":""}`), &ns))
+	assert.Equal(t, "", functionNamespaceArgs(&ns)["status"].Value)
+}
