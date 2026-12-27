@@ -29,9 +29,10 @@ message ConnectReq {
   bool has_recording = 20;
   uint32 callback_server = 21;
   mondoo.mql.upstream.v1.UpstreamConfig upstream = 22;
-  // The host accepts finding streams on this connection's callback
-  // (OpenFindings, EmitFindings, CloseFindings). Set only when the host has a
-  // findings sink installed for the asset. A provider must not open a stream
+  // The host implements finding streams on this connection's callback
+  // (OpenFindings, EmitFindings, CloseFindings). It does not say that a
+  // findings sink is installed: the host answers OpenFindings with
+  // FAILED_PRECONDITION while it has none. A provider must not open a stream
   // when it is false: an older host does not implement the calls at all.
   bool finding_streams = 23;
 }

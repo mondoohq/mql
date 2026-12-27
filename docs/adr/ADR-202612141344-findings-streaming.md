@@ -67,9 +67,11 @@ Three unary calls on the `ProviderCallback` service (`plugin.proto`):
 each other the other way round, so there is no cycle, and the generated
 vtproto code marshals the FEX documents with their own vtproto methods.
 
-`ConnectReq` gets `bool finding_streams`: the host sets it when a sink is
-installed for the asset. A provider does not call `OpenFindings` when it is
-false.
+`ConnectReq` gets `bool finding_streams`: the host implements the three calls
+on the callback it hands to this connection. A provider does not call
+`OpenFindings` when it is false. The flag says nothing about a sink: the host
+answers `OpenFindings` with `FailedPrecondition` while no sink is installed
+for the asset.
 
 ### Provider side
 
@@ -84,7 +86,9 @@ goroutine emits, or each goroutine opens its own stream.
 advertise streams, when the callback has no stream support (a test fake, an
 older in-process callback), or when the host answers `Unimplemented` or
 `FailedPrecondition`. A resource treats that error as "no stream" and says so
-in its report.
+in its report. The SDK does not remember a `FailedPrecondition`: every
+`OpenFindings` asks the host, so a sink the host installs after the provider
+connected takes the next stream.
 
 The capability is carried without touching provider code: the SDK's gRPC
 server wraps the callback in `GRPCProviderCallbackClient` and gives it the
@@ -92,8 +96,8 @@ flag from `ConnectReq`, so every provider built against this SDK gets it.
 The `ProviderCallback` Go interface is unchanged; stream support is the
 separate interface `plugin.FindingsCallback`, which the runtime type-asserts.
 Builtin providers get the host's callback object directly, which implements
-`FindingsCallback`; they learn that no sink is installed from the
-`FailedPrecondition` answer.
+`FindingsCallback`. Every provider, builtin or not, learns that no sink is
+installed from the `FailedPrecondition` answer.
 
 ### Host side
 
@@ -106,8 +110,21 @@ cross-provider resource or field) points back at it, so one sink covers every
 provider connected for the asset. Runtimes opened for other assets
 (`NewRuntimeFrom`, asset resolution) do not inherit the sink.
 
-The sink must be installed before `Connect`: the flag is part of the connect
-request, so a provider connected earlier is never told it may stream.
+The host sets `finding_streams` on every connect that runs queries: the
+asset's main provider (`Runtime.Connect`, which discovery and asset
+resolution go through), the peers a query starts for a cross-provider
+resource or field, builtin and in-process providers. A reconnect after a
+provider crash replays the stored connect request, flag included. Connects
+that run no live query do not set it: mock connections and recordings
+(`MockConnect`, replay of a recording, which has no streamed findings to
+replay), the SBOM loader, and the probes IaC discovery runs to ask a provider
+whether a folder is its own, which are disconnected as soon as they answer.
+
+Whether a sink exists is decided when a stream is opened. A host installs the
+sink at any time before the query that streams, typically after discovery
+connected the asset's providers. A sink takes effect for the streams opened
+after it is installed. Removing it fails the streams still open on their next
+batch; replacing it sends their next batches to the new sink.
 
 Concurrency: several streams may be open at once on one runtime, from
 different resources and goroutines. The bookkeeping is guarded by a mutex that
@@ -200,8 +217,11 @@ not found.
   which does not implement the call. If a host advertised streams with a
   callback that cannot take them, its gRPC server answers `Unimplemented`,
   which the SDK reads the same way.
-- **New host, new provider, no sink.** The flag is false; the same as an old
-  host.
+- **New host, new provider, no sink.** The flag is set and `OpenFindings`
+  reaches the host, which answers `FailedPrecondition`; the SDK returns
+  `ErrFindingsUnsupported`, the same result as with an old host. The cost is
+  one refused call per stream a provider tries to open, which on a plain
+  `mql` run is one per streaming resource evaluated.
 
 ## Security implications
 
@@ -258,8 +278,10 @@ or field caches.
 ### Negative
 
 - MQL cannot see streamed findings; a policy cannot assert on them.
-- The sink must be installed before `Connect`. A host that installs it later
-  gets no streams from providers that are already connected.
+- A provider that tries to stream on a host without a sink pays one refused
+  call per stream. Remembering the refusal per connection would save it, but
+  would hide a sink installed after the first attempt, so the SDK asks every
+  time.
 - Streams are not recorded: a scan replayed from a recording has no streamed
   findings.
 - Sink calls are serialised per runtime.

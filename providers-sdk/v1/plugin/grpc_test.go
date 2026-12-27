@@ -133,13 +133,20 @@ func TestRecoverPanic(t *testing.T) {
 	})
 }
 
-// streamingHost is a host callback that takes finding streams.
+// streamingHost is a host callback that takes finding streams. With noSink
+// set it answers OpenFindings as a host without a findings sink does.
 type streamingHost struct {
 	ProviderCallback
 	opened int
+	calls  int
+	noSink bool
 }
 
 func (h *streamingHost) OpenFindings(*OpenFindingsReq) (*OpenFindingsRes, error) {
+	h.calls++
+	if h.noSink {
+		return nil, status.Error(codes.FailedPrecondition, "no findings sink is installed for this asset")
+	}
 	h.opened++
 	return &OpenFindingsRes{StreamId: "1"}, nil
 }
@@ -184,6 +191,21 @@ func TestGRPCCallbackFindings(t *testing.T) {
 		_, err := rt.OpenFindings("yara", "")
 		require.ErrorIs(t, err, ErrFindingsUnsupported)
 		assert.Equal(t, 0, host.opened, "the provider must not call a host that did not advertise streams")
+	})
+
+	t.Run("host has no sink yet, then installs one", func(t *testing.T) {
+		host := &streamingHost{noSink: true}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, true)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
+
+		// The refusal is not remembered: the next open asks the host again.
+		host.noSink = false
+		s, err := rt.OpenFindings("yara", "")
+		require.NoError(t, err)
+		require.NoError(t, s.Close(true, ""))
+		assert.Equal(t, 2, host.calls)
+		assert.Equal(t, 1, host.opened)
 	})
 
 	t.Run("host callback cannot stream", func(t *testing.T) {
