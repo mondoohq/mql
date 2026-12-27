@@ -71,3 +71,20 @@ func TestDNSZoneArgs(t *testing.T) {
 	// The domain's own zone and a subdomain's zone are two resources.
 	assert.NotEqual(t, apex["__id"].Value, www["__id"].Value)
 }
+
+func TestDomainAndZoneArgsWithoutStatus(t *testing.T) {
+	// Synthetic: answers without statuses, which the SDK fills with its
+	// placeholders "status_unknown", "feature_status_unknown" and "unknown"; no
+	// target showed this.
+	var d domain.DomainSummary
+	require.NoError(t, json.Unmarshal([]byte(`{"domain":"example.com","status":"","dnssec_status":"","auto_renew_status":""}`), &d))
+	args := domainArgs(&d)
+	assert.Equal(t, "", args["status"].Value)
+	assert.Equal(t, "", args["dnssecStatus"].Value)
+	assert.Equal(t, "", args["autoRenewStatus"].Value)
+	assert.Equal(t, false, args["dnssecEnabled"].Value)
+
+	var z domain.DNSZone
+	require.NoError(t, json.Unmarshal([]byte(`{"domain":"example.com","status":""}`), &z))
+	assert.Equal(t, "", dnsZoneArgs(&z)["status"].Value)
+}
