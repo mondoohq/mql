@@ -4,6 +4,7 @@
 package shell_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 	"go.mondoo.com/mql/cli/shell"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/testutils"
+	"go.mondoo.com/mql/utils/iox"
 )
 
 func localShell() *shell.ShellProgram {
@@ -31,6 +33,17 @@ func TestShell_RunOnce(t *testing.T) {
 	assert.NotPanics(t, func() {
 		_, _, _ = sh.RunOnce("mondoo { _.version }")
 	}, "should not panic on partial queries")
+}
+
+// `mql run --json` writes a JSON array to the same output, so a query that does not
+// compile must not put its error there.
+func TestShell_RunOnce_CompileErrorIsNotInTheOutput(t *testing.T) {
+	var out bytes.Buffer
+	sh := shell.NewShell(testutils.LinuxMock(), shell.WithOutput(&iox.IOWriter{Writer: &out}))
+	code, _, err := sh.RunOnce("mondoo.nope")
+	require.ErrorContains(t, err, "failed to compile")
+	assert.Nil(t, code)
+	assert.Empty(t, out.String())
 }
 
 func TestShell_Centos8(t *testing.T) {
