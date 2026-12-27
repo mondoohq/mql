@@ -5,6 +5,7 @@ package resources
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
@@ -537,10 +538,11 @@ func (r *mqlScalewayIamRule) projects() ([]any, error) {
 }
 
 // enumString returns the string of an SDK enum, or "" for the SDK's
-// unknown_* placeholder, which means the API sent no value.
+// placeholder, which means the API sent no value. The SDK spells it unknown_*,
+// *_unknown or unknown, depending on the product.
 func enumString[T ~string](v T) string {
 	s := string(v)
-	if len(s) > 8 && s[:8] == "unknown_" {
+	if s == "unknown" || strings.HasPrefix(s, "unknown_") || strings.HasSuffix(s, "_unknown") {
 		return ""
 	}
 	return s
