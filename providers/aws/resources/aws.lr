@@ -3324,6 +3324,20 @@ private aws.iam.policy @defaults("arn name") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the default version
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 
   // List of users attached to the policy
   attachedUsers() []aws.iam.user
@@ -3401,6 +3415,20 @@ private aws.iam.inlinePolicy @defaults("name entityType entityName") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the policy
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 }
 
 // AWS IAM service last-accessed record

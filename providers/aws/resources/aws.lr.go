@@ -9396,6 +9396,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.iam.policy.hasWildcardAllow": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamPolicy).GetHasWildcardAllow()).ToDataRes(types.Bool)
 	},
+	"aws.iam.policy.privilegeEscalationPaths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamPolicy).GetPrivilegeEscalationPaths()).ToDataRes(types.Array(types.Dict))
+	},
 	"aws.iam.policy.attachedUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamPolicy).GetAttachedUsers()).ToDataRes(types.Array(types.Resource("aws.iam.user")))
 	},
@@ -9449,6 +9452,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iam.inlinePolicy.hasWildcardAllow": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamInlinePolicy).GetHasWildcardAllow()).ToDataRes(types.Bool)
+	},
+	"aws.iam.inlinePolicy.privilegeEscalationPaths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamInlinePolicy).GetPrivilegeEscalationPaths()).ToDataRes(types.Array(types.Dict))
 	},
 	"aws.iam.serviceLastAccessed.serviceName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamServiceLastAccessed).GetServiceName()).ToDataRes(types.String)
@@ -55297,6 +55303,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsIamPolicy).HasWildcardAllow, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.iam.policy.privilegeEscalationPaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamPolicy).PrivilegeEscalationPaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.iam.policy.attachedUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamPolicy).AttachedUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -55375,6 +55385,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.inlinePolicy.hasWildcardAllow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamInlinePolicy).HasWildcardAllow, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.iam.inlinePolicy.privilegeEscalationPaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamInlinePolicy).PrivilegeEscalationPaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.iam.serviceLastAccessed.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -127023,25 +127037,26 @@ type mqlAwsIamPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamPolicyInternal
-	Arn                  plugin.TValue[string]
-	PolicyId             plugin.TValue[string]
-	Name                 plugin.TValue[string]
-	Description          plugin.TValue[string]
-	IsAttachable         plugin.TValue[bool]
-	AttachmentCount      plugin.TValue[int64]
-	CreatedAt            plugin.TValue[*time.Time]
-	UpdatedAt            plugin.TValue[*time.Time]
-	Scope                plugin.TValue[string]
-	Versions             plugin.TValue[[]any]
-	DefaultVersion       plugin.TValue[*mqlAwsIamPolicyversion]
-	Statements           plugin.TValue[[]any]
-	HasWildcardAllow     plugin.TValue[bool]
-	AttachedUsers        plugin.TValue[[]any]
-	AttachedRoles        plugin.TValue[[]any]
-	AttachedGroups       plugin.TValue[[]any]
-	LastAccessedServices plugin.TValue[[]any]
-	ValidationFindings   plugin.TValue[[]any]
-	Tags                 plugin.TValue[map[string]any]
+	Arn                      plugin.TValue[string]
+	PolicyId                 plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	IsAttachable             plugin.TValue[bool]
+	AttachmentCount          plugin.TValue[int64]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	Scope                    plugin.TValue[string]
+	Versions                 plugin.TValue[[]any]
+	DefaultVersion           plugin.TValue[*mqlAwsIamPolicyversion]
+	Statements               plugin.TValue[[]any]
+	HasWildcardAllow         plugin.TValue[bool]
+	PrivilegeEscalationPaths plugin.TValue[[]any]
+	AttachedUsers            plugin.TValue[[]any]
+	AttachedRoles            plugin.TValue[[]any]
+	AttachedGroups           plugin.TValue[[]any]
+	LastAccessedServices     plugin.TValue[[]any]
+	ValidationFindings       plugin.TValue[[]any]
+	Tags                     plugin.TValue[map[string]any]
 }
 
 // createAwsIamPolicy creates a new instance of this resource
@@ -127184,6 +127199,12 @@ func (c *mqlAwsIamPolicy) GetStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsIamPolicy) GetHasWildcardAllow() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardAllow, func() (bool, error) {
 		return c.hasWildcardAllow()
+	})
+}
+
+func (c *mqlAwsIamPolicy) GetPrivilegeEscalationPaths() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivilegeEscalationPaths, func() ([]any, error) {
+		return c.privilegeEscalationPaths()
 	})
 }
 
@@ -127356,12 +127377,13 @@ type mqlAwsIamInlinePolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsIamInlinePolicyInternal it will be used here
-	Name             plugin.TValue[string]
-	EntityType       plugin.TValue[string]
-	EntityName       plugin.TValue[string]
-	Document         plugin.TValue[any]
-	Statements       plugin.TValue[[]any]
-	HasWildcardAllow plugin.TValue[bool]
+	Name                     plugin.TValue[string]
+	EntityType               plugin.TValue[string]
+	EntityName               plugin.TValue[string]
+	Document                 plugin.TValue[any]
+	Statements               plugin.TValue[[]any]
+	HasWildcardAllow         plugin.TValue[bool]
+	PrivilegeEscalationPaths plugin.TValue[[]any]
 }
 
 // createAwsIamInlinePolicy creates a new instance of this resource
@@ -127431,6 +127453,12 @@ func (c *mqlAwsIamInlinePolicy) GetStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsIamInlinePolicy) GetHasWildcardAllow() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardAllow, func() (bool, error) {
 		return c.hasWildcardAllow()
+	})
+}
+
+func (c *mqlAwsIamInlinePolicy) GetPrivilegeEscalationPaths() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivilegeEscalationPaths, func() ([]any, error) {
+		return c.privilegeEscalationPaths()
 	})
 }
 

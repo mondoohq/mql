@@ -7976,6 +7976,7 @@ aws.iam.inlinePolicy.entityName 13.52.2
 aws.iam.inlinePolicy.entityType 13.52.2
 aws.iam.inlinePolicy.hasWildcardAllow 13.52.2
 aws.iam.inlinePolicy.name 13.52.2
+aws.iam.inlinePolicy.privilegeEscalationPaths 14.31.2
 aws.iam.inlinePolicy.statements 13.52.2
 aws.iam.instanceProfile 11.15.2
 aws.iam.instanceProfile.arn 11.15.2
@@ -8027,6 +8028,7 @@ aws.iam.policy.isAttachable 11.15.2
 aws.iam.policy.lastAccessedServices 13.52.2
 aws.iam.policy.name 11.15.2
 aws.iam.policy.policyId 11.15.2
+aws.iam.policy.privilegeEscalationPaths 14.31.2
 aws.iam.policy.scope 11.15.2
 aws.iam.policy.statements 13.32.2
 aws.iam.policy.tags 13.53.1
