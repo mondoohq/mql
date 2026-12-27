@@ -346,6 +346,15 @@ func (r *RestartableProvider) Disconnect(req *pp.DisconnectReq) (*pp.DisconnectR
 	return resp, err
 }
 
+// RetainsConnection reports whether a connection that was disconnected is
+// still kept, because connections of children name it as their parent.
+func (r *RestartableProvider) RetainsConnection(id uint32) bool {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	node, ok := r.connectionGraph.nodes[id]
+	return ok && !node.explicitlyConnected
+}
+
 // GetData implements plugin.ProviderPlugin.
 func (r *RestartableProvider) GetData(req *pp.DataReq) (*pp.DataRes, error) {
 	return r.plugin.GetData(req)

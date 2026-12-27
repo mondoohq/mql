@@ -414,12 +414,12 @@ func TestConnectTargetTimesOut(t *testing.T) {
 	// The abandoned connect still owns the sub-runtime, so closing it here
 	// would race a provider mid-handshake.
 	<-entered
-	assert.False(t, sub.isClosed, "the sub-runtime was closed while the connect was still running")
+	assert.False(t, sub.isClosed.Load(), "the sub-runtime was closed while the connect was still running")
 
 	// Once the connect finally returns, the watcher tears it down. Bounding
 	// must not mean leaking a runtime and the process behind it.
 	close(release)
-	require.Eventually(t, func() bool { return sub.isClosed }, 5*time.Second, 10*time.Millisecond,
+	require.Eventually(t, func() bool { return sub.isClosed.Load() }, 5*time.Second, 10*time.Millisecond,
 		"the abandoned connect never closed its runtime")
 }
 
@@ -434,7 +434,7 @@ func TestConnectTargetPassesThrough(t *testing.T) {
 
 	require.NoError(t, parent.connectTarget(sub, target, anchorLabel(anchor)))
 	assert.NotNil(t, sub.Provider.Connection, "the connection is on the sub-runtime")
-	assert.False(t, sub.isClosed)
+	assert.False(t, sub.isClosed.Load())
 }
 
 // A connect that fails outright closes its runtime immediately - there is
@@ -451,7 +451,7 @@ func TestConnectTargetClosesOnFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "connection refused")
 	assert.Contains(t, err.Error(), "srv/refused")
-	assert.True(t, sub.isClosed)
+	assert.True(t, sub.isClosed.Load())
 }
 
 // Asking a provider how to reach an asset is bounded too: MqlAsset can call an
@@ -522,7 +522,7 @@ func TestRuntimeForAsset(t *testing.T) {
 	// left for the coordinator to reap.
 	assert.Equal(t, []*Runtime{sub}, parent.subRuntimes)
 	parent.closeSubRuntimes()
-	assert.True(t, sub.isClosed)
+	assert.True(t, sub.isClosed.Load())
 }
 
 // The key is the caller's contract, and the asset needs a way to be reached.

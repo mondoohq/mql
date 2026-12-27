@@ -90,6 +90,9 @@ type coordinator struct {
 	unprocessedRuntimes []*Runtime
 	runtimes            map[string]*Runtime
 	runtimeCnt          int
+	// retainedRuntimes are closed runtimes that are still called back
+	// through, for the children connected through them (retainClosedRuntime).
+	retainedRuntimes []retainedRuntime
 	// mutex guards runningByID and the runtime bookkeeping. Lock order is
 	// mutex -> schema.sync -> providersMu: unsafeStartProvider holds mutex
 	// while it calls schema.Add (so a provider is never visible before its
@@ -192,7 +195,7 @@ func (c *coordinator) unsafeRefreshRuntimes() {
 	var remaining []*Runtime
 	for i := range c.unprocessedRuntimes {
 		rt := c.unprocessedRuntimes[i]
-		if rt.isClosed {
+		if rt.isClosed.Load() {
 			continue
 		}
 		if asset := rt.asset(); asset == nil || !c.unsafeSetAssetRuntime(asset, rt) {
@@ -225,7 +228,7 @@ func (c *coordinator) unsafeGetAssetRuntime(asset *inventory.Asset) *Runtime {
 func (c *coordinator) unsafeSetAssetRuntime(asset *inventory.Asset, runtime *Runtime) bool {
 	found := false
 	set := func(key string) {
-		if other := c.runtimes[key]; other != nil && other != runtime && !other.isClosed {
+		if other := c.runtimes[key]; other != nil && other != runtime && !other.isClosed.Load() {
 			return
 		}
 		c.runtimes[key] = runtime
@@ -263,6 +266,8 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 		}
 	}
 
+	c.unsafeRefreshRetainedRuntimes()
+
 	// Shut down providers that are no longer referenced by any runtime.
 	// Build a set of provider IDs still in use.
 	usedProviders := map[string]bool{}
@@ -273,6 +278,11 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 	}
 	for _, rt := range c.unprocessedRuntimes {
 		for _, id := range rt.ConnectedProviderIDs() {
+			usedProviders[id] = true
+		}
+	}
+	for _, retained := range c.retainedRuntimes {
+		for _, id := range retained.runtime.ConnectedProviderIDs() {
 			usedProviders[id] = true
 		}
 	}
@@ -297,6 +307,57 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 		defer c.connectionsLock.Unlock()
 		c.lastConnectionID = 0
 	}
+}
+
+// retainedRuntime is a closed runtime that is still called back through.
+type retainedRuntime struct {
+	runtime *Runtime
+	// closedWith are the providers the runtime had when it was first called
+	// back through after it was closed. Closing it disconnected them already.
+	closedWith map[*ConnectedProvider]struct{}
+}
+
+// retainClosedRuntime keeps counting the providers of a closed runtime as used
+// while its connection is kept for the children connected through it, so
+// RemoveRuntime does not shut down a provider the runtime started for them.
+//
+// A provider keeps a parent connection after its runtime is closed as long as
+// children connected through it are open (RestartableProvider.Disconnect),
+// and the children share the resources the parent connection created. Those
+// resources call other providers through the parent's runtime: a Kubernetes
+// Ingress asset reads the certificates of its TLS Secret through the
+// namespace runtime that discovered the Ingress. cnspec closes that runtime
+// once the children are connected, while they are still being scanned.
+func (c *coordinator) retainClosedRuntime(r *Runtime) {
+	if !r.retainedByChildren() {
+		return
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	for _, retained := range c.retainedRuntimes {
+		if retained.runtime == r {
+			return
+		}
+	}
+	c.retainedRuntimes = append(c.retainedRuntimes, retainedRuntime{
+		runtime:    r,
+		closedWith: r.connectedProviders(),
+	})
+}
+
+// unsafeRefreshRetainedRuntimes drops the retained runtimes whose connection is
+// not kept anymore, and with them the providers they connected after they
+// were closed. Only call this with a mutex lock around it!
+func (c *coordinator) unsafeRefreshRetainedRuntimes() {
+	var remaining []retainedRuntime
+	for _, retained := range c.retainedRuntimes {
+		if retained.runtime.retainedByChildren() {
+			remaining = append(remaining, retained)
+			continue
+		}
+		retained.runtime.releaseProvidersExcept(retained.closedWith)
+	}
+	c.retainedRuntimes = remaining
 }
 
 func (c *coordinator) GetRunningProvider(id string, update UpdateProvidersConfig) (*RunningProvider, error) {
