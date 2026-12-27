@@ -104,8 +104,11 @@ type FindingStreamCounts struct {
 }
 
 // OpenFindings opens a finding stream for source. scope says what the stream
-// covers (for example the path a scan started at); the host records it and
-// does not interpret it.
+// covers (for example the path a scan started at). The host passes it on in its
+// verdict without interpreting it, and a consumer closes earlier findings only
+// inside the scopes it lists: name everything the stream covers, and nothing it
+// does not. An empty scope says nothing about what was covered. A scope is at
+// most 4096 bytes long.
 //
 // It returns ErrFindingsUnsupported when the host does not accept finding
 // streams on this connection. Any other error means the host refused this

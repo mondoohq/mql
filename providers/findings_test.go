@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
 )
 
 // The end-to-end tests run a provider in a subprocess over go-plugin, the way
@@ -266,7 +268,7 @@ func TestFindingStreams_EndToEnd(t *testing.T) {
 		assert.Empty(t, first.Mrn, "the host clears provider-set identity")
 		assert.Equal(t, "rule_999", sink.docs[999].GetFex().Ref)
 
-		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Streams: 1, Accepted: 1000}}, r.FinishFindings())
+		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Scopes: []string{"/scan"}, Streams: 1, Accepted: 1000}}, r.FinishFindings())
 		assert.Empty(t, r.FinishFindings(), "FinishFindings resets the books")
 	})
 
@@ -366,7 +368,7 @@ func TestFindingStreams_EndToEnd(t *testing.T) {
 		assert.Equal(t, streamOutcome{Counts: plugin.FindingStreamCounts{Emitted: 300, Accepted: 300}}, out)
 		assert.Equal(t, 2, sink.batches)
 		assert.Len(t, sink.docs, 300)
-		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Streams: 1, Accepted: 300}}, r.FinishFindings())
+		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Scopes: []string{"/scan"}, Streams: 1, Accepted: 300}}, r.FinishFindings())
 	})
 
 	t.Run("a refused stream does not hide a sink installed later", func(t *testing.T) {
@@ -387,7 +389,11 @@ func TestFindingStreams_EndToEnd(t *testing.T) {
 		out = runStream(t, plug, conn, "yara", 5, "complete")
 		assert.Equal(t, streamOutcome{Unsupported: true}, out)
 		assert.Len(t, sink.docs, 5)
-		assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Streams: 1, Accepted: 5}}, r.FinishFindings())
+		v := r.FinishFindings()
+		require.Len(t, v, 1)
+		assert.Equal(t, uint64(5), v[0].Accepted)
+		assert.False(t, v[0].Complete, "the refused stream's findings are missing from the source")
+		assert.Equal(t, []string{"a stream was refused: no findings sink is installed"}, v[0].Reasons)
 	})
 
 	t.Run("one sink covers every provider of the runtime", func(t *testing.T) {
@@ -405,8 +411,8 @@ func TestFindingStreams_EndToEnd(t *testing.T) {
 
 		assert.Equal(t, map[string]int{"yara": 3, "clamav": 2}, sink.sources)
 		assert.Equal(t, []FindingSourceVerdict{
-			{Source: "clamav", Complete: true, Streams: 1, Accepted: 2},
-			{Source: "yara", Complete: true, Streams: 1, Accepted: 3},
+			{Source: "clamav", Complete: true, Scopes: []string{"/scan"}, Streams: 1, Accepted: 2},
+			{Source: "yara", Complete: true, Scopes: []string{"/scan"}, Streams: 1, Accepted: 3},
 		}, r.FinishFindings())
 	})
 }
@@ -682,4 +688,120 @@ func BenchmarkFindingStreamSubprocess(b *testing.B) {
 	b.StopTimer()
 	b.ReportMetric(float64(n*b.N)/b.Elapsed().Seconds(), "docs/s")
 	_ = r.FinishFindings()
+}
+
+func TestFindingsState_Scopes(t *testing.T) {
+	r := &Runtime{}
+	r.SetFindingsSink(&recordingSink{})
+	p := testRunningProvider("p", "yara")
+	run := func(scope string) error {
+		res, err := r.findings.open(p, &plugin.OpenFindingsReq{Source: "yara", Scope: scope})
+		if err != nil {
+			return err
+		}
+		_, err = r.findings.close(p, &plugin.CloseFindingsReq{StreamId: res.StreamId, Complete: true})
+		return err
+	}
+
+	// A complete scan of /tmp says so, and only /tmp: the consumer must not
+	// close findings elsewhere.
+	require.NoError(t, run("/tmp"))
+	assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Scopes: []string{"/tmp"}, Streams: 1}}, r.FinishFindings())
+
+	// Synthetic: a repeated scope is listed once, and one that says nothing is
+	// kept as such.
+	for _, scope := range []string{"/b", "/a", "/b", ""} {
+		require.NoError(t, run(scope))
+	}
+	assert.Equal(t, []FindingSourceVerdict{{Source: "yara", Complete: true, Scopes: []string{"/b", "/a", ""}, Streams: 4}}, r.FinishFindings())
+
+	// Synthetic: a scope over the limit is refused, and the source it was for is
+	// incomplete.
+	require.NoError(t, run("/a"))
+	assert.Equal(t, codes.InvalidArgument, status.Code(run("/"+strings.Repeat("a", 4096))))
+	v := r.FinishFindings()
+	require.Len(t, v, 1)
+	assert.False(t, v[0].Complete)
+	assert.Equal(t, []string{"/a"}, v[0].Scopes)
+
+	// Synthetic: more scopes than a verdict lists.
+	for i := range 257 {
+		require.NoError(t, run("/"+strconv.Itoa(i)))
+	}
+	v = r.FinishFindings()
+	require.Len(t, v, 1)
+	assert.False(t, v[0].Complete, "a scope is missing from the list")
+	assert.Len(t, v[0].Scopes, 256)
+}
+
+func TestValidateFindings_InvalidUTF8(t *testing.T) {
+	// Synthetic: a file name in Latin-1, "caf\xe9.txt", as a provider reads it
+	// from a Linux file system, in every kind of field that holds text.
+	const bad, want = "caf\xe9.txt", "caf\uFFFD.txt"
+	doc := streamedFinding("yara", 1)
+	f := doc.GetFex()
+	f.Summary = bad
+	f.Evidences[0].GetFile().Path = bad
+	f.Affects = []*fex.Affects{{Component: &fex.Component{
+		Id:          bad,
+		Identifiers: map[string]string{bad: "k", "path": bad},
+	}}}
+	sub := streamedFinding("yara", 2).GetFex()
+	sub.Summary = bad
+	f.SubFindings = []*fex.FindingExchange{sub}
+	_, err := proto.Marshal(doc)
+	require.Error(t, err, "protobuf refuses the document as the provider sent it")
+
+	accepted, rejected, _ := validateFindings("yara", []*fex.FindingDocument{doc})
+	require.Len(t, accepted, 1)
+	assert.Zero(t, rejected)
+	_, err = proto.Marshal(accepted[0])
+	require.NoError(t, err)
+	assert.Equal(t, want, f.Summary)
+	assert.Equal(t, want, f.Evidences[0].GetFile().Path)
+	assert.Equal(t, want, f.Affects[0].Component.Id)
+	assert.Equal(t, map[string]string{want: "k", "path": want}, f.Affects[0].Component.Identifiers)
+	assert.Equal(t, want, f.SubFindings[0].Summary)
+
+	// Synthetic: two ids that differ only in the invalid byte would become one,
+	// so such a document is refused instead.
+	badID := streamedFinding("yara", 3)
+	badID.GetFex().Id = bad
+	// Synthetic: a document that is over the limit only after the replacement.
+	grown := streamedFinding("yara", 4)
+	grown.GetFex().Summary = strings.Repeat("a\xe9", 30<<10)
+	accepted, rejected, _ = validateFindings("yara", []*fex.FindingDocument{badID, grown})
+	assert.Empty(t, accepted)
+	assert.Equal(t, 2, rejected)
+}
+
+func TestValidateFindings_SubFindings(t *testing.T) {
+	// Synthetic: sub-findings that break the rules a finding of its own has.
+	withSub := func(change func(*fex.FindingExchange)) *fex.FindingDocument {
+		doc := streamedFinding("yara", 1)
+		sub := streamedFinding("yara", 2).GetFex()
+		change(sub)
+		doc.GetFex().SubFindings = []*fex.FindingExchange{sub}
+		return doc
+	}
+	for name, change := range map[string]func(*fex.FindingExchange){
+		"no id":          func(f *fex.FindingExchange) { f.Id = "" },
+		"no ref":         func(f *fex.FindingExchange) { f.Ref = "" },
+		"another source": func(f *fex.FindingExchange) { f.Source.Name = "clamav" },
+		"nested deeper": func(f *fex.FindingExchange) {
+			f.SubFindings = []*fex.FindingExchange{streamedFinding("yara", 3).GetFex()}
+		},
+	} {
+		accepted, rejected, _ := validateFindings("yara", []*fex.FindingDocument{withSub(change)})
+		assert.Empty(t, accepted, name)
+		assert.Equal(t, 1, rejected, name)
+	}
+
+	good := withSub(func(f *fex.FindingExchange) { f.Source = nil })
+	accepted, rejected, _ := validateFindings("yara", []*fex.FindingDocument{good})
+	require.Len(t, accepted, 1)
+	assert.Zero(t, rejected)
+	sub := good.GetFex().SubFindings[0]
+	assert.Equal(t, "yara", sub.Source.Name, "a sub-finding without a source takes the stream's")
+	assert.Empty(t, sub.Mrn, "the host clears provider-set identity")
 }
