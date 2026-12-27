@@ -125,7 +125,13 @@ func normalizeFindingCategory(category string) (string, error) {
 
 // normalizeFindingSeverity lowercases and trims a severity and checks it
 // against the FEX severity rating names. The empty string means unknown.
+// Many rule formats call the lowest level "info" or "informational"; FEX
+// calls it "none", so those two words are read as none.
 func normalizeFindingSeverity(severity string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(severity)) {
+	case "info", "informational":
+		return "none", nil
+	}
 	return normalizeFindingEnum("severity", severity, findingExchangeSeverities)
 }
 
