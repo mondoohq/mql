@@ -78,6 +78,10 @@ scaleway @root {
   containerNamespaces() []scaleway.containerNamespace
   // Serverless Containers in all regions
   containers() []scaleway.container
+  // Domains registered or managed with Scaleway
+  domains() []scaleway.domain
+  // DNS zones
+  dnsZones() []scaleway.dnsZone
 }
 
 // Scaleway organization account
@@ -1728,4 +1732,83 @@ private scaleway.container @defaults("name image privacy httpsOnly") {
   namespace() scaleway.containerNamespace
   // Private Network the container is attached to; null when it is not attached
   privateNetwork() scaleway.vpc.privateNetwork
+}
+
+// Scaleway domain
+//
+// A domain registered with Scaleway, or an external one managed there: its
+// status, registrar, DNSSEC and automatic renewal, EPP status codes and
+// whether a transfer is locked, expiry, project, and DNS zones. Contact
+// details are not read.
+private scaleway.domain @defaults("name dnssecEnabled transferLocked expiresAt") {
+  // Domain name, for example example.com
+  name string
+  // Status, for example active or expired
+  status string
+  // Registrar managing the domain
+  registrar string
+  // Whether the domain is external (Scaleway is not its registrar)
+  external bool
+  // Status of DNSSEC
+  //
+  // One of enabling, enabled, disabling or disabled; the set may grow.
+  dnssecStatus string
+  // Whether DNSSEC is enabled
+  dnssecEnabled bool
+  // Status of automatic renewal
+  //
+  // One of enabling, enabled, disabling or disabled; the set may grow.
+  autoRenewStatus string
+  // Whether automatic renewal is enabled
+  autoRenewEnabled bool
+  // EPP status codes, for example clientTransferProhibited
+  eppCodes []string
+  // Whether a transfer to another registrar is prohibited (clientTransferProhibited)
+  transferLocked bool
+  // Whether an ownership change is in progress
+  pendingTrade bool
+  // When the domain was created
+  createdAt time
+  // When the domain was last updated
+  updatedAt time
+  // When the domain registration expires
+  expiresAt time
+  // Project the domain belongs to
+  project() scaleway.project
+  // DNS zones of the domain
+  dnsZones() []scaleway.dnsZone
+}
+
+// Scaleway DNS zone
+//
+// A DNS zone (a domain or one of its subdomains): its name servers, status,
+// linked products, project, and domain. Record values and TSIG keys are not
+// read.
+private scaleway.dnsZone @defaults("name status") {
+  // Fully qualified zone name, for example www.example.com
+  name string
+  // Domain the zone belongs to, for example example.com
+  domainName string
+  // Subdomain of the zone; empty for the domain's own zone
+  subdomain string
+  // Status
+  //
+  // One of active, pending, error or locked; the set may grow.
+  status string
+  // Status message
+  message string
+  // Name servers the zone uses
+  nameservers []string
+  // Scaleway's default name servers for the zone
+  defaultNameservers []string
+  // Primary name servers the zone is copied from, when it is a secondary zone
+  primaryNameservers []string
+  // Scaleway products the zone is linked to, for example vpc
+  linkedProducts []string
+  // When the zone was last updated
+  updatedAt time
+  // Project the zone belongs to
+  project() scaleway.project
+  // Domain the zone belongs to; null when it is not one of the organization's domains
+  domain() scaleway.domain
 }

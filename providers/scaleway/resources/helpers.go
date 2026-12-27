@@ -36,6 +36,7 @@ const (
 	permKeyManagerReadOnly    = "KeyManagerReadOnly"
 	permFunctionsReadOnly     = "FunctionsReadOnly"
 	permContainersReadOnly    = "ContainersReadOnly"
+	permDomainsDNSReadOnly    = "DomainsDNSReadOnly"
 )
 
 func conn(runtime *plugin.Runtime) *connection.ScalewayConnection {

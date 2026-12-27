@@ -17,8 +17,8 @@ you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
 `RelationalDatabasesReadOnly`, `RedisReadOnly`, `AuditTrailReadOnly`,
-`SecretManagerReadOnly`, `KeyManagerReadOnly`, `FunctionsReadOnly` and
-`ContainersReadOnly` permission sets, scoped to the organization, cover
+`SecretManagerReadOnly`, `KeyManagerReadOnly`, `FunctionsReadOnly`,
+`ContainersReadOnly` and `DomainsDNSReadOnly` permission sets, scoped to the organization, cover
 everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
@@ -142,6 +142,12 @@ mql> scaleway.containers.where(privacy == "public" || httpsOnly == false) { name
 
 Only the names of environment variables are read, never their values.
 
+**Domains without DNSSEC, transfer lock or automatic renewal**
+
+```shell
+mql> scaleway.domains.where(dnssecEnabled == false || transferLocked == false || autoRenewEnabled == false) { name dnssecStatus eppCodes expiresAt }
+```
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -232,7 +238,8 @@ are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
 `k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,
 `functionNamespaces`, `functions`, `containerNamespaces`, `containers`) are
-collected from every region and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
+collected from every region and carry their `region`; `domains` and `dnsZones`
+are global; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:
 `server.securityGroup`, `server.publicIps`, `apiKey.user`,
