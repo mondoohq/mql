@@ -64,6 +64,8 @@ scaleway @root {
   rdbInstances() []scaleway.rdb.instance
   // Managed Database for Redis clusters in all zones
   redisClusters() []scaleway.redis.cluster
+  // Audit Trail settings of every region Audit Trail is offered in
+  auditTrails() []scaleway.auditTrail
 }
 
 // Scaleway organization account
@@ -1283,4 +1285,100 @@ private scaleway.auditTrail.event @defaults("recordedAt productName methodName s
   user() scaleway.iam.user
   // Application that made the call; null when a user made it
   application() scaleway.iam.application
+}
+
+// Scaleway Audit Trail settings of one region
+//
+// The organization's Audit Trail in a region: whether its events are
+// forwarded to Cockpit and to which project, the predefined and custom alert
+// rules, and the export jobs that copy events to an Object Storage bucket.
+private scaleway.auditTrail @defaults("region cockpitForwardingEnabled") {
+  // Region, for example fr-par
+  region string
+  // Whether events are forwarded to Cockpit
+  cockpitForwardingEnabled bool
+  // Project whose Cockpit receives the events; null when forwarding is disabled
+  cockpitProject() scaleway.project
+  // Predefined alert rules
+  alertRules() []scaleway.auditTrail.alertRule
+  // Custom alert rules
+  customAlertRules() []scaleway.auditTrail.customAlertRule
+  // Export jobs
+  exportJobs() []scaleway.auditTrail.exportJob
+}
+
+// Scaleway Audit Trail predefined alert rule
+private scaleway.auditTrail.alertRule @defaults("name enabled") {
+  // Alert rule ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status
+  //
+  // One of enabled, disabled, enabling or disabling; the set may grow.
+  status string
+  // Whether the rule is enabled
+  enabled bool
+  // Region, for example fr-par
+  region string
+}
+
+// Scaleway Audit Trail custom alert rule
+private scaleway.auditTrail.customAlertRule @defaults("name severity enabled") {
+  // Alert rule ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status
+  //
+  // One of enabled, disabled, enabling or disabling; the set may grow.
+  status string
+  // Whether the rule is enabled
+  enabled bool
+  // Common Expression Language query the events are matched against
+  query string
+  // How far back the rule looks for matching events, in seconds
+  evaluationWindowSeconds int
+  // Matching events needed within the window to fire the alert
+  occurrences int
+  // Severity
+  //
+  // One of info, warning, error or critical; the set may grow.
+  severity string
+  // When the rule was created
+  createdAt time
+  // When the rule was last updated
+  updatedAt time
+  // Region, for example fr-par
+  region string
+}
+
+// Scaleway Audit Trail export job
+private scaleway.auditTrail.exportJob @defaults("name lastStatus lastRunAt") {
+  // Export job ID
+  id string
+  // Name
+  name string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the export job was created
+  createdAt time
+  // When the export job last ran; null if it never ran
+  lastRunAt time
+  // Result of the last run
+  //
+  // Either success or failure; null if the job never ran.
+  lastStatus string
+  // Object Storage bucket the events are exported to
+  //
+  // Null when the bucket is not one of the organization's buckets.
+  bucket() scaleway.object.bucket
+  // Object key prefix of the exported files
+  prefix string
 }

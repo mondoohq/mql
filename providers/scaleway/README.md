@@ -18,7 +18,7 @@ you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
 `RelationalDatabasesReadOnly`, `RedisReadOnly` and `AuditTrailReadOnly`
 permission sets, scoped to the organization, cover everything the provider
-reads. `AuditTrailReadOnly` is needed only for `lastActivity`.
+reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
 
@@ -111,6 +111,18 @@ principal made, from the 90 days Audit Trail keeps. Audit Trail records the
 principal of a call, not the API key it used, so activity is per user or
 application rather than per key.
 
+**Regions whose Audit Trail is not forwarded to Cockpit, or has no enabled alert rule**
+
+```shell
+mql> scaleway.auditTrails { region cockpitForwardingEnabled alertRules.where(enabled).length customAlertRules.where(enabled).length }
+```
+
+**Audit Trail exports whose last run failed**
+
+```shell
+mql> scaleway.auditTrails { exportJobs.where(lastStatus == "failure") { name lastRunAt bucket.name } }
+```
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -199,8 +211,8 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 `instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
-`k8sClusters`, `rdbInstances`) are collected from every region and carry their
-`region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
+`k8sClusters`, `rdbInstances`, `auditTrails`) are collected from every region
+and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:
 `server.securityGroup`, `server.publicIps`, `apiKey.user`,

@@ -48,6 +48,10 @@ const (
 	ResourceScalewayRdbInstance               string = "scaleway.rdb.instance"
 	ResourceScalewayRedisCluster              string = "scaleway.redis.cluster"
 	ResourceScalewayAuditTrailEvent           string = "scaleway.auditTrail.event"
+	ResourceScalewayAuditTrail                string = "scaleway.auditTrail"
+	ResourceScalewayAuditTrailAlertRule       string = "scaleway.auditTrail.alertRule"
+	ResourceScalewayAuditTrailCustomAlertRule string = "scaleway.auditTrail.customAlertRule"
+	ResourceScalewayAuditTrailExportJob       string = "scaleway.auditTrail.exportJob"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -181,6 +185,22 @@ func init() {
 		"scaleway.auditTrail.event": {
 			// to override args, implement: initScalewayAuditTrailEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayAuditTrailEvent,
+		},
+		"scaleway.auditTrail": {
+			// to override args, implement: initScalewayAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrail,
+		},
+		"scaleway.auditTrail.alertRule": {
+			// to override args, implement: initScalewayAuditTrailAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailAlertRule,
+		},
+		"scaleway.auditTrail.customAlertRule": {
+			// to override args, implement: initScalewayAuditTrailCustomAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailCustomAlertRule,
+		},
+		"scaleway.auditTrail.exportJob": {
+			// to override args, implement: initScalewayAuditTrailExportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailExportJob,
 		},
 	}
 }
@@ -318,6 +338,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.redisClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetRedisClusters()).ToDataRes(types.Array(types.Resource("scaleway.redis.cluster")))
+	},
+	"scaleway.auditTrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetAuditTrails()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -1681,6 +1704,105 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.auditTrail.event.application": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayAuditTrailEvent).GetApplication()).ToDataRes(types.Resource("scaleway.iam.application"))
 	},
+	"scaleway.auditTrail.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.cockpitForwardingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCockpitForwardingEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.cockpitProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCockpitProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.auditTrail.alertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetAlertRules()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.alertRule")))
+	},
+	"scaleway.auditTrail.customAlertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCustomAlertRules()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.customAlertRule")))
+	},
+	"scaleway.auditTrail.exportJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetExportJobs()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.exportJob")))
+	},
+	"scaleway.auditTrail.alertRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.alertRule.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.customAlertRule.query": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetQuery()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.evaluationWindowSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetEvaluationWindowSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.auditTrail.customAlertRule.occurrences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetOccurrences()).ToDataRes(types.Int)
+	},
+	"scaleway.auditTrail.customAlertRule.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetSeverity()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.customAlertRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.customAlertRule.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.auditTrail.exportJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.exportJob.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.exportJob.lastStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetLastStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetBucket()).ToDataRes(types.Resource("scaleway.object.bucket"))
+	},
+	"scaleway.auditTrail.exportJob.prefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetPrefix()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1783,6 +1905,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.redisClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).RedisClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).AuditTrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3725,6 +3851,154 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayAuditTrailEvent).Application, ok = plugin.RawToTValue[*mqlScalewayIamApplication](v.Value, v.Error)
 		return
 	},
+	"scaleway.auditTrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.cockpitForwardingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CockpitForwardingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.cockpitProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CockpitProject, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).AlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CustomAlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).ExportJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.alertRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.query": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Query, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.evaluationWindowSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).EvaluationWindowSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.occurrences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Occurrences, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.exportJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.lastStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).LastStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Bucket, ok = plugin.RawToTValue[*mqlScalewayObjectBucket](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.prefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Prefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3776,6 +4050,7 @@ type mqlScaleway struct {
 	LoadBalancers          plugin.TValue[[]any]
 	RdbInstances           plugin.TValue[[]any]
 	RedisClusters          plugin.TValue[[]any]
+	AuditTrails            plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -4144,6 +4419,22 @@ func (c *mqlScaleway) GetRedisClusters() *plugin.TValue[[]any] {
 		}
 
 		return c.redisClusters()
+	})
+}
+
+func (c *mqlScaleway) GetAuditTrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditTrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "auditTrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditTrails()
 	})
 }
 
@@ -8666,4 +8957,385 @@ func (c *mqlScalewayAuditTrailEvent) GetApplication() *plugin.TValue[*mqlScalewa
 
 		return c.application()
 	})
+}
+
+// mqlScalewayAuditTrail for the scaleway.auditTrail resource
+type mqlScalewayAuditTrail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayAuditTrailInternal
+	Region                   plugin.TValue[string]
+	CockpitForwardingEnabled plugin.TValue[bool]
+	CockpitProject           plugin.TValue[*mqlScalewayProject]
+	AlertRules               plugin.TValue[[]any]
+	CustomAlertRules         plugin.TValue[[]any]
+	ExportJobs               plugin.TValue[[]any]
+}
+
+// createScalewayAuditTrail creates a new instance of this resource
+func createScalewayAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrail) MqlName() string {
+	return "scaleway.auditTrail"
+}
+
+func (c *mqlScalewayAuditTrail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrail) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayAuditTrail) GetCockpitForwardingEnabled() *plugin.TValue[bool] {
+	return &c.CockpitForwardingEnabled
+}
+
+func (c *mqlScalewayAuditTrail) GetCockpitProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.CockpitProject, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "cockpitProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.cockpitProject()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "alertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.alertRules()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetCustomAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomAlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "customAlertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customAlertRules()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetExportJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExportJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "exportJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.exportJobs()
+	})
+}
+
+// mqlScalewayAuditTrailAlertRule for the scaleway.auditTrail.alertRule resource
+type mqlScalewayAuditTrailAlertRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayAuditTrailAlertRuleInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Region      plugin.TValue[string]
+}
+
+// createScalewayAuditTrailAlertRule creates a new instance of this resource
+func createScalewayAuditTrailAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailAlertRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.alertRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) MqlName() string {
+	return "scaleway.auditTrail.alertRule"
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+// mqlScalewayAuditTrailCustomAlertRule for the scaleway.auditTrail.customAlertRule resource
+type mqlScalewayAuditTrailCustomAlertRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayAuditTrailCustomAlertRuleInternal it will be used here
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	Enabled                 plugin.TValue[bool]
+	Query                   plugin.TValue[string]
+	EvaluationWindowSeconds plugin.TValue[int64]
+	Occurrences             plugin.TValue[int64]
+	Severity                plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Region                  plugin.TValue[string]
+}
+
+// createScalewayAuditTrailCustomAlertRule creates a new instance of this resource
+func createScalewayAuditTrailCustomAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailCustomAlertRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.customAlertRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) MqlName() string {
+	return "scaleway.auditTrail.customAlertRule"
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetQuery() *plugin.TValue[string] {
+	return &c.Query
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetEvaluationWindowSeconds() *plugin.TValue[int64] {
+	return &c.EvaluationWindowSeconds
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetOccurrences() *plugin.TValue[int64] {
+	return &c.Occurrences
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+// mqlScalewayAuditTrailExportJob for the scaleway.auditTrail.exportJob resource
+type mqlScalewayAuditTrailExportJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayAuditTrailExportJobInternal
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Tags       plugin.TValue[[]any]
+	CreatedAt  plugin.TValue[*time.Time]
+	LastRunAt  plugin.TValue[*time.Time]
+	LastStatus plugin.TValue[string]
+	Bucket     plugin.TValue[*mqlScalewayObjectBucket]
+	Prefix     plugin.TValue[string]
+}
+
+// createScalewayAuditTrailExportJob creates a new instance of this resource
+func createScalewayAuditTrailExportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailExportJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.exportJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailExportJob) MqlName() string {
+	return "scaleway.auditTrail.exportJob"
+}
+
+func (c *mqlScalewayAuditTrailExportJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetLastStatus() *plugin.TValue[string] {
+	return &c.LastStatus
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetBucket() *plugin.TValue[*mqlScalewayObjectBucket] {
+	return plugin.GetOrCompute[*mqlScalewayObjectBucket](&c.Bucket, func() (*mqlScalewayObjectBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail.exportJob", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayObjectBucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetPrefix() *plugin.TValue[string] {
+	return &c.Prefix
 }
