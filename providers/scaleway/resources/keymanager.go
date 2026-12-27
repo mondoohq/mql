@@ -20,11 +20,7 @@ func (r *mqlScaleway) keyManagerKeys() ([]any, error) {
 	api := keymanager.NewAPI(c.Client())
 	orgID := c.OrganizationID()
 	keys, err := listAllRegions(r.MqlRuntime, api.Regions(), permKeyManagerReadOnly, func(region scw.Region) ([]*keymanager.Key, error) {
-		resp, err := api.ListKeys(&keymanager.ListKeysRequest{Region: region, OrganizationID: &orgID}, scw.WithAllPages())
-		if err != nil {
-			return nil, err
-		}
-		return resp.Keys, nil
+		return listKeys(api, region, orgID)
 	})
 	if err != nil {
 		return nil, err
@@ -42,6 +38,21 @@ func (r *mqlScaleway) keyManagerKeys() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// listKeys lists every key of a region, those scheduled for deletion included.
+func listKeys(api *keymanager.API, region scw.Region, orgID string) ([]*keymanager.Key, error) {
+	return listBothDeletionStates(func(k *keymanager.Key) string { return k.ID }, func(scheduled bool) ([]*keymanager.Key, error) {
+		resp, err := api.ListKeys(&keymanager.ListKeysRequest{
+			Region:               region,
+			OrganizationID:       &orgID,
+			ScheduledForDeletion: scheduled,
+		}, scw.WithAllPages())
+		if err != nil {
+			return nil, err
+		}
+		return resp.Keys, nil
+	})
 }
 
 // keyUsage names the usage a key was created for and its algorithm: exactly

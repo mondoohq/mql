@@ -9,8 +9,11 @@ import (
 	"time"
 
 	secret "github.com/scaleway/scaleway-sdk-go/api/secret/v1beta1"
+	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestSecretArgs(t *testing.T) {
@@ -77,4 +80,55 @@ func TestSecretVersionArgs(t *testing.T) {
 	assert.Equal(t, "disabled", old["status"].Value)
 	// Two revisions of one secret are two resources.
 	assert.NotEqual(t, latest["__id"].Value, old["__id"].Value)
+}
+
+func TestListSecretsIncludesScheduledForDeletion(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/secret-manager/#path-secrets-list-secrets
+	// s2 is scheduled between the two calls, so both answers have it.
+	client := deletionStateClient(t,
+		`{"secrets":[{"id":"s1","name":"live"},{"id":"s2","name":"moving"}],"total_count":2}`,
+		`{"secrets":[{"id":"s2","name":"moving"},{"id":"s3","name":"going","deletion_requested_at":"2026-12-01T00:00:00Z"}],"total_count":2}`)
+	got, err := listSecrets(secret.NewAPI(client), scw.RegionFrPar, "org-1")
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	assert.Equal(t, "s1", got[0].ID)
+	assert.Equal(t, "s2", got[1].ID)
+	assert.Equal(t, "s3", got[2].ID)
+	assert.NotNil(t, secretArgs(got[2])["deletionRequestedAt"].Value)
+}
+
+func TestSecretKey(t *testing.T) {
+	// Synthetic: a secret encrypted by a customer key, by a customer key no
+	// list has, and by Secret Manager's own key; no target showed this.
+	runtime := testRuntime()
+	rt, err := root(runtime)
+	require.NoError(t, err)
+	k, err := CreateResource(runtime, "scaleway.keyManager.key", map[string]*llx.RawData{
+		"__id": llx.StringData("scaleway.keyManager.key/k1"),
+		"id":   llx.StringData("k1"),
+	})
+	require.NoError(t, err)
+	rt.KeyManagerKeys = plugin.TValue[[]any]{Data: []any{k}, State: plugin.StateIsSet}
+
+	withKey := func(id, keyID string) *mqlScalewaySecret {
+		res, err := CreateResource(runtime, "scaleway.secret", map[string]*llx.RawData{
+			"__id": llx.StringData("scaleway.secret/" + id),
+			"id":   llx.StringData(id),
+		})
+		require.NoError(t, err)
+		s := res.(*mqlScalewaySecret)
+		s.cacheKeyID = keyID
+		return s
+	}
+
+	found := withKey("s1", "k1").GetKey()
+	require.NoError(t, found.Error)
+	assert.Same(t, k, found.Data)
+
+	missing := withKey("s2", "k-gone").GetKey()
+	assert.ErrorIs(t, missing.Error, llx.ErrNotFound, "a customer key that is not found must not read as no customer key")
+
+	own := withKey("s3", "").GetKey()
+	require.NoError(t, own.Error)
+	assert.True(t, own.IsNull())
 }
