@@ -43,6 +43,8 @@ extend-ignore-re = [
 gost = "gost"
 # AIDE attributes: ANF (allow new file) and ARF (allow removed file).
 anf = "anf"
+# Amazon Braket, the IAM service prefix `braket:`.
+braket = "braket"
 # GlassFish and Payara system properties: `com.sun.aas.installRoot`.
 aas = "aas"
 # Solaris ipadm interface property lso (large send offload).
