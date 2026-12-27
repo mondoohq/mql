@@ -148,6 +148,13 @@ Only the names of environment variables are read, never their values.
 mql> scaleway.domains.where(dnssecEnabled == false || transferLocked == false || autoRenewEnabled == false) { name dnssecStatus eppCodes expiresAt }
 ```
 
+**Custom images that every Scaleway customer can use, and what servers boot from**
+
+```shell
+mql> scaleway.instanceImages.where(public) { name zone fromServer.name }
+mql> scaleway.instanceServers { name image { name public createdAt } }
+```
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -233,7 +240,8 @@ mql> scaleway.organization { name loginPasswordEnabled loginSamlEnabled maxApiKe
 The root `scaleway` resource lists everything else. Organization-wide resources
 (`projects`, `iamUsers`, `iamApiKeys`, `iamApplications`, `iamGroups`,
 `iamPolicies`) are read once; zonal Instance resources (`instanceServers`,
-`instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
+`instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`,
+`instanceImages`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
 `k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,

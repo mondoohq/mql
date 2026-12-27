@@ -56,6 +56,8 @@ type mqlScalewayInstanceServerInternal struct {
 	// cachePrivateNetworkIDs holds the Private Networks of the server's
 	// private NICs.
 	cachePrivateNetworkIDs []string
+	// cacheImage is the image the server answer embeds.
+	cacheImage *instance.Image
 }
 
 func (r *mqlScaleway) instanceServers() ([]any, error) {
@@ -86,6 +88,7 @@ func (r *mqlScaleway) instanceServers() ([]any, error) {
 		srv.cachePublicIPIDs = serverPublicIPIDs(s)
 		srv.cacheVolumeIDs = serverVolumeIDs(s)
 		srv.cachePrivateNetworkIDs = serverPrivateNetworkIDs(s)
+		srv.cacheImage = s.Image
 		out = append(out, res)
 	}
 	return out, nil
@@ -608,4 +611,94 @@ func (r *mqlScalewayInstanceSnapshot) baseVolume() (*mqlScalewayInstanceVolume, 
 		return nil, nil
 	}
 	return v, nil
+}
+
+// ---- images ----
+
+type mqlScalewayInstanceImageInternal struct {
+	cacheFromServerID string
+	cacheProjectID    string
+}
+
+// image builds the server's image from the copy the server answer embeds,
+// so it costs no call. A marketplace image is not in the organization's
+// image list, which only holds images it owns.
+func (r *mqlScalewayInstanceServer) image() (*mqlScalewayInstanceImage, error) {
+	if r.cacheImage == nil || r.cacheImage.ID == "" {
+		r.Image.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newImage(r.MqlRuntime, r.cacheImage)
+}
+
+func (r *mqlScaleway) instanceImages() ([]any, error) {
+	images, err := listInstanceZones(r.MqlRuntime, func(api *instance.API, org *string, z scw.Zone) ([]*instance.Image, error) {
+		resp, err := api.ListImages(&instance.ListImagesRequest{Zone: z, Organization: org}, scw.WithAllPages())
+		if err != nil {
+			return nil, err
+		}
+		return resp.Images, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(images))
+	for _, img := range images {
+		if img == nil {
+			continue
+		}
+		res, err := newImage(r.MqlRuntime, img)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func newImage(runtime *plugin.Runtime, img *instance.Image) (*mqlScalewayInstanceImage, error) {
+	res, err := CreateResource(runtime, "scaleway.instance.image", instanceImageArgs(img))
+	if err != nil {
+		return nil, err
+	}
+	out := res.(*mqlScalewayInstanceImage)
+	out.cacheFromServerID = img.FromServer
+	out.cacheProjectID = img.Project
+	return out, nil
+}
+
+func instanceImageArgs(img *instance.Image) map[string]*llx.RawData {
+	rootSize := llx.NilData
+	if img.RootVolume != nil {
+		rootSize = llx.IntData(sizeInGB(img.RootVolume.Size))
+	}
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData("scaleway.instance.image/" + img.ID),
+		"id":               llx.StringData(img.ID),
+		"name":             llx.StringData(img.Name),
+		"arch":             llx.StringData(enumString(img.Arch)),
+		"state":            llx.StringData(enumString(img.State)),
+		"public":           llx.BoolData(img.Public),
+		"zone":             llx.StringData(string(img.Zone)),
+		"tags":             llx.ArrayData(tagsToAny(img.Tags), types.String),
+		"createdAt":        llx.TimeDataPtr(img.CreationDate),
+		"updatedAt":        llx.TimeDataPtr(img.ModificationDate),
+		"rootVolumeSizeGb": rootSize,
+	}
+}
+
+func (r *mqlScalewayInstanceImage) fromServer() (*mqlScalewayInstanceServer, error) {
+	srv, ok, err := serverByID(r.MqlRuntime, r.cacheFromServerID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.FromServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return srv, nil
+}
+
+func (r *mqlScalewayInstanceImage) project() (*mqlScalewayProject, error) {
+	return setProject(r.MqlRuntime, &r.Project, r.cacheProjectID)
 }

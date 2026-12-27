@@ -261,6 +261,19 @@ scaleway.iamApplications 14.0.0
 scaleway.iamGroups 14.0.0
 scaleway.iamPolicies 14.0.0
 scaleway.iamUsers 14.0.0
+scaleway.instance.image 14.1.2
+scaleway.instance.image.arch 14.1.2
+scaleway.instance.image.createdAt 14.1.2
+scaleway.instance.image.fromServer 14.1.2
+scaleway.instance.image.id 14.1.2
+scaleway.instance.image.name 14.1.2
+scaleway.instance.image.project 14.1.2
+scaleway.instance.image.public 14.1.2
+scaleway.instance.image.rootVolumeSizeGb 14.1.2
+scaleway.instance.image.state 14.1.2
+scaleway.instance.image.tags 14.1.2
+scaleway.instance.image.updatedAt 14.1.2
+scaleway.instance.image.zone 14.1.2
 scaleway.instance.ip 14.0.0
 scaleway.instance.ip.address 14.0.0
 scaleway.instance.ip.id 14.0.0
@@ -309,6 +322,7 @@ scaleway.instance.server.dynamicIpRequired 14.0.0
 scaleway.instance.server.endOfService 14.0.0
 scaleway.instance.server.hostname 14.0.0
 scaleway.instance.server.id 14.0.0
+scaleway.instance.server.image 14.1.2
 scaleway.instance.server.imageId 14.0.0
 scaleway.instance.server.imageName 14.0.0
 scaleway.instance.server.name 14.0.0
@@ -349,6 +363,7 @@ scaleway.instance.volume.tags 14.0.0
 scaleway.instance.volume.type 14.0.0
 scaleway.instance.volume.updatedAt 14.0.0
 scaleway.instance.volume.zone 14.0.0
+scaleway.instanceImages 14.1.2
 scaleway.instanceIps 14.0.0
 scaleway.instanceSecurityGroups 14.0.0
 scaleway.instanceServers 14.0.0
