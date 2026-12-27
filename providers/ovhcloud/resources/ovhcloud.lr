@@ -431,7 +431,7 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Identifier of the flavor (instance type)
   //
   // Deprecated in favor of flavor, reachable as `flavor.id`.
-  flavorId @maturity("deprecated") string
+  flavorId @maturity("deprecated") @replaced_by("ovhcloud.cloud.project.instance.flavor") string
   // Name of the flavor, for example `b3-8`
   flavorName string
   // Flavor (instance type) of the instance
@@ -439,7 +439,7 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Identifier of the image the instance was built from
   //
   // Deprecated in favor of image, reachable as `image.id`.
-  imageId @maturity("deprecated") string
+  imageId @maturity("deprecated") @replaced_by("ovhcloud.cloud.project.instance.image") string
   // Name of the image the instance was built from
   imageName string
   // Image the instance was built from
@@ -447,7 +447,7 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Identifier of the SSH key installed at creation
   //
   // Deprecated in favor of sshKey, reachable as `sshKey.id`.
-  sshKeyId @maturity("deprecated") string
+  sshKeyId @maturity("deprecated") @replaced_by("ovhcloud.cloud.project.instance.sshKey") string
   // SSH key installed at creation
   sshKey() ovhcloud.cloud.project.sshKey
   // Block storage volumes attached to the instance
@@ -983,7 +983,7 @@ private ovhcloud.cloud.project.flavor @defaults("name region") {
   vcpus int
   // Memory in GB
   ramGb int
-  // Disk size in GB
+  // Root disk size in GB
   diskGb int
   // Whether the flavor is in stock
   available bool
