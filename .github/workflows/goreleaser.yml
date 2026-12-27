@@ -241,8 +241,7 @@ jobs:
             echo "Error: Access token is empty"
             exit 1
           fi
-          PREFIX="${TSIGN_ACCESS_TOKEN:0:8}"
-          echo "Access token prefix: ${PREFIX}..."
+          echo "::add-mask::$TSIGN_ACCESS_TOKEN"
           echo "TSIGN_ACCESS_TOKEN=$TSIGN_ACCESS_TOKEN" >> $GITHUB_OUTPUT
 
       - name: Install Quill for Mac Signing and Notarization

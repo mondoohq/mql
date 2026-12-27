@@ -488,3 +488,19 @@ func TestSpdxIdentityCommentWithoutTechniqueOrScore(t *testing.T) {
 	assert.Equal(t, "mondoo:identity:name: left-pad (confidence 0.8)\n"+
 		"mondoo:identity:version: 1.3.0 by filename from left-pad-1.3.0.tgz", comment)
 }
+
+// Synthetic: null list entries; no generator is known to write them.
+func TestSpdxJsonDecoder_NullEntries(t *testing.T) {
+	parse := func(packages string) (*sbom.Sbom, error) {
+		doc := `{"spdxVersion":"SPDX-2.3","SPDXID":"SPDXRef-DOCUMENT","name":"d","creationInfo":{"creators":["Tool: t"],"created":"2026-01-01T00:00:00Z"},"packages":` + packages + `}`
+		return (&sbom.Spdx{Format: sbom.FormatSpdxJSON}).Parse(strings.NewReader(doc))
+	}
+
+	bom, err := parse(`[{"name":"p","SPDXID":"SPDXRef-p","versionInfo":"1","externalRefs":[null]}]`)
+	require.NoError(t, err)
+	require.Len(t, bom.Packages, 1)
+	assert.Equal(t, "p", bom.Packages[0].Name)
+
+	_, err = parse(`[null]`)
+	assert.Error(t, err)
+}

@@ -5,6 +5,7 @@ package sbom_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,4 +48,12 @@ func TestSimpleBomOutput(t *testing.T) {
 	assert.Contains(t, data, "npm")
 	assert.Contains(t, data, "cpe:2.3:a:npm:npm:10.2.4:*:*:*:*:*:*:*")
 	assert.Contains(t, data, "pkg:npm/npm@10.2.4")
+}
+
+func TestCnqueryBomParseSparseDocument(t *testing.T) {
+	bom, err := (&sbom.CnqueryBOM{}).Parse(strings.NewReader(`{"asset":{"name":"a"},"packages":[null,{"name":"p"}]}`))
+	require.NoError(t, err)
+	require.Len(t, bom.Packages, 1)
+	assert.Equal(t, "p", bom.Packages[0].Name)
+	assert.NotNil(t, bom.Asset.Platform)
 }

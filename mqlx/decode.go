@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -232,6 +233,9 @@ func decodeStruct(src map[string]any, dst reflect.Value, path string) error {
 		idx, ok := exact[key]
 		if !ok {
 			idx, ok = fold[strings.ToLower(key)]
+			if ok && hasExactKey(src, exact, idx) {
+				continue // the exact spelling of this field wins
+			}
 		}
 		if !ok {
 			continue
@@ -241,6 +245,16 @@ func decodeStruct(src map[string]any, dst reflect.Value, path string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// hasExactKey reports whether src has a key that names the field at idx exactly.
+func hasExactKey(src map[string]any, exact map[string][]int, idx []int) bool {
+	for key := range src {
+		if exactIdx, ok := exact[key]; ok && slices.Equal(exactIdx, idx) {
+			return true
+		}
+	}
+	return false
 }
 
 // structFields indexes the decodable fields of a struct type by their

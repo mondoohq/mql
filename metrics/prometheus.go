@@ -14,7 +14,7 @@ import (
 )
 
 // This setting matches what we have inside 'prometheus.yml' config
-const prometheusDefaultAddr = ":2112"
+const prometheusDefaultAddr = "localhost:2112"
 
 // Start starts a metrics server only when this app is run on debug mode. It has basic metric
 // collectors that captures things like number of goroutines or cpu and memory utilization.
@@ -35,10 +35,11 @@ func Start() {
 	// Register custom metrics here, if needed
 
 	// Serve metrics using the custom registry
-	http.Handle("/metrics", promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
 
 	log.Info().Str("addr", prometheusDefaultAddr).Msg("Starting prometheus metrics server")
-	if err := http.ListenAndServe(prometheusDefaultAddr, nil); err != nil {
-		log.Fatal().Err(err).Msg("Error starting HTTP server")
+	if err := http.ListenAndServe(prometheusDefaultAddr, mux); err != nil {
+		log.Error().Err(err).Msg("Error starting HTTP server")
 	}
 }

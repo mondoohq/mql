@@ -43,7 +43,8 @@ clean/proto:
 
 .PHONY: version
 version:
-	@echo $(VERSION)
+	$(info $(VERSION))
+	@:
 
 #   🔨 TOOLS       #
 

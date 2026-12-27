@@ -64,6 +64,8 @@ func TestRetryAfter(t *testing.T) {
 	assert.Equal(t, time.Duration(0), RetryAfter(mk("")))
 	assert.Equal(t, time.Duration(0), RetryAfter(mk("Wed, 21 Oct 2026 07:28:00 GMT"))) // HTTP-date form unsupported
 	assert.Equal(t, time.Duration(0), RetryAfter(mk("-1")))
+	assert.Equal(t, 5*time.Minute, RetryAfter(mk("86400")))
+	assert.Equal(t, 5*time.Minute, RetryAfter(mk("9223372036854775807")))
 }
 
 func TestWithRetry_SucceedsImmediately(t *testing.T) {

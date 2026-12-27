@@ -103,7 +103,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Dump all inputs
-        run: echo "${{ toJSON(inputs) }}"
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: echo "$INPUTS"
 
       - name: Detect providers
         id: providers
@@ -330,8 +332,7 @@ jobs:
             echo "Error: Access token is empty"
             exit 1
           fi
-          PREFIX="${TSIGN_ACCESS_TOKEN:0:8}"
-          echo "Access token prefix: ${PREFIX}..."
+          echo "::add-mask::$TSIGN_ACCESS_TOKEN"
           echo "TSIGN_ACCESS_TOKEN=$TSIGN_ACCESS_TOKEN" >> $GITHUB_OUTPUT
 
       - name: "Build dependencies"
@@ -343,8 +344,9 @@ jobs:
         id: build-providers
         run: |
           rm -rf ./dist
-          scripts/provider_bundler.sh ${{ matrix.provider }}
+          scripts/provider_bundler.sh "$PROVIDER"
         env:
+          PROVIDER: ${{ matrix.provider }}
           TSIGN_AZURE_ENDPOINT: ${{ vars.TSIGN_AZURE_ENDPOINT }}
           TSIGN_ACCOUNT_NAME: ${{ vars.TSIGN_ACCOUNT_NAME }}
           TSIGN_CERT_PROFILE_NAME: ${{ github.event.inputs.use-test-cert == 'true' && vars.TSIGN_TEST_CERT_PROFILE_NAME || vars.TSIGN_CERT_PROFILE_NAME }}

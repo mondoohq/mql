@@ -163,3 +163,19 @@ func TestIntIP(t *testing.T) {
 	assert.Equal(t, net.ParseIP(""), net.IP(nil))
 	assert.Equal(t, net.ParseIP("255.255.255.255"), int2ip(1<<33-1))
 }
+
+func TestParseIPPrefixLength(t *testing.T) {
+	for _, s := range []string{"::1/-5", "10.0.0.1/-1", "10.0.0.1/-99999999999999999999", "10.0.0.1/x"} {
+		assert.Nil(t, ParseIP(s).IP, s)
+	}
+	for s, want := range map[string]int{"::1/0": 0, "::1/128": 128, "::1/129": 128, "10.0.0.1/33": 32, "10.0.0.1/99999999999999999999": 32, "10.0.0.1/0": 0, "10.0.0.1/32": 32, "10.0.0.1/": 8, "::1": 64} {
+		got := ParseIP(s)
+		assert.NotNil(t, got.IP, s)
+		assert.Equal(t, want, got.PrefixLength, s)
+	}
+}
+
+func TestIPInRangeOfWiderNetwork(t *testing.T) {
+	assert.False(t, ParseIP("10.0.0.0/8").inRange(ParseIP("10.0.0.0/16")))
+	assert.True(t, ParseIP("10.0.0.0/16").inRange(ParseIP("10.0.0.0/16")))
+}

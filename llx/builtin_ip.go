@@ -54,18 +54,37 @@ func ParseIP(s string) RawIP {
 
 	var explicitMask = -1
 	if suffix != "" {
-		mask64, _ := strconv.ParseInt(suffix, 10, 0)
+		mask64, err := strconv.ParseInt(suffix, 10, 0)
+		// A length that is too long is shortened below. ParseInt returns the
+		// largest number for one that is out of range.
+		if mask64 < 0 || (err != nil && !errors.Is(err, strconv.ErrRange)) {
+			return RawIP{PrefixLength: -1}
+		}
 		explicitMask = int(mask64)
 		prefixProvided = true
 	}
 
 	ip := net.ParseIP(prefix)
+	explicitMask = min(explicitMask, maxPrefixLength(ip))
 	version, prefixLength := ipVersionPrefix(ip, explicitMask)
 	return RawIP{
 		IP:              ip,
 		Version:         version,
 		PrefixLength:    prefixLength,
 		HasPrefixLength: prefixProvided,
+	}
+}
+
+// maxPrefixLength is the longest prefix an address of ip's family can have. It
+// is -1 for an ip that is not an address.
+func maxPrefixLength(ip net.IP) int {
+	switch {
+	case ip.To4() != nil:
+		return net.IPv4len * 8
+	case ip.To16() != nil:
+		return net.IPv6len * 8
+	default:
+		return -1
 	}
 }
 
@@ -277,9 +296,11 @@ func (i RawIP) Suffix() string {
 }
 
 func (i RawIP) inRange(other RawIP) bool {
-	prefix := i.prefix()
-	otherPrefix := other.prefix()
-	return prefix.Equal(otherPrefix)
+	// A network is in the range only if it is not wider than the range.
+	if i.HasPrefixLength && i.PrefixLength < other.PrefixLength {
+		return false
+	}
+	return i.prefix().Equal(other.prefix())
 }
 
 // equal reports whether two ip values are the same address with the same
@@ -352,7 +373,7 @@ func UnmarshalIP(bytes []byte) (*RawIP, error) {
 	return &RawIP{
 		IP:              data.Address,
 		HasPrefixLength: data.HasPrefix,
-		PrefixLength:    int(data.PrefixLength),
+		PrefixLength:    min(max(int(data.PrefixLength), -1), maxPrefixLength(addr)),
 		Version:         version,
 	}, nil
 }
