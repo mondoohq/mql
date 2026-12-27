@@ -197,11 +197,20 @@ func (r *mqlOvhcloudCloudProject) images() ([]any, error) {
 // sshKeyRecord is one element of GET /cloud/project/{serviceName}/sshkey.
 // The public key is read only to derive its type; the key itself is no field.
 type sshKeyRecord struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	PublicKey   string   `json:"publicKey"`
-	Fingerprint string   `json:"fingerPrint"`
-	Regions     []string `json:"regions"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	PublicKey string   `json:"publicKey"`
+	Regions   []string `json:"regions"`
+}
+
+// sshKeyDetailRecord is GET /cloud/project/{serviceName}/sshkey/{keyId}. Only
+// this route returns the fingerprint; the list leaves it out.
+type sshKeyDetailRecord struct {
+	Fingerprint string `json:"fingerPrint"`
+}
+
+type mqlOvhcloudCloudProjectSshKeyInternal struct {
+	projectID string
 }
 
 // sshKeyType returns the key type of an OpenSSH public key line, such as
@@ -225,20 +234,29 @@ func (r *mqlOvhcloudCloudProject) sshKeys() ([]any, error) {
 	}
 	res := make([]any, 0, len(recs))
 	for _, rec := range recs {
-		k, err := CreateResource(r.MqlRuntime, ResourceOvhcloudCloudProjectSshKey, map[string]*llx.RawData{
-			"__id":        llx.StringData("sshKey/" + r.Id.Data + "/" + rec.ID),
-			"id":          llx.StringData(rec.ID),
-			"name":        llx.StringData(rec.Name),
-			"fingerprint": llx.StringData(rec.Fingerprint),
-			"keyType":     llx.StringData(sshKeyType(rec.PublicKey)),
-			"regions":     llx.ArrayData(strSlice(rec.Regions), types.String),
+		k, err := newResource[*mqlOvhcloudCloudProjectSshKey](r.MqlRuntime, ResourceOvhcloudCloudProjectSshKey, map[string]*llx.RawData{
+			"__id":    llx.StringData("sshKey/" + r.Id.Data + "/" + rec.ID),
+			"id":      llx.StringData(rec.ID),
+			"name":    llx.StringData(rec.Name),
+			"keyType": llx.StringData(sshKeyType(rec.PublicKey)),
+			"regions": llx.ArrayData(strSlice(rec.Regions), types.String),
 		})
 		if err != nil {
 			return nil, err
 		}
+		k.projectID = r.Id.Data
 		res = append(res, k)
 	}
 	return res, nil
+}
+
+func (r *mqlOvhcloudCloudProjectSshKey) fingerprint() (string, error) {
+	var rec sshKeyDetailRecord
+	path := "/cloud/project/" + esc(r.projectID) + "/sshkey/" + esc(r.Id.Data)
+	if err := apiGet(r.MqlRuntime, path, "publicCloudProject:apiovh:sshkey/get", &rec); err != nil {
+		return "", err
+	}
+	return rec.Fingerprint, nil
 }
 
 // regionalKey keys a per-region object (flavors and images have ids that are

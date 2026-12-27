@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // registryRoutes adds two registries to cloudRoutes: "locked" restricts both
@@ -58,6 +59,8 @@ func TestContainerRegistries(t *testing.T) {
 	d := oidc.Data.(map[string]any)
 	assert.Equal(t, "https://idp.example.com", d["endpoint"])
 	assert.Equal(t, "harbor-admins", d["adminGroup"])
+	assert.Contains(t, d, "groupFilter")
+	assert.Nil(t, d["groupFilter"], "a setting the API leaves out is null, not an empty string")
 	assert.NotContains(t, d, "clientSecret", "the client secret is never read")
 	for _, v := range d {
 		assert.NotEqual(t, "OIDC-SECRET-SHOULD-NOT-LEAK", v)
@@ -78,6 +81,28 @@ func TestContainerRegistries(t *testing.T) {
 	pub = ui.GetIsPublic()
 	require.NoError(t, pub.Error)
 	assert.True(t, pub.Data, "an open management API makes the registry public")
+}
+
+func TestRegistryRestrictionRefusalNamesThePermission(t *testing.T) {
+	// Synthetic: the IAM actions of the two ipRestrictions routes, from
+	// https://eu.api.ovh.com/1.0/cloud.json; no target showed this.
+	routes := registryRoutes()
+	cr := "/cloud/project/" + testProject + "/containerRegistry/reg-locked/ipRestrictions/"
+	denied := status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+	routes[cr+"registry"], routes[cr+"management"] = denied, denied
+	runtime, _ := newTestRuntime(t, routes)
+	regs := newProject(t, runtime).GetContainerRegistries()
+	require.NoError(t, regs.Error)
+	locked := regs.Data[0].(*mqlOvhcloudCloudProjectContainerRegistry)
+
+	for want, err := range map[string]error{
+		"publicCloudProject:apiovh:containerRegistry/ipRestrictions/registry/get":   locked.GetRegistryIpRestrictions().Error,
+		"publicCloudProject:apiovh:containerRegistry/ipRestrictions/management/get": locked.GetManagementIpRestrictions().Error,
+	} {
+		var lerr *llx.Error
+		require.ErrorAs(t, err, &lerr)
+		assert.Equal(t, []string{want}, lerr.Permissions)
+	}
 }
 
 func TestAdmitsAnyAddress(t *testing.T) {

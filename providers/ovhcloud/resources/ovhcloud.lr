@@ -954,9 +954,10 @@ private ovhcloud.cloud.project.containerRegistry @defaults("name region version"
   isPublic() bool
   // OpenID Connect configuration of the Harbor UI
   //
-  // Has the `name`, `endpoint`, `clientId`, `scope`, `groupsClaim`,
-  // `adminGroup`, `autoOnboard`, `verifyCert` and `status`; null when OIDC is
-  // not configured. The client secret is never read.
+  // Has the `name`, `endpoint`, `clientId`, `scope`, `userClaim`,
+  // `groupsClaim`, `groupFilter`, `adminGroup`, `autoOnboard`, `verifyCert`
+  // and `status`; null when OIDC is not configured. The client secret is never
+  // read.
   openIdConnect() dict
   // Time the registry was created
   createdAt time
@@ -1000,7 +1001,7 @@ private ovhcloud.cloud.project.image @defaults("name region visibility") {
   name string
   // Region the image is available in
   region string
-  // Operating system type: `linux`, `windows` or `bsd`
+  // Operating system type: `linux`, `baremetal-linux`, `windows` or `bsd`
   type string
   // Visibility: `public` for OVHcloud images, `private` for the project's own
   visibility string
@@ -1030,7 +1031,7 @@ private ovhcloud.cloud.project.sshKey @defaults("name") {
   // SSH key name
   name string
   // Fingerprint of the public key
-  fingerprint string
+  fingerprint() string
   // Key type of the public key, for example `ssh-ed25519` or `ssh-rsa`
   keyType string
   // Regions the key is available in
@@ -1178,8 +1179,8 @@ private ovhcloud.dedicated.server @defaults("name displayName os") {
   // Network interface controllers of the server
   //
   // Each entry has the `mac` address, the `linkType` (`public`, `private`,
-  // `public_lag`, `private_lag`, `provisioning` or `isolated`) and the
-  // `virtualNetworkInterface` it is bound to.
+  // `public_lag`, `private_lag`, `provisioning`, `provisioning_lag` or
+  // `isolated`) and the `virtualNetworkInterface` it is bound to.
   networkInterfaces() []dict
   // IAM URN of the server, as used in IAM policies
   urn string

@@ -78,7 +78,7 @@ func (r *mqlOvhcloudCloudProjectContainerRegistry) basePath() string {
 
 func (r *mqlOvhcloudCloudProjectContainerRegistry) ipRestrictions(kind string) ([]any, error) {
 	var recs []registryIPRestriction
-	if err := apiGet(r.MqlRuntime, r.basePath()+"/ipRestrictions/"+kind, "publicCloudProject:apiovh:containerRegistry/ipRestrictions/get", &recs); err != nil {
+	if err := apiGet(r.MqlRuntime, r.basePath()+"/ipRestrictions/"+kind, "publicCloudProject:apiovh:containerRegistry/ipRestrictions/"+kind+"/get", &recs); err != nil {
 		return nil, err
 	}
 	return strSlice(ipBlocks(recs)), nil
@@ -130,19 +130,19 @@ func anyStrings(list []any) []string {
 
 // registryOIDCRecord is GET .../containerRegistry/{registryID}/openIdConnect.
 // The client secret the API can return is left out of the struct, so it is
-// never decoded.
+// never decoded. A setting the API leaves out reads as null.
 type registryOIDCRecord struct {
-	Name        string `json:"name"`
-	Endpoint    string `json:"endpoint"`
-	ClientID    string `json:"clientId"`
-	Scope       string `json:"scope"`
-	GroupsClaim string `json:"groupsClaim"`
-	UserClaim   string `json:"userClaim"`
-	AdminGroup  string `json:"adminGroup"`
-	GroupFilter string `json:"groupFilter"`
-	AutoOnboard *bool  `json:"autoOnboard"`
-	VerifyCert  *bool  `json:"verifyCert"`
-	Status      string `json:"status"`
+	Name        *string `json:"name"`
+	Endpoint    *string `json:"endpoint"`
+	ClientID    *string `json:"clientId"`
+	Scope       *string `json:"scope"`
+	GroupsClaim *string `json:"groupsClaim"`
+	UserClaim   *string `json:"userClaim"`
+	AdminGroup  *string `json:"adminGroup"`
+	GroupFilter *string `json:"groupFilter"`
+	AutoOnboard *bool   `json:"autoOnboard"`
+	VerifyCert  *bool   `json:"verifyCert"`
+	Status      *string `json:"status"`
 }
 
 func (r *mqlOvhcloudCloudProjectContainerRegistry) openIdConnect() (any, error) {

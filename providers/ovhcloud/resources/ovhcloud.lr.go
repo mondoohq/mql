@@ -7162,7 +7162,7 @@ func (c *mqlOvhcloudCloudProjectImage) GetCreatedAt() *plugin.TValue[*time.Time]
 type mqlOvhcloudCloudProjectSshKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectSshKeyInternal it will be used here
+	mqlOvhcloudCloudProjectSshKeyInternal
 	Id          plugin.TValue[string]
 	Name        plugin.TValue[string]
 	Fingerprint plugin.TValue[string]
@@ -7211,7 +7211,9 @@ func (c *mqlOvhcloudCloudProjectSshKey) GetName() *plugin.TValue[string] {
 }
 
 func (c *mqlOvhcloudCloudProjectSshKey) GetFingerprint() *plugin.TValue[string] {
-	return &c.Fingerprint
+	return plugin.GetOrCompute[string](&c.Fingerprint, func() (string, error) {
+		return c.fingerprint()
+	})
 }
 
 func (c *mqlOvhcloudCloudProjectSshKey) GetKeyType() *plugin.TValue[string] {

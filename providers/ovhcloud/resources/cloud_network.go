@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"net/url"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -258,15 +259,51 @@ type mqlOvhcloudCloudProjectGatewayInternal struct {
 	networkIDs []string
 }
 
+// gatewayPageSize is the page size of the gateway route, which is also the
+// most it returns when no limit is given.
+const gatewayPageSize = 50
+
+// regionGateways walks the pages of a region's gateways. The marker of a page
+// is the id of the last gateway before it. The walk ends at a page that brings
+// no new gateway, so a marker the API ignores cannot loop, and a page shorter
+// than asked for does not end the list early.
+func (r *mqlOvhcloudCloudProject) regionGateways(region string) ([]gatewayRecord, error) {
+	path := r.basePath() + "/region/" + esc(region) + "/gateway?limit=" + itoa(gatewayPageSize)
+	var res []gatewayRecord
+	seen := map[string]bool{}
+	marker := ""
+	for {
+		page := path
+		if marker != "" {
+			page += "&marker=" + url.QueryEscape(marker)
+		}
+		var recs []gatewayRecord
+		if err := apiGet(r.MqlRuntime, page, "publicCloudProject:apiovh:region/gateway/get", &recs); err != nil {
+			return nil, err
+		}
+		added := false
+		for _, rec := range recs {
+			if rec.ID == "" || seen[rec.ID] {
+				continue
+			}
+			seen[rec.ID] = true
+			added = true
+			marker = rec.ID
+			res = append(res, rec)
+		}
+		if !added {
+			return res, nil
+		}
+	}
+}
+
 func (r *mqlOvhcloudCloudProject) gateways() ([]any, error) {
 	names, err := r.regionNames()
 	if err != nil {
 		return nil, err
 	}
 	perRegion := forEachConcurrent(names, regionFetchConcurrency, func(region string) ([]gatewayRecord, error) {
-		var recs []gatewayRecord
-		err := apiGet(r.MqlRuntime, r.basePath()+"/region/"+esc(region)+"/gateway", "publicCloudProject:apiovh:region/gateway/get", &recs)
-		return recs, err
+		return r.regionGateways(region)
 	})
 
 	res := []any{}

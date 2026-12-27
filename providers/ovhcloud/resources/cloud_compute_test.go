@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // computeRoutes adds volumes, flavors, images and SSH keys to cloudRoutes.
@@ -16,8 +17,8 @@ import (
 // id f-b3-8 is also listed in SBG5 with another size, so a lookup that
 // ignored the region would pick the wrong one.
 // Synthetic: from https://eu.api.ovh.com/1.0/cloud.json (cloud.volume.Volume,
-// cloud.flavor.Flavor, cloud.image.Image, cloud.sshkey.SshKey); no target
-// showed this.
+// cloud.flavor.Flavor, cloud.image.Image, cloud.sshkey.SshKey for the key list
+// and cloud.sshkey.SshKeyDetail for one key); no target showed this.
 func computeRoutes() map[string]apiRoute {
 	r := cloudRoutes()
 	p := "/cloud/project/" + testProject
@@ -36,7 +37,9 @@ func computeRoutes() map[string]apiRoute {
 		{"id":"img-1","name":"Ubuntu 24.04","region":"GRA11","type":"linux","visibility":"public","status":"active","user":"ubuntu",
 		 "minDisk":10,"minRam":512,"flavorType":null,"tags":["ubuntu"],"size":2.5,"planCode":null,"creationDate":"2024-04-25T00:00:00Z"}]`)
 	r[p+"/sshkey"] = ok(`[
-		{"id":"key-1","name":"ops","publicKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyMaterial ops@example","fingerPrint":"SHA256:examplefingerprint","regions":["GRA11","SBG5"]}]`)
+		{"id":"key-1","name":"ops","publicKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyMaterial ops@example","regions":["GRA11","SBG5"]}]`)
+	r[p+"/sshkey/key-1"] = ok(`{"id":"key-1","name":"ops","publicKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyMaterial ops@example",
+		"fingerPrint":"SHA256:examplefingerprint","regions":["GRA11","SBG5"]}`)
 	return r
 }
 
@@ -97,7 +100,10 @@ func TestInstanceTypedReferences(t *testing.T) {
 	require.NoError(t, key.Error)
 	require.NotNil(t, key.Data)
 	assert.Equal(t, "ssh-ed25519", key.Data.KeyType.Data)
-	assert.Equal(t, "SHA256:examplefingerprint", key.Data.Fingerprint.Data)
+	assert.Equal(t, 0, api.hitCount("/cloud/project/"+testProject+"/sshkey/key-1"), "the detail is read only for the fingerprint")
+	fp := key.Data.GetFingerprint()
+	require.NoError(t, fp.Error)
+	assert.Equal(t, "SHA256:examplefingerprint", fp.Data)
 
 	vols := web.GetVolumes()
 	require.NoError(t, vols.Error)
@@ -119,6 +125,36 @@ func TestInstanceTypedReferences(t *testing.T) {
 	// Both instances resolved through one read of each list.
 	assert.Equal(t, 1, api.hitCount("/cloud/project/"+testProject+"/flavor"))
 	assert.Equal(t, 1, api.hitCount("/cloud/project/"+testProject+"/volume"))
+}
+
+func TestInstanceDeletedKeyAndImage(t *testing.T) {
+	// Synthetic: the key and the image an instance was created with were
+	// deleted since, so neither list has them; no target showed this.
+	routes := computeRoutes()
+	routes["/cloud/project/"+testProject+"/sshkey"] = ok(`[]`)
+	routes["/cloud/project/"+testProject+"/image"] = ok(`[]`)
+	runtime, _ := newTestRuntime(t, routes)
+	insts := newProject(t, runtime).GetInstances()
+	require.NoError(t, insts.Error)
+	web := insts.Data[0].(*mqlOvhcloudCloudProjectInstance)
+
+	require.NoError(t, web.GetSshKey().Error)
+	assert.True(t, web.SshKey.IsNull())
+	require.NoError(t, web.GetImage().Error)
+	assert.True(t, web.Image.IsNull())
+}
+
+func TestSSHKeyFingerprintRefused(t *testing.T) {
+	// Synthetic: a consumer key without the detail route; the refusal is an
+	// error, never an empty fingerprint. No target showed this.
+	routes := computeRoutes()
+	routes["/cloud/project/"+testProject+"/sshkey/key-1"] = status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+	runtime, _ := newTestRuntime(t, routes)
+	keys := newProject(t, runtime).GetSshKeys()
+	require.NoError(t, keys.Error)
+	require.Len(t, keys.Data, 1)
+	fp := keys.Data[0].(*mqlOvhcloudCloudProjectSshKey).GetFingerprint()
+	assert.ErrorIs(t, fp.Error, llx.ErrForbidden)
 }
 
 func TestSSHKeyType(t *testing.T) {

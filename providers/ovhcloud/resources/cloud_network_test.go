@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -136,4 +138,40 @@ func TestGateways(t *testing.T) {
 	nets = isolated.GetPrivateNetworks()
 	require.NoError(t, nets.Error)
 	assert.Empty(t, nets.Data)
+}
+
+func TestGatewaysPages(t *testing.T) {
+	// Synthetic: 52 gateways in one region, over two pages. The second page
+	// starts with a gateway of the first, which must not be listed twice. No
+	// target showed this.
+	page := func(from, to int) string {
+		recs := make([]string, 0, to-from)
+		for i := from; i < to; i++ {
+			recs = append(recs, fmt.Sprintf(`{"id":"gw-%d","name":"n%d","region":"GRA11"}`, i, i))
+		}
+		return "[" + strings.Join(recs, ",") + "]"
+	}
+	routes := networkRoutes()
+	path := "/cloud/project/" + testProject + "/region/GRA11/gateway"
+	routes[path] = ok(page(0, 50))
+	routes[path+"?marker=gw-49"] = ok(page(49, 52))
+	routes["/cloud/project/"+testProject+"/region/SBG5/gateway"] = ok(`[]`)
+	runtime, api := newTestRuntime(t, routes)
+	gws := newProject(t, runtime).GetGateways()
+	require.NoError(t, gws.Error)
+	require.Len(t, gws.Data, 52)
+	assert.Equal(t, "gw-51", gws.Data[51].(*mqlOvhcloudCloudProjectGateway).Id.Data)
+	assert.Equal(t, 1, api.hitCount(path+"?marker=gw-51"), "the walk ends at the first page without a new gateway")
+}
+
+func TestGatewaysIgnoredMarker(t *testing.T) {
+	// Synthetic: an API that answers every marker with the first page. The walk
+	// must end, and list each gateway once. No target showed this.
+	routes := networkRoutes()
+	path := "/cloud/project/" + testProject + "/region/SBG5/gateway"
+	routes[path+"?marker=gw-2"] = routes[path]
+	runtime, _ := newTestRuntime(t, routes)
+	gws := newProject(t, runtime).GetGateways()
+	require.NoError(t, gws.Error)
+	assert.Len(t, gws.Data, 2)
 }
