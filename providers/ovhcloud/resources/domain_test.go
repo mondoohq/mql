@@ -114,3 +114,32 @@ func TestDomainDnsZoneReadsOnlyItsZone(t *testing.T) {
 	require.Len(t, zones.Data, 2)
 	assert.Equal(t, 1, api.hitCount("/domain/zone"))
 }
+
+func TestDnsZoneRecords(t *testing.T) {
+	// Synthetic: from https://eu.api.ovh.com/1.0/domain.json (domain.zone.Record);
+	// record 3 was deleted between the list and the detail read (404). No
+	// target showed this.
+	routes := domainRoutes()
+	routes["/domain/zone/example.com/record"] = ok(`[1,2,3,4]`)
+	routes["/domain/zone/example.com/record/1"] = ok(`{"id":1,"zone":"example.com","subDomain":"","fieldType":"CAA","target":"0 issue \"letsencrypt.org\"","ttl":null}`)
+	routes["/domain/zone/example.com/record/2"] = ok(`{"id":2,"zone":"example.com","subDomain":"www","fieldType":"CNAME","target":"example.com.","ttl":3600}`)
+	routes["/domain/zone/example.com/record/4"] = ok(`{"id":4,"zone":"example.com","subDomain":"_dmarc","fieldType":"TXT","target":"\"v=DMARC1; p=reject\"","ttl":0}`)
+	runtime, _ := newTestRuntime(t, routes)
+	zones := newRoot(t, runtime).GetDnsZones()
+	require.NoError(t, zones.Error)
+	require.Len(t, zones.Data, 1)
+	records := zones.Data[0].(*mqlOvhcloudDomainZone).GetRecords()
+	require.NoError(t, records.Error)
+	require.Len(t, records.Data, 3)
+
+	caa := records.Data[0].(*mqlOvhcloudDomainZoneRecord)
+	assert.Equal(t, "", caa.SubDomain.Data)
+	assert.Equal(t, "CAA", caa.FieldType.Data)
+	assert.True(t, caa.Ttl.IsNull(), "an absent TTL is the zone default, not 0")
+	www := records.Data[1].(*mqlOvhcloudDomainZoneRecord)
+	assert.Equal(t, int64(3600), www.Ttl.Data)
+	dmarc := records.Data[2].(*mqlOvhcloudDomainZoneRecord)
+	assert.Equal(t, "_dmarc", dmarc.SubDomain.Data)
+	assert.False(t, dmarc.Ttl.IsNull())
+	assert.Equal(t, int64(0), dmarc.Ttl.Data)
+}

@@ -397,6 +397,20 @@ private ovhcloud.cloud.project @defaults("name id") {
   privateNetworks() []ovhcloud.cloud.project.privateNetwork
   // Managed databases of the project
   databases() []ovhcloud.cloud.project.database
+  // Block storage volumes of the project
+  volumes() []ovhcloud.cloud.project.volume
+  // Load balancers of the project
+  loadBalancers() []ovhcloud.cloud.project.loadBalancer
+  // Gateways (routers) of the project
+  gateways() []ovhcloud.cloud.project.gateway
+  // Managed private container registries of the project
+  containerRegistries() []ovhcloud.cloud.project.containerRegistry
+  // Instance flavors (instance types) available to the project
+  flavors() []ovhcloud.cloud.project.flavor
+  // Instance images available to the project
+  images() []ovhcloud.cloud.project.image
+  // SSH keys stored in the project
+  sshKeys() []ovhcloud.cloud.project.sshKey
 }
 
 // Public Cloud instance
@@ -415,15 +429,29 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Instance status, for example `ACTIVE`, `SHUTOFF` or `RESCUE`
   status string
   // Identifier of the flavor (instance type)
-  flavorId string
+  //
+  // Deprecated in favor of flavor, reachable as `flavor.id`.
+  flavorId @maturity("deprecated") string
   // Name of the flavor, for example `b3-8`
   flavorName string
+  // Flavor (instance type) of the instance
+  flavor() ovhcloud.cloud.project.flavor
   // Identifier of the image the instance was built from
-  imageId string
+  //
+  // Deprecated in favor of image, reachable as `image.id`.
+  imageId @maturity("deprecated") string
   // Name of the image the instance was built from
   imageName string
+  // Image the instance was built from
+  image() ovhcloud.cloud.project.image
   // Identifier of the SSH key installed at creation
-  sshKeyId string
+  //
+  // Deprecated in favor of sshKey, reachable as `sshKey.id`.
+  sshKeyId @maturity("deprecated") string
+  // SSH key installed at creation
+  sshKey() ovhcloud.cloud.project.sshKey
+  // Block storage volumes attached to the instance
+  volumes() []ovhcloud.cloud.project.volume
   // Plan code the instance is billed with
   planCode string
   // Whether the instance is billed monthly
@@ -767,6 +795,248 @@ private ovhcloud.cloud.project.database @defaults("description engine version") 
   createdAt time
 }
 
+// Public Cloud block storage volume
+//
+// A block storage volume of a Public Cloud project with its size, type and
+// attachments. Volume types ending in `-luks` are encrypted at rest; use
+// `encrypted` to find volumes that are not.
+private ovhcloud.cloud.project.volume @defaults("name region type") {
+  // Volume identifier
+  id string
+  // Volume name
+  name string
+  // Volume description
+  description string
+  // Region of the volume, for example `GRA11`
+  region string
+  // Availability zone of the volume
+  availabilityZone string
+  // Volume status, for example `available`, `in-use` or `error`
+  status string
+  // Volume type, for example `classic`, `high-speed-gen2` or `high-speed-gen2-luks`
+  type string
+  // Size of the volume in GB
+  sizeGb int
+  // Whether the volume can boot an instance
+  bootable bool
+  // Whether the volume type encrypts data at rest (a `-luks` type)
+  encrypted bool
+  // Instances the volume is attached to
+  instances() []ovhcloud.cloud.project.instance
+  // Plan code the volume is billed with
+  planCode string
+  // Time the volume was created
+  createdAt time
+}
+
+// Public Cloud load balancer
+//
+// A load balancer (Octavia) of a Public Cloud project with its virtual IP,
+// floating IP and `listeners`. A load balancer with a `floatingIp` is reachable
+// from the internet.
+private ovhcloud.cloud.project.loadBalancer @defaults("name region vipAddress") {
+  // Load balancer identifier
+  id string
+  // Load balancer name
+  name string
+  // Region of the load balancer, for example `GRA11`
+  region string
+  // Operating status, for example `online`, `degraded` or `offline`
+  operatingStatus string
+  // Provisioning status, for example `active` or `error`
+  provisioningStatus string
+  // Virtual IP address of the load balancer
+  vipAddress string
+  // Floating IP address that exposes the load balancer to the internet, or empty
+  floatingIp string
+  // Whether a floating IP exposes the load balancer to the internet
+  isPublic bool
+  // Private network the virtual IP is on
+  privateNetwork() ovhcloud.cloud.project.privateNetwork
+  // OpenStack subnet the virtual IP is on
+  vipSubnetId string
+  // Identifier of the load balancer flavor (size)
+  flavorId string
+  // Listeners of the load balancer
+  listeners() []ovhcloud.cloud.project.loadBalancer.listener
+  // Time the load balancer was created
+  createdAt time
+  // Time the load balancer was last updated
+  updatedAt time
+}
+
+// Public Cloud load balancer listener
+//
+// A port a load balancer listens on, with its protocol, the CIDRs allowed to
+// connect and, for TLS listeners, the TLS versions. An empty `allowedCidrs`
+// list admits any address.
+private ovhcloud.cloud.project.loadBalancer.listener @defaults("name protocol port") {
+  // Listener identifier
+  id string
+  // Listener name
+  name string
+  // Listener description
+  description string
+  // Protocol: `http`, `https`, `terminatedHTTPS`, `tcp`, `udp`, `sctp` or `prometheus`
+  protocol string
+  // Port the listener accepts connections on
+  port int
+  // CIDRs allowed to connect; empty when any address is allowed
+  allowedCidrs []string
+  // TLS versions a `terminatedHTTPS` listener accepts, for example `TLSv1.2`
+  tlsVersions []string
+  // Whether the listener terminates TLS with a certificate
+  hasCertificate bool
+  // Whether the listener accepts plain HTTP
+  isPlainHttp bool
+  // Operating status, for example `online`
+  operatingStatus string
+  // Provisioning status, for example `active`
+  provisioningStatus string
+}
+
+// Public Cloud gateway
+//
+// A gateway (router) that connects private networks of a Public Cloud project
+// to the internet, with its external IPs, SNAT setting and interfaces.
+private ovhcloud.cloud.project.gateway @defaults("name region model") {
+  // Gateway identifier
+  id string
+  // Gateway name
+  name string
+  // Region of the gateway, for example `GRA11`
+  region string
+  // Gateway model (size), for example `s`, `m` or `l`
+  model string
+  // Gateway status: `active`, `building`, `down` or `error`
+  status string
+  // External IP addresses of the gateway
+  externalIps []string
+  // Whether source NAT is enabled for traffic to the internet
+  snatEnabled bool
+  // Private networks the gateway has an interface in
+  privateNetworks() []ovhcloud.cloud.project.privateNetwork
+  // Interfaces of the gateway
+  //
+  // Each entry has the interface `id`, its `ip`, the `networkId` and the
+  // `subnetId`.
+  interfaces []dict
+}
+
+// Managed private container registry
+//
+// A managed private registry (Harbor) of a Public Cloud project with its
+// version, IAM integration, OIDC configuration and the IP restrictions of its
+// registry and management APIs. Empty `registryIpRestrictions` or
+// `managementIpRestrictions` admit any address.
+private ovhcloud.cloud.project.containerRegistry @defaults("name region version") {
+  // Registry identifier
+  id string
+  // Registry name
+  name string
+  // Region of the registry, for example `GRA`
+  region string
+  // Registry status, for example `READY`
+  status string
+  // URL of the registry
+  url string
+  // Harbor version of the registry
+  version string
+  // Size of the stored images in bytes
+  sizeBytes int
+  // Whether OVHcloud IAM controls access to the registry
+  iamEnabled bool
+  // CIDRs allowed to reach the registry API (push and pull); empty when any address is allowed
+  registryIpRestrictions() []string
+  // CIDRs allowed to reach the Harbor management UI and API; empty when any address is allowed
+  managementIpRestrictions() []string
+  // Whether the registry API or the management API admits any address
+  isPublic() bool
+  // OpenID Connect configuration of the Harbor UI
+  //
+  // Has the `name`, `endpoint`, `clientId`, `scope`, `groupsClaim`,
+  // `adminGroup`, `autoOnboard`, `verifyCert` and `status`; null when OIDC is
+  // not configured. The client secret is never read.
+  openIdConnect() dict
+  // Time the registry was created
+  createdAt time
+  // Time the registry was last updated
+  updatedAt time
+}
+
+// Public Cloud instance flavor
+//
+// An instance type available in a region of the project, with its vCPUs,
+// memory and disk.
+private ovhcloud.cloud.project.flavor @defaults("name region") {
+  // Flavor identifier, unique per region
+  id string
+  // Flavor name, for example `b3-8`
+  name string
+  // Region the flavor is available in
+  region string
+  // Flavor type, for example `ovh.ssd.cpu` or `ovh.ssd.gpu`
+  type string
+  // Operating system family the flavor runs: `linux` or `windows`
+  osType string
+  // Number of vCPUs
+  vcpus int
+  // Memory in GB
+  ramGb int
+  // Disk size in GB
+  diskGb int
+  // Whether the flavor is in stock
+  available bool
+}
+
+// Public Cloud instance image
+//
+// An image instances can be built from, public or private to the project,
+// with its operating system type, visibility and minimum requirements.
+private ovhcloud.cloud.project.image @defaults("name region visibility") {
+  // Image identifier, unique per region
+  id string
+  // Image name, for example `Ubuntu 24.04`
+  name string
+  // Region the image is available in
+  region string
+  // Operating system type: `linux`, `windows` or `bsd`
+  type string
+  // Visibility: `public` for OVHcloud images, `private` for the project's own
+  visibility string
+  // Image status, for example `active`
+  status string
+  // Default user to connect with
+  user string
+  // Minimum disk size in GB
+  minDiskGb int
+  // Minimum memory in MB
+  minRamMb int
+  // Flavor type the image is restricted to, or empty
+  flavorType string
+  // Tags of the image
+  tags []string
+  // Time the image was created
+  createdAt time
+}
+
+// Public Cloud SSH key
+//
+// An SSH public key stored in the project and the regions it is available in.
+// Only the key's fingerprint is read, not the key itself.
+private ovhcloud.cloud.project.sshKey @defaults("name") {
+  // SSH key identifier
+  id string
+  // SSH key name
+  name string
+  // Fingerprint of the public key
+  fingerprint string
+  // Key type of the public key, for example `ssh-ed25519` or `ssh-rsa`
+  keyType string
+  // Regions the key is available in
+  regions []string
+}
+
 // Domain name
 //
 // A domain name registered with OVHcloud and its registry settings. Use
@@ -834,6 +1104,25 @@ private ovhcloud.domain.zone @defaults("name dnssecActivated") {
   tags map[string]string
   // Time the zone was last updated
   updatedAt time
+  // Records of the zone
+  records() []ovhcloud.domain.zone.record
+}
+
+// DNS zone record
+//
+// One resource record of a DNS zone, with its sub-domain, type, target and
+// TTL. An empty `subDomain` is the zone apex.
+private ovhcloud.domain.zone.record @defaults("subDomain fieldType target") {
+  // Record identifier
+  id int
+  // Sub-domain of the record; empty for the zone apex
+  subDomain string
+  // Record type, for example `A`, `CNAME`, `MX`, `TXT` or `CAA`
+  fieldType string
+  // Target of the record
+  target string
+  // TTL of the record in seconds, or null for the zone default
+  ttl int
 }
 
 // Dedicated server
@@ -884,6 +1173,14 @@ private ovhcloud.dedicated.server @defaults("name displayName os") {
   bootType() string
   // Whether the server is set to boot into rescue mode
   isInRescueMode() bool
+  // IP blocks routed to the server, in CIDR notation
+  ips() []string
+  // Network interface controllers of the server
+  //
+  // Each entry has the `mac` address, the `linkType` (`public`, `private`,
+  // `public_lag`, `private_lag`, `provisioning` or `isolated`) and the
+  // `virtualNetworkInterface` it is bound to.
+  networkInterfaces() []dict
   // IAM URN of the server, as used in IAM policies
   urn string
   // Tags of the server

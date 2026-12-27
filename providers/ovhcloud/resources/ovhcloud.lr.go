@@ -16,33 +16,42 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOvhcloud                              string = "ovhcloud"
-	ResourceOvhcloudMe                            string = "ovhcloud.me"
-	ResourceOvhcloudMeTwoFactorMethod             string = "ovhcloud.me.twoFactorMethod"
-	ResourceOvhcloudMeIpRestriction               string = "ovhcloud.me.ipRestriction"
-	ResourceOvhcloudMeIdentityUser                string = "ovhcloud.me.identityUser"
-	ResourceOvhcloudMeIdentityGroup               string = "ovhcloud.me.identityGroup"
-	ResourceOvhcloudMeApiApplication              string = "ovhcloud.me.apiApplication"
-	ResourceOvhcloudMeApiCredential               string = "ovhcloud.me.apiCredential"
-	ResourceOvhcloudMeApiOauth2Client             string = "ovhcloud.me.apiOauth2Client"
-	ResourceOvhcloudIam                           string = "ovhcloud.iam"
-	ResourceOvhcloudIamPolicy                     string = "ovhcloud.iam.policy"
-	ResourceOvhcloudIamResourceGroup              string = "ovhcloud.iam.resourceGroup"
-	ResourceOvhcloudIamPermissionsGroup           string = "ovhcloud.iam.permissionsGroup"
-	ResourceOvhcloudCloudProject                  string = "ovhcloud.cloud.project"
-	ResourceOvhcloudCloudProjectInstance          string = "ovhcloud.cloud.project.instance"
-	ResourceOvhcloudCloudProjectSecurityGroup     string = "ovhcloud.cloud.project.securityGroup"
-	ResourceOvhcloudCloudProjectSecurityGroupRule string = "ovhcloud.cloud.project.securityGroup.rule"
-	ResourceOvhcloudCloudProjectUser              string = "ovhcloud.cloud.project.user"
-	ResourceOvhcloudCloudProjectBucket            string = "ovhcloud.cloud.project.bucket"
-	ResourceOvhcloudCloudProjectSwiftContainer    string = "ovhcloud.cloud.project.swiftContainer"
-	ResourceOvhcloudCloudProjectKube              string = "ovhcloud.cloud.project.kube"
-	ResourceOvhcloudCloudProjectKubeNodepool      string = "ovhcloud.cloud.project.kube.nodepool"
-	ResourceOvhcloudCloudProjectPrivateNetwork    string = "ovhcloud.cloud.project.privateNetwork"
-	ResourceOvhcloudCloudProjectDatabase          string = "ovhcloud.cloud.project.database"
-	ResourceOvhcloudDomain                        string = "ovhcloud.domain"
-	ResourceOvhcloudDomainZone                    string = "ovhcloud.domain.zone"
-	ResourceOvhcloudDedicatedServer               string = "ovhcloud.dedicated.server"
+	ResourceOvhcloud                                 string = "ovhcloud"
+	ResourceOvhcloudMe                               string = "ovhcloud.me"
+	ResourceOvhcloudMeTwoFactorMethod                string = "ovhcloud.me.twoFactorMethod"
+	ResourceOvhcloudMeIpRestriction                  string = "ovhcloud.me.ipRestriction"
+	ResourceOvhcloudMeIdentityUser                   string = "ovhcloud.me.identityUser"
+	ResourceOvhcloudMeIdentityGroup                  string = "ovhcloud.me.identityGroup"
+	ResourceOvhcloudMeApiApplication                 string = "ovhcloud.me.apiApplication"
+	ResourceOvhcloudMeApiCredential                  string = "ovhcloud.me.apiCredential"
+	ResourceOvhcloudMeApiOauth2Client                string = "ovhcloud.me.apiOauth2Client"
+	ResourceOvhcloudIam                              string = "ovhcloud.iam"
+	ResourceOvhcloudIamPolicy                        string = "ovhcloud.iam.policy"
+	ResourceOvhcloudIamResourceGroup                 string = "ovhcloud.iam.resourceGroup"
+	ResourceOvhcloudIamPermissionsGroup              string = "ovhcloud.iam.permissionsGroup"
+	ResourceOvhcloudCloudProject                     string = "ovhcloud.cloud.project"
+	ResourceOvhcloudCloudProjectInstance             string = "ovhcloud.cloud.project.instance"
+	ResourceOvhcloudCloudProjectSecurityGroup        string = "ovhcloud.cloud.project.securityGroup"
+	ResourceOvhcloudCloudProjectSecurityGroupRule    string = "ovhcloud.cloud.project.securityGroup.rule"
+	ResourceOvhcloudCloudProjectUser                 string = "ovhcloud.cloud.project.user"
+	ResourceOvhcloudCloudProjectBucket               string = "ovhcloud.cloud.project.bucket"
+	ResourceOvhcloudCloudProjectSwiftContainer       string = "ovhcloud.cloud.project.swiftContainer"
+	ResourceOvhcloudCloudProjectKube                 string = "ovhcloud.cloud.project.kube"
+	ResourceOvhcloudCloudProjectKubeNodepool         string = "ovhcloud.cloud.project.kube.nodepool"
+	ResourceOvhcloudCloudProjectPrivateNetwork       string = "ovhcloud.cloud.project.privateNetwork"
+	ResourceOvhcloudCloudProjectDatabase             string = "ovhcloud.cloud.project.database"
+	ResourceOvhcloudCloudProjectVolume               string = "ovhcloud.cloud.project.volume"
+	ResourceOvhcloudCloudProjectLoadBalancer         string = "ovhcloud.cloud.project.loadBalancer"
+	ResourceOvhcloudCloudProjectLoadBalancerListener string = "ovhcloud.cloud.project.loadBalancer.listener"
+	ResourceOvhcloudCloudProjectGateway              string = "ovhcloud.cloud.project.gateway"
+	ResourceOvhcloudCloudProjectContainerRegistry    string = "ovhcloud.cloud.project.containerRegistry"
+	ResourceOvhcloudCloudProjectFlavor               string = "ovhcloud.cloud.project.flavor"
+	ResourceOvhcloudCloudProjectImage                string = "ovhcloud.cloud.project.image"
+	ResourceOvhcloudCloudProjectSshKey               string = "ovhcloud.cloud.project.sshKey"
+	ResourceOvhcloudDomain                           string = "ovhcloud.domain"
+	ResourceOvhcloudDomainZone                       string = "ovhcloud.domain.zone"
+	ResourceOvhcloudDomainZoneRecord                 string = "ovhcloud.domain.zone.record"
+	ResourceOvhcloudDedicatedServer                  string = "ovhcloud.dedicated.server"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -145,6 +154,38 @@ func init() {
 			// to override args, implement: initOvhcloudCloudProjectDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectDatabase,
 		},
+		"ovhcloud.cloud.project.volume": {
+			// to override args, implement: initOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectVolume,
+		},
+		"ovhcloud.cloud.project.loadBalancer": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancer,
+		},
+		"ovhcloud.cloud.project.loadBalancer.listener": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancerListener,
+		},
+		"ovhcloud.cloud.project.gateway": {
+			// to override args, implement: initOvhcloudCloudProjectGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectGateway,
+		},
+		"ovhcloud.cloud.project.containerRegistry": {
+			// to override args, implement: initOvhcloudCloudProjectContainerRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectContainerRegistry,
+		},
+		"ovhcloud.cloud.project.flavor": {
+			// to override args, implement: initOvhcloudCloudProjectFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectFlavor,
+		},
+		"ovhcloud.cloud.project.image": {
+			// to override args, implement: initOvhcloudCloudProjectImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectImage,
+		},
+		"ovhcloud.cloud.project.sshKey": {
+			// to override args, implement: initOvhcloudCloudProjectSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectSshKey,
+		},
 		"ovhcloud.domain": {
 			// to override args, implement: initOvhcloudDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudDomain,
@@ -152,6 +193,10 @@ func init() {
 		"ovhcloud.domain.zone": {
 			// to override args, implement: initOvhcloudDomainZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudDomainZone,
+		},
+		"ovhcloud.domain.zone.record": {
+			// to override args, implement: initOvhcloudDomainZoneRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudDomainZoneRecord,
 		},
 		"ovhcloud.dedicated.server": {
 			// to override args, implement: initOvhcloudDedicatedServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -639,6 +684,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProject).GetDatabases()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database")))
 	},
+	"ovhcloud.cloud.project.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetVolumes()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volume")))
+	},
+	"ovhcloud.cloud.project.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer")))
+	},
+	"ovhcloud.cloud.project.gateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetGateways()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.gateway")))
+	},
+	"ovhcloud.cloud.project.containerRegistries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetContainerRegistries()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.containerRegistry")))
+	},
+	"ovhcloud.cloud.project.flavors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetFlavors()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.flavor")))
+	},
+	"ovhcloud.cloud.project.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetImages()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.image")))
+	},
+	"ovhcloud.cloud.project.sshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetSshKeys()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.sshKey")))
+	},
 	"ovhcloud.cloud.project.instance.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetId()).ToDataRes(types.String)
 	},
@@ -660,14 +726,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.instance.flavorName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetFlavorName()).ToDataRes(types.String)
 	},
+	"ovhcloud.cloud.project.instance.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetFlavor()).ToDataRes(types.Resource("ovhcloud.cloud.project.flavor"))
+	},
 	"ovhcloud.cloud.project.instance.imageId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetImageId()).ToDataRes(types.String)
 	},
 	"ovhcloud.cloud.project.instance.imageName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetImageName()).ToDataRes(types.String)
 	},
+	"ovhcloud.cloud.project.instance.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetImage()).ToDataRes(types.Resource("ovhcloud.cloud.project.image"))
+	},
 	"ovhcloud.cloud.project.instance.sshKeyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetSshKeyId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instance.sshKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetSshKey()).ToDataRes(types.Resource("ovhcloud.cloud.project.sshKey"))
+	},
+	"ovhcloud.cloud.project.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetVolumes()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volume")))
 	},
 	"ovhcloud.cloud.project.instance.planCode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetPlanCode()).ToDataRes(types.String)
@@ -1038,6 +1116,267 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.database.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabase).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"ovhcloud.cloud.project.volume.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.availabilityZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetAvailabilityZone()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetSizeGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.volume.bootable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetBootable()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.volume.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.volume.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetInstances()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.instance")))
+	},
+	"ovhcloud.cloud.project.volume.planCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetPlanCode()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volume.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.loadBalancer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.vipAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetVipAddress()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.floatingIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetFloatingIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.loadBalancer.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetPrivateNetwork()).ToDataRes(types.Resource("ovhcloud.cloud.project.privateNetwork"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.vipSubnetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetVipSubnetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.flavorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetFlavorId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer.listener")))
+	},
+	"ovhcloud.cloud.project.loadBalancer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.loadBalancer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetProtocol()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetPort()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.allowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.tlsVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetTlsVersions()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.hasCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetHasCertificate()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.isPlainHttp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetIsPlainHttp()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetModel()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.gateway.externalIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetExternalIps()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.gateway.snatEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetSnatEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.gateway.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.privateNetwork")))
+	},
+	"ovhcloud.cloud.project.gateway.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectGateway).GetInterfaces()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.cloud.project.containerRegistry.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetUrl()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetVersion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.containerRegistry.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.containerRegistry.iamEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetIamEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.containerRegistry.registryIpRestrictions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetRegistryIpRestrictions()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.containerRegistry.managementIpRestrictions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetManagementIpRestrictions()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.containerRegistry.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.containerRegistry.openIdConnect": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetOpenIdConnect()).ToDataRes(types.Dict)
+	},
+	"ovhcloud.cloud.project.containerRegistry.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.containerRegistry.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.flavor.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.flavor.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.flavor.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.flavor.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.flavor.osType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetOsType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.flavor.vcpus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetVcpus()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.flavor.ramGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetRamGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.flavor.diskGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetDiskGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.flavor.available": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFlavor).GetAvailable()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.image.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.visibility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetVisibility()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetUser()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.minDiskGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetMinDiskGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.image.minRamMb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetMinRamMb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.image.flavorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetFlavorType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.image.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.sshKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSshKey).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.sshKey.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSshKey).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.sshKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSshKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.sshKey.keyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSshKey).GetKeyType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.sshKey.regions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSshKey).GetRegions()).ToDataRes(types.Array(types.String))
+	},
 	"ovhcloud.domain.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDomain).GetName()).ToDataRes(types.String)
 	},
@@ -1119,6 +1458,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.domain.zone.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDomainZone).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"ovhcloud.domain.zone.records": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZone).GetRecords()).ToDataRes(types.Array(types.Resource("ovhcloud.domain.zone.record")))
+	},
+	"ovhcloud.domain.zone.record.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZoneRecord).GetId()).ToDataRes(types.Int)
+	},
+	"ovhcloud.domain.zone.record.subDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZoneRecord).GetSubDomain()).ToDataRes(types.String)
+	},
+	"ovhcloud.domain.zone.record.fieldType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZoneRecord).GetFieldType()).ToDataRes(types.String)
+	},
+	"ovhcloud.domain.zone.record.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZoneRecord).GetTarget()).ToDataRes(types.String)
+	},
+	"ovhcloud.domain.zone.record.ttl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDomainZoneRecord).GetTtl()).ToDataRes(types.Int)
+	},
 	"ovhcloud.dedicated.server.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetName()).ToDataRes(types.String)
 	},
@@ -1181,6 +1538,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.dedicated.server.isInRescueMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetIsInRescueMode()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.ips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetIps()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.dedicated.server.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetNetworkInterfaces()).ToDataRes(types.Array(types.Dict))
 	},
 	"ovhcloud.dedicated.server.urn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetUrn()).ToDataRes(types.String)
@@ -1804,6 +2167,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProject).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).Gateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).ContainerRegistries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).Flavors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).__id, ok = v.Value.(string)
 		return
@@ -1836,6 +2227,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectInstance).FlavorName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.instance.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).Flavor, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectFlavor](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.instance.imageId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).ImageId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1844,8 +2239,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectInstance).ImageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.instance.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).Image, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectImage](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.instance.sshKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).SshKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instance.sshKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).SshKey, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectSshKey](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instance.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.instance.planCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2376,6 +2783,386 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectDatabase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.volume.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.availabilityZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).AvailabilityZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).SizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.bootable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Bootable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.planCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).PlanCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.vipAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).VipAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.floatingIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).FloatingIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).PrivateNetwork, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectPrivateNetwork](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.vipSubnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).VipSubnetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.flavorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).FlavorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.allowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).AllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.tlsVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).TlsVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.hasCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).HasCertificate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.isPlainHttp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).IsPlainHttp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.externalIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).ExternalIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.snatEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).SnatEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.gateway.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectGateway).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.iamEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).IamEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.registryIpRestrictions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).RegistryIpRestrictions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.managementIpRestrictions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).ManagementIpRestrictions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.openIdConnect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).OpenIdConnect, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.containerRegistry.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectContainerRegistry).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.osType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).OsType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.vcpus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Vcpus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.ramGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).RamGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.diskGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).DiskGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.flavor.available": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFlavor).Available, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.image.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.visibility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Visibility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.minDiskGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).MinDiskGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.minRamMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).MinRamMb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.flavorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).FlavorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.keyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).KeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.sshKey.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSshKey).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDomain).__id, ok = v.Value.(string)
 		return
@@ -2492,6 +3279,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudDomainZone).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.domain.zone.records": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZone).Records, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.domain.zone.record.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.domain.zone.record.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.domain.zone.record.subDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).SubDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.domain.zone.record.fieldType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).FieldType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.domain.zone.record.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.domain.zone.record.ttl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDomainZoneRecord).Ttl, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.dedicated.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDedicatedServer).__id, ok = v.Value.(string)
 		return
@@ -2578,6 +3393,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.dedicated.server.isInRescueMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDedicatedServer).IsInRescueMode, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.ips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).Ips, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.dedicated.server.urn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4018,28 +4841,35 @@ func (c *mqlOvhcloudIamPermissionsGroup) GetUpdatedAt() *plugin.TValue[*time.Tim
 type mqlOvhcloudCloudProject struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectInternal it will be used here
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	Description     plugin.TValue[string]
-	Status          plugin.TValue[string]
-	Access          plugin.TValue[string]
-	PlanCode        plugin.TValue[string]
-	ManualQuota     plugin.TValue[bool]
-	Unleash         plugin.TValue[bool]
-	Urn             plugin.TValue[string]
-	Tags            plugin.TValue[map[string]any]
-	CreatedAt       plugin.TValue[*time.Time]
-	ExpiresAt       plugin.TValue[*time.Time]
-	Regions         plugin.TValue[[]any]
-	Instances       plugin.TValue[[]any]
-	SecurityGroups  plugin.TValue[[]any]
-	Users           plugin.TValue[[]any]
-	Buckets         plugin.TValue[[]any]
-	SwiftContainers plugin.TValue[[]any]
-	KubeClusters    plugin.TValue[[]any]
-	PrivateNetworks plugin.TValue[[]any]
-	Databases       plugin.TValue[[]any]
+	mqlOvhcloudCloudProjectInternal
+	Id                  plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Status              plugin.TValue[string]
+	Access              plugin.TValue[string]
+	PlanCode            plugin.TValue[string]
+	ManualQuota         plugin.TValue[bool]
+	Unleash             plugin.TValue[bool]
+	Urn                 plugin.TValue[string]
+	Tags                plugin.TValue[map[string]any]
+	CreatedAt           plugin.TValue[*time.Time]
+	ExpiresAt           plugin.TValue[*time.Time]
+	Regions             plugin.TValue[[]any]
+	Instances           plugin.TValue[[]any]
+	SecurityGroups      plugin.TValue[[]any]
+	Users               plugin.TValue[[]any]
+	Buckets             plugin.TValue[[]any]
+	SwiftContainers     plugin.TValue[[]any]
+	KubeClusters        plugin.TValue[[]any]
+	PrivateNetworks     plugin.TValue[[]any]
+	Databases           plugin.TValue[[]any]
+	Volumes             plugin.TValue[[]any]
+	LoadBalancers       plugin.TValue[[]any]
+	Gateways            plugin.TValue[[]any]
+	ContainerRegistries plugin.TValue[[]any]
+	Flavors             plugin.TValue[[]any]
+	Images              plugin.TValue[[]any]
+	SshKeys             plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProject creates a new instance of this resource
@@ -4256,6 +5086,118 @@ func (c *mqlOvhcloudCloudProject) GetDatabases() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOvhcloudCloudProject) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "volumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumes()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetLoadBalancers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "loadBalancers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancers()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Gateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "gateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gateways()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetContainerRegistries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerRegistries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "containerRegistries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containerRegistries()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetFlavors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Flavors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "flavors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flavors()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Images, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "images")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.images()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "sshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshKeys()
+	})
+}
+
 // mqlOvhcloudCloudProjectInstance for the ovhcloud.cloud.project.instance resource
 type mqlOvhcloudCloudProjectInstance struct {
 	MqlRuntime *plugin.Runtime
@@ -4268,9 +5210,13 @@ type mqlOvhcloudCloudProjectInstance struct {
 	Status                plugin.TValue[string]
 	FlavorId              plugin.TValue[string]
 	FlavorName            plugin.TValue[string]
+	Flavor                plugin.TValue[*mqlOvhcloudCloudProjectFlavor]
 	ImageId               plugin.TValue[string]
 	ImageName             plugin.TValue[string]
+	Image                 plugin.TValue[*mqlOvhcloudCloudProjectImage]
 	SshKeyId              plugin.TValue[string]
+	SshKey                plugin.TValue[*mqlOvhcloudCloudProjectSshKey]
+	Volumes               plugin.TValue[[]any]
 	PlanCode              plugin.TValue[string]
 	MonthlyBillingEnabled plugin.TValue[bool]
 	IpAddresses           plugin.TValue[[]any]
@@ -4338,6 +5284,22 @@ func (c *mqlOvhcloudCloudProjectInstance) GetFlavorName() *plugin.TValue[string]
 	return &c.FlavorName
 }
 
+func (c *mqlOvhcloudCloudProjectInstance) GetFlavor() *plugin.TValue[*mqlOvhcloudCloudProjectFlavor] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectFlavor](&c.Flavor, func() (*mqlOvhcloudCloudProjectFlavor, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "flavor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectFlavor), nil
+			}
+		}
+
+		return c.flavor()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectInstance) GetImageId() *plugin.TValue[string] {
 	return &c.ImageId
 }
@@ -4346,8 +5308,56 @@ func (c *mqlOvhcloudCloudProjectInstance) GetImageName() *plugin.TValue[string] 
 	return &c.ImageName
 }
 
+func (c *mqlOvhcloudCloudProjectInstance) GetImage() *plugin.TValue[*mqlOvhcloudCloudProjectImage] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectImage](&c.Image, func() (*mqlOvhcloudCloudProjectImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectImage), nil
+			}
+		}
+
+		return c.image()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectInstance) GetSshKeyId() *plugin.TValue[string] {
 	return &c.SshKeyId
+}
+
+func (c *mqlOvhcloudCloudProjectInstance) GetSshKey() *plugin.TValue[*mqlOvhcloudCloudProjectSshKey] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectSshKey](&c.SshKey, func() (*mqlOvhcloudCloudProjectSshKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "sshKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectSshKey), nil
+			}
+		}
+
+		return c.sshKey()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectInstance) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "volumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumes()
+	})
 }
 
 func (c *mqlOvhcloudCloudProjectInstance) GetPlanCode() *plugin.TValue[string] {
@@ -5409,6 +6419,809 @@ func (c *mqlOvhcloudCloudProjectDatabase) GetCreatedAt() *plugin.TValue[*time.Ti
 	return &c.CreatedAt
 }
 
+// mqlOvhcloudCloudProjectVolume for the ovhcloud.cloud.project.volume resource
+type mqlOvhcloudCloudProjectVolume struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectVolumeInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	Region           plugin.TValue[string]
+	AvailabilityZone plugin.TValue[string]
+	Status           plugin.TValue[string]
+	Type             plugin.TValue[string]
+	SizeGb           plugin.TValue[int64]
+	Bootable         plugin.TValue[bool]
+	Encrypted        plugin.TValue[bool]
+	Instances        plugin.TValue[[]any]
+	PlanCode         plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectVolume creates a new instance of this resource
+func createOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectVolume{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.volume", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) MqlName() string {
+	return "ovhcloud.cloud.project.volume"
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetAvailabilityZone() *plugin.TValue[string] {
+	return &c.AvailabilityZone
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetSizeGb() *plugin.TValue[int64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetBootable() *plugin.TValue[bool] {
+	return &c.Bootable
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.volume", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetPlanCode() *plugin.TValue[string] {
+	return &c.PlanCode
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectLoadBalancer for the ovhcloud.cloud.project.loadBalancer resource
+type mqlOvhcloudCloudProjectLoadBalancer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectLoadBalancerInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	OperatingStatus    plugin.TValue[string]
+	ProvisioningStatus plugin.TValue[string]
+	VipAddress         plugin.TValue[string]
+	FloatingIp         plugin.TValue[string]
+	IsPublic           plugin.TValue[bool]
+	PrivateNetwork     plugin.TValue[*mqlOvhcloudCloudProjectPrivateNetwork]
+	VipSubnetId        plugin.TValue[string]
+	FlavorId           plugin.TValue[string]
+	Listeners          plugin.TValue[[]any]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectLoadBalancer creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetVipAddress() *plugin.TValue[string] {
+	return &c.VipAddress
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetFloatingIp() *plugin.TValue[string] {
+	return &c.FloatingIp
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetIsPublic() *plugin.TValue[bool] {
+	return &c.IsPublic
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetPrivateNetwork() *plugin.TValue[*mqlOvhcloudCloudProjectPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectPrivateNetwork](&c.PrivateNetwork, func() (*mqlOvhcloudCloudProjectPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetVipSubnetId() *plugin.TValue[string] {
+	return &c.VipSubnetId
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetFlavorId() *plugin.TValue[string] {
+	return &c.FlavorId
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlOvhcloudCloudProjectLoadBalancerListener for the ovhcloud.cloud.project.loadBalancer.listener resource
+type mqlOvhcloudCloudProjectLoadBalancerListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectLoadBalancerListenerInternal it will be used here
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Protocol           plugin.TValue[string]
+	Port               plugin.TValue[int64]
+	AllowedCidrs       plugin.TValue[[]any]
+	TlsVersions        plugin.TValue[[]any]
+	HasCertificate     plugin.TValue[bool]
+	IsPlainHttp        plugin.TValue[bool]
+	OperatingStatus    plugin.TValue[string]
+	ProvisioningStatus plugin.TValue[string]
+}
+
+// createOvhcloudCloudProjectLoadBalancerListener creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancerListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer.listener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer.listener"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetAllowedCidrs() *plugin.TValue[[]any] {
+	return &c.AllowedCidrs
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetTlsVersions() *plugin.TValue[[]any] {
+	return &c.TlsVersions
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetHasCertificate() *plugin.TValue[bool] {
+	return &c.HasCertificate
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetIsPlainHttp() *plugin.TValue[bool] {
+	return &c.IsPlainHttp
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+// mqlOvhcloudCloudProjectGateway for the ovhcloud.cloud.project.gateway resource
+type mqlOvhcloudCloudProjectGateway struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectGatewayInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Region          plugin.TValue[string]
+	Model           plugin.TValue[string]
+	Status          plugin.TValue[string]
+	ExternalIps     plugin.TValue[[]any]
+	SnatEnabled     plugin.TValue[bool]
+	PrivateNetworks plugin.TValue[[]any]
+	Interfaces      plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectGateway creates a new instance of this resource
+func createOvhcloudCloudProjectGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectGateway{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.gateway", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) MqlName() string {
+	return "ovhcloud.cloud.project.gateway"
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetExternalIps() *plugin.TValue[[]any] {
+	return &c.ExternalIps
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetSnatEnabled() *plugin.TValue[bool] {
+	return &c.SnatEnabled
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetPrivateNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PrivateNetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.gateway", c.__id, "privateNetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privateNetworks()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectGateway) GetInterfaces() *plugin.TValue[[]any] {
+	return &c.Interfaces
+}
+
+// mqlOvhcloudCloudProjectContainerRegistry for the ovhcloud.cloud.project.containerRegistry resource
+type mqlOvhcloudCloudProjectContainerRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectContainerRegistryInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Url                      plugin.TValue[string]
+	Version                  plugin.TValue[string]
+	SizeBytes                plugin.TValue[int64]
+	IamEnabled               plugin.TValue[bool]
+	RegistryIpRestrictions   plugin.TValue[[]any]
+	ManagementIpRestrictions plugin.TValue[[]any]
+	IsPublic                 plugin.TValue[bool]
+	OpenIdConnect            plugin.TValue[any]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectContainerRegistry creates a new instance of this resource
+func createOvhcloudCloudProjectContainerRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectContainerRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.containerRegistry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) MqlName() string {
+	return "ovhcloud.cloud.project.containerRegistry"
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetIamEnabled() *plugin.TValue[bool] {
+	return &c.IamEnabled
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetRegistryIpRestrictions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegistryIpRestrictions, func() ([]any, error) {
+		return c.registryIpRestrictions()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetManagementIpRestrictions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagementIpRestrictions, func() ([]any, error) {
+		return c.managementIpRestrictions()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetOpenIdConnect() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.OpenIdConnect, func() (any, error) {
+		return c.openIdConnect()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudCloudProjectContainerRegistry) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlOvhcloudCloudProjectFlavor for the ovhcloud.cloud.project.flavor resource
+type mqlOvhcloudCloudProjectFlavor struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectFlavorInternal it will be used here
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Region    plugin.TValue[string]
+	Type      plugin.TValue[string]
+	OsType    plugin.TValue[string]
+	Vcpus     plugin.TValue[int64]
+	RamGb     plugin.TValue[int64]
+	DiskGb    plugin.TValue[int64]
+	Available plugin.TValue[bool]
+}
+
+// createOvhcloudCloudProjectFlavor creates a new instance of this resource
+func createOvhcloudCloudProjectFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectFlavor{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.flavor", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) MqlName() string {
+	return "ovhcloud.cloud.project.flavor"
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetOsType() *plugin.TValue[string] {
+	return &c.OsType
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetVcpus() *plugin.TValue[int64] {
+	return &c.Vcpus
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetRamGb() *plugin.TValue[int64] {
+	return &c.RamGb
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetDiskGb() *plugin.TValue[int64] {
+	return &c.DiskGb
+}
+
+func (c *mqlOvhcloudCloudProjectFlavor) GetAvailable() *plugin.TValue[bool] {
+	return &c.Available
+}
+
+// mqlOvhcloudCloudProjectImage for the ovhcloud.cloud.project.image resource
+type mqlOvhcloudCloudProjectImage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectImageInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Type       plugin.TValue[string]
+	Visibility plugin.TValue[string]
+	Status     plugin.TValue[string]
+	User       plugin.TValue[string]
+	MinDiskGb  plugin.TValue[int64]
+	MinRamMb   plugin.TValue[int64]
+	FlavorType plugin.TValue[string]
+	Tags       plugin.TValue[[]any]
+	CreatedAt  plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectImage creates a new instance of this resource
+func createOvhcloudCloudProjectImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectImage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.image", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectImage) MqlName() string {
+	return "ovhcloud.cloud.project.image"
+}
+
+func (c *mqlOvhcloudCloudProjectImage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetVisibility() *plugin.TValue[string] {
+	return &c.Visibility
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetMinDiskGb() *plugin.TValue[int64] {
+	return &c.MinDiskGb
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetMinRamMb() *plugin.TValue[int64] {
+	return &c.MinRamMb
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetFlavorType() *plugin.TValue[string] {
+	return &c.FlavorType
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlOvhcloudCloudProjectImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectSshKey for the ovhcloud.cloud.project.sshKey resource
+type mqlOvhcloudCloudProjectSshKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectSshKeyInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	KeyType     plugin.TValue[string]
+	Regions     plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectSshKey creates a new instance of this resource
+func createOvhcloudCloudProjectSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectSshKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.sshKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) MqlName() string {
+	return "ovhcloud.cloud.project.sshKey"
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) GetKeyType() *plugin.TValue[string] {
+	return &c.KeyType
+}
+
+func (c *mqlOvhcloudCloudProjectSshKey) GetRegions() *plugin.TValue[[]any] {
+	return &c.Regions
+}
+
 // mqlOvhcloudDomain for the ovhcloud.domain resource
 type mqlOvhcloudDomain struct {
 	MqlRuntime *plugin.Runtime
@@ -5566,6 +7379,7 @@ type mqlOvhcloudDomainZone struct {
 	Urn             plugin.TValue[string]
 	Tags            plugin.TValue[map[string]any]
 	UpdatedAt       plugin.TValue[*time.Time]
+	Records         plugin.TValue[[]any]
 }
 
 // createOvhcloudDomainZone creates a new instance of this resource
@@ -5638,6 +7452,86 @@ func (c *mqlOvhcloudDomainZone) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
+func (c *mqlOvhcloudDomainZone) GetRecords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Records, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.domain.zone", c.__id, "records")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.records()
+	})
+}
+
+// mqlOvhcloudDomainZoneRecord for the ovhcloud.domain.zone.record resource
+type mqlOvhcloudDomainZoneRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudDomainZoneRecordInternal it will be used here
+	Id        plugin.TValue[int64]
+	SubDomain plugin.TValue[string]
+	FieldType plugin.TValue[string]
+	Target    plugin.TValue[string]
+	Ttl       plugin.TValue[int64]
+}
+
+// createOvhcloudDomainZoneRecord creates a new instance of this resource
+func createOvhcloudDomainZoneRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudDomainZoneRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.domain.zone.record", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) MqlName() string {
+	return "ovhcloud.domain.zone.record"
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) GetSubDomain() *plugin.TValue[string] {
+	return &c.SubDomain
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) GetFieldType() *plugin.TValue[string] {
+	return &c.FieldType
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlOvhcloudDomainZoneRecord) GetTtl() *plugin.TValue[int64] {
+	return &c.Ttl
+}
+
 // mqlOvhcloudDedicatedServer for the ovhcloud.dedicated.server resource
 type mqlOvhcloudDedicatedServer struct {
 	MqlRuntime *plugin.Runtime
@@ -5664,6 +7558,8 @@ type mqlOvhcloudDedicatedServer struct {
 	RescueMail        plugin.TValue[string]
 	BootType          plugin.TValue[string]
 	IsInRescueMode    plugin.TValue[bool]
+	Ips               plugin.TValue[[]any]
+	NetworkInterfaces plugin.TValue[[]any]
 	Urn               plugin.TValue[string]
 	Tags              plugin.TValue[map[string]any]
 }
@@ -5785,6 +7681,18 @@ func (c *mqlOvhcloudDedicatedServer) GetBootType() *plugin.TValue[string] {
 func (c *mqlOvhcloudDedicatedServer) GetIsInRescueMode() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsInRescueMode, func() (bool, error) {
 		return c.isInRescueMode()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ips, func() ([]any, error) {
+		return c.ips()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkInterfaces, func() ([]any, error) {
+		return c.networkInterfaces()
 	})
 }
 
