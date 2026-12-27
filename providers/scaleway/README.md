@@ -16,9 +16,9 @@ An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
-`RelationalDatabasesReadOnly`, `RedisReadOnly` and `AuditTrailReadOnly`
-permission sets, scoped to the organization, cover everything the provider
-reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
+`RelationalDatabasesReadOnly`, `RedisReadOnly`, `AuditTrailReadOnly`,
+`SecretManagerReadOnly` and `KeyManagerReadOnly` permission sets, scoped to the
+organization, cover everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
 
@@ -123,6 +123,15 @@ mql> scaleway.auditTrails { region cockpitForwardingEnabled alertRules.where(ena
 mql> scaleway.auditTrails { exportJobs.where(lastStatus == "failure") { name lastRunAt bucket.name } }
 ```
 
+**Secrets that are not protected from deletion, and keys that are not rotated**
+
+```shell
+mql> scaleway.secrets.where(protected == false) { name path region }
+mql> scaleway.keyManagerKeys.where(state == "enabled" && rotationEnabled == false) { name algorithm rotatedAt }
+```
+
+Secrets are read as metadata only: their values are never requested.
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -211,8 +220,8 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 `instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
-`k8sClusters`, `rdbInstances`, `auditTrails`) are collected from every region
-and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
+`k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`) are
+collected from every region and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:
 `server.securityGroup`, `server.publicIps`, `apiKey.user`,

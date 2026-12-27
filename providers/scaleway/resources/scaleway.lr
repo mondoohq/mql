@@ -66,6 +66,10 @@ scaleway @root {
   redisClusters() []scaleway.redis.cluster
   // Audit Trail settings of every region Audit Trail is offered in
   auditTrails() []scaleway.auditTrail
+  // Secret Manager secrets in all regions
+  secrets() []scaleway.secret
+  // Key Manager keys in all regions
+  keyManagerKeys() []scaleway.keyManager.key
 }
 
 // Scaleway organization account
@@ -1381,4 +1385,148 @@ private scaleway.auditTrail.exportJob @defaults("name lastStatus lastRunAt") {
   bucket() scaleway.object.bucket
   // Object key prefix of the exported files
   prefix string
+}
+
+// Scaleway Secret Manager secret
+//
+// Metadata of a secret: name, path, type, status, protection, the products
+// that use it, the Key Manager key that encrypts it, its expiry policy, and
+// the metadata of its versions. The secret's value is never read.
+private scaleway.secret @defaults("name path type region") {
+  // Secret ID
+  id string
+  // Name
+  name string
+  // Location of the secret in the directory structure, for example /
+  path string
+  // Description
+  description string
+  // Type
+  //
+  // One of opaque, certificate, key_value, basic_credentials,
+  // database_credentials or ssh_key; the set may grow.
+  type string
+  // Status
+  //
+  // Either ready or locked (by Scaleway); the set may grow.
+  status string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the secret was created
+  createdAt time
+  // When the secret was last updated
+  updatedAt time
+  // When deletion of the secret was requested; null if it was not
+  deletionRequestedAt time
+  // Number of versions
+  versionCount int
+  // Whether another Scaleway product manages the secret
+  managed bool
+  // Whether the secret is protected from deletion
+  protected bool
+  // Products that can access and manage the secret, for example edge_services
+  usedBy []string
+  // Whether the secret's versions expire
+  ephemeral bool
+  // How long each version stays valid, in seconds; null when versions do not expire after a set time
+  versionTimeToLiveSeconds int
+  // Whether a version expires once it is accessed; null when versions do not expire
+  versionExpiresOnceAccessed bool
+  // What happens to a version once it expires
+  //
+  // Either disable or delete; null when versions do not expire.
+  versionExpirationAction string
+  // Project the secret belongs to
+  project() scaleway.project
+  // Key Manager key that encrypts the secret's versions
+  //
+  // Null when Secret Manager's own key encrypts them.
+  key() scaleway.keyManager.key
+  // Versions of the secret, without their values
+  versions() []scaleway.secret.version
+}
+
+// Scaleway Secret Manager secret version
+private scaleway.secret.version @defaults("revision status latest createdAt") {
+  // Revision number, starting at 1
+  revision int
+  // Status
+  //
+  // One of enabled, disabled, scheduled_for_deletion or deleted; the set may
+  // grow.
+  status string
+  // Whether this is the latest version
+  latest bool
+  // Description
+  description string
+  // When the version was created
+  createdAt time
+  // When the version was last updated
+  updatedAt time
+  // When the version was deleted; null if it was not
+  deletedAt time
+  // When the version expires; null if it does not expire at a set time
+  expiresAt time
+}
+
+// Scaleway Key Manager key
+//
+// A cryptographic key: its usage and algorithm, state, origin, protection
+// level, deletion protection, and rotation policy and history. Key material
+// is never read.
+private scaleway.keyManager.key @defaults("name algorithm state rotationEnabled") {
+  // Key ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Usage
+  //
+  // One of symmetric_encryption, asymmetric_encryption, asymmetric_signing
+  // or key_encapsulation; the set may grow.
+  usage string
+  // Algorithm, for example aes_256_gcm
+  algorithm string
+  // State
+  //
+  // One of enabled, disabled, pending_key_material or scheduled_for_deletion;
+  // the set may grow.
+  state string
+  // Where the key material comes from
+  //
+  // Either scaleway_kms or external (imported); the set may grow.
+  origin string
+  // Protection level of the key material
+  //
+  // Either software or hsm; the set may grow.
+  protectionLevel string
+  // Whether the key is protected from deletion
+  protected bool
+  // Whether the key is locked
+  locked bool
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the key was created
+  createdAt time
+  // When the key was last updated
+  updatedAt time
+  // When deletion of the key was requested; null if it was not
+  deletionRequestedAt time
+  // Whether the key is rotated automatically
+  rotationEnabled bool
+  // Time between two automatic rotations, in seconds; null without automatic rotation
+  rotationPeriodSeconds int
+  // When the next automatic rotation is due; null without automatic rotation
+  nextRotationAt time
+  // When the key was last rotated; null if it never was
+  rotatedAt time
+  // Number of times the key was rotated
+  rotationCount int
+  // Project the key belongs to
+  project() scaleway.project
 }

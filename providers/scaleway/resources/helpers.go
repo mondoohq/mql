@@ -25,12 +25,14 @@ import (
 // Scaleway IAM permission sets that grant read access to what this provider
 // queries, recorded on a refusal.
 const (
-	permIAMReadOnly        = "IAMReadOnly"
-	permProjectReadOnly    = "ProjectReadOnly"
-	permInstancesReadOnly  = "InstancesReadOnly"
-	permObjectReadOnly     = "ObjectStorageReadOnly"
-	permRegistryReadOnly   = "ContainerRegistryReadOnly"
-	permAuditTrailReadOnly = "AuditTrailReadOnly"
+	permIAMReadOnly           = "IAMReadOnly"
+	permProjectReadOnly       = "ProjectReadOnly"
+	permInstancesReadOnly     = "InstancesReadOnly"
+	permObjectReadOnly        = "ObjectStorageReadOnly"
+	permRegistryReadOnly      = "ContainerRegistryReadOnly"
+	permAuditTrailReadOnly    = "AuditTrailReadOnly"
+	permSecretManagerReadOnly = "SecretManagerReadOnly"
+	permKeyManagerReadOnly    = "KeyManagerReadOnly"
 )
 
 func conn(runtime *plugin.Runtime) *connection.ScalewayConnection {
