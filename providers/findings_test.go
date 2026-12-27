@@ -555,6 +555,56 @@ func TestFindingsState_AfterFinish(t *testing.T) {
 	assert.Equal(t, "2", res.StreamId)
 }
 
+// blockingSink holds every write until release is closed, and says on entered
+// when a write has started.
+type blockingSink struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingSink) WriteFindings(context.Context, string, []*fex.FindingDocument) error {
+	s.entered <- struct{}{}
+	<-s.release
+	return nil
+}
+
+// Synthetic: the books are closed while the sink still writes a batch. No
+// target showed this; it needs a scan that ends between a provider's batch
+// and the sink's answer.
+func TestFindingsState_FinishWaitsForBatchInFlight(t *testing.T) {
+	sink := &blockingSink{entered: make(chan struct{}), release: make(chan struct{})}
+	r := &Runtime{}
+	r.SetFindingsSink(sink)
+	p := testRunningProvider("p", "yara")
+	res, err := r.findings.open(p, &plugin.OpenFindingsReq{Source: "yara"})
+	require.NoError(t, err)
+
+	emitted := make(chan error, 1)
+	go func() {
+		_, err := r.findings.emit(context.Background(), p, &plugin.EmitFindingsReq{
+			StreamId: res.StreamId,
+			Findings: []*fex.FindingDocument{streamedFinding("yara", 1)},
+		})
+		emitted <- err
+	}()
+	<-sink.entered
+
+	finished := make(chan []FindingSourceVerdict, 1)
+	go func() { finished <- r.FinishFindings() }()
+	select {
+	case v := <-finished:
+		t.Fatalf("the books were closed while the sink was writing: %+v", v)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(sink.release)
+	require.NoError(t, <-emitted)
+	verdicts := <-finished
+	require.Len(t, verdicts, 1)
+	assert.Equal(t, uint64(1), verdicts[0].Accepted, "the verdict counts the batch the sink took")
+	assert.Equal(t, uint64(0), verdicts[0].Rejected)
+}
+
 // bufconnStreamingRuntime connects a plugin.Runtime to a host runtime over an
 // in-memory gRPC connection, with the real generated client and server, for
 // benchmarks that should not pay for process start-up.

@@ -104,6 +104,15 @@ type findingsState struct {
 	// (a SQLite writer takes one writer at a time anyway). It is never held
 	// together with mu.
 	writeMu sync.Mutex
+
+	// emitting is held for reading by every batch from its stream lookup to
+	// its last count, and for writing by FinishFindings while it takes the
+	// books. A batch releases mu while it validates and writes, and keeps its
+	// source's counters meanwhile: without this lock FinishFindings could
+	// read those counters while the batch still changes them, and return a
+	// verdict that misses a batch the sink has already stored. It is taken
+	// before mu.
+	emitting sync.RWMutex
 }
 
 // SetFindingsSink installs the sink that receives the findings providers
@@ -126,13 +135,18 @@ func (r *Runtime) SetFindingsSink(sink FindingsSink) {
 // at least one stream opened, sorted by source, and resets the state, so the
 // runtime can stream again for another scan. A stream that is still open, the
 // provider crashed or the scan was cancelled, makes its source incomplete; any
-// later call on it fails. The sink stays installed.
+// later call on it fails. The sink stays installed. It waits for the batches
+// the sink is still writing, so the verdict counts every finding the sink took.
 func (r *Runtime) FinishFindings() []FindingSourceVerdict {
 	f := &r.findings
+	// Wait for the batches in flight: each one is counted in the verdict, and
+	// none holds a source's counters once the books are taken.
+	f.emitting.Lock()
 	f.mu.Lock()
 	streams, sources := f.streams, f.sources
 	f.streams, f.sources = nil, nil
 	f.mu.Unlock()
+	f.emitting.Unlock()
 
 	// Order the unclosed streams by id, so the reasons read the same in every
 	// run.
@@ -249,6 +263,8 @@ func (f *findingsState) stream(id string, provider *RunningProvider) (*findingSt
 
 func (f *findingsState) emit(ctx context.Context, provider *RunningProvider, req *plugin.EmitFindingsReq) (*plugin.EmitFindingsRes, error) {
 	id := req.GetStreamId()
+	f.emitting.RLock()
+	defer f.emitting.RUnlock()
 	f.mu.Lock()
 	st, src, sink, err := f.stream(id, provider)
 	if err != nil {
