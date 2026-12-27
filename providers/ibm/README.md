@@ -304,7 +304,7 @@ directly. Zone settings are read when queried, one call per setting and zone.
 mql> ibm.powerWorkspaces { name zone images { name operatingSystem state } }
 ibm.powerWorkspaces: [
   0: {
-    name: "cep-testbeds-wdc06"
+    name: "example-workspace-wdc06"
     zone: "wdc06"
     images: [
       0: { name: "7100-05-09" operatingSystem: "aix" state: "active" }
