@@ -171,6 +171,11 @@ func TestCBSEntryArgs(t *testing.T) {
 	args = cbsEntryArgs(windows.CBSUpdate{KB: "KB5120708", ReleaseType: "Update"})
 	assert.Equal(t, "", args["classification"].Value)
 	assert.Nil(t, args["date"].Value)
+
+	// Synthetic: no release type, as for an update without a readable manifest.
+	args = cbsEntryArgs(windows.CBSUpdate{KB: "KB5143579"})
+	assert.Equal(t, "KB5143579", args["title"].Value)
+	assert.Equal(t, "", args["classification"].Value)
 }
 
 func TestWUResultTimes(t *testing.T) {

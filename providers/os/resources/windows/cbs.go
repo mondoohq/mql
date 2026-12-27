@@ -36,6 +36,19 @@ const cbsUpdatePackagePrefix = "Package_"
 
 var cbsKBIdentifier = regexp.MustCompile(`(?i)^KB\d+$`)
 
+// cbsLocationKB matches the last element of an InstallLocation that names the
+// update it belongs to, such as Windows11.0-KB5143579-x64.
+var cbsLocationKB = regexp.MustCompile(`(?i)^Windows[\d.]+-(KB\d+)-`)
+
+// kbFromInstallLocation returns the KB an InstallLocation ends in, or "".
+func kbFromInstallLocation(location string) string {
+	location = strings.TrimRight(location, `\/`)
+	if m := cbsLocationKB.FindStringSubmatch(location[strings.LastIndexAny(location, `\/`)+1:]); m != nil {
+		return strings.ToUpper(m[1])
+	}
+	return ""
+}
+
 // CBSPackageValues are the registry values of one CBS package key that the
 // update inventory needs.
 type CBSPackageValues struct {
@@ -43,6 +56,8 @@ type CBSPackageValues struct {
 	// InstallTimeHigh and InstallTimeLow are the two halves of a FILETIME.
 	InstallTimeHigh uint32
 	InstallTimeLow  uint32
+	// InstallLocation is the directory or .cab the package was installed from.
+	InstallLocation string
 }
 
 // CBSReader reads the CBS store of a Windows installation. It is an interface
@@ -61,7 +76,8 @@ type CBSReader interface {
 type CBSUpdate struct {
 	// KB is the upper-case knowledge base id, e.g. "KB5120228".
 	KB string
-	// ReleaseType is the manifest's releaseType, e.g. "Security Update".
+	// ReleaseType is the manifest's releaseType, e.g. "Security Update". Empty
+	// when the package has no readable manifest.
 	ReleaseType string
 	// InstalledOn is the install time (UTC), nil when the package has none.
 	InstalledOn *time.Time
@@ -74,8 +90,10 @@ type CBSUpdate struct {
 // state "installed" whose key starts with "Package_", with the KB taken from
 // the identifier of the package manifest, because the key name carries the KB
 // only for some of them (Package_for_RollupFix and Package_for_HotpatchFix_N
-// do not). A package whose values or manifest cannot be read is skipped. An
-// error is returned only when the packages cannot be listed.
+// do not). Windows 11 keeps the manifest of the cumulative update out of
+// servicing\Packages, in a container under servicing\MumX; its KB is then taken
+// from the InstallLocation. A package that yields no KB either way is skipped.
+// An error is returned only when the packages cannot be listed.
 func InstalledCBSUpdates(r CBSReader) ([]CBSUpdate, error) {
 	names, err := r.PackageNames()
 	if err != nil {
@@ -97,16 +115,17 @@ func InstalledCBSUpdates(r CBSReader) ([]CBSUpdate, error) {
 		if vals.CurrentState != CBSStateInstalled {
 			continue
 		}
-		f, err := r.OpenMUM(name)
-		if err != nil {
-			log.Debug().Err(err).Str("package", name).Msg("windows.cbs> could not open package manifest")
-			continue
-		}
-		identifier, releaseType, err := parseMUMPackage(f)
-		f.Close()
-		if err != nil {
-			log.Debug().Err(err).Str("package", name).Msg("windows.cbs> could not parse package manifest")
-			continue
+		var identifier, releaseType string
+		if f, err := r.OpenMUM(name); err != nil {
+			identifier = kbFromInstallLocation(vals.InstallLocation)
+			log.Debug().Err(err).Str("package", name).Str("kb", identifier).Msg("windows.cbs> could not open package manifest, using the install location")
+		} else {
+			identifier, releaseType, err = parseMUMPackage(f)
+			f.Close()
+			if err != nil {
+				log.Debug().Err(err).Str("package", name).Msg("windows.cbs> could not parse package manifest")
+				continue
+			}
 		}
 		if !cbsKBIdentifier.MatchString(identifier) {
 			continue
@@ -339,6 +358,8 @@ func (o *OfflineCBSReader) PackageValues(name string) (CBSPackageValues, error) 
 			v.InstallTimeHigh = uint32(it.Value.Number)
 		case "installtimelow":
 			v.InstallTimeLow = uint32(it.Value.Number)
+		case "installlocation":
+			v.InstallLocation = it.Value.String
 		}
 	}
 	return v, nil
