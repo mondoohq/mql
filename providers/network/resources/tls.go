@@ -496,7 +496,13 @@ func sniName(domainName, host string) string {
 // connection with DefaultDialerTimeout to complete the handshake that follows.
 // upgrade is the exchange an application protocol needs before TLS, such as
 // SMTP's EHLO and STARTTLS; nil for a port that speaks TLS from the first byte.
+// It connects again after a temporary refusal: it runs right after the probes,
+// while a server with a connection limit can still count theirs.
 func dialTCP(proto, addr string, upgrade func(net.Conn) error) (net.Conn, error) {
+	return starttls.Retry(func() (net.Conn, error) { return dialTCPOnce(proto, addr, upgrade) }, nil)
+}
+
+func dialTCPOnce(proto, addr string, upgrade func(net.Conn) error) (net.Conn, error) {
 	conn, err := (&net.Dialer{Timeout: DefaultDialerTimeout}).Dial(proto, addr)
 	if err != nil {
 		return nil, err

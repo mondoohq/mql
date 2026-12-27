@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +51,103 @@ func TestTester_StartTLS_ProbesBehindTheUpgrade(t *testing.T) {
 		assert.False(t, accepted, version)
 	}
 	assert.Zero(t, plain.Upgrades.Load())
+}
+
+// limitedSMTP forwards connections to backend and refuses with reply those
+// beyond limit. It counts a connection for linger after it closed.
+func limitedSMTP(t *testing.T, backend string, limit int64, linger time.Duration, reply string) (int, *atomic.Int64) {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	var active atomic.Int64
+	refused := &atomic.Int64{}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if active.Add(1) > limit {
+				active.Add(-1)
+				refused.Add(1)
+				_, _ = io.WriteString(conn, reply)
+				_ = conn.Close()
+				continue
+			}
+			go func() {
+				defer time.AfterFunc(linger, func() { active.Add(-1) })
+				defer conn.Close()
+				up, err := net.Dial("tcp4", backend)
+				if err != nil {
+					return
+				}
+				defer up.Close()
+				go func() {
+					_, _ = io.Copy(up, conn)
+					_ = up.Close()
+				}()
+				_, _ = io.Copy(conn, up)
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port, refused
+}
+
+// A mail server that turns connections away while it is at its limit shows the
+// same TLS as one without a limit. The reply is measured: Exim 4.97, default
+// smtp_accept_max, 2026-12-27. The limit and the time a closed connection
+// still counts are synthetic.
+func TestTester_StartTLS_ConnectionLimit(t *testing.T) {
+	conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")}}
+	srv := starttlstest.New(t, starttlstest.PostfixSMTP, conf)
+	upgrade, err := starttls.Upgrade(starttls.SMTP)
+	require.NoError(t, err)
+
+	want := New("tcp", "mail.lab.test", "127.0.0.1", srv.Port())
+	want.StartTLS = upgrade
+	require.NoError(t, want.Test(DefaultScanConfig()))
+
+	port, refused := limitedSMTP(t, srv.Addr(), 6, 50*time.Millisecond,
+		"421 Too many concurrent SMTP connections; please try again later.\r\n")
+	got := New("tcp", "mail.lab.test", "127.0.0.1", port)
+	got.StartTLS = upgrade
+	require.NoError(t, got.Test(DefaultScanConfig()))
+
+	assert.Positive(t, refused.Load(), "the limit was reached")
+	assert.Equal(t, want.Findings.Versions, got.Findings.Versions)
+	assert.Equal(t, want.Findings.Ciphers, got.Findings.Ciphers)
+	assert.Equal(t, want.Findings.Groups, got.Findings.Groups)
+	assert.Equal(t, want.Findings.TLS12Groups, got.Findings.TLS12Groups)
+	assert.Equal(t, want.Findings.SignatureSchemes, got.Findings.SignatureSchemes)
+}
+
+// A server that refuses every connection fails the test with its reply. A
+// temporary refusal is retried a bounded number of times, a permanent one is
+// not. Synthetic: covers the end of the retries; the 554 reply is Postfix's.
+func TestTester_StartTLS_RefusesEveryConnection(t *testing.T) {
+	delays := starttls.RetryDelays
+	starttls.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { starttls.RetryDelays = delays })
+	upgrade, err := starttls.Upgrade(starttls.SMTP)
+	require.NoError(t, err)
+
+	// Test connects once to see whether the port is open, then once per version.
+	first := int64(1 + len(TLS_VERSIONS))
+	for _, tc := range []struct {
+		reply    string
+		min, max int64
+	}{
+		{"421 4.3.2 try again later\r\n", first + 2, first * 3},
+		{"554 5.7.1 Client host rejected\r\n", first, first},
+	} {
+		port, refused := limitedSMTP(t, "", 0, 0, tc.reply)
+		tester := New("tcp", "mail.lab.test", "127.0.0.1", port)
+		tester.StartTLS = upgrade
+		require.ErrorContains(t, tester.Test(DefaultScanConfig()), "refused the session: "+tc.reply[:9])
+		assert.GreaterOrEqual(t, refused.Load(), tc.min, tc.reply)
+		assert.LessOrEqual(t, refused.Load(), tc.max, tc.reply)
+	}
 }
 
 func TestTlsshake_Tls12_MultipleHandshakes(t *testing.T) {

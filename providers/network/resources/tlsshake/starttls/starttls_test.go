@@ -211,6 +211,7 @@ func TestNegotiate_ServerRefusesTheSession(t *testing.T) {
 			srv := starttlstest.New(t, tc.script, nil)
 			err := starttls.Negotiate(dial(t, srv), starttls.SMTP)
 			require.ErrorIs(t, err, starttls.ErrRefused)
+			assert.Equal(t, tc.reply[0] == '4', starttls.IsTemporary(err), "only a 4xx reply is temporary")
 			assert.NotErrorIs(t, err, starttls.ErrNotOffered)
 			assert.ErrorContains(t, err, tc.reply)
 			assert.NotContains(t, srv.Received(), tc.notSent)
