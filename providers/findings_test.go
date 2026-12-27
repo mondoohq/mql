@@ -775,6 +775,20 @@ func TestValidateFindings_InvalidUTF8(t *testing.T) {
 	assert.Equal(t, 2, rejected)
 }
 
+func TestValidateFindings_InvalidUTF8KeysCollide(t *testing.T) {
+	// Synthetic: keys that become the same text once their invalid bytes are
+	// replaced, beside a valid key that already has that text. Every value is
+	// kept, under the same key in every run.
+	for range 20 {
+		doc := streamedFinding("yara", 1)
+		c := &fex.Component{Identifiers: map[string]string{"a\x80": "first", "a\x81": "second", "a\uFFFD": "valid"}}
+		doc.GetFex().Affects = []*fex.Affects{{Component: c}}
+		accepted, _, _ := validateFindings("yara", []*fex.FindingDocument{doc})
+		require.Len(t, accepted, 1)
+		require.Equal(t, map[string]string{"a\uFFFD": "valid", "a\uFFFD_2": "first", "a\uFFFD_3": "second"}, c.Identifiers)
+	}
+}
+
 func TestValidateFindings_SubFindings(t *testing.T) {
 	// Synthetic: sub-findings that break the rules a finding of its own has.
 	withSub := func(change func(*fex.FindingExchange)) *fex.FindingDocument {

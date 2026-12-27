@@ -484,10 +484,19 @@ func sanitizeMap(fd protoreflect.FieldDescriptor, entries protoreflect.Map) {
 		}
 		return true
 	})
+	// Two keys that differ only in their invalid bytes become the same text. The
+	// later one gets a number, so that no value is lost; the keys are sorted, so
+	// that it is the same one in every scan.
+	slices.SortFunc(rekey, func(a, b protoreflect.MapKey) int { return strings.Compare(a.String(), b.String()) })
 	for _, k := range rekey {
 		v := entries.Get(k)
 		entries.Clear(k)
-		entries.Set(protoreflect.ValueOfString(strings.ToValidUTF8(k.String(), "\uFFFD")).MapKey(), v)
+		text := strings.ToValidUTF8(k.String(), "\uFFFD")
+		key := protoreflect.ValueOfString(text).MapKey()
+		for n := 2; entries.Has(key); n++ {
+			key = protoreflect.ValueOfString(text + "_" + strconv.Itoa(n)).MapKey()
+		}
+		entries.Set(key, v)
 	}
 }
 
