@@ -4,34 +4,13 @@
 package resources
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/upstream/fex"
 )
-
-// findingExchangeCategories are the FindingDetail.Category names of the
-// public FEX types (providers-sdk/v1/upstream/fex/fex.proto), lowercase and
-// without the CATEGORY_ prefix. CATEGORY_UNSPECIFIED is the empty string.
-var findingExchangeCategories = []string{
-	"security", "vulnerability", "advisory", "threat", "malware", "informational", "secret",
-}
-
-// findingExchangeSeverities are the SeverityRating names of the public FEX
-// types, lowercase and without the SEVERITY_RATING_ prefix.
-// SEVERITY_RATING_UNSPECIFIED is the empty string.
-var findingExchangeSeverities = []string{
-	"critical", "high", "medium", "low", "none",
-}
-
-// findingExchangeDerivedIDLength is the number of hex characters of the
-// SHA-256 digest used as a derived finding id.
-const findingExchangeDerivedIDLength = 16
 
 // id validates and normalises the finding, fills every optional field that
 // was not given with its empty value, derives the finding id when it is
@@ -118,29 +97,26 @@ func defaultFindingString(v *plugin.TValue[string]) {
 }
 
 // normalizeFindingCategory lowercases and trims a category and checks it
-// against the FEX category names. The empty string means not given.
+// against the FEX category names, with the rules every finding shares
+// (fex.NormalizeFindingCategory). The empty string means not given.
 func normalizeFindingCategory(category string) (string, error) {
-	return normalizeFindingEnum("category", category, findingExchangeCategories)
+	return withFindingExchangePrefix(fex.NormalizeFindingCategory(category))
 }
 
 // normalizeFindingSeverity lowercases and trims a severity and checks it
-// against the FEX severity rating names. The empty string means unknown.
-// Many rule formats call the lowest level "info" or "informational"; FEX
-// calls it "none", so those two words are read as none.
+// against the FEX severity rating names, reading "info" and "informational"
+// as "none" (fex.NormalizeFindingSeverity). The empty string means unknown.
 func normalizeFindingSeverity(severity string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(severity)) {
-	case "info", "informational":
-		return "none", nil
-	}
-	return normalizeFindingEnum("severity", severity, findingExchangeSeverities)
+	return withFindingExchangePrefix(fex.NormalizeFindingSeverity(severity))
 }
 
-func normalizeFindingEnum(name string, value string, allowed []string) (string, error) {
-	v := strings.ToLower(strings.TrimSpace(value))
-	if v == "" || slices.Contains(allowed, v) {
-		return v, nil
+// withFindingExchangePrefix names the resource in a normalisation error, so a
+// policy author reads which construction failed.
+func withFindingExchangePrefix(value string, err error) (string, error) {
+	if err != nil {
+		return "", errors.New("finding.exchange " + err.Error())
 	}
-	return "", fmt.Errorf("finding.exchange %s %q is not supported, use one of: %s", name, value, strings.Join(allowed, ", "))
+	return value, nil
 }
 
 // compactFindingReferences drops null and empty entries from a references
@@ -162,13 +138,12 @@ func compactFindingReferences(refs []any) []any {
 	return res
 }
 
-// deriveFindingExchangeID returns a stable id for a finding that has none:
+// deriveFindingExchangeID returns a stable id for a finding that has none.
+// The rule is shared with findings a provider streams (fex.DeriveFindingID):
 // the first 16 hex characters of the SHA-256 digest of ref, file path, and
-// file digest, separated by NUL so that one part cannot run into the next
-// (ref "ab" with path "c" differs from ref "a" with path "bc").
+// file digest, separated by NUL.
 func deriveFindingExchangeID(ref string, filePath string, fileSha256 string) string {
-	sum := sha256.Sum256([]byte(ref + "\x00" + filePath + "\x00" + fileSha256))
-	return hex.EncodeToString(sum[:])[:findingExchangeDerivedIDLength]
+	return fex.DeriveFindingID(ref, filePath, fileSha256)
 }
 
 // findingExchangeKey is the resource cache key. It includes the source and
