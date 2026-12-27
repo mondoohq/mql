@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"strconv"
 
 	secret "github.com/scaleway/scaleway-sdk-go/api/secret/v1beta1"
@@ -27,11 +28,7 @@ func (r *mqlScaleway) secrets() ([]any, error) {
 	api := secret.NewAPI(c.Client())
 	orgID := c.OrganizationID()
 	secrets, err := listAllRegions(r.MqlRuntime, api.Regions(), permSecretManagerReadOnly, func(region scw.Region) ([]*secret.Secret, error) {
-		resp, err := api.ListSecrets(&secret.ListSecretsRequest{Region: region, OrganizationID: &orgID}, scw.WithAllPages())
-		if err != nil {
-			return nil, err
-		}
-		return resp.Secrets, nil
+		return listSecrets(api, region, orgID)
 	})
 	if err != nil {
 		return nil, err
@@ -51,6 +48,22 @@ func (r *mqlScaleway) secrets() ([]any, error) {
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// listSecrets lists every secret of a region, those scheduled for deletion
+// included.
+func listSecrets(api *secret.API, region scw.Region, orgID string) ([]*secret.Secret, error) {
+	return listBothDeletionStates(func(s *secret.Secret) string { return s.ID }, func(scheduled bool) ([]*secret.Secret, error) {
+		resp, err := api.ListSecrets(&secret.ListSecretsRequest{
+			Region:               region,
+			OrganizationID:       &orgID,
+			ScheduledForDeletion: scheduled,
+		}, scw.WithAllPages())
+		if err != nil {
+			return nil, err
+		}
+		return resp.Secrets, nil
+	})
 }
 
 func secretArgs(s *secret.Secret) map[string]*llx.RawData {
@@ -99,13 +112,18 @@ func (r *mqlScalewaySecret) project() (*mqlScalewayProject, error) {
 }
 
 func (r *mqlScalewaySecret) key() (*mqlScalewayKeyManagerKey, error) {
+	if r.cacheKeyID == "" {
+		r.Key.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	k, ok, err := keyByID(r.MqlRuntime, r.cacheKeyID)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		r.Key.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
+		// Null means Secret Manager's own key, so a customer key that is not
+		// listed must not read as null.
+		return nil, llx.NotFound(fmt.Errorf("scaleway.keyManager.key %q of secret %q was not found", r.cacheKeyID, r.Id.Data))
 	}
 	return k, nil
 }
