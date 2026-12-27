@@ -132,3 +132,65 @@ func TestRecoverPanic(t *testing.T) {
 		assert.NoError(t, err)
 	})
 }
+
+// streamingHost is a host callback that takes finding streams.
+type streamingHost struct {
+	ProviderCallback
+	opened int
+}
+
+func (h *streamingHost) OpenFindings(*OpenFindingsReq) (*OpenFindingsRes, error) {
+	h.opened++
+	return &OpenFindingsRes{StreamId: "1"}, nil
+}
+
+func (h *streamingHost) EmitFindings(req *EmitFindingsReq) (*EmitFindingsRes, error) {
+	return &EmitFindingsRes{Accepted: uint32(len(req.Findings))}, nil
+}
+
+func (h *streamingHost) CloseFindings(*CloseFindingsReq) (*CloseFindingsRes, error) {
+	return &CloseFindingsRes{}, nil
+}
+
+// dialCallbackServer serves impl as a host callback over an in-memory
+// connection and returns the provider's client for it.
+func dialCallbackServer(t *testing.T, impl ProviderCallback, findingStreams bool) *GRPCProviderCallbackClient {
+	t.Helper()
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	RegisterProviderCallbackServer(server, &GRPCProviderCallbackServer{Impl: impl})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	conn, err := grpc.NewClient("passthrough:///callback", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return NewGRPCProviderCallbackClient(NewProviderCallbackClient(conn), findingStreams)
+}
+
+func TestGRPCCallbackFindings(t *testing.T) {
+	t.Run("host advertised streams", func(t *testing.T) {
+		host := &streamingHost{}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, true)}
+		s, err := rt.OpenFindings("yara", "")
+		require.NoError(t, err)
+		require.NoError(t, s.Close(true, ""))
+		assert.Equal(t, 1, host.opened)
+	})
+
+	t.Run("host did not advertise streams", func(t *testing.T) {
+		host := &streamingHost{}
+		rt := &Runtime{Callback: dialCallbackServer(t, host, false)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
+		assert.Equal(t, 0, host.opened, "the provider must not call a host that did not advertise streams")
+	})
+
+	t.Run("host callback cannot stream", func(t *testing.T) {
+		// A host whose callback implementation has no FindingsCallback answers
+		// Unimplemented, as an older host's generated server does.
+		rt := &Runtime{Callback: dialCallbackServer(t, oldCallback{}, true)}
+		_, err := rt.OpenFindings("yara", "")
+		require.ErrorIs(t, err, ErrFindingsUnsupported)
+	})
+}

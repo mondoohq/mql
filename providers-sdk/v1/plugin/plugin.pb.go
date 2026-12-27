@@ -13,6 +13,7 @@ import (
 	llx "go.mondoo.com/mql/llx"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
 	upstream "go.mondoo.com/mql/providers-sdk/v1/upstream"
+	fex "go.mondoo.com/mql/providers-sdk/v1/upstream/fex"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -198,6 +199,11 @@ type ConnectReq struct {
 	HasRecording   bool                     `protobuf:"varint,20,opt,name=has_recording,json=hasRecording,proto3" json:"has_recording,omitempty"`
 	CallbackServer uint32                   `protobuf:"varint,21,opt,name=callback_server,json=callbackServer,proto3" json:"callback_server,omitempty"`
 	Upstream       *upstream.UpstreamConfig `protobuf:"bytes,22,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	// The host accepts finding streams on this connection's callback
+	// (OpenFindings, EmitFindings, CloseFindings). Set only when the host has a
+	// findings sink installed for the asset. A provider must not open a stream
+	// when it is false: an older host does not implement the calls at all.
+	FindingStreams bool `protobuf:"varint,23,opt,name=finding_streams,json=findingStreams,proto3" json:"finding_streams,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -265,6 +271,13 @@ func (x *ConnectReq) GetUpstream() *upstream.UpstreamConfig {
 		return x.Upstream
 	}
 	return nil
+}
+
+func (x *ConnectReq) GetFindingStreams() bool {
+	if x != nil {
+		return x.FindingStreams
+	}
+	return false
 }
 
 type ConnectRes struct {
@@ -1464,11 +1477,358 @@ func (x *ResolveAssetRes) GetAsset() *inventory.Asset {
 	return nil
 }
 
+// OpenFindingsReq opens a finding stream: a sequence of batches of findings
+// for one source, sent by a provider to the host beside the resource data path.
+type OpenFindingsReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The finding source, which every document of the stream carries as its
+	// source name. The host accepts only sources the provider declares.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// What the stream covers, for the host's records, e.g. the path a file
+	// scan started at. Free text, not interpreted by the host.
+	Scope         string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenFindingsReq) Reset() {
+	*x = OpenFindingsReq{}
+	mi := &file_plugin_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenFindingsReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenFindingsReq) ProtoMessage() {}
+
+func (x *OpenFindingsReq) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenFindingsReq.ProtoReflect.Descriptor instead.
+func (*OpenFindingsReq) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *OpenFindingsReq) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *OpenFindingsReq) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+type OpenFindingsRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Identifies the stream in EmitFindings and CloseFindings.
+	StreamId string `protobuf:"bytes,1,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	// The most documents the host accepts in one EmitFindings call.
+	MaxBatchDocs uint32 `protobuf:"varint,2,opt,name=max_batch_docs,json=maxBatchDocs,proto3" json:"max_batch_docs,omitempty"`
+	// The most bytes of encoded documents the host accepts in one EmitFindings
+	// call.
+	MaxBatchBytes uint32 `protobuf:"varint,3,opt,name=max_batch_bytes,json=maxBatchBytes,proto3" json:"max_batch_bytes,omitempty"`
+	// The most bytes one encoded document may have. A larger document is
+	// rejected, not truncated.
+	MaxDocBytes   uint32 `protobuf:"varint,4,opt,name=max_doc_bytes,json=maxDocBytes,proto3" json:"max_doc_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenFindingsRes) Reset() {
+	*x = OpenFindingsRes{}
+	mi := &file_plugin_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenFindingsRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenFindingsRes) ProtoMessage() {}
+
+func (x *OpenFindingsRes) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenFindingsRes.ProtoReflect.Descriptor instead.
+func (*OpenFindingsRes) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *OpenFindingsRes) GetStreamId() string {
+	if x != nil {
+		return x.StreamId
+	}
+	return ""
+}
+
+func (x *OpenFindingsRes) GetMaxBatchDocs() uint32 {
+	if x != nil {
+		return x.MaxBatchDocs
+	}
+	return 0
+}
+
+func (x *OpenFindingsRes) GetMaxBatchBytes() uint32 {
+	if x != nil {
+		return x.MaxBatchBytes
+	}
+	return 0
+}
+
+func (x *OpenFindingsRes) GetMaxDocBytes() uint32 {
+	if x != nil {
+		return x.MaxDocBytes
+	}
+	return 0
+}
+
+type EmitFindingsReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StreamId      string                 `protobuf:"bytes,1,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	Findings      []*fex.FindingDocument `protobuf:"bytes,2,rep,name=findings,proto3" json:"findings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EmitFindingsReq) Reset() {
+	*x = EmitFindingsReq{}
+	mi := &file_plugin_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EmitFindingsReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EmitFindingsReq) ProtoMessage() {}
+
+func (x *EmitFindingsReq) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EmitFindingsReq.ProtoReflect.Descriptor instead.
+func (*EmitFindingsReq) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *EmitFindingsReq) GetStreamId() string {
+	if x != nil {
+		return x.StreamId
+	}
+	return ""
+}
+
+func (x *EmitFindingsReq) GetFindings() []*fex.FindingDocument {
+	if x != nil {
+		return x.Findings
+	}
+	return nil
+}
+
+type EmitFindingsRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Documents the host's sink took.
+	Accepted uint32 `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	// Documents the host refused (wrong source, no id or ref, too large). A
+	// rejected document makes the source incomplete.
+	Rejected      uint32 `protobuf:"varint,2,opt,name=rejected,proto3" json:"rejected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EmitFindingsRes) Reset() {
+	*x = EmitFindingsRes{}
+	mi := &file_plugin_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EmitFindingsRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EmitFindingsRes) ProtoMessage() {}
+
+func (x *EmitFindingsRes) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EmitFindingsRes.ProtoReflect.Descriptor instead.
+func (*EmitFindingsRes) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *EmitFindingsRes) GetAccepted() uint32 {
+	if x != nil {
+		return x.Accepted
+	}
+	return 0
+}
+
+func (x *EmitFindingsRes) GetRejected() uint32 {
+	if x != nil {
+		return x.Rejected
+	}
+	return 0
+}
+
+type CloseFindingsReq struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	StreamId string                 `protobuf:"bytes,1,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	// The provider produced every finding it meant to for this stream. The host
+	// still decides whether the source is complete (see FinishFindings).
+	Complete bool `protobuf:"varint,2,opt,name=complete,proto3" json:"complete,omitempty"`
+	// Why the stream is incomplete, when it is.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// Counts the provider wants recorded, e.g. "emitted" or "files_scanned".
+	Stats         map[string]uint64 `protobuf:"bytes,4,rep,name=stats,proto3" json:"stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseFindingsReq) Reset() {
+	*x = CloseFindingsReq{}
+	mi := &file_plugin_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseFindingsReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseFindingsReq) ProtoMessage() {}
+
+func (x *CloseFindingsReq) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseFindingsReq.ProtoReflect.Descriptor instead.
+func (*CloseFindingsReq) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *CloseFindingsReq) GetStreamId() string {
+	if x != nil {
+		return x.StreamId
+	}
+	return ""
+}
+
+func (x *CloseFindingsReq) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+func (x *CloseFindingsReq) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *CloseFindingsReq) GetStats() map[string]uint64 {
+	if x != nil {
+		return x.Stats
+	}
+	return nil
+}
+
+type CloseFindingsRes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseFindingsRes) Reset() {
+	*x = CloseFindingsRes{}
+	mi := &file_plugin_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseFindingsRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseFindingsRes) ProtoMessage() {}
+
+func (x *CloseFindingsRes) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseFindingsRes.ProtoReflect.Descriptor instead.
+func (*CloseFindingsRes) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{29}
+}
+
 var File_plugin_proto protoreflect.FileDescriptor
 
 const file_plugin_proto_rawDesc = "" +
 	"\n" +
-	"\fplugin.proto\x12\x14cnquery.providers.v1\x1a\rllx/llx.proto\x1a*providers-sdk/v1/inventory/inventory.proto\x1a(providers-sdk/v1/upstream/upstream.proto\"\xd1\x01\n" +
+	"\fplugin.proto\x12\x14cnquery.providers.v1\x1a\rllx/llx.proto\x1a*providers-sdk/v1/inventory/inventory.proto\x1a'providers-sdk/v1/upstream/fex/fex.proto\x1a(providers-sdk/v1/upstream/upstream.proto\"\xd1\x01\n" +
 	"\vParseCLIReq\x12\x1c\n" +
 	"\tconnector\x18\x01 \x01(\tR\tconnector\x12\x12\n" +
 	"\x04args\x18\x02 \x03(\tR\x04args\x12B\n" +
@@ -1478,14 +1838,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.mql.llx.PrimitiveR\x05value:\x028\x01\"@\n" +
 	"\vParseCLIRes\x121\n" +
-	"\x05asset\x18\x01 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset\"\xed\x01\n" +
+	"\x05asset\x18\x01 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset\"\x96\x02\n" +
 	"\n" +
 	"ConnectReq\x12\x1a\n" +
 	"\bfeatures\x18\x02 \x01(\fR\bfeatures\x121\n" +
 	"\x05asset\x18\x03 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset\x12#\n" +
 	"\rhas_recording\x18\x14 \x01(\bR\fhasRecording\x12'\n" +
 	"\x0fcallback_server\x18\x15 \x01(\rR\x0ecallbackServer\x12B\n" +
-	"\bupstream\x18\x16 \x01(\v2&.mondoo.mql.upstream.v1.UpstreamConfigR\bupstream\"\xe9\x01\n" +
+	"\bupstream\x18\x16 \x01(\v2&.mondoo.mql.upstream.v1.UpstreamConfigR\bupstream\x12'\n" +
+	"\x0ffinding_streams\x18\x17 \x01(\bR\x0efindingStreams\"\xe9\x01\n" +
 	"\n" +
 	"ConnectRes\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
@@ -1577,7 +1938,31 @@ const file_plugin_proto_rawDesc = "" +
 	"\vresource_id\x18\x03 \x01(\tR\n" +
 	"resourceId\"D\n" +
 	"\x0fResolveAssetRes\x121\n" +
-	"\x05asset\x18\x01 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset2\xb0\a\n" +
+	"\x05asset\x18\x01 \x01(\v2\x1b.cnquery.providers.v1.AssetR\x05asset\"?\n" +
+	"\x0fOpenFindingsReq\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\"\xa0\x01\n" +
+	"\x0fOpenFindingsRes\x12\x1b\n" +
+	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12$\n" +
+	"\x0emax_batch_docs\x18\x02 \x01(\rR\fmaxBatchDocs\x12&\n" +
+	"\x0fmax_batch_bytes\x18\x03 \x01(\rR\rmaxBatchBytes\x12\"\n" +
+	"\rmax_doc_bytes\x18\x04 \x01(\rR\vmaxDocBytes\"g\n" +
+	"\x0fEmitFindingsReq\x12\x1b\n" +
+	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x127\n" +
+	"\bfindings\x18\x02 \x03(\v2\x1b.mql.fex.v1.FindingDocumentR\bfindings\"I\n" +
+	"\x0fEmitFindingsRes\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\rR\baccepted\x12\x1a\n" +
+	"\brejected\x18\x02 \x01(\rR\brejected\"\xe6\x01\n" +
+	"\x10CloseFindingsReq\x12\x1b\n" +
+	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x1a\n" +
+	"\bcomplete\x18\x02 \x01(\bR\bcomplete\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12G\n" +
+	"\x05stats\x18\x04 \x03(\v21.cnquery.providers.v1.CloseFindingsReq.StatsEntryR\x05stats\x1a8\n" +
+	"\n" +
+	"StatsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\x12\n" +
+	"\x10CloseFindingsRes2\xb0\a\n" +
 	"\x0eProviderPlugin\x12S\n" +
 	"\tHeartbeat\x12\".cnquery.providers.v1.HeartbeatReq\x1a\".cnquery.providers.v1.HeartbeatRes\x12\\\n" +
 	"\fTranslations\x12%.cnquery.providers.v1.TranslationsReq\x1a%.cnquery.providers.v1.TranslationsRes\x12P\n" +
@@ -1590,11 +1975,14 @@ const file_plugin_proto_rawDesc = "" +
 	"\aGetData\x12\x1d.cnquery.providers.v1.DataReq\x1a\x1d.cnquery.providers.v1.DataRes\x12K\n" +
 	"\tStoreData\x12\x1e.cnquery.providers.v1.StoreReq\x1a\x1e.cnquery.providers.v1.StoreRes\x12\\\n" +
 	"\fResolveAsset\x12%.cnquery.providers.v1.ResolveAssetReq\x1a%.cnquery.providers.v1.ResolveAssetRes\x12Y\n" +
-	"\vDiagnostics\x12$.cnquery.providers.v1.DiagnosticsReq\x1a$.cnquery.providers.v1.DiagnosticsRes2\xfa\x01\n" +
+	"\vDiagnostics\x12$.cnquery.providers.v1.DiagnosticsReq\x1a$.cnquery.providers.v1.DiagnosticsRes2\x97\x04\n" +
 	"\x10ProviderCallback\x12J\n" +
 	"\aCollect\x12\x1d.cnquery.providers.v1.DataRes\x1a .cnquery.providers.v1.CollectRes\x12Q\n" +
 	"\fGetRecording\x12\x1d.cnquery.providers.v1.DataReq\x1a\".cnquery.providers.v1.ResourceData\x12G\n" +
-	"\aGetData\x12\x1d.cnquery.providers.v1.DataReq\x1a\x1d.cnquery.providers.v1.DataResB+Z)go.mondoo.com/mql/providers-sdk/v1/pluginb\x06proto3"
+	"\aGetData\x12\x1d.cnquery.providers.v1.DataReq\x1a\x1d.cnquery.providers.v1.DataRes\x12\\\n" +
+	"\fOpenFindings\x12%.cnquery.providers.v1.OpenFindingsReq\x1a%.cnquery.providers.v1.OpenFindingsRes\x12\\\n" +
+	"\fEmitFindings\x12%.cnquery.providers.v1.EmitFindingsReq\x1a%.cnquery.providers.v1.EmitFindingsRes\x12_\n" +
+	"\rCloseFindings\x12&.cnquery.providers.v1.CloseFindingsReq\x1a&.cnquery.providers.v1.CloseFindingsResB+Z)go.mondoo.com/mql/providers-sdk/v1/pluginb\x06proto3"
 
 var (
 	file_plugin_proto_rawDescOnce sync.Once
@@ -1609,7 +1997,7 @@ func file_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_plugin_proto_goTypes = []any{
 	(DiagnosticsReq_Action)(0),      // 0: cnquery.providers.v1.DiagnosticsReq.Action
 	(*ParseCLIReq)(nil),             // 1: cnquery.providers.v1.ParseCLIReq
@@ -1636,72 +2024,88 @@ var file_plugin_proto_goTypes = []any{
 	(*Translation)(nil),             // 22: cnquery.providers.v1.Translation
 	(*ResolveAssetReq)(nil),         // 23: cnquery.providers.v1.ResolveAssetReq
 	(*ResolveAssetRes)(nil),         // 24: cnquery.providers.v1.ResolveAssetRes
-	nil,                             // 25: cnquery.providers.v1.ParseCLIReq.FlagsEntry
-	nil,                             // 26: cnquery.providers.v1.DataReq.ArgsEntry
-	nil,                             // 27: cnquery.providers.v1.ResourceData.FieldsEntry
-	(*inventory.Asset)(nil),         // 28: cnquery.providers.v1.Asset
-	(*upstream.UpstreamConfig)(nil), // 29: mondoo.mql.upstream.v1.UpstreamConfig
-	(*inventory.Inventory)(nil),     // 30: cnquery.providers.v1.Inventory
-	(*llx.Primitive)(nil),           // 31: mql.llx.Primitive
-	(*llx.ErrorDetail)(nil),         // 32: mql.llx.ErrorDetail
-	(*llx.CoverageGap)(nil),         // 33: mql.llx.CoverageGap
-	(*llx.Block)(nil),               // 34: mql.llx.Block
-	(*llx.Result)(nil),              // 35: mql.llx.Result
+	(*OpenFindingsReq)(nil),         // 25: cnquery.providers.v1.OpenFindingsReq
+	(*OpenFindingsRes)(nil),         // 26: cnquery.providers.v1.OpenFindingsRes
+	(*EmitFindingsReq)(nil),         // 27: cnquery.providers.v1.EmitFindingsReq
+	(*EmitFindingsRes)(nil),         // 28: cnquery.providers.v1.EmitFindingsRes
+	(*CloseFindingsReq)(nil),        // 29: cnquery.providers.v1.CloseFindingsReq
+	(*CloseFindingsRes)(nil),        // 30: cnquery.providers.v1.CloseFindingsRes
+	nil,                             // 31: cnquery.providers.v1.ParseCLIReq.FlagsEntry
+	nil,                             // 32: cnquery.providers.v1.DataReq.ArgsEntry
+	nil,                             // 33: cnquery.providers.v1.ResourceData.FieldsEntry
+	nil,                             // 34: cnquery.providers.v1.CloseFindingsReq.StatsEntry
+	(*inventory.Asset)(nil),         // 35: cnquery.providers.v1.Asset
+	(*upstream.UpstreamConfig)(nil), // 36: mondoo.mql.upstream.v1.UpstreamConfig
+	(*inventory.Inventory)(nil),     // 37: cnquery.providers.v1.Inventory
+	(*llx.Primitive)(nil),           // 38: mql.llx.Primitive
+	(*llx.ErrorDetail)(nil),         // 39: mql.llx.ErrorDetail
+	(*llx.CoverageGap)(nil),         // 40: mql.llx.CoverageGap
+	(*llx.Block)(nil),               // 41: mql.llx.Block
+	(*fex.FindingDocument)(nil),     // 42: mql.fex.v1.FindingDocument
+	(*llx.Result)(nil),              // 43: mql.llx.Result
 }
 var file_plugin_proto_depIdxs = []int32{
-	25, // 0: cnquery.providers.v1.ParseCLIReq.flags:type_name -> cnquery.providers.v1.ParseCLIReq.FlagsEntry
-	28, // 1: cnquery.providers.v1.ParseCLIRes.asset:type_name -> cnquery.providers.v1.Asset
-	28, // 2: cnquery.providers.v1.ConnectReq.asset:type_name -> cnquery.providers.v1.Asset
-	29, // 3: cnquery.providers.v1.ConnectReq.upstream:type_name -> mondoo.mql.upstream.v1.UpstreamConfig
-	28, // 4: cnquery.providers.v1.ConnectRes.asset:type_name -> cnquery.providers.v1.Asset
-	30, // 5: cnquery.providers.v1.ConnectRes.inventory:type_name -> cnquery.providers.v1.Inventory
-	26, // 6: cnquery.providers.v1.DataReq.args:type_name -> cnquery.providers.v1.DataReq.ArgsEntry
-	31, // 7: cnquery.providers.v1.DataRes.data:type_name -> mql.llx.Primitive
-	32, // 8: cnquery.providers.v1.DataRes.error_detail:type_name -> mql.llx.ErrorDetail
-	33, // 9: cnquery.providers.v1.DataRes.coverage_gaps:type_name -> mql.llx.CoverageGap
+	31, // 0: cnquery.providers.v1.ParseCLIReq.flags:type_name -> cnquery.providers.v1.ParseCLIReq.FlagsEntry
+	35, // 1: cnquery.providers.v1.ParseCLIRes.asset:type_name -> cnquery.providers.v1.Asset
+	35, // 2: cnquery.providers.v1.ConnectReq.asset:type_name -> cnquery.providers.v1.Asset
+	36, // 3: cnquery.providers.v1.ConnectReq.upstream:type_name -> mondoo.mql.upstream.v1.UpstreamConfig
+	35, // 4: cnquery.providers.v1.ConnectRes.asset:type_name -> cnquery.providers.v1.Asset
+	37, // 5: cnquery.providers.v1.ConnectRes.inventory:type_name -> cnquery.providers.v1.Inventory
+	32, // 6: cnquery.providers.v1.DataReq.args:type_name -> cnquery.providers.v1.DataReq.ArgsEntry
+	38, // 7: cnquery.providers.v1.DataRes.data:type_name -> mql.llx.Primitive
+	39, // 8: cnquery.providers.v1.DataRes.error_detail:type_name -> mql.llx.ErrorDetail
+	40, // 9: cnquery.providers.v1.DataRes.coverage_gaps:type_name -> mql.llx.CoverageGap
 	11, // 10: cnquery.providers.v1.StoreReq.resources:type_name -> cnquery.providers.v1.ResourceData
-	27, // 11: cnquery.providers.v1.ResourceData.fields:type_name -> cnquery.providers.v1.ResourceData.FieldsEntry
+	33, // 11: cnquery.providers.v1.ResourceData.fields:type_name -> cnquery.providers.v1.ResourceData.FieldsEntry
 	0,  // 12: cnquery.providers.v1.DiagnosticsReq.action:type_name -> cnquery.providers.v1.DiagnosticsReq.Action
 	16, // 13: cnquery.providers.v1.DiagnosticsRes.counters:type_name -> cnquery.providers.v1.DiagnosticsCounter
 	22, // 14: cnquery.providers.v1.TranslationsRes.translations:type_name -> cnquery.providers.v1.Translation
-	34, // 15: cnquery.providers.v1.Translation.block:type_name -> mql.llx.Block
-	28, // 16: cnquery.providers.v1.ResolveAssetRes.asset:type_name -> cnquery.providers.v1.Asset
-	31, // 17: cnquery.providers.v1.ParseCLIReq.FlagsEntry.value:type_name -> mql.llx.Primitive
-	31, // 18: cnquery.providers.v1.DataReq.ArgsEntry.value:type_name -> mql.llx.Primitive
-	35, // 19: cnquery.providers.v1.ResourceData.FieldsEntry.value:type_name -> mql.llx.Result
-	13, // 20: cnquery.providers.v1.ProviderPlugin.Heartbeat:input_type -> cnquery.providers.v1.HeartbeatReq
-	20, // 21: cnquery.providers.v1.ProviderPlugin.Translations:input_type -> cnquery.providers.v1.TranslationsReq
-	1,  // 22: cnquery.providers.v1.ProviderPlugin.ParseCLI:input_type -> cnquery.providers.v1.ParseCLIReq
-	3,  // 23: cnquery.providers.v1.ProviderPlugin.Connect:input_type -> cnquery.providers.v1.ConnectReq
-	18, // 24: cnquery.providers.v1.ProviderPlugin.Disconnect:input_type -> cnquery.providers.v1.DisconnectReq
-	3,  // 25: cnquery.providers.v1.ProviderPlugin.MockConnect:input_type -> cnquery.providers.v1.ConnectReq
-	5,  // 26: cnquery.providers.v1.ProviderPlugin.Shutdown:input_type -> cnquery.providers.v1.ShutdownReq
-	7,  // 27: cnquery.providers.v1.ProviderPlugin.GetData:input_type -> cnquery.providers.v1.DataReq
-	10, // 28: cnquery.providers.v1.ProviderPlugin.StoreData:input_type -> cnquery.providers.v1.StoreReq
-	23, // 29: cnquery.providers.v1.ProviderPlugin.ResolveAsset:input_type -> cnquery.providers.v1.ResolveAssetReq
-	15, // 30: cnquery.providers.v1.ProviderPlugin.Diagnostics:input_type -> cnquery.providers.v1.DiagnosticsReq
-	8,  // 31: cnquery.providers.v1.ProviderCallback.Collect:input_type -> cnquery.providers.v1.DataRes
-	7,  // 32: cnquery.providers.v1.ProviderCallback.GetRecording:input_type -> cnquery.providers.v1.DataReq
-	7,  // 33: cnquery.providers.v1.ProviderCallback.GetData:input_type -> cnquery.providers.v1.DataReq
-	14, // 34: cnquery.providers.v1.ProviderPlugin.Heartbeat:output_type -> cnquery.providers.v1.HeartbeatRes
-	21, // 35: cnquery.providers.v1.ProviderPlugin.Translations:output_type -> cnquery.providers.v1.TranslationsRes
-	2,  // 36: cnquery.providers.v1.ProviderPlugin.ParseCLI:output_type -> cnquery.providers.v1.ParseCLIRes
-	4,  // 37: cnquery.providers.v1.ProviderPlugin.Connect:output_type -> cnquery.providers.v1.ConnectRes
-	19, // 38: cnquery.providers.v1.ProviderPlugin.Disconnect:output_type -> cnquery.providers.v1.DisconnectRes
-	4,  // 39: cnquery.providers.v1.ProviderPlugin.MockConnect:output_type -> cnquery.providers.v1.ConnectRes
-	6,  // 40: cnquery.providers.v1.ProviderPlugin.Shutdown:output_type -> cnquery.providers.v1.ShutdownRes
-	8,  // 41: cnquery.providers.v1.ProviderPlugin.GetData:output_type -> cnquery.providers.v1.DataRes
-	12, // 42: cnquery.providers.v1.ProviderPlugin.StoreData:output_type -> cnquery.providers.v1.StoreRes
-	24, // 43: cnquery.providers.v1.ProviderPlugin.ResolveAsset:output_type -> cnquery.providers.v1.ResolveAssetRes
-	17, // 44: cnquery.providers.v1.ProviderPlugin.Diagnostics:output_type -> cnquery.providers.v1.DiagnosticsRes
-	9,  // 45: cnquery.providers.v1.ProviderCallback.Collect:output_type -> cnquery.providers.v1.CollectRes
-	11, // 46: cnquery.providers.v1.ProviderCallback.GetRecording:output_type -> cnquery.providers.v1.ResourceData
-	8,  // 47: cnquery.providers.v1.ProviderCallback.GetData:output_type -> cnquery.providers.v1.DataRes
-	34, // [34:48] is the sub-list for method output_type
-	20, // [20:34] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	41, // 15: cnquery.providers.v1.Translation.block:type_name -> mql.llx.Block
+	35, // 16: cnquery.providers.v1.ResolveAssetRes.asset:type_name -> cnquery.providers.v1.Asset
+	42, // 17: cnquery.providers.v1.EmitFindingsReq.findings:type_name -> mql.fex.v1.FindingDocument
+	34, // 18: cnquery.providers.v1.CloseFindingsReq.stats:type_name -> cnquery.providers.v1.CloseFindingsReq.StatsEntry
+	38, // 19: cnquery.providers.v1.ParseCLIReq.FlagsEntry.value:type_name -> mql.llx.Primitive
+	38, // 20: cnquery.providers.v1.DataReq.ArgsEntry.value:type_name -> mql.llx.Primitive
+	43, // 21: cnquery.providers.v1.ResourceData.FieldsEntry.value:type_name -> mql.llx.Result
+	13, // 22: cnquery.providers.v1.ProviderPlugin.Heartbeat:input_type -> cnquery.providers.v1.HeartbeatReq
+	20, // 23: cnquery.providers.v1.ProviderPlugin.Translations:input_type -> cnquery.providers.v1.TranslationsReq
+	1,  // 24: cnquery.providers.v1.ProviderPlugin.ParseCLI:input_type -> cnquery.providers.v1.ParseCLIReq
+	3,  // 25: cnquery.providers.v1.ProviderPlugin.Connect:input_type -> cnquery.providers.v1.ConnectReq
+	18, // 26: cnquery.providers.v1.ProviderPlugin.Disconnect:input_type -> cnquery.providers.v1.DisconnectReq
+	3,  // 27: cnquery.providers.v1.ProviderPlugin.MockConnect:input_type -> cnquery.providers.v1.ConnectReq
+	5,  // 28: cnquery.providers.v1.ProviderPlugin.Shutdown:input_type -> cnquery.providers.v1.ShutdownReq
+	7,  // 29: cnquery.providers.v1.ProviderPlugin.GetData:input_type -> cnquery.providers.v1.DataReq
+	10, // 30: cnquery.providers.v1.ProviderPlugin.StoreData:input_type -> cnquery.providers.v1.StoreReq
+	23, // 31: cnquery.providers.v1.ProviderPlugin.ResolveAsset:input_type -> cnquery.providers.v1.ResolveAssetReq
+	15, // 32: cnquery.providers.v1.ProviderPlugin.Diagnostics:input_type -> cnquery.providers.v1.DiagnosticsReq
+	8,  // 33: cnquery.providers.v1.ProviderCallback.Collect:input_type -> cnquery.providers.v1.DataRes
+	7,  // 34: cnquery.providers.v1.ProviderCallback.GetRecording:input_type -> cnquery.providers.v1.DataReq
+	7,  // 35: cnquery.providers.v1.ProviderCallback.GetData:input_type -> cnquery.providers.v1.DataReq
+	25, // 36: cnquery.providers.v1.ProviderCallback.OpenFindings:input_type -> cnquery.providers.v1.OpenFindingsReq
+	27, // 37: cnquery.providers.v1.ProviderCallback.EmitFindings:input_type -> cnquery.providers.v1.EmitFindingsReq
+	29, // 38: cnquery.providers.v1.ProviderCallback.CloseFindings:input_type -> cnquery.providers.v1.CloseFindingsReq
+	14, // 39: cnquery.providers.v1.ProviderPlugin.Heartbeat:output_type -> cnquery.providers.v1.HeartbeatRes
+	21, // 40: cnquery.providers.v1.ProviderPlugin.Translations:output_type -> cnquery.providers.v1.TranslationsRes
+	2,  // 41: cnquery.providers.v1.ProviderPlugin.ParseCLI:output_type -> cnquery.providers.v1.ParseCLIRes
+	4,  // 42: cnquery.providers.v1.ProviderPlugin.Connect:output_type -> cnquery.providers.v1.ConnectRes
+	19, // 43: cnquery.providers.v1.ProviderPlugin.Disconnect:output_type -> cnquery.providers.v1.DisconnectRes
+	4,  // 44: cnquery.providers.v1.ProviderPlugin.MockConnect:output_type -> cnquery.providers.v1.ConnectRes
+	6,  // 45: cnquery.providers.v1.ProviderPlugin.Shutdown:output_type -> cnquery.providers.v1.ShutdownRes
+	8,  // 46: cnquery.providers.v1.ProviderPlugin.GetData:output_type -> cnquery.providers.v1.DataRes
+	12, // 47: cnquery.providers.v1.ProviderPlugin.StoreData:output_type -> cnquery.providers.v1.StoreRes
+	24, // 48: cnquery.providers.v1.ProviderPlugin.ResolveAsset:output_type -> cnquery.providers.v1.ResolveAssetRes
+	17, // 49: cnquery.providers.v1.ProviderPlugin.Diagnostics:output_type -> cnquery.providers.v1.DiagnosticsRes
+	9,  // 50: cnquery.providers.v1.ProviderCallback.Collect:output_type -> cnquery.providers.v1.CollectRes
+	11, // 51: cnquery.providers.v1.ProviderCallback.GetRecording:output_type -> cnquery.providers.v1.ResourceData
+	8,  // 52: cnquery.providers.v1.ProviderCallback.GetData:output_type -> cnquery.providers.v1.DataRes
+	26, // 53: cnquery.providers.v1.ProviderCallback.OpenFindings:output_type -> cnquery.providers.v1.OpenFindingsRes
+	28, // 54: cnquery.providers.v1.ProviderCallback.EmitFindings:output_type -> cnquery.providers.v1.EmitFindingsRes
+	30, // 55: cnquery.providers.v1.ProviderCallback.CloseFindings:output_type -> cnquery.providers.v1.CloseFindingsRes
+	39, // [39:56] is the sub-list for method output_type
+	22, // [22:39] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -1715,7 +2119,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   27,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
