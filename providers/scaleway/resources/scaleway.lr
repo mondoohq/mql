@@ -1442,7 +1442,8 @@ private scaleway.secret @defaults("name path type region") {
   project() scaleway.project
   // Key Manager key that encrypts the secret's versions
   //
-  // Null when Secret Manager's own key encrypts them.
+  // Null when Secret Manager's own key encrypts them. A key that is set on the
+  // secret but not found is an error.
   key() scaleway.keyManager.key
   // Versions of the secret, without their values
   versions() []scaleway.secret.version

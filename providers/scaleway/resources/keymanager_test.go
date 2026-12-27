@@ -9,6 +9,7 @@ import (
 	"time"
 
 	keymanager "github.com/scaleway/scaleway-sdk-go/api/key_manager/v1alpha1"
+	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -87,4 +88,17 @@ func TestKeyUsage(t *testing.T) {
 	usage, algorithm := keyUsage(nil)
 	assert.Empty(t, usage)
 	assert.Empty(t, algorithm)
+}
+
+func TestListKeysIncludesScheduledForDeletion(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/key-manager/#path-keys-list-keys
+	client := deletionStateClient(t,
+		`{"keys":[{"id":"k1","state":"enabled"}],"total_count":1}`,
+		`{"keys":[{"id":"k2","state":"scheduled_for_deletion","deletion_requested_at":"2026-12-01T00:00:00Z"}],"total_count":1}`)
+	got, err := listKeys(keymanager.NewAPI(client), scw.RegionFrPar, "org-1")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "k1", got[0].ID)
+	assert.Equal(t, "k2", got[1].ID)
+	assert.NotNil(t, keyArgs(got[1])["deletionRequestedAt"].Value)
 }

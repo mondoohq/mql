@@ -139,6 +139,30 @@ func listAllRegions[T any](runtime *plugin.Runtime, available []scw.Region, perm
 	return listPartitions(regions, permissionSet, list)
 }
 
+// listBothDeletionStates lists the resources of one region that are scheduled
+// for deletion and those that are not. Secret Manager and Key Manager answer
+// one or the other per call, by default only those not scheduled, so a single
+// call would hide every resource whose deletion was requested. A resource whose
+// state changes between the two calls is in both answers and is returned once.
+func listBothDeletionStates[T any](idOf func(*T) string, list func(scheduled bool) ([]*T, error)) ([]*T, error) {
+	var out []*T
+	seen := map[string]bool{}
+	for _, scheduled := range []bool{false, true} {
+		items, err := list(scheduled)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			if it == nil || seen[idOf(it)] {
+				continue
+			}
+			seen[idOf(it)] = true
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
 // maxConcurrentPartitions bounds the concurrent list calls of one
 // collection. Buckets are listed per region and project, so an organization
 // with many projects would otherwise open hundreds of requests at once.
