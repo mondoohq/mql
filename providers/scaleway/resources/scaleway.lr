@@ -70,6 +70,14 @@ scaleway @root {
   secrets() []scaleway.secret
   // Key Manager keys in all regions
   keyManagerKeys() []scaleway.keyManager.key
+  // Serverless Functions namespaces in all regions
+  functionNamespaces() []scaleway.functionNamespace
+  // Serverless Functions in all regions
+  functions() []scaleway.function
+  // Serverless Containers namespaces in all regions
+  containerNamespaces() []scaleway.containerNamespace
+  // Serverless Containers in all regions
+  containers() []scaleway.container
 }
 
 // Scaleway organization account
@@ -1529,4 +1537,195 @@ private scaleway.keyManager.key @defaults("name algorithm state rotationEnabled"
   rotationCount int
   // Project the key belongs to
   project() scaleway.project
+}
+
+// Scaleway Serverless Functions namespace
+//
+// A group of functions sharing environment variables: its status, the names
+// of its plain and secret environment variables, its project, and its
+// functions. Variable values are never read.
+private scaleway.functionNamespace @defaults("name region status") {
+  // Namespace ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the namespace was created
+  createdAt time
+  // When the namespace was last updated
+  updatedAt time
+  // Names of the environment variables set on the namespace
+  environmentVariableNames []string
+  // Names of the secret environment variables set on the namespace
+  secretEnvironmentVariableNames []string
+  // Project the namespace belongs to
+  project() scaleway.project
+  // Container Registry namespace that holds the functions' builds
+  registryNamespace() scaleway.registry.namespace
+  // Functions in the namespace
+  functions() []scaleway.function
+}
+
+// Scaleway Serverless Function
+//
+// A function: runtime, privacy (whether a call needs a token), whether HTTP
+// is redirected to HTTPS, sandbox, scaling and resource limits, the names of
+// its plain and secret environment variables, its Private Network, and its
+// namespace. Variable values and code are never read.
+private scaleway.function @defaults("name runtime privacy httpsOnly") {
+  // Function ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // Runtime, for example python312 or node22
+  runtime string
+  // Handler, for example handler.handle
+  handler string
+  // Who may call the function
+  //
+  // Either public (anyone with the endpoint) or private (a token is required).
+  privacy string
+  // Whether plain HTTP requests are redirected to HTTPS
+  httpsOnly bool
+  // Execution environment, either v1 or v2
+  sandbox string
+  // Minimum number of instances
+  minScale int
+  // Maximum number of instances
+  maxScale int
+  // Memory limit in MB
+  memoryLimitMb int
+  // CPU limit in thousandths of a vCPU
+  cpuLimitMvcpu int
+  // Request processing time limit, in seconds
+  timeoutSeconds int
+  // Default endpoint domain name
+  domainName string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the function was created
+  createdAt time
+  // When the function was last updated
+  updatedAt time
+  // When the function was last deployed successfully; null if it never was
+  readyAt time
+  // Names of the environment variables set on the function
+  environmentVariableNames []string
+  // Names of the secret environment variables set on the function
+  secretEnvironmentVariableNames []string
+  // Namespace the function belongs to
+  namespace() scaleway.functionNamespace
+  // Private Network the function is attached to; null when it is not attached
+  privateNetwork() scaleway.vpc.privateNetwork
+}
+
+// Scaleway Serverless Containers namespace
+//
+// A group of containers sharing environment variables: its status, the names
+// of its plain and secret environment variables, its project, and its
+// containers. Variable values are never read.
+private scaleway.containerNamespace @defaults("name region status") {
+  // Namespace ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the namespace was created
+  createdAt time
+  // When the namespace was last updated
+  updatedAt time
+  // Names of the environment variables set on the namespace
+  environmentVariableNames []string
+  // Names of the secret environment variables set on the namespace
+  secretEnvironmentVariableNames []string
+  // Project the namespace belongs to
+  project() scaleway.project
+  // Containers in the namespace
+  containers() []scaleway.container
+}
+
+// Scaleway Serverless Container
+//
+// A container: image, privacy (whether a call needs a token), whether only
+// HTTPS connections are accepted, its public and private endpoints, sandbox,
+// protocol and port, scaling and resource limits, the names of its plain and
+// secret environment variables, its Private Network, and its namespace.
+// Variable values are never read.
+private scaleway.container @defaults("name image privacy httpsOnly") {
+  // Container ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // Image reference, for example rg.fr-par.scw.cloud/ns/app:1.2
+  image string
+  // Who may call the container
+  //
+  // Either public (anyone with the endpoint) or private (a token is required).
+  privacy string
+  // Whether only HTTPS connections are accepted
+  httpsOnly bool
+  // Execution environment, either v1 or v2
+  sandbox string
+  // Protocol the container serves, for example http1 or h2c
+  protocol string
+  // Port the container listens on
+  port int
+  // Minimum number of instances
+  minScale int
+  // Maximum number of instances
+  maxScale int
+  // Memory limit in bytes
+  memoryLimitBytes int
+  // CPU limit in thousandths of a vCPU
+  cpuLimitMvcpu int
+  // Local storage limit in bytes
+  localStorageLimitBytes int
+  // Request processing time limit, in seconds
+  timeoutSeconds int
+  // Public endpoint
+  publicEndpoint string
+  // Whether the default public endpoint is enabled
+  defaultPublicEndpointEnabled bool
+  // Private endpoint; null when the container has none
+  privateEndpoint string
+  // Region, for example fr-par
+  region string
+  // Tags
+  tags []string
+  // When the container was created
+  createdAt time
+  // When the container was last updated
+  updatedAt time
+  // Names of the environment variables set on the container
+  environmentVariableNames []string
+  // Names of the secret environment variables set on the container
+  secretEnvironmentVariableNames []string
+  // Namespace the container belongs to
+  namespace() scaleway.containerNamespace
+  // Private Network the container is attached to; null when it is not attached
+  privateNetwork() scaleway.vpc.privateNetwork
 }

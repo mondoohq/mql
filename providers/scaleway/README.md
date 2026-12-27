@@ -17,8 +17,9 @@ you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
 `RelationalDatabasesReadOnly`, `RedisReadOnly`, `AuditTrailReadOnly`,
-`SecretManagerReadOnly` and `KeyManagerReadOnly` permission sets, scoped to the
-organization, cover everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
+`SecretManagerReadOnly`, `KeyManagerReadOnly`, `FunctionsReadOnly` and
+`ContainersReadOnly` permission sets, scoped to the organization, cover
+everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
 
@@ -132,6 +133,15 @@ mql> scaleway.keyManagerKeys.where(state == "enabled" && rotationEnabled == fals
 
 Secrets are read as metadata only: their values are never requested.
 
+**Public functions and containers, and those that accept plain HTTP**
+
+```shell
+mql> scaleway.functions.where(privacy == "public" || httpsOnly == false) { name region privacy httpsOnly }
+mql> scaleway.containers.where(privacy == "public" || httpsOnly == false) { name image privacy httpsOnly }
+```
+
+Only the names of environment variables are read, never their values.
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -220,7 +230,8 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 `instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
-`k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`) are
+`k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,
+`functionNamespaces`, `functions`, `containerNamespaces`, `containers`) are
 collected from every region and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:

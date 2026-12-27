@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/aws/smithy-go"
@@ -33,6 +34,8 @@ const (
 	permAuditTrailReadOnly    = "AuditTrailReadOnly"
 	permSecretManagerReadOnly = "SecretManagerReadOnly"
 	permKeyManagerReadOnly    = "KeyManagerReadOnly"
+	permFunctionsReadOnly     = "FunctionsReadOnly"
+	permContainersReadOnly    = "ContainersReadOnly"
 )
 
 func conn(runtime *plugin.Runtime) *connection.ScalewayConnection {
@@ -453,4 +456,15 @@ func isS3Code(err error, codes ...string) bool {
 		}
 	}
 	return false
+}
+
+// envNames returns the sorted names of environment variables. Values are
+// dropped here, at the edge: plain variables often hold credentials too.
+func envNames(vars map[string]string) []any {
+	names := make([]string, 0, len(vars))
+	for k := range vars {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	return strsToAny(names)
 }
