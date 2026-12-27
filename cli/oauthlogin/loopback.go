@@ -31,9 +31,14 @@ type callbackResult struct {
 	err  error
 }
 
+// errNoLocalBrowser is why the browser flow does not open a browser when none
+// on this machine is plausible.
+var errNoLocalBrowser = errors.New("no browser on this machine (over SSH or without a display)")
+
 // loopbackFlow runs the authorization code grant with PKCE and an RFC 8252
-// loopback redirect on 127.0.0.1.
-func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Config, params []oauth2.AuthCodeOption) (*oauth2.Token, error) {
+// loopback redirect on 127.0.0.1. When openBrowser is false, or opening fails,
+// it shows the manual login URL and waits for the pasted code.
+func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Config, params []oauth2.AuthCodeOption, openBrowser bool) (*oauth2.Token, error) {
 	// The redirect URI uses the 127.0.0.1 literal rather than localhost, as
 	// recommended by RFC 8252 section 7.3.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -99,10 +104,14 @@ func loopbackFlow(ctx context.Context, o *Options, md *Metadata, cfg *oauth2.Con
 	// The loopback URL only works in a browser on this machine, so it is not
 	// shown to the user.
 	log.Debug().Str("url", authURL).Msg("browser login authorize URL")
-	openErr := o.OpenBrowser(authURL)
+	openErr := errNoLocalBrowser
+	if openBrowser {
+		openErr = o.OpenBrowser(authURL)
+	}
 	if openErr != nil && manualCfg == nil {
-		// Login switches to the device flow.
-		return nil, &browserNotOpenedError{err: openErr}
+		// Nothing can complete this login. The device flow is not a
+		// fallback: it is only used when asked for.
+		return nil, &browserNotOpenedError{err: openErr, interactive: o.Interactive}
 	}
 
 	pr := newProgress(o.Out, o.Interactive)
@@ -279,13 +288,21 @@ func parsePastedCode(s, state, issuer string) callbackResult {
 }
 
 // browserNotOpenedError reports that the browser for the loopback flow could
-// not be opened. The local listener is shut down by the time it is returned.
+// not be opened, and that pasting the code is not possible either: the
+// terminal is not interactive, or the server has no manual redirect page. The
+// local listener is shut down by the time it is returned.
 type browserNotOpenedError struct {
-	err error
+	err         error
+	interactive bool
 }
 
 func (e *browserNotOpenedError) Error() string {
-	return "could not open a browser: " + e.err.Error()
+	why := "the server does not offer pasting the code"
+	if !e.interactive {
+		why = "pasting the code needs a terminal"
+	}
+	return "could not open a browser: " + e.err.Error() + ", and " + why +
+		"; to log in with a one-time code instead, use --no-browser"
 }
 
 func (e *browserNotOpenedError) Unwrap() error { return e.err }
