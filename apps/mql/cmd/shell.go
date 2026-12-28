@@ -365,7 +365,7 @@ func traverseAsset(explorer *discovery.AssetExplorer, current *discovery.Tracked
 
 // gatherCandidates returns the initial list of assets to present to the user.
 // It includes connected roots and discovered children, optionally filtered by platform ID.
-func gatherCandidates(explorer *discovery.AssetExplorer, platformID string) []*discovery.TrackedAsset {
+func gatherCandidates(explorer assetExplorer, platformID string) []*discovery.TrackedAsset {
 	var candidates []*discovery.TrackedAsset
 
 	// Include connected assets (roots) that have platform IDs

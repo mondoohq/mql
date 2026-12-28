@@ -6,6 +6,7 @@ package cmd
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"os"
 
 	"github.com/cockroachdb/errors"
@@ -143,10 +144,8 @@ func (c *mqlPlugin) RunQuery(conf *run.RunQueryConfig, runtime *providers.Runtim
 	}
 	defer explorer.Shutdown()
 
-	// Recursively connect all discovered assets depth-first
-	connectAll(explorer, explorer.Discovered())
-	allAssets := explorer.Connected()
-	if err := noUsableAssetsError(len(allAssets), explorer.Errors()); err != nil {
+	allAssets, err := assetsToQuery(explorer, conf.PlatformId)
+	if err != nil {
 		return err
 	}
 
@@ -422,9 +421,58 @@ func noUsableAssetsError(connected int, assetErrors []*discovery.AssetWithError)
 	return errors.Wrapf(first.Err, "could not connect to any of the %d assets, first failure on %s", len(assetErrors), name)
 }
 
+// assetExplorer is what a run needs from discovery.AssetExplorer to find its
+// assets.
+type assetExplorer interface {
+	Discovered() []*discovery.TrackedAsset
+	Connected() []*discovery.TrackedAsset
+	Connect(*discovery.TrackedAsset) (*discovery.TrackedAsset, error)
+	Errors() []*discovery.AssetWithError
+}
+
+// assetsToQuery connects and returns the assets that a run queries: all of
+// them, or only the one with the given platform ID.
+func assetsToQuery(explorer assetExplorer, platformID string) ([]*discovery.TrackedAsset, error) {
+	if platformID != "" {
+		// When the first level of discovery has the asset, no other asset is
+		// connected.
+		for _, candidate := range gatherCandidates(explorer, platformID) {
+			asset, err := explorer.Connect(candidate)
+			if errors.Is(err, discovery.ErrDuplicateAsset) || errors.Is(err, discovery.ErrNoMatch) {
+				continue
+			}
+			if err != nil {
+				return nil, errors.Wrapf(err, "could not connect to asset %s", candidate.Asset.GetName())
+			}
+			return []*discovery.TrackedAsset{asset}, nil
+		}
+	}
+
+	// Recursively connect all discovered assets depth-first
+	connectAll(explorer, explorer.Discovered())
+	connected := explorer.Connected()
+	if err := noUsableAssetsError(len(connected), explorer.Errors()); err != nil {
+		return nil, err
+	}
+	if platformID == "" {
+		return connected, nil
+	}
+
+	for _, asset := range connected {
+		if matchesPlatformID(asset, platformID) {
+			return []*discovery.TrackedAsset{asset}, nil
+		}
+	}
+	msg := fmt.Sprintf("could not find an asset with the platform ID %q among %d connected assets", platformID, len(connected))
+	if n := len(explorer.Errors()); n > 0 {
+		msg += fmt.Sprintf(" (%d could not be connected)", n)
+	}
+	return nil, errors.New(msg)
+}
+
 // connectAll recursively connects all discovered assets depth-first,
 // returning a flat list of connected assets.
-func connectAll(explorer *discovery.AssetExplorer, assets []*discovery.TrackedAsset) []*discovery.TrackedAsset {
+func connectAll(explorer assetExplorer, assets []*discovery.TrackedAsset) []*discovery.TrackedAsset {
 	var result []*discovery.TrackedAsset
 	for _, asset := range assets {
 		connected, err := explorer.Connect(asset)
