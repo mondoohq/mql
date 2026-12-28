@@ -135,8 +135,7 @@ func (o *mqlOciDataSafe) listAuditProfiles() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe audit profiles")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe audit profiles")
 			}
 
 			res := make([]any, 0, len(items))
@@ -367,8 +366,7 @@ func (o *mqlOciDataSafe) listSecurityPolicyDeployments() ([]any, error) {
 				return resp.Items, resp.OpcNextPage, nil
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", regionId).Msg("could not list Data Safe security policy deployments")
-				return jobpool.JobResult([]any{}), nil
+				return ociListFailure(err, regionId, "Data Safe security policy deployments")
 			}
 			if len(items) == 0 {
 				return jobpool.JobResult([]any{}), nil
