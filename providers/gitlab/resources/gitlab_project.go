@@ -192,6 +192,12 @@ func getGitlabProjectArgs(prj *gitlab.Project) map[string]*llx.RawData {
 		"duoSecretDetectionFalsePositiveDetectionEnabled": llx.BoolData(prj.DuoSecretDetectionFPEnabled),
 		"modelExperimentsAccessLevel":                     llx.StringData(string(prj.ModelExperimentsAccessLevel)),
 		"modelRegistryAccessLevel":                        llx.StringData(string(prj.ModelRegistryAccessLevel)),
+		"webBasedCommitSigningEnabled":                    llx.BoolData(prj.WebBasedCommitSigningEnabled),
+		"unwantedCharactersWarningEnabled":                llx.BoolData(prj.WarnAboutPotentiallyUnwantedCharacters),
+		"duoRemoteFlowsEnabled":                           llx.BoolData(prj.DuoRemoteFlowsEnabled),
+		"securityPolicyPipelineAccessEnabled":             llx.BoolData(prj.SPPRepositoryPipelineAccess),
+		"repositoryObjectFormat":                          llx.StringData(prj.RepositoryObjectFormat),
+		"maxPipelinesPerMergeTrain":                       positiveIntData(prj.MaxPipelinesPerMergeTrain),
 		"releasesAccessLevel":                             llx.StringData(string(prj.ReleasesAccessLevel)),
 		"pagesAccessLevel":                                llx.StringData(string(prj.PagesAccessLevel)),
 		"environmentsAccessLevel":                         llx.StringData(string(prj.EnvironmentsAccessLevel)),
@@ -204,6 +210,15 @@ func getGitlabProjectArgs(prj *gitlab.Project) map[string]*llx.RawData {
 		"markedForDeletionOn":                             llx.TimeDataPtr(isoTimePtr(prj.MarkedForDeletionOn)),
 		"topics":                                          llx.ArrayData(convert.SliceAnyToInterface(prj.Topics), types.String),
 	}
+}
+
+// positiveIntData reports a count that GitLab never sets to zero. The SDK
+// decodes an omitted attribute as zero, which therefore means "not reported".
+func positiveIntData(v int64) *llx.RawData {
+	if v <= 0 {
+		return llx.NilData
+	}
+	return llx.IntData(v)
 }
 
 // projectSharedGroupsToDicts flattens the groups a project is shared with into
