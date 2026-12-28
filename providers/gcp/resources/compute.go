@@ -4714,6 +4714,19 @@ func (g *mqlGcpProjectComputeServiceInstance) hasFullCloudPlatformScope() (bool,
 	return false, nil
 }
 
+// guestAgentBoolKeys are the boolean metadata keys that the guest agent inside
+// the VM acts on. It parses them with Go's strconv.ParseBool and ignores a
+// value that does not parse, so "Y" or "Yes" leaves the setting off.
+var guestAgentBoolKeys = map[string]bool{
+	"block-project-ssh-keys": true,
+	"enable-oslogin":         true,
+}
+
+// metadataBoolFlag reports whether a boolean metadata key is switched on.
+//
+// Compute Engine accepts TRUE, Y, Yes and 1 in any letter case, see
+// https://docs.cloud.google.com/compute/docs/metadata/setting-custom-metadata.
+// Keys that the guest agent reads accept fewer spellings (guestAgentBoolKeys).
 func metadataBoolFlag(metadata map[string]any, key string) bool {
 	v, ok := metadata[key]
 	if !ok {
@@ -4726,6 +4739,8 @@ func metadataBoolFlag(metadata map[string]any, key string) bool {
 	switch strings.ToLower(s) {
 	case "true", "1":
 		return true
+	case "y", "yes":
+		return !guestAgentBoolKeys[key]
 	}
 	return false
 }
