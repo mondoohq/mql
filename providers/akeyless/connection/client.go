@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Client talks to the Akeyless v2 API. Every command is a POST to
@@ -187,7 +188,7 @@ func Classify(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

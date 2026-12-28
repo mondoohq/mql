@@ -92,7 +92,8 @@ func TestQueryGivesUpOnUnavailableAfterTwoRetries(t *testing.T) {
 
 	err := client.Query(context.Background(), "query{}", nil, nil)
 	require.Error(t, err)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+	assert.True(t, IsTransient(err), "not kept for the rest of the scan")
 	assert.Equal(t, int64(3), calls.Load())
 	assert.Equal(t, []time.Duration{time.Second, 2 * time.Second}, *waits)
 }

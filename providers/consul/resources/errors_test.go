@@ -175,6 +175,7 @@ func TestClassifyError(t *testing.T) {
 		{"unauthorized", http.StatusUnauthorized, "Unauthorized", llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
 		{"rate limited", http.StatusTooManyRequests, "rate limit exceeded", llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
 		{"no leader", http.StatusInternalServerError, "No cluster leader", llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{"server error", http.StatusInternalServerError, "rpc error: EOF", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		// a 404 is decided by each call site: an absent entry or an absent
 		// endpoint, never a refusal
 		{"not found", http.StatusNotFound, "", llx.ErrorKind_ERROR_KIND_UNSPECIFIED},

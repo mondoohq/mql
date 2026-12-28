@@ -18,6 +18,7 @@ import (
 
 	heroku "github.com/heroku/heroku-go/v6"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // OAuth scopes a call needs. An API key carries every scope; an OAuth token
@@ -351,7 +352,7 @@ func Classify(err error, scopes ...string) error {
 	case code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	default:
 		return err
 	}

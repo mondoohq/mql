@@ -63,6 +63,7 @@ func TestClientClassifiesTheStatus(t *testing.T) {
 		{http.StatusNotFound, llx.ErrorKind_ERROR_KIND_NOT_FOUND},
 		{http.StatusTooManyRequests, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
 		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 		// A status with no kind of its own stays unclassified.
 		{http.StatusTeapot, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}
@@ -253,7 +254,7 @@ func TestClientAnonymousReadAllowed(t *testing.T) {
 		{"proxy login page", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`<html>sign in</html>`))
 		}, false, 0},
-		{"server error", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }, false, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{"server error", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }, false, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

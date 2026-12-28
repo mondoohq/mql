@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // APIError captures a non-2xx response from the env0 API.
@@ -68,7 +69,7 @@ func Classify(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

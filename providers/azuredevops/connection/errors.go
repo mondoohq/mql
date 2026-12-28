@@ -5,9 +5,7 @@ package connection
 
 import (
 	"errors"
-	"net"
 	"net/http"
-	"syscall"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"go.mondoo.com/mql/llx"
@@ -45,9 +43,5 @@ func Classify(err error) error {
 		}
 	}
 
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) {
-		return llx.Unavailable(err)
-	}
-	return err
+	return plugin.ClassifyTransport(err)
 }

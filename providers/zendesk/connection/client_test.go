@@ -277,7 +277,7 @@ func TestServiceUnavailableIsRetried(t *testing.T) {
 	assert.Equal(t, 2, calls)
 }
 
-// Synthetic: a gateway that keeps failing is retried twice, then reported as unavailable.
+// Synthetic: a gateway that keeps failing is retried twice, then reported as is.
 func TestGatewayTimeoutGivesUp(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +289,7 @@ func TestGatewayTimeoutGivesUp(t *testing.T) {
 	var out map[string]any
 	err := testConn(srv).Get(context.Background(), "/api/v2/groups", nil, &out)
 	require.Error(t, err)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 3, calls)
 }
 

@@ -5,9 +5,7 @@ package connection
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,6 +14,7 @@ import (
 
 	duoapi "github.com/duosecurity/duo_api_golang"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // requestTimeout bounds one Admin API request.
@@ -126,7 +125,7 @@ func (c *Client) Get(endpoint string, params url.Values, permission string) (jso
 	}
 	resp, body, err := c.call(endpoint, jsonParams)
 	if err != nil {
-		return nil, nil, transportError(err)
+		return nil, nil, plugin.ClassifyTransport(err)
 	}
 
 	var env envelope
@@ -252,25 +251,8 @@ func classify(apiErr *APIError, header http.Header, permission string) error {
 		}
 		return llx.TooManyRequests(apiErr, opts...)
 	case status >= 500:
-		return llx.Unavailable(apiErr)
+		return plugin.ClassifyHTTPStatus(apiErr, status, header)
 	default:
 		return apiErr
 	}
-}
-
-// transportError classifies a request that got no answer.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }

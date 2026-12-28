@@ -91,11 +91,9 @@ func classify(err error, permission string) error {
 		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, apiErr.Header)
 	}
 
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) {
-		return llx.Unavailable(err)
-	}
-	return err // unclassified: a wrong kind is worse than none
+	// Refused connections and failed lookups. Anything else, a timeout
+	// included, stays unclassified: a wrong kind is worse than none.
+	return plugin.ClassifyTransport(err)
 }
 ```
 

@@ -92,7 +92,7 @@ func classifyCosError(err error, permission string) error {
 	case status == http.StatusTooManyRequests || e.Code == "SlowDown":
 		return llx.TooManyRequests(err)
 	case status >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, nil)
 	}
 	return err
 }

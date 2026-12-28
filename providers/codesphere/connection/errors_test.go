@@ -34,12 +34,13 @@ func TestClassify(t *testing.T) {
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(Classify(nil, base)))
 
 	cases := map[int]llx.ErrorKind{
-		http.StatusUnauthorized:    llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
-		http.StatusForbidden:       llx.ErrorKind_ERROR_KIND_FORBIDDEN,
-		http.StatusNotFound:        llx.ErrorKind_ERROR_KIND_NOT_FOUND,
-		http.StatusTooManyRequests: llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS,
-		http.StatusBadGateway:      llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
-		http.StatusBadRequest:      llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
+		http.StatusUnauthorized:       llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
+		http.StatusForbidden:          llx.ErrorKind_ERROR_KIND_FORBIDDEN,
+		http.StatusNotFound:           llx.ErrorKind_ERROR_KIND_NOT_FOUND,
+		http.StatusTooManyRequests:    llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS,
+		http.StatusBadGateway:         llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
+		http.StatusServiceUnavailable: llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
+		http.StatusBadRequest:         llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
 	}
 	for code, want := range cases {
 		assert.Equal(t, want, llx.KindOf(Classify(resp(code), base)), code)
