@@ -211,6 +211,69 @@ func (r *mqlAlicloudModelStudioWorkspace) id() (string, error) {
 	return r.WorkspaceId.Data, nil
 }
 
+// modelStudioTelemetry reports whether one telemetry type is on for all models
+// of a workspace. A main workspace also gets the settings of others, so the
+// records are matched by workspace. It is nil when the workspace has none.
+func modelStudioTelemetry(records []*modelstudioclient.GetTelemetrySettingsResponseBodyData, workspaceID, telemetryType string) *bool {
+	for _, rec := range records {
+		if rec == nil || tea.StringValue(rec.TelemetryType) != telemetryType {
+			continue
+		}
+		if id := tea.StringValue(rec.WorkspaceId); id != "" && id != workspaceID {
+			continue
+		}
+		switch tea.StringValue(rec.TelemetryStatus) {
+		case "enable":
+			return new(true)
+		case "disable":
+			return new(false)
+		}
+	}
+	return nil
+}
+
+func (r *mqlAlicloudModelStudioWorkspace) telemetry(telemetryType string) (*bool, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.ModelStudioClient(r.RegionId.Data)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetTelemetrySettings(&modelstudioclient.GetTelemetrySettingsRequest{
+		// The API accepts only "all" and "model" here.
+		ResourceIds:   []*string{new("all")},
+		ResourceType:  new("model"),
+		TelemetryType: new(telemetryType),
+		WorkspaceId:   new(r.WorkspaceId.Data),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "modelstudio:GetTelemetrySettings")
+	}
+	if resp == nil || resp.Body == nil {
+		return nil, nil
+	}
+	b := resp.Body
+	if err := modelStudioBodyError("GetTelemetrySettings", b.Success, b.Code, b.ErrorMessage); err != nil {
+		return nil, err
+	}
+	return modelStudioTelemetry(b.Data, r.WorkspaceId.Data, telemetryType), nil
+}
+
+func (r *mqlAlicloudModelStudioWorkspace) auditLogEnabled() (bool, error) {
+	enabled, err := r.telemetry("AuditLog")
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(enabled, &r.AuditLogEnabled), nil
+}
+
+func (r *mqlAlicloudModelStudioWorkspace) inferenceLogEnabled() (bool, error) {
+	enabled, err := r.telemetry("InferenceLog")
+	if err != nil {
+		return false, err
+	}
+	return valueOrNull(enabled, &r.InferenceLogEnabled), nil
+}
+
 func (r *mqlAlicloudModelStudioWorkspace) apiKeys() ([]any, error) {
 	return listModelStudioApiKeys(r.MqlRuntime, r.RegionId.Data, r.WorkspaceId.Data)
 }

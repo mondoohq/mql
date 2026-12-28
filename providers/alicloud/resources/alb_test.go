@@ -139,3 +139,14 @@ func TestAlbZoneAddresses(t *testing.T) {
 	assert.Empty(t, zones)
 	assert.Empty(t, ips)
 }
+
+func TestAlbConnectionSettings(t *testing.T) {
+	// Synthetic: a setting, a missing key and a nil entry; no target showed this.
+	got := albConnectionSettings([]*albclient.ListServerGroupsResponseBodyServerGroupsConnectionSettings{
+		nil,
+		{Key: new("RequestTimeout"), Value: new("600")},
+		{Value: new("orphan")},
+	})
+	assert.Equal(t, map[string]any{"RequestTimeout": "600"}, got)
+	assert.Equal(t, map[string]any{}, albConnectionSettings(nil))
+}
