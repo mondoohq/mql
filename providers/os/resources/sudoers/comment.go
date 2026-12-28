@@ -18,9 +18,15 @@ import "strings"
 // with a comment (`ALL ALL=(ALL) ALL # WARNING! ...`), so keeping the comment
 // would put it inside the parsed command.
 func StripComment(line string) string {
+	line, _ = cutComment(line)
+	return line
+}
+
+// cutComment is StripComment, and reports whether the line has a comment.
+func cutComment(line string) (string, bool) {
 	line = strings.TrimSpace(line)
 	if IncludeRegex.MatchString(line) || IncludedirRegex.MatchString(line) {
-		return line
+		return line, false
 	}
 
 	inQuote := false
@@ -34,10 +40,10 @@ func StripComment(line string) string {
 			if inQuote || isNumericID(line[i+1:]) {
 				continue
 			}
-			return strings.TrimSpace(line[:i])
+			return strings.TrimSpace(line[:i]), true
 		}
 	}
-	return line
+	return line, false
 }
 
 // isNumericID reports whether the text after a '#' makes it a numeric id:

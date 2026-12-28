@@ -512,6 +512,58 @@ func TestParseUserSpecs_LineContinuation(t *testing.T) {
 	assert.Len(t, specs[0].Commands, 2)
 }
 
+// visudo -c on each of these reports the line after the comment as its own
+// entry: sudo ends a comment at the newline, whatever it ends with.
+func TestParse_CommentEndingInBackslash(t *testing.T) {
+	t.Run("a comment line does not swallow the next rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "# legacy path C:\\tools\\\nalice ALL=(ALL) NOPASSWD: ALL\nbob ALL=(ALL) ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"alice"}, specs[0].Users)
+		assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+		assert.Equal(t, 2, specs[0].LineNumber)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+	})
+
+	t.Run("a comment after a rule does not swallow the next rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "alice ALL=(ALL) ALL # note \\\nbob ALL=(ALL) NOPASSWD: ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"ALL"}, specs[0].Commands)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+		assert.Equal(t, 2, specs[1].LineNumber)
+	})
+
+	t.Run("a comment ends a continued rule", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "alice ALL=(ALL) /bin/ls, \\\n  /bin/df # note \\\nbob ALL=(ALL) NOPASSWD: ALL\n")
+		require.Len(t, specs, 2)
+		assert.Equal(t, []string{"/bin/ls", "/bin/df"}, specs[0].Commands)
+		assert.Equal(t, 1, specs[0].LineNumber)
+		assert.Equal(t, []string{"bob"}, specs[1].Users)
+	})
+
+	t.Run("a numeric uid or a quoted # still continues", func(t *testing.T) {
+		specs := sudoers.ParseUserSpecs("/etc/sudoers", "#1000 ALL=(ALL) \\\n  NOPASSWD: ALL\n")
+		require.Len(t, specs, 1)
+		assert.Equal(t, []string{"#1000"}, specs[0].Users)
+		assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+
+		defaults := sudoers.ParseDefaults("/etc/sudoers", "Defaults passprompt=\"pw # for %u\", \\\n  !authenticate\n")
+		require.Len(t, defaults, 2)
+		assert.Equal(t, "authenticate", defaults[1].Parameter)
+	})
+
+	t.Run("defaults and aliases", func(t *testing.T) {
+		defaults := sudoers.ParseDefaults("/etc/sudoers", "# note \\\nDefaults !authenticate\n")
+		require.Len(t, defaults, 1)
+		assert.Equal(t, "authenticate", defaults[0].Parameter)
+		assert.Equal(t, 2, defaults[0].LineNumber)
+
+		aliases := sudoers.ParseAliases("/etc/sudoers", "# note \\\nUser_Alias ADMINS = alice\n")
+		require.Len(t, aliases, 1)
+		assert.Equal(t, "ADMINS", aliases[0].Name)
+		assert.Equal(t, 2, aliases[0].LineNumber)
+	})
+}
+
 // Tests with realistic sudoers content
 
 func TestParseUserSpecs_RealisticConfig(t *testing.T) {
