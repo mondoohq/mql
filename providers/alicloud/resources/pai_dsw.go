@@ -20,7 +20,7 @@ import (
 )
 
 func (r *mqlAlicloudPai) dswInstances() ([]any, error) {
-	return paiRegional(r.MqlRuntime, "PAI-DSW instance", func(region string) ([]any, error) {
+	return paiRegional(r.MqlRuntime, "PAI-DSW instance", "paidsw:ListInstances", &r.DswInstances, func(region string) ([]any, error) {
 		return listDswInstances(r.MqlRuntime, region, "")
 	})
 }

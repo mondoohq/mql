@@ -24,6 +24,7 @@ func (r *mqlAlicloudVpc) flowLogs() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPC flow log", "vpc:DescribeFlowLogs")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -39,10 +40,12 @@ func (r *mqlAlicloudVpc) flowLogs() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather
-				// than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.FlowLogs == nil {
 				break
 			}
@@ -69,7 +72,7 @@ func (r *mqlAlicloudVpc) flowLogs() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.FlowLogs)
 }
 
 // flowLogs lists the flow logs whose monitored resource is this VPC, in the

@@ -96,12 +96,12 @@ func TestCollectNlbListenerCertificateIds(t *testing.T) {
 func TestNlbIsRefusal(t *testing.T) {
 	// Synthetic: classified kinds as classifyAlicloudError produces them.
 	base := errors.New("boom")
-	assert.True(t, nlbIsRefusal(llx.Forbidden(base)))
-	assert.True(t, nlbIsRefusal(llx.Unauthenticated(base)))
-	assert.True(t, nlbIsRefusal(llx.NotApplicable(base)))
-	assert.False(t, nlbIsRefusal(llx.Unavailable(base)))
-	assert.False(t, nlbIsRefusal(llx.TooManyRequests(base)))
-	assert.False(t, nlbIsRefusal(base))
+	assert.True(t, alicloudIsRefusal(llx.Forbidden(base)))
+	assert.True(t, alicloudIsRefusal(llx.Unauthenticated(base)))
+	assert.True(t, alicloudIsRefusal(llx.NotApplicable(base)))
+	assert.False(t, alicloudIsRefusal(llx.Unavailable(base)))
+	assert.False(t, alicloudIsRefusal(llx.TooManyRequests(base)))
+	assert.False(t, alicloudIsRefusal(base))
 }
 
 // TestNlbZoneAddresses covers the zone and public address reader behind

@@ -31,6 +31,7 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB", "alb:ListLoadBalancers")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
@@ -38,23 +39,18 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 		}
 
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListLoadBalancers(&albclient.ListLoadBalancersRequest{
 				MaxResults: tea.Int32(100),
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					// the region may not have ALB enabled or the credential may
-					// lack access there; skip it rather than failing the scan
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				// a mid-pagination failure means the region is reachable, so the
-				// error is real and must not be masked as a partial result
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -77,7 +73,7 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.LoadBalancers)
 }
 
 // mqlAlicloudAlbLoadBalancerInternal caches the identifiers for the typed
@@ -605,25 +601,25 @@ func (r *mqlAlicloudAlb) serverGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB server group", "alb:ListServerGroups")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
 			return nil, err
 		}
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListServerGroups(&albclient.ListServerGroupsRequest{
 				MaxResults: tea.Int32(100),
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -643,7 +639,7 @@ func (r *mqlAlicloudAlb) serverGroups() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.ServerGroups)
 }
 
 // mqlAlicloudAlbServerGroupInternal caches the region and VPC id for the typed
