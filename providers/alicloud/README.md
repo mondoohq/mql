@@ -122,7 +122,7 @@ Some services answer only in the region or partition that owns them. WAF, Cloud 
 
 RAM, ActionTrail, Resource Management, and Cloud Enterprise Network are global and carry no region in their endpoint at all.
 
-Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces` and `modelstudio:ListApiKeys`.
+Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces`, `modelstudio:ListApiKeys`, and `modelstudio:GetTelemetrySettings`.
 
 ## Regions
 

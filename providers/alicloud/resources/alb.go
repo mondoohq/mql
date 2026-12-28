@@ -434,20 +434,21 @@ func newAlbListener(runtime *plugin.Runtime, region string, l *albclient.ListLis
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.alb.listener", map[string]*llx.RawData{
-		"__id":             llx.StringData(region + "/" + listenerID),
-		"regionId":         llx.StringData(region),
-		"listenerId":       llx.StringData(listenerID),
-		"loadBalancerId":   llx.StringDataPtr(l.LoadBalancerId),
-		"protocol":         llx.StringDataPtr(l.ListenerProtocol),
-		"port":             llx.IntData(int64(tea.Int32Value(l.ListenerPort))),
-		"status":           llx.StringDataPtr(l.ListenerStatus),
-		"description":      llx.StringDataPtr(l.ListenerDescription),
-		"securityPolicyId": llx.StringDataPtr(l.SecurityPolicyId),
-		"http2Enabled":     llx.BoolDataPtr(l.Http2Enabled),
-		"gzipEnabled":      llx.BoolDataPtr(l.GzipEnabled),
-		"idleTimeout":      llx.IntData(int64(tea.Int32Value(l.IdleTimeout))),
-		"requestTimeout":   llx.IntData(int64(tea.Int32Value(l.RequestTimeout))),
-		"tags":             llx.MapData(tags, types.String),
+		"__id":                  llx.StringData(region + "/" + listenerID),
+		"regionId":              llx.StringData(region),
+		"listenerId":            llx.StringData(listenerID),
+		"loadBalancerId":        llx.StringDataPtr(l.LoadBalancerId),
+		"protocol":              llx.StringDataPtr(l.ListenerProtocol),
+		"port":                  llx.IntData(int64(tea.Int32Value(l.ListenerPort))),
+		"status":                llx.StringDataPtr(l.ListenerStatus),
+		"description":           llx.StringDataPtr(l.ListenerDescription),
+		"securityPolicyId":      llx.StringDataPtr(l.SecurityPolicyId),
+		"http2Enabled":          llx.BoolDataPtr(l.Http2Enabled),
+		"gzipEnabled":           llx.BoolDataPtr(l.GzipEnabled),
+		"idleTimeout":           llx.IntData(int64(tea.Int32Value(l.IdleTimeout))),
+		"requestTimeout":        llx.IntData(int64(tea.Int32Value(l.RequestTimeout))),
+		"connectTimeoutSeconds": llx.IntDataPtr(l.ConnectTimeout),
+		"tags":                  llx.MapData(tags, types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -650,6 +651,16 @@ type mqlAlicloudAlbServerGroupInternal struct {
 	cacheVpcId    string
 }
 
+func albConnectionSettings(settings []*albclient.ListServerGroupsResponseBodyServerGroupsConnectionSettings) map[string]any {
+	res := map[string]any{}
+	for _, s := range settings {
+		if s != nil && s.Key != nil {
+			res[*s.Key] = tea.StringValue(s.Value)
+		}
+	}
+	return res
+}
+
 func newAlbServerGroup(runtime *plugin.Runtime, region string, sg *albclient.ListServerGroupsResponseBodyServerGroups) (*mqlAlicloudAlbServerGroup, error) {
 	sgID := tea.StringValue(sg.ServerGroupId)
 
@@ -691,6 +702,7 @@ func newAlbServerGroup(runtime *plugin.Runtime, region string, sg *albclient.Lis
 		"healthCheckPath":      llx.StringData(hcPath),
 		"stickySessionEnabled": llx.BoolData(stickyEnabled),
 		"stickySessionType":    llx.StringData(stickyType),
+		"connectionSettings":   llx.MapData(albConnectionSettings(sg.ConnectionSettings), types.String),
 		"tags":                 llx.MapData(tags, types.String),
 	})
 	if err != nil {

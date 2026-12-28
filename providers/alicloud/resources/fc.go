@@ -136,7 +136,13 @@ func newFcFunction(runtime *plugin.Runtime, region string, fn *fcclient.Function
 		containerImage = tea.StringValue(fn.CustomContainerConfig.Image)
 	}
 
+	securityGuard := llx.NilData
+	if fn.SecurityGuardConfig != nil {
+		securityGuard = llx.BoolDataPtr(fn.SecurityGuardConfig.Enable)
+	}
+
 	resource, err := CreateResource(runtime, "alicloud.fc.function", map[string]*llx.RawData{
+		"securityGuardEnabled": securityGuard,
 		"__id":                 llx.StringData(region + "/" + functionName),
 		"regionId":             llx.StringData(region),
 		"functionName":         llx.StringData(functionName),
