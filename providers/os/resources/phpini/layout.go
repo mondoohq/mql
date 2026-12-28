@@ -280,6 +280,8 @@ func readFpm(fs afero.Fs, conf string) []pool {
 			if e.Value == "" {
 				continue
 			}
+			// conf, not f: PHP-FPM reads a relative include against its
+			// prefix at any depth, never against the including file.
 			matches, _ := afero.Glob(fs, fpmIncludePath(e.Value, conf))
 			sort.Strings(matches)
 			for _, m := range matches {
