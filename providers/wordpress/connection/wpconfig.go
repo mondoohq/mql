@@ -6,11 +6,13 @@ package connection
 import (
 	"errors"
 	"fmt"
+	iofs "io/fs"
 	"path"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 )
 
 // phpValue is the value of a constant or variable wp-config.php sets: a
@@ -51,7 +53,7 @@ type wpConfig struct {
 
 // errNoWPConfig is the value of the wp-config.php fields when the file is not
 // where WordPress looks for it.
-var errNoWPConfig = errors.New("no wp-config.php in the WordPress directory or the one above it")
+var errNoWPConfig error = llx.NotFound(errors.New("no wp-config.php in the WordPress directory or the one above it"))
 
 // readWPConfig finds and reads wp-config.php as WordPress does: in the
 // WordPress directory, or in the directory above when that one holds no
@@ -64,8 +66,12 @@ func readWPConfig(fs afero.Fs, root string) (*wpConfig, error) {
 	}
 	for _, file := range candidates {
 		data, err := afero.ReadFile(fs, file)
-		if err != nil {
+		if errors.Is(err, iofs.ErrNotExist) {
 			continue
+		}
+		if err != nil {
+			// A wp-config.php the scan may not read is there all the same.
+			return nil, unreadable(err)
 		}
 		cfg := parseWPConfig(string(data))
 		cfg.file = file

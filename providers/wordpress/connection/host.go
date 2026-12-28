@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/resources/phpini"
 )
 
@@ -83,9 +84,9 @@ func phpConfigs(fs afero.Fs, phpVersion string) ([]phpini.Config, error) {
 	}
 	if len(out) == 0 {
 		if phpVersion != "" {
-			return nil, fmt.Errorf("no PHP %s configuration for a web server on this machine", phpVersion)
+			return nil, llx.NotFound(fmt.Errorf("no PHP %s configuration for a web server on this machine", phpVersion))
 		}
-		return nil, errors.New("no PHP configuration for a web server on this machine")
+		return nil, llx.NotFound(errors.New("no PHP configuration for a web server on this machine"))
 	}
 	return out, nil
 }
