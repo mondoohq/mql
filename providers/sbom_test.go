@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/recording"
 	"go.mondoo.com/mql/sbom"
 	"go.mondoo.com/mql/types"
 )
@@ -229,4 +230,31 @@ func TestParseSbomFormat(t *testing.T) {
 	_, err = parseSbom(data, sbom.FormatCycloneDxJSON)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), sbom.FormatCycloneDxJSON)
+}
+
+// An inventory can list several SBOM files. Each asset has the packages of its
+// own, also after the next one connected.
+func TestSbomRecordingsOfSeveralAssets(t *testing.T) {
+	connect := func(name, purl string) *recording.Upstream {
+		rec, err := sbomRecording(&inventory.Asset{Name: name}, &sbom.Sbom{
+			Asset:    &sbom.Asset{Name: name, Platform: &sbom.Platform{Name: "debian"}},
+			Packages: []*sbom.Package{{Name: name + "-pkg", Purl: purl, Type: "deb"}},
+		})
+		require.NoError(t, err)
+		return rec
+	}
+	first := connect("first", "pkg:deb/debian/first-pkg@1")
+	second := connect("second", "pkg:deb/debian/second-pkg@1")
+
+	assert.Equal(t, "first", first.Asset().Name)
+	for rec, want := range map[*recording.Upstream]string{
+		first:  "pkg:deb/debian/first-pkg@1",
+		second: "pkg:deb/debian/second-pkg@1",
+	} {
+		fields, ok := rec.GetResource(llx.AssetRecordingLookup{}, "packages", "")
+		require.True(t, ok)
+		list := fields["list"].Value.([]any)
+		require.Len(t, list, 1)
+		assert.Equal(t, want, list[0].(*llx.MockResource).ID)
+	}
 }
