@@ -101,8 +101,14 @@ private aiven.organization.auditLogEntry @defaults("eventType actorName createdA
   // Null when the actor is not, or is no longer, a member of the organization.
   actor() aiven.organization.user
   // ID of the project the event concerns, if any
+  //
+  // As Aiven logged it. The project may be deleted, or not readable with the
+  // token, and Aiven doesn't document that the ID equals the project's name.
   projectId string
   // ID of the service the event concerns, if any
+  //
+  // As Aiven logged it. The service may be deleted, or not readable with the
+  // token, and Aiven doesn't document that the ID equals the service's name.
   serviceId string
   // ID of the organizational unit the event concerns, if any
   unitId string
