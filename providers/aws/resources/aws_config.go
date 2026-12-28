@@ -643,10 +643,18 @@ func (a *mqlAwsConfigDeliverychannel) lastFailedDeliveryTime() (*time.Time, erro
 	if err != nil || status == nil {
 		return nil, err
 	}
-	if status.ConfigSnapshotDeliveryInfo != nil {
-		return status.ConfigSnapshotDeliveryInfo.LastAttemptTime, nil
+	return lastFailedConfigDelivery(status.ConfigSnapshotDeliveryInfo), nil
+}
+
+// lastFailedConfigDelivery returns when a delivery last failed, or nil when no
+// failure is known. AWS Config reports the time of the last attempt and whether
+// that one failed, so an earlier failure that a later attempt superseded is not
+// known.
+func lastFailedConfigDelivery(info *cstypes.ConfigExportDeliveryInfo) *time.Time {
+	if info == nil || info.LastStatus != cstypes.DeliveryStatusFailure {
+		return nil
 	}
-	return nil, nil
+	return info.LastAttemptTime
 }
 
 func (a *mqlAwsConfigDeliverychannel) lastDeliveryStatus() (string, error) {
