@@ -94,14 +94,19 @@ func TestMachineConfigDocsRedacts(t *testing.T) {
 		"Kubernetes aggregator CA key": string(bundle.Certs.K8sAggregator.Key),
 		"service account key":          string(bundle.Certs.K8sServiceAccount.Key),
 	}
-	// Only the secrets the configuration holds can leak; it holds keys
-	// base64-encoded, so look for both forms.
+	// Only the secrets the configuration holds can leak. The v1alpha1 document
+	// holds keys base64-encoded; the documents that replace parts of it hold
+	// them as indented PEM blocks, where only single lines match.
 	checked := 0
 	for name, v := range secretValues {
 		if v == "" {
 			continue
 		}
-		for _, needle := range []string{v, b64(v)} {
+		needles := []string{v, b64(v)}
+		if lines := strings.Split(v, "\n"); len(lines) > 2 {
+			needles = append(needles, lines[1])
+		}
+		for _, needle := range needles {
 			if !strings.Contains(string(data), needle) {
 				continue
 			}
@@ -111,8 +116,8 @@ func TestMachineConfigDocsRedacts(t *testing.T) {
 			}
 		}
 	}
-	if checked < 6 {
-		t.Fatalf("only %d secrets are in the generated configuration, want at least 6", checked)
+	if checked < len(secretValues) {
+		t.Fatalf("only %d secrets are in the generated configuration, want all %d", checked, len(secretValues))
 	}
 
 	v1alpha1, ok := docs[0].(map[string]any)
