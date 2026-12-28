@@ -385,6 +385,10 @@ func (x *mqlHttpHeader) id() (string, error) {
 
 func parseStsDirectives(raw []any) (preload bool, includeSubDomains bool, maxAge *llx.RawData) {
 	maxAge = llx.NilData
+	// RFC 6797 section 8.1: of several headers, only the first is processed
+	if len(raw) > 1 {
+		raw = raw[:1]
+	}
 	parseHeaderFields(raw, func(key string, value string) {
 		// RFC 6797 section 6.1: directive names are case-insensitive, LWS may
 		// surround the "=", and a value may be a token or a quoted-string
