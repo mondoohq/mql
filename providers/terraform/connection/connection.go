@@ -65,6 +65,10 @@ type Connection struct {
 	varCtx     map[string]*hcl.EvalContext
 	varCtxLock sync.Mutex
 
+	// moduleCalls holds the `module` blocks that call each module directory.
+	// Built on first use, guarded by varCtxLock.
+	moduleCalls map[string][]moduleCall
+
 	// moduleFiles memoizes ModuleFiles. Guarded by moduleFilesOnce.
 	moduleFiles     map[string]*hcl.File
 	moduleFilesOnce sync.Once
