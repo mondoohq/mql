@@ -59,7 +59,7 @@ func (r *mqlTalos) securityState() (*mqlTalosSecurityState, error) {
 			r.SecurityState.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, refused(err)
+		return nil, err
 	}
 	s, err := decodeSecurityState(item)
 	if err != nil {

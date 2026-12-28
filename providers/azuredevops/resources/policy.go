@@ -63,7 +63,7 @@ func (r *mqlAzuredevopsRepository) projectPolicies() ([]connection.PolicyConfigu
 func (r *mqlAzuredevopsRepository) policies() ([]any, error) {
 	all, err := r.projectPolicies()
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	var out []any
 	for _, p := range all {

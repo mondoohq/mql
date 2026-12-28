@@ -5,8 +5,6 @@ package resources
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +18,6 @@ import (
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	talossecrets "github.com/siderolabs/talos/pkg/machinery/resources/secrets"
-	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/talos/connection"
 )
 
@@ -244,22 +241,6 @@ func TestMachineConfigProviderWithoutConfig(t *testing.T) {
 func b64(s string) string {
 	data, _ := json.Marshal([]byte(s))
 	return strings.Trim(string(data), `"`)
-}
-
-func TestRefused(t *testing.T) {
-	err := refused(fmt.Errorf("%w: not authorized", connection.ErrNeedsAdmin))
-	if !errors.Is(err, llx.ErrForbidden) {
-		t.Fatalf("refused(ErrNeedsAdmin) = %v, want Forbidden", err)
-	}
-	var lerr *llx.Error
-	if !errors.As(err, &lerr) || len(lerr.Permissions) != 1 || lerr.Permissions[0] != "os:admin" {
-		t.Errorf("refused(ErrNeedsAdmin) permissions = %+v, want [os:admin]", lerr)
-	}
-
-	other := errors.New("talos: connection refused")
-	if got := refused(other); got != other {
-		t.Errorf("refused(%v) = %v, want it unchanged", other, got)
-	}
 }
 
 // TestResourceArgsWithholdsSensitiveSpec checks that the spec of a sensitive

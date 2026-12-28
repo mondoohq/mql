@@ -48,8 +48,11 @@ func IsNotFound(err error) bool {
 }
 
 // Classify wraps a refused or failed API call in the matching error kind
-// (ADR 046) and returns any other error unchanged.
+// (ADR 046) and returns any other error, a classified one included, unchanged.
 func Classify(err error) error {
+	if llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err
+	}
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return err
