@@ -72,8 +72,47 @@ aiven.organization @defaults("name tier") {
   applicationUsers() []aiven.organization.applicationUser
   // Roles granted at the organization level
   permissions() []aiven.organization.permission
+  // Audit log of the organization for the last 30 days, newest first
+  auditLog() []aiven.organization.auditLogEntry
   // Projects that belong to the organization
   projects() []aiven.project
+}
+
+// Entry in an Aiven organization's audit log
+//
+// An event in the organization, in one of its organizational units, or in one
+// of its projects, services or billing groups, with who triggered it and when.
+private aiven.organization.auditLogEntry @defaults("eventType actorName createdAt") {
+  // Entry ID
+  id string
+  // Event type
+  eventType string
+  // Human-readable summary of the event
+  summary string
+  // When the event happened
+  createdAt time
+  // Name of whoever triggered the event, as Aiven logged it
+  //
+  // Set even when the actor is not a member of the organization. Null when
+  // Aiven logged no actor.
+  actorName string
+  // Organization member who triggered the event
+  //
+  // Null when the actor is not, or is no longer, a member of the organization.
+  actor() aiven.organization.user
+  // ID of the project the event concerns, if any
+  projectId string
+  // ID of the service the event concerns, if any
+  serviceId string
+  // ID of the organizational unit the event concerns, if any
+  unitId string
+  // Billing group the event concerns
+  //
+  // Null when the event concerns none, or when no project that the token can
+  // read is charged to it.
+  billingGroup() aiven.billingGroup
+  // Further details of the event, whose keys depend on the event type
+  metadata dict
 }
 
 // Aiven organization authentication method
