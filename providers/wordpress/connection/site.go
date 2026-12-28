@@ -311,7 +311,7 @@ var errMoved = errors.New("the site has moved")
 // Moving to another host is not: the user names the site the credentials go
 // to.
 func (c *WordpressConnection) followHome(final *url.URL) error {
-	if final == nil || strings.EqualFold(final.Host, c.site.Host) && final.Scheme == c.site.Scheme {
+	if final == nil || (strings.EqualFold(final.Host, c.site.Host) && final.Scheme == c.site.Scheme) {
 		return nil
 	}
 	if strings.EqualFold(final.Hostname(), c.site.Hostname()) && c.site.Scheme == "http" && final.Scheme == "https" {
@@ -558,6 +558,10 @@ func (c *WordpressConnection) plugins(api restAPI) itemList {
 		if p.Plugin == "" {
 			continue
 		}
+		// The API names a plugin by its main file without ".php"
+		// (WP_REST_Plugins_Controller cuts the last four characters), so
+		// akismet/akismet.php comes back as akismet/akismet and hello.php as
+		// hello. The file is the id a recording made inside the site uses.
 		items = append(items, map[string]Field{
 			"file":              {Value: p.Plugin + ".php"},
 			"name":              {Value: p.Name},
