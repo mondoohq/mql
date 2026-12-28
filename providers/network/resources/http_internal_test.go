@@ -622,3 +622,16 @@ func TestRequestHeadersDropsNonStrings(t *testing.T) {
 	got := requestHeaders(map[string]any{"Accept": "text/plain", "X-Count": int64(3), "X-Nil": nil})
 	assert.Equal(t, map[string]string{"Accept": "text/plain"}, got)
 }
+
+// Synthetic: a local httptest server that answers with the path it was asked
+// for.
+func TestHttpGetKeepsPathEscaping(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.RequestURI)
+	}))
+	defer srv.Close()
+
+	body, err := newTestHttpGet(t, srv.URL+"/group%2Fproject?ref=a%2Fb", false, nil).body()
+	require.NoError(t, err)
+	assert.Equal(t, "/group%2Fproject?ref=a%2Fb", body)
+}
