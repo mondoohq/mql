@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/miekg/dns"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
@@ -664,6 +665,34 @@ func dmarcUris(raw string) []any {
 	return uris
 }
 
+// dmarcRecords returns the DMARC records among the TXT records of a name.
+func dmarcRecords(txts []string) []string {
+	res := []string{}
+	for _, entry := range txts {
+		entry = strings.TrimSpace(entry)
+		if strings.HasPrefix(strings.ToLower(entry), "v=dmarc1") {
+			res = append(res, entry)
+		}
+	}
+	return res
+}
+
+// effectiveDmarcRecord returns the DMARC record that receivers apply, or "" when
+// there is none. RFC 7489 section 6.6.3: a name with several records is treated
+// like a name without one. Reporting one of them would show a policy that is not
+// in effect, and which one it is would depend on the order of the answer.
+func effectiveDmarcRecord(fqdn string, txts []string) string {
+	records := dmarcRecords(txts)
+	if len(records) > 1 {
+		log.Warn().Str("fqdn", fqdn).Int("records", len(records)).Msg("several DMARC records are published, so receivers apply none of them")
+		return ""
+	}
+	if len(records) == 0 {
+		return ""
+	}
+	return records[0]
+}
+
 func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 	// DMARC policy is published at the _dmarc subdomain, not on the base name.
 	dmarcFqdn := "_dmarc." + d.Fqdn.Data
@@ -687,13 +716,7 @@ func (d *mqlDns) dmarc() (*mqlDnsDmarcRecord, error) {
 
 	var dmarcTxt string
 	if rec, ok := records["TXT"]; ok && rec.RCode == dns.RcodeToString[dns.RcodeSuccess] {
-		for _, entry := range rec.RData {
-			entry = strings.TrimSpace(entry)
-			if strings.HasPrefix(strings.ToLower(entry), "v=dmarc1") {
-				dmarcTxt = entry
-				break
-			}
-		}
+		dmarcTxt = effectiveDmarcRecord(dmarcFqdn, rec.RData)
 	}
 
 	if dmarcTxt == "" {
