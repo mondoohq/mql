@@ -57,7 +57,7 @@ func (r *mqlAlicloudOss) buckets() ([]any, error) {
 			// a tag filter is actually set
 			if conn.Filters.General.HasTags() {
 				tags := bucket.GetTags()
-				if tags.Error != nil {
+				if tags.Error != nil && !alicloudIsRefusal(tags.Error) {
 					return nil, tags.Error
 				}
 				if filteredOutByTags(conn, tags.Data) {

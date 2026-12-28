@@ -27,7 +27,7 @@ func modelStudioTokenList[T any](fetch func(token *string) ([]T, *string, error)
 	for {
 		items, next, err := fetch(token)
 		if err != nil {
-			return nil, err
+			return nil, pageError(token == nil, err)
 		}
 		res = append(res, items...)
 		if next == nil || *next == "" || (token != nil && *next == *token) {
@@ -60,23 +60,28 @@ func (r *mqlAlicloudModelStudio) id() (string, error) {
 }
 
 // modelStudioRegional collects one Model Studio listing across every region
-// that offers it. A denied or failed region is logged and skipped.
-func modelStudioRegional(runtime *plugin.Runtime, service string, list func(region string) ([]any, error)) ([]any, error) {
+// that offers it. A region that refuses the call is skipped, as regionSweep
+// describes.
+func modelStudioRegional(runtime *plugin.Runtime, service, permission string, field *plugin.TValue[[]any], list func(region string) ([]any, error)) ([]any, error) {
 	conn := runtime.Connection.(*connection.AlicloudConnection)
 	regions, err := conn.ModelStudioRegions()
 	if err != nil {
 		return nil, err
 	}
 	res := []any{}
+	sweep := newRegionSweep(service, permission)
 	for _, region := range regions {
 		items, err := list(region)
 		if err != nil {
-			logSkippedRegion(err, service, region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, items...)
 	}
-	return res, nil
+	return sweep.result(res, field)
 }
 
 // dedupeResources drops repeated resources from a list, keeping the first.
@@ -100,7 +105,7 @@ func dedupeResources(items []any) []any {
 // ---------------------------------------------------------------------------
 
 func (r *mqlAlicloudModelStudio) workspaces() ([]any, error) {
-	res, err := modelStudioRegional(r.MqlRuntime, "Model Studio workspace", func(region string) ([]any, error) {
+	res, err := modelStudioRegional(r.MqlRuntime, "Model Studio workspace", "modelstudio:ListWorkspaces", &r.Workspaces, func(region string) ([]any, error) {
 		return listModelStudioWorkspaces(r.MqlRuntime, region, "")
 	})
 	if err != nil {
@@ -215,7 +220,7 @@ func (r *mqlAlicloudModelStudioWorkspace) apiKeys() ([]any, error) {
 // ---------------------------------------------------------------------------
 
 func (r *mqlAlicloudModelStudio) apiKeys() ([]any, error) {
-	res, err := modelStudioRegional(r.MqlRuntime, "Model Studio API key", func(region string) ([]any, error) {
+	res, err := modelStudioRegional(r.MqlRuntime, "Model Studio API key", "modelstudio:ListApiKeys", &r.ApiKeys, func(region string) ([]any, error) {
 		return listModelStudioApiKeys(r.MqlRuntime, region, "")
 	})
 	if err != nil {

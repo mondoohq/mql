@@ -151,15 +151,19 @@ func (r *mqlAlicloudEcs) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS instance", "ecs:DescribeInstances")
 	for _, region := range regions {
 		instances, err := ecsInstancesInRegion(r.MqlRuntime, conn, region)
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, instances...)
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // ecsInstancesInRegion lists every instance in one region and maps each to an
@@ -178,7 +182,7 @@ func ecsInstancesInRegion(runtime *plugin.Runtime, conn *connection.AlicloudConn
 	for {
 		resp, err := client.DescribeInstances(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(req.NextToken == nil, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.Instances == nil {
 			break
@@ -562,6 +566,7 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS disk", "ecs:DescribeDisks")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -575,9 +580,12 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 		for {
 			resp, err := client.DescribeDisks(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Disks == nil {
 				break
 			}
@@ -635,7 +643,7 @@ func (r *mqlAlicloudEcs) disks() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Disks)
 }
 
 func (r *mqlAlicloudEcsDisk) id() (string, error) {
@@ -678,6 +686,7 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS image", "ecs:DescribeImages")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -694,9 +703,12 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 			}
 			resp, err := client.DescribeImages(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Images == nil {
 				break
 			}
@@ -724,7 +736,7 @@ func (r *mqlAlicloudEcs) images() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Images)
 }
 
 // newEcsImage maps one DescribeImages item to a resource.
@@ -825,6 +837,7 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS key pair", "ecs:DescribeKeyPairs")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -842,9 +855,12 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 			}
 			resp, err := client.DescribeKeyPairs(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.KeyPairs == nil {
 				break
 			}
@@ -872,7 +888,7 @@ func (r *mqlAlicloudEcs) keyPairs() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.KeyPairs)
 }
 
 func (r *mqlAlicloudEcsKeypair) id() (string, error) {
@@ -1015,15 +1031,19 @@ func (r *mqlAlicloudEcs) securityGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS security group", "ecs:DescribeSecurityGroups")
 	for _, region := range regions {
 		groups, err := ecsSecurityGroupsInRegion(r.MqlRuntime, conn, region)
 		if err != nil {
-			// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, groups...)
 	}
-	return res, nil
+	return sweep.result(res, &r.SecurityGroups)
 }
 
 // ecsSecurityGroupsInRegion lists every security group in one region and maps
@@ -1042,7 +1062,7 @@ func ecsSecurityGroupsInRegion(runtime *plugin.Runtime, conn *connection.Aliclou
 	for {
 		resp, err := client.DescribeSecurityGroups(req)
 		if err != nil {
-			return nil, err
+			return nil, pageError(req.NextToken == nil, err)
 		}
 		if resp == nil || resp.Body == nil || resp.Body.SecurityGroups == nil {
 			break

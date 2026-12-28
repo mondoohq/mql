@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -45,12 +46,48 @@ func alicloudServiceNotOpen(code string) bool {
 	return strings.Contains(lower, "notopen") || strings.Contains(lower, "notactivat")
 }
 
+// alicloudThrottled reports whether a call was turned away for its rate. Most
+// services answer 400 with a Throttling code; Log Service answers 403 with
+// ReadQuotaExceed, which is not a missing permission.
+func alicloudThrottled(status int, code string) bool {
+	return status == http.StatusTooManyRequests ||
+		strings.Contains(code, "Throttling") ||
+		strings.Contains(code, "ReadQuotaExceed")
+}
+
+// alicloudCredentialRejected reports whether the service turned down the access
+// key itself. That holds in every region, whatever the status: an unknown access
+// key is a 404 and an expired token a 400.
+func alicloudCredentialRejected(status int, code string) bool {
+	return status == http.StatusUnauthorized ||
+		strings.HasPrefix(code, "InvalidAccessKeyId") ||
+		strings.HasPrefix(code, "InvalidSecurityToken") ||
+		strings.HasPrefix(code, "SignatureDoesNotMatch")
+}
+
+// alicloudNotOffered reports whether the service answered that there is nothing
+// to read here: it is not open to the account, the region does not have it, or
+// the thing asked about does not exist.
+func alicloudNotOffered(err error) bool {
+	status, code, ok := alicloudErrorStatus(err)
+	if !ok || alicloudThrottled(status, code) || alicloudCredentialRejected(status, code) {
+		return false
+	}
+	lower := strings.ToLower(code)
+	return alicloudServiceNotOpen(code) || status == http.StatusNotFound ||
+		// Region.NotSupported, RegionDissolvedEOM, RegionEndTimeDissolvedAustralia
+		(strings.Contains(lower, "region") && (strings.Contains(lower, "notsupport") || strings.Contains(lower, "dissolved")))
+}
+
 // classifyAlicloudError maps a refused Alibaba Cloud API call to its ADR 046
 // kind, naming the permission the call needs. An error the target did not
 // refuse, such as a transport failure, is returned unchanged.
 func classifyAlicloudError(err error, permission string) error {
 	if err == nil {
 		return nil
+	}
+	if llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err // classified where the call was made
 	}
 	status, code, ok := alicloudErrorStatus(err)
 	if !ok {
@@ -59,7 +96,7 @@ func classifyAlicloudError(err error, permission string) error {
 	if alicloudServiceNotOpen(code) {
 		return llx.NotApplicable(err)
 	}
-	if strings.Contains(code, "Throttling") || status == http.StatusTooManyRequests {
+	if alicloudThrottled(status, code) {
 		return llx.TooManyRequests(err)
 	}
 	switch {
@@ -106,18 +143,19 @@ func unreadField[T any](err error, field *plugin.TValue[T], permission string) (
 // so a region skipped because the API failed is distinguishable from one that
 // legitimately has nothing.
 func alicloudRegionSkippable(err error) bool {
+	if alicloudNotOffered(err) || alicloudNoEndpoint(err) {
+		return true
+	}
 	status, code, ok := alicloudErrorStatus(err)
-	if !ok {
-		return false
-	}
-	if alicloudServiceNotOpen(code) {
-		return true
-	}
-	switch status {
-	case http.StatusForbidden, http.StatusNotFound:
-		return true
-	}
-	return false
+	return ok && status == http.StatusForbidden &&
+		!alicloudThrottled(status, code) && !alicloudCredentialRejected(status, code)
+}
+
+// alicloudNoEndpoint reports whether the service has no host name in the region,
+// which is how most Alibaba Cloud services are absent from one.
+func alicloudNoEndpoint(err error) bool {
+	var dnsErr *net.DNSError
+	return errors.As(err, &dnsErr) && dnsErr.IsNotFound
 }
 
 // logSkippedRegion records a per-region listing that was skipped after a

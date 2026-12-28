@@ -82,6 +82,22 @@ func TestAlicloudRegionSkippable(t *testing.T) {
 	assert.True(t, alicloudRegionSkippable(teaErr(400, "Forbidden.NotOpen")))
 	assert.False(t, alicloudRegionSkippable(teaErr(500, "InternalError")), "a server fault must be warned about")
 	assert.False(t, alicloudRegionSkippable(errors.New("dial tcp: i/o timeout")))
+	assert.True(t, alicloudRegionSkippable(fmt.Errorf("list instances: %w", teaErr(403, "NoPermission"))))
+	assert.False(t, alicloudRegionSkippable(teaErr(429, "")))
+	assert.False(t, alicloudRegionSkippable(&tea.SDKError{Code: new("Throttling")}), "an SDK error without a status")
+
+	// Synthetic: codes from the API references.
+	assert.False(t, alicloudRegionSkippable(teaErr(403, "ReadQuotaExceed")), "Log Service throttling")
+	assert.False(t, alicloudRegionSkippable(teaErr(404, "InvalidAccessKeyId.NotFound")), "an unknown access key")
+	assert.True(t, alicloudRegionSkippable(teaErr(400, "RegionDissolvedEOM")))
+	assert.True(t, alicloudRegionSkippable(teaErr(400, "Region.NotSupported")))
+	assert.False(t, alicloudRegionSkippable(teaErr(400, "InvalidParameter")))
+}
+
+func TestClassifyAlicloudErrorKeepsClassification(t *testing.T) {
+	// Synthetic: a list helper classified the error and its caller does so again.
+	inner := classifyAlicloudError(teaErr(403, "NoPermission"), "eas:ListServices")
+	assert.Equal(t, inner, classifyAlicloudError(inner, "eas:Other"))
 }
 
 func TestParseAlicloudTime(t *testing.T) {

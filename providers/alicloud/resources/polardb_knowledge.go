@@ -53,16 +53,17 @@ type mqlAlicloudPolardbInternal struct {
 	knowledgeLock  sync.Mutex
 	knowledgeReady bool
 	kbRecords      map[string][]*polardb.DescribeKnowledgeBasesResponseBodyItems
+	kbSweep        *regionSweep
 }
+
+const permPolardbKnowledgeBases = "polardb:DescribeKnowledgeBases"
 
 // listKnowledgeBaseRecords walks DescribeKnowledgeBases for one region,
 // optionally narrowed to a single knowledge space.
 //
-// A first-page error means the region has no knowledge-base feature or the
-// credential cannot read it there; that region yields no records rather than
-// failing a query over the whole account. A later-page error is real and is
-// returned, because truncating the walk silently would report fewer corpora
-// than exist, and a shorter list satisfies every assertion made about it.
+// Every error is returned, because a shorter list satisfies every assertion made
+// about it. The caller decides whether a failed first page only means that the
+// region has no knowledge bases.
 func listKnowledgeBaseRecords(client *polardb.Client, region, knowledgeSpaceID string) ([]*polardb.DescribeKnowledgeBasesResponseBodyItems, error) {
 	res := []*polardb.DescribeKnowledgeBasesResponseBodyItems{}
 	pageNumber := int32(1)
@@ -81,12 +82,7 @@ func listKnowledgeBaseRecords(client *polardb.Client, region, knowledgeSpaceID s
 		}
 		resp, err := client.DescribeKnowledgeBases(req)
 		if err != nil {
-			if pages == 0 {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list PolarDB knowledge bases")
-				return res, nil
-			}
-			return nil, err
+			return nil, pageError(pages == 0, err)
 		}
 		if resp == nil || resp.Body == nil {
 			return res, nil
@@ -126,6 +122,7 @@ func (r *mqlAlicloudPolardb) knowledgeBaseRecordsByRegion() (map[string][]*polar
 	}
 
 	records := map[string][]*polardb.DescribeKnowledgeBasesResponseBodyItems{}
+	sweep := newRegionSweep("PolarDB knowledge base", permPolardbKnowledgeBases)
 	for _, region := range regions {
 		client, err := conn.PolarDBClient(region)
 		if err != nil {
@@ -133,12 +130,17 @@ func (r *mqlAlicloudPolardb) knowledgeBaseRecordsByRegion() (map[string][]*polar
 		}
 		bases, err := listKnowledgeBaseRecords(client, region, "")
 		if err != nil {
-			return nil, err
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
+			continue
 		}
+		sweep.answered(region)
 		records[region] = bases
 	}
 
 	r.kbRecords = records
+	r.kbSweep = sweep
 	r.knowledgeReady = true
 	return r.kbRecords, nil
 }
@@ -165,7 +167,7 @@ func (r *mqlAlicloudPolardb) knowledgeBases() ([]any, error) {
 			res = append(res, mqlBase)
 		}
 	}
-	return res, nil
+	return r.kbSweep.result(res, &r.KnowledgeBases)
 }
 
 // polardbKnowledgeSpaceIDs collects the distinct knowledge space ids named by a
@@ -228,7 +230,7 @@ func (r *mqlAlicloudPolardb) knowledgeSpaces() ([]any, error) {
 			res = append(res, mqlSpace)
 		}
 	}
-	return res, nil
+	return r.kbSweep.result(res, &r.KnowledgeSpaces)
 }
 
 // describeKnowledgeSpace reads one knowledge space, reporting a response that
@@ -371,7 +373,7 @@ func (r *mqlAlicloudPolardbKnowledgeSpace) knowledgeBases() ([]any, error) {
 
 	bases, err := listKnowledgeBaseRecords(client, r.region, r.knowledgeSpaceId)
 	if err != nil {
-		return nil, err
+		return unreadField(err, &r.KnowledgeBases, permPolardbKnowledgeBases)
 	}
 
 	res := []any{}
