@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/mqlr/lrcore"
 	"go.mondoo.com/mql/providers/wordpress/connection"
 )
 
@@ -21,16 +21,14 @@ import (
 // being empty. Fields that return resources (plugins(), themes()) are not data
 // fields and are not listed.
 func TestFieldNamesMatchSchema(t *testing.T) {
-	raw, err := os.ReadFile("wordpress.resources.json")
+	// The schema is built from wordpress.lr itself, so the test needs no
+	// generated file.
+	raw, err := os.ReadFile("wordpress.lr")
 	require.NoError(t, err)
-	var schema struct {
-		Resources map[string]struct {
-			Fields map[string]struct {
-				Type string `json:"type"`
-			} `json:"fields"`
-		} `json:"resources"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &schema))
+	ast, err := lrcore.Parse(string(raw))
+	require.NoError(t, err)
+	schema, err := lrcore.Schema(ast)
+	require.NoError(t, err)
 	require.NotEmpty(t, schema.Resources)
 
 	for name, res := range schema.Resources {
