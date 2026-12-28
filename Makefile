@@ -455,7 +455,8 @@ TEST_PROVIDERS := \
 	together \
 	vcd \
 	vllm \
-	vsphere
+	vsphere \
+	wordpress
 
 providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
 
