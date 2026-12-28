@@ -38,21 +38,24 @@ the Waypoint applications as child assets. Scope the connection to a single
 project with --project-id.
 
 Authenticate with an HCP service principal (client id and client secret),
-an HCP credential file, or workload identity federation: an OIDC token the
-workload already holds (GitHub Actions, GitLab CI, a Kubernetes service
-account) exchanged with an HCP workload identity provider.
+an HCP credential file, workload identity federation (an OIDC token the
+workload already holds, such as from GitHub Actions, GitLab CI or a Kubernetes
+service account, exchanged with an HCP workload identity provider), or an HCP
+access token obtained elsewhere.
 
 Examples:
   cnspec shell hcp --client-id <id> --client-secret <secret>
   cnspec shell hcp --credential-file ./cred_file.json
   cnspec shell hcp --workload-identity-provider iam/project/<project-id>/service-principal/<name>/workload-identity-provider/<name> --identity-token-file /path/to/token
+  cnspec shell hcp --access-token <token>
   cnspec shell hcp --org-id <org-id> --client-id <id> --client-secret <secret>
   cnspec shell hcp --project-id <project-id> --client-id <id> --client-secret <secret>
   cnspec shell hcp --geography eu --client-id <id> --client-secret <secret>
 
 Notes:
-  Set HCP_CLIENT_ID, HCP_CLIENT_SECRET, HCP_CRED_FILE, HCP_ORGANIZATION_ID,
-  HCP_PROJECT_ID, or HCP_GEOGRAPHY to omit the matching flags.
+  Set HCP_CLIENT_ID, HCP_CLIENT_SECRET, HCP_CRED_FILE, HCP_ACCESS_TOKEN,
+  HCP_ORGANIZATION_ID, HCP_PROJECT_ID, or HCP_GEOGRAPHY to omit the matching
+  flags. An access token is not renewed, so it must outlive the scan.
 `,
 			Discovery: []string{
 				connection.DiscoveryAuto,
@@ -76,6 +79,12 @@ Notes:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HCP service principal client secret",
+				},
+				{
+					Long:    "access-token",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "HCP access token, sent as is and not renewed; defaults to HCP_ACCESS_TOKEN",
 				},
 				{
 					Long:    "credential-file",

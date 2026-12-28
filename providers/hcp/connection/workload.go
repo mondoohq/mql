@@ -60,6 +60,7 @@ const (
 	authClientCredentials authMode = iota
 	authCredentialFile
 	authWorkloadIdentity
+	authAccessToken
 )
 
 // authSettings holds the credential inputs of a connection config.
@@ -67,6 +68,7 @@ type authSettings struct {
 	mode           authMode
 	clientID       string
 	clientSecret   string
+	accessToken    string
 	credentialFile string
 	providerName   string
 	tokenFile      string
@@ -76,7 +78,7 @@ type authSettings struct {
 
 // authFromConf reads the credential options of a connection and checks that
 // exactly one way to authenticate was chosen.
-func authFromConf(options map[string]string, clientSecret string) (authSettings, error) {
+func authFromConf(options map[string]string, clientSecret, accessToken string) (authSettings, error) {
 	geo, err := geographyFrom(options, os.Getenv)
 	if err != nil {
 		return authSettings{}, err
@@ -86,12 +88,16 @@ func authFromConf(options map[string]string, clientSecret string) (authSettings,
 		geography:      geo,
 		clientID:       options[OptionClientID],
 		clientSecret:   clientSecret,
+		accessToken:    accessToken,
 		credentialFile: strings.TrimSpace(options[OptionCredentialFile]),
 		providerName:   strings.TrimSpace(options[OptionWorkloadIdentityProvider]),
 		tokenFile:      strings.TrimSpace(options[OptionIdentityTokenFile]),
 	}
 
 	federated := s.credentialFile != "" || s.providerName != "" || s.tokenFile != ""
+	if s.accessToken != "" && (federated || s.clientSecret != "") {
+		return s, errors.New("--access-token cannot be combined with --client-secret, --credential-file, --workload-identity-provider or --identity-token-file; choose one way to authenticate")
+	}
 	if federated && s.clientSecret != "" {
 		return s, errors.New("--client-secret cannot be combined with --credential-file, --workload-identity-provider or --identity-token-file; choose one way to authenticate")
 	}
@@ -100,6 +106,8 @@ func authFromConf(options map[string]string, clientSecret string) (authSettings,
 	}
 
 	switch {
+	case s.accessToken != "":
+		s.mode = authAccessToken
 	case s.credentialFile != "":
 		s.mode = authCredentialFile
 	case s.providerName != "" || s.tokenFile != "":
@@ -112,7 +120,7 @@ func authFromConf(options map[string]string, clientSecret string) (authSettings,
 		s.mode = authWorkloadIdentity
 	default:
 		if s.clientID == "" || s.clientSecret == "" {
-			return s, errors.New("HCP credentials required: set --client-id and --client-secret (service principal), --credential-file, or --workload-identity-provider with --identity-token-file")
+			return s, errors.New("HCP credentials required: set --client-id and --client-secret (service principal), --credential-file, --access-token, or --workload-identity-provider with --identity-token-file")
 		}
 		s.mode = authClientCredentials
 	}
@@ -150,7 +158,8 @@ func validateProviderResourceName(name string) error {
 
 // workloadConfig returns the SDK identity provider config for the settings, or
 // nil when the settings authenticate without workload identity (client
-// credentials, or a credential file holding a service principal key).
+// credentials, an access token, or a credential file holding a service
+// principal key).
 func (s authSettings) workloadConfig() (*workload.IdentityProviderConfig, *auth.CredentialFile, error) {
 	switch s.mode {
 	case authWorkloadIdentity:
@@ -212,6 +221,9 @@ func hcpConfigFor(s authSettings, extra ...hcpconf.HCPConfigOption) (hcpconf.HCP
 		return cfg, src, nil
 	case cf != nil:
 		opts = append(opts, hcpconf.WithCredentialFile(cf))
+	case s.mode == authAccessToken:
+		// Nothing here can renew the token: once it expires, HCP answers 401.
+		opts = append(opts, hcpconf.WithTokenSource(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: s.accessToken})))
 	default:
 		opts = append(opts, hcpconf.WithClientCredentials(s.clientID, s.clientSecret))
 	}

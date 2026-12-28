@@ -21,9 +21,13 @@ The provider accepts one of:
   identity file written by `hcp iam workload-identity-providers create-cred-file`
 - workload identity federation with an OIDC token file:
   `--workload-identity-provider` and `--identity-token-file`
+- an HCP access token obtained elsewhere: `--access-token` (or
+  `HCP_ACCESS_TOKEN`). It is sent as is and never renewed, so it must outlive
+  the scan. Prefer the environment variable, since other users of the machine
+  can see command line flags
 
-Combining a client secret with a credential file or workload identity flags is
-an error.
+Combining these is an error. When no flag selects one, the environment is read
+in this order: `HCP_CLIENT_SECRET`, `HCP_CRED_FILE`, `HCP_ACCESS_TOKEN`.
 
 ## Geography
 

@@ -50,6 +50,11 @@ func TestClientSecretFromConf(t *testing.T) {
 		},
 	}
 	assert.Equal(t, "s3cret", clientSecretFromConf(conf))
+	assert.Empty(t, accessTokenFromConf(conf), "a client secret is not an access token")
+
+	conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(CredentialAccessToken, " tok\n"))
+	assert.Equal(t, "tok", accessTokenFromConf(conf))
+	assert.Equal(t, "s3cret", clientSecretFromConf(conf))
 
 	empty := &inventory.Config{}
 	assert.Equal(t, "", clientSecretFromConf(empty))

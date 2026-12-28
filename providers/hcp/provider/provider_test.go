@@ -26,7 +26,7 @@ func parse(t *testing.T, flags map[string]string) *inventory.Config {
 }
 
 func clearHCPEnv(t *testing.T) {
-	for _, k := range []string{"HCP_CLIENT_ID", "HCP_CLIENT_SECRET", "HCP_CRED_FILE", "HCP_ORGANIZATION_ID", "HCP_PROJECT_ID"} {
+	for _, k := range []string{"HCP_CLIENT_ID", "HCP_CLIENT_SECRET", "HCP_CRED_FILE", "HCP_ACCESS_TOKEN", "HCP_ORGANIZATION_ID", "HCP_PROJECT_ID"} {
 		t.Setenv(k, "")
 	}
 }
@@ -72,6 +72,39 @@ func TestParseCLIClientSecretFromEnv(t *testing.T) {
 	assert.Equal(t, "id", conf.Options[connection.OptionClientID])
 	require.Len(t, conf.Credentials, 1)
 	assert.Empty(t, conf.Options[connection.OptionCredentialFile])
+}
+
+func TestParseCLIAccessToken(t *testing.T) {
+	credential := func(t *testing.T, conf *inventory.Config) (string, string) {
+		t.Helper()
+		require.Len(t, conf.Credentials, 1)
+		return conf.Credentials[0].User, string(conf.Credentials[0].Secret)
+	}
+
+	// The flag wins over every credential in the environment.
+	clearHCPEnv(t)
+	t.Setenv("HCP_CLIENT_SECRET", "secret-env")
+	t.Setenv("HCP_CRED_FILE", "/etc/hcp/cred_file.json")
+	conf := parse(t, map[string]string{"access-token": "token-flag"})
+	user, secret := credential(t, conf)
+	assert.Equal(t, connection.CredentialAccessToken, user)
+	assert.Equal(t, "token-flag", secret)
+	assert.Empty(t, conf.Options[connection.OptionCredentialFile])
+
+	// HCP_ACCESS_TOKEN comes after the other environment variables.
+	t.Setenv("HCP_ACCESS_TOKEN", "token-env")
+	user, _ = credential(t, parse(t, map[string]string{}))
+	assert.Equal(t, connection.CredentialClientSecret, user)
+
+	t.Setenv("HCP_CLIENT_SECRET", "")
+	conf = parse(t, map[string]string{})
+	assert.Equal(t, "/etc/hcp/cred_file.json", conf.Options[connection.OptionCredentialFile])
+	assert.Empty(t, conf.Credentials)
+
+	t.Setenv("HCP_CRED_FILE", "")
+	user, secret = credential(t, parse(t, map[string]string{}))
+	assert.Equal(t, connection.CredentialAccessToken, user)
+	assert.Equal(t, "token-env", secret)
 }
 
 func TestParseCLIGeography(t *testing.T) {
