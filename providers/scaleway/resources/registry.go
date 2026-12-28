@@ -160,3 +160,18 @@ func (r *mqlScalewayRegistryImage) namespace() (*mqlScalewayRegistryNamespace, e
 	}
 	return r.cacheNamespace, nil
 }
+
+func registryNamespaceByID(runtime *plugin.Runtime, id string) (*mqlScalewayRegistryNamespace, bool, error) {
+	if id == "" {
+		return nil, false, nil
+	}
+	rt, err := root(runtime)
+	if err != nil {
+		return nil, false, err
+	}
+	namespaces := rt.GetRegistryNamespaces()
+	if namespaces.Error != nil {
+		return nil, false, namespaces.Error
+	}
+	return lookupByID(runtime, namespaces.Data, id, func(n *mqlScalewayRegistryNamespace) string { return n.Id.Data })
+}
