@@ -78,24 +78,14 @@ func initAtlassianAdminOrganization(runtime *plugin.Runtime, args map[string]*ll
 	if !ok {
 		return nil, nil, errors.New("Current connection does not allow admin access")
 	}
-	admin := conn.Client()
-	organization, _, err := admin.Organization.Gets(context.Background(), "")
-	if err != nil {
-		return nil, nil, err
+	org := conn.Organization()
+	name := ""
+	if org.Attributes != nil {
+		name = org.Attributes.Name
 	}
-
-	// We should only ever receive one organization that is scoped to the api key
-	// https://community.atlassian.com/forums/discussion/1541337/can-we-access-multiple-organisations-using-one-api-token
-	if len(organization.Data) == 0 {
-		return nil, nil, errors.New("no organization found for this API key")
-	}
-	if len(organization.Data) > 1 {
-		return nil, nil, errors.New("unexpectedly received more than 1 organization")
-	}
-	org := organization.Data[0]
 
 	args["id"] = llx.StringData(org.ID)
-	args["name"] = llx.StringData(org.Attributes.Name)
+	args["name"] = llx.StringData(name)
 	args["type"] = llx.StringData(org.Type)
 
 	return args, nil, nil
