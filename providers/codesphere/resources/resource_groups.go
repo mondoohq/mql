@@ -129,13 +129,13 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 
 	// Only organization admins can list an organization's resource groups.
 	// Anyone else is refused, which is a gap in that partition, not a failure
-	// of the whole list (ADR 046 §8).
-	// Any other failure is returned, since the list would silently be short.
+	// of the whole list (ADR 046 §8). Any other failure is returned, since the
+	// list would silently be short.
 	var byOrg [][]resourceGroupRecord
 	var refusal error
 	orgs := r.GetOrganizations()
 	if orgs.Error != nil {
-		if !isRefusal(orgs.Error) {
+		if !skipPartition(orgs.Error) {
 			return nil, orgs.Error
 		}
 		refusal = orgs.Error
@@ -146,7 +146,7 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 		list, resp, err := conn.API().OrganizationsAPI.OrganizationsListOrgTeams(conn.Context(), org.Id.Data).Execute()
 		if err != nil {
 			err = connection.Classify(resp, err)
-			if !isRefusal(err) {
+			if !skipPartition(err) {
 				return nil, err
 			}
 			if refusal == nil {
@@ -163,7 +163,7 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 	}
 
 	merged := mergeResourceGroups(own, byOrg, conn.OrgFilter(), conn.ResourceGroupFilter())
-	if len(merged) == 0 && len(byOrg) == 0 && refusal != nil {
+	if len(merged) == 0 && len(byOrg) == 0 && refusal != nil && plugin.StructuredErrors() {
 		// No organization answered and the token has no resource group of its
 		// own here, so whether there are any is unknown.
 		return nil, refusal
@@ -185,10 +185,19 @@ func isRefusal(err error) bool {
 	return errors.Is(err, llx.ErrForbidden) || errors.Is(err, llx.ErrNotFound)
 }
 
+// skipPartition reports whether a list goes on without the organization or
+// resource group that failed with err. This provider shipped in v13, where
+// every failure was skipped, so that stays the behavior until structured
+// errors are on (ADR 046 §9).
+func skipPartition(err error) bool {
+	return !plugin.StructuredErrors() || isRefusal(err)
+}
+
 // collectFromResourceGroups joins one list field of every resource group. A
 // refused resource group is a gap in that partition, not a failure of the
 // whole list (ADR 046 §8). When every resource group refuses, the refusal is
-// the answer, and any other failure is returned as is.
+// the answer, and any other failure is returned as is. Both need structured
+// errors to be on, see skipPartition.
 func collectFromResourceGroups(rgs []any, what string, get func(*mqlCodesphereResourceGroup) *plugin.TValue[[]any]) ([]any, error) {
 	res := []any{}
 	var refusal error
@@ -197,7 +206,7 @@ func collectFromResourceGroups(rgs []any, what string, get func(*mqlCodesphereRe
 		rg := it.(*mqlCodesphereResourceGroup)
 		list := get(rg)
 		if list.Error != nil {
-			if !isRefusal(list.Error) {
+			if !skipPartition(list.Error) {
 				return nil, list.Error
 			}
 			if refusal == nil {
@@ -209,7 +218,7 @@ func collectFromResourceGroups(rgs []any, what string, get func(*mqlCodesphereRe
 		answered = true
 		res = append(res, list.Data...)
 	}
-	if !answered && refusal != nil {
+	if !answered && refusal != nil && plugin.StructuredErrors() {
 		return nil, refusal
 	}
 	return res, nil

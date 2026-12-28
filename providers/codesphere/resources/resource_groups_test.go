@@ -131,6 +131,7 @@ func TestResourceGroupsRefusedAndFailed(t *testing.T) {
 			root := newTestRoot(t, map[string]apiRoute{
 				"/teams": tc.own, "/organizations": tc.orgs, orgTeams: tc.org,
 			}, map[string]string{connection.OptionOrgFilter: tc.orgFilter})
+			setStructuredErrors(t, true)
 			res := root.GetResourceGroups()
 			if tc.wantErr != nil {
 				assert.ErrorIs(t, res.Error, tc.wantErr)
@@ -167,6 +168,7 @@ func TestListsAcrossResourceGroupsRefusedAndFailed(t *testing.T) {
 					list.path + "1":  tc.first,
 					list.path + "2":  tc.second,
 				}, nil)
+				setStructuredErrors(t, true)
 				res := list.get(root)
 				if tc.wantErr != nil {
 					assert.ErrorIs(t, res.Error, tc.wantErr)
@@ -176,5 +178,36 @@ func TestListsAcrossResourceGroupsRefusedAndFailed(t *testing.T) {
 				assert.Empty(t, res.Data)
 			})
 		}
+	}
+}
+
+// Synthetic: the v13 behavior, kept while structured errors are off: a failed
+// organization or resource group is skipped, whatever the failure.
+func TestFailuresAreSkippedWithoutStructuredErrors(t *testing.T) {
+	setStructuredErrors(t, false)
+	for _, code := range []int{403, 429} {
+		failed := apiRoute{status: code}
+		root := newTestRoot(t, map[string]apiRoute{
+			"/teams":                     {body: "[" + testTeam1 + "]"},
+			"/organizations":             {body: testOrgs},
+			"/organizations/org-1/teams": failed,
+			"/workspaces/team/1":         failed,
+			"/managed-services?includeDeleted=false&team=1": failed,
+		}, nil)
+		groups := root.GetResourceGroups()
+		require.NoError(t, groups.Error)
+		assert.Len(t, groups.Data, 1, "the token's own resource group is kept")
+		for _, res := range []*plugin.TValue[[]any]{root.GetWorkspaces(), root.GetManagedServices()} {
+			require.NoError(t, res.Error)
+			assert.Empty(t, res.Data)
+		}
+
+		noOwn := newTestRoot(t, map[string]apiRoute{
+			"/teams":         {body: "[]"},
+			"/organizations": failed,
+		}, nil)
+		groups = noOwn.GetResourceGroups()
+		require.NoError(t, groups.Error)
+		assert.Empty(t, groups.Data)
 	}
 }

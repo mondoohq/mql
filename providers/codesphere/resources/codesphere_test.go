@@ -10,12 +10,25 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/codesphere/connection"
 	"go.mondoo.com/mql/utils/syncx"
 )
+
+// setStructuredErrors turns the feature on or off for one test.
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	off := []byte(mql.Features{byte(mql.ResourceContext)})
+	t.Cleanup(func() { plugin.ReadFeatures(off) })
+	if on {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		return
+	}
+	plugin.ReadFeatures(off)
+}
 
 // apiRoute is one canned answer of the fake API. A zero status is 200.
 type apiRoute struct {
