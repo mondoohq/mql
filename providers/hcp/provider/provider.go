@@ -60,12 +60,18 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	// Environment variables only fill in what the flags leave open: an
 	// HCP_CLIENT_SECRET in the environment must not collide with federation
 	// flags, and HCP_CRED_FILE must not collide with --client-secret.
+	// HCP_ACCESS_TOKEN comes last, so setting it never changes how a
+	// connection that already has credentials authenticates.
 	clientSecret := flagValue("client-secret")
-	if clientSecret == "" && !federated {
+	accessToken := flagValue("access-token")
+	if clientSecret == "" && accessToken == "" && !federated {
 		clientSecret = os.Getenv("HCP_CLIENT_SECRET")
-	}
-	if !federated && clientSecret == "" {
-		credentialFile = os.Getenv(connection.EnvCredentialFile)
+		if clientSecret == "" {
+			credentialFile = os.Getenv(connection.EnvCredentialFile)
+		}
+		if clientSecret == "" && credentialFile == "" {
+			accessToken = os.Getenv("HCP_ACCESS_TOKEN")
+		}
 	}
 	orgID := flagOrEnv("org-id", "HCP_ORGANIZATION_ID")
 	projectID := flagOrEnv("project-id", "HCP_PROJECT_ID")
@@ -99,6 +105,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 	if clientSecret != "" {
 		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(connection.CredentialClientSecret, clientSecret))
+	}
+	if accessToken != "" {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(connection.CredentialAccessToken, accessToken))
 	}
 
 	discoverTargets := []string{}

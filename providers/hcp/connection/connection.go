@@ -6,6 +6,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/go-openapi/runtime"
@@ -29,6 +30,9 @@ const (
 
 	// CredentialClientSecret tags the HCP service principal client secret.
 	CredentialClientSecret = "client-secret"
+	// CredentialAccessToken tags an HCP access token that was obtained
+	// elsewhere and is sent as is.
+	CredentialAccessToken = "access-token"
 
 	// Discovery targets.
 	DiscoveryAll                  = "all"
@@ -79,7 +83,7 @@ func NewHcpConnection(id uint32, asset *inventory.Asset, conf *inventory.Config)
 		}
 	}
 
-	settings, err := authFromConf(conf.Options, clientSecretFromConf(conf))
+	settings, err := authFromConf(conf.Options, clientSecretFromConf(conf), accessTokenFromConf(conf))
 	if err != nil {
 		return nil, err
 	}
@@ -114,16 +118,22 @@ func newTransport(settings authSettings, extra ...hcpconf.HCPConfigOption) (*htt
 }
 
 // clientSecretFromConf extracts the service principal client secret from the
-// connection credentials. The credentials are keyed by their user tag (a
-// routing label, not a secret), so the switch selects the client-secret
-// credential rather than comparing any secret material.
+// connection credentials.
 func clientSecretFromConf(conf *inventory.Config) string {
+	return credentialFromConf(conf, CredentialClientSecret)
+}
+
+// accessTokenFromConf extracts the HCP access token from the connection
+// credentials.
+func accessTokenFromConf(conf *inventory.Config) string {
+	return strings.TrimSpace(credentialFromConf(conf, CredentialAccessToken))
+}
+
+// credentialFromConf returns the secret of the password credential with the
+// given user tag. The tag is a routing label, not a secret.
+func credentialFromConf(conf *inventory.Config, tag string) string {
 	for _, cred := range conf.Credentials {
-		if cred.Type != vault.CredentialType_password {
-			continue
-		}
-		switch cred.User {
-		case CredentialClientSecret:
+		if cred.Type == vault.CredentialType_password && cred.User == tag {
 			return string(cred.Secret)
 		}
 	}

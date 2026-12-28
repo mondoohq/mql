@@ -117,29 +117,36 @@ func apiGet(t *testing.T, rt http.RoundTripper, srv *httptest.Server) (*http.Res
 
 func TestAuthFromConf(t *testing.T) {
 	secret := randomToken(t)
+	token := randomToken(t)
 	tests := []struct {
 		name    string
 		options map[string]string
 		secret  string
 		mode    authMode
 		wantErr string
+		token   string
 	}{
-		{"client credentials", map[string]string{OptionClientID: "id"}, secret, authClientCredentials, ""},
-		{"nothing", map[string]string{}, "", 0, "HCP credentials required"},
-		{"client id without secret", map[string]string{OptionClientID: "id"}, "", 0, "HCP credentials required"},
-		{"credential file", map[string]string{OptionCredentialFile: "/tmp/cred_file.json"}, "", authCredentialFile, ""},
-		{"workload identity", map[string]string{OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, "", authWorkloadIdentity, ""},
-		{"client id is ignored with workload identity", map[string]string{OptionClientID: "id", OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, "", authWorkloadIdentity, ""},
-		{"secret and credential file", map[string]string{OptionClientID: "id", OptionCredentialFile: "/tmp/cred_file.json"}, secret, 0, "--client-secret cannot be combined"},
-		{"secret and token file", map[string]string{OptionClientID: "id", OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, secret, 0, "--client-secret cannot be combined"},
-		{"credential file and provider", map[string]string{OptionCredentialFile: "/tmp/cred_file.json", OptionWorkloadIdentityProvider: testProviderName}, "", 0, "--credential-file cannot be combined"},
-		{"provider without token file", map[string]string{OptionWorkloadIdentityProvider: testProviderName}, "", 0, "needs both"},
-		{"token file without provider", map[string]string{OptionIdentityTokenFile: "/tmp/token"}, "", 0, "needs both"},
-		{"provider id instead of resource name", map[string]string{OptionWorkloadIdentityProvider: "github", OptionIdentityTokenFile: "/tmp/token"}, "", 0, "must be a resource name"},
+		{"client credentials", map[string]string{OptionClientID: "id"}, secret, authClientCredentials, "", ""},
+		{"nothing", map[string]string{}, "", 0, "HCP credentials required", ""},
+		{"client id without secret", map[string]string{OptionClientID: "id"}, "", 0, "HCP credentials required", ""},
+		{"credential file", map[string]string{OptionCredentialFile: "/tmp/cred_file.json"}, "", authCredentialFile, "", ""},
+		{"workload identity", map[string]string{OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, "", authWorkloadIdentity, "", ""},
+		{"client id is ignored with workload identity", map[string]string{OptionClientID: "id", OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, "", authWorkloadIdentity, "", ""},
+		{"secret and credential file", map[string]string{OptionClientID: "id", OptionCredentialFile: "/tmp/cred_file.json"}, secret, 0, "--client-secret cannot be combined", ""},
+		{"secret and token file", map[string]string{OptionClientID: "id", OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, secret, 0, "--client-secret cannot be combined", ""},
+		{"credential file and provider", map[string]string{OptionCredentialFile: "/tmp/cred_file.json", OptionWorkloadIdentityProvider: testProviderName}, "", 0, "--credential-file cannot be combined", ""},
+		{"provider without token file", map[string]string{OptionWorkloadIdentityProvider: testProviderName}, "", 0, "needs both", ""},
+		{"token file without provider", map[string]string{OptionIdentityTokenFile: "/tmp/token"}, "", 0, "needs both", ""},
+		{"provider id instead of resource name", map[string]string{OptionWorkloadIdentityProvider: "github", OptionIdentityTokenFile: "/tmp/token"}, "", 0, "must be a resource name", ""},
+		{"access token", map[string]string{}, "", authAccessToken, "", token},
+		{"client id is ignored with an access token", map[string]string{OptionClientID: "id"}, "", authAccessToken, "", token},
+		{"access token and secret", map[string]string{OptionClientID: "id"}, secret, 0, "--access-token cannot be combined", token},
+		{"access token and credential file", map[string]string{OptionCredentialFile: "/tmp/cred_file.json"}, "", 0, "--access-token cannot be combined", token},
+		{"access token and workload identity", map[string]string{OptionWorkloadIdentityProvider: testProviderName, OptionIdentityTokenFile: "/tmp/token"}, "", 0, "--access-token cannot be combined", token},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, err := authFromConf(tt.options, tt.secret)
+			s, err := authFromConf(tt.options, tt.secret, tt.token)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)
@@ -218,7 +225,7 @@ func TestWorkloadCredentialFile(t *testing.T) {
   }
 }`, testProviderName, tokenFile))
 
-	s, err := authFromConf(map[string]string{OptionCredentialFile: credFile}, "")
+	s, err := authFromConf(map[string]string{OptionCredentialFile: credFile}, "", "")
 	require.NoError(t, err)
 	rt, err := newTransport(s, withFakeAPI(srv))
 	require.NoError(t, err)
@@ -227,6 +234,29 @@ func TestWorkloadCredentialFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{identity}, fake.identityTokens)
 	assert.Equal(t, "/2019-12-10/"+testProviderName+"/exchange-token", fake.exchangePaths[0])
+}
+
+func TestAccessTokenIsSentAsIs(t *testing.T) {
+	// Synthetic: a fake API; no HCP organization was used.
+	fake, srv := newFakeHCP(t)
+	token := randomToken(t)
+	s, err := authFromConf(map[string]string{}, "", token)
+	require.NoError(t, err)
+	rt, err := newTransport(s, withFakeAPI(srv))
+	require.NoError(t, err)
+
+	resp, err := apiGet(t, rt.Transport, srv)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// A rejected token cannot be renewed: the 401 reaches the caller after
+	// one request, and nothing is exchanged.
+	fake.reject[token] = true
+	resp, err = apiGet(t, rt.Transport, srv)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.Equal(t, []string{token, token}, fake.apiAuth)
+	assert.Empty(t, fake.identityTokens)
 }
 
 func TestCredentialFileInvalid(t *testing.T) {
@@ -395,15 +425,15 @@ func TestAuthFromConfReadsGeography(t *testing.T) {
 	// Synthetic: the geography option travels into the auth settings, and an
 	// unknown one stops the connection before any request.
 	t.Setenv(EnvGeography, "")
-	s, err := authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "eu"}, randomToken(t))
+	s, err := authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "eu"}, randomToken(t), "")
 	require.NoError(t, err)
 	assert.Equal(t, "eu", s.geography)
 
 	t.Setenv(EnvGeography, "eu")
-	s, err = authFromConf(map[string]string{OptionClientID: "id"}, randomToken(t))
+	s, err = authFromConf(map[string]string{OptionClientID: "id"}, randomToken(t), "")
 	require.NoError(t, err)
 	assert.Equal(t, "eu", s.geography)
 
-	_, err = authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "mars"}, randomToken(t))
+	_, err = authFromConf(map[string]string{OptionClientID: "id", OptionGeography: "mars"}, randomToken(t), "")
 	require.Error(t, err)
 }

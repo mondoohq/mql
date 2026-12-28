@@ -4,6 +4,10 @@
       "name": "hcp",
       "flags": [
         {
+          "long": "access-token",
+          "type": "String"
+        },
+        {
           "long": "client-id",
           "type": "String"
         },
