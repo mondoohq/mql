@@ -130,16 +130,29 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 	// Only organization admins can list an organization's resource groups.
 	// Anyone else is refused, which is a gap in that partition, not a failure
 	// of the whole list (ADR 046 §8).
+	// Any other failure is returned, since the list would silently be short.
 	var byOrg [][]resourceGroupRecord
+	var refusal error
 	orgs := r.GetOrganizations()
 	if orgs.Error != nil {
+		if !isRefusal(orgs.Error) {
+			return nil, orgs.Error
+		}
+		refusal = orgs.Error
 		log.Debug().Err(orgs.Error).Msg("codesphere> could not list organizations, listing own resource groups only")
 	}
 	for _, it := range orgs.Data {
 		org := it.(*mqlCodesphereOrganization)
 		list, resp, err := conn.API().OrganizationsAPI.OrganizationsListOrgTeams(conn.Context(), org.Id.Data).Execute()
 		if err != nil {
-			log.Debug().Err(connection.Classify(resp, err)).Str("organization", org.Id.Data).Msg("codesphere> skipping resource groups of organization")
+			err = connection.Classify(resp, err)
+			if !isRefusal(err) {
+				return nil, err
+			}
+			if refusal == nil {
+				refusal = err
+			}
+			log.Debug().Err(err).Str("organization", org.Id.Data).Msg("codesphere> skipping resource groups of organization")
 			continue
 		}
 		recs := make([]resourceGroupRecord, 0, len(list))
@@ -150,6 +163,11 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 	}
 
 	merged := mergeResourceGroups(own, byOrg, conn.OrgFilter(), conn.ResourceGroupFilter())
+	if len(merged) == 0 && len(byOrg) == 0 && refusal != nil {
+		// No organization answered and the token has no resource group of its
+		// own here, so whether there are any is unknown.
+		return nil, refusal
+	}
 	res := make([]any, 0, len(merged))
 	for _, rec := range merged {
 		rg, err := newResourceGroup(r.MqlRuntime, rec)
@@ -157,6 +175,42 @@ func (r *mqlCodesphere) resourceGroups() ([]any, error) {
 			return nil, err
 		}
 		res = append(res, rg)
+	}
+	return res, nil
+}
+
+// isRefusal reports a failure that concerns one organization or resource group
+// (no access to it, or it is gone) rather than the whole query.
+func isRefusal(err error) bool {
+	return errors.Is(err, llx.ErrForbidden) || errors.Is(err, llx.ErrNotFound)
+}
+
+// collectFromResourceGroups joins one list field of every resource group. A
+// refused resource group is a gap in that partition, not a failure of the
+// whole list (ADR 046 §8). When every resource group refuses, the refusal is
+// the answer, and any other failure is returned as is.
+func collectFromResourceGroups(rgs []any, what string, get func(*mqlCodesphereResourceGroup) *plugin.TValue[[]any]) ([]any, error) {
+	res := []any{}
+	var refusal error
+	answered := false
+	for _, it := range rgs {
+		rg := it.(*mqlCodesphereResourceGroup)
+		list := get(rg)
+		if list.Error != nil {
+			if !isRefusal(list.Error) {
+				return nil, list.Error
+			}
+			if refusal == nil {
+				refusal = list.Error
+			}
+			log.Debug().Err(list.Error).Int64("resourceGroup", rg.Id.Data).Msg("codesphere> skipping " + what + " of resource group")
+			continue
+		}
+		answered = true
+		res = append(res, list.Data...)
+	}
+	if !answered && refusal != nil {
+		return nil, refusal
 	}
 	return res, nil
 }

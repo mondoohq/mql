@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // storageRoutes adds the S3 routes to cloudRoutes. GRA11 and SBG5 are
@@ -50,6 +51,49 @@ func TestBucketsSkipRegionsWithoutObjectStorage(t *testing.T) {
 	logs := buckets.Data[0].(*mqlOvhcloudCloudProjectBucket)
 	assert.Equal(t, "logs", logs.Name.Data)
 	assert.Equal(t, int64(5), logs.ObjectCount.Data)
+}
+
+// Synthetic: the refusals and failures of a region's storage list; no target
+// showed this.
+func TestBucketsRefusedAndFailedRegions(t *testing.T) {
+	path := func(region string) string {
+		return "/cloud/project/" + testProject + "/region/" + region + "/storage"
+	}
+	forbidden := status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+
+	t.Run("one region refuses, another answers", func(t *testing.T) {
+		routes := storageRoutes()
+		routes[path("SBG5")] = forbidden
+		runtime, _ := newTestRuntime(t, routes)
+		buckets := newProject(t, runtime).GetBuckets()
+		require.NoError(t, buckets.Error)
+		assert.Len(t, buckets.Data, 2)
+	})
+
+	t.Run("the only region with object storage refuses", func(t *testing.T) {
+		routes := storageRoutes()
+		routes[path("GRA")] = forbidden
+		runtime, _ := newTestRuntime(t, routes)
+		buckets := newProject(t, runtime).GetBuckets()
+		assert.ErrorIs(t, buckets.Error, llx.ErrForbidden, "an empty list would claim there are no containers")
+	})
+
+	t.Run("no region offers object storage", func(t *testing.T) {
+		routes := storageRoutes()
+		routes[path("GRA")] = status(404, `{"class":"Client::NotFound","message":"not found"}`)
+		runtime, _ := newTestRuntime(t, routes)
+		buckets := newProject(t, runtime).GetBuckets()
+		require.NoError(t, buckets.Error)
+		assert.Empty(t, buckets.Data)
+	})
+
+	t.Run("a failed region fails the list", func(t *testing.T) {
+		routes := storageRoutes()
+		routes[path("SBG5")] = status(401, `{"class":"Client::Unauthorized","message":"expired"}`)
+		runtime, _ := newTestRuntime(t, routes)
+		buckets := newProject(t, runtime).GetBuckets()
+		assert.ErrorIs(t, buckets.Error, llx.ErrUnauthenticated)
+	})
 }
 
 func TestStorageDetail(t *testing.T) {
