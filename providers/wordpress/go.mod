@@ -5,6 +5,7 @@ replace go.mondoo.com/mql => ../..
 go 1.27.5
 
 require (
+	github.com/spf13/afero v1.16.1
 	github.com/stretchr/testify v1.12.1
 	go.mondoo.com/mql v0.0.0-00010101000000-000000000000
 )
@@ -66,7 +67,6 @@ require (
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/oklog/run v1.2.0 // indirect
-	github.com/package-url/packageurl-go v0.1.7 // indirect
 	github.com/patrickmn/go-cache v2.1.0+incompatible // indirect
 	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -78,7 +78,6 @@ require (
 	github.com/segmentio/ksuid v1.0.4 // indirect
 	github.com/sergi/go-diff v1.4.5 // indirect
 	github.com/skeema/knownhosts v1.3.3 // indirect
-	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	go.mondoo.com/ranger-rpc v0.8.5 // indirect

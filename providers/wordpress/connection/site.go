@@ -301,6 +301,17 @@ func (c *WordpressConnection) collect() *reading {
 
 	out.lists[resourcePlugin] = c.plugins(s.api)
 	out.lists[resourceTheme] = c.themes(s.api)
+
+	// On the machine the site runs on, its files decide what the API does
+	// not serve.
+	if c.root != "" {
+		phpVersion, _ := w["phpVersion"].Value.(string)
+		for f, v := range hostFields(c.hostFs, c.root, phpVersion) {
+			if errors.Is(w[f].Err, ErrNotServed) {
+				w[f] = v
+			}
+		}
+	}
 	return out
 }
 

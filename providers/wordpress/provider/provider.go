@@ -45,6 +45,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options[connection.OptionURL] = site.String()
 		conf.Host = site.Host
 	}
+	if root := stringFlag(req.Flags, connection.OptionPath); root != "" {
+		conf.Options[connection.OptionPath] = root
+	}
 	if insecure, ok := boolFlag(req.Flags, connection.OptionInsecure); ok && insecure {
 		conf.Options[connection.OptionInsecure] = "true"
 	}
