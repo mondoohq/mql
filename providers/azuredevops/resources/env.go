@@ -51,7 +51,7 @@ func checkSettings(raw map[string]any) map[string]any {
 func (p *mqlAzuredevopsProject) environments() ([]any, error) {
 	envs, err := connectionOf(p.MqlRuntime).Client().Environments(apiContext(), p.Name.Data)
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(envs))
@@ -79,7 +79,7 @@ func (p *mqlAzuredevopsProject) environments() ([]any, error) {
 func (e *mqlAzuredevopsEnvironment) protectionRules() ([]any, error) {
 	checks, err := connectionOf(e.MqlRuntime).Client().EnvironmentChecks(apiContext(), e.projectName, e.Id.Data)
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(checks))

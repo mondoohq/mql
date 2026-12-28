@@ -62,7 +62,7 @@ func (r *mqlTalos) apiService() (*mqlTalosApiService, error) {
 			r.ApiService.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, refused(err)
+		return nil, err
 	}
 	s, err := decodeAPIServiceConfig(item)
 	if err != nil {
@@ -87,7 +87,7 @@ func (r *mqlTalos) sideroLink() (*mqlTalosSideroLink, error) {
 			r.SideroLink.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		return nil, refused(err)
+		return nil, err
 	}
 	s, err := decodeSideroLinkStatus(item)
 	if err != nil {

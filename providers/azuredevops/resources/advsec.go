@@ -23,7 +23,7 @@ func (r *mqlAzuredevopsRepository) advancedSecurity() (*mqlAzuredevopsAdvancedSe
 	case connection.IsAdvSecDisabled(err):
 		e = &connection.AdvSecEnablement{}
 	case err != nil:
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 
 	res, err := CreateResource(r.MqlRuntime, "azuredevops.advancedSecurity", map[string]*llx.RawData{
@@ -52,7 +52,7 @@ func (a *mqlAzuredevopsAdvancedSecurity) alerts() ([]any, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(alerts))
@@ -78,7 +78,7 @@ func (a *mqlAzuredevopsAdvancedSecurity) alerts() ([]any, error) {
 func (a *mqlAzuredevopsAdvancedSecurity) product(field *plugin.TValue[bool], pick func(*connection.SecurityProducts) *bool) (bool, error) {
 	products, err := connectionOf(a.MqlRuntime).Client().SecurityProducts(apiContext(), a.repo.ProjectName.Data, a.repo.Id.Data)
 	if err != nil {
-		return false, classifyForbidden(err)
+		return false, connection.Classify(err)
 	}
 	return optionalBool(pick(products), field)
 }
