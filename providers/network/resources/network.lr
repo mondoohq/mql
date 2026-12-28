@@ -120,6 +120,13 @@ private http.header @defaults("length=params.length") {
   // lowercased (for example `default-src`, `script-src`, or
   // `frame-ancestors`) with that directive's source list as the value.
   // Null when no Content-Security-Policy header is present.
+  //
+  // A response can carry several policies, and browsers enforce all of them.
+  // When policies set the same directive to different values, all values are
+  // listed, separated by `, `, unless one of them allows nothing (`'none'` or
+  // empty), which is then the value. A directive that only some of the policies
+  // set is listed without a note that the others lack it; `params` has the
+  // headers as sent.
   csp() map[string]string
   // Server header value, e.g. "nginx" or "Apache/2.4.62"
   //
