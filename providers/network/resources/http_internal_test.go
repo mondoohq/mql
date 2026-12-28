@@ -171,6 +171,16 @@ func TestParseStsDirectives(t *testing.T) {
 		assert.Equal(t, llx.TimeData(llx.DurationToTime(31536000)), maxAge)
 	})
 
+	// Synthetic: two headers, as an application and the proxy in front of it
+	// can each add one.
+	t.Run("processes only the first header", func(t *testing.T) {
+		// RFC 6797 section 8.1
+		preload, includeSubDomains, maxAge := parseStsDirectives([]any{"max-age=0", "max-age=31536000; includeSubDomains; preload"})
+		assert.False(t, preload)
+		assert.False(t, includeSubDomains)
+		assert.Equal(t, llx.TimeData(llx.DurationToTime(0)), maxAge)
+	})
+
 	t.Run("leaves absent directives unset", func(t *testing.T) {
 		preload, includeSubDomains, maxAge := parseStsDirectives([]any{"max-age=600"})
 		assert.False(t, preload)
