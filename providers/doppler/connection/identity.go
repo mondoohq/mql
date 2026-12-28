@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // OIDCAuthPath is the Doppler endpoint that exchanges an OIDC token for a
@@ -214,7 +215,7 @@ func (c *DopplerConnection) send(ctx context.Context, method, path, u, bearer st
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, llx.Unavailable(fmt.Errorf("doppler API %s: %w", path, err))
+		return nil, plugin.ClassifyTransport(fmt.Errorf("doppler API %s: %w", path, err))
 	}
 	defer resp.Body.Close()
 

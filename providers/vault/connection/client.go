@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // maxResponseBytes bounds one API response. The largest answers are lists of
@@ -261,13 +261,13 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	if len(body) > maxResponseBytes {
 		return nil, llx.MalformedData(fmt.Errorf("Vault %s: the answer is larger than %d bytes", path, maxResponseBytes))
@@ -312,8 +312,8 @@ func responseError(resp *http.Response, body []byte, path string) error {
 		}
 		return llx.TooManyRequests(apiErr, opts...)
 	case status >= 500:
-		// 503 is a sealed server, 5xx otherwise a server that cannot answer.
-		return llx.Unavailable(apiErr)
+		// 503 is a sealed server.
+		return plugin.ClassifyHTTPStatus(apiErr, status, resp.Header)
 	default:
 		return apiErr
 	}
@@ -328,26 +328,6 @@ func invalidToken(messages []string) bool {
 		}
 	}
 	return false
-}
-
-// transportError classifies a request that got no answer. A timeout, a
-// refused connection or a failed lookup means the server is not reachable. A
-// failed TLS handshake is not that: the server answered and its certificate
-// was not accepted, which the caller has to see as it is.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }
 
 // Seconds is a duration of the Vault API in seconds. Depending on the

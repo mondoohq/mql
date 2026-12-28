@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // perPage is the page size requested from list endpoints (the API maximum).
@@ -91,7 +92,7 @@ func Classify(err error, permissions ...string) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

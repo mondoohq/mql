@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // nextCursorHeader carries the next page cursor on the Machines API list
@@ -114,7 +115,7 @@ func Classify(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

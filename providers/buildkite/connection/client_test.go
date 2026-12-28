@@ -90,7 +90,8 @@ func TestClassifyRESTErrors(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
 		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
-		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 	} {
 		t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

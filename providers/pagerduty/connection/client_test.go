@@ -242,7 +242,8 @@ func TestGetClassifiesErrors(t *testing.T) {
 		{http.StatusUnauthorized, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
 		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
 		{http.StatusPaymentRequired, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE},
-		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusInternalServerError, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		// a 404 is not classified: the caller decides whether it is an absence
 		{http.StatusNotFound, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}

@@ -4,8 +4,12 @@
 package plugin
 
 import (
+	"errors"
+	"net"
 	"net/http"
+	"runtime"
 	"strconv"
+	"syscall"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -123,6 +127,27 @@ func ClassifyGRPC(err error, opts ...llx.ErrorOption) error {
 		opts = append([]llx.ErrorOption{llx.WithRetryAfter(d)}, opts...)
 	}
 	return llx.NewError(kind, err, opts...)
+}
+
+// wsaECONNREFUSED is what a refused connection reports on Windows, where
+// syscall.ECONNREFUSED is a value Go made up that no call returns.
+const wsaECONNREFUSED = syscall.Errno(10061)
+
+// ClassifyTransport classifies a request that got no answer from the target:
+// a refused connection or a failed name lookup is unavailable. Everything
+// else is returned unchanged. A timeout or a dropped connection gives the user
+// nothing to act on (ADR 046 §1), and after a failed TLS handshake the target
+// did answer.
+func ClassifyTransport(err error, opts ...llx.ErrorOption) error {
+	if err == nil || llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) ||
+		(runtime.GOOS == "windows" && errors.Is(err, wsaECONNREFUSED)) {
+		return llx.Unavailable(err, opts...)
+	}
+	return err
 }
 
 // RetryAfterFromHeader reads a Retry-After header, in either of its two forms:

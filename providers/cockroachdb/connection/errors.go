@@ -5,12 +5,11 @@ package connection
 
 import (
 	"errors"
-	"net"
 	"strings"
-	"syscall"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Classify gives a failed statement or connection its error kind (ADR 046).
@@ -37,9 +36,5 @@ func Classify(err error, permissions ...string) error {
 		}
 		return err
 	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) || errors.Is(err, syscall.ECONNREFUSED) {
-		return llx.Unavailable(err)
-	}
-	return err
+	return plugin.ClassifyTransport(err)
 }

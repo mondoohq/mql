@@ -10,6 +10,7 @@ import (
 
 	"github.com/fastly/go-fastly/v10/fastly"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // classifyError turns a Fastly API failure into an llx error kind (ADR 046) so
@@ -48,7 +49,7 @@ func classifyError(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case httpErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, httpErr.StatusCode, nil)
 	}
 	return err
 }
