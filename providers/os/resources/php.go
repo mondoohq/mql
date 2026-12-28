@@ -347,6 +347,9 @@ func newPhpPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlPhpPack
 		"description": llx.StringData(pkg.Description),
 		"cpes":        llx.ArrayData(cpes, types.Resource("cpe")),
 		"files":       llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":       llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -368,6 +371,14 @@ func (r *mqlPhpPackage) version() (string, error) {
 
 func (r *mqlPhpPackage) purl() (string, error) {
 	return "", r.populateData()
+}
+
+func (r *mqlPhpPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlPhpPackage) direct() (bool, error) {
+	return false, r.populateData()
 }
 
 func (r *mqlPhpPackage) license() (string, error) {
@@ -393,6 +404,8 @@ func (r *mqlPhpPackage) populateData() error {
 	r.Name = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Version = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Purl = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Scope = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Direct = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.License = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Description = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Cpes = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}

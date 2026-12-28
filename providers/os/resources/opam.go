@@ -213,6 +213,9 @@ func newOpamPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlOpamPa
 		"version": llx.StringData(pkg.Version),
 		"purl":    llx.StringData(pkg.Purl),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -234,6 +237,14 @@ func (r *mqlOpamPackage) version() (string, error) {
 
 func (r *mqlOpamPackage) purl() (string, error) {
 	return "", r.populateData()
+}
+
+func (r *mqlOpamPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlOpamPackage) direct() (bool, error) {
+	return false, r.populateData()
 }
 
 func (r *mqlOpamPackage) files() ([]any, error) {

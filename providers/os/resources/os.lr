@@ -18419,6 +18419,18 @@ npm.package @defaults("name version purl") {
   // `licenses` array is not yet supported, so the field is empty in that
   // case.
   license string
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Go module inventory
@@ -18464,6 +18476,18 @@ go.package @defaults("name version purl") {
   cpes() []core.cpe
   // Package files
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Java package inventory (Maven, Gradle, JAR archives)
@@ -18509,6 +18533,18 @@ java.package @defaults("name version purl") {
   cpes() []core.cpe
   // Package files
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Rust/Cargo crate inventory
@@ -18553,6 +18589,18 @@ rust.package @defaults("name version purl") {
   cpes() []core.cpe
   // Manifest and lock files that contributed this crate to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // .NET / NuGet package inventory
@@ -18596,6 +18644,18 @@ dotnet.package @defaults("name version purl") {
   cpes() []core.cpe
   // Manifest and lock files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // PHP / Composer package inventory
@@ -18651,6 +18711,18 @@ php.package @defaults("name version purl") {
   cpes() []core.cpe
   // Composer files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // GitHub Actions workflow dependencies
@@ -18726,6 +18798,18 @@ swift.package @defaults("name version purl") {
   cpes() []core.cpe
   // Package files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Terraform dependency inventory (SBOM cataloger)
@@ -18994,6 +19078,18 @@ ruby.package @defaults("name version purl") {
   cpes() []core.cpe
   // Lock files that contributed this gem to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Dart/Flutter package inventory
@@ -19038,6 +19134,18 @@ dart.package @defaults("name version purl") {
   cpes() []core.cpe
   // Lock files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Haskell package inventory (Stack and Cabal)
@@ -19073,6 +19181,18 @@ haskell.package @defaults("name version purl") {
   purl() string
   // Lock or freeze files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Elixir Hex package inventory (mix.lock)
@@ -19107,6 +19227,18 @@ elixir.package @defaults("name version purl") {
   purl() string
   // Lock files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Erlang Hex package inventory (rebar.lock)
@@ -19141,6 +19273,18 @@ erlang.package @defaults("name version purl") {
   purl() string
   // Lock files that contributed this package to the inventory
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // SWI-Prolog pack inventory
@@ -19177,6 +19321,18 @@ prolog.package @defaults("name version purl") {
   purl() string
   // Files that make up the pack
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Conda package inventory
@@ -19215,6 +19371,18 @@ private conda.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // vcpkg package inventory
@@ -19252,6 +19420,18 @@ private vcpkg.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // opam package inventory
@@ -19289,6 +19469,18 @@ private opam.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Julia package inventory
@@ -19327,6 +19519,18 @@ private julia.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // R package inventory
@@ -19364,6 +19568,18 @@ private r.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // Lua/LuaRocks package inventory
@@ -19402,6 +19618,18 @@ private lua.package @defaults("name version purl") {
   purl() string
   // Files that declared the package
   files() []pkgFileInfo
+  // Dependency scope
+  //
+  // `prod` for a production or runtime dependency, `dev` for a development or
+  // test dependency. Empty when the file the package was read from does not
+  // separate the two.
+  scope() string
+  // Whether the project declares the package as a dependency itself
+  //
+  // True for a direct dependency, false for a package that is only present
+  // because another package requires it. Null when the file the package was
+  // read from does not say.
+  direct() bool
 }
 
 // macOS-specific operating system surfaces

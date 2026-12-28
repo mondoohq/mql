@@ -292,6 +292,9 @@ func newRubyPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlRubyPa
 		"purl":    llx.StringData(pkg.Purl),
 		"cpes":    llx.ArrayData(cpes, types.Resource("cpe")),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -313,6 +316,14 @@ func (r *mqlRubyPackage) version() (string, error) {
 
 func (r *mqlRubyPackage) purl() (string, error) {
 	return "", r.populateData()
+}
+
+func (r *mqlRubyPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlRubyPackage) direct() (bool, error) {
+	return false, r.populateData()
 }
 
 func (r *mqlRubyPackage) cpes() ([]any, error) {

@@ -41,6 +41,11 @@ const (
 	// version was resolved.
 	propPackageVersionRange   = "mondoo:package:version-range"
 	propPackageVersionIsFloor = "mondoo:package:version-is-floor"
+
+	// Whether the project names the package as a dependency itself. Written
+	// only when the manifest said so: an absent property means unknown, not
+	// transitive.
+	propPackageDirect = "mondoo:package:direct"
 )
 
 // A binary's code signature has no home in CycloneDX: component.signature
@@ -88,6 +93,9 @@ func packageProperties(pkg *Package) *[]cyclonedx.Property {
 		props = appendProp(props, propPackageSourceURL, src.GetUrl())
 	}
 	props = append(props, versionRangeProperties(pkg)...)
+	if pkg.Direct != nil {
+		props = appendProp(props, propPackageDirect, strconv.FormatBool(pkg.GetDirect()))
+	}
 	if len(props) == 0 {
 		return nil
 	}
@@ -154,6 +162,10 @@ func applyPackageProperties(pkg *Package, props *[]cyclonedx.Property) {
 		case propPackageVersionIsFloor:
 			if v, err := strconv.ParseBool(prop.Value); err == nil {
 				pkg.VersionIsFloor = &v
+			}
+		case propPackageDirect:
+			if v, err := strconv.ParseBool(prop.Value); err == nil {
+				pkg.Direct = &v
 			}
 		}
 	}

@@ -239,6 +239,9 @@ func newDartPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlDartPa
 		"purl":    llx.StringData(pkg.Purl),
 		"cpes":    llx.ArrayData(cpes, types.Resource("cpe")),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -260,6 +263,14 @@ func (r *mqlDartPackage) version() (string, error) {
 
 func (r *mqlDartPackage) purl() (string, error) {
 	return "", r.populateData()
+}
+
+func (r *mqlDartPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlDartPackage) direct() (bool, error) {
+	return false, r.populateData()
 }
 
 func (r *mqlDartPackage) cpes() ([]any, error) {

@@ -430,3 +430,50 @@ func TestOpamAndVcpkgPackagesInSbom(t *testing.T) {
 	assert.Equal(t, "fmt", fmtPkg.Name)
 	assert.Equal(t, "vcpkg", fmtPkg.Type)
 }
+
+// The dependency scope and whether a package is a direct dependency reach the
+// SBOM as the manifest stated them. What the manifest did not state stays
+// unstated: an empty scope, and a direct that is unset rather than false.
+//
+// Synthetic: a hand-written report. The rows are shaped like the ones the
+// composer.lock, package-lock.json and mix.lock extractors produce: composer
+// separates packages-dev but not direct from transitive, npm states both, and
+// mix.lock neither. The last npm row is a report whose query selected neither
+// field.
+func TestLanguagePackageScopeAndDirectInSbom(t *testing.T) {
+	report, err := LoadReport("testdata/language-package-scope.json")
+	require.NoError(t, err)
+
+	boms := GenerateBom(report)
+	require.Len(t, boms, 1)
+
+	byPurl := map[string]*sbom.Package{}
+	for _, pkg := range boms[0].Packages {
+		byPurl[pkg.Purl] = pkg
+	}
+
+	yes, no := true, false
+	tests := []struct {
+		purl    string
+		pkgType string
+		scope   string
+		direct  *bool
+	}{
+		{"pkg:composer/monolog/monolog@3.5.0", "composer", sbom.PackageScopeProd, nil},
+		{"pkg:composer/phpunit/phpunit@10.5.5", "composer", sbom.PackageScopeDev, nil},
+		{"pkg:npm/foo@1.2.3", "npm", sbom.PackageScopeProd, &yes},
+		{"pkg:npm/bar@2.3.4", "npm", sbom.PackageScopeProd, &no},
+		{"pkg:npm/lint@3.1.0", "npm", sbom.PackageScopeDev, &yes},
+		{"pkg:npm/legacy@0.9.0", "npm", "", nil},
+		{"pkg:hex/jason@1.4.1", "hex", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.purl, func(t *testing.T) {
+			pkg := byPurl[tt.purl]
+			require.NotNil(t, pkg)
+			assert.Equal(t, tt.pkgType, pkg.Type)
+			assert.Equal(t, tt.scope, pkg.Scope)
+			assert.Equal(t, tt.direct, pkg.Direct)
+		})
+	}
+}

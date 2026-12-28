@@ -46,6 +46,16 @@ func TestComposerLockExtractor(t *testing.T) {
 	assert.Equal(t, languages.PackageScopeProd, transitive.Find("monolog/monolog").Scope)
 	assert.Equal(t, languages.PackageScopeDev, transitive.Find("phpunit/phpunit").Scope)
 	assert.Equal(t, languages.PackageScopeDev, transitive.Find("mockery/mockery").Scope)
+
+	// composer.lock lists what the project requires and what those packages
+	// pulled in as one set, so it does not say which a package is.
+	for _, p := range transitive {
+		assert.Nil(t, p.Direct, p.Name)
+	}
+	for _, p := range direct {
+		assert.Equal(t, languages.PackageScopeProd, p.Scope, p.Name)
+		assert.Nil(t, p.Direct, p.Name)
+	}
 }
 
 // TestComposerLockExtractorLicense pins that the license composer.lock states

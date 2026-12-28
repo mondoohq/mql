@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/sbom"
 )
 
@@ -42,6 +43,16 @@ func TestPubspecLockExtractor(t *testing.T) {
 	// Transitive = all packages
 	transitive := info.Transitive()
 	assert.Equal(t, 6, len(transitive))
+
+	// "direct main" and "direct dev" are both what pubspec.yaml lists; only
+	// those two state a scope.
+	assert.Equal(t, languages.DirectFlag(true), direct.Find("http").Direct)
+	assert.Equal(t, languages.DirectFlag(true), transitive.Find("http").Direct)
+	assert.Equal(t, languages.PackageScopeProd, transitive.Find("http").Scope)
+	assert.Equal(t, languages.DirectFlag(true), transitive.Find("flutter_lints").Direct)
+	assert.Equal(t, languages.PackageScopeDev, transitive.Find("flutter_lints").Scope)
+	assert.Equal(t, languages.DirectFlag(false), transitive.Find("meta").Direct)
+	assert.Empty(t, transitive.Find("meta").Scope)
 
 	p = transitive.Find("meta")
 	require.NotNil(t, p)

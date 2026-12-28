@@ -198,6 +198,7 @@ func (m *goMod) Direct() languages.Packages {
 			Purl:         golang.NewPackageUrl(path, version),
 			Cpes:         golang.NewCpes(path, version),
 			EvidenceList: golang.NewEvidenceList(m.evidence),
+			Direct:       languages.DirectFlag(true),
 		})
 	}
 	return direct
@@ -214,6 +215,9 @@ func (m *goMod) Transitive() languages.Packages {
 			Purl:         golang.NewPackageUrl(path, version),
 			Cpes:         golang.NewCpes(path, version),
 			EvidenceList: golang.NewEvidenceList(m.evidence),
+			// go.mod marks every requirement the module does not import
+			// itself with an "// indirect" comment.
+			Direct: languages.DirectFlag(!req.Indirect),
 		})
 	}
 	return all

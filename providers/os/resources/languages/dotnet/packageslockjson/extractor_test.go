@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/sbom"
 )
 
@@ -47,6 +48,13 @@ func TestPackagesLockJsonExtractor(t *testing.T) {
 	require.NotNil(t, p)
 	assert.Equal(t, "8.0.0", p.Version)
 	assert.Equal(t, "pkg:nuget/System.Text.Json@8.0.0", p.Purl)
+
+	// The entry type says whether the project references the package. NuGet
+	// records no development scope in the lock.
+	assert.Equal(t, languages.DirectFlag(false), p.Direct)
+	assert.Empty(t, p.Scope)
+	assert.Equal(t, languages.DirectFlag(true), transitive.Find("Serilog").Direct)
+	assert.Equal(t, languages.DirectFlag(true), direct.Find("Serilog").Direct)
 }
 
 // TestPackagesLockJsonDependencyEdges pins the .NET package->package graph.

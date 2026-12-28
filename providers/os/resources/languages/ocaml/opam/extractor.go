@@ -313,6 +313,7 @@ func (f *opamFile) Direct() languages.Packages {
 			Purl:         newPackageURL(d.name, d.version),
 			EvidenceList: newEvidenceList(f.evidence),
 			Scope:        scope,
+			Direct:       languages.DirectFlag(true),
 		})
 	}
 	return packages

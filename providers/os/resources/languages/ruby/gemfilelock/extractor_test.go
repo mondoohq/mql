@@ -63,6 +63,15 @@ func TestGemfileLockExtractor(t *testing.T) {
 	p = transitive.Find("websocket-extensions")
 	require.NotNil(t, p)
 	assert.Equal(t, "0.1.5", p.Version)
+
+	// DEPENDENCIES names the gems of the Gemfile. The lock does not record
+	// the Gemfile's groups, so no gem carries a scope.
+	assert.Equal(t, languages.DirectFlag(false), p.Direct)
+	assert.Equal(t, languages.DirectFlag(true), transitive.Find("puma").Direct)
+	assert.Equal(t, languages.DirectFlag(true), direct.Find("puma").Direct)
+	for _, p := range transitive {
+		assert.Empty(t, p.Scope, p.Name)
+	}
 }
 
 func TestParseGemEntry(t *testing.T) {

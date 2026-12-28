@@ -120,7 +120,9 @@ func TestNewRecording_LanguagePackages(t *testing.T) {
 				License: "EPL-1.0 OR LGPL-2.1-only", InstallDate: "2025-11-03T09:12:44+01:00"}, //nolint:staticcheck // SA1019: the importers fill the legacy scalar
 			{Name: "github.com/spf13/pflag", Version: "v1.0.5", Purl: "pkg:golang/github.com/spf13/pflag@v1.0.5", Type: "golang"},
 			{Name: "lru-cache", Version: "10.1.0", Purl: "pkg:npm/lru-cache@10.1.0", Type: "npm",
-				Description: "A cache object that deletes the least-recently-used items.", Vendor: "Isaac Z. Schlueter <i@izs.me>", License: "ISC"}, //nolint:staticcheck // SA1019: the importers fill the legacy scalar
+				Description: "A cache object that deletes the least-recently-used items.", Vendor: "Isaac Z. Schlueter <i@izs.me>", License: "ISC", //nolint:staticcheck // SA1019: the importers fill the legacy scalar
+				Scope: sbom.PackageScopeDev, Direct: new(true)},
+			{Name: "yallist", Version: "4.0.0", Purl: "pkg:npm/yallist@4.0.0", Type: "npm"},
 			{Name: "certifi", Version: "2025.4.26", Purl: "pkg:pypi/certifi@2025.4.26", Type: "pypi"},
 		},
 	}
@@ -146,7 +148,7 @@ func TestNewRecording_LanguagePackages(t *testing.T) {
 		"pkg:maven/ch.qos.logback/logback-classic@1.2.13",
 		"pkg:golang/github.com/spf13/pflag@v1.0.5",
 	}, listIDs("packages", "", "list"))
-	assert.Equal(t, []string{"pkg:npm/lru-cache@10.1.0"}, listIDs("npm.packages", "npm.packages", "list"))
+	assert.Equal(t, []string{"pkg:npm/lru-cache@10.1.0", "pkg:npm/yallist@4.0.0"}, listIDs("npm.packages", "npm.packages", "list"))
 	assert.Equal(t, []string{"pkg:pypi/certifi@2025.4.26"}, listIDs("python", "python", "packages"))
 
 	// The type is the format, so a consumer can tell a jar from an rpm.
@@ -180,6 +182,17 @@ func TestNewRecording_LanguagePackages(t *testing.T) {
 	assert.Equal(t, "A cache object that deletes the least-recently-used items.", npm.Fields["description"].Value)
 	assert.Equal(t, "Isaac Z. Schlueter <i@izs.me>", npm.Fields["author"].Value)
 	assert.Equal(t, "ISC", npm.Fields["license"].Value)
+	assert.Equal(t, sbom.PackageScopeDev, npm.Fields["scope"].Value)
+	assert.Equal(t, true, npm.Fields["direct"].Value)
+
+	// An SBOM that states neither records an empty scope and a null direct,
+	// both typed, so the pack reads them instead of failing on the field.
+	bare, ok := rec.GetResource("npm.package", "pkg:npm/yallist@4.0.0")
+	require.True(t, ok)
+	assert.Equal(t, "", bare.Fields["scope"].Value)
+	assert.Equal(t, types.Bool, bare.Fields["direct"].Type)
+	assert.Nil(t, bare.Fields["direct"].Value)
+	assert.Nil(t, bare.Fields["direct"].Error)
 
 	py, ok := rec.GetResource("python.package", "pkg:pypi/certifi@2025.4.26")
 	require.True(t, ok)

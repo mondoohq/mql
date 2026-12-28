@@ -351,6 +351,9 @@ func newLuaPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlLuaPack
 		"version": llx.StringData(pkg.Version),
 		"purl":    llx.StringData(pkg.Purl),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -372,6 +375,14 @@ func (r *mqlLuaPackage) version() (string, error) {
 
 func (r *mqlLuaPackage) purl() (string, error) {
 	return "", r.populateData()
+}
+
+func (r *mqlLuaPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlLuaPackage) direct() (bool, error) {
+	return false, r.populateData()
 }
 
 func (r *mqlLuaPackage) files() ([]any, error) {

@@ -70,8 +70,16 @@ type BomPackage struct {
 	// OSProvided and Source say where an os package came from (ADR 049).
 	// OSProvided is a pointer because null, "nothing on the system answered",
 	// is not false.
-	OSProvided *bool             `json:"osProvided,omitempty"`
-	Source     *BomPackageSource `json:"source,omitempty"`
+	OSProvided *bool `json:"osProvided,omitempty"`
+	// Scope and Direct are what a language package's manifest says about the
+	// dependency: "prod" or "dev", and whether the project names the package
+	// itself. Scope is empty and Direct null when the query did not select
+	// them or the manifest does not say. Direct is a pointer because null is
+	// not false: a flat lockfile cannot tell a direct dependency from a
+	// transitive one.
+	Scope  string            `json:"scope,omitempty"`
+	Direct *bool             `json:"direct,omitempty"`
+	Source *BomPackageSource `json:"source,omitempty"`
 }
 
 // BomPackageSource is the package.source block of the SBOM query.

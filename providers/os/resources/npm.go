@@ -690,6 +690,9 @@ func newNpmPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlNpmPack
 		"description": llx.StringData(pkg.Description),
 		"author":      llx.StringData(pkg.Author),
 		"license":     llx.StringData(pkg.License),
+		"scope":       llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -713,6 +716,14 @@ func (r *mqlNpmPackage) purl() (string, error) {
 	return "", r.populateData()
 }
 
+func (r *mqlNpmPackage) scope() (string, error) {
+	return "", r.populateData()
+}
+
+func (r *mqlNpmPackage) direct() (bool, error) {
+	return false, r.populateData()
+}
+
 func (r *mqlNpmPackage) cpes() ([]any, error) {
 	return nil, r.populateData()
 }
@@ -727,6 +738,8 @@ func (r *mqlNpmPackage) populateData() error {
 	r.Name = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Version = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Purl = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Scope = plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull}
+	r.Direct = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Cpes = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 	r.Files = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 	return nil

@@ -6,6 +6,7 @@ package packagelockjson
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,6 +43,7 @@ func TestPackageJsonLockExtractorWithPackages(t *testing.T) {
 		Cpes:         []string{"cpe:2.3:a:\\@babel\\/code-frame:\\@babel\\/code-frame:7.10.4:*:*:*:*:*:*:*"},
 		EvidenceList: []*sbom.Evidence{{Type: sbom.EvidenceType_EVIDENCE_TYPE_FILE, Value: "path/to/package-lock.json"}},
 		Scope:        languages.PackageScopeDev,
+		Direct:       languages.DirectFlag(false),
 		Hashes:       []languages.PackageHash{{Alg: "SHA-512", Value: "bc6e92bc1ea860486f822b193454664425242f3d7573bae9fad6cd4f29c6a9cea64b577901377fb06c95e96d0a6599d744a313cd90d18104f73aef6386901f52"}},
 	}, p)
 
@@ -109,6 +111,66 @@ func TestPackageJsonLockDirect(t *testing.T) {
 	// Direct's foo matches Transitive's foo exactly (same purl + edges).
 	assert.Equal(t, info.Transitive().Find("foo").Purl, foo.Purl)
 	assert.Equal(t, info.Transitive().Find("foo").DependsOn, foo.DependsOn)
+}
+
+// The root entry of a lockfileVersion 2+ lock repeats what package.json
+// declares, so every package says whether the project depends on it directly.
+// A devDependency is direct too: scope and direct are separate questions.
+func TestPackageJsonLockDirectFlag(t *testing.T) {
+	lock := `{
+  "name": "app", "version": "1.0.0", "lockfileVersion": 3,
+  "packages": {
+    "": { "name": "app", "version": "1.0.0",
+          "dependencies": { "foo": "^1.0.0" },
+          "devDependencies": { "lint": "^3.0.0" } },
+    "node_modules/foo": { "version": "1.2.3", "dependencies": { "bar": "^2.0.0" } },
+    "node_modules/bar": { "version": "2.3.4" },
+    "node_modules/lint": { "version": "3.1.0", "dev": true, "dependencies": { "glob": "^9.0.0" } },
+    "node_modules/glob": { "version": "9.0.1", "dev": true },
+    "node_modules/foo/node_modules/lint": { "version": "2.0.0" }
+  }
+}`
+	info, err := (&Extractor{}).Parse(strings.NewReader(lock), "path/to/package-lock.json")
+	require.NoError(t, err)
+
+	type flags struct {
+		scope  string
+		direct *bool
+	}
+	got := map[string]flags{}
+	for _, p := range info.Transitive() {
+		got[p.Name+"@"+p.Version] = flags{p.Scope, p.Direct}
+	}
+
+	assert.Equal(t, flags{languages.PackageScopeProd, languages.DirectFlag(true)}, got["foo@1.2.3"])
+	assert.Equal(t, flags{languages.PackageScopeProd, languages.DirectFlag(false)}, got["bar@2.3.4"])
+	assert.Equal(t, flags{languages.PackageScopeDev, languages.DirectFlag(true)}, got["lint@3.1.0"])
+	assert.Equal(t, flags{languages.PackageScopeDev, languages.DirectFlag(false)}, got["glob@9.0.1"])
+	// The copy nested under foo has the name of a direct dependency, and is
+	// not the one the project declared.
+	assert.Equal(t, flags{languages.PackageScopeProd, languages.DirectFlag(false)}, got["lint@2.0.0"])
+	// The root entry is the project, not a dependency of it.
+	assert.Nil(t, got["app@1.0.0"].direct)
+
+	foo := info.Direct().Find("foo")
+	require.NotNil(t, foo)
+	assert.Equal(t, languages.DirectFlag(true), foo.Direct)
+}
+
+// A lockfileVersion 1 lock has no root entry and nests every package under
+// "dependencies", so which ones the project declared is not known.
+func TestPackageJsonLockV1DoesNotKnowDirect(t *testing.T) {
+	lock := `{
+  "name": "app", "version": "1.0.0", "lockfileVersion": 1,
+  "dependencies": { "foo": { "version": "1.2.3" } }
+}`
+	info, err := (&Extractor{}).Parse(strings.NewReader(lock), "path/to/package-lock.json")
+	require.NoError(t, err)
+
+	foo := info.Transitive().Find("foo")
+	require.NotNil(t, foo)
+	assert.Nil(t, foo.Direct)
+	assert.Empty(t, foo.Scope)
 }
 
 func TestPackageJsonLockExtractorWithDependencies(t *testing.T) {

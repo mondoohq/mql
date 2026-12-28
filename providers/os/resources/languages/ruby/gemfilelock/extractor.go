@@ -266,7 +266,7 @@ func (l *gemfileLock) Direct() languages.Packages {
 	var direct languages.Packages
 	for _, gem := range l.Gems {
 		if l.DirectDeps[gem.Name] {
-			direct = append(direct, makePackage(gem, byName, l.evidence))
+			direct = append(direct, makePackage(gem, byName, l.evidence, l.direct(gem.Name)))
 		}
 	}
 	return direct
@@ -277,13 +277,25 @@ func (l *gemfileLock) Transitive() languages.Packages {
 	byName := l.gemsByName()
 	var all languages.Packages
 	for _, gem := range l.Gems {
-		all = append(all, makePackage(gem, byName, l.evidence))
+		all = append(all, makePackage(gem, byName, l.evidence, l.direct(gem.Name)))
 	}
 	return all
 }
 
-func makePackage(gem gemEntry, byName map[string]gemEntry, evidence []string) *languages.Package {
+// direct reports whether the DEPENDENCIES section names a gem, which is where
+// Bundler writes the gems of the Gemfile itself. Nil for a lock without the
+// section, which says nothing about it. Gemfile.lock does not record the
+// Gemfile's groups, so it carries no scope.
+func (l *gemfileLock) direct(name string) *bool {
+	if len(l.DirectDeps) == 0 {
+		return nil
+	}
+	return languages.DirectFlag(l.DirectDeps[name])
+}
+
+func makePackage(gem gemEntry, byName map[string]gemEntry, evidence []string, direct *bool) *languages.Package {
 	return &languages.Package{
+		Direct:       direct,
 		Name:         gem.Name,
 		Version:      gem.Version,
 		Purl:         ruby.NewPackageUrl(gem.Name, gem.Version),

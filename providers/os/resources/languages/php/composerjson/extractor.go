@@ -63,7 +63,7 @@ func (cj *composerJson) Direct() languages.Packages {
 		if php.IsPhpExtensionOrPlatform(name) {
 			continue
 		}
-		direct = append(direct, makePackage(name, version, cj.evidence))
+		direct = append(direct, makePackage(name, version, cj.evidence, languages.PackageScopeProd))
 	}
 	return direct
 }
@@ -75,18 +75,21 @@ func (cj *composerJson) Transitive() languages.Packages {
 		if php.IsPhpExtensionOrPlatform(name) {
 			continue
 		}
-		all = append(all, makePackage(name, version, cj.evidence))
+		all = append(all, makePackage(name, version, cj.evidence, languages.PackageScopeProd))
 	}
 	for name, version := range cj.RequireDev {
 		if php.IsPhpExtensionOrPlatform(name) {
 			continue
 		}
-		all = append(all, makePackage(name, version, cj.evidence))
+		all = append(all, makePackage(name, version, cj.evidence, languages.PackageScopeDev))
 	}
 	return all
 }
 
-func makePackage(name, constraint string, evidence []string) *languages.Package {
+// makePackage reports one requirement. Every entry is one the project requires
+// itself, so it is a direct dependency; scope says whether it came from
+// "require" or "require-dev".
+func makePackage(name, constraint string, evidence []string, scope string) *languages.Package {
 	// composer.json contains version constraints (e.g., "^3.0", ">=8.1"), not
 	// resolved versions. We include the constraint as-is for reference but only
 	// generate PURL/CPE when it looks like an exact version (no constraint operators).
@@ -94,6 +97,8 @@ func makePackage(name, constraint string, evidence []string) *languages.Package 
 		Name:         name,
 		Version:      constraint,
 		EvidenceList: php.NewEvidenceList(evidence),
+		Scope:        scope,
+		Direct:       languages.DirectFlag(true),
 	}
 
 	if !isVersionConstraint(constraint) {

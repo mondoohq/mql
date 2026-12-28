@@ -96,6 +96,7 @@ func (p *packageLock) Direct() languages.Packages {
 			EvidenceList: javascript.NewEvidenceList(p.evidence),
 			DependsOn:    dependsOnRefs(p.Packages, idx, path, pkg.Dependencies),
 			Scope:        scopeOf(pkg),
+			Direct:       languages.DirectFlag(true),
 			Hashes:       javascript.NewHashes(pkg.Integrity),
 		})
 	}
@@ -107,6 +108,7 @@ func (p *packageLock) Transitive() languages.Packages {
 	var transitive languages.Packages
 	if p.Packages != nil {
 		idx := p.purlIndex()
+		direct := p.directPaths()
 		for k, v := range p.Packages {
 			// Keys are install paths; the package name is the last node_modules
 			// segment. The root package has key "" and carries its name in v.Name.
@@ -124,6 +126,7 @@ func (p *packageLock) Transitive() languages.Packages {
 				EvidenceList: javascript.NewEvidenceList(p.evidence),
 				DependsOn:    dependsOnRefs(p.Packages, idx, k, v.Dependencies),
 				Scope:        scopeOf(v),
+				Direct:       directOf(direct, k),
 				Hashes:       javascript.NewHashes(v.Integrity),
 			})
 		}

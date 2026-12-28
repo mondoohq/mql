@@ -107,9 +107,11 @@ func (b *gradleBuild) packages() languages.Packages {
 		at[key] = len(packages)
 
 		packages = append(packages, &languages.Package{
-			Name:         name,
-			Version:      dep.Version,
-			Scope:        scope,
+			Name:    name,
+			Version: dep.Version,
+			Scope:   scope,
+			// A build script only declares the project's own dependencies.
+			Direct:       languages.DirectFlag(true),
 			Purl:         java.NewPackageUrl(dep.GroupId, dep.ArtifactId, dep.Version),
 			Cpes:         java.NewCpes(dep.GroupId, dep.ArtifactId, dep.Version),
 			EvidenceList: java.NewEvidenceList(b.evidence),

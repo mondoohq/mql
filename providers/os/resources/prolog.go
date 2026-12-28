@@ -240,6 +240,9 @@ func newPrologPackage(runtime *plugin.Runtime, pkg *languages.Package) (*mqlProl
 		"version": llx.StringData(pkg.Version),
 		"purl":    llx.StringData(pkg.Purl),
 		"files":   llx.ArrayData(mqlFiles, types.Resource("pkgFileInfo")),
+		"scope":   llx.StringData(pkg.Scope),
+		// nil when the manifest does not say, which reads as null
+		"direct": llx.BoolDataPtr(pkg.Direct),
 	})
 	if err != nil {
 		return nil, err
@@ -254,6 +257,8 @@ func (k *mqlPrologPackage) id() (string, error) {
 func (r *mqlPrologPackage) name() (string, error)    { return "", r.populateData() }
 func (r *mqlPrologPackage) version() (string, error) { return "", r.populateData() }
 func (r *mqlPrologPackage) purl() (string, error)    { return "", r.populateData() }
+func (r *mqlPrologPackage) scope() (string, error)   { return "", r.populateData() }
+func (r *mqlPrologPackage) direct() (bool, error)    { return false, r.populateData() }
 func (r *mqlPrologPackage) files() ([]any, error)    { return nil, r.populateData() }
 func (r *mqlPrologPackage) populateData() error {
 	return errors.New("prolog.package can only be created via prolog.packages")

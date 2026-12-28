@@ -71,5 +71,7 @@ func makePackage(name string, pkg pubspecPackage, evidence []string) *languages.
 		Purl:         dart.NewPackageUrl(name, pkg.Version),
 		Cpes:         dart.NewCpes(name, pkg.Version),
 		EvidenceList: dart.NewEvidenceList(evidence),
+		Scope:        pkg.scope(),
+		Direct:       pkg.direct(),
 	}
 }
