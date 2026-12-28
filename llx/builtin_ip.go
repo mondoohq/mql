@@ -295,11 +295,24 @@ func (i RawIP) Suffix() string {
 	return suffix.String()
 }
 
+// inRange reports whether i, an address or a network, lies in the network
+// other. The prefix length of other decides how many bits are compared.
+//
+// If other has no prefix length, it stands for the network of its address
+// class (IPv4) or its /64 (IPv6). An IPv4 address outside of classes A to C has
+// no such network and stands for itself.
 func (i RawIP) inRange(other RawIP) bool {
+	if i.Version == 0 || i.Version != other.Version {
+		return false
+	}
+	if !other.HasPrefixLength && other.PrefixLength == 0 {
+		other.PrefixLength = maxPrefixLength(other.IP)
+	}
 	// A network is in the range only if it is not wider than the range.
 	if i.HasPrefixLength && i.PrefixLength < other.PrefixLength {
 		return false
 	}
+	i.PrefixLength = other.PrefixLength
 	return i.prefix().Equal(other.prefix())
 }
 
