@@ -191,3 +191,19 @@ func mustDecode(t *testing.T, payload string, into any) {
 		t.Fatalf("decoding %s: %v", payload, err)
 	}
 }
+
+// Synthetic: response bodies shaped after the SDK's struct tags; no workspace
+// was scanned.
+func TestDisableDomainCreationDecode(t *testing.T) {
+	var on settings.RestrictWorkspaceAdminsSetting
+	mustDecode(t, `{"setting_name":"default","restrict_workspace_admins":{"status":"ALLOW_ALL","disable_domain_creation":true}}`, &on)
+	if !on.RestrictWorkspaceAdmins.DisableDomainCreation {
+		t.Error("domain creation is disabled in the response, but reads as allowed")
+	}
+
+	var off settings.RestrictWorkspaceAdminsSetting
+	mustDecode(t, `{"setting_name":"default","restrict_workspace_admins":{"status":"RESTRICT_TOKENS_AND_JOB_RUN_AS"}}`, &off)
+	if off.RestrictWorkspaceAdmins.DisableDomainCreation {
+		t.Error("the admin status must not switch the domain restriction on")
+	}
+}
