@@ -576,3 +576,17 @@ func TestSettingsStringRedactsCredentials(t *testing.T) {
 	assert.Equal(t, "alice@a:1", redactEntry("alice@a:1"))
 	assert.Equal(t, "a:1", redactEntry("a:1"))
 }
+
+func TestParseProxyURLErrorsOmitTheEntry(t *testing.T) {
+	for _, raw := range []string{"http://user:pa ss@proxy:3128", "http://user:pass@proxy:x", "http://user:pass@", "ftp://user:pass@proxy"} {
+		_, err := ParseProxyURL(raw)
+		if assert.Error(t, err, raw) {
+			assert.NotContains(t, err.Error(), "pa", raw)
+		}
+	}
+}
+
+func TestWithoutUserInfo(t *testing.T) {
+	assert.Equal(t, "ftp://nope:21", withoutUserInfo("ftp://nope:21"))
+	assert.Equal(t, "http=proxy:1;https=http://proxy:2", withoutUserInfo("http=u:p@proxy:1;https=http://u:p@x@proxy:2"))
+}

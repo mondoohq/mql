@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ const (
 	// never means the signer is accepted; that is Policy.Accepts.
 	ModelVerified ModelStatus = "verified"
 	// ModelInvalid: the signature does not verify, a signed file differs, a
-	// signed path is unsafe, or an unsigned file is a weight or code file.
+	// signed path is unsafe, or an unsigned file is not documentation.
 	ModelInvalid ModelStatus = "invalid"
 	// ModelUnverifiable: the signer's key or certificate is not trusted here,
 	// or the signature format or predicate is not one this reads.
@@ -68,8 +69,8 @@ type ModelResult struct {
 	MissingFiles    []string
 	MismatchedFiles []string
 	// ExtraFiles are files in the directory the signature does not cover and
-	// does not ignore. A weight or code file among them makes the status
-	// invalid; others are listed only.
+	// does not ignore. Documentation among them is listed only; any other
+	// file makes the status invalid.
 	ExtraFiles  []string
 	BytesHashed int64
 }
@@ -214,7 +215,16 @@ func VerifyModel(ctx context.Context, fsys afero.Fs, dir string, bundleJSON []by
 		return out, nil
 	}
 
-	// The files.
+	// The files. Paths are compared after resolving symlinks, so the two
+	// directories are resolved first.
+	dir, err = resolveDir(fsys, dir)
+	if err != nil {
+		return ModelResult{}, err
+	}
+	c.modelRoot, err = resolveDir(fsys, c.modelRoot)
+	if err != nil {
+		return ModelResult{}, err
+	}
 	covered := map[string]bool{}
 	var unsafePaths []string
 	for _, res := range resources {
@@ -260,25 +270,19 @@ func VerifyModel(ctx context.Context, fsys afero.Fs, dir string, bundleJSON []by
 		}
 	}
 
-	extra, err := c.extraModelFiles(fsys, dir, covered, ignores)
+	extra, unsigned, err := c.extraModelFiles(fsys, dir, covered, ignores)
 	if err != nil {
 		return ModelResult{}, err
 	}
 	out.ExtraFiles = extra
-	var extraCode []string
-	for _, f := range extra {
-		if isModelCodeOrWeight(f) {
-			extraCode = append(extraCode, f)
-		}
-	}
 
 	switch {
 	case len(unsafePaths) > 0:
 		out.Status, out.Reason = ModelInvalid, "the signature names unsafe paths: "+strings.Join(unsafePaths, ", ")
 	case len(out.MismatchedFiles) > 0:
 		out.Status, out.Reason = ModelInvalid, "signed files differ: "+strings.Join(out.MismatchedFiles, ", ")
-	case len(extraCode) > 0:
-		out.Status, out.Reason = ModelInvalid, "weight or code files the signature does not cover: "+strings.Join(extraCode, ", ")
+	case len(unsigned) > 0:
+		out.Status, out.Reason = ModelInvalid, "files the signature does not cover: "+strings.Join(unsigned, ", ")
 	case len(out.MissingFiles) > 0:
 		out.Status = ModelIncomplete
 		if out.Reason == "" {
@@ -362,21 +366,37 @@ var (
 	errUnsafeLink   = errors.New("a symlink resolves outside the model root")
 )
 
-// resolveModelPath resolves name under dir component by component, following
-// symlinks only while they stay inside the model root.
-func (c *config) resolveModelPath(fsys afero.Fs, dir, name string) (string, error) {
-	root := filepath.Clean(c.modelRoot)
-	cur := filepath.Clean(dir)
-	parts := strings.Split(name, "/")
+// resolvePath resolves path under the resolved directory base the way the
+// file system does: one component at a time, following each symlink before
+// the next component is looked at, so ".." is the parent of the directory a
+// symlink leads to. Given within, a resolved directory, a path that ends or
+// stops outside it is errUnsafeLink.
+func resolvePath(fsys afero.Fs, base, name, within string) (string, error) {
+	cur := base
+	parts := strings.Split(filepath.ToSlash(name), "/")
 	hops := 0
 	for len(parts) > 0 {
-		next := filepath.Join(cur, parts[0])
+		part := parts[0]
 		parts = parts[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			cur = filepath.Join(cur, "..")
+			continue
+		}
+		next := filepath.Join(cur, part)
 		fi, err := lstat(fsys, next)
 		if err != nil {
+			if within != "" && !insideDir(within, next) {
+				return "", errUnsafeLink
+			}
 			return "", err
 		}
 		if fi.Mode()&os.ModeSymlink == 0 {
+			if len(parts) > 0 && !fi.IsDir() {
+				return "", &fs.PathError{Op: "open", Path: next, Err: fs.ErrNotExist}
+			}
 			cur = next
 			continue
 		}
@@ -391,24 +411,40 @@ func (c *config) resolveModelPath(fsys afero.Fs, dir, name string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(next), target)
+		if filepath.IsAbs(target) {
+			vol := filepath.VolumeName(target)
+			cur, target = vol+string(filepath.Separator), target[len(vol):]
 		}
-		target = filepath.Clean(target)
-		if target != root && !strings.HasPrefix(target, root+string(filepath.Separator)) {
-			return "", errUnsafeLink
-		}
-		// Resolve the target's own components again from the root.
-		rel, err := filepath.Rel(root, target)
-		if err != nil {
-			return "", errUnsafeLink
-		}
-		cur = root
-		if rel != "." {
-			parts = append(strings.Split(filepath.ToSlash(rel), "/"), parts...)
-		}
+		parts = append(strings.Split(filepath.ToSlash(target), "/"), parts...)
+	}
+	if within != "" && !insideDir(within, cur) {
+		return "", errUnsafeLink
 	}
 	return cur, nil
+}
+
+// resolveDir resolves the symlinks in a directory the caller names.
+func resolveDir(fsys afero.Fs, dir string) (string, error) {
+	base, name := ".", filepath.Clean(dir)
+	if filepath.IsAbs(name) {
+		vol := filepath.VolumeName(name)
+		base, name = vol+string(filepath.Separator), name[len(vol):]
+	}
+	p, err := resolvePath(fsys, base, name, "")
+	if errors.Is(err, fs.ErrPermission) {
+		return "", llx.Forbidden(fmt.Errorf("reading the model directory %s: %w", dir, err))
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the model directory %s: %w", dir, err)
+	}
+	return p, nil
+}
+
+// insideDir reports whether p is dir or below it. Both are absolute, or both
+// are relative to the same directory.
+func insideDir(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func lstat(fsys afero.Fs, p string) (os.FileInfo, error) {
@@ -421,7 +457,7 @@ func lstat(fsys afero.Fs, p string) (os.FileInfo, error) {
 
 // hashModelFile streams one signed file into h, at most bound bytes.
 func (c *config) hashModelFile(fsys afero.Fs, dir, name string, h hash.Hash, bound int64) (int64, error) {
-	p, err := c.resolveModelPath(fsys, dir, name)
+	p, err := resolvePath(fsys, dir, name, c.modelRoot)
 	if err != nil {
 		return 0, err
 	}
@@ -451,38 +487,72 @@ func (c *config) hashModelFile(fsys afero.Fs, dir, name string, h hash.Hash, bou
 	return n, nil
 }
 
-// extraModelFiles lists regular files under dir that the signature neither
-// covers nor ignores.
-func (c *config) extraModelFiles(fsys afero.Fs, dir string, covered map[string]bool, ignores []string) ([]string, error) {
-	var out []string
-	err := afero.Walk(fsys, dir, func(p string, fi os.FileInfo, err error) error {
+// extraModelFiles lists the files under dir that the signature neither covers
+// nor ignores, and which of them are not documentation. It descends into a
+// symlinked directory only for the signed files in it; any other link to a
+// directory, and a link that leaves the model root, is one unsigned file.
+func (c *config) extraModelFiles(fsys afero.Fs, dir string, covered map[string]bool, ignores []string) (extra, unsigned []string, err error) {
+	// holdsSigned are the directories that hold a signed file.
+	holdsSigned := map[string]bool{}
+	for name := range covered {
+		for d := path.Dir(name); d != "."; d = path.Dir(d) {
+			holdsSigned[d] = true
+		}
+	}
+	var list func(real, rel string) error
+	list = func(real, rel string) error {
+		entries, err := afero.ReadDir(fsys, real)
 		if err != nil {
 			if errors.Is(err, fs.ErrPermission) {
-				return llx.Forbidden(fmt.Errorf("listing the model directory %s: %w", p, err))
+				return llx.Forbidden(fmt.Errorf("listing the model directory %s: %w", real, err))
 			}
 			return err
 		}
-		rel, rerr := filepath.Rel(dir, p)
-		if rerr != nil || rel == "." {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		if ignored(rel, ignores) || rel == c.modelSigFile {
-			if fi.IsDir() {
-				return filepath.SkipDir
+		for _, entry := range entries {
+			name := path.Join(rel, entry.Name())
+			if ignored(name, ignores) || name == c.modelSigFile || covered[name] {
+				continue
 			}
-			return nil
-		}
-		if fi.IsDir() {
-			return nil
-		}
-		if !covered[rel] {
-			out = append(out, rel)
+			p := filepath.Join(real, entry.Name())
+			// ReadDir may report the target of a link, so ask again.
+			fi, err := lstat(fsys, p)
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+				return err
+			}
+			if fi.IsDir() {
+				if err := list(p, name); err != nil {
+					return err
+				}
+				continue
+			}
+			regular := fi.Mode().IsRegular()
+			if fi.Mode()&os.ModeSymlink != 0 {
+				if target, err := resolvePath(fsys, real, entry.Name(), c.modelRoot); err == nil {
+					if fi, err := lstat(fsys, target); err == nil {
+						if fi.IsDir() && holdsSigned[name] {
+							if err := list(target, name); err != nil {
+								return err
+							}
+							continue
+						}
+						regular = fi.Mode().IsRegular()
+					}
+				}
+			}
+			extra = append(extra, name)
+			if !regular || !isModelDocumentation(name) {
+				unsigned = append(unsigned, name)
+			}
 		}
 		return nil
-	})
-	sort.Strings(out)
-	return out, err
+	}
+	err = list(dir, "")
+	sort.Strings(extra)
+	sort.Strings(unsigned)
+	return extra, unsigned, err
 }
 
 func ignored(rel string, ignores []string) bool {
@@ -495,23 +565,23 @@ func ignored(rel string, ignores []string) bool {
 	return false
 }
 
-// modelCodeOrWeight are file kinds that change what a model computes or run
-// code when loaded.
-var modelCodeOrWeight = []string{
-	".safetensors", ".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".joblib", ".dill",
-	".npy", ".npz", ".h5", ".hdf5", ".keras", ".onnx", ".gguf", ".ggml", ".msgpack",
-	".tflite", ".pb", ".mlmodel", ".py", ".pyc",
-}
+// Documentation, by extension and by name. A plain text file is
+// documentation only under one of the names, since vocab.txt and merges.txt
+// are read when a model is loaded.
+var (
+	modelDocExtensions = []string{".md", ".rst", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
+	modelDocNames      = []string{
+		"authors", "changelog", "citation", "code_of_conduct", "contributing", "copying",
+		"copyright", "license", "licence", "notice", "readme", "use_policy",
+	}
+	modelDocNameExtensions = []string{"", ".txt", ".cff"}
+)
 
-func isModelCodeOrWeight(rel string) bool {
+// isModelDocumentation reports whether a file may stay outside the signature:
+// it does not change what a model computes or runs.
+func isModelDocumentation(rel string) bool {
 	base := strings.ToLower(path.Base(rel))
-	if base == "config.json" || base == "keras_metadata.pb" {
-		return true
-	}
-	for _, ext := range modelCodeOrWeight {
-		if strings.HasSuffix(base, ext) {
-			return true
-		}
-	}
-	return false
+	ext := path.Ext(base)
+	return slices.Contains(modelDocExtensions, ext) ||
+		slices.Contains(modelDocNames, strings.TrimSuffix(base, ext)) && slices.Contains(modelDocNameExtensions, ext)
 }

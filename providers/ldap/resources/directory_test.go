@@ -12,7 +12,6 @@ import (
 	"github.com/go-ldap/ldap/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ldap/connection"
@@ -304,85 +303,56 @@ func TestSearchNamingContextsRefused(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestRefusedPolicies(t *testing.T) {
-	refusal := llx.Forbidden(errors.New("no"))
-	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
-
-	plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
-	var field plugin.TValue[[]any]
-	_, err := refusedPolicies(refusal, &field)
+// Synthetic: a server that refuses the search for policies in all naming
+// contexts; no target showed this.
+func TestPolicyListRefused(t *testing.T) {
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
 	require.NoError(t, err)
-	assert.True(t, field.IsNull(), "null, not an empty list")
 
-	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
-	_, err = refusedPolicies(refusal, &plugin.TValue[[]any]{})
-	assert.ErrorIs(t, err, llx.ErrForbidden)
+	list, err := root.policyList(nil, nil, refusal)
+	assert.ErrorIs(t, err, llx.ErrForbidden, "unknown policies are neither null nor an empty list")
+	assert.Nil(t, list)
+
+	list, err = root.policyList(nil, nil, nil)
+	require.NoError(t, err)
+	assert.Empty(t, list, "a server without policies refused nothing")
 }
 
-// Synthetic: a server that refuses the search for policies in all or some
-// naming contexts; no target showed this.
+// Synthetic: a server that refuses the search for policies in some naming
+// contexts, and the others hold no default; no target showed this.
 func TestUserPasswordPolicyRefused(t *testing.T) {
 	refusal := llx.Forbidden(errors.New("insufficient access"))
-	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	list, err := root.policyList([]policyRecord{{DN: "cn=service-accounts,dc=a", Kind: PolicyKindPPolicy}}, nil, refusal)
+	require.NoError(t, err)
+	require.Len(t, list, 1, "the readable policy is kept")
+	root.PasswordPolicies.Data = list
+	root.PasswordPolicies.State |= plugin.StateIsSet
 
-	for name, records := range map[string][]policyRecord{
-		"nothing readable":        nil,
-		"one policy, not default": {{DN: "cn=service-accounts,dc=a", Kind: PolicyKindPPolicy}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			read := func(feature mql.Feature) (*mqlLdapUser, error) {
-				plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
-				runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
-				root, err := directory(runtime)
-				require.NoError(t, err)
-				// The list is read while structured errors are off, so that it
-				// is a value and the user's field has to carry the refusal.
-				plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
-				list, err := root.policyList(records, nil, refusal)
-				require.NoError(t, err)
-				root.PasswordPolicies.Data = list
-				root.PasswordPolicies.State |= plugin.StateIsSet
-				plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
-
-				user := testUser("uid=alice,dc=a", "alice", "")
-				user.MqlRuntime = runtime
-				_, err = user.passwordPolicy()
-				return user, err
-			}
-
-			user, err := read(mql.ResourceContext)
-			require.NoError(t, err)
-			assert.True(t, user.PasswordPolicy.IsNull())
-
-			_, err = read(mql.StructuredErrors)
-			assert.ErrorIs(t, err, llx.ErrForbidden, "the policy is unknown, not none")
-		})
-	}
+	user := testUser("uid=alice,dc=a", "alice", "")
+	user.MqlRuntime = runtime
+	_, err = user.passwordPolicy()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "the policy is unknown, not none")
 }
 
 // Measured: OpenLDAP 2.6.13 answers a bind DN without access to cn=config with
 // noSuchObject, so any ppolicy entry can be the default, 2026-12-22.
 func TestPolicyListConfigHidden(t *testing.T) {
-	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
-	for _, feature := range []mql.Feature{mql.ResourceContext, mql.StructuredErrors} {
-		plugin.ReadFeatures([]byte(mql.Features{byte(feature)}))
-		runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
-		root, err := directory(runtime)
-		require.NoError(t, err)
-		list, err := root.policyList([]policyRecord{{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy}}, errConfigHidden, nil)
-		require.NoError(t, err)
-		assert.True(t, list[0].(*mqlLdapPasswordPolicy).IsDefault.IsNull(), "unknown, not false")
-		root.PasswordPolicies.Data = list
-		root.PasswordPolicies.State |= plugin.StateIsSet
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	list, err := root.policyList([]policyRecord{{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy}}, errConfigHidden, nil)
+	require.NoError(t, err)
+	assert.True(t, list[0].(*mqlLdapPasswordPolicy).IsDefault.IsNull(), "unknown, not false")
+	root.PasswordPolicies.Data = list
+	root.PasswordPolicies.State |= plugin.StateIsSet
 
-		user := testUser("uid=alice,dc=a", "alice", "")
-		user.MqlRuntime = runtime
-		_, err = user.passwordPolicy()
-		if feature == mql.StructuredErrors {
-			assert.ErrorIs(t, err, llx.ErrForbidden)
-		} else {
-			require.NoError(t, err)
-			assert.True(t, user.PasswordPolicy.IsNull())
-		}
-	}
+	user := testUser("uid=alice,dc=a", "alice", "")
+	user.MqlRuntime = runtime
+	_, err = user.passwordPolicy()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }

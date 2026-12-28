@@ -173,6 +173,15 @@ private stackit.ufw.rule @defaults("product instanceName type sourceIp portRange
   protocol string
   // Ethertype (IPv4 or IPv6; empty when not reported)
   etherType string
+  // ICMP type the rule covers
+  //
+  // For example 8 for an echo request. Null when the rule is not limited to
+  // one ICMP type.
+  icmpType int
+  // ICMP code the rule covers
+  //
+  // Null when the rule is not limited to one ICMP type.
+  icmpCode int
   // Whether the rule is stateful (null when not reported)
   stateful bool
   // Rule status

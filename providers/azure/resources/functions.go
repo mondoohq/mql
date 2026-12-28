@@ -257,11 +257,11 @@ func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) privateEndpointConnect
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) ftp() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteFtpPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "ftp")
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) scm() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteScmPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "scm")
 }
 
 func (a *mqlAzureSubscriptionFunctionsServiceFunctionApp) authSettingsV2() (*mqlAzureSubscriptionWebServiceAppsiteauthsettingsv2, error) {

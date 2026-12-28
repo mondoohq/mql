@@ -233,11 +233,7 @@ func (r *mqlLdapUser) passwordPolicy() (*mqlLdapPasswordPolicy, error) {
 	}
 	p, err := pi.effective(r.policyDN, r.Dn.Data)
 	if err != nil {
-		optIn := (pi.refused != nil && errors.Is(err, pi.refused)) || errors.Is(err, errConfigHidden)
-		if !optIn || plugin.StructuredErrors() {
-			return nil, err
-		}
-		log.Warn().Err(err).Str("user", r.Dn.Data).Msg("ldap> the password policy in effect is unknown")
+		return nil, err
 	}
 	if p != nil {
 		return p, nil
@@ -552,7 +548,8 @@ func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) 
 	r.policyDefaultErr = defaultErr
 	r.policyRefused = refused
 	if len(records) == 0 && refused != nil {
-		return refusedPolicies(refused, &r.PasswordPolicies)
+		// An empty list would claim that the server has no policies.
+		return nil, refused
 	}
 	res := make([]any, 0, len(records))
 	for _, p := range records {
@@ -595,17 +592,6 @@ func (r *mqlLdap) policyList(records []policyRecord, defaultErr, refused error) 
 		res = append(res, policy)
 	}
 	return res, nil
-}
-
-// refusedPolicies is the answer when a refused search left no policy to report.
-// An empty list would claim that the server has none, so the list is null, or
-// the refusal when structured errors are on.
-func refusedPolicies(refused error, field *plugin.TValue[[]any]) ([]any, error) {
-	if plugin.StructuredErrors() {
-		return nil, refused
-	}
-	field.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
 }
 
 // errConfigHidden is why the default policy is unknown on an OpenLDAP server

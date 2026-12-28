@@ -43,7 +43,8 @@ clean/proto:
 
 .PHONY: version
 version:
-	@echo $(VERSION)
+	$(info $(VERSION))
+	@:
 
 #   🔨 TOOLS       #
 
@@ -244,6 +245,7 @@ PROVIDERS := \
 	clickhousedb \
 	cloudflare \
 	cloudformation \
+	cloudfoundry \
 	cockroachdb \
 	codesphere \
 	consul \
@@ -255,6 +257,7 @@ PROVIDERS := \
 	doppler \
 	dropbox \
 	duo \
+	ejbca \
 	elasticsearch \
 	env0 \
 	exoscale \

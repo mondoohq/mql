@@ -6,6 +6,7 @@ package resources
 import (
 	"strconv"
 
+	"github.com/rs/zerolog/log"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	vpc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc/v20170312"
 )
@@ -88,6 +89,47 @@ func fetchAddresses(c *vpc.Client) ([]*vpc.Address, error) {
 				return nil, 0, err
 			}
 			return nonNil(resp.Response.AddressSet), i64(resp.Response.TotalCount), nil
+		})
+}
+
+// fetchEndpoints lists the Private Link endpoints of a region.
+// DescribeVpcEndPoint answers for one IP version at a time and defaults to
+// IPv4, so the IPv6 endpoints take a second walk. The IPv4 list is kept when
+// that second walk fails, for example in a region without IPv6 endpoints.
+func fetchEndpoints(c *vpc.Client) ([]*vpc.EndPoint, error) {
+	res, err := fetchEndpointsByIPVersion(c, "Ipv4")
+	if err != nil {
+		return nil, err
+	}
+	v6, err := fetchEndpointsByIPVersion(c, "Ipv6")
+	if err != nil {
+		log.Warn().Err(err).Str("region", c.GetRegion()).
+			Msg("tencentcloud> could not list IPv6 endpoints, results are partial")
+		return res, nil
+	}
+	seen := make(map[string]struct{}, len(res))
+	for _, e := range res {
+		seen[strVal(e.EndPointId)] = struct{}{}
+	}
+	for _, e := range v6 {
+		if _, dup := seen[strVal(e.EndPointId)]; !dup {
+			res = append(res, e)
+		}
+	}
+	return res, nil
+}
+
+func fetchEndpointsByIPVersion(c *vpc.Client, ipVersion string) ([]*vpc.EndPoint, error) {
+	return pageAll(regionalPageSize, func(e *vpc.EndPoint) string { return strVal(e.EndPointId) },
+		func(page, size uint64) ([]*vpc.EndPoint, uint64, error) {
+			req := vpc.NewDescribeVpcEndPointRequest()
+			req.IpAddressType = common.StringPtr(ipVersion)
+			req.Offset, req.Limit = common.Uint64Ptr(offsetPage(page, size)), common.Uint64Ptr(size)
+			resp, err := c.DescribeVpcEndPoint(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.EndPointSet), u64(resp.Response.TotalCount), nil
 		})
 }
 

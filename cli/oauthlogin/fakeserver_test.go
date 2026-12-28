@@ -33,6 +33,7 @@ type fakeAS struct {
 	// knobs
 	metadataIssuer    string // overrides the advertised issuer
 	tokenEndpoint     string // overrides the advertised token endpoint
+	authorizeFragment string // appended to the advertised authorization endpoint
 	tokenIssuer       string // overrides iss in the token response
 	devicePollReplies []string
 	manualRedirectURI string // advertised as mondoo_manual_redirect_uri when set
@@ -94,7 +95,7 @@ func (f *fakeAS) metadata(w http.ResponseWriter, r *http.Request) {
 	}
 	md := map[string]any{
 		"issuer":                                         iss,
-		"authorization_endpoint":                         f.issuer() + "/oauth/authorize",
+		"authorization_endpoint":                         f.issuer() + "/oauth/authorize" + f.authorizeFragment,
 		"token_endpoint":                                 f.tokenURL(),
 		"device_authorization_endpoint":                  f.issuer() + "/oauth/device_authorization",
 		"revocation_endpoint":                            f.issuer() + "/oauth/revoke",

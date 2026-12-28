@@ -100,3 +100,10 @@ func TestSPDXDropsAPurlAConsumerCannotParse(t *testing.T) {
 	assert.Contains(t, out, `"name": "axorcist"`)
 	assert.Contains(t, out, "pkg:npm/app@1.0.0")
 }
+
+func TestSPDX3DropsAPurlAConsumerCannotParse(t *testing.T) {
+	out := renderBom(t, FormatSpdx3JSON, gatedBom())
+	assert.NotContains(t, out, "pkg:swift/axorcist")
+	assert.Contains(t, out, `"axorcist"`)
+	assert.Contains(t, out, "pkg:npm/app@1.0.0")
+}

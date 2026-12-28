@@ -106,3 +106,47 @@ func (r *mqlOvhcloudDedicatedServer) isInRescueMode() (bool, error) {
 	}
 	return t.Data == "rescue", nil
 }
+
+func (r *mqlOvhcloudDedicatedServer) basePath() string {
+	return "/dedicated/server/" + esc(r.Name.Data)
+}
+
+func (r *mqlOvhcloudDedicatedServer) ips() ([]any, error) {
+	var ips []string
+	if err := apiGet(r.MqlRuntime, r.basePath()+"/ips", "dedicatedServer:apiovh:ips/get", &ips); err != nil {
+		return nil, err
+	}
+	return strSlice(ips), nil
+}
+
+// networkInterfaceRecord is GET
+// /dedicated/server/{serviceName}/networkInterfaceController/{mac}.
+type networkInterfaceRecord struct {
+	MAC                     string  `json:"mac"`
+	LinkType                string  `json:"linkType"`
+	VirtualNetworkInterface *string `json:"virtualNetworkInterface"`
+}
+
+func (r *mqlOvhcloudDedicatedServer) networkInterfaces() ([]any, error) {
+	base := r.basePath() + "/networkInterfaceController"
+	var macs []string
+	if err := apiGet(r.MqlRuntime, base, "dedicatedServer:apiovh:networkInterfaceController/get", &macs); err != nil {
+		return nil, err
+	}
+	perMAC := forEachConcurrent(macs, detailFetchConcurrency, func(mac string) (networkInterfaceRecord, error) {
+		var rec networkInterfaceRecord
+		err := apiGet(r.MqlRuntime, base+"/"+esc(mac), "dedicatedServer:apiovh:networkInterfaceController/get", &rec)
+		return rec, err
+	})
+	recs := make([]networkInterfaceRecord, 0, len(macs))
+	for i := range macs {
+		if err := perMAC[i].err; err != nil {
+			if isNotFoundErr(err) {
+				continue
+			}
+			return nil, err
+		}
+		recs = append(recs, perMAC[i].value)
+	}
+	return toDictList(recs)
+}

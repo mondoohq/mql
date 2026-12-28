@@ -19,6 +19,16 @@ socket @defaults("protocol port address") @global {
   port int
   // Target address (hostname or IP)
   address string
+  // Protocol that by convention upgrades this port to TLS, e.g. smtp
+  //
+  // `smtp` for TCP ports 25 and 587, `imap` for 143, `pop3` for 110, `ldap`
+  // for 389, `ftp` for 21, `xmpp` for 5222, `xmpp-server` for 5269 and
+  // `postgres` for 5432. Empty for every other port, which includes the ports
+  // that speak TLS from the first byte, such as 443, 465, 636, 993 and 995,
+  // and for every UDP port. The value follows from the port number alone: the
+  // port is not contacted. Pass it on to assess such a port after the
+  // upgrade: `tls(startTls: tls.socket.startTls)`.
+  startTls() string
 }
 
 // HTTP endpoint

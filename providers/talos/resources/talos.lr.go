@@ -16,6 +16,7 @@ import (
 // The MQL type names exposed as public consts for ease of reference.
 const (
 	ResourceTalos                    string = "talos"
+	ResourceTalosSecurityState       string = "talos.securityState"
 	ResourceTalosApiService          string = "talos.apiService"
 	ResourceTalosSideroLink          string = "talos.sideroLink"
 	ResourceTalosVersion             string = "talos.version"
@@ -33,6 +34,10 @@ func init() {
 		"talos": {
 			// to override args, implement: initTalos(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTalos,
+		},
+		"talos.securityState": {
+			// to override args, implement: initTalosSecurityState(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTalosSecurityState,
 		},
 		"talos.apiService": {
 			// to override args, implement: initTalosApiService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -154,6 +159,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"talos.sideroLink": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalos).GetSideroLink()).ToDataRes(types.Resource("talos.sideroLink"))
+	},
+	"talos.securityState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalos).GetSecurityState()).ToDataRes(types.Resource("talos.securityState"))
+	},
+	"talos.securityState.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
+	"talos.securityState.bootedWithUki": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetBootedWithUki()).ToDataRes(types.Bool)
+	},
+	"talos.securityState.ukiSigningKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetUkiSigningKeyFingerprint()).ToDataRes(types.String)
+	},
+	"talos.securityState.pcrSigningKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetPcrSigningKeyFingerprint()).ToDataRes(types.String)
+	},
+	"talos.securityState.secureBootAuthorityFingerprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetSecureBootAuthorityFingerprints()).ToDataRes(types.Array(types.String))
+	},
+	"talos.securityState.selinuxState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetSelinuxState()).ToDataRes(types.String)
+	},
+	"talos.securityState.selinuxCategoriesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetSelinuxCategoriesEnabled()).ToDataRes(types.Bool)
+	},
+	"talos.securityState.fipsState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetFipsState()).ToDataRes(types.String)
+	},
+	"talos.securityState.moduleSignatureEnforced": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetModuleSignatureEnforced()).ToDataRes(types.Bool)
+	},
+	"talos.securityState.lockdownState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTalosSecurityState).GetLockdownState()).ToDataRes(types.String)
 	},
 	"talos.apiService.listenAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTalosApiService).GetListenAddress()).ToDataRes(types.String)
@@ -331,6 +369,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"talos.sideroLink": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTalos).SideroLink, ok = plugin.RawToTValue[*mqlTalosSideroLink](v.Value, v.Error)
+		return
+	},
+	"talos.securityState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalos).SecurityState, ok = plugin.RawToTValue[*mqlTalosSecurityState](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).__id, ok = v.Value.(string)
+		return
+	},
+	"talos.securityState.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.bootedWithUki": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).BootedWithUki, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.ukiSigningKeyFingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).UkiSigningKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.pcrSigningKeyFingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).PcrSigningKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.secureBootAuthorityFingerprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).SecureBootAuthorityFingerprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.selinuxState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).SelinuxState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.selinuxCategoriesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).SelinuxCategoriesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.fipsState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).FipsState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.moduleSignatureEnforced": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).ModuleSignatureEnforced, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"talos.securityState.lockdownState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTalosSecurityState).LockdownState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"talos.apiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -584,6 +670,7 @@ type mqlTalos struct {
 	Volumes          plugin.TValue[[]any]
 	ApiService       plugin.TValue[*mqlTalosApiService]
 	SideroLink       plugin.TValue[*mqlTalosSideroLink]
+	SecurityState    plugin.TValue[*mqlTalosSecurityState]
 }
 
 // createTalos creates a new instance of this resource
@@ -707,6 +794,111 @@ func (c *mqlTalos) GetSideroLink() *plugin.TValue[*mqlTalosSideroLink] {
 
 		return c.sideroLink()
 	})
+}
+
+func (c *mqlTalos) GetSecurityState() *plugin.TValue[*mqlTalosSecurityState] {
+	return plugin.GetOrCompute[*mqlTalosSecurityState](&c.SecurityState, func() (*mqlTalosSecurityState, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("talos", c.__id, "securityState")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTalosSecurityState), nil
+			}
+		}
+
+		return c.securityState()
+	})
+}
+
+// mqlTalosSecurityState for the talos.securityState resource
+type mqlTalosSecurityState struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTalosSecurityStateInternal it will be used here
+	SecureBootEnabled               plugin.TValue[bool]
+	BootedWithUki                   plugin.TValue[bool]
+	UkiSigningKeyFingerprint        plugin.TValue[string]
+	PcrSigningKeyFingerprint        plugin.TValue[string]
+	SecureBootAuthorityFingerprints plugin.TValue[[]any]
+	SelinuxState                    plugin.TValue[string]
+	SelinuxCategoriesEnabled        plugin.TValue[bool]
+	FipsState                       plugin.TValue[string]
+	ModuleSignatureEnforced         plugin.TValue[bool]
+	LockdownState                   plugin.TValue[string]
+}
+
+// createTalosSecurityState creates a new instance of this resource
+func createTalosSecurityState(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTalosSecurityState{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("talos.securityState", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTalosSecurityState) MqlName() string {
+	return "talos.securityState"
+}
+
+func (c *mqlTalosSecurityState) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTalosSecurityState) GetSecureBootEnabled() *plugin.TValue[bool] {
+	return &c.SecureBootEnabled
+}
+
+func (c *mqlTalosSecurityState) GetBootedWithUki() *plugin.TValue[bool] {
+	return &c.BootedWithUki
+}
+
+func (c *mqlTalosSecurityState) GetUkiSigningKeyFingerprint() *plugin.TValue[string] {
+	return &c.UkiSigningKeyFingerprint
+}
+
+func (c *mqlTalosSecurityState) GetPcrSigningKeyFingerprint() *plugin.TValue[string] {
+	return &c.PcrSigningKeyFingerprint
+}
+
+func (c *mqlTalosSecurityState) GetSecureBootAuthorityFingerprints() *plugin.TValue[[]any] {
+	return &c.SecureBootAuthorityFingerprints
+}
+
+func (c *mqlTalosSecurityState) GetSelinuxState() *plugin.TValue[string] {
+	return &c.SelinuxState
+}
+
+func (c *mqlTalosSecurityState) GetSelinuxCategoriesEnabled() *plugin.TValue[bool] {
+	return &c.SelinuxCategoriesEnabled
+}
+
+func (c *mqlTalosSecurityState) GetFipsState() *plugin.TValue[string] {
+	return &c.FipsState
+}
+
+func (c *mqlTalosSecurityState) GetModuleSignatureEnforced() *plugin.TValue[bool] {
+	return &c.ModuleSignatureEnforced
+}
+
+func (c *mqlTalosSecurityState) GetLockdownState() *plugin.TValue[string] {
+	return &c.LockdownState
 }
 
 // mqlTalosApiService for the talos.apiService resource

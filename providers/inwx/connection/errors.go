@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // DomRobot result codes (https://www.inwx.de/en/help/apidoc, chapter 4).
@@ -53,7 +54,7 @@ func (e *HTTPError) Error() string {
 // every later call on the asset fails the same way: Unauthenticated with
 // asset scope. An authorization error is Forbidden, a missing object is
 // NotFound, the session limit is TooManyRequests, and a server that closes
-// the connection or answers 5xx is Unavailable. Anything else, including
+// the connection or answers 503 is Unavailable. Anything else, including
 // parameter errors and transport failures, is returned unchanged, because an
 // unclassified error is better than a wrong kind. That includes 2002
 // (command use error), which the API also answers for a call without a
@@ -88,7 +89,7 @@ func ClassifyError(err error) error {
 		case httpErr.Status == http.StatusTooManyRequests:
 			return llx.TooManyRequests(err)
 		case httpErr.Status >= 500:
-			return llx.Unavailable(err)
+			return plugin.ClassifyHTTPStatus(err, httpErr.Status, nil)
 		}
 	}
 	return err

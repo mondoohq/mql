@@ -121,7 +121,8 @@ func hasPublicIP(addrs []instanceIPAddress) bool {
 }
 
 type mqlOvhcloudCloudProjectInstanceInternal struct {
-	addrs []instanceIPAddress
+	projectID string
+	addrs     []instanceIPAddress
 }
 
 func (r *mqlOvhcloudCloudProject) instances() ([]any, error) {
@@ -155,6 +156,7 @@ func (r *mqlOvhcloudCloudProject) instances() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		inst.projectID = r.Id.Data
 		inst.addrs = rec.IPAddresses
 		res = append(res, inst)
 	}

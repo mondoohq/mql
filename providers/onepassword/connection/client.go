@@ -231,7 +231,7 @@ func Classify(err error, permission string) error {
 			return llx.TooManyRequests(err, llx.WithRetryAfter(apiErr.RetryAfter))
 		}
 		return llx.TooManyRequests(err)
-	case http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout:
+	case http.StatusServiceUnavailable:
 		return llx.Unavailable(err)
 	}
 	return err

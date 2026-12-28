@@ -10,7 +10,6 @@ import (
 	"time"
 
 	ramclient "github.com/alibabacloud-go/ram-20150501/v2/client"
-	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/providers/alicloud/connection"
 )
@@ -141,34 +140,49 @@ func ramNetworkMasks(raw *string) []any {
 // per-user console access and MFA
 // ---------------------------------------------------------------------------
 
-// ramUserCredentialState memoizes the two per-user credential lookups. Both are
-// shared by several fields, so a query that reads console access and MFA
-// together costs one call each rather than one per field.
+// ramUserCredentialState memoizes the two per-user credential lookups with their
+// errors. Both are shared by several fields, so a query that reads console access
+// and MFA together costs one call each rather than one per field.
 type ramUserCredentialState struct {
 	loginOnce sync.Once
 	login     *ramclient.GetLoginProfileResponseBodyLoginProfile
+	loginErr  error
 
 	mfaOnce sync.Once
 	mfa     *ramclient.GetUserMFAInfoResponseBodyMFADevice
+	mfaErr  error
+}
+
+const (
+	permRamGetLoginProfile = "ram:GetLoginProfile"
+	permRamGetUserMFAInfo  = "ram:GetUserMFAInfo"
+)
+
+// ramEntityAbsent reports whether RAM answered that the requested entity does not
+// exist, for example EntityNotExist.User.LoginProfile for a user with no console
+// login and EntityNotExist.User.MFADevice for one with no device bound. Every
+// other error leaves the question open.
+func ramEntityAbsent(err error) bool {
+	_, code, ok := alicloudErrorStatus(err)
+	return ok && (code == "EntityNotExist" || strings.HasPrefix(code, "EntityNotExist."))
 }
 
 // loginProfileDetail reads the user's console login profile once. A user with
-// no console access makes the API return an EntityNotExist error, which is the
-// answer rather than a failure, so it resolves to a nil profile.
-func (r *mqlAlicloudRamUser) loginProfileDetail() *ramclient.GetLoginProfileResponseBodyLoginProfile {
+// no console access has none, which resolves to a nil profile.
+func (r *mqlAlicloudRamUser) loginProfileDetail() (*ramclient.GetLoginProfileResponseBodyLoginProfile, error) {
 	r.loginOnce.Do(func() {
 		conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 		client, err := conn.RamClient()
 		if err != nil {
-			log.Debug().Err(err).Msg("alicloud> could not reach RAM to read a login profile")
+			r.loginErr = err
 			return
 		}
 		userName := r.UserName.Data
 		resp, err := client.GetLoginProfile(&ramclient.GetLoginProfileRequest{UserName: &userName})
 		if err != nil {
-			// EntityNotExist is the normal answer for a user with no console
-			// login, so it is logged rather than surfaced as a scan failure
-			log.Debug().Err(err).Str("user", userName).Msg("alicloud> could not fetch RAM user login profile")
+			if !ramEntityAbsent(err) {
+				r.loginErr = err
+			}
 			return
 		}
 		if resp == nil || resp.Body == nil {
@@ -176,23 +190,25 @@ func (r *mqlAlicloudRamUser) loginProfileDetail() *ramclient.GetLoginProfileResp
 		}
 		r.login = resp.Body.LoginProfile
 	})
-	return r.login
+	return r.login, r.loginErr
 }
 
 // mfaDeviceDetail reads the user's bound MFA device once. A user with no device
-// bound makes the API return an error, which resolves to a nil device.
-func (r *mqlAlicloudRamUser) mfaDeviceDetail() *ramclient.GetUserMFAInfoResponseBodyMFADevice {
+// bound resolves to a nil device.
+func (r *mqlAlicloudRamUser) mfaDeviceDetail() (*ramclient.GetUserMFAInfoResponseBodyMFADevice, error) {
 	r.mfaOnce.Do(func() {
 		conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 		client, err := conn.RamClient()
 		if err != nil {
-			log.Debug().Err(err).Msg("alicloud> could not reach RAM to read an MFA device")
+			r.mfaErr = err
 			return
 		}
 		userName := r.UserName.Data
 		resp, err := client.GetUserMFAInfo(&ramclient.GetUserMFAInfoRequest{UserName: &userName})
 		if err != nil {
-			log.Debug().Err(err).Str("user", userName).Msg("alicloud> could not fetch RAM user MFA info")
+			if !ramEntityAbsent(err) {
+				r.mfaErr = err
+			}
 			return
 		}
 		if resp == nil || resp.Body == nil || resp.Body.MFADevice == nil {
@@ -205,17 +221,24 @@ func (r *mqlAlicloudRamUser) mfaDeviceDetail() *ramclient.GetUserMFAInfoResponse
 		}
 		r.mfa = resp.Body.MFADevice
 	})
-	return r.mfa
+	return r.mfa, r.mfaErr
 }
 
 // consoleLoginEnabled reports whether the user can sign in to the console. The
 // presence of a login profile is the signal; there is no separate flag.
 func (r *mqlAlicloudRamUser) consoleLoginEnabled() (bool, error) {
-	return r.loginProfileDetail() != nil, nil
+	profile, err := r.loginProfileDetail()
+	if err != nil {
+		return unreadField(err, &r.ConsoleLoginEnabled, permRamGetLoginProfile)
+	}
+	return profile != nil, nil
 }
 
 func (r *mqlAlicloudRamUser) mfaBindRequired() (bool, error) {
-	profile := r.loginProfileDetail()
+	profile, err := r.loginProfileDetail()
+	if err != nil {
+		return unreadField(err, &r.MfaBindRequired, permRamGetLoginProfile)
+	}
 	if profile == nil {
 		// no console access, so no console MFA requirement applies
 		return false, nil
@@ -224,7 +247,10 @@ func (r *mqlAlicloudRamUser) mfaBindRequired() (bool, error) {
 }
 
 func (r *mqlAlicloudRamUser) passwordResetRequired() (bool, error) {
-	profile := r.loginProfileDetail()
+	profile, err := r.loginProfileDetail()
+	if err != nil {
+		return unreadField(err, &r.PasswordResetRequired, permRamGetLoginProfile)
+	}
 	if profile == nil {
 		return false, nil
 	}
@@ -232,7 +258,10 @@ func (r *mqlAlicloudRamUser) passwordResetRequired() (bool, error) {
 }
 
 func (r *mqlAlicloudRamUser) loginProfileCreateDate() (*time.Time, error) {
-	profile := r.loginProfileDetail()
+	profile, err := r.loginProfileDetail()
+	if err != nil {
+		return unreadField(err, &r.LoginProfileCreateDate, permRamGetLoginProfile)
+	}
 	if profile == nil {
 		return nil, nil
 	}
@@ -240,11 +269,18 @@ func (r *mqlAlicloudRamUser) loginProfileCreateDate() (*time.Time, error) {
 }
 
 func (r *mqlAlicloudRamUser) mfaEnabled() (bool, error) {
-	return r.mfaDeviceDetail() != nil, nil
+	device, err := r.mfaDeviceDetail()
+	if err != nil {
+		return unreadField(err, &r.MfaEnabled, permRamGetUserMFAInfo)
+	}
+	return device != nil, nil
 }
 
 func (r *mqlAlicloudRamUser) mfaDeviceType() (string, error) {
-	device := r.mfaDeviceDetail()
+	device, err := r.mfaDeviceDetail()
+	if err != nil {
+		return unreadField(err, &r.MfaDeviceType, permRamGetUserMFAInfo)
+	}
 	if device == nil {
 		return "", nil
 	}
@@ -252,7 +288,10 @@ func (r *mqlAlicloudRamUser) mfaDeviceType() (string, error) {
 }
 
 func (r *mqlAlicloudRamUser) mfaDeviceSerialNumber() (string, error) {
-	device := r.mfaDeviceDetail()
+	device, err := r.mfaDeviceDetail()
+	if err != nil {
+		return unreadField(err, &r.MfaDeviceSerialNumber, permRamGetUserMFAInfo)
+	}
 	if device == nil {
 		return "", nil
 	}

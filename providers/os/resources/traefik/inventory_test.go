@@ -259,3 +259,61 @@ func TestSplitAddress(t *testing.T) {
 		assert.Equal(t, tc.proto, proto, tc.in)
 	}
 }
+
+// Measured: traefik 3.8.2 (darwin/arm64), 2026-12-26, a request with the
+// headers Authorization, Cookie and X-Other for each configuration.
+func TestAccessLogHeaders(t *testing.T) {
+	const p = "accesslog.fields.headers."
+	for name, tc := range map[string]struct {
+		keys  Keys
+		mode  string
+		names map[string]string
+	}{
+		"kept and redacted despite the default": {
+			Keys{p + "defaultmode": "drop", p + "names.authorization": "keep", p + "names.cookie": "redact"},
+			"drop", map[string]string{"Authorization": "keep", "Cookie": "redact"},
+		},
+		"dropped despite the default": {
+			Keys{p + "defaultmode": "keep", p + "names.authorization": "drop", p + "names.cookie": "drop"},
+			"keep", map[string]string{"Authorization": "drop", "Cookie": "drop"},
+		},
+		// Traefik logged Cookie and X-Other in clear.
+		"unknown modes": {
+			Keys{p + "defaultmode": "Drop", p + "names.authorization": "drop", p + "names.cookie": "Redact"},
+			"keep", map[string]string{"Authorization": "drop", "Cookie": "keep"},
+		},
+		"no default mode": {
+			Keys{p + "names.authorization": "keep"},
+			"drop", map[string]string{"Authorization": "keep"},
+		},
+	} {
+		inv := NewInventory(tc.keys, nil)
+		assert.Equal(t, tc.mode, inv.AccessLogHeadersMode, name)
+		assert.Equal(t, tc.names, inv.AccessLogHeaders, name)
+	}
+}
+
+// Synthetic: no cluster was available. The options are those of the provider
+// structs in Traefik 3.8.2.
+func TestKubernetesProviderNamespaceOptions(t *testing.T) {
+	provider := func(name string, k Keys) Provider {
+		k["providers."+name] = ""
+		inv := NewInventory(k, nil)
+		require.Len(t, inv.Providers, 1)
+		return inv.Providers[0]
+	}
+	gw := provider("kubernetesgateway", Keys{})
+	assert.Nil(t, gw.AllowCrossNamespace)
+	assert.Nil(t, gw.AllowExternalNameServices)
+
+	nginx := provider("kubernetesingressnginx", Keys{})
+	assert.Nil(t, nginx.AllowCrossNamespace)
+	assert.Equal(t, boolPtr(true), nginx.AllowExternalNameServices)
+
+	nginx = provider("kubernetesingressnginx", Keys{
+		"providers.kubernetesingressnginx.allowcrossnamespaceresources": "true",
+		"providers.kubernetesingressnginx.disablesvcexternalname":       "true",
+	})
+	assert.Equal(t, boolPtr(true), nginx.AllowCrossNamespace)
+	assert.Equal(t, boolPtr(false), nginx.AllowExternalNameServices)
+}

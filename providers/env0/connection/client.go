@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // APIError captures a non-2xx response from the env0 API.
@@ -48,8 +49,11 @@ func IsNotFound(err error) bool {
 }
 
 // Classify wraps a refused or failed API call in the matching error kind
-// (ADR 046) and returns any other error unchanged.
+// (ADR 046) and returns any other error, a classified one included, unchanged.
 func Classify(err error) error {
+	if llx.KindOf(err) != llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return err
+	}
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return err
@@ -65,7 +69,7 @@ func Classify(err error) error {
 		}
 		return llx.TooManyRequests(err)
 	case apiErr.StatusCode >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, apiErr.StatusCode, nil)
 	}
 	return err
 }

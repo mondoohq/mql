@@ -426,6 +426,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"cloudfoundry": {
+		Provider: &plugin.Provider{
+			Name:            "cloudfoundry",
+			ID:              "go.mondoo.com/mql/providers/cloudfoundry",
+			ConnectionTypes: []string{"cloudfoundry"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "cloudfoundry",
+					Use:   "cloudfoundry API_URL",
+					Short: "a Cloud Foundry foundation",
+				},
+			},
+		},
+	},
+
 	"cockroachdb": {
 		Provider: &plugin.Provider{
 			Name:            "cockroachdb",
@@ -619,6 +635,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "duo",
 					Use:   "duo",
 					Short: "a Cisco Duo account",
+				},
+			},
+		},
+	},
+
+	"ejbca": {
+		Provider: &plugin.Provider{
+			Name:            "ejbca",
+			ID:              "go.mondoo.com/mql/providers/ejbca",
+			ConnectionTypes: []string{"ejbca"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ejbca",
+					Use:   "ejbca URL",
+					Short: "an EJBCA certificate authority instance",
 				},
 			},
 		},
@@ -1897,6 +1929,36 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "redisdb",
 					Use:   "redisdb [host]",
 					Short: "a Redis or Valkey server",
+				},
+			},
+		},
+	},
+
+	"salesforce": {
+		Provider: &plugin.Provider{
+			Name:            "salesforce",
+			ID:              "go.mondoo.com/mql/providers/salesforce",
+			ConnectionTypes: []string{"salesforce"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "salesforce",
+					Use:   "salesforce",
+					Short: "a Salesforce org",
+				},
+			},
+		},
+	},
+
+	"sapbtp": {
+		Provider: &plugin.Provider{
+			Name:            "sapbtp",
+			ID:              "go.mondoo.com/mql/providers/sapbtp",
+			ConnectionTypes: []string{"sapbtp"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "sapbtp",
+					Use:   "sapbtp",
+					Short: "an SAP Business Technology Platform global account",
 				},
 			},
 		},

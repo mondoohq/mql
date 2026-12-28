@@ -103,7 +103,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Dump all inputs
-        run: echo "${{ toJSON(inputs) }}"
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: echo "$INPUTS"
 
       - name: Detect providers
         id: providers
@@ -303,7 +305,7 @@ jobs:
           version: ${{ env.protoc-version }}
 
       - name: "Authenticate to Google Cloud"
-        uses: "google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093" # v3.0.0
+        uses: "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77" # v3.1.0
         with:
           credentials_json: ${{ secrets.GCP_RELEASE_SERVICE_ACCOUNT}}
 
@@ -330,8 +332,7 @@ jobs:
             echo "Error: Access token is empty"
             exit 1
           fi
-          PREFIX="${TSIGN_ACCESS_TOKEN:0:8}"
-          echo "Access token prefix: ${PREFIX}..."
+          echo "::add-mask::$TSIGN_ACCESS_TOKEN"
           echo "TSIGN_ACCESS_TOKEN=$TSIGN_ACCESS_TOKEN" >> $GITHUB_OUTPUT
 
       # cosign signs the checksums in each provider archive with the identity of
@@ -356,8 +357,9 @@ jobs:
         id: build-providers
         run: |
           rm -rf ./dist
-          scripts/provider_bundler.sh ${{ matrix.provider }}
+          scripts/provider_bundler.sh "$PROVIDER"
         env:
+          PROVIDER: ${{ matrix.provider }}
           TSIGN_AZURE_ENDPOINT: ${{ vars.TSIGN_AZURE_ENDPOINT }}
           TSIGN_ACCOUNT_NAME: ${{ vars.TSIGN_ACCOUNT_NAME }}
           TSIGN_CERT_PROFILE_NAME: ${{ github.event.inputs.use-test-cert == 'true' && vars.TSIGN_TEST_CERT_PROFILE_NAME || vars.TSIGN_CERT_PROFILE_NAME }}
@@ -396,7 +398,7 @@ jobs:
     steps:
       - name: Generate token
         id: generate-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.MONDOO_MERGEBOT_APP_ID }}
           private-key: ${{ secrets.MONDOO_MERGEBOT_APP_PRIVATE_KEY }}

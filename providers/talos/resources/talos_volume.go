@@ -112,7 +112,7 @@ func decodeVolumeEncryption(r resource.Resource) (volumeEncryption, error) {
 func (r *mqlTalos) volumes() ([]any, error) {
 	items, err := talosConnection(r.MqlRuntime).List(blockNamespace, volumeStatusType)
 	if err != nil {
-		return nil, refused(err)
+		return nil, err
 	}
 	list := make([]any, 0, len(items))
 	for _, item := range items {
@@ -166,7 +166,7 @@ func (r *mqlTalosVolume) volumeEncryption() (*volumeEncryption, error) {
 		if connection.IsNotFound(err) {
 			return nil, nil
 		}
-		r.fetchErr = refused(err)
+		r.fetchErr = err
 		return nil, r.fetchErr
 	}
 	enc, err := decodeVolumeEncryption(item)

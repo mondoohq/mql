@@ -127,4 +127,10 @@ func TestCoverageGapsJSONfield(t *testing.T) {
 		assert.Equal(t, []string{"ec2:DescribeVolumes", "ec2:DescribeAddresses"}, r.CoverageGaps[0].Permissions,
 			"rendering must not reorder the shared gap")
 	})
+
+	// Synthetic: a control character in the text of a gap.
+	t.Run("control characters are escaped", func(t *testing.T) {
+		r := &RawData{CoverageGaps: []*Error{{err: errors.New("a\u009bb")}}}
+		assert.Contains(t, string(r.CoverageGapsJSONfield("abc", bundle)), `"error":"a\u009bb"`)
+	})
 }

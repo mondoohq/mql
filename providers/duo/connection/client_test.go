@@ -258,7 +258,7 @@ func TestGetRetriesGatewayError(t *testing.T) {
 }
 
 // Synthetic: a gateway error that persists is retried twice, with growing
-// waits, and then returned as unavailable.
+// waits, and then returned unclassified.
 func TestGetGivesUpOnGatewayError(t *testing.T) {
 	var calls int
 	var mu sync.Mutex
@@ -271,7 +271,8 @@ func TestGetGivesUpOnGatewayError(t *testing.T) {
 	var waits []time.Duration
 	c.sleep = func(d time.Duration) { waits = append(waits, d) }
 	_, _, err := c.Get("/admin/v1/settings", nil, PermSettings)
-	require.ErrorIs(t, err, llx.ErrTargetUnavailable)
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 1+gatewayRetries, calls)
 	assert.Equal(t, []time.Duration{gatewayBackoff, 2 * gatewayBackoff}, waits)
 }
@@ -287,7 +288,8 @@ func TestGetDoesNotRetryServerError(t *testing.T) {
 		writeJSON(w, 500, map[string]any{"stat": "FAIL", "message": "boom"})
 	})
 	_, _, err := c.Get("/admin/v1/settings", nil, PermSettings)
-	require.ErrorIs(t, err, llx.ErrTargetUnavailable)
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 1, calls)
 }
 

@@ -4997,6 +4997,24 @@ alicloud.polardb.knowledgeBase @defaults("name knowledgeBaseId knowledgeBaseType
   totalSizeBytes int
   // When the knowledge base was created
   createTime time
+  // Accounts that administer the knowledge base
+  administrators() []string
+  // Whether documents are audited in a staging area before they are published
+  //
+  // Null when the API does not report it.
+  stagingAuditEnabled() bool
+  // Index mode: shared, or dedicated to this knowledge base
+  //
+  // Null when the API does not report it.
+  indexMode() string
+  // Model that turns the documents into vectors, for example text-embedding-v4
+  //
+  // Document content is sent to this model. Null when the API does not report it.
+  embeddingModel() string
+  // Model that reranks search results, for example qwen3-vl-rerank
+  //
+  // Null when the API does not report it.
+  rerankModel() string
   // Synchronization links that feed content into the knowledge base
   //
   // Empty when nothing is synchronized in. Each link pulls a directory from an
@@ -6857,6 +6875,10 @@ alicloud.alb.listener {
   idleTimeout int
   // Request timeout in seconds
   requestTimeout int
+  // Timeout for connecting to a backend server, in seconds
+  //
+  // Null when the API does not report it.
+  connectTimeoutSeconds int
   // Tags applied to the listener
   tags map[string]string
   // Server certificate IDs presented by the listener
@@ -6920,6 +6942,8 @@ alicloud.alb.serverGroup {
   stickySessionEnabled bool
   // Session stickiness type, either Insert or Server
   stickySessionType string
+  // Connection settings toward the backend servers, for example RequestTimeout
+  connectionSettings map[string]string
   // Servers in the group
   //
   // What the load balancer forwards to. An internet-facing ALB makes every one
@@ -7322,6 +7346,10 @@ alicloud.fc.function {
   //
   // True when the function may reach the public internet for outbound requests.
   internetAccess bool
+  // Whether the security guard is enabled for the function
+  //
+  // Null when the function has no security guard configuration.
+  securityGuardEnabled bool
   // Maximum number of concurrent requests handled by one instance
   instanceConcurrency int
   // ID of the resource group the function belongs to
@@ -11389,6 +11417,14 @@ alicloud.modelStudio.workspace {
   apiHost string
   // Time the workspace was created
   createTime time
+  // Whether calls to the models are recorded in the audit log
+  //
+  // Null when the workspace has no audit log setting.
+  auditLogEnabled() bool
+  // Whether the inputs and outputs of model calls are recorded in the inference log
+  //
+  // Null when the workspace has no inference log setting.
+  inferenceLogEnabled() bool
   // API keys created in the workspace
   apiKeys() []alicloud.modelStudio.apiKey
 }

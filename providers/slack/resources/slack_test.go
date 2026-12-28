@@ -128,6 +128,14 @@ func TestNewTopicAndPurpose(t *testing.T) {
 	if purpose.LastSet == nil || !purpose.LastSet.Equal(want) {
 		t.Errorf("purpose.LastSet = %v, want %v", purpose.LastSet, want)
 	}
+
+	// Synthetic: a topic and a purpose that were never set.
+	if got := newTopic(slack.Topic{}).LastSet; got != nil {
+		t.Errorf("topic.LastSet = %v, want null", got)
+	}
+	if got := newPurpose(slack.Purpose{}).LastSet; got != nil {
+		t.Errorf("purpose.LastSet = %v, want null", got)
+	}
 }
 
 func TestWalkCursor(t *testing.T) {

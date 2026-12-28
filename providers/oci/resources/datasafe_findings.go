@@ -136,8 +136,8 @@ func (o *mqlOciDataSafeSecurityAssessment) findings() ([]any, error) {
 		return resp.Items, resp.OpcNextPage, nil
 	})
 	if err != nil {
-		// Deliberately not swallowed. The sibling Data Safe listers tolerate a
-		// per-region failure because a region without Data Safe is an expected
+		// Deliberately not swallowed. The sibling Data Safe listers skip a
+		// region that answers 404 because a region without Data Safe is an expected
 		// absence, but an assessment that was just listed exists by
 		// construction - so a failure here is a real one, and answering it with
 		// an empty list would report an assessment with failing checks as an

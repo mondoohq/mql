@@ -80,6 +80,7 @@ func (r *mqlAlicloudRedis) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Redis", "kvstore:DescribeInstances")
 	for _, region := range regions {
 		client, err := conn.RedisClient(region)
 		if err != nil {
@@ -95,11 +96,12 @@ func (r *mqlAlicloudRedis) instances() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// Skip regions that reject the call (for example a region the
-				// account has not activated the service in) rather than failing
-				// the whole listing.
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Instances == nil {
 				break
 			}
@@ -128,7 +130,7 @@ func (r *mqlAlicloudRedis) instances() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // newRedisInstance builds a fully populated alicloud.redis.instance from a
@@ -537,6 +539,7 @@ func (r *mqlAlicloudRedis) aiGateways() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Tair AI gateway", "kvstore:DescribeTairAIGatewayInstances")
 	for _, region := range regions {
 		client, err := conn.RedisClient(region)
 		if err != nil {
@@ -552,9 +555,12 @@ func (r *mqlAlicloudRedis) aiGateways() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				logSkippedRegion(err, "Tair AI gateway", region)
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Instances == nil {
 				break
 			}
@@ -581,7 +587,7 @@ func (r *mqlAlicloudRedis) aiGateways() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.AiGateways)
 }
 
 // redisAiGatewayTags flattens the AI gateway tag list into a string map.

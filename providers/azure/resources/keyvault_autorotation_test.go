@@ -4,11 +4,18 @@
 package resources
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
+	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestKeyVaultAutorotationDoesNotAliasAcrossVaults pins the defect directly: the
@@ -83,4 +90,66 @@ func TestKeyVaultAutorotationIDDoesNotDependOnParsing(t *testing.T) {
 		require.NoError(t, err, "an unparseable identifier must not fail the resource: %q", kid)
 		assert.Equal(t, kid, r.(*mqlAzureSubscriptionKeyVaultServiceKeyAutorotation).MqlID())
 	}
+}
+
+// Synthetic: the Key Vault answers are built by hand; none was recorded.
+func TestKeyAutorotationEnabled(t *testing.T) {
+	const kid = "https://vault.vault.azure.net/keys/signing"
+	rotate := []*azkeys.LifetimeAction{
+		{Action: &azkeys.LifetimeActionType{Type: to.Ptr(azkeys.KeyRotationPolicyActionNotify)}},
+		{Action: &azkeys.LifetimeActionType{Type: to.Ptr(azkeys.KeyRotationPolicyActionRotate)}},
+	}
+	status := func(code int) error { return &azcore.ResponseError{StatusCode: code} }
+
+	// row builds the resource the way autorotation() does, so that an error on
+	// the field is also shown not to fail the row.
+	row := func(t *testing.T, enabled *llx.RawData) *mqlAzureSubscriptionKeyVaultServiceKeyAutorotation {
+		r, err := CreateResource(cacheIDTestRuntime(), "azure.subscription.keyVaultService.key.autorotation",
+			map[string]*llx.RawData{"kid": llx.StringData(kid), "enabled": enabled})
+		require.NoError(t, err)
+		return r.(*mqlAzureSubscriptionKeyVaultServiceKeyAutorotation)
+	}
+
+	t.Run("policy that rotates", func(t *testing.T) {
+		got := row(t, keyAutorotationEnabled(kid, rotate, nil))
+		assert.True(t, got.Enabled.Data)
+	})
+
+	for name, err := range map[string]error{"policy that only notifies": nil, "no policy": status(http.StatusNotFound)} {
+		t.Run(name, func(t *testing.T) {
+			var actions []*azkeys.LifetimeAction
+			if err == nil {
+				actions = rotate[:1]
+			}
+			got := row(t, keyAutorotationEnabled(kid, actions, err))
+			assert.NoError(t, got.Enabled.Error)
+			assert.False(t, got.Enabled.IsNull())
+			assert.False(t, got.Enabled.Data)
+		})
+	}
+
+	for name, err := range map[string]error{
+		"throttled": status(http.StatusTooManyRequests),
+		"5xx":       status(http.StatusInternalServerError),
+		"transport": errors.New("connection reset"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := row(t, keyAutorotationEnabled(kid, nil, err))
+			assert.ErrorIs(t, got.Enabled.Error, err)
+			assert.True(t, got.Enabled.IsNull())
+		})
+	}
+
+	t.Run("refused", func(t *testing.T) {
+		t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		got := row(t, keyAutorotationEnabled(kid, nil, status(http.StatusForbidden)))
+		assert.NoError(t, got.Enabled.Error)
+		assert.True(t, got.Enabled.IsNull())
+
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		got = row(t, keyAutorotationEnabled(kid, nil, status(http.StatusForbidden)))
+		assert.ErrorIs(t, got.Enabled.Error, llx.ErrForbidden)
+	})
 }

@@ -40,6 +40,7 @@ func (r *mqlAlicloudFc) functions() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("Function Compute", "fc:ListFunctions")
 	for _, region := range regions {
 		client, err := conn.FcClient(region)
 		if err != nil {
@@ -47,21 +48,18 @@ func (r *mqlAlicloudFc) functions() ([]any, error) {
 		}
 
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListFunctions(&fcclient.ListFunctionsRequest{
 				Limit:     tea.Int32(100),
 				NextToken: nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					// the region may not have FC enabled or the credential may
-					// lack access there; skip it rather than failing the scan
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -86,7 +84,7 @@ func (r *mqlAlicloudFc) functions() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Functions)
 }
 
 // mqlAlicloudFcFunctionInternal caches the identifiers for the typed
@@ -138,7 +136,13 @@ func newFcFunction(runtime *plugin.Runtime, region string, fn *fcclient.Function
 		containerImage = tea.StringValue(fn.CustomContainerConfig.Image)
 	}
 
+	securityGuard := llx.NilData
+	if fn.SecurityGuardConfig != nil {
+		securityGuard = llx.BoolDataPtr(fn.SecurityGuardConfig.Enable)
+	}
+
 	resource, err := CreateResource(runtime, "alicloud.fc.function", map[string]*llx.RawData{
+		"securityGuardEnabled": securityGuard,
 		"__id":                 llx.StringData(region + "/" + functionName),
 		"regionId":             llx.StringData(region),
 		"functionName":         llx.StringData(functionName),

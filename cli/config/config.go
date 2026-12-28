@@ -109,7 +109,8 @@ func InitViperConfig() {
 	} else {
 		Source = "default"
 	}
-	if strings.HasPrefix(Path, AWS_SSM_PARAMETERSTORE_PREFIX) {
+	remoteConfig := strings.HasPrefix(Path, AWS_SSM_PARAMETERSTORE_PREFIX)
+	if remoteConfig {
 		err := loadAwsSSMParameterStore(Path)
 		if err != nil {
 			LoadedConfig = false
@@ -124,7 +125,7 @@ func InitViperConfig() {
 		Path = autodetectConfig()
 	}
 
-	if Source != configSourceBase64 {
+	if Source != configSourceBase64 && !remoteConfig {
 		// we set this here, so that sub commands that rely on writing config, can use the default config
 		viper.SetConfigFile(Path)
 
@@ -140,6 +141,9 @@ func InitViperConfig() {
 			}
 		}
 	}
+
+	// accept the camelCase spelling of the service account keys
+	normalizeCredentialKeys()
 
 	// by default it uses console output, for production we may want to set it to json output
 	if viper.GetString("log.format") == "json" {
@@ -226,7 +230,11 @@ func displayUsedConfig(missingFileOK bool) {
 			log.Warn().Msg("could not load configuration file " + UserProvidedPath)
 		}
 	} else if LoadedConfig {
-		log.Info().Msg("loaded configuration from " + viper.ConfigFileUsed() + " " + describeSource(Source))
+		used := viper.ConfigFileUsed()
+		if used == "" {
+			used = Path // a remote configuration has no file
+		}
+		log.Info().Msg("loaded configuration from " + used + " " + describeSource(Source))
 	} else if Source == configSourceBase64 {
 		log.Info().Msg("loaded configuration from " + Source)
 	} else {

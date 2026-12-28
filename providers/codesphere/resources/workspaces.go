@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	cs "github.com/codesphere-cloud/cs-go/api/openapi_client"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/codesphere/connection"
@@ -65,19 +64,7 @@ func (r *mqlCodesphere) workspaces() ([]any, error) {
 	if rgs.Error != nil {
 		return nil, rgs.Error
 	}
-	res := []any{}
-	for _, it := range rgs.Data {
-		rg := it.(*mqlCodesphereResourceGroup)
-		list := rg.GetWorkspaces()
-		if list.Error != nil {
-			// A refused resource group is a gap in that partition, not a failure
-			// of the whole list (ADR 046 §8).
-			log.Debug().Err(list.Error).Int64("resourceGroup", rg.Id.Data).Msg("codesphere> skipping workspaces of resource group")
-			continue
-		}
-		res = append(res, list.Data...)
-	}
-	return res, nil
+	return collectFromResourceGroups(rgs.Data, "workspaces", (*mqlCodesphereResourceGroup).GetWorkspaces)
 }
 
 // initCodesphereWorkspace resolves a workspace by ID, from the scope of a
