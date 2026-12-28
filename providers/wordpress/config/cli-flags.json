@@ -1,0 +1,22 @@
+{
+  "connectors": [
+    {
+      "name": "wordpress",
+      "flags": [
+        {
+          "long": "application-password",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "user",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
