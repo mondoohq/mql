@@ -1,0 +1,73 @@
+{
+    "_meta": {
+        "hostvars": {
+            "bigpw": {
+                "ansible_password": 1234567890123456789
+            },
+            "bool1": {
+                "ansible_become": true,
+                "ansible_become_exe": "/opt/bin/sudo",
+                "ansible_become_password": "secret"
+            },
+            "numpw": {
+                "ansible_password": 12345,
+                "ansible_port": 2222
+            },
+            "off1": {
+                "ansible_become": "no"
+            },
+            "off2": {
+                "ansible_become": 0
+            },
+            "on1": {
+                "ansible_become": "yes",
+                "ansible_become_user": "postgres"
+            },
+            "on2": {
+                "ansible_become": "true"
+            },
+            "on3": {
+                "ansible_become": 1,
+                "ansible_become_method": "community.general.doas"
+            },
+            "port1": {
+                "ansible_port": "2222",
+                "ansible_user": null
+            },
+            "tmpl1": {
+                "ansible_become": "{{ needs_root }}"
+            },
+            "win1": {
+                "ansible_become": true,
+                "ansible_become_method": "runas",
+                "ansible_connection": "winrm"
+            }
+        },
+        "profile": "inventory_legacy"
+    },
+    "all": {
+        "children": [
+            "ungrouped",
+            "web"
+        ]
+    },
+    "ungrouped": {
+        "hosts": [
+            "bool1",
+            "port1",
+            "tmpl1",
+            "win1",
+            "bigpw"
+        ]
+    },
+    "web": {
+        "hosts": [
+            "on1",
+            "on2",
+            "on3",
+            "off1",
+            "off2",
+            "numpw"
+        ]
+    }
+}
