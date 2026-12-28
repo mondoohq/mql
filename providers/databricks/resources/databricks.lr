@@ -482,6 +482,11 @@ databricks.workspaceConf @defaults("tokensEnabled ipAccessListsEnabled") {
   // RESTRICT_TOKENS_AND_JOB_RUN_AS limits what workspace admins may do with
   // personal access tokens and job run-as identities.
   restrictWorkspaceAdminsStatus() string
+  // Whether workspace admins are barred from creating discovery domains
+  //
+  // Independent of restrictWorkspaceAdminsStatus: the restriction holds even
+  // when that status is ALLOW_ALL. Null when the setting cannot be read.
+  adminDomainCreationDisabled() bool
   // Whether automatic cluster update is enabled, auto-restarting clusters to apply security updates
   automaticClusterUpdateEnabled() bool
   // Whether legacy access to the workspace is disabled
@@ -2151,6 +2156,12 @@ private databricks.job.task @defaults("taskKey taskType") {
   timeoutSeconds int
   // Key of the job cluster the task runs on, empty when it does not use one
   jobClusterKey string
+  // GPU pool the task's serverless GPU workload runs on
+  //
+  // The ID of a GPU pool, AUTO when any accessible pool may be used, or
+  // ON_DEMAND for on-demand capacity. Empty when the task does not set one,
+  // in which case the notebook's or the workspace's setting applies.
+  acceleratorPoolId string
   // Key of the job's environment variable entry the task runs with, empty when it uses none
   environmentVariablesKey string
   // Long-lived cluster the task runs on
@@ -2793,6 +2804,16 @@ databricks.app @defaults("name computeState url") {
   // Such as MEDIUM, LARGE, or XLARGE. Empty for an app in a space, which runs
   // on the space's compute.
   computeSize string
+  // Kind of compute requested for the app
+  //
+  // Either LIQUID or PROVISIONED. LIQUID is available only to an app in a
+  // space. Empty when the app was created without a choice.
+  computeType string
+  // Kind of compute the app runs on
+  //
+  // Either LIQUID or PROVISIONED. Empty for a micro app, which is what an app
+  // in a space becomes when it is created without a compute type.
+  effectiveComputeType string
   // State of the compute running the app
   //
   // Such as ACTIVE, STARTING, STOPPED, UPDATING, or ERROR.
