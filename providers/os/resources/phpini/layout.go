@@ -243,65 +243,76 @@ var fpmDirective = regexp.MustCompile(`^php_(admin_)?(value|flag)\[([^\]]+)\]$`)
 // the files its include lines name, in the order PHP-FPM reads them. A pool
 // set in several files, such as www in the official images' www.conf and
 // zz-docker.conf, is one pool.
+// fpmIncludeDepth is how many files deep PHP-FPM reads: the main file and four
+// levels of includes. Past that it refuses to start.
+const fpmIncludeDepth = 5
+
+// fpmLine is one line of a PHP-FPM configuration and the file it is in.
+type fpmLine struct {
+	Entry
+	file string
+}
+
 func readFpm(fs afero.Fs, conf string) []pool {
-	files := []string{conf}
-	parsed := map[string][]Entry{}
-	read := func(f string) []Entry {
+	// PHP-FPM reads an include where it stands, in every file it reads, so
+	// the included lines come before the rest of the including file. A file
+	// without a [pool] header of its own goes on in the pool that was open.
+	var lines []fpmLine
+	section := ""
+	var walk func(f string, depth int)
+	walk = func(f string, depth int) {
+		if depth >= fpmIncludeDepth {
+			return
+		}
 		data, err := afero.ReadFile(fs, f)
 		if err != nil {
-			return nil
+			return
 		}
-		return Parse(string(data))
-	}
-	parsed[conf] = read(conf)
-	for _, e := range parsed[conf] {
-		if e.Key != "include" || e.Value == "" {
-			continue
-		}
-		pattern := e.Value
-		if !path.IsAbs(pattern) {
-			// PHP-FPM reads a relative include against its prefix.
-			prefix := "/usr"
-			if strings.HasPrefix(conf, "/usr/local/") {
-				prefix = "/usr/local"
+		for _, e := range Parse(string(data)) {
+			if e.Section != "" {
+				section = e.Section
 			}
-			pattern = path.Join(prefix, pattern)
-		}
-		matches, _ := afero.Glob(fs, pattern)
-		sort.Strings(matches)
-		for _, m := range matches {
-			if _, seen := parsed[m]; !seen {
-				parsed[m] = read(m)
-				files = append(files, m)
+			e.Section = section
+			if e.Key != "include" {
+				lines = append(lines, fpmLine{Entry: e, file: f})
+				continue
+			}
+			if e.Value == "" {
+				continue
+			}
+			matches, _ := afero.Glob(fs, fpmIncludePath(e.Value, conf))
+			sort.Strings(matches)
+			for _, m := range matches {
+				walk(m, depth+1)
 			}
 		}
 	}
+	walk(conf, 0)
 
 	var pools []*pool
 	byName := map[string]*pool{}
-	for _, f := range files {
-		for _, e := range parsed[f] {
-			if e.Section == "" || strings.EqualFold(e.Section, "global") {
-				continue
-			}
-			p := byName[e.Section]
-			if p == nil {
-				p = &pool{name: e.Section, values: map[string]string{}, admin: map[string]string{}}
-				byName[e.Section] = p
-				pools = append(pools, p)
-			}
-			if !slices.Contains(p.files, f) {
-				p.files = append(p.files, f)
-			}
-			m := fpmDirective.FindStringSubmatch(e.Key)
-			if m == nil {
-				continue
-			}
-			if m[1] != "" {
-				p.admin[m[3]] = e.Value
-			} else {
-				p.values[m[3]] = e.Value
-			}
+	for _, l := range lines {
+		e, f := l.Entry, l.file
+		if e.Section == "" || strings.EqualFold(e.Section, "global") {
+			continue
+		}
+		p := byName[e.Section]
+		if p == nil {
+			p = &pool{name: e.Section, values: map[string]string{}, admin: map[string]string{}}
+			byName[e.Section] = p
+			pools = append(pools, p)
+		}
+		if !slices.Contains(p.files, f) {
+			p.files = append(p.files, f)
+		}
+		m := fpmDirective.FindStringSubmatch(e.Key)
+		if m == nil {
+			continue
+		}
+		if m[1] != "" {
+			p.admin[m[3]] = e.Value
+		} else {
+			p.values[m[3]] = e.Value
 		}
 	}
 	out := make([]pool, 0, len(pools))
@@ -309,4 +320,20 @@ func readFpm(fs afero.Fs, conf string) []pool {
 		out = append(out, *p)
 	}
 	return out
+}
+
+// fpmIncludePath is where PHP-FPM looks for an include. A relative one is read
+// against its prefix: the -p flag, or else the prefix it was built with. That
+// is /usr for distribution packages and /usr/local for the official image,
+// told apart by where the main file is. A build with another prefix, or one
+// started with -p, is not covered.
+func fpmIncludePath(include, conf string) string {
+	if path.IsAbs(include) {
+		return include
+	}
+	prefix := "/usr"
+	if strings.HasPrefix(conf, "/usr/local/") {
+		prefix = "/usr/local"
+	}
+	return path.Join(prefix, include)
 }

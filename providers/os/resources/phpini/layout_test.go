@@ -4,6 +4,7 @@
 package phpini
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -189,6 +190,65 @@ func TestPoolOverrides(t *testing.T) {
 	admin := find(t, configs, "fpm", "admin")
 	assert.False(t, typed(admin).displayErrors)
 	assert.True(t, typed(admin).exposePhp)
+}
+
+func TestPoolNestedIncludes(t *testing.T) {
+	// Synthetic: PHP-FPM reads an include in every file it reads and where
+	// the include stands (fpm_conf_load_ini_file in php-src). Here the pool
+	// file includes an overrides directory, a line after the include in
+	// php-fpm.conf comes after the pool, and the overrides file has no
+	// [pool] header, so it goes on in the pool that included it.
+	fs := afero.NewMemMapFs()
+	files := map[string]string{
+		"/etc/php/8.3/fpm/php.ini":                "display_errors = Off\nexpose_php = Off\n",
+		"/etc/php/8.3/fpm/php-fpm.conf":           "[global]\ninclude=/etc/php/8.3/fpm/pool.d/*.conf\n[shop]\nphp_admin_flag[expose_php] = on\n",
+		"/etc/php/8.3/fpm/pool.d/shop.conf":       "[shop]\nphp_admin_flag[expose_php] = off\ninclude=/etc/php/8.3/fpm/overrides/*.conf\n",
+		"/etc/php/8.3/fpm/overrides/display.conf": "php_flag[display_errors] = on\n",
+	}
+	for p, c := range files {
+		require.NoError(t, afero.WriteFile(fs, p, []byte(c), 0o644))
+	}
+	configs := Discover(fs)
+	require.Len(t, configs, 1)
+
+	shop := find(t, configs, "fpm", "shop")
+	assert.True(t, typed(shop).displayErrors)
+	assert.True(t, typed(shop).exposePhp)
+	assert.Equal(t, []string{
+		"/etc/php/8.3/fpm/php.ini",
+		"/etc/php/8.3/fpm/pool.d/shop.conf",
+		"/etc/php/8.3/fpm/overrides/display.conf",
+		"/etc/php/8.3/fpm/php-fpm.conf",
+	}, shop.Files)
+}
+
+func TestPoolIncludeDepth(t *testing.T) {
+	// Synthetic: PHP-FPM reads five files deep at most
+	// ("failed to include more than 5 files recursively"), so a sixth level
+	// is never part of the pool.
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/etc/php/8.3/fpm/php.ini", []byte("display_errors = Off\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/etc/php/8.3/fpm/php-fpm.conf", []byte("[shop]\nlisten = /run/shop.sock\ninclude=/etc/php/8.3/fpm/1.conf\n"), 0o644))
+	for i := 1; i <= 4; i++ {
+		next := fmt.Sprintf("include=/etc/php/8.3/fpm/%d.conf\n", i+1)
+		require.NoError(t, afero.WriteFile(fs, fmt.Sprintf("/etc/php/8.3/fpm/%d.conf", i), []byte(next), 0o644))
+	}
+	require.NoError(t, afero.WriteFile(fs, "/etc/php/8.3/fpm/5.conf", []byte("php_flag[display_errors] = on\n"), 0o644))
+	configs := Discover(fs)
+	require.Len(t, configs, 1)
+	assert.False(t, typed(find(t, configs, "fpm", "shop")).displayErrors)
+
+	// One level less is read.
+	require.NoError(t, afero.WriteFile(fs, "/etc/php/8.3/fpm/4.conf", []byte("php_flag[display_errors] = on\n"), 0o644))
+	assert.True(t, typed(find(t, Discover(fs), "fpm", "shop")).displayErrors)
+}
+
+func TestFpmIncludePath(t *testing.T) {
+	// Synthetic: a relative include is read against the prefix, /usr for a
+	// distribution package and /usr/local for the official image.
+	assert.Equal(t, "/etc/php-fpm.d/*.conf", fpmIncludePath("/etc/php-fpm.d/*.conf", "/etc/php-fpm.conf"))
+	assert.Equal(t, "/usr/etc/php-fpm.d/*.conf", fpmIncludePath("etc/php-fpm.d/*.conf", "/etc/php-fpm.conf"))
+	assert.Equal(t, "/usr/local/etc/php-fpm.d/*.conf", fpmIncludePath("etc/php-fpm.d/*.conf", "/usr/local/etc/php-fpm.conf"))
 }
 
 func TestDiscoverNothing(t *testing.T) {
