@@ -3,7 +3,12 @@
 
 package resources
 
-import "golang.org/x/sync/errgroup"
+import (
+	"fmt"
+
+	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/errgroup"
+)
 
 // locationFanOutLimit bounds how many locations one lister asks at a time.
 const locationFanOutLimit = 10
@@ -47,6 +52,47 @@ func fanOutAll[S, T any](items []S, list func(S) ([]T, error)) ([]T, error) {
 			return nil, r.err
 		}
 		res = append(res, r.items...)
+	}
+	return res, nil
+}
+
+// fanOutLocations is fanOut for a list accessor of a location-scoped API.
+//
+// A location that refuses the call or does not serve the API is logged and
+// skipped, keeping what the others returned and what it had returned itself
+// (ADR 046 section 8). When every location failed that way and at least one of
+// them refused, the refusal goes through listRefusal. Any other error, such as
+// an exhausted quota, a 5xx or a timeout, fails the list: a list that is short
+// because a call failed looks the same as a complete one.
+//
+// Entries of locations that are not strings are ignored.
+func fanOutLocations(locations []any, kind, permission string, list func(location string) ([]any, error)) ([]any, error) {
+	names := make([]string, 0, len(locations))
+	for _, l := range locations {
+		if name, ok := l.(string); ok {
+			names = append(names, name)
+		}
+	}
+
+	var res []any
+	var refused error
+	answered := 0
+	for i, r := range fanOut(names, list) {
+		if r.err != nil {
+			if !isInapplicable(r.err) {
+				return nil, fmt.Errorf("could not list %s in location %s: %w", kind, names[i], r.err)
+			}
+			log.Warn().Err(r.err).Str("location", names[i]).Msg("could not list " + kind + ", skipping location")
+			if refused == nil && classifyRefusal(r.err) != nil {
+				refused = r.err
+			}
+		} else {
+			answered++
+		}
+		res = append(res, r.items...)
+	}
+	if answered == 0 && len(res) == 0 && refused != nil {
+		return listRefusal(refused, "could not list "+kind+" in any location", permission)
 	}
 	return res, nil
 }
