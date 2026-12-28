@@ -364,6 +364,112 @@ func (o *mqlAivenOrganization) permissions() ([]any, error) {
 	return newPermissions(o.MqlRuntime, o.Id.Data, string(organization.ResourceTypeOrganization), o.Id.Data, perms)
 }
 
+// auditLogPageSize is the number of audit log entries asked for per request.
+const auditLogPageSize = 100
+
+// listAuditLog walks the organization's audit log over the API's default
+// window, the last 30 days, newest entry first. The first request states the
+// order; every later one carries only the cursor, which encodes it.
+func listAuditLog(conn *connection.AivenConnection, orgID string) ([]organization.EventOut, error) {
+	res := []organization.EventOut{}
+	in := &organization.OrganizationEventLogsGetIn{
+		Limit:   new(auditLogPageSize),
+		OrderBy: organization.OrderByTypeCreateTimeDesc,
+	}
+	seen := map[string]struct{}{}
+	for {
+		page, err := conn.Client().OrganizationEventLogsGet(context.Background(), orgID, in)
+		if err != nil {
+			return nil, connection.Classify(err)
+		}
+		res = append(res, page.Events...)
+		next := strPtr(page.Next)
+		if next == "" {
+			return res, nil
+		}
+		if _, dup := seen[next]; dup {
+			return nil, fmt.Errorf("aiven: the audit log of organization %s returned the same page cursor twice", orgID)
+		}
+		seen[next] = struct{}{}
+		in = &organization.OrganizationEventLogsGetIn{Limit: new(auditLogPageSize), Cursor: &next}
+	}
+}
+
+func (o *mqlAivenOrganization) auditLog() ([]any, error) {
+	events, err := listAuditLog(aivenConn(o.MqlRuntime), o.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(events))
+	for i := range events {
+		e := events[i]
+		metadata := llx.NilData
+		if e.Metadata != nil {
+			metadata = llx.DictData(e.Metadata)
+		}
+		r, err := CreateResource(o.MqlRuntime, "aiven.organization.auditLogEntry", map[string]*llx.RawData{
+			"__id":      llx.StringData(o.Id.Data + "/auditLog/" + e.LogEntryId),
+			"id":        llx.StringData(e.LogEntryId),
+			"eventType": llx.StringData(e.EventType),
+			"summary":   llx.StringData(e.Summary),
+			"createdAt": timeData(e.CreateTime),
+			"actorName": llx.StringDataPtr(e.Actor),
+			"projectId": llx.StringDataPtr(e.ProjectId),
+			"serviceId": llx.StringDataPtr(e.ServiceId),
+			"unitId":    llx.StringDataPtr(e.UnitId),
+			"metadata":  metadata,
+		})
+		if err != nil {
+			return nil, err
+		}
+		entry := r.(*mqlAivenOrganizationAuditLogEntry)
+		entry.orgID = o.Id.Data
+		entry.actorUserID = strPtr(e.ActorUserId)
+		entry.billingGroupID = strPtr(e.BillingGroupId)
+		res = append(res, entry)
+	}
+	return res, nil
+}
+
+type mqlAivenOrganizationAuditLogEntryInternal struct {
+	orgID          string
+	actorUserID    string
+	billingGroupID string
+}
+
+func (e *mqlAivenOrganizationAuditLogEntry) actor() (*mqlAivenOrganizationUser, error) {
+	if e.actorUserID == "" {
+		setNull(&e.Actor)
+		return nil, nil
+	}
+	u, err := orgUserByID(e.MqlRuntime, e.orgID, e.actorUserID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		setNull(&e.Actor)
+	}
+	return u, nil
+}
+
+// billingGroup resolves the billing group from the cached project list, which
+// is where the provider learns a billing group's name.
+func (e *mqlAivenOrganizationAuditLogEntry) billingGroup() (*mqlAivenBillingGroup, error) {
+	if e.billingGroupID != "" {
+		projects, err := listProjects(aivenConn(e.MqlRuntime))
+		if err != nil {
+			return nil, err
+		}
+		for i := range projects {
+			if projects[i].BillingGroupId == e.billingGroupID {
+				return newBillingGroup(e.MqlRuntime, projects[i].BillingGroupId, projects[i].BillingGroupName)
+			}
+		}
+	}
+	setNull(&e.BillingGroup)
+	return nil, nil
+}
+
 func (o *mqlAivenOrganization) projects() ([]any, error) {
 	projects, err := listProjects(aivenConn(o.MqlRuntime))
 	if err != nil {
