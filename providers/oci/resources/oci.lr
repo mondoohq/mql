@@ -6633,6 +6633,21 @@ private oci.queue.queue @defaults("name state") {
   timeoutInSeconds() int
   // Delivery attempts before a message moves to the dead-letter queue
   deadLetterQueueDeliveryCount() int
+  // Queue type: STANDARD, or FIFO for ordered delivery
+  type string
+  // Whether a FIFO queue detects duplicates by the content of the message
+  //
+  // When true, a message without a deduplication ID is compared by its
+  // payload. Null for a queue that is not FIFO.
+  contentBasedDeduplicationEnabled bool
+  // How long a FIFO queue remembers a message to detect duplicates, in seconds
+  //
+  // Null for a queue that is not FIFO.
+  deduplicationWindowSeconds int
+  // Messages a FIFO queue lets be in flight at once per channel
+  //
+  // Null for a queue that is not FIFO.
+  maxInflightPerChannel int
   // Capabilities enabled on the queue (CONSUMER_GROUPS, LARGE_MESSAGES)
   capabilities []string
   // Lifecycle state (CREATING, UPDATING, ACTIVE, INACTIVE, DELETING, DELETED, FAILED)
@@ -7697,6 +7712,11 @@ private oci.networkFirewall.policy @defaults("name") {
   // Named groups of URL patterns evaluated against the HTTP(S) request target
   // of decrypted traffic.
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profiles the policy's security rules apply
+  //
+  // Each profile allows, alerts on or blocks traffic by URL list and by
+  // predefined URL category. A security rule names the profile it applies.
+  urlFilteringProfiles() []oci.networkFirewall.policy.urlFilteringProfile
   // Services the policy's rules match on
   //
   // Named TCP or UDP port ranges. Together with applications these define the
@@ -7786,6 +7806,10 @@ private oci.networkFirewall.policy.securityRule @defaults("name action inspectio
   services() []oci.networkFirewall.policy.service
   // URL pattern lists the rule matches
   urlLists() []oci.networkFirewall.policy.urlList
+  // URL filtering profile the rule applies to matching traffic
+  //
+  // Null when the rule applies none.
+  urlFilteringProfile() oci.networkFirewall.policy.urlFilteringProfile
 }
 
 // Named group of addresses in a network firewall policy
@@ -7829,6 +7853,42 @@ private oci.networkFirewall.policy.urlList @defaults("name totalUrls") {
   // Each entry: {type, pattern}, where a `SIMPLE` type pattern may use `*` as
   // a leading wildcard for subdomains and a trailing wildcard for paths.
   urls() []dict
+}
+
+// OCI network firewall URL filtering profile
+//
+// What happens to web traffic by URL list and predefined URL category, along
+// with safe search enforcement and what is logged. A profile has an effect
+// only through the security rules that apply it.
+private oci.networkFirewall.policy.urlFilteringProfile @defaults("name safeSearchEnabled") {
+  // Name of the profile, unique within its policy
+  name string
+  // Description of the profile
+  description string
+  // Actions the profile takes, one for each URL list or predefined category
+  categoryActions() []oci.networkFirewall.policy.urlFilteringProfile.categoryAction
+  // Whether search results are blocked unless the strictest safe search is on
+  safeSearchEnabled() bool
+  // Whether only the main page is logged, without the pages it embeds
+  containerPageOnlyLoggingEnabled() bool
+  // HTTP request headers that are logged, for example User-Agent
+  loggedHttpHeaders() []string
+}
+
+// Action of an OCI URL filtering profile on one URL list or predefined category
+private oci.networkFirewall.policy.urlFilteringProfile.categoryAction @defaults("type name action") {
+  // What the name refers to: URL_LIST or PRE_DEFINED_CATEGORY
+  //
+  // When both match a URL, the URL_LIST entry takes precedence.
+  type string
+  // Name of the URL list or predefined category
+  name string
+  // Action on matching traffic: ALLOW, ALERT, or BLOCK
+  action string
+  // URL pattern list the action applies to
+  //
+  // Null when the action applies to a predefined category.
+  urlList() oci.networkFirewall.policy.urlList
 }
 
 // TCP or UDP service in a network firewall policy
@@ -8000,6 +8060,18 @@ private oci.networkFirewall.policy.decryptionRule @defaults("name action decrypt
   decryptionProfile string
   // Name of the mapped secret holding the certificate used to decrypt
   secret string
+  // URL pattern lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that URL lists
+  // don't restrict the rule.
+  urlLists() []oci.networkFirewall.policy.urlList
+  // Predefined URL categories the rule matches
+  predefinedUrlCategories() []string
+  // Service lists the rule matches
+  //
+  // Empty when the rule matches on none of them, which means that the rule
+  // applies to every service.
+  serviceLists() []oci.networkFirewall.policy.serviceList
   // Position in the policy's evaluation order
   priorityOrder int
   // Rule description
@@ -12270,6 +12342,10 @@ private oci.ai.dataScience.notebookSession @defaults("name state") {
   //
   // Null when the session is not reached through a private endpoint.
   privateEndpoint() oci.ai.dataScience.privateEndpoint
+  // Public keys, in OpenSSH format, that may open an SSH connection to the session
+  sshPublicKeys() []string
+  // Ports of the session exposed over its URL, keyed by URI path prefix
+  portMappings() map[string]int
   // URL used to access the session
   notebookSessionUrl string
   // Lifecycle state (e.g., CREATING, ACTIVE, DELETING, DELETED, FAILED, INACTIVE, UPDATING)
