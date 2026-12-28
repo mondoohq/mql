@@ -472,6 +472,19 @@ func TestString_Methods(t *testing.T) {
 			Expectation: []any{"hello", "world"},
 		},
 		{
+			Code:        "'he\r\nll\r\no'.lines",
+			Expectation: []any{"he", "ll", "o"},
+		},
+		{
+			// only a carriage return that ends a line is part of the line break
+			Code:        "'a\rb\r\n\r\nc\r'.lines",
+			Expectation: []any{"a\rb", "", "c\r"},
+		},
+		{
+			Code:        "parse.json(content: '{\"a\": \"he\\r\\nll\"}').params['a'].lines",
+			Expectation: []any{"he", "ll"},
+		},
+		{
 			Code:        "'he\nll\no'.lines",
 			Expectation: []any{"he", "ll", "o"},
 		},
