@@ -94,6 +94,35 @@ func TestRemoveRuntime_PlatformId(t *testing.T) {
 	assert.Contains(t, c.runtimes, "platformId2")
 }
 
+// A builtin provider runs in this process and is not among the running ones, so
+// its connections can be open when the last provider process stops. Their IDs
+// must not be handed out again: a provider that knows the ID answers with the
+// runtime of the asset that is still open.
+func TestRemoveRuntime_KeepsConnectionIDsUnique(t *testing.T) {
+	plugin := NewMockProviderPlugin(gomock.NewController(t))
+	plugin.EXPECT().Shutdown(gomock.Any()).Times(1).Return(nil, nil)
+	external := &RunningProvider{ID: "external", Plugin: plugin}
+	c := &coordinator{
+		runningByID: map[string]*RunningProvider{external.ID: external},
+		runtimes:    map[string]*Runtime{},
+	}
+
+	open := c.NewRuntime()
+	open.AddConnectedProvider(&ConnectedProvider{Instance: &RunningProvider{ID: "builtin"}})
+	openID := c.NextConnectionId()
+
+	probe := c.NewRuntime()
+	probe.AddConnectedProvider(&ConnectedProvider{Instance: external})
+	probeID := c.NextConnectionId()
+	probe.isClosed = true
+	c.RemoveRuntime(probe)
+	require.Empty(t, c.runningByID, "the last provider process has stopped")
+
+	next := c.NextConnectionId()
+	assert.NotEqual(t, openID, next)
+	assert.NotEqual(t, probeID, next)
+}
+
 func TestRemoveRuntime_StopUnusedProvider(t *testing.T) {
 	ctrl := gomock.NewController(t)
 
