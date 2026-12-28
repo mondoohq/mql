@@ -338,3 +338,55 @@ func withStructuredErrors(t *testing.T, on bool) {
 		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
 	}
 }
+
+// Synthetic: record forms RFC 6376 sections 3.2 and 3.6.1 allow, next to other
+// TXT records that also use tag=value lists.
+func TestDkimRecordSelection(t *testing.T) {
+	const key = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+	const selector = "sel._domainkey.example.com"
+
+	tests := map[string]struct {
+		fqdn  string
+		txt   string
+		found bool
+		valid bool
+	}{
+		"versioned":                            {selector, "v=DKIM1; k=ed25519; p=" + key, true, true},
+		"versioned outside of _domainkey":      {"example.com", "v=DKIM1; k=ed25519; p=" + key, true, true},
+		"whitespace around the separators":     {selector, "v = DKIM1 ; k = ed25519 ; p = " + key, true, true},
+		"escaped tab":                          {selector, `v=DKIM1\009;\009k=ed25519; p=11qYAYKxCrfVS/7TyWQH\009Og7hcvPapiMlrwIaaPcHURo=`, true, true},
+		"no version":                           {selector, "k=ed25519; p=" + key, true, true},
+		"no version, trailing dot, upper case": {"SEL._DomainKey.example.com.", "k=ed25519; p=" + key, true, true},
+		"no version, revoked":                  {selector, "p=", true, false},
+		"no version outside of _domainkey":     {"example.com", "k=ed25519; p=" + key, false, false},
+		"no version and no key":                {selector, "t=y; o=~", false, false},
+		"version not first":                    {selector, "p=" + key + "; v=DKIM1", false, false},
+		"other version":                        {selector, "v=DKIM2; p=" + key, false, false},
+		"spf":                                  {selector, "v=spf1 include:example.net -all", false, false},
+		"dmarc":                                {selector, "v=DMARC1; p=reject", false, false},
+		"verification token":                   {selector, "example-site-verification=abc123", false, false},
+		"free text":                            {selector, "see p=1; thanks", false, false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			d := &mqlDns{
+				MqlRuntime: &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}},
+				Fqdn:       plugin.TValue[string]{Data: tc.fqdn, State: plugin.StateIsSet},
+			}
+			records, err := d.dkim(map[string]any{"TXT": map[string]any{
+				"name": tc.fqdn, "rCode": "NOERROR", "rData": []any{tc.txt},
+			}})
+			require.NoError(t, err)
+			if !tc.found {
+				assert.Empty(t, records)
+				return
+			}
+			require.Len(t, records, 1)
+			record := records[0].(*mqlDnsDkimRecord)
+			assert.Equal(t, tc.txt, record.DnsTxt.Data)
+			valid, err := record.valid()
+			require.NoError(t, err)
+			assert.Equal(t, tc.valid, valid)
+		})
+	}
+}

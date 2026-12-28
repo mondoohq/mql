@@ -386,6 +386,11 @@ func (d *mqlDnsMxRecord) smtp() (*mqlSmtp, error) {
 	return o.(*mqlSmtp), nil
 }
 
+// txtWhitespace decodes the tabs and line breaks of a TXT record, which the DNS
+// library returns as \DDD escapes. An escaped backslash is matched first, so the
+// digits after it are left alone.
+var txtWhitespace = strings.NewReplacer(`\\`, `\\`, `\009`, "\t", `\010`, "\n", `\013`, "\r")
+
 func (d *mqlDns) dkim(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	if !ok {
@@ -419,11 +424,14 @@ func (d *mqlDns) dkim(params any) ([]any, error) {
 		entry := rdata[j].(string)
 		entry = strings.TrimSpace(entry)
 
-		if !strings.HasPrefix(entry, "v=DKIM1;") {
+		// the queried name, since the answer's own name is another one when the
+		// selector is a CNAME to the mail provider's record
+		tags := txtWhitespace.Replace(entry)
+		if !dnsshake.IsDkimRecord(d.Fqdn.Data, tags) {
 			continue
 		}
 
-		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(entry)
+		dkimRepr, err := dnsshake.NewDkimPublicKeyRepresentation(tags)
 		if err != nil {
 			return nil, err
 		}
