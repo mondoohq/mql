@@ -4,11 +4,73 @@
 package resources
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/providers/codesphere/connection"
+	"go.mondoo.com/mql/utils/syncx"
 )
+
+// setStructuredErrors turns the feature on or off for one test.
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	off := []byte(mql.Features{byte(mql.ResourceContext)})
+	t.Cleanup(func() { plugin.ReadFeatures(off) })
+	if on {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		return
+	}
+	plugin.ReadFeatures(off)
+}
+
+// apiRoute is one canned answer of the fake API. A zero status is 200.
+type apiRoute struct {
+	status int
+	body   string
+}
+
+// newTestRoot returns the root resource on a server that answers with routes,
+// by request path. The real client builds the errors.
+func newTestRoot(t *testing.T, routes map[string]apiRoute, options map[string]string) *mqlCodesphere {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Path
+		if q := r.URL.RawQuery; q != "" {
+			key += "?" + q
+		}
+		rt, ok := routes[key]
+		if !ok {
+			t.Errorf("unexpected request %s", key)
+			rt.status = http.StatusTeapot
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if rt.status != 0 {
+			w.WriteHeader(rt.status)
+		}
+		_, _ = w.Write([]byte(rt.body))
+	}))
+	t.Cleanup(srv.Close)
+
+	conf := &inventory.Config{
+		Options:     map[string]string{connection.OptionAPIURL: srv.URL},
+		Credentials: []*vault.Credential{vault.NewPasswordCredential("", "token")},
+	}
+	for k, v := range options {
+		conf.Options[k] = v
+	}
+	conn, err := connection.NewCodesphereConnection(1, &inventory.Asset{}, conf)
+	require.NoError(t, err)
+	root, err := getRoot(&plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}})
+	require.NoError(t, err)
+	return root
+}
 
 func ptr[T any](v T) *T { return &v }
 

@@ -4,9 +4,11 @@
 package resources
 
 import (
+	"errors"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/ovhcloud/connection"
 )
 
 // storageListRecord is one element of GET
@@ -74,14 +76,25 @@ func (r *mqlOvhcloudCloudProject) buckets() ([]any, error) {
 	})
 
 	res := []any{}
+	var refusal error
+	answered := false
 	for i, region := range names {
 		if err := perRegion[i].err; err != nil {
-			// A region without S3 object storage answers 400 or 404. Any
-			// other failure in one region is a partial result: keep the
-			// other regions' containers (ADR 046 §8).
+			// A region without S3 object storage answers 400 or 404. A
+			// refused region is a partial result: keep the other regions'
+			// containers (ADR 046 §8). Anything else fails the list, which
+			// would otherwise be short without saying so.
+			refused := errors.Is(err, llx.ErrForbidden)
+			if !refused && !connection.IsBadRequest(err) && !connection.IsNotFound(err) {
+				return nil, err
+			}
+			if refused && refusal == nil {
+				refusal = err
+			}
 			logSkippedPartition("object storage region", r.Id.Data, region, err)
 			continue
 		}
+		answered = true
 		for _, rec := range perRegion[i].value {
 			if rec.Region == "" {
 				rec.Region = region
@@ -102,6 +115,11 @@ func (r *mqlOvhcloudCloudProject) buckets() ([]any, error) {
 			s.ownerID = rec.OwnerID
 			res = append(res, s)
 		}
+	}
+	if !answered && refusal != nil {
+		// No region with object storage could be read, so an empty list would
+		// claim that the project has no containers.
+		return nil, refusal
 	}
 	return res, nil
 }

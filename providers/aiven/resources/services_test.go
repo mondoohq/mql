@@ -447,9 +447,23 @@ func TestInitAivenService(t *testing.T) {
 	assert.Contains(t, err.Error(), `"prod" and "stage"`)
 
 	_, res, err = initAivenService(runtime, map[string]*llx.RawData{"name": llx.StringData("nope")})
-	require.Error(t, err)
+	require.ErrorIs(t, err, llx.ErrForbidden, "the service can be in the project that refused")
+	assert.Contains(t, err.Error(), "locked")
 	assert.Nil(t, res)
 
 	_, _, err = initAivenService(runtime, map[string]*llx.RawData{})
 	require.Error(t, err)
+}
+
+// Synthetic: every project answers its service list; no live account showed
+// this.
+func TestInitAivenServiceNotFound(t *testing.T) {
+	_, runtime := newFakeAPI(t, map[string]route{
+		"/v1/project":              {body: `{"projects":[{"project_name":"prod"}]}`},
+		"/v1/project/prod/service": {body: `{"services":[{"service_name":"pg-main","service_type":"pg"}]}`},
+	})
+	_, res, err := initAivenService(runtime, map[string]*llx.RawData{"name": llx.StringData("nope")})
+	require.ErrorContains(t, err, `"nope" not found`)
+	assert.NotErrorIs(t, err, llx.ErrForbidden, "nothing was refused")
+	assert.Nil(t, res)
 }

@@ -45,8 +45,8 @@ ldap @root {
   //
   // ppolicy entries (object class pwdPolicy), 389 Directory Server global and
   // local policies, the Active Directory domain policy and fine-grained
-  // password settings objects, searched across every naming context. Null when
-  // the server refuses the search and no policy could be read.
+  // password settings objects, searched across every naming context. An error
+  // when the server refuses the search and no policy could be read.
   passwordPolicies() []ldap.passwordPolicy
 }
 
@@ -337,8 +337,9 @@ ldap.user @defaults("uid name disabled") {
   //
   // The policy named by pwdPolicySubentry, or msDS-ResultantPSO on Active
   // Directory, otherwise the server's default policy when it is readable. Null
-  // when the server has no default policy, and also when it refused the search
-  // for policies and no default was found.
+  // when the server has no default policy. An error when the default is
+  // unknown, because the server refused the search for policies or the
+  // configuration that names the default.
   passwordPolicy() ldap.passwordPolicy
 }
 
