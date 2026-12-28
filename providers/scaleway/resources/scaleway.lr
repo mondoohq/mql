@@ -44,6 +44,8 @@ scaleway @root {
   instanceVolumes() []scaleway.instance.volume
   // Instance snapshots in all zones
   instanceSnapshots() []scaleway.instance.snapshot
+  // Instance images the organization owns, in all zones
+  instanceImages() []scaleway.instance.image
   // Regions the connection queries for regional resources, for example fr-par
   regions() []string
   // Object Storage buckets of every project in all regions
@@ -78,6 +80,10 @@ scaleway @root {
   containerNamespaces() []scaleway.containerNamespace
   // Serverless Containers in all regions
   containers() []scaleway.container
+  // Domains registered or managed with Scaleway
+  domains() []scaleway.domain
+  // DNS zones
+  dnsZones() []scaleway.dnsZone
 }
 
 // Scaleway organization account
@@ -388,9 +394,15 @@ private scaleway.instance.server @defaults("name zone state") {
   // Whether the server's commercial type has reached end of service
   endOfService bool
   // ID of the image the server was created from
-  imageId string
+  //
+  // Deprecated in favor of image, reachable as `image.id`.
+  imageId @maturity("deprecated") @replaced_by("scaleway.instance.image.id") string
   // Name of the image the server was created from
-  imageName string
+  //
+  // Deprecated in favor of image, reachable as `image.name`.
+  imageName @maturity("deprecated") @replaced_by("scaleway.instance.image.name") string
+  // Image the server was created from; null when the server has none
+  image() scaleway.instance.image
   // Tags
   tags []string
   // When the server was created
@@ -1729,4 +1741,121 @@ private scaleway.container @defaults("name image privacy httpsOnly") {
   namespace() scaleway.containerNamespace
   // Private Network the container is attached to; null when it is not attached
   privateNetwork() scaleway.vpc.privateNetwork
+}
+
+// Scaleway domain
+//
+// A domain registered with Scaleway, or an external one managed there: its
+// status, registrar, DNSSEC and automatic renewal, EPP status codes and
+// whether a transfer is locked, expiry, project, and DNS zones. Contact
+// details are not read.
+private scaleway.domain @defaults("name dnssecEnabled transferLocked expiresAt") {
+  // Domain name, for example example.com
+  name string
+  // Status, for example active or expired
+  status string
+  // Registrar managing the domain
+  registrar string
+  // Whether the domain is external (Scaleway is not its registrar)
+  external bool
+  // Status of DNSSEC
+  //
+  // One of enabling, enabled, disabling or disabled; the set may grow.
+  dnssecStatus string
+  // Whether DNSSEC is enabled
+  dnssecEnabled bool
+  // Status of automatic renewal
+  //
+  // One of enabling, enabled, disabling or disabled; the set may grow.
+  autoRenewStatus string
+  // Whether automatic renewal is enabled
+  autoRenewEnabled bool
+  // EPP status codes, for example clientTransferProhibited
+  eppCodes []string
+  // Whether a transfer to another registrar is prohibited (clientTransferProhibited)
+  transferLocked bool
+  // Whether an ownership change is in progress
+  pendingTrade bool
+  // When the domain was created
+  createdAt time
+  // When the domain was last updated
+  updatedAt time
+  // When the domain registration expires
+  expiresAt time
+  // Project the domain belongs to
+  project() scaleway.project
+  // DNS zones of the domain
+  dnsZones() []scaleway.dnsZone
+}
+
+// Scaleway DNS zone
+//
+// A DNS zone (a domain or one of its subdomains): its name servers, status,
+// linked products, project, and domain. Record values and TSIG keys are not
+// read.
+private scaleway.dnsZone @defaults("name status") {
+  // Fully qualified zone name, for example www.example.com
+  name string
+  // Domain the zone belongs to, for example example.com
+  domainName string
+  // Subdomain of the zone; empty for the domain's own zone
+  subdomain string
+  // Status
+  //
+  // One of active, pending, error or locked; the set may grow.
+  status string
+  // Status message
+  message string
+  // Name servers the zone uses
+  nameservers []string
+  // Scaleway's default name servers for the zone
+  defaultNameservers []string
+  // Primary name servers the zone is copied from, when it is a secondary zone
+  primaryNameservers []string
+  // Scaleway products the zone is linked to, for example vpc
+  linkedProducts []string
+  // When the zone was last updated
+  updatedAt time
+  // Project the zone belongs to
+  project() scaleway.project
+  // Domain the zone belongs to; null when it is not one of the organization's domains
+  domain() scaleway.domain
+}
+
+// Scaleway Instance image
+//
+// An image servers boot from: name, architecture, state, whether anyone can
+// use it (public), zone, root volume size, the server it was made from, and
+// its project. Scaleway's own marketplace images are public and belong to no
+// project of the organization.
+private scaleway.instance.image @defaults("name arch public zone") {
+  // Image ID
+  id string
+  // Name
+  name string
+  // CPU architecture: x86_64, arm, or arm64
+  arch string
+  // State
+  //
+  // One of available, creating or error; the set may grow.
+  state string
+  // Whether every Scaleway customer can use the image
+  public bool
+  // Zone of the image, for example fr-par-1
+  zone string
+  // Tags
+  tags []string
+  // When the image was created
+  createdAt time
+  // When the image was last updated
+  updatedAt time
+  // Size of the root volume in GB
+  //
+  // Null when the image has no root volume, or when its root volume is a Block
+  // Storage snapshot whose size the image does not state.
+  rootVolumeSizeGb int
+  // Server the image was made from; null when it was not made from one of the organization's servers
+  fromServer() scaleway.instance.server
+  // Project the image belongs to; null for images the organization does not own
+  project() scaleway.project
 }
