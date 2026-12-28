@@ -407,22 +407,12 @@ func (r *mqlAlicloudNlbListener) certificateIds() ([]any, error) {
 		return resp.Body, nil
 	})
 	if err != nil {
-		if !plugin.StructuredErrors() && nlbIsRefusal(err) {
+		if !plugin.StructuredErrors() && alicloudIsRefusal(err) {
 			return r.cacheCertificateIds, nil
 		}
 		return nil, err
 	}
 	return ids, nil
-}
-
-// nlbIsRefusal reports whether err is a refused call: the credential may not
-// read the certificates, or the service is not open to the account.
-func nlbIsRefusal(err error) bool {
-	switch llx.KindOf(err) {
-	case llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE:
-		return true
-	}
-	return false
 }
 
 // collectNlbListenerCertificateIds walks the ListListenerCertificates pages and

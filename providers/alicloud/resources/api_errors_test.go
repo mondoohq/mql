@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/alibabacloud-go/tea/tea"
+	oss "github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -44,6 +45,12 @@ func TestClassifyAlicloudError(t *testing.T) {
 			llx.KindOf(classifyAlicloudError(teaErr(403, "Forbidden.NotOpen"), perm)))
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE,
 			llx.KindOf(classifyAlicloudError(teaErr(400, "ServiceNotActivated"), perm)))
+	})
+	t.Run("an Object Storage Service error is classified by its status", func(t *testing.T) {
+		// Synthetic: the error type of the OSS SDK, which is not a Tea client.
+		assert.ErrorIs(t, classifyAlicloudError(&oss.ServiceError{StatusCode: 403, Code: "AccessDenied"}, perm), llx.ErrForbidden)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
+			llx.KindOf(classifyAlicloudError(&oss.ServiceError{StatusCode: 503, Code: "ServiceUnavailable"}, perm)))
 	})
 	t.Run("throttling is too many requests", func(t *testing.T) {
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS,

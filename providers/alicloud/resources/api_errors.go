@@ -12,16 +12,23 @@ import (
 	"time"
 
 	tea "github.com/alibabacloud-go/tea/tea"
+	oss "github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // alicloudErrorStatus returns the HTTP status and error code of an Alibaba Cloud
 // SDK error. The Darabonba clients convert every service response error into a
-// *tea.SDKError before returning it, so that is the only shape inspected. ok is
-// false for anything else, such as a transport failure.
+// *tea.SDKError before returning it, and Object Storage Service, which ships its
+// own SDK, returns an *oss.ServiceError. ok is false for anything else, such as a
+// transport failure.
 func alicloudErrorStatus(err error) (status int, code string, ok bool) {
+	var ossErr *oss.ServiceError
+	if errors.As(err, &ossErr) {
+		return ossErr.StatusCode, ossErr.Code, true
+	}
 	var sdkErr *tea.SDKError
 	if !errors.As(err, &sdkErr) || sdkErr.StatusCode == nil {
 		return 0, "", false
@@ -64,6 +71,32 @@ func classifyAlicloudError(err error, permission string) error {
 		return llx.Unavailable(err)
 	}
 	return err
+}
+
+// alicloudIsRefusal reports whether a classified error is a refused call: the
+// credential may not make it, or the service is not open to the account.
+func alicloudIsRefusal(err error) bool {
+	switch llx.KindOf(err) {
+	case llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE:
+		return true
+	}
+	return false
+}
+
+// unreadField is the return path of a field whose API call failed, so that a
+// value nobody read never looks like a setting that is off. A refused call
+// leaves the field null, or returns the classified error when structured errors
+// are on. Any other failure, such as throttling or a lost connection, is always
+// returned.
+func unreadField[T any](err error, field *plugin.TValue[T], permission string) (T, error) {
+	var zero T
+	err = classifyAlicloudError(err, permission)
+	if plugin.StructuredErrors() || !alicloudIsRefusal(err) {
+		return zero, err
+	}
+	log.Warn().Err(err).Str("permission", permission).Msg("alicloud> could not read a field, leaving it null")
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return zero, nil
 }
 
 // alicloudRegionSkippable reports whether a first-page error in a per-region
