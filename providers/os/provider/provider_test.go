@@ -471,3 +471,11 @@ func TestParseCLIPlatform(t *testing.T) {
 		require.ErrorContains(t, err, "invalid platform")
 	})
 }
+
+func TestServesWebsites(t *testing.T) {
+	running := shared.Capability_RunCommand | shared.Capability_File
+	assert.True(t, servesWebsites(shared.Type_DockerContainer.String(), running))
+	assert.False(t, servesWebsites(shared.Type_DockerContainer.String(), shared.Capability_File), "a stopped container serves nothing")
+	assert.False(t, servesWebsites(shared.Type_DockerImage.String(), running), "an image is not running")
+	assert.True(t, servesWebsites(shared.Type_SSH.String(), running))
+}

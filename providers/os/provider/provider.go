@@ -454,8 +454,7 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 		}
 	}
 
-	switch connType {
-	case shared.Type_Local.String(), shared.Type_SSH.String(), shared.Type_Winrm.String():
+	if servesWebsites(connType, conn.Capabilities()) {
 		siteInv, err := s.discoverWebsites(conn)
 		if err != nil {
 			log.Warn().Err(err).Msg("failed to discover the domains of websites")
@@ -844,6 +843,20 @@ func (s *Service) discoverMCPServers(conn shared.Connection) (*inventory.Invento
 	inv := &inventory.Inventory{}
 	inv.AddAssets(resolvedAssets...)
 	return inv, nil
+}
+
+// servesWebsites reports whether the target of a connection can serve
+// websites: a host, or a container that runs. A stopped container still has
+// its web server's configuration, but no command can run in it and nothing
+// answers for its sites.
+func servesWebsites(connType string, capabilities shared.Capabilities) bool {
+	switch connType {
+	case shared.Type_Local.String(), shared.Type_SSH.String(), shared.Type_Winrm.String():
+		return true
+	case shared.Type_DockerContainer.String():
+		return capabilities.Has(shared.Capability_RunCommand)
+	}
+	return false
 }
 
 // discoverWebsites discovers the domain names of the websites the host serves

@@ -279,6 +279,7 @@ Scan a container registry:
 			Discovery: []string{
 				docker_engine.DiscoveryContainerRunning,
 				docker_engine.DiscoveryContainerImages,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
@@ -334,6 +335,7 @@ Examples:
 			Discovery: []string{
 				docker_engine.DiscoveryContainerRunning,
 				docker_engine.DiscoveryContainerImages,
+				websites.DiscoveryWebsites,
 			},
 			Flags: []plugin.Flag{
 				{
