@@ -689,3 +689,53 @@ func TestSplitCSV(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c"}, splitCSV("a,b,c"))
 	assert.Equal(t, []string{"a", "b"}, splitCSV("a, b ,"), "whitespace and trailing commas should be trimmed")
 }
+
+func TestParseIptablesSave_NegatedGenericMatch(t *testing.T) {
+	// Synthetic: rules in the form iptables-save writes them; matches without
+	// a field of their own are only reported in `options`.
+	input := `*filter
+:OUTPUT ACCEPT [0:0]
+[0:0] -A OUTPUT -m owner ! --uid-owner 0 -j DROP
+[0:0] -A OUTPUT -m owner --uid-owner 0 -j ACCEPT
+[0:0] -A OUTPUT -m physdev ! --physdev-is-bridged -j DROP
+[0:0] -A OUTPUT -m physdev --physdev-is-bridged ! --physdev-in eth0 -j DROP
+COMMIT
+`
+	dump, err := ParseIptablesSave(input)
+	require.NoError(t, err)
+
+	for i, want := range []string{
+		"! uid-owner:0",
+		"uid-owner:0",
+		"! physdev-is-bridged",
+		"physdev-is-bridged ! physdev-in:eth0",
+	} {
+		assert.Equal(t, want, requireRule(t, dump, "filter", "OUTPUT", i).Options)
+	}
+}
+
+func TestParseIptablesSave_EmptyQuotedValue(t *testing.T) {
+	// Synthetic: an empty quoted value is still the value of its option.
+	input := `*filter
+:INPUT ACCEPT [0:0]
+[0:0] -A INPUT -p tcp -m comment --comment "" -m tcp --dport 22 -j DROP
+[0:0] -A INPUT -m comment --comment "" -j ACCEPT
+[0:0] -A INPUT -j LOG --log-prefix "" --log-level 4
+COMMIT
+`
+	dump, err := ParseIptablesSave(input)
+	require.NoError(t, err)
+
+	r := requireRule(t, dump, "filter", "INPUT", 0)
+	assert.Empty(t, r.Comment)
+	assert.Equal(t, 22, r.Dport)
+	assert.Equal(t, "DROP", r.Target)
+
+	r = requireRule(t, dump, "filter", "INPUT", 1)
+	assert.Empty(t, r.Comment)
+	assert.Equal(t, "ACCEPT", r.Target)
+
+	r = requireRule(t, dump, "filter", "INPUT", 2)
+	assert.Equal(t, "LOG", r.Target)
+	assert.Equal(t, "log-prefix: log-level:4", r.Options)
+}
