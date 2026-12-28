@@ -1534,6 +1534,8 @@ stackit.ufw.rule.destination 14.3.5
 stackit.ufw.rule.direction 14.3.5
 stackit.ufw.rule.errorMessage 14.3.5
 stackit.ufw.rule.etherType 14.3.5
+stackit.ufw.rule.icmpCode 14.8.4
+stackit.ufw.rule.icmpType 14.8.4
 stackit.ufw.rule.instanceId 14.3.5
 stackit.ufw.rule.instanceName 14.3.5
 stackit.ufw.rule.ipRange 14.3.5
