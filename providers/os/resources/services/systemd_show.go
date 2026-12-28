@@ -53,6 +53,16 @@ func applyUnitFileState(enabled, masked, static *bool, unitFileState string) {
 	*static = unitFileState == "static"
 }
 
+// applyShownUnitState does the same for a unit that systemctl show reported.
+// systemd 219, 229 and 237 report a masked unit as LoadState=masked with
+// UnitFileState=bad, so the unit-file state alone misses it.
+func applyShownUnitState(enabled, masked, static *bool, props map[string]string) {
+	applyUnitFileState(enabled, masked, static, props["UnitFileState"])
+	if props["LoadState"] == "masked" {
+		*masked = true
+	}
+}
+
 // SystemdTimerLister can list and look up systemd timers.
 type SystemdTimerLister interface {
 	List() ([]*SystemdTimer, error)

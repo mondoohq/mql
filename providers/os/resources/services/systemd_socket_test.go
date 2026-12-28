@@ -185,6 +185,29 @@ func TestSystemdSocketManagerGet(t *testing.T) {
 	assert.False(t, socket.Static)
 }
 
+// Measured: CentOS 7, systemd 219, 2026-12-28. "systemctl show" names the mask only
+// in LoadState there, and list-unit-files says "masked".
+func TestSystemdSocketManagerGetMaskedWithBadUnitFileState(t *testing.T) {
+	const showCmd = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description systemd-udevd-control.socket"
+	conn := serviceMock(t, map[string]*mock.Command{
+		showCmd: {Stdout: strings.Join([]string{
+			"Id=systemd-udevd-control.socket",
+			"Description=systemd-udevd-control.socket",
+			"LoadState=masked",
+			"ActiveState=active",
+			"UnitFileState=bad",
+			"",
+		}, "\n")},
+	})
+
+	socket, err := (&SystemdSocketManager{conn: conn}).Get("systemd-udevd-control")
+	require.NoError(t, err)
+	assert.True(t, socket.Installed)
+	assert.True(t, socket.Masked)
+	assert.False(t, socket.Enabled)
+	assert.False(t, socket.Static)
+}
+
 func TestSystemdSocketManagerGetNotFound(t *testing.T) {
 	const showCmd = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description missing.socket"
 
