@@ -61,6 +61,7 @@ const (
 	ResourceScalewayContainer                 string = "scaleway.container"
 	ResourceScalewayDomain                    string = "scaleway.domain"
 	ResourceScalewayDnsZone                   string = "scaleway.dnsZone"
+	ResourceScalewayInstanceImage             string = "scaleway.instance.image"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -247,6 +248,10 @@ func init() {
 			// to override args, implement: initScalewayDnsZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayDnsZone,
 		},
+		"scaleway.instance.image": {
+			// to override args, implement: initScalewayInstanceImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayInstanceImage,
+		},
 	}
 }
 
@@ -353,6 +358,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.instanceSnapshots": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetInstanceSnapshots()).ToDataRes(types.Array(types.Resource("scaleway.instance.snapshot")))
+	},
+	"scaleway.instanceImages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetInstanceImages()).ToDataRes(types.Array(types.Resource("scaleway.instance.image")))
 	},
 	"scaleway.regions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetRegions()).ToDataRes(types.Array(types.String))
@@ -749,6 +757,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.instance.server.imageName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetImageName()).ToDataRes(types.String)
+	},
+	"scaleway.instance.server.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceServer).GetImage()).ToDataRes(types.Resource("scaleway.instance.image"))
 	},
 	"scaleway.instance.server.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetTags()).ToDataRes(types.Array(types.String))
@@ -2337,6 +2348,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.dnsZone.domain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayDnsZone).GetDomain()).ToDataRes(types.Resource("scaleway.domain"))
 	},
+	"scaleway.instance.image.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.arch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetArch()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetState()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetPublic()).ToDataRes(types.Bool)
+	},
+	"scaleway.instance.image.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.instance.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.instance.image.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.instance.image.rootVolumeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetRootVolumeSizeGb()).ToDataRes(types.Int)
+	},
+	"scaleway.instance.image.fromServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetFromServer()).ToDataRes(types.Resource("scaleway.instance.server"))
+	},
+	"scaleway.instance.image.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -2399,6 +2446,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.instanceSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).InstanceSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.instanceImages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).InstanceImages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2963,6 +3014,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.instance.server.imageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayInstanceServer).ImageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.server.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceServer).Image, ok = plugin.RawToTValue[*mqlScalewayInstanceImage](v.Value, v.Error)
 		return
 	},
 	"scaleway.instance.server.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5221,6 +5276,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayDnsZone).Domain, ok = plugin.RawToTValue[*mqlScalewayDomain](v.Value, v.Error)
 		return
 	},
+	"scaleway.instance.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.instance.image.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.arch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Arch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.rootVolumeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).RootVolumeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.fromServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).FromServer, ok = plugin.RawToTValue[*mqlScalewayInstanceServer](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -5262,6 +5369,7 @@ type mqlScaleway struct {
 	InstanceIps            plugin.TValue[[]any]
 	InstanceVolumes        plugin.TValue[[]any]
 	InstanceSnapshots      plugin.TValue[[]any]
+	InstanceImages         plugin.TValue[[]any]
 	Regions                plugin.TValue[[]any]
 	ObjectBuckets          plugin.TValue[[]any]
 	RegistryNamespaces     plugin.TValue[[]any]
@@ -5499,6 +5607,22 @@ func (c *mqlScaleway) GetInstanceSnapshots() *plugin.TValue[[]any] {
 		}
 
 		return c.instanceSnapshots()
+	})
+}
+
+func (c *mqlScaleway) GetInstanceImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceImages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "instanceImages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instanceImages()
 	})
 }
 
@@ -6954,6 +7078,7 @@ type mqlScalewayInstanceServer struct {
 	EndOfService      plugin.TValue[bool]
 	ImageId           plugin.TValue[string]
 	ImageName         plugin.TValue[string]
+	Image             plugin.TValue[*mqlScalewayInstanceImage]
 	Tags              plugin.TValue[[]any]
 	CreatedAt         plugin.TValue[*time.Time]
 	UpdatedAt         plugin.TValue[*time.Time]
@@ -7050,6 +7175,22 @@ func (c *mqlScalewayInstanceServer) GetImageId() *plugin.TValue[string] {
 
 func (c *mqlScalewayInstanceServer) GetImageName() *plugin.TValue[string] {
 	return &c.ImageName
+}
+
+func (c *mqlScalewayInstanceServer) GetImage() *plugin.TValue[*mqlScalewayInstanceImage] {
+	return plugin.GetOrCompute[*mqlScalewayInstanceImage](&c.Image, func() (*mqlScalewayInstanceImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.server", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayInstanceImage), nil
+			}
+		}
+
+		return c.image()
+	})
 }
 
 func (c *mqlScalewayInstanceServer) GetTags() *plugin.TValue[[]any] {
@@ -12025,5 +12166,128 @@ func (c *mqlScalewayDnsZone) GetDomain() *plugin.TValue[*mqlScalewayDomain] {
 		}
 
 		return c.domain()
+	})
+}
+
+// mqlScalewayInstanceImage for the scaleway.instance.image resource
+type mqlScalewayInstanceImage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayInstanceImageInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Arch             plugin.TValue[string]
+	State            plugin.TValue[string]
+	Public           plugin.TValue[bool]
+	Zone             plugin.TValue[string]
+	Tags             plugin.TValue[[]any]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	RootVolumeSizeGb plugin.TValue[int64]
+	FromServer       plugin.TValue[*mqlScalewayInstanceServer]
+	Project          plugin.TValue[*mqlScalewayProject]
+}
+
+// createScalewayInstanceImage creates a new instance of this resource
+func createScalewayInstanceImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayInstanceImage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.instance.image", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayInstanceImage) MqlName() string {
+	return "scaleway.instance.image"
+}
+
+func (c *mqlScalewayInstanceImage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayInstanceImage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayInstanceImage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayInstanceImage) GetArch() *plugin.TValue[string] {
+	return &c.Arch
+}
+
+func (c *mqlScalewayInstanceImage) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlScalewayInstanceImage) GetPublic() *plugin.TValue[bool] {
+	return &c.Public
+}
+
+func (c *mqlScalewayInstanceImage) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayInstanceImage) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayInstanceImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayInstanceImage) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayInstanceImage) GetRootVolumeSizeGb() *plugin.TValue[int64] {
+	return &c.RootVolumeSizeGb
+}
+
+func (c *mqlScalewayInstanceImage) GetFromServer() *plugin.TValue[*mqlScalewayInstanceServer] {
+	return plugin.GetOrCompute[*mqlScalewayInstanceServer](&c.FromServer, func() (*mqlScalewayInstanceServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.image", c.__id, "fromServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayInstanceServer), nil
+			}
+		}
+
+		return c.fromServer()
+	})
+}
+
+func (c *mqlScalewayInstanceImage) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.image", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
