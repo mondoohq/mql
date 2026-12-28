@@ -439,9 +439,10 @@ func (r *mqlAlicloudPolardbKnowledgeBase) attribute() (*polardb.DescribeKnowledg
 	if err != nil {
 		return nil, classifyAlicloudError(err, "polardb:DescribeKnowledgeBaseAttribute")
 	}
-	r.attr = &polardb.DescribeKnowledgeBaseAttributeResponseBody{}
 	if resp != nil && resp.Body != nil {
 		r.attr = resp.Body
+	} else {
+		r.attr = &polardb.DescribeKnowledgeBaseAttributeResponseBody{}
 	}
 	r.attrFetched = true
 	return r.attr, nil
