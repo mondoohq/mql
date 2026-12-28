@@ -16,9 +16,10 @@ An API key whose bearer (a user or an IAM application) has read access to what
 you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `ObjectStorageReadOnly`, `ContainerRegistryReadOnly`, `VPCReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
-`RelationalDatabasesReadOnly`, `RedisReadOnly` and `AuditTrailReadOnly`
-permission sets, scoped to the organization, cover everything the provider
-reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
+`RelationalDatabasesReadOnly`, `RedisReadOnly`, `AuditTrailReadOnly`,
+`SecretManagerReadOnly`, `KeyManagerReadOnly`, `FunctionsReadOnly`,
+`ContainersReadOnly` and `DomainsDNSReadOnly` permission sets, scoped to the organization, cover
+everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
 
@@ -123,6 +124,37 @@ mql> scaleway.auditTrails { region cockpitForwardingEnabled alertRules.where(ena
 mql> scaleway.auditTrails { exportJobs.where(lastStatus == "failure") { name lastRunAt bucket.name } }
 ```
 
+**Secrets that are not protected from deletion, and keys that are not rotated**
+
+```shell
+mql> scaleway.secrets.where(protected == false) { name path region }
+mql> scaleway.keyManagerKeys.where(state == "enabled" && rotationEnabled == false) { name algorithm rotatedAt }
+```
+
+Secrets are read as metadata only: their values are never requested.
+
+**Public functions and containers, and those that accept plain HTTP**
+
+```shell
+mql> scaleway.functions.where(privacy == "public" || httpsOnly == false) { name region privacy httpsOnly }
+mql> scaleway.containers.where(privacy == "public" || httpsOnly == false) { name image privacy httpsOnly }
+```
+
+Only the names of environment variables are read, never their values.
+
+**Domains without DNSSEC, transfer lock or automatic renewal**
+
+```shell
+mql> scaleway.domains.where(dnssecEnabled == false || transferLocked == false || autoRenewEnabled == false) { name dnssecStatus eppCodes expiresAt }
+```
+
+**Custom images that every Scaleway customer can use, and what servers boot from**
+
+```shell
+mql> scaleway.instanceImages.where(public) { name zone fromServer.name }
+mql> scaleway.instanceServers { name image { name public createdAt } }
+```
+
 **Policies that grant full access on the whole organization**
 
 ```shell
@@ -208,11 +240,14 @@ mql> scaleway.organization { name loginPasswordEnabled loginSamlEnabled maxApiKe
 The root `scaleway` resource lists everything else. Organization-wide resources
 (`projects`, `iamUsers`, `iamApiKeys`, `iamApplications`, `iamGroups`,
 `iamPolicies`) are read once; zonal Instance resources (`instanceServers`,
-`instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`)
+`instanceSecurityGroups`, `instanceIps`, `instanceVolumes`, `instanceSnapshots`,
+`instanceImages`)
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
-`k8sClusters`, `rdbInstances`, `auditTrails`) are collected from every region
-and carry their `region`; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
+`k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,
+`functionNamespaces`, `functions`, `containerNamespaces`, `containers`) are
+collected from every region and carry their `region`; `domains` and `dnsZones`
+are global; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:
 `server.securityGroup`, `server.publicIps`, `apiKey.user`,
