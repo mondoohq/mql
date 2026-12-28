@@ -543,3 +543,40 @@ func TestLabelsAskForCounts(t *testing.T) {
 	require.Len(t, labels, 1)
 	assert.EqualValues(t, 3, labels[0].(*mqlGitlabGroupLabel).OpenIssuesCount.Data)
 }
+
+func TestGitlabProjectArgsHardeningSettings(t *testing.T) {
+	keys := map[string]string{
+		"webBasedCommitSigningEnabled":        "web_based_commit_signing_enabled",
+		"unwantedCharactersWarningEnabled":    "warn_about_potentially_unwanted_characters",
+		"duoRemoteFlowsEnabled":               "duo_remote_flows_enabled",
+		"securityPolicyPipelineAccessEnabled": "spp_repository_pipeline_access",
+	}
+	decode := func(t *testing.T, payload string) map[string]*llx.RawData {
+		t.Helper()
+		prj := &gitlab.Project{}
+		require.NoError(t, json.Unmarshal([]byte(payload), prj))
+		return getGitlabProjectArgs(prj)
+	}
+
+	// Synthetic: each toggle set alone, so a swapped mapping fails; no target showed this.
+	for field, attribute := range keys {
+		t.Run(field, func(t *testing.T) {
+			args := decode(t, `{"id":1,"`+attribute+`":true}`)
+			for other := range keys {
+				assert.Equal(t, other == field, args[other].Value, other)
+			}
+		})
+	}
+
+	// Synthetic: repository format and merge train limit; no target showed this.
+	t.Run("reported values", func(t *testing.T) {
+		args := decode(t, `{"id":1,"repository_object_format":"sha256","max_pipelines_per_merge_train":20}`)
+		assert.Equal(t, "sha256", args["repositoryObjectFormat"].Value)
+		assert.Equal(t, int64(20), args["maxPipelinesPerMergeTrain"].Value)
+	})
+
+	// Synthetic: an older instance omits the limit; no target showed this.
+	t.Run("omitted limit is null, not zero", func(t *testing.T) {
+		assert.Nil(t, decode(t, `{"id":1}`)["maxPipelinesPerMergeTrain"].Value)
+	})
+}
