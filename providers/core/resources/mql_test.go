@@ -1592,7 +1592,9 @@ func TestIP(t *testing.T) {
 			{Code: "ip('192.2.3.4').inRange('192.2.3.128/30')", Expectation: false},
 			{Code: "ip('192.2.3.4').inRange(ip('192.2.3.0/24'))", Expectation: true},
 			{Code: "ip('192.2.3.4').inRange('192.2.3.255/24')", Expectation: true},
-			{Code: "ip('192.2.3.4').inRange('192.2.3.0/16')", Expectation: false},
+			{Code: "ip('192.2.3.4').inRange('192.2.3.0/16')", Expectation: true},
+			{Code: "ip('10.200.1.5').inRange('10.0.0.0/24')", Expectation: false},
+			{Code: "ip('8.8.8.8').inRange('0.0.0.0/0')", Expectation: true},
 			{Code: "ip('10.0.0.5').inRange(167772160)", Expectation: true},
 			{Code: "ip('10.0.0.0/8').inRange('10.0.0.0/16')", Expectation: false},
 		})
