@@ -344,6 +344,7 @@ PROVIDERS := \
 	vllm \
 	vsphere \
 	weaviate \
+	wordpress \
 	workos \
 	yugabyte \
 	zendesk \
