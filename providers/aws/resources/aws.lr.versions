@@ -12485,6 +12485,7 @@ aws.route53.domain.nameservers 11.16.1
 aws.route53.domain.registrantPrivacy 11.16.1
 aws.route53.domain.registrarName 11.16.1
 aws.route53.domain.statusList 11.16.1
+aws.route53.domain.tags 14.33.1
 aws.route53.domain.techPrivacy 11.16.1
 aws.route53.domain.transferLock 11.16.1
 aws.route53.domain.updatedAt 11.16.1

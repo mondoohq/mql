@@ -134,6 +134,10 @@ Notes:
 				resources.DiscoveryBedrockCustomModels,
 				resources.DiscoveryBedrockImportedModels,
 				resources.DiscoverySagemakerEndpoints,
+				resources.DiscoveryElasticbeanstalkEnvironments,
+				resources.DiscoveryGlueJobs,
+				resources.DiscoveryKinesisStreams,
+				resources.DiscoveryRoute53Domains,
 				resources.DiscoveryVPCs,
 			},
 			Flags: []plugin.Flag{

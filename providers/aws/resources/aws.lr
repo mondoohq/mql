@@ -20076,6 +20076,8 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   registrarName() string
   // Abuse contact email
   abuseContactEmail() string
+  // Tags for the domain
+  tags() map[string]string
 }
 
 // Delegation signer record of a Route 53 registered domain
@@ -31482,8 +31484,7 @@ private aws.kinesis.stream @defaults("name status region") {
   streamModeDetails @maturity("deprecated") @replaced_by("aws.kinesis.stream.capacityMode") dict
   // Capacity mode of the stream
   //
-  // Null when the mode is not reported, which is what a stream reached by ARN
-  // before its description is read returns.
+  // Null when the mode is not reported.
   capacityMode aws.kinesis.streamModeDetails
   // Enhanced (shard-level) monitoring settings
   //

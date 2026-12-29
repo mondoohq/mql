@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.33.0",
-  "generated_at": "2026-12-28T10:53:27-05:00",
+  "generated_at": "2026-12-28T22:55:22-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -666,6 +666,7 @@
     "glue:GetCrawlers",
     "glue:GetDataCatalogEncryptionSettings",
     "glue:GetDatabases",
+    "glue:GetJob",
     "glue:GetJobs",
     "glue:GetResourcePolicies",
     "glue:GetSchema",
@@ -1106,6 +1107,7 @@
     "route53:ListTrafficPolicyInstances",
     "route53domains:GetDomainDetail",
     "route53domains:ListDomains",
+    "route53domains:ListTagsForDomain",
     "route53resolver:GetFirewallDomainList",
     "route53resolver:GetFirewallRuleGroup",
     "route53resolver:ListFirewallConfigs",
@@ -5619,6 +5621,12 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetJob",
+      "service": "glue",
+      "action": "GetJob",
+      "source_file": "aws_glue.go"
+    },
+    {
       "permission": "glue:GetJobs",
       "service": "glue",
       "action": "GetJobs",
@@ -8400,6 +8408,12 @@
       "permission": "route53domains:ListDomains",
       "service": "route53domains",
       "action": "ListDomains",
+      "source_file": "aws_route53.go"
+    },
+    {
+      "permission": "route53domains:ListTagsForDomain",
+      "service": "route53domains",
+      "action": "ListTagsForDomain",
       "source_file": "aws_route53.go"
     },
     {
