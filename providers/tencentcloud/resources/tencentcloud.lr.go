@@ -28,6 +28,7 @@ const (
 	ResourceTencentcloudCamSamlProvider          string = "tencentcloud.cam.samlProvider"
 	ResourceTencentcloudCvm                      string = "tencentcloud.cvm"
 	ResourceTencentcloudCvmInstance              string = "tencentcloud.cvm.instance"
+	ResourceTencentcloudCvmKeyPair               string = "tencentcloud.cvm.keyPair"
 	ResourceTencentcloudCvmImage                 string = "tencentcloud.cvm.image"
 	ResourceTencentcloudCbs                      string = "tencentcloud.cbs"
 	ResourceTencentcloudCbsDisk                  string = "tencentcloud.cbs.disk"
@@ -112,6 +113,10 @@ func init() {
 		"tencentcloud.cvm.instance": {
 			Init:   initTencentcloudCvmInstance,
 			Create: createTencentcloudCvmInstance,
+		},
+		"tencentcloud.cvm.keyPair": {
+			Init:   initTencentcloudCvmKeyPair,
+			Create: createTencentcloudCvmKeyPair,
 		},
 		"tencentcloud.cvm.image": {
 			Init:   initTencentcloudCvmImage,
@@ -596,6 +601,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cvm.images": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvm).GetImages()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.image")))
 	},
+	"tencentcloud.cvm.keyPairs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvm).GetKeyPairs()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.keyPair")))
+	},
 	"tencentcloud.cvm.instance.instanceId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvmInstance).GetInstanceId()).ToDataRes(types.String)
 	},
@@ -659,6 +667,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cvm.instance.keyIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvmInstance).GetKeyIds()).ToDataRes(types.Array(types.String))
 	},
+	"tencentcloud.cvm.instance.keyPairs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetKeyPairs()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.keyPair")))
+	},
+	"tencentcloud.cvm.instance.defaultLoginUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetDefaultLoginUser()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.instance.defaultLoginPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetDefaultLoginPort()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.instance.hasUserData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetHasUserData()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cvm.instance.stopChargingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmInstance).GetStopChargingMode()).ToDataRes(types.String)
+	},
 	"tencentcloud.cvm.instance.terminationProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvmInstance).GetTerminationProtectionEnabled()).ToDataRes(types.Bool)
 	},
@@ -682,6 +705,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.cvm.instance.camRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvmInstance).GetCamRole()).ToDataRes(types.Resource("tencentcloud.cam.role"))
+	},
+	"tencentcloud.cvm.keyPair.keyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetKeyId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.keyPair.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.keyPair.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.keyPair.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cvm.keyPair.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetPublicKey()).ToDataRes(types.String)
+	},
+	"tencentcloud.cvm.keyPair.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cvm.keyPair.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cvm.keyPair.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCvmKeyPair).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.instance")))
 	},
 	"tencentcloud.cvm.image.imageId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCvmImage).GetImageId()).ToDataRes(types.String)
@@ -2224,6 +2271,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCvm).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cvm.keyPairs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvm).KeyPairs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cvm.instance.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCvmInstance).__id, ok = v.Value.(string)
 		return
@@ -2312,6 +2363,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCvmInstance).KeyIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cvm.instance.keyPairs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).KeyPairs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.defaultLoginUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).DefaultLoginUser, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.defaultLoginPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).DefaultLoginPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.hasUserData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).HasUserData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.instance.stopChargingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmInstance).StopChargingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cvm.instance.terminationProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCvmInstance).TerminationProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -2342,6 +2413,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cvm.instance.camRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCvmInstance).CamRole, ok = plugin.RawToTValue[*mqlTencentcloudCamRole](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cvm.keyPair.keyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).KeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cvm.keyPair.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCvmKeyPair).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cvm.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5118,6 +5225,7 @@ type mqlTencentcloudCvm struct {
 	mqlTencentcloudCvmInternal
 	Instances plugin.TValue[[]any]
 	Images    plugin.TValue[[]any]
+	KeyPairs  plugin.TValue[[]any]
 }
 
 // createTencentcloudCvm creates a new instance of this resource
@@ -5189,6 +5297,22 @@ func (c *mqlTencentcloudCvm) GetImages() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTencentcloudCvm) GetKeyPairs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyPairs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm", c.__id, "keyPairs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyPairs()
+	})
+}
+
 // mqlTencentcloudCvmInstance for the tencentcloud.cvm.instance resource
 type mqlTencentcloudCvmInstance struct {
 	MqlRuntime *plugin.Runtime
@@ -5215,6 +5339,11 @@ type mqlTencentcloudCvmInstance struct {
 	InternetMaxBandwidthOut      plugin.TValue[int64]
 	InternetChargeType           plugin.TValue[string]
 	KeyIds                       plugin.TValue[[]any]
+	KeyPairs                     plugin.TValue[[]any]
+	DefaultLoginUser             plugin.TValue[string]
+	DefaultLoginPort             plugin.TValue[int64]
+	HasUserData                  plugin.TValue[bool]
+	StopChargingMode             plugin.TValue[string]
 	TerminationProtectionEnabled plugin.TValue[bool]
 	Tags                         plugin.TValue[map[string]any]
 	Image                        plugin.TValue[*mqlTencentcloudCvmImage]
@@ -5341,6 +5470,40 @@ func (c *mqlTencentcloudCvmInstance) GetKeyIds() *plugin.TValue[[]any] {
 	return &c.KeyIds
 }
 
+func (c *mqlTencentcloudCvmInstance) GetKeyPairs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyPairs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.instance", c.__id, "keyPairs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyPairs()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetDefaultLoginUser() *plugin.TValue[string] {
+	return &c.DefaultLoginUser
+}
+
+func (c *mqlTencentcloudCvmInstance) GetDefaultLoginPort() *plugin.TValue[int64] {
+	return &c.DefaultLoginPort
+}
+
+func (c *mqlTencentcloudCvmInstance) GetHasUserData() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasUserData, func() (bool, error) {
+		return c.hasUserData()
+	})
+}
+
+func (c *mqlTencentcloudCvmInstance) GetStopChargingMode() *plugin.TValue[string] {
+	return &c.StopChargingMode
+}
+
 func (c *mqlTencentcloudCvmInstance) GetTerminationProtectionEnabled() *plugin.TValue[bool] {
 	return &c.TerminationProtectionEnabled
 }
@@ -5442,6 +5605,97 @@ func (c *mqlTencentcloudCvmInstance) GetCamRole() *plugin.TValue[*mqlTencentclou
 		}
 
 		return c.camRole()
+	})
+}
+
+// mqlTencentcloudCvmKeyPair for the tencentcloud.cvm.keyPair resource
+type mqlTencentcloudCvmKeyPair struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCvmKeyPairInternal it will be used here
+	KeyId       plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	ProjectId   plugin.TValue[int64]
+	PublicKey   plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	Tags        plugin.TValue[map[string]any]
+	Instances   plugin.TValue[[]any]
+}
+
+// createTencentcloudCvmKeyPair creates a new instance of this resource
+func createTencentcloudCvmKeyPair(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCvmKeyPair{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cvm.keyPair", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCvmKeyPair) MqlName() string {
+	return "tencentcloud.cvm.keyPair"
+}
+
+func (c *mqlTencentcloudCvmKeyPair) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetKeyId() *plugin.TValue[string] {
+	return &c.KeyId
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCvmKeyPair) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cvm.keyPair", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
 	})
 }
 

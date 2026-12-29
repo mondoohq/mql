@@ -357,13 +357,15 @@ tencentcloud.cam.samlProvider @defaults("name") {
 // Tencent Cloud Virtual Machine
 //
 // Compute configuration of a Tencent Cloud account across the regions in
-// scope. Exposes the CVM instances and the custom images (private and shared
-// with the account).
+// scope. Exposes the CVM instances, the custom images (private and shared
+// with the account), and the SSH key pairs.
 tencentcloud.cvm {
   // CVM instances in the regions in scope
   instances() []tencentcloud.cvm.instance
   // Custom images in the regions in scope: private images and images shared with the account
   images() []tencentcloud.cvm.image
+  // SSH key pairs in the regions in scope
+  keyPairs() []tencentcloud.cvm.keyPair
 }
 
 // CVM instance
@@ -373,8 +375,10 @@ tencentcloud.cvm {
 // `tencentcloud.cvm.instance(instanceId: "ins-example1")`. Exposes the size,
 // state, operating system, public and private addresses, outbound internet
 // bandwidth, the VPC, subnet, and security groups it is placed in, the image it
-// was launched from, its CBS disks, the CAM role it carries, login key pair
-// IDs, termination protection, and tags.
+// was launched from, its CBS disks, the CAM role it carries, the SSH key pairs
+// bound to it, the default login user and port, whether user data is set,
+// termination protection, and tags. Login passwords and the content of the
+// user data are not exposed.
 tencentcloud.cvm.instance @defaults("instanceId name region state") {
   // Instance ID, for example ins-example1
   instanceId string
@@ -417,7 +421,28 @@ tencentcloud.cvm.instance @defaults("instanceId name region state") {
   // Billing mode of the public bandwidth
   internetChargeType string
   // IDs of the SSH key pairs bound to the instance
-  keyIds []string
+  //
+  // Deprecated in favor of keyPairs, which returns the key pairs themselves.
+  keyIds @maturity("deprecated") []string
+  // SSH key pairs bound to the instance
+  //
+  // Empty for an instance that is logged in to with a password only, which
+  // includes Windows instances.
+  keyPairs() []tencentcloud.cvm.keyPair
+  // Default login user of the instance, for example root or ubuntu
+  defaultLoginUser string
+  // Default port for remote login to the instance, for example 22
+  defaultLoginPort int
+  // Whether user data is set on the instance
+  //
+  // User data is passed to the instance at launch and often holds a startup
+  // script. Only its presence is reported, never its content.
+  hasUserData() bool
+  // Billing mode of the instance while it is stopped
+  //
+  // One of KEEP_CHARGING, STOP_CHARGING, or NOT_APPLICABLE. NOT_APPLICABLE is
+  // reported for an instance that is not stopped or does not qualify.
+  stopChargingMode string
   // Whether the instance is protected against termination through the API
   terminationProtectionEnabled bool
   // Tags on the instance
@@ -434,6 +459,34 @@ tencentcloud.cvm.instance @defaults("instanceId name region state") {
   disks() []tencentcloud.cbs.disk
   // CAM role the instance carries, whose temporary credentials it can fetch from the metadata service
   camRole() tencentcloud.cam.role
+}
+
+// CVM SSH key pair
+//
+// An SSH key pair that CVM instances can be logged in to with. The `keyId`
+// field selects the key pair, for example
+// `tencentcloud.cvm.keyPair(keyId: "skey-example1")`. Exposes the name,
+// description, public key, creation time, tags, and the instances the key
+// pair is bound to, which finds key pairs shared by many instances and key
+// pairs no instance uses. The private key is not stored by Tencent Cloud and
+// is not exposed.
+tencentcloud.cvm.keyPair @defaults("keyId name") {
+  // Key pair ID, for example skey-example1
+  keyId string
+  // Key pair name
+  name string
+  // Description of the key pair
+  description string
+  // ID of the project the key pair belongs to, 0 for the default project
+  projectId int
+  // Public key in OpenSSH format
+  publicKey string
+  // Time the key pair was created
+  createdAt time
+  // Tags on the key pair
+  tags map[string]string
+  // CVM instances the key pair is bound to
+  instances() []tencentcloud.cvm.instance
 }
 
 // CVM image
