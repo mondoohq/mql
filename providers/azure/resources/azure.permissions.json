@@ -1,7 +1,7 @@
 {
   "provider": "azure",
   "version": "14.27.2",
-  "generated_at": "2026-12-28T10:53:27-05:00",
+  "generated_at": "2026-12-29T14:37:23-05:00",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -114,6 +114,7 @@
     "Microsoft.DBforMySQL/servers/databases/read",
     "Microsoft.DBforMySQL/servers/firewallRules/read",
     "Microsoft.DBforMySQL/servers/read",
+    "Microsoft.DBforPostgreSQL/flexibleServers/administrators/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/configurations/read",
     "Microsoft.DBforPostgreSQL/flexibleServers/databases/read",
@@ -1079,6 +1080,12 @@
       "service": "Microsoft.DBforMySQL",
       "action": "NewListPager",
       "source_file": "mysql.go"
+    },
+    {
+      "permission": "Microsoft.DBforPostgreSQL/flexibleServers/administrators/read",
+      "service": "Microsoft.DBforPostgreSQL",
+      "action": "NewListByServerPager",
+      "source_file": "postgresql.go"
     },
     {
       "permission": "Microsoft.DBforPostgreSQL/flexibleServers/advancedThreatProtectionSettings/read",

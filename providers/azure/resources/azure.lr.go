@@ -266,6 +266,7 @@ const (
 	ResourceAzureSubscriptionSqlServiceDatabaseGeoBackupPolicy                                          string = "azure.subscription.sqlService.database.geoBackupPolicy"
 	ResourceAzureSubscriptionPostgreSqlService                                                          string = "azure.subscription.postgreSqlService"
 	ResourceAzureSubscriptionPostgreSqlServiceFlexibleServer                                            string = "azure.subscription.postgreSqlService.flexibleServer"
+	ResourceAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator                               string = "azure.subscription.postgreSqlService.flexibleServer.administrator"
 	ResourceAzureSubscriptionPostgreSqlServiceServer                                                    string = "azure.subscription.postgreSqlService.server"
 	ResourceAzureSubscriptionPostgreSqlServiceDatabase                                                  string = "azure.subscription.postgreSqlService.database"
 	ResourceAzureSubscriptionSqlServiceConfiguration                                                    string = "azure.subscription.sqlService.configuration"
@@ -1700,6 +1701,10 @@ func init() {
 		"azure.subscription.postgreSqlService.flexibleServer": {
 			Init:   initAzureSubscriptionPostgreSqlServiceFlexibleServer,
 			Create: createAzureSubscriptionPostgreSqlServiceFlexibleServer,
+		},
+		"azure.subscription.postgreSqlService.flexibleServer.administrator": {
+			// to override args, implement: initAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator,
 		},
 		"azure.subscription.postgreSqlService.server": {
 			Init:   initAzureSubscriptionPostgreSqlServiceServer,
@@ -13598,6 +13603,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.postgreSqlService.flexibleServer.passwordAuth": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetPasswordAuth()).ToDataRes(types.String)
 	},
+	"azure.subscription.postgreSqlService.flexibleServer.azureAdAdministrators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetAzureAdAdministrators()).ToDataRes(types.Array(types.Resource("azure.subscription.postgreSqlService.flexibleServer.administrator")))
+	},
 	"azure.subscription.postgreSqlService.flexibleServer.dataEncryptionType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetDataEncryptionType()).ToDataRes(types.String)
 	},
@@ -13651,6 +13659,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.postgreSqlService.flexibleServer.resourceGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).GetResourceGroup()).ToDataRes(types.Resource("azure.subscription.resourcegroup"))
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principalName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetPrincipalName()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principalType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetPrincipalType()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.objectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetObjectId()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.tenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetTenantId()).ToDataRes(types.String)
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetPrincipal()).ToDataRes(types.Resource("azure.entraPrincipal"))
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
 	"azure.subscription.postgreSqlService.server.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionPostgreSqlServiceServer).GetId()).ToDataRes(types.String)
@@ -42730,6 +42765,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).PasswordAuth, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.postgreSqlService.flexibleServer.azureAdAdministrators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).AzureAdAdministrators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.postgreSqlService.flexibleServer.dataEncryptionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).DataEncryptionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -42800,6 +42839,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.postgreSqlService.flexibleServer.resourceGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServer).ResourceGroup, ok = plugin.RawToTValue[*mqlAzureSubscriptionResourcegroup](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principalName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).PrincipalName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principalType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).PrincipalType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.objectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).ObjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.tenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).TenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.principal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).Principal, ok = plugin.RawToTValue[*mqlAzureEntraPrincipal](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.postgreSqlService.flexibleServer.administrator.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.postgreSqlService.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -98403,6 +98482,7 @@ type mqlAzureSubscriptionPostgreSqlServiceFlexibleServer struct {
 	FirewallRules                plugin.TValue[[]any]
 	ActiveDirectoryAuth          plugin.TValue[string]
 	PasswordAuth                 plugin.TValue[string]
+	AzureAdAdministrators        plugin.TValue[[]any]
 	DataEncryptionType           plugin.TValue[string]
 	PrimaryEncryptionKeyStatus   plugin.TValue[string]
 	GeoBackupEncryptionKeyStatus plugin.TValue[string]
@@ -98680,6 +98760,22 @@ func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetPasswordAuth() 
 	return &c.PasswordAuth
 }
 
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetAzureAdAdministrators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AzureAdAdministrators, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.postgreSqlService.flexibleServer", c.__id, "azureAdAdministrators")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.azureAdAdministrators()
+	})
+}
+
 func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetDataEncryptionType() *plugin.TValue[string] {
 	return &c.DataEncryptionType
 }
@@ -98837,6 +98933,119 @@ func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) GetResourceGroup()
 		}
 
 		return c.resourceGroup()
+	})
+}
+
+// mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator for the azure.subscription.postgreSqlService.flexibleServer.administrator resource
+type mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministratorInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Type           plugin.TValue[string]
+	PrincipalName  plugin.TValue[string]
+	PrincipalType  plugin.TValue[string]
+	ObjectId       plugin.TValue[string]
+	TenantId       plugin.TValue[string]
+	Principal      plugin.TValue[*mqlAzureEntraPrincipal]
+	SystemMetadata plugin.TValue[*mqlAzureSubscriptionSystemData]
+}
+
+// createAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator creates a new instance of this resource
+func createAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.postgreSqlService.flexibleServer.administrator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) MqlName() string {
+	return "azure.subscription.postgreSqlService.flexibleServer.administrator"
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetPrincipalName() *plugin.TValue[string] {
+	return &c.PrincipalName
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetPrincipalType() *plugin.TValue[string] {
+	return &c.PrincipalType
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetObjectId() *plugin.TValue[string] {
+	return &c.ObjectId
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetTenantId() *plugin.TValue[string] {
+	return &c.TenantId
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetPrincipal() *plugin.TValue[*mqlAzureEntraPrincipal] {
+	return plugin.GetOrCompute[*mqlAzureEntraPrincipal](&c.Principal, func() (*mqlAzureEntraPrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.postgreSqlService.flexibleServer.administrator", c.__id, "principal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureEntraPrincipal), nil
+			}
+		}
+
+		return c.principal()
+	})
+}
+
+func (c *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionSystemData](&c.SystemMetadata, func() (*mqlAzureSubscriptionSystemData, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.postgreSqlService.flexibleServer.administrator", c.__id, "systemMetadata")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionSystemData), nil
+			}
+		}
+
+		return c.systemMetadata()
 	})
 }
 
