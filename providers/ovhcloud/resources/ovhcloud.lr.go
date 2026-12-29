@@ -21,6 +21,8 @@ const (
 	ResourceOvhcloudMeTwoFactorMethod                string = "ovhcloud.me.twoFactorMethod"
 	ResourceOvhcloudMeIpRestriction                  string = "ovhcloud.me.ipRestriction"
 	ResourceOvhcloudMeIdentityUser                   string = "ovhcloud.me.identityUser"
+	ResourceOvhcloudMeIdentityUserToken              string = "ovhcloud.me.identityUser.token"
+	ResourceOvhcloudMeSamlIdentityProvider           string = "ovhcloud.me.samlIdentityProvider"
 	ResourceOvhcloudMeIdentityGroup                  string = "ovhcloud.me.identityGroup"
 	ResourceOvhcloudMeApiApplication                 string = "ovhcloud.me.apiApplication"
 	ResourceOvhcloudMeApiCredential                  string = "ovhcloud.me.apiCredential"
@@ -77,6 +79,14 @@ func init() {
 		"ovhcloud.me.identityUser": {
 			// to override args, implement: initOvhcloudMeIdentityUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudMeIdentityUser,
+		},
+		"ovhcloud.me.identityUser.token": {
+			// to override args, implement: initOvhcloudMeIdentityUserToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudMeIdentityUserToken,
+		},
+		"ovhcloud.me.samlIdentityProvider": {
+			// to override args, implement: initOvhcloudMeSamlIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudMeSamlIdentityProvider,
 		},
 		"ovhcloud.me.identityGroup": {
 			// to override args, implement: initOvhcloudMeIdentityGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -336,6 +346,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.me.identityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMe).GetIdentityGroups()).ToDataRes(types.Array(types.Resource("ovhcloud.me.identityGroup")))
 	},
+	"ovhcloud.me.identityProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMe).GetIdentityProvider()).ToDataRes(types.Resource("ovhcloud.me.samlIdentityProvider"))
+	},
 	"ovhcloud.me.apiApplications": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMe).GetApiApplications()).ToDataRes(types.Array(types.Resource("ovhcloud.me.apiApplication")))
 	},
@@ -407,6 +420,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.me.identityUser.passwordUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMeIdentityUser).GetPasswordUpdatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.identityUser.tokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUser).GetTokens()).ToDataRes(types.Array(types.Resource("ovhcloud.me.identityUser.token")))
+	},
+	"ovhcloud.me.identityUser.token.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUserToken).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.me.identityUser.token.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUserToken).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.me.identityUser.token.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUserToken).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.identityUser.token.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUserToken).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.identityUser.token.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeIdentityUserToken).GetLastUsedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.samlIdentityProvider.ssoServiceUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetSsoServiceUrl()).ToDataRes(types.String)
+	},
+	"ovhcloud.me.samlIdentityProvider.groupAttributeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetGroupAttributeName()).ToDataRes(types.String)
+	},
+	"ovhcloud.me.samlIdentityProvider.userAttributeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetUserAttributeName()).ToDataRes(types.String)
+	},
+	"ovhcloud.me.samlIdentityProvider.localUsersDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetLocalUsersDisabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.me.samlIdentityProvider.requestSigningEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetRequestSigningEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.me.samlIdentityProvider.signingCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetSigningCertificates()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.me.samlIdentityProvider.signingCertificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetSigningCertificateExpiresAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.samlIdentityProvider.requestedAttributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetRequestedAttributes()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.me.samlIdentityProvider.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.me.samlIdentityProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudMeSamlIdentityProvider).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"ovhcloud.me.identityGroup.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudMeIdentityGroup).GetName()).ToDataRes(types.String)
@@ -1664,6 +1725,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudMe).IdentityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.me.identityProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMe).IdentityProvider, ok = plugin.RawToTValue[*mqlOvhcloudMeSamlIdentityProvider](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.me.apiApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudMe).ApiApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1770,6 +1835,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.me.identityUser.passwordUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudMeIdentityUser).PasswordUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.tokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUser).Tokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.token.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.me.identityUser.token.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.token.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.token.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.token.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.identityUser.token.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeIdentityUserToken).LastUsedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.ssoServiceUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).SsoServiceUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.groupAttributeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).GroupAttributeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.userAttributeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).UserAttributeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.localUsersDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).LocalUsersDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.requestSigningEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).RequestSigningEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.signingCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).SigningCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.signingCertificateExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).SigningCertificateExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.requestedAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).RequestedAttributes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.me.samlIdentityProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudMeSamlIdentityProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.me.identityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3590,6 +3727,7 @@ type mqlOvhcloudMe struct {
 	DeveloperMode               plugin.TValue[bool]
 	IdentityUsers               plugin.TValue[[]any]
 	IdentityGroups              plugin.TValue[[]any]
+	IdentityProvider            plugin.TValue[*mqlOvhcloudMeSamlIdentityProvider]
 	ApiApplications             plugin.TValue[[]any]
 	ApiCredentials              plugin.TValue[[]any]
 	ApiOauth2Clients            plugin.TValue[[]any]
@@ -3753,6 +3891,22 @@ func (c *mqlOvhcloudMe) GetIdentityGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.identityGroups()
+	})
+}
+
+func (c *mqlOvhcloudMe) GetIdentityProvider() *plugin.TValue[*mqlOvhcloudMeSamlIdentityProvider] {
+	return plugin.GetOrCompute[*mqlOvhcloudMeSamlIdentityProvider](&c.IdentityProvider, func() (*mqlOvhcloudMeSamlIdentityProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me", c.__id, "identityProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudMeSamlIdentityProvider), nil
+			}
+		}
+
+		return c.identityProvider()
 	})
 }
 
@@ -3948,6 +4102,7 @@ type mqlOvhcloudMeIdentityUser struct {
 	CreatedAt         plugin.TValue[*time.Time]
 	UpdatedAt         plugin.TValue[*time.Time]
 	PasswordUpdatedAt plugin.TValue[*time.Time]
+	Tokens            plugin.TValue[[]any]
 }
 
 // createOvhcloudMeIdentityUser creates a new instance of this resource
@@ -4048,6 +4203,175 @@ func (c *mqlOvhcloudMeIdentityUser) GetUpdatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOvhcloudMeIdentityUser) GetPasswordUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.PasswordUpdatedAt
+}
+
+func (c *mqlOvhcloudMeIdentityUser) GetTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.me.identityUser", c.__id, "tokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tokens()
+	})
+}
+
+// mqlOvhcloudMeIdentityUserToken for the ovhcloud.me.identityUser.token resource
+type mqlOvhcloudMeIdentityUserToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudMeIdentityUserTokenInternal it will be used here
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	ExpiresAt   plugin.TValue[*time.Time]
+	LastUsedAt  plugin.TValue[*time.Time]
+}
+
+// createOvhcloudMeIdentityUserToken creates a new instance of this resource
+func createOvhcloudMeIdentityUserToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudMeIdentityUserToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.me.identityUser.token", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) MqlName() string {
+	return "ovhcloud.me.identityUser.token"
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlOvhcloudMeIdentityUserToken) GetLastUsedAt() *plugin.TValue[*time.Time] {
+	return &c.LastUsedAt
+}
+
+// mqlOvhcloudMeSamlIdentityProvider for the ovhcloud.me.samlIdentityProvider resource
+type mqlOvhcloudMeSamlIdentityProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudMeSamlIdentityProviderInternal it will be used here
+	SsoServiceUrl               plugin.TValue[string]
+	GroupAttributeName          plugin.TValue[string]
+	UserAttributeName           plugin.TValue[string]
+	LocalUsersDisabled          plugin.TValue[bool]
+	RequestSigningEnabled       plugin.TValue[bool]
+	SigningCertificates         plugin.TValue[[]any]
+	SigningCertificateExpiresAt plugin.TValue[*time.Time]
+	RequestedAttributes         plugin.TValue[[]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+}
+
+// createOvhcloudMeSamlIdentityProvider creates a new instance of this resource
+func createOvhcloudMeSamlIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudMeSamlIdentityProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.me.samlIdentityProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) MqlName() string {
+	return "ovhcloud.me.samlIdentityProvider"
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetSsoServiceUrl() *plugin.TValue[string] {
+	return &c.SsoServiceUrl
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetGroupAttributeName() *plugin.TValue[string] {
+	return &c.GroupAttributeName
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetUserAttributeName() *plugin.TValue[string] {
+	return &c.UserAttributeName
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetLocalUsersDisabled() *plugin.TValue[bool] {
+	return &c.LocalUsersDisabled
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetRequestSigningEnabled() *plugin.TValue[bool] {
+	return &c.RequestSigningEnabled
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetSigningCertificates() *plugin.TValue[[]any] {
+	return &c.SigningCertificates
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetSigningCertificateExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.SigningCertificateExpiresAt
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetRequestedAttributes() *plugin.TValue[[]any] {
+	return &c.RequestedAttributes
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudMeSamlIdentityProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlOvhcloudMeIdentityGroup for the ovhcloud.me.identityGroup resource

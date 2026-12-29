@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -288,6 +289,132 @@ func (r *mqlOvhcloudMe) identityUsers() ([]any, error) {
 		u.groupNames = rec.Groups
 		return u, nil
 	})
+}
+
+// personalAccessTokenRecord is GET /me/identity/user/{user}/token/{name}
+// (auth.PersonalAccessToken). The token value is only ever returned when the
+// token is created, never by this route.
+type personalAccessTokenRecord struct {
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Creation    ovhTime `json:"creation"`
+	ExpiresAt   ovhTime `json:"expiresAt"`
+	LastUsed    ovhTime `json:"lastUsed"`
+}
+
+// tokens reads the user's token names, then each token's detail: the API has
+// no route that lists the records.
+func (r *mqlOvhcloudMeIdentityUser) tokens() ([]any, error) {
+	login := r.Login.Data
+	base := "/me/identity/user/" + esc(login) + "/token"
+	const action = "account:apiovh:me/identity/user/token/get"
+	var names []string
+	if err := apiGet(r.MqlRuntime, base, action, &names); err != nil {
+		return nil, err
+	}
+	return fetchEach(r.MqlRuntime, names, func(runtime *plugin.Runtime, name string) (plugin.Resource, error) {
+		var rec personalAccessTokenRecord
+		if err := apiGet(runtime, base+"/"+esc(name), action, &rec); err != nil {
+			return nil, err
+		}
+		return CreateResource(runtime, ResourceOvhcloudMeIdentityUserToken, map[string]*llx.RawData{
+			"__id":        llx.StringData("identityUserToken/" + login + "/" + name),
+			"name":        llx.StringData(name),
+			"description": llx.StringData(rec.Description),
+			"createdAt":   rec.Creation.data(),
+			"expiresAt":   rec.ExpiresAt.data(),
+			"lastUsedAt":  rec.LastUsed.data(),
+		})
+	})
+}
+
+// identityProviderRecord is GET /me/identity/provider (auth.Provider).
+type identityProviderRecord struct {
+	SsoServiceURL          string                      `json:"ssoServiceUrl"`
+	GroupAttributeName     string                      `json:"groupAttributeName"`
+	UserAttributeName      string                      `json:"userAttributeName"`
+	DisableUsers           *bool                       `json:"disableUsers"`
+	SignRequests           *bool                       `json:"signRequests"`
+	IdpSigningCertificates []providerCertificateRecord `json:"idpSigningCertificates"`
+	Extensions             *struct {
+		RequestedAttributes []providerRequestedAttribute `json:"requestedAttributes"`
+	} `json:"extensions"`
+	Creation   ovhTime `json:"creation"`
+	LastUpdate ovhTime `json:"lastUpdate"`
+}
+
+// providerCertificateRecord is auth.Certificate: subject and expiry only.
+type providerCertificateRecord struct {
+	Subject    string  `json:"subject"`
+	Expiration ovhTime `json:"expiration"`
+}
+
+// providerRequestedAttribute is auth.ProviderRequestedAttributes.
+type providerRequestedAttribute struct {
+	Name       string   `json:"name"`
+	IsRequired bool     `json:"isRequired"`
+	NameFormat *string  `json:"nameFormat,omitempty"`
+	Values     []string `json:"values,omitempty"`
+}
+
+func (r *mqlOvhcloudMe) identityProvider() (*mqlOvhcloudMeSamlIdentityProvider, error) {
+	var rec identityProviderRecord
+	if err := apiGet(r.MqlRuntime, "/me/identity/provider", "account:apiovh:me/identity/provider/get", &rec); err != nil {
+		if isNotFoundErr(err) {
+			// No identity provider is configured on the account.
+			setNull(&r.IdentityProvider)
+			return nil, nil
+		}
+		return nil, err
+	}
+	var attrs []providerRequestedAttribute
+	if rec.Extensions != nil {
+		attrs = rec.Extensions.RequestedAttributes
+	}
+	requested, err := toDictList(attrs)
+	if err != nil {
+		return nil, err
+	}
+	return newResource[*mqlOvhcloudMeSamlIdentityProvider](r.MqlRuntime, ResourceOvhcloudMeSamlIdentityProvider, map[string]*llx.RawData{
+		"__id":                        llx.StringData("identityProvider"),
+		"ssoServiceUrl":               llx.StringData(rec.SsoServiceURL),
+		"groupAttributeName":          llx.StringData(rec.GroupAttributeName),
+		"userAttributeName":           llx.StringData(rec.UserAttributeName),
+		"localUsersDisabled":          llx.BoolDataPtr(rec.DisableUsers),
+		"requestSigningEnabled":       llx.BoolDataPtr(rec.SignRequests),
+		"signingCertificates":         llx.ArrayData(certificateDicts(rec.IdpSigningCertificates), types.Dict),
+		"signingCertificateExpiresAt": llx.TimeDataPtr(earliestExpiration(rec.IdpSigningCertificates)),
+		"requestedAttributes":         llx.ArrayData(requested, types.Dict),
+		"createdAt":                   rec.Creation.data(),
+		"updatedAt":                   rec.LastUpdate.data(),
+	})
+}
+
+// certificateDicts renders each certificate as its subject and its expiry, an
+// RFC 3339 timestamp in UTC or nil when the API reported none.
+func certificateDicts(certs []providerCertificateRecord) []any {
+	res := make([]any, 0, len(certs))
+	for _, c := range certs {
+		var expiration any
+		if t := c.Expiration.Time(); t != nil {
+			expiration = t.UTC().Format(time.RFC3339)
+		}
+		res = append(res, map[string]any{"subject": c.Subject, "expiration": expiration})
+	}
+	return res
+}
+
+// earliestExpiration is the first expiry among the certificates, or nil when
+// no certificate reports one.
+func earliestExpiration(certs []providerCertificateRecord) *time.Time {
+	var first *time.Time
+	for _, c := range certs {
+		t := c.Expiration.Time()
+		if t != nil && (first == nil || t.Before(*first)) {
+			first = t
+		}
+	}
+	return first
 }
 
 // mqlOvhcloudMeInternal holds the indexes identity references resolve

@@ -98,6 +98,13 @@ mql> ovhcloud.me.apiApplications.where(credentials.length == 0) { name status }
 mql> ovhcloud.me.identityGroups.where(role == "ADMIN") { name members { login status } }
 ```
 
+**Single sign-on that local users can bypass, and user tokens that never expire**
+
+```shell
+mql> ovhcloud.me.identityProvider { ssoServiceUrl localUsersDisabled requestSigningEnabled signingCertificateExpiresAt }
+mql> ovhcloud.me.identityUsers { login tokens.where(expiresAt == null) { name createdAt lastUsedAt } }
+```
+
 **IAM policies that allow every action**
 
 ```shell

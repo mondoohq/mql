@@ -27,10 +27,11 @@ ovhcloud @root {
 // OVHcloud account profile and security settings
 //
 // The account (nichandle) behind the API credentials, with its two-factor
-// methods, IP restrictions, local identity users and groups, and API
-// applications, credentials and OAuth2 clients. Use `twoFactorEnabled` to
-// check that the account requires a second factor, and `ipRestrictions` with
-// `ipRestrictionDefaultRule` to audit which networks can log in.
+// methods, IP restrictions, local identity users and groups, SAML identity
+// provider, and API applications, credentials and OAuth2 clients. Use
+// `twoFactorEnabled` to check that the account requires a second factor,
+// `ipRestrictions` with `ipRestrictionDefaultRule` to audit which networks can
+// log in, and `identityProvider` to check whether logins are federated.
 ovhcloud.me @defaults("nichandle email") {
   // Customer identifier (nichandle), for example `xx1111-ovh`
   nichandle string
@@ -66,6 +67,10 @@ ovhcloud.me @defaults("nichandle email") {
   identityUsers() []ovhcloud.me.identityUser
   // Local identity groups of the account
   identityGroups() []ovhcloud.me.identityGroup
+  // SAML identity provider that logins are federated to
+  //
+  // Null when the account has no identity provider configured.
+  identityProvider() ovhcloud.me.samlIdentityProvider
   // API applications created by the account
   apiApplications() []ovhcloud.me.apiApplication
   // API credentials (consumer keys) issued to applications
@@ -136,6 +141,68 @@ private ovhcloud.me.identityUser @defaults("login status") {
   updatedAt time
   // Time the user's password was last changed, or null when never changed
   passwordUpdatedAt time
+  // Personal access tokens of the user
+  tokens() []ovhcloud.me.identityUser.token
+}
+
+// Personal access token of an identity user
+//
+// A token that calls the OVHcloud API as the identity user, with the user's
+// IAM policies. Only metadata is read, never the token value. Audit
+// `expiresAt` for tokens that never expire and `lastUsedAt` for tokens that
+// are no longer used.
+private ovhcloud.me.identityUser.token @defaults("name expiresAt") {
+  // Name of the token, unique for the user
+  name string
+  // Description of the token
+  description string
+  // Time the token was created
+  createdAt time
+  // Time the token expires, or null when it never expires
+  expiresAt time
+  // Time the token was last used, or null when never used
+  lastUsedAt time
+}
+
+// SAML identity provider of the account
+//
+// The identity provider that control panel logins are federated to with SAML
+// single sign-on. Audit `localUsersDisabled` to check that local identity
+// users cannot bypass the provider, `requestSigningEnabled` for signed SAML
+// requests and `signingCertificateExpiresAt` for a signing certificate of the
+// provider that is about to expire. Only certificate subjects and expiry times
+// are read, never key material.
+private ovhcloud.me.samlIdentityProvider @defaults("ssoServiceUrl localUsersDisabled") {
+  // Single sign-on service URL of the identity provider
+  ssoServiceUrl string
+  // Name of the SAML attribute that carries the groups of a user
+  groupAttributeName string
+  // Name of the SAML attribute that carries the user name
+  userAttributeName string
+  // Whether local identity users are disabled as a login method
+  //
+  // Null when the API does not report the setting.
+  localUsersDisabled bool
+  // Whether SAML authentication requests are signed
+  //
+  // Null when the API does not report the setting.
+  requestSigningEnabled bool
+  // Signing certificates of the identity provider
+  //
+  // Each entry has the `subject` of the certificate and its `expiration` as
+  // an RFC 3339 timestamp in UTC, or null when the API reports none.
+  signingCertificates []dict
+  // Earliest expiry time of the signing certificates, or null when none reports one
+  signingCertificateExpiresAt time
+  // SAML attributes requested from the identity provider in each request
+  //
+  // Each entry has the `name`, `isRequired`, and the optional `nameFormat` and
+  // `values` of one requested attribute.
+  requestedAttributes []dict
+  // Time the identity provider was configured
+  createdAt time
+  // Time the identity provider configuration was last updated
+  updatedAt time
 }
 
 // Identity group of the account
