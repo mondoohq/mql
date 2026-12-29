@@ -2427,10 +2427,13 @@ gcp.project.computeService.backendService.tlsIdentity 14.14.1
 gcp.project.computeService.backendService.tlsSni 14.14.1
 gcp.project.computeService.backendService.tlsSubjectAltNames 14.14.1
 gcp.project.computeService.backendServices 9.0.0
+gcp.project.computeService.cloudArmorTier 14.24.1
 gcp.project.computeService.customerEncryptionKey 13.37.1
 gcp.project.computeService.customerEncryptionKey.kmsKey 13.37.1
 gcp.project.computeService.customerEncryptionKey.kmsKeyServiceAccount 13.37.1
 gcp.project.computeService.customerEncryptionKey.sha256 13.37.1
+gcp.project.computeService.defaultNetworkTier 14.24.1
+gcp.project.computeService.defaultServiceAccount 14.24.1
 gcp.project.computeService.disk 9.0.0
 gcp.project.computeService.disk.accessMode 11.6.6
 gcp.project.computeService.disk.architecture 9.0.0
@@ -3051,6 +3054,7 @@ gcp.project.computeService.packetMirrorings 13.6.1
 gcp.project.computeService.projectBlockProjectSshKeys 13.18.1
 gcp.project.computeService.projectId 9.0.0
 gcp.project.computeService.projectOsLoginEnabled 13.18.1
+gcp.project.computeService.projectOsLoginTwoFactorEnabled 14.24.1
 gcp.project.computeService.projectSerialPortEnabled 13.18.1
 gcp.project.computeService.projectSshKeys 14.19.1
 gcp.project.computeService.publicAdvertisedPrefix 13.6.1
@@ -3420,6 +3424,8 @@ gcp.project.computeService.urlMap.region 13.16.3
 gcp.project.computeService.urlMap.selfLink 11.6.6
 gcp.project.computeService.urlMap.tests 11.6.6
 gcp.project.computeService.urlMaps 11.6.6
+gcp.project.computeService.usageExportBucket 14.24.1
+gcp.project.computeService.vmDnsSetting 14.24.1
 gcp.project.computeService.vpnGateway 11.6.6
 gcp.project.computeService.vpnGateway.created 11.6.6
 gcp.project.computeService.vpnGateway.description 11.6.6

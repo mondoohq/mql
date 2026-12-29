@@ -4720,6 +4720,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasFullCloudPlatformScope() (bool,
 var guestAgentBoolKeys = map[string]bool{
 	"block-project-ssh-keys": true,
 	"enable-oslogin":         true,
+	"enable-oslogin-2fa":     true,
 }
 
 // metadataBoolFlag reports whether a boolean metadata key is switched on.

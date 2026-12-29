@@ -42,6 +42,8 @@ func TestMetadataBoolFlag(t *testing.T) {
 		{name: "OS Login Yes", md: map[string]any{"enable-oslogin": "Yes"}, key: "enable-oslogin"},
 		{name: "OS Login TRUE", md: map[string]any{"enable-oslogin": "TRUE"}, key: "enable-oslogin", want: true},
 		{name: "block project keys Y", md: map[string]any{"block-project-ssh-keys": "Y"}, key: "block-project-ssh-keys"},
+		{name: "OS Login 2FA Yes", md: map[string]any{"enable-oslogin-2fa": "Yes"}, key: "enable-oslogin-2fa"},
+		{name: "OS Login 2FA TRUE", md: map[string]any{"enable-oslogin-2fa": "TRUE"}, key: "enable-oslogin-2fa", want: true},
 		{name: "block project keys 1", md: map[string]any{"block-project-ssh-keys": "1"}, key: "block-project-ssh-keys", want: true},
 		{name: "empty string", md: map[string]any{"serial-port-enable": ""}, key: "serial-port-enable"},
 		{name: "non-string value", md: map[string]any{"serial-port-enable": true}, key: "serial-port-enable"},

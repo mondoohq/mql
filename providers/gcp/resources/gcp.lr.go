@@ -5104,6 +5104,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetProjectSerialPortEnabled()).ToDataRes(types.Bool)
 	},
+	"gcp.project.computeService.projectOsLoginTwoFactorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetProjectOsLoginTwoFactorEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.defaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetDefaultServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.computeService.defaultNetworkTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetDefaultNetworkTier()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.vmDnsSetting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetVmDnsSetting()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.cloudArmorTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetCloudArmorTier()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.usageExportBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeService).GetUsageExportBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
 	"gcp.project.computeService.isSharedVpcHost": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeService).GetIsSharedVpcHost()).ToDataRes(types.Bool)
 	},
@@ -28315,6 +28333,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.projectSerialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeService).ProjectSerialPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.projectOsLoginTwoFactorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).ProjectOsLoginTwoFactorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.defaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).DefaultServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.defaultNetworkTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).DefaultNetworkTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vmDnsSetting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).VmDnsSetting, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.cloudArmorTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).CloudArmorTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.usageExportBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeService).UsageExportBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.isSharedVpcHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64944,59 +64986,65 @@ type mqlGcpProjectComputeService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComputeServiceInternal
-	ProjectId                  plugin.TValue[string]
-	Enabled                    plugin.TValue[bool]
-	Instances                  plugin.TValue[[]any]
-	Snapshots                  plugin.TValue[[]any]
-	Disks                      plugin.TValue[[]any]
-	Images                     plugin.TValue[[]any]
-	MachineImages              plugin.TValue[[]any]
-	Firewalls                  plugin.TValue[[]any]
-	Networks                   plugin.TValue[[]any]
-	HasDefaultNetwork          plugin.TValue[bool]
-	Subnetworks                plugin.TValue[[]any]
-	Routers                    plugin.TValue[[]any]
-	MachineTypes               plugin.TValue[[]any]
-	Regions                    plugin.TValue[[]any]
-	Zones                      plugin.TValue[[]any]
-	BackendServices            plugin.TValue[[]any]
-	Addresses                  plugin.TValue[[]any]
-	ForwardingRules            plugin.TValue[[]any]
-	SecurityPolicies           plugin.TValue[[]any]
-	WafExpressionSets          plugin.TValue[[]any]
-	SslPolicies                plugin.TValue[[]any]
-	SslCertificates            plugin.TValue[[]any]
-	VpnGateways                plugin.TValue[[]any]
-	VpnTunnels                 plugin.TValue[[]any]
-	StoragePools               plugin.TValue[[]any]
-	InstanceGroups             plugin.TValue[[]any]
-	InstanceGroupManagers      plugin.TValue[[]any]
-	FirewallPolicies           plugin.TValue[[]any]
-	HealthChecks               plugin.TValue[[]any]
-	UrlMaps                    plugin.TValue[[]any]
-	TargetHttpProxies          plugin.TValue[[]any]
-	TargetHttpsProxies         plugin.TValue[[]any]
-	Routes                     plugin.TValue[[]any]
-	ServiceAttachments         plugin.TValue[[]any]
-	NetworkEndpointGroups      plugin.TValue[[]any]
-	Interconnects              plugin.TValue[[]any]
-	InterconnectAttachments    plugin.TValue[[]any]
-	ExternalVpnGateways        plugin.TValue[[]any]
-	TargetTcpProxies           plugin.TValue[[]any]
-	TargetSslProxies           plugin.TValue[[]any]
-	PacketMirrorings           plugin.TValue[[]any]
-	BackendBuckets             plugin.TValue[[]any]
-	TargetPools                plugin.TValue[[]any]
-	PublicAdvertisedPrefixes   plugin.TValue[[]any]
-	InstanceTemplates          plugin.TValue[[]any]
-	ProjectOsLoginEnabled      plugin.TValue[bool]
-	ProjectBlockProjectSshKeys plugin.TValue[bool]
-	ProjectSshKeys             plugin.TValue[[]any]
-	ProjectSerialPortEnabled   plugin.TValue[bool]
-	IsSharedVpcHost            plugin.TValue[bool]
-	IsSharedVpcServiceProject  plugin.TValue[bool]
-	SharedVpcHost              plugin.TValue[*mqlGcpProject]
-	SharedVpcServiceProjects   plugin.TValue[[]any]
+	ProjectId                      plugin.TValue[string]
+	Enabled                        plugin.TValue[bool]
+	Instances                      plugin.TValue[[]any]
+	Snapshots                      plugin.TValue[[]any]
+	Disks                          plugin.TValue[[]any]
+	Images                         plugin.TValue[[]any]
+	MachineImages                  plugin.TValue[[]any]
+	Firewalls                      plugin.TValue[[]any]
+	Networks                       plugin.TValue[[]any]
+	HasDefaultNetwork              plugin.TValue[bool]
+	Subnetworks                    plugin.TValue[[]any]
+	Routers                        plugin.TValue[[]any]
+	MachineTypes                   plugin.TValue[[]any]
+	Regions                        plugin.TValue[[]any]
+	Zones                          plugin.TValue[[]any]
+	BackendServices                plugin.TValue[[]any]
+	Addresses                      plugin.TValue[[]any]
+	ForwardingRules                plugin.TValue[[]any]
+	SecurityPolicies               plugin.TValue[[]any]
+	WafExpressionSets              plugin.TValue[[]any]
+	SslPolicies                    plugin.TValue[[]any]
+	SslCertificates                plugin.TValue[[]any]
+	VpnGateways                    plugin.TValue[[]any]
+	VpnTunnels                     plugin.TValue[[]any]
+	StoragePools                   plugin.TValue[[]any]
+	InstanceGroups                 plugin.TValue[[]any]
+	InstanceGroupManagers          plugin.TValue[[]any]
+	FirewallPolicies               plugin.TValue[[]any]
+	HealthChecks                   plugin.TValue[[]any]
+	UrlMaps                        plugin.TValue[[]any]
+	TargetHttpProxies              plugin.TValue[[]any]
+	TargetHttpsProxies             plugin.TValue[[]any]
+	Routes                         plugin.TValue[[]any]
+	ServiceAttachments             plugin.TValue[[]any]
+	NetworkEndpointGroups          plugin.TValue[[]any]
+	Interconnects                  plugin.TValue[[]any]
+	InterconnectAttachments        plugin.TValue[[]any]
+	ExternalVpnGateways            plugin.TValue[[]any]
+	TargetTcpProxies               plugin.TValue[[]any]
+	TargetSslProxies               plugin.TValue[[]any]
+	PacketMirrorings               plugin.TValue[[]any]
+	BackendBuckets                 plugin.TValue[[]any]
+	TargetPools                    plugin.TValue[[]any]
+	PublicAdvertisedPrefixes       plugin.TValue[[]any]
+	InstanceTemplates              plugin.TValue[[]any]
+	ProjectOsLoginEnabled          plugin.TValue[bool]
+	ProjectBlockProjectSshKeys     plugin.TValue[bool]
+	ProjectSshKeys                 plugin.TValue[[]any]
+	ProjectSerialPortEnabled       plugin.TValue[bool]
+	ProjectOsLoginTwoFactorEnabled plugin.TValue[bool]
+	DefaultServiceAccount          plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	DefaultNetworkTier             plugin.TValue[string]
+	VmDnsSetting                   plugin.TValue[string]
+	CloudArmorTier                 plugin.TValue[string]
+	UsageExportBucket              plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	IsSharedVpcHost                plugin.TValue[bool]
+	IsSharedVpcServiceProject      plugin.TValue[bool]
+	SharedVpcHost                  plugin.TValue[*mqlGcpProject]
+	SharedVpcServiceProjects       plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeService creates a new instance of this resource
@@ -65745,6 +65793,62 @@ func (c *mqlGcpProjectComputeService) GetProjectSshKeys() *plugin.TValue[[]any] 
 func (c *mqlGcpProjectComputeService) GetProjectSerialPortEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ProjectSerialPortEnabled, func() (bool, error) {
 		return c.projectSerialPortEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetProjectOsLoginTwoFactorEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ProjectOsLoginTwoFactorEnabled, func() (bool, error) {
+		return c.projectOsLoginTwoFactorEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetDefaultServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.DefaultServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService", c.__id, "defaultServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.defaultServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetDefaultNetworkTier() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultNetworkTier, func() (string, error) {
+		return c.defaultNetworkTier()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetVmDnsSetting() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VmDnsSetting, func() (string, error) {
+		return c.vmDnsSetting()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetCloudArmorTier() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CloudArmorTier, func() (string, error) {
+		return c.cloudArmorTier()
+	})
+}
+
+func (c *mqlGcpProjectComputeService) GetUsageExportBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.UsageExportBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService", c.__id, "usageExportBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.usageExportBucket()
 	})
 }
 

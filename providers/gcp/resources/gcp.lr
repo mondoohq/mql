@@ -1932,6 +1932,38 @@ private gcp.project.computeService {
   projectSshKeys() []dict
   // Whether serial port access is enabled project-wide (project commonInstanceMetadata item 'serial-port-enable' is TRUE)
   projectSerialPortEnabled() bool
+  // Whether OS Login two-factor authentication is enabled project-wide
+  //
+  // True when the project `commonInstanceMetadata` item `enable-oslogin-2fa`
+  // is TRUE. The setting applies to every VM that does not set the key itself,
+  // and only takes effect on VMs that use OS Login. False when the project
+  // metadata does not set the key. Null when the project metadata was not read.
+  projectOsLoginTwoFactorEnabled() bool
+  // Default service account that new VMs in the project run as
+  //
+  // The Compute Engine default service account of the project. Null when the
+  // project reports none.
+  defaultServiceAccount() gcp.project.iamService.serviceAccount
+  // Default network tier for new resources in the project
+  //
+  // Values include PREMIUM and STANDARD. Empty when the project reports none.
+  defaultNetworkTier() string
+  // Default internal DNS setting for VMs in the project
+  //
+  // Values include ZONAL_ONLY, ZONAL_DEFAULT, and GLOBAL_DEFAULT. Zonal DNS
+  // registers a VM's internal name in its zone only, global DNS registers it
+  // for the whole project. Empty when the project reports none.
+  vmDnsSetting() string
+  // Cloud Armor tier of the project
+  //
+  // Values include CA_STANDARD, CA_ENTERPRISE_PAYGO, and CA_ENTERPRISE_ANNUAL.
+  // Empty when the project reports none, which Cloud Armor treats as
+  // CA_STANDARD.
+  cloudArmorTier() string
+  // Cloud Storage bucket that receives the Compute Engine usage export reports
+  //
+  // Null when usage export is not configured for the project.
+  usageExportBucket() gcp.project.storageService.bucket
   // Whether this project is a Shared VPC host project, lending its networks to other projects
   //
   // A host project's subnets and firewall rules govern workloads that live in
