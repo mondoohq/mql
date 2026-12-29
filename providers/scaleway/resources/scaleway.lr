@@ -84,6 +84,8 @@ scaleway @root {
   functions() []scaleway.function
   // Authentication tokens of Serverless Functions and their namespaces, in all regions
   functionTokens() []scaleway.functionToken
+  // Triggers of Serverless Functions, in all regions
+  functionTriggers() []scaleway.functionTrigger
   // Serverless Containers namespaces in all regions
   containerNamespaces() []scaleway.containerNamespace
   // Serverless Containers in all regions
@@ -2040,6 +2042,15 @@ private scaleway.function @defaults("name runtime privacy httpsOnly") {
   //
   // Tokens issued for the whole namespace are on the namespace.
   tokens() []scaleway.functionToken
+  // Cron schedules that call the function
+  crons() []scaleway.functionCron
+  // Triggers that call the function for each message of a queue or subject
+  triggers() []scaleway.functionTrigger
+  // Custom domains the function is reachable on
+  //
+  // The default endpoint is domainName. A function whose privacy is public
+  // answers anyone on each of these hostnames too.
+  domains() []scaleway.functionDomain
 }
 
 // Scaleway Serverless Functions authentication token
@@ -2063,6 +2074,101 @@ private scaleway.functionToken @defaults("id description status expiresAt") {
   function() scaleway.function
   // Namespace the token was issued for; null for a function token
   namespace() scaleway.functionNamespace
+}
+
+// Scaleway Serverless Functions cron schedule
+//
+// A schedule that calls a function with a fixed input: its name, schedule,
+// status, whether it passes arguments, and the function it calls. The
+// arguments themselves are never read, because they can carry secrets.
+private scaleway.functionCron @defaults("name schedule status") {
+  // Cron ID
+  id string
+  // Name
+  name string
+  // Schedule in UNIX cron format, for example `0 3 * * *`
+  schedule string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting, locked and error.
+  status string
+  // Whether the cron passes arguments to the function
+  //
+  // False when the cron has no arguments or an empty set of them. The
+  // arguments are not exposed.
+  hasArgs bool
+  // Region, for example fr-par
+  region string
+  // Function the cron calls
+  function() scaleway.function
+}
+
+// Scaleway Serverless Functions trigger
+//
+// A trigger that calls a function for each message of a queue or subject: its
+// status and error message, the type of its source, the queue or NATS subject
+// it reads, the project and region of that source, whether the source is in
+// another project than the function, and the function it calls. Credentials
+// of the source are never read.
+private scaleway.functionTrigger @defaults("name inputType status") {
+  // Trigger ID
+  id string
+  // Name
+  name string
+  // Description
+  description string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting and error.
+  status string
+  // Error message; null when the trigger reports none
+  errorMessage string
+  // Type of the source the trigger reads
+  //
+  // Values include scw_sqs and scw_nats (a Scaleway Messaging and Queuing
+  // queue or NATS subject), and sqs and nats (a source outside Scaleway).
+  inputType string
+  // Name of the Scaleway SQS queue the trigger reads; null for another source
+  queueName string
+  // Name of the Scaleway NATS subject the trigger reads; null for another source
+  subjectName string
+  // ID of the Scaleway NATS account of the subject; null for another source
+  natsAccountId string
+  // Region of the Scaleway queue or subject; null for a source outside Scaleway
+  sourceRegion string
+  // Region of the trigger, for example fr-par
+  region string
+  // Project of the Scaleway queue or subject
+  //
+  // Null for a source outside Scaleway, or when the project is not among the
+  // projects of the organization.
+  sourceProject() scaleway.project
+  // Whether the queue or subject is in another project than the function
+  //
+  // Null for a source outside Scaleway, and when the project of the function
+  // cannot be read.
+  sourceInOtherProject() bool
+  // Function the trigger calls
+  function() scaleway.function
+}
+
+// Scaleway Serverless Functions custom domain
+//
+// A custom domain bound to a function: its hostname, status and error
+// message, and the function it serves.
+private scaleway.functionDomain @defaults("hostname status") {
+  // Domain ID
+  id string
+  // Hostname the function is reachable on
+  hostname string
+  // Status
+  //
+  // Values include ready, creating, pending, deleting and error.
+  status string
+  // Error message; null when the domain reports none
+  errorMessage string
+  // Function the domain serves
+  function() scaleway.function
 }
 
 // Scaleway Serverless Containers namespace
