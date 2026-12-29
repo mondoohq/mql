@@ -412,6 +412,8 @@ github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8
 github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
 github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af h1:htT9+iL7sgBeq/sBJbSQMHwtnRIBRqIEz5xaP03Dna4=
 github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af/go.mod h1:8/zr1Tv0+cKpVtGCEB/7YfRXr2TszsMxMXLaT8YuBgU=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/as v1.3.173 h1:RE8e5YrobUAYSkSEVoaEG8VpMmV2AIa5IwrpX1/ORU8=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/as v1.3.173/go.mod h1:mAb10a2K13kLInbhZXsgnwcxR+0JGD4jFZJlDT8svmY=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam v1.3.234 h1:nsHtf8fs+/CV/ohoO++7sfxO8zbMrP2VVsXVtBkF02g=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam v1.3.234/go.mod h1:ZATaCPgI+9ob4P+OVXzLkYj0wq19Dk48wMVo2NB1CHw=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.239 h1:1L9hrZb4abNr/lnpddftKFYYEPojbf9DvyHPdg+KXrc=
@@ -423,6 +425,7 @@ github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/clb v1.3.234/go.mod h1:
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cloudaudit v1.3.225 h1:T9LlIqCue3zg3XhqbtaCS/XiRYKvTp6CCVyBS6do5cE=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cloudaudit v1.3.225/go.mod h1:Q5Vdleq/NWLGLd47pNI3CWLVCDHGN62ugNjB406S2oY=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.0.563/go.mod h1:7sCQWVkxcsR38nffDW057DRGk8mUjK1Ing/EFOK8s8Y=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.173/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.206/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.225/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.230/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=

@@ -8,6 +8,7 @@ require (
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/as v1.3.173
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam v1.3.234
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs v1.3.239
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cdb v1.3.240

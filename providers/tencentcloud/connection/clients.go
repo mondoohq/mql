@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	autoscaling "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/as/v20180419"
 	cam "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam/v20190116"
 	cbs "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs/v20170312"
 	cdb "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cdb/v20170320"
@@ -92,6 +93,19 @@ func (c *TencentcloudConnection) CLB(region string) (*clb.Client, error) {
 func (c *TencentcloudConnection) TKE(region string) (*tke.Client, error) {
 	return cachedClient(c, "tke/"+region, func() (*tke.Client, error) {
 		client, err := tke.NewClient(c.cred, region, c.ClientProfile())
+		if err != nil {
+			return nil, err
+		}
+		client.WithHttpTransport(c.transport)
+		return client, nil
+	})
+}
+
+// AutoScaling returns the Auto Scaling client for a region. TKE node pools
+// keep the launch configuration of their nodes there.
+func (c *TencentcloudConnection) AutoScaling(region string) (*autoscaling.Client, error) {
+	return cachedClient(c, "as/"+region, func() (*autoscaling.Client, error) {
+		client, err := autoscaling.NewClient(c.cred, region, c.ClientProfile())
 		if err != nil {
 			return nil, err
 		}

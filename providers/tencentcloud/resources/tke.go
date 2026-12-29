@@ -153,6 +153,9 @@ type mqlTencentcloudTkeClusterInternal struct {
 	logSwitches              tkeDetail[tke.Switch]
 	encryption               tkeDetail[tke.DescribeEncryptionStatusResponseParams]
 	authentication           tkeDetail[tke.DescribeClusterAuthenticationOptionsResponseParams]
+	launchConfigs            tkeDetail[map[string]*tkeLaunchConfig]
+	nodePoolIdx              idIndex[*mqlTencentcloudTkeNodePool]
+	nodesByPool              multiIndex[*mqlTencentcloudTkeNode]
 }
 
 func (r *mqlTencentcloudTke) clusters() ([]any, error) {

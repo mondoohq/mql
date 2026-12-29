@@ -49,6 +49,8 @@ const (
 	ResourceTencentcloudClbListener              string = "tencentcloud.clb.listener"
 	ResourceTencentcloudTke                      string = "tencentcloud.tke"
 	ResourceTencentcloudTkeCluster               string = "tencentcloud.tke.cluster"
+	ResourceTencentcloudTkeNodePool              string = "tencentcloud.tke.nodePool"
+	ResourceTencentcloudTkeNode                  string = "tencentcloud.tke.node"
 	ResourceTencentcloudMysql                    string = "tencentcloud.mysql"
 	ResourceTencentcloudMysqlInstance            string = "tencentcloud.mysql.instance"
 	ResourceTencentcloudPostgresql               string = "tencentcloud.postgresql"
@@ -197,6 +199,14 @@ func init() {
 		"tencentcloud.tke.cluster": {
 			Init:   initTencentcloudTkeCluster,
 			Create: createTencentcloudTkeCluster,
+		},
+		"tencentcloud.tke.nodePool": {
+			// to override args, implement: initTencentcloudTkeNodePool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudTkeNodePool,
+		},
+		"tencentcloud.tke.node": {
+			// to override args, implement: initTencentcloudTkeNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudTkeNode,
 		},
 		"tencentcloud.mysql": {
 			// to override args, implement: initTencentcloudMysql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1518,6 +1528,159 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.tke.cluster.oidcClientIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudTkeCluster).GetOidcClientIds()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.tke.cluster.nodePools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetNodePools()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.nodePool")))
+	},
+	"tencentcloud.tke.cluster.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetNodes()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.node")))
+	},
+	"tencentcloud.tke.nodePool.nodePoolId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetNodePoolId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetClusterId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.osName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetOsName()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.osCustomizeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetOsCustomizeType()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetImage()).ToDataRes(types.Resource("tencentcloud.cvm.image"))
+	},
+	"tencentcloud.tke.nodePool.containerRuntime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetContainerRuntime()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.runtimeVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetRuntimeVersion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.autoscalingGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetAutoscalingGroupId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.launchConfigurationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetLaunchConfigurationId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.autoscalingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetAutoscalingStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.nodePool.autoscalingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetAutoscalingEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.minNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetMinNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.maxNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetMaxNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.desiredNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetDesiredNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.manuallyAddedNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetManuallyAddedNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.autoscalingAddedNodeCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetAutoscalingAddedNodeCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.tke.nodePool.taints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetTaints()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.tke.nodePool.kubeletExtraArgs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetKubeletExtraArgs()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.tke.nodePool.unschedulable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetUnschedulable()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.deletionProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetDeletionProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.hasUserScript": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetHasUserScript()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.tke.nodePool.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
+	"tencentcloud.tke.nodePool.publicIpAssigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetPublicIpAssigned()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.internetMaxBandwidthOut": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetInternetMaxBandwidthOut()).ToDataRes(types.Int)
+	},
+	"tencentcloud.tke.nodePool.keyPairs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetKeyPairs()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.keyPair")))
+	},
+	"tencentcloud.tke.nodePool.camRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetCamRole()).ToDataRes(types.Resource("tencentcloud.cam.role"))
+	},
+	"tencentcloud.tke.nodePool.instanceTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetInstanceTypes()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.tke.nodePool.systemDiskEncrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetSystemDiskEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.securityServiceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetSecurityServiceEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.monitorServiceEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetMonitorServiceEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.hasUserData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetHasUserData()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.nodePool.nodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNodePool).GetNodes()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.node")))
+	},
+	"tencentcloud.tke.node.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetInstanceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.clusterId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetClusterId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetRole()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.failureReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetFailureReason()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.drainStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetDrainStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.privateIpAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetPrivateIpAddress()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.tke.node.autoscalingGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetAutoscalingGroupId()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.node.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetInstance()).ToDataRes(types.Resource("tencentcloud.cvm.instance"))
+	},
+	"tencentcloud.tke.node.nodePool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeNode).GetNodePool()).ToDataRes(types.Resource("tencentcloud.tke.nodePool"))
 	},
 	"tencentcloud.mysql.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudMysql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.mysql.instance")))
@@ -3641,6 +3804,218 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.tke.cluster.oidcClientIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudTkeCluster).OidcClientIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.nodePools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).NodePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.tke.nodePool.nodePoolId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).NodePoolId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.osName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).OsName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.osCustomizeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).OsCustomizeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Image, ok = plugin.RawToTValue[*mqlTencentcloudCvmImage](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.containerRuntime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).ContainerRuntime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.runtimeVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).RuntimeVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.autoscalingGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).AutoscalingGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.launchConfigurationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).LaunchConfigurationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.autoscalingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).AutoscalingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.autoscalingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).AutoscalingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.minNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).MinNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.maxNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).MaxNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.desiredNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).DesiredNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.manuallyAddedNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).ManuallyAddedNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.autoscalingAddedNodeCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).AutoscalingAddedNodeCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.taints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Taints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.kubeletExtraArgs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).KubeletExtraArgs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.unschedulable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Unschedulable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.deletionProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).DeletionProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.hasUserScript": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).HasUserScript, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.publicIpAssigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).PublicIpAssigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.internetMaxBandwidthOut": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).InternetMaxBandwidthOut, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.keyPairs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).KeyPairs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.camRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).CamRole, ok = plugin.RawToTValue[*mqlTencentcloudCamRole](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.instanceTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).InstanceTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.systemDiskEncrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).SystemDiskEncrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.securityServiceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).SecurityServiceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.monitorServiceEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).MonitorServiceEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.hasUserData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).HasUserData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.nodePool.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNodePool).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.tke.node.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.clusterId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).ClusterId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).Role, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.failureReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).FailureReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.drainStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).DrainStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.privateIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).PrivateIpAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.autoscalingGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).AutoscalingGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).Instance, ok = plugin.RawToTValue[*mqlTencentcloudCvmInstance](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.node.nodePool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeNode).NodePool, ok = plugin.RawToTValue[*mqlTencentcloudTkeNodePool](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.mysql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8277,6 +8652,8 @@ type mqlTencentcloudTkeCluster struct {
 	AnonymousDiscoveryEnabled      plugin.TValue[bool]
 	OidcProviderEnabled            plugin.TValue[bool]
 	OidcClientIds                  plugin.TValue[[]any]
+	NodePools                      plugin.TValue[[]any]
+	Nodes                          plugin.TValue[[]any]
 }
 
 // createTencentcloudTkeCluster creates a new instance of this resource
@@ -8530,6 +8907,459 @@ func (c *mqlTencentcloudTkeCluster) GetOidcProviderEnabled() *plugin.TValue[bool
 func (c *mqlTencentcloudTkeCluster) GetOidcClientIds() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.OidcClientIds, func() ([]any, error) {
 		return c.oidcClientIds()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetNodePools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NodePools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "nodePools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodePools()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
+// mqlTencentcloudTkeNodePool for the tencentcloud.tke.nodePool resource
+type mqlTencentcloudTkeNodePool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudTkeNodePoolInternal
+	NodePoolId                plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	ClusterId                 plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	State                     plugin.TValue[string]
+	OsName                    plugin.TValue[string]
+	OsCustomizeType           plugin.TValue[string]
+	Image                     plugin.TValue[*mqlTencentcloudCvmImage]
+	ContainerRuntime          plugin.TValue[string]
+	RuntimeVersion            plugin.TValue[string]
+	AutoscalingGroupId        plugin.TValue[string]
+	LaunchConfigurationId     plugin.TValue[string]
+	AutoscalingStatus         plugin.TValue[string]
+	AutoscalingEnabled        plugin.TValue[bool]
+	MinNodeCount              plugin.TValue[int64]
+	MaxNodeCount              plugin.TValue[int64]
+	DesiredNodeCount          plugin.TValue[int64]
+	ManuallyAddedNodeCount    plugin.TValue[int64]
+	AutoscalingAddedNodeCount plugin.TValue[int64]
+	Labels                    plugin.TValue[map[string]any]
+	Taints                    plugin.TValue[[]any]
+	KubeletExtraArgs          plugin.TValue[[]any]
+	Unschedulable             plugin.TValue[bool]
+	DeletionProtectionEnabled plugin.TValue[bool]
+	HasUserScript             plugin.TValue[bool]
+	Tags                      plugin.TValue[map[string]any]
+	SecurityGroups            plugin.TValue[[]any]
+	PublicIpAssigned          plugin.TValue[bool]
+	InternetMaxBandwidthOut   plugin.TValue[int64]
+	KeyPairs                  plugin.TValue[[]any]
+	CamRole                   plugin.TValue[*mqlTencentcloudCamRole]
+	InstanceTypes             plugin.TValue[[]any]
+	SystemDiskEncrypted       plugin.TValue[bool]
+	SecurityServiceEnabled    plugin.TValue[bool]
+	MonitorServiceEnabled     plugin.TValue[bool]
+	HasUserData               plugin.TValue[bool]
+	Nodes                     plugin.TValue[[]any]
+}
+
+// createTencentcloudTkeNodePool creates a new instance of this resource
+func createTencentcloudTkeNodePool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudTkeNodePool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.tke.nodePool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudTkeNodePool) MqlName() string {
+	return "tencentcloud.tke.nodePool"
+}
+
+func (c *mqlTencentcloudTkeNodePool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetNodePoolId() *plugin.TValue[string] {
+	return &c.NodePoolId
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetOsName() *plugin.TValue[string] {
+	return &c.OsName
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetOsCustomizeType() *plugin.TValue[string] {
+	return &c.OsCustomizeType
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetImage() *plugin.TValue[*mqlTencentcloudCvmImage] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmImage](&c.Image, func() (*mqlTencentcloudCvmImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.nodePool", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmImage), nil
+			}
+		}
+
+		return c.image()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetContainerRuntime() *plugin.TValue[string] {
+	return &c.ContainerRuntime
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetRuntimeVersion() *plugin.TValue[string] {
+	return &c.RuntimeVersion
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetAutoscalingGroupId() *plugin.TValue[string] {
+	return &c.AutoscalingGroupId
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetLaunchConfigurationId() *plugin.TValue[string] {
+	return &c.LaunchConfigurationId
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetAutoscalingStatus() *plugin.TValue[string] {
+	return &c.AutoscalingStatus
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetAutoscalingEnabled() *plugin.TValue[bool] {
+	return &c.AutoscalingEnabled
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetMinNodeCount() *plugin.TValue[int64] {
+	return &c.MinNodeCount
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetMaxNodeCount() *plugin.TValue[int64] {
+	return &c.MaxNodeCount
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetDesiredNodeCount() *plugin.TValue[int64] {
+	return &c.DesiredNodeCount
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetManuallyAddedNodeCount() *plugin.TValue[int64] {
+	return &c.ManuallyAddedNodeCount
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetAutoscalingAddedNodeCount() *plugin.TValue[int64] {
+	return &c.AutoscalingAddedNodeCount
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetTaints() *plugin.TValue[[]any] {
+	return &c.Taints
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetKubeletExtraArgs() *plugin.TValue[[]any] {
+	return &c.KubeletExtraArgs
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetUnschedulable() *plugin.TValue[bool] {
+	return &c.Unschedulable
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetDeletionProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeletionProtectionEnabled
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetHasUserScript() *plugin.TValue[bool] {
+	return &c.HasUserScript
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.nodePool", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetPublicIpAssigned() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicIpAssigned, func() (bool, error) {
+		return c.publicIpAssigned()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetInternetMaxBandwidthOut() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.InternetMaxBandwidthOut, func() (int64, error) {
+		return c.internetMaxBandwidthOut()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetKeyPairs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyPairs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.nodePool", c.__id, "keyPairs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyPairs()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetCamRole() *plugin.TValue[*mqlTencentcloudCamRole] {
+	return plugin.GetOrCompute[*mqlTencentcloudCamRole](&c.CamRole, func() (*mqlTencentcloudCamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.nodePool", c.__id, "camRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCamRole), nil
+			}
+		}
+
+		return c.camRole()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetInstanceTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceTypes, func() ([]any, error) {
+		return c.instanceTypes()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetSystemDiskEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SystemDiskEncrypted, func() (bool, error) {
+		return c.systemDiskEncrypted()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetSecurityServiceEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecurityServiceEnabled, func() (bool, error) {
+		return c.securityServiceEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetMonitorServiceEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MonitorServiceEnabled, func() (bool, error) {
+		return c.monitorServiceEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetHasUserData() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasUserData, func() (bool, error) {
+		return c.hasUserData()
+	})
+}
+
+func (c *mqlTencentcloudTkeNodePool) GetNodes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Nodes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.nodePool", c.__id, "nodes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.nodes()
+	})
+}
+
+// mqlTencentcloudTkeNode for the tencentcloud.tke.node resource
+type mqlTencentcloudTkeNode struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudTkeNodeInternal
+	InstanceId         plugin.TValue[string]
+	ClusterId          plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Role               plugin.TValue[string]
+	State              plugin.TValue[string]
+	FailureReason      plugin.TValue[string]
+	DrainStatus        plugin.TValue[string]
+	PrivateIpAddress   plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	AutoscalingGroupId plugin.TValue[string]
+	Instance           plugin.TValue[*mqlTencentcloudCvmInstance]
+	NodePool           plugin.TValue[*mqlTencentcloudTkeNodePool]
+}
+
+// createTencentcloudTkeNode creates a new instance of this resource
+func createTencentcloudTkeNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudTkeNode{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.tke.node", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudTkeNode) MqlName() string {
+	return "tencentcloud.tke.node"
+}
+
+func (c *mqlTencentcloudTkeNode) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudTkeNode) GetInstanceId() *plugin.TValue[string] {
+	return &c.InstanceId
+}
+
+func (c *mqlTencentcloudTkeNode) GetClusterId() *plugin.TValue[string] {
+	return &c.ClusterId
+}
+
+func (c *mqlTencentcloudTkeNode) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudTkeNode) GetRole() *plugin.TValue[string] {
+	return &c.Role
+}
+
+func (c *mqlTencentcloudTkeNode) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudTkeNode) GetFailureReason() *plugin.TValue[string] {
+	return &c.FailureReason
+}
+
+func (c *mqlTencentcloudTkeNode) GetDrainStatus() *plugin.TValue[string] {
+	return &c.DrainStatus
+}
+
+func (c *mqlTencentcloudTkeNode) GetPrivateIpAddress() *plugin.TValue[string] {
+	return &c.PrivateIpAddress
+}
+
+func (c *mqlTencentcloudTkeNode) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudTkeNode) GetAutoscalingGroupId() *plugin.TValue[string] {
+	return &c.AutoscalingGroupId
+}
+
+func (c *mqlTencentcloudTkeNode) GetInstance() *plugin.TValue[*mqlTencentcloudCvmInstance] {
+	return plugin.GetOrCompute[*mqlTencentcloudCvmInstance](&c.Instance, func() (*mqlTencentcloudCvmInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.node", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCvmInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlTencentcloudTkeNode) GetNodePool() *plugin.TValue[*mqlTencentcloudTkeNodePool] {
+	return plugin.GetOrCompute[*mqlTencentcloudTkeNodePool](&c.NodePool, func() (*mqlTencentcloudTkeNodePool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.node", c.__id, "nodePool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudTkeNodePool), nil
+			}
+		}
+
+		return c.nodePool()
 	})
 }
 
