@@ -31,6 +31,7 @@ const (
 	scopeDatabases     = "databases:read_only"
 	scopeDomains       = "domains:read_only"
 	scopeEvents        = "events:read_only"
+	scopeVPC           = "vpc:read_only"
 )
 
 // pageSize is the largest page the Linode API serves. The SDK walks every
@@ -190,6 +191,88 @@ func (r *mqlLinodeAccount) id() (string, error) {
 	return "linode.account/" + r.Euuid.Data, nil
 }
 
+// mqlLinodeAccountInternal keeps the default firewalls of the account, which
+// one call returns for all four kinds of new resources.
+type mqlLinodeAccountInternal struct {
+	firewallSettingsLock sync.Mutex
+	firewallSettings     *linodego.FirewallSettings
+}
+
+// firewallDefaults reads the default firewalls once. The read needs the
+// firewall:read_only scope, which the account itself does not, so it is not
+// part of the account init. A failed read is not kept: the runtime caches
+// the error of the field that asked.
+func (r *mqlLinodeAccount) firewallDefaults() (linodego.DefaultFirewallIDs, error) {
+	r.firewallSettingsLock.Lock()
+	defer r.firewallSettingsLock.Unlock()
+	if r.firewallSettings == nil {
+		settings, err := conn(r.MqlRuntime).Client().GetFirewallSettings(ctx())
+		if err != nil {
+			return linodego.DefaultFirewallIDs{}, classifyError(err, scopeFirewall)
+		}
+		if settings == nil {
+			settings = &linodego.FirewallSettings{}
+		}
+		r.firewallSettings = settings
+	}
+	return r.firewallSettings.DefaultFirewallIDs, nil
+}
+
+// defaultFirewall resolves one of the account's default firewalls through
+// the root firewall list. It returns nil when the account sets no default
+// of that kind, or the firewall is not in the list.
+func (r *mqlLinodeAccount) defaultFirewall(pick func(linodego.DefaultFirewallIDs) *int) (*mqlLinodeFirewall, error) {
+	ids, err := r.firewallDefaults()
+	if err != nil {
+		return nil, err
+	}
+	id := pick(ids)
+	if id == nil || *id == 0 {
+		return nil, nil
+	}
+	rt, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := rt.firewallIndex()
+	if err != nil {
+		return nil, err
+	}
+	return idx[int64(*id)], nil
+}
+
+func (r *mqlLinodeAccount) defaultInstanceFirewall() (*mqlLinodeFirewall, error) {
+	fw, err := r.defaultFirewall(func(d linodego.DefaultFirewallIDs) *int { return d.Linode })
+	if err == nil && fw == nil {
+		r.DefaultInstanceFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return fw, err
+}
+
+func (r *mqlLinodeAccount) defaultNodeBalancerFirewall() (*mqlLinodeFirewall, error) {
+	fw, err := r.defaultFirewall(func(d linodego.DefaultFirewallIDs) *int { return d.NodeBalancer })
+	if err == nil && fw == nil {
+		r.DefaultNodeBalancerFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return fw, err
+}
+
+func (r *mqlLinodeAccount) defaultPublicInterfaceFirewall() (*mqlLinodeFirewall, error) {
+	fw, err := r.defaultFirewall(func(d linodego.DefaultFirewallIDs) *int { return d.PublicInterface })
+	if err == nil && fw == nil {
+		r.DefaultPublicInterfaceFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return fw, err
+}
+
+func (r *mqlLinodeAccount) defaultVpcInterfaceFirewall() (*mqlLinodeFirewall, error) {
+	fw, err := r.defaultFirewall(func(d linodego.DefaultFirewallIDs) *int { return d.VPCInterface })
+	if err == nil && fw == nil {
+		r.DefaultVpcInterfaceFirewall.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return fw, err
+}
+
 // mqlLinodeInternal holds the lookup indexes over the root lists. Typed
 // references (a volume's instance, a grant's firewall, an instance's
 // firewalls) resolve through them, so a scan of N instances and M firewalls
@@ -212,6 +295,8 @@ type mqlLinodeInternal struct {
 	firewallsByInterface    map[int64][]any
 	databasesByID           map[int64]*mqlLinodeDatabase
 	volumesByInstance       map[int64][]any
+	vpcsByID                map[int64]*mqlLinodeVpc
+	subnetsByID             map[int64]*mqlLinodeVpcSubnet
 }
 
 // buildIndex reads a root list and builds its index once, under the root's

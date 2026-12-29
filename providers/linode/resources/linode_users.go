@@ -269,6 +269,30 @@ func (r *mqlLinodeUserGrant) domain() (*mqlLinodeDomain, error) {
 	return res, nil
 }
 
+func (r *mqlLinodeUserGrant) database() (*mqlLinodeDatabase, error) {
+	res, ok, err := grantTarget(r, "database", (*mqlLinode).databaseIndex)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Database.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
+}
+
+func (r *mqlLinodeUserGrant) vpc() (*mqlLinodeVpc, error) {
+	res, ok, err := grantTarget(r, "vpc", (*mqlLinode).vpcIndex)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Vpc.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
+}
+
 // tokenScopes splits the scope string of a token. Linode separates scopes
 // with spaces; commas are accepted as well.
 func tokenScopes(s string) []string {
