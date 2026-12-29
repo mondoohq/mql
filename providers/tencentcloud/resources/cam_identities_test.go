@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	cam "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam/v20190116"
 )
 
@@ -40,4 +41,19 @@ func TestAccessKeyLastUsed(t *testing.T) {
 		*accessKeyLastUsed(&cam.SecretIdLastUsed{LastSecretUsedDate: u64p(0), LastUsedDate: strPtr("2024-06-01")}))
 	assert.Nil(t, accessKeyLastUsed(&cam.SecretIdLastUsed{SecretId: strPtr("AKIDnever")}), "never used is null")
 	assert.Nil(t, accessKeyLastUsed(nil))
+}
+
+func TestParseOwnerUin(t *testing.T) {
+	// Synthetic: OwnerUin is a decimal string in the SDK's GetUserAppId
+	// model; no target showed this value.
+	uin, err := parseOwnerUin("100000000001")
+	require.NoError(t, err)
+	assert.Equal(t, uint64(100000000001), uin)
+
+	// Synthetic: values no target showed. None may become UIN 0, which
+	// ListAccessKeys would read as "the caller's own keys".
+	for _, bad := range []string{"", "0", "abc", "-1"} {
+		_, err := parseOwnerUin(bad)
+		assert.Error(t, err, bad)
+	}
 }

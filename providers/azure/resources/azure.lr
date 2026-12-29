@@ -499,6 +499,19 @@ private azure.subscription.resourcegroup @defaults("name location") {
   // creation and last change, for example
   // `azure.subscription.resourceGroups { name resources.where(type == "Microsoft.Network/networkSecurityGroups") }`.
   resources() []azure.subscription.resource
+  // Microsoft Entra role assignments in effect on the resource group
+  //
+  // Every role assignment Azure Resource Manager returns for the resource
+  // group scope: those made on the group itself, those inherited from the
+  // subscription and its management-group ancestors, and those made on
+  // individual resources inside the group. The scope field of each
+  // assignment says where it was made, for example
+  // `azure.subscription.resourceGroups { name roleAssignments { scope principalId role.name } }`.
+  // An assignment whose scope is the group or an ancestor grants access to
+  // everything in the group; one scoped to a resource inside it grants
+  // access to that resource only. This costs one request per resource group.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure resource lock
@@ -602,6 +615,21 @@ private azure.subscription.resource @defaults("id name location") {
   changedTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Microsoft Entra role assignments in effect on the resource
+  //
+  // Every role assignment Azure Resource Manager returns for the resource
+  // scope: those made on the resource itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it. The scope field of each assignment
+  // says where it was made. An assignment whose scope is the resource or an
+  // ancestor grants access to the resource; one scoped to a child resource
+  // grants access to that child only.
+  //
+  // This costs one request per resource it is read from, so narrow the set
+  // first, for example
+  // `resources.where(type == "Microsoft.Databricks/workspaces") { name roleAssignments { scope principalId } }`.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure location available to a subscription
@@ -1206,6 +1234,19 @@ azure.subscription.computeService.vm @defaults("name location properties.hardwar
   exposure() azure.subscription.networkService.exposure
   // Resource group that contains the virtual machine
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the VM
+  //
+  // Every role assignment Azure Resource Manager returns for the VM scope:
+  // those made on the VM itself, those inherited from the resource group,
+  // subscription, and management-group ancestors, and those made on child
+  // resources beneath it, such as an extension. The scope field of each
+  // assignment says where it was made. These decide who can start, stop,
+  // reconfigure, and run commands on the VM, and who can sign in to it
+  // through Microsoft Entra ID (for example who holds Virtual Machine
+  // Contributor or Virtual Machine Administrator Login). This costs one
+  // request per VM.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure VM image reference
@@ -7998,6 +8039,22 @@ private azure.subscription.storageService.account @defaults("id name location") 
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
   // Resource group that contains the storage account
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the storage account
+  //
+  // Every role assignment Azure Resource Manager returns for the account
+  // scope: those made on the account itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it, such as a single blob container.
+  // The scope field of each assignment says where it was made. An
+  // assignment whose scope is the account or an ancestor reaches every
+  // container, share, queue, and table in it; one scoped to a container
+  // reaches that container only. Covers both management roles (for example
+  // Storage Account Contributor, which can read the account keys) and data
+  // roles (for example Storage Blob Data Reader). Access through account
+  // keys and shared access signatures is not governed by role assignments
+  // and does not appear here.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Storage account queue
@@ -8466,6 +8523,20 @@ private azure.subscription.storageService.account.container @defaults("id name")
   resourceGroup() azure.subscription.resourcegroup
   // Storage account that holds the container
   storageAccount() azure.subscription.storageService.account
+  // Microsoft Entra role assignments in effect on the container
+  //
+  // Every role assignment Azure Resource Manager returns for the container
+  // scope: those made on the container itself and those inherited from the
+  // storage account, resource group, subscription, and management-group
+  // ancestors. The scope field of each assignment says where it was made.
+  // These decide who can read and write the container's blobs through
+  // Microsoft Entra ID (for example who holds Storage Blob Data Reader or
+  // Storage Blob Data Contributor). Access through account keys, shared
+  // access signatures, and anonymous public access is not governed by role
+  // assignments and does not appear here. This costs one request per
+  // container.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Storage blob access point configuration
@@ -9032,6 +9103,17 @@ azure.subscription.webService.appsite @defaults("id name location") {
   hostingEnvironment() azure.subscription.webService.hostingEnvironment
   // Resource group that contains the app
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the app
+  //
+  // Every role assignment Azure Resource Manager returns for the app scope:
+  // those made on the app itself, those inherited from the resource group,
+  // subscription, and management-group ancestors, and those made on child
+  // resources beneath it, such as a deployment slot. The scope field of
+  // each assignment says where it was made. These decide who can deploy
+  // code, change configuration, and read application settings (for example
+  // who holds Website Contributor). This costs one request per app.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Web app site outbound VNet routing configuration
@@ -15215,6 +15297,21 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   internetReachable() bool
   // Resource group that contains the AKS cluster
   resourceGroup() azure.subscription.resourcegroup
+  // Microsoft Entra role assignments in effect on the cluster
+  //
+  // Every role assignment Azure Resource Manager returns for the cluster
+  // scope: those made on the cluster itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it, such as a single namespace. The
+  // scope field of each assignment says where it was made. These decide who
+  // can fetch cluster credentials and administer the cluster (for example
+  // who holds Azure Kubernetes Service Cluster Admin Role) and, when Azure
+  // RBAC for Kubernetes authorization is enabled, who can act inside it
+  // (for example who holds Azure Kubernetes Service RBAC Cluster Admin).
+  // Kubernetes-native role bindings are not part of Azure Resource Manager
+  // and do not appear here. This costs one request per cluster.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure Kubernetes Service cluster AAD profile
@@ -17074,6 +17171,19 @@ azure.subscription.containerRegistryService.registry @defaults("id name location
   // rules admit less. Null when publicNetworkAccess is SecuredByPerimeter,
   // where a network security perimeter decides who may connect.
   internetReachable() bool
+  // Microsoft Entra role assignments in effect on the registry
+  //
+  // Every role assignment Azure Resource Manager returns for the registry
+  // scope: those made on the registry itself, those inherited from the
+  // resource group, subscription, and management-group ancestors, and those
+  // made on child resources beneath it. The scope field of each assignment
+  // says where it was made. These decide who can pull, push, and delete
+  // images through Microsoft Entra ID (for example who holds AcrPull or
+  // AcrPush). Access through the admin user and repository-scoped tokens is
+  // not governed by role assignments and does not appear here. This costs
+  // one request per registry.
+  // Null when the credential may not list them.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Network rule set for an Azure Container Registry

@@ -54,6 +54,9 @@ type mqlTencentcloudCamInternal struct {
 	lastUsedLock    sync.Mutex
 	lastUsed        map[string]*time.Time
 	lastUsedPending []string
+
+	summaryLock sync.Mutex
+	summary     *cam.GetAccountSummaryResponseParams
 }
 
 func (r *mqlTencentcloudCam) id() (string, error) {
@@ -348,6 +351,63 @@ func (r *mqlTencentcloudCam) samlProviders() ([]any, error) {
 		res = append(res, mqlProvider)
 	}
 	return res, nil
+}
+
+// fetchSummary reads the account summary once; every count shares the answer.
+func (r *mqlTencentcloudCam) fetchSummary() (*cam.GetAccountSummaryResponseParams, error) {
+	r.summaryLock.Lock()
+	defer r.summaryLock.Unlock()
+	if r.summary != nil {
+		return r.summary, nil
+	}
+	client, err := camClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	summary, err := fetchCamAccountSummary(client)
+	if err != nil {
+		return nil, classifyError(err, "cam:GetAccountSummary")
+	}
+	if summary == nil {
+		summary = &cam.GetAccountSummaryResponseParams{}
+	}
+	r.summary = summary
+	return summary, nil
+}
+
+// summaryCount reports one count of the account summary. A count the answer
+// does not carry is null, not zero.
+func (r *mqlTencentcloudCam) summaryCount(field *plugin.TValue[int64], pick func(*cam.GetAccountSummaryResponseParams) *uint64) (int64, error) {
+	summary, err := r.fetchSummary()
+	if err != nil {
+		return 0, err
+	}
+	v := pick(summary)
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	return int64(*v), nil
+}
+
+func (r *mqlTencentcloudCam) userCount() (int64, error) {
+	return r.summaryCount(&r.UserCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.User })
+}
+
+func (r *mqlTencentcloudCam) groupCount() (int64, error) {
+	return r.summaryCount(&r.GroupCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Group })
+}
+
+func (r *mqlTencentcloudCam) roleCount() (int64, error) {
+	return r.summaryCount(&r.RoleCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Roles })
+}
+
+func (r *mqlTencentcloudCam) policyCount() (int64, error) {
+	return r.summaryCount(&r.PolicyCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.Policies })
+}
+
+func (r *mqlTencentcloudCam) identityProviderCount() (int64, error) {
+	return r.summaryCount(&r.IdentityProviderCount, func(s *cam.GetAccountSummaryResponseParams) *uint64 { return s.IdentityProviders })
 }
 
 // policyIndex indexes the cached policy list by policy ID. Each index is

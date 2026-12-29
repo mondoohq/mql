@@ -4,8 +4,8 @@ The `linode` provider connects to a Linode (Akamai Cloud Computing) account
 and inventories its security posture and configuration through read-only API
 calls: account settings, users and their two-factor authentication, personal
 access tokens, compute instances, Cloud Firewalls, LKE clusters,
-NodeBalancers, Object Storage, Block Storage volumes, DNS domains, and recent
-account events.
+NodeBalancers, Object Storage, Block Storage volumes, managed databases, DNS
+domains, and recent account events.
 
 ## Prerequisites
 
@@ -21,6 +21,7 @@ A Linode personal access token. Read-only scopes are enough. Grant
 | `nodebalancers:read_only` | `linode.nodeBalancers`                                        |
 | `object_storage:read_only`| `linode.objectStorageBuckets`, `linode.objectStorageKeys`     |
 | `volumes:read_only`       | `linode.volumes`                                              |
+| `databases:read_only`     | `linode.databases`                                            |
 | `domains:read_only`       | `linode.domains`                                              |
 | `events:read_only`        | `linode.events`                                               |
 

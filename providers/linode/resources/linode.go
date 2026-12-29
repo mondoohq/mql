@@ -28,6 +28,7 @@ const (
 	scopeNodeBalancers = "nodebalancers:read_only"
 	scopeObjectStorage = "object_storage:read_only"
 	scopeVolumes       = "volumes:read_only"
+	scopeDatabases     = "databases:read_only"
 	scopeDomains       = "domains:read_only"
 	scopeEvents        = "events:read_only"
 )
@@ -208,6 +209,8 @@ type mqlLinodeInternal struct {
 	bucketsByID             map[string]*mqlLinodeObjectStorageBucket
 	firewallsByInstance     map[int64][]any
 	firewallsByNodeBalancer map[int64][]any
+	firewallsByInterface    map[int64][]any
+	databasesByID           map[int64]*mqlLinodeDatabase
 	volumesByInstance       map[int64][]any
 }
 
@@ -248,8 +251,12 @@ func (r *mqlLinode) firewallIndex() (map[int64]*mqlLinodeFirewall, error) {
 		// attachments of every firewall.
 		r.firewallsByInstance = map[int64][]any{}
 		r.firewallsByNodeBalancer = map[int64][]any{}
+		r.firewallsByInterface = map[int64][]any{}
 		for _, x := range items {
 			fw := x.(*mqlLinodeFirewall)
+			for _, id := range fw.cacheInterfaceIDs {
+				r.firewallsByInterface[int64(id)] = append(r.firewallsByInterface[int64(id)], fw)
+			}
 			for _, id := range fw.cacheInstanceIDs {
 				r.firewallsByInstance[int64(id)] = append(r.firewallsByInstance[int64(id)], fw)
 			}
@@ -281,6 +288,13 @@ func (r *mqlLinode) volumeIndex() (map[int64]*mqlLinodeVolume, error) {
 		}
 	})
 	return r.volumesByID, err
+}
+
+func (r *mqlLinode) databaseIndex() (map[int64]*mqlLinodeDatabase, error) {
+	err := buildIndex(r, r.GetDatabases(), func() bool { return r.databasesByID != nil }, func(items []any) {
+		r.databasesByID = byInt64ID(items, func(x *mqlLinodeDatabase) int64 { return x.Id.Data })
+	})
+	return r.databasesByID, err
 }
 
 func (r *mqlLinode) domainIndex() (map[int64]*mqlLinodeDomain, error) {
@@ -326,6 +340,15 @@ func (r *mqlLinode) firewallsOfInstance(id int64) ([]any, error) {
 		return nil, err
 	}
 	return append([]any{}, r.firewallsByInstance[id]...), nil
+}
+
+// firewallsOfInterface returns the firewalls attached to a Linode interface
+// itself, in firewall list order.
+func (r *mqlLinode) firewallsOfInterface(id int64) ([]any, error) {
+	if _, err := r.firewallIndex(); err != nil {
+		return nil, err
+	}
+	return append([]any{}, r.firewallsByInterface[id]...), nil
 }
 
 func (r *mqlLinode) firewallsOfNodeBalancer(id int64) ([]any, error) {

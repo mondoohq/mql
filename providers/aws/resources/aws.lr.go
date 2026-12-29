@@ -382,6 +382,7 @@ const (
 	ResourceAwsEcsServiceNetworkConfiguration                                   string = "aws.ecs.service.networkConfiguration"
 	ResourceAwsEcsServiceNetworkConfigurationAwsVpcConfiguration                string = "aws.ecs.service.networkConfiguration.awsVpcConfiguration"
 	ResourceAwsEcsTaskDefinitionContainerDefinition                             string = "aws.ecs.taskDefinition.containerDefinition"
+	ResourceAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile              string = "aws.ecs.taskDefinition.containerDefinition.environmentFile"
 	ResourceAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable          string = "aws.ecs.taskDefinition.containerDefinition.environmentVariable"
 	ResourceAwsEcsTaskDefinitionContainerDefinitionSecret                       string = "aws.ecs.taskDefinition.containerDefinition.secret"
 	ResourceAwsEcsTaskDefinitionContainerDefinitionLogConfiguration             string = "aws.ecs.taskDefinition.containerDefinition.logConfiguration"
@@ -2807,6 +2808,10 @@ func init() {
 		"aws.ecs.taskDefinition.containerDefinition": {
 			// to override args, implement: initAwsEcsTaskDefinitionContainerDefinition(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEcsTaskDefinitionContainerDefinition,
+		},
+		"aws.ecs.taskDefinition.containerDefinition.environmentFile": {
+			// to override args, implement: initAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile,
 		},
 		"aws.ecs.taskDefinition.containerDefinition.environmentVariable": {
 			// to override args, implement: initAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -18625,6 +18630,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecs.taskDefinition.containerDefinition.interactive": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetInteractive()).ToDataRes(types.Bool)
 	},
+	"aws.ecs.taskDefinition.containerDefinition.dockerSecurityOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetDockerSecurityOptions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.systemControls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetSystemControls()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetLinuxDevices()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxTmpfs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetLinuxTmpfs()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxSharedMemorySizeMib": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetLinuxSharedMemorySizeMib()).ToDataRes(types.Int)
+	},
+	"aws.ecs.taskDefinition.containerDefinition.credentialSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetCredentialSpecs()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.firelensType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetFirelensType()).ToDataRes(types.String)
+	},
+	"aws.ecs.taskDefinition.containerDefinition.firelensOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetFirelensOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetEnvironmentFiles()).ToDataRes(types.Array(types.Resource("aws.ecs.taskDefinition.containerDefinition.environmentFile")))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentSecretLikeKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinition).GetEnvironmentSecretLikeKeys()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).GetType()).ToDataRes(types.String)
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).GetValue()).ToDataRes(types.String)
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.objectKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).GetObjectKey()).ToDataRes(types.String)
+	},
 	"aws.ecs.taskDefinition.containerDefinition.environmentVariable.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable).GetName()).ToDataRes(types.String)
 	},
@@ -18637,11 +18684,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecs.taskDefinition.containerDefinition.secret.valueFrom": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionSecret).GetValueFrom()).ToDataRes(types.String)
 	},
+	"aws.ecs.taskDefinition.containerDefinition.secret.secretsManagerSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionSecret).GetSecretsManagerSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
 	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.logDriver": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).GetLogDriver()).ToDataRes(types.String)
 	},
 	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.options": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.secretOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).GetSecretOptions()).ToDataRes(types.Array(types.Resource("aws.ecs.taskDefinition.containerDefinition.secret")))
 	},
 	"aws.ecs.taskDefinition.containerDefinition.portMapping.containerPort": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcsTaskDefinitionContainerDefinitionPortMapping).GetContainerPort()).ToDataRes(types.Int)
@@ -69279,6 +69332,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).Interactive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.ecs.taskDefinition.containerDefinition.dockerSecurityOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).DockerSecurityOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.systemControls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).SystemControls, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).LinuxDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxTmpfs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).LinuxTmpfs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.linuxSharedMemorySizeMib": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).LinuxSharedMemorySizeMib, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.credentialSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).CredentialSpecs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.firelensType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).FirelensType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.firelensOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).FirelensOptions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).EnvironmentFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentSecretLikeKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinition).EnvironmentSecretLikeKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.environmentFile.objectKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile).ObjectKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.ecs.taskDefinition.containerDefinition.environmentVariable.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable).__id, ok = v.Value.(string)
 		return
@@ -69303,6 +69416,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionSecret).ValueFrom, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.ecs.taskDefinition.containerDefinition.secret.secretsManagerSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionSecret).SecretsManagerSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
 	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).__id, ok = v.Value.(string)
 		return
@@ -69313,6 +69430,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ecs.taskDefinition.containerDefinition.logConfiguration.secretOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration).SecretOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ecs.taskDefinition.containerDefinition.portMapping.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -163577,6 +163698,16 @@ type mqlAwsEcsTaskDefinitionContainerDefinition struct {
 	StopTimeout                    plugin.TValue[int64]
 	PseudoTerminal                 plugin.TValue[bool]
 	Interactive                    plugin.TValue[bool]
+	DockerSecurityOptions          plugin.TValue[[]any]
+	SystemControls                 plugin.TValue[map[string]any]
+	LinuxDevices                   plugin.TValue[[]any]
+	LinuxTmpfs                     plugin.TValue[[]any]
+	LinuxSharedMemorySizeMib       plugin.TValue[int64]
+	CredentialSpecs                plugin.TValue[[]any]
+	FirelensType                   plugin.TValue[string]
+	FirelensOptions                plugin.TValue[map[string]any]
+	EnvironmentFiles               plugin.TValue[[]any]
+	EnvironmentSecretLikeKeys      plugin.TValue[[]any]
 }
 
 // createAwsEcsTaskDefinitionContainerDefinition creates a new instance of this resource
@@ -163800,6 +163931,136 @@ func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetInteractive() *plugin.TV
 	return &c.Interactive
 }
 
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetDockerSecurityOptions() *plugin.TValue[[]any] {
+	return &c.DockerSecurityOptions
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetSystemControls() *plugin.TValue[map[string]any] {
+	return &c.SystemControls
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetLinuxDevices() *plugin.TValue[[]any] {
+	return &c.LinuxDevices
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetLinuxTmpfs() *plugin.TValue[[]any] {
+	return &c.LinuxTmpfs
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetLinuxSharedMemorySizeMib() *plugin.TValue[int64] {
+	return &c.LinuxSharedMemorySizeMib
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetCredentialSpecs() *plugin.TValue[[]any] {
+	return &c.CredentialSpecs
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetFirelensType() *plugin.TValue[string] {
+	return &c.FirelensType
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetFirelensOptions() *plugin.TValue[map[string]any] {
+	return &c.FirelensOptions
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetEnvironmentFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentFiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecs.taskDefinition.containerDefinition", c.__id, "environmentFiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.environmentFiles()
+	})
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinition) GetEnvironmentSecretLikeKeys() *plugin.TValue[[]any] {
+	return &c.EnvironmentSecretLikeKeys
+}
+
+// mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile for the aws.ecs.taskDefinition.containerDefinition.environmentFile resource
+type mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFileInternal it will be used here
+	Type      plugin.TValue[string]
+	Value     plugin.TValue[string]
+	Bucket    plugin.TValue[*mqlAwsS3Bucket]
+	ObjectKey plugin.TValue[string]
+}
+
+// createAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile creates a new instance of this resource
+func createAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ecs.taskDefinition.containerDefinition.environmentFile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) MqlName() string {
+	return "aws.ecs.taskDefinition.containerDefinition.environmentFile"
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) GetValue() *plugin.TValue[string] {
+	return &c.Value
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecs.taskDefinition.containerDefinition.environmentFile", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentFile) GetObjectKey() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ObjectKey, func() (string, error) {
+		return c.objectKey()
+	})
+}
+
 // mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable for the aws.ecs.taskDefinition.containerDefinition.environmentVariable resource
 type mqlAwsEcsTaskDefinitionContainerDefinitionEnvironmentVariable struct {
 	MqlRuntime *plugin.Runtime
@@ -163859,8 +164120,9 @@ type mqlAwsEcsTaskDefinitionContainerDefinitionSecret struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsEcsTaskDefinitionContainerDefinitionSecretInternal it will be used here
-	Name      plugin.TValue[string]
-	ValueFrom plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	ValueFrom            plugin.TValue[string]
+	SecretsManagerSecret plugin.TValue[*mqlAwsSecretsmanagerSecret]
 }
 
 // createAwsEcsTaskDefinitionContainerDefinitionSecret creates a new instance of this resource
@@ -163908,13 +164170,30 @@ func (c *mqlAwsEcsTaskDefinitionContainerDefinitionSecret) GetValueFrom() *plugi
 	return &c.ValueFrom
 }
 
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionSecret) GetSecretsManagerSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.SecretsManagerSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecs.taskDefinition.containerDefinition.secret", c.__id, "secretsManagerSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secretsManagerSecret()
+	})
+}
+
 // mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration for the aws.ecs.taskDefinition.containerDefinition.logConfiguration resource
 type mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsEcsTaskDefinitionContainerDefinitionLogConfigurationInternal it will be used here
-	LogDriver plugin.TValue[string]
-	Options   plugin.TValue[map[string]any]
+	LogDriver     plugin.TValue[string]
+	Options       plugin.TValue[map[string]any]
+	SecretOptions plugin.TValue[[]any]
 }
 
 // createAwsEcsTaskDefinitionContainerDefinitionLogConfiguration creates a new instance of this resource
@@ -163960,6 +164239,10 @@ func (c *mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration) GetLogDrive
 
 func (c *mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration) GetOptions() *plugin.TValue[map[string]any] {
 	return &c.Options
+}
+
+func (c *mqlAwsEcsTaskDefinitionContainerDefinitionLogConfiguration) GetSecretOptions() *plugin.TValue[[]any] {
+	return &c.SecretOptions
 }
 
 // mqlAwsEcsTaskDefinitionContainerDefinitionPortMapping for the aws.ecs.taskDefinition.containerDefinition.portMapping resource

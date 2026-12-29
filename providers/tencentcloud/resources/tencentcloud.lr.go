@@ -18,6 +18,7 @@ import (
 const (
 	ResourceTencentcloud                         string = "tencentcloud"
 	ResourceTencentcloudCam                      string = "tencentcloud.cam"
+	ResourceTencentcloudCamRootAccount           string = "tencentcloud.cam.rootAccount"
 	ResourceTencentcloudCamUser                  string = "tencentcloud.cam.user"
 	ResourceTencentcloudCamAccessKey             string = "tencentcloud.cam.accessKey"
 	ResourceTencentcloudCamGroup                 string = "tencentcloud.cam.group"
@@ -71,6 +72,10 @@ func init() {
 		"tencentcloud.cam": {
 			// to override args, implement: initTencentcloudCam(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTencentcloudCam,
+		},
+		"tencentcloud.cam.rootAccount": {
+			// to override args, implement: initTencentcloudCamRootAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudCamRootAccount,
 		},
 		"tencentcloud.cam.user": {
 			Init:   initTencentcloudCamUser,
@@ -332,6 +337,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.cam.samlProviders": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCam).GetSamlProviders()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.samlProvider")))
+	},
+	"tencentcloud.cam.userCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetUserCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.groupCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetGroupCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.roleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetRoleCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.policyCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetPolicyCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.identityProviderCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCam).GetIdentityProviderCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.rootAccount.uin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRootAccount).GetUin()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cam.rootAccount.accessKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRootAccount).GetAccessKeys()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.accessKey")))
 	},
 	"tencentcloud.cam.user.uin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamUser).GetUin()).ToDataRes(types.Int)
@@ -1798,6 +1824,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cam.samlProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCam).SamlProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.groupCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).GroupCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.roleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).RoleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.policyCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).PolicyCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.identityProviderCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCam).IdentityProviderCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.rootAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRootAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cam.rootAccount.uin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRootAccount).Uin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.rootAccount.accessKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRootAccount).AccessKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cam.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3937,12 +3995,17 @@ type mqlTencentcloudCam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudCamInternal
-	Users          plugin.TValue[[]any]
-	Groups         plugin.TValue[[]any]
-	Roles          plugin.TValue[[]any]
-	Policies       plugin.TValue[[]any]
-	PasswordPolicy plugin.TValue[*mqlTencentcloudCamConsolePasswordPolicy]
-	SamlProviders  plugin.TValue[[]any]
+	Users                 plugin.TValue[[]any]
+	Groups                plugin.TValue[[]any]
+	Roles                 plugin.TValue[[]any]
+	Policies              plugin.TValue[[]any]
+	PasswordPolicy        plugin.TValue[*mqlTencentcloudCamConsolePasswordPolicy]
+	SamlProviders         plugin.TValue[[]any]
+	UserCount             plugin.TValue[int64]
+	GroupCount            plugin.TValue[int64]
+	RoleCount             plugin.TValue[int64]
+	PolicyCount           plugin.TValue[int64]
+	IdentityProviderCount plugin.TValue[int64]
 }
 
 // createTencentcloudCam creates a new instance of this resource
@@ -4075,6 +4138,104 @@ func (c *mqlTencentcloudCam) GetSamlProviders() *plugin.TValue[[]any] {
 		}
 
 		return c.samlProviders()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetUserCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UserCount, func() (int64, error) {
+		return c.userCount()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetGroupCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GroupCount, func() (int64, error) {
+		return c.groupCount()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetRoleCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.RoleCount, func() (int64, error) {
+		return c.roleCount()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetPolicyCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.PolicyCount, func() (int64, error) {
+		return c.policyCount()
+	})
+}
+
+func (c *mqlTencentcloudCam) GetIdentityProviderCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.IdentityProviderCount, func() (int64, error) {
+		return c.identityProviderCount()
+	})
+}
+
+// mqlTencentcloudCamRootAccount for the tencentcloud.cam.rootAccount resource
+type mqlTencentcloudCamRootAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudCamRootAccountInternal it will be used here
+	Uin        plugin.TValue[int64]
+	AccessKeys plugin.TValue[[]any]
+}
+
+// createTencentcloudCamRootAccount creates a new instance of this resource
+func createTencentcloudCamRootAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCamRootAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cam.rootAccount", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCamRootAccount) MqlName() string {
+	return "tencentcloud.cam.rootAccount"
+}
+
+func (c *mqlTencentcloudCamRootAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCamRootAccount) GetUin() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Uin, func() (int64, error) {
+		return c.uin()
+	})
+}
+
+func (c *mqlTencentcloudCamRootAccount) GetAccessKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cam.rootAccount", c.__id, "accessKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessKeys()
 	})
 }
 

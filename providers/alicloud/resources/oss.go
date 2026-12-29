@@ -76,6 +76,31 @@ func (r *mqlAlicloudOss) buckets() ([]any, error) {
 	return res, nil
 }
 
+// blockPublicAccess reads the account-wide Block Public Access setting. Like
+// ListBuckets it is a service-level call that names no bucket, so it is issued
+// against the connection's default-region client.
+func (r *mqlAlicloudOss) blockPublicAccess() (bool, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.OssClient(conn.Region())
+	if err != nil {
+		return false, err
+	}
+	resp, err := client.GetPublicAccessBlock(context.Background(), &oss.GetPublicAccessBlockRequest{})
+	if err != nil {
+		if ossConfigAbsent(err) {
+			r.BlockPublicAccess.State = plugin.StateIsSet | plugin.StateIsNull
+			return false, nil
+		}
+		return unreadField(err, &r.BlockPublicAccess, "oss:GetPublicAccessBlock")
+	}
+	if resp == nil || resp.PublicAccessBlockConfiguration == nil {
+		r.BlockPublicAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	// The service documents false as the default of an absent element.
+	return tea.BoolValue(resp.PublicAccessBlockConfiguration.BlockPublicAccess), nil
+}
+
 // newOssBucket builds a fully populated alicloud.oss.bucket from a ListBuckets
 // item. It is shared by the buckets list accessor and the by-name init so both
 // produce identical resources.

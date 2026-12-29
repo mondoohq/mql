@@ -155,6 +155,14 @@ func fetchCamUserMfaFlags(c *cam.Client, uin uint64) (*cam.DescribeSafeAuthFlagC
 	return resp.Response, nil
 }
 
+func fetchCamAccountSummary(c *cam.Client) (*cam.GetAccountSummaryResponseParams, error) {
+	resp, err := c.GetAccountSummary(cam.NewGetAccountSummaryRequest())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
 func fetchCamUsersForGroup(c *cam.Client, groupID uint64) ([]*cam.GroupMemberInfo, error) {
 	return pageAll(camPageSizeDefault, func(m *cam.GroupMemberInfo) string { return u64Key(m.Uin) },
 		func(page, size uint64) ([]*cam.GroupMemberInfo, uint64, error) {

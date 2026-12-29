@@ -12873,6 +12873,81 @@ private aws.ecs.taskDefinition.containerDefinition @defaults("name image") {
   pseudoTerminal bool
   // Whether the container is given stdin/stdout access for interactive use
   interactive bool
+  // Security options that override the container's default confinement
+  //
+  // Docker security option strings for the SELinux label, AppArmor profile,
+  // seccomp profile and privilege escalation, for example `label:type:svirt_t`,
+  // `apparmor:my-profile`, `seccomp:unconfined` or `no-new-privileges`. Windows
+  // containers use `credentialspec:` entries here. Empty when the container
+  // keeps the defaults. Not supported on Fargate.
+  dockerSecurityOptions []string
+  // Namespaced kernel parameters set in the container
+  //
+  // Keyed by the kernel parameter (for example `net.ipv4.ip_forward` or
+  // `kernel.msgmax`), with the value to set. Empty when the container sets
+  // none.
+  systemControls map[string]string
+  // Host devices exposed to the container (from linuxParameters)
+  //
+  // Each entry has `hostPath`, `containerPath` (null when the device keeps its
+  // host path) and `permissions`, a list of `read`, `write` and `mknod`. Empty
+  // when the container maps no host devices.
+  linuxDevices []dict
+  // tmpfs mounts in the container (from linuxParameters)
+  //
+  // Each entry has `containerPath`, `sizeMib` and `mountOptions`, a list of
+  // mount options such as `noexec`, `nosuid` or `rw`. Empty when the container
+  // has no tmpfs mounts.
+  linuxTmpfs []dict
+  // Size in MiB of the container's /dev/shm volume (from linuxParameters)
+  //
+  // Null when the task definition does not set it.
+  linuxSharedMemorySizeMib int
+  // Credential specification references for Active Directory authentication
+  //
+  // Each entry is `credentialspec:` or `credentialspecdomainless:` followed by
+  // the ARN of the credential specification file in Amazon S3 or of the Systems
+  // Manager parameter that holds it. Empty when the container uses none.
+  credentialSpecs []string
+  // Log router type of the FireLens configuration
+  //
+  // Either `fluentd` or `fluentbit`. Null when the container is not a FireLens
+  // log router.
+  firelensType string
+  // Options of the FireLens configuration
+  //
+  // For example `enable-ecs-log-metadata`, `config-file-type` and
+  // `config-file-value`. Empty when the container is not a FireLens log router
+  // or sets no options.
+  firelensOptions map[string]string
+  // Files of environment variables passed to the container
+  environmentFiles() []aws.ecs.taskDefinition.containerDefinition.environmentFile
+  // Names of environment variables that look like inline credentials
+  //
+  // Names of the variables in environment that contain a marker such as
+  // `password`, `secret`, `token`, `credential`, `api_key`, `access_key` or
+  // `private_key`, sorted. Only names are matched, never values. A non-empty
+  // list points at credentials stored in plain text in the task definition
+  // instead of being injected through secrets.
+  environmentSecretLikeKeys []string
+}
+
+// Amazon ECS Task Definition Container Environment File
+private aws.ecs.taskDefinition.containerDefinition.environmentFile @defaults("value") {
+  // Type of the environment file
+  //
+  // The only type Amazon ECS documents is `s3`.
+  type string
+  // ARN of the Amazon S3 object that holds the environment file
+  value string
+  // S3 bucket that holds the environment file
+  //
+  // Null when value is not an S3 object ARN.
+  bucket() aws.s3.bucket
+  // Key of the environment file within the bucket
+  //
+  // Null when value is not an S3 object ARN.
+  objectKey() string
 }
 
 // Amazon ECS Task Definition Container Environment Variable
@@ -12889,6 +12964,11 @@ private aws.ecs.taskDefinition.containerDefinition.secret {
   name string
   // ARN or name of the secret from AWS Secrets Manager or Systems Manager Parameter Store
   valueFrom string
+  // Secrets Manager secret that valueFrom points to
+  //
+  // Null when valueFrom is not a Secrets Manager ARN, for example when it
+  // names a Systems Manager parameter.
+  secretsManagerSecret() aws.secretsmanager.secret
 }
 
 // Amazon ECS Task Definition Container Log Configuration
@@ -12897,6 +12977,12 @@ private aws.ecs.taskDefinition.containerDefinition.logConfiguration {
   logDriver string
   // Options for the log driver
   options map[string]string
+  // Secrets passed to the log driver, such as a Splunk token
+  //
+  // Each entry names a log driver option and the Secrets Manager secret or
+  // Systems Manager parameter its value is read from. Empty when every log
+  // option is set in options.
+  secretOptions []aws.ecs.taskDefinition.containerDefinition.secret
 }
 
 // Amazon ECS Task Definition Container Port Mapping

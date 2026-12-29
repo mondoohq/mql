@@ -759,6 +759,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.instance.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetHasPublicIp()).ToDataRes(types.Bool)
 	},
+	"ovhcloud.cloud.project.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.securityGroup")))
+	},
+	"ovhcloud.cloud.project.instance.internetIngressRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetInternetIngressRules()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.securityGroup.rule")))
+	},
 	"ovhcloud.cloud.project.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -782,6 +788,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.securityGroup.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectSecurityGroup).GetRules()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.securityGroup.rule")))
+	},
+	"ovhcloud.cloud.project.securityGroup.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectSecurityGroup).GetInstances()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.instance")))
 	},
 	"ovhcloud.cloud.project.securityGroup.defaultRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectSecurityGroup).GetDefaultRules()).ToDataRes(types.Array(types.Dict))
@@ -2271,6 +2280,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectInstance).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instance.internetIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).InternetIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2305,6 +2322,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.securityGroup.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectSecurityGroup).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.securityGroup.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectSecurityGroup).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.securityGroup.defaultRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5221,6 +5242,8 @@ type mqlOvhcloudCloudProjectInstance struct {
 	MonthlyBillingEnabled plugin.TValue[bool]
 	IpAddresses           plugin.TValue[[]any]
 	HasPublicIp           plugin.TValue[bool]
+	SecurityGroups        plugin.TValue[[]any]
+	InternetIngressRules  plugin.TValue[[]any]
 	CreatedAt             plugin.TValue[*time.Time]
 }
 
@@ -5378,6 +5401,38 @@ func (c *mqlOvhcloudCloudProjectInstance) GetHasPublicIp() *plugin.TValue[bool] 
 	})
 }
 
+func (c *mqlOvhcloudCloudProjectInstance) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectInstance) GetInternetIngressRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InternetIngressRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "internetIngressRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.internetIngressRules()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectInstance) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -5394,6 +5449,7 @@ type mqlOvhcloudCloudProjectSecurityGroup struct {
 	AvailabilityZone plugin.TValue[string]
 	ResourceStatus   plugin.TValue[string]
 	Rules            plugin.TValue[[]any]
+	Instances        plugin.TValue[[]any]
 	DefaultRules     plugin.TValue[[]any]
 	CreatedAt        plugin.TValue[*time.Time]
 	UpdatedAt        plugin.TValue[*time.Time]
@@ -5468,6 +5524,22 @@ func (c *mqlOvhcloudCloudProjectSecurityGroup) GetRules() *plugin.TValue[[]any] 
 		}
 
 		return c.rules()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectSecurityGroup) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.securityGroup", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
 	})
 }
 

@@ -80,6 +80,12 @@ func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) id() (string, err
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the registry scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionContainerRegistryServiceRegistry) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func initAzureSubscriptionContainerRegistryServiceRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 1 {
 		return args, nil, nil
