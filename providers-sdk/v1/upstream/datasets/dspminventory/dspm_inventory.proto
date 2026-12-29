@@ -120,7 +120,6 @@ message Field {
 //     claims name it: a "cloud-resource" claim (type, name) for declares,
 //     a "database-endpoint" claim (scheme, host, port, database) for
 //     connects-to.
-//   - evidence: RELATIONSHIP_EVIDENCE_DECLARED.
 //   - attributes: the kind's keys in inventory.RelationshipKinds:
 //     resource_address (the declaring resource's module-qualified address,
 //     or a CloudFormation logical id), root_module_dir (the root module the

@@ -189,7 +189,6 @@ func (m *AssetRelationship) CloneVT() *AssetRelationship {
 	r.Kind = m.Kind
 	r.FromResourceType = m.FromResourceType
 	r.FromResourceId = m.FromResourceId
-	r.Evidence = m.Evidence
 	r.Attributes = (*structpb.Struct)((*structpb1.Struct)(m.Attributes).CloneVT())
 	if len(m.unknownFields) > 0 {
 		r.unknownFields = make([]byte, len(m.unknownFields))
@@ -1049,11 +1048,6 @@ func (m *AssetRelationship) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
 		i--
 		dAtA[i] = 0x42
-	}
-	if m.Evidence != 0 {
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Evidence))
-		i--
-		dAtA[i] = 0x38
 	}
 	if len(m.FromResourceId) > 0 {
 		i -= len(m.FromResourceId)
@@ -2349,9 +2343,6 @@ func (m *AssetRelationship) SizeVT() (n int) {
 	l = len(m.FromResourceId)
 	if l > 0 {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
-	if m.Evidence != 0 {
-		n += 1 + protohelpers.SizeOfVarint(uint64(m.Evidence))
 	}
 	if m.Attributes != nil {
 		l = (*structpb1.Struct)(m.Attributes).SizeVT()
@@ -4582,25 +4573,6 @@ func (m *AssetRelationship) UnmarshalVT(dAtA []byte) error {
 			}
 			m.FromResourceId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 7:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Evidence", wireType)
-			}
-			m.Evidence = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.Evidence |= RelationshipEvidence(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
 		case 8:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Attributes", wireType)

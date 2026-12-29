@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -119,7 +118,6 @@ func (r *AssetRelationship) Traversable() bool {
 //     of a kind the relationship kind allows, each valid (ValidateClaim);
 //   - each anchor is set in full (type and id) or not at all, and is set
 //     where the kind requires it;
-//   - evidence is a value its enum declares;
 //   - the attributes are keys the kind allows, each with its type, and at
 //     most MaxRelationshipAttributesBytes serialized.
 func (r *AssetRelationship) Validate() error {
@@ -138,9 +136,6 @@ func (r *AssetRelationship) Validate() error {
 	}
 	if err := validateAnchor("from anchor", r.GetFromResourceType(), r.GetFromResourceId(), kind.FromAnchorRequired); err != nil {
 		return err
-	}
-	if !knownEnum(r.GetEvidence()) {
-		return fmt.Errorf("%w: unknown evidence %d", ErrInvalidRelationship, r.GetEvidence())
 	}
 	return validateRelationshipAttributes(r.GetKind(), r.GetAttributes(), kind)
 }
@@ -217,10 +212,4 @@ func isAssetStub(a *Asset) bool {
 // hasPlatformID reports whether a has at least one non-empty platform id.
 func hasPlatformID(a *Asset) bool {
 	return slices.ContainsFunc(a.GetPlatformIds(), func(id string) bool { return id != "" })
-}
-
-// knownEnum reports whether v is a value its enum declares; proto3 enums
-// accept any number on the wire.
-func knownEnum(v protoreflect.Enum) bool {
-	return v.Descriptor().Values().ByNumber(v.Number()) != nil
 }

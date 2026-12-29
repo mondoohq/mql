@@ -4,6 +4,7 @@
 package inventory
 
 import (
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -31,7 +33,6 @@ func declaresBucket(t *testing.T) *AssetRelationship {
 		Asset:            &Asset{Claims: []*AssetClaim{NewCloudResourceClaim("aws_s3_bucket", "acme-logs")}},
 		FromResourceType: "file",
 		FromResourceId:   "infra/modules/data/main.tf",
-		Evidence:         RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED,
 		Attributes:       attrs,
 	}
 }
@@ -83,7 +84,6 @@ func TestAssetRelationshipValidate(t *testing.T) {
 			r.FromResourceType, r.FromResourceId = "", ""
 		}, "from anchor is required"},
 		{"half an anchor", func(r *AssetRelationship) { r.ResourceType = "aws.s3.bucket" }, "anchor needs both"},
-		{"unknown evidence", func(r *AssetRelationship) { r.Evidence = RelationshipEvidence(99) }, "unknown evidence 99"},
 		{"attribute the kind does not have", func(r *AssetRelationship) {
 			r.Attributes.Fields["connection_url"] = structpb.NewStringValue("postgres://u:p@db/app")
 		}, `has no attribute "connection_url"`},
@@ -133,18 +133,58 @@ func TestAssetRelationshipFieldNumbers(t *testing.T) {
 	fields := (&AssetRelationship{}).ProtoReflect().Descriptor().Fields()
 	for name, n := range map[protoreflect.Name]int{
 		"asset": 1, "resource_type": 2, "resource_id": 3, "kind": 4,
-		"from_resource_type": 5, "from_resource_id": 6, "evidence": 7, "attributes": 8,
+		"from_resource_type": 5, "from_resource_id": 6, "attributes": 8,
 	} {
 		f := fields.ByName(name)
 		require.NotNil(t, f, "AssetRelationship.%s", name)
 		assert.EqualValues(t, n, f.Number(), "AssetRelationship.%s", name)
 	}
-	assert.Equal(t, 8, fields.Len(), "a field was added without a pin")
+	assert.Equal(t, 7, fields.Len(), "a field was added without a pin")
 
-	assert.EqualValues(t, 1, RelationshipEvidence_RELATIONSHIP_EVIDENCE_ATTESTED)
-	assert.EqualValues(t, 2, RelationshipEvidence_RELATIONSHIP_EVIDENCE_DIGEST_EXACT)
-	assert.EqualValues(t, 3, RelationshipEvidence_RELATIONSHIP_EVIDENCE_RECORDED)
-	assert.EqualValues(t, 4, RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED)
+	// Field 7 was evidence; it stays reserved so no later field reuses it.
+	d := (&AssetRelationship{}).ProtoReflect().Descriptor()
+	assert.True(t, d.ReservedRanges().Has(7), "field 7 is reserved")
+	assert.True(t, d.ReservedNames().Has("evidence"), "evidence is reserved")
+	assert.Nil(t, fields.ByNumber(7))
+}
+
+// oldDeclaresBucket is a declares edge written by a producer that still set
+// field 7 (evidence) to 4. The bytes were made by marshaling, with
+// deterministic proto.MarshalOptions, this relationship as the message stood
+// before field 7 was reserved:
+//
+//	kind: "declares"
+//	asset: {claims: [NewCloudResourceClaim("aws_s3_bucket", "acme-logs")]}
+//	from_resource_type: "file", from_resource_id: "main.tf"
+//	evidence (field 7): 4, the value named DECLARED
+//	attributes: {resource_address: "aws_s3_bucket.logs", line: 3}
+//
+// Field 7 is the "3804" after "main.tf".
+const oldDeclaresBucket = "0a3dca023a0a0e636c6f75642d7265736f7572636512110a046e616d65120961636d652d6c6f677312150a0474797065120d6177735f73335f6275636b657422086465636c617265732a0466696c6532076d61696e2e74663804423d0a110a046c696e6512091100000000000008400a280a107265736f757263655f6164647265737312141a126177735f73335f6275636b65742e6c6f6773"
+
+func TestAssetRelationshipDecodesOldEvidence(t *testing.T) {
+	data, err := hex.DecodeString(oldDeclaresBucket)
+	require.NoError(t, err)
+
+	decoders := map[string]func(*AssetRelationship) error{
+		"proto.Unmarshal": func(r *AssetRelationship) error { return proto.Unmarshal(data, r) },
+		"UnmarshalVT":     func(r *AssetRelationship) error { return r.UnmarshalVT(data) },
+	}
+	for name, decode := range decoders {
+		t.Run(name, func(t *testing.T) {
+			r := &AssetRelationship{}
+			require.NoError(t, decode(r))
+			assert.Equal(t, RelationshipKindDeclares, r.GetKind())
+			assert.Equal(t, map[string]string{AssetClaimType: "aws_s3_bucket", AssetClaimName: "acme-logs"}, r.GetAsset().GetClaims()[0].GetClaims())
+			assert.Equal(t, "file", r.GetFromResourceType())
+			assert.Equal(t, "main.tf", r.GetFromResourceId())
+			assert.Equal(t, "aws_s3_bucket.logs", r.GetAttributes().GetFields()["resource_address"].GetStringValue())
+			assert.EqualValues(t, 3, r.GetAttributes().GetFields()["line"].GetNumberValue())
+			require.NoError(t, r.Validate())
+			// The old value is kept as an unknown field: tag 7, varint, 4.
+			assert.Equal(t, []byte{0x38, 0x04}, []byte(r.ProtoReflect().GetUnknown()))
+		})
+	}
 }
 
 // Synthetic: every registered kind's claim kinds and attribute types are

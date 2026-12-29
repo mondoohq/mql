@@ -1,13 +1,12 @@
-# ADR 060: Kinds, evidence and attributes on asset relationships
+# ADR 060: Kinds and attributes on asset relationships
 
 ## Status
 
 Proposed. Extends [ADR 030](030-asset-tree-anchored-relationships.md).
-`evidence` and `attributes` are superseded, see "Evidence is superseded"
-and "Attributes are superseded" below.
+`evidence` is removed, see "Evidence is removed"; `attributes` is
+superseded, see "Attributes are superseded" below.
 Implemented in `providers-sdk/v1/inventory/inventory.proto`
-(`AssetRelationship`, `RelationshipEvidence`), `asset_relationship.go` and
-`asset_claim.go`.
+(`AssetRelationship`), `asset_relationship.go` and `asset_claim.go`.
 
 ## Context
 
@@ -59,7 +58,7 @@ no value is empty. Claims are what the server already uses to recognise the
 same thing across scans; until it learns these kinds, a claim-identified end
 stays unjoined (Follow-up).
 
-### 2. Five additive fields on `AssetRelationship`
+### 2. Additive fields on `AssetRelationship`
 
 ```proto
 message AssetRelationship {
@@ -69,7 +68,7 @@ message AssetRelationship {
   string kind               = 4;  // registered kind; empty = the ADR 030 edge
   string from_resource_type = 5;  // anchor on the carrying asset
   string from_resource_id   = 6;
-  RelationshipEvidence evidence = 7;
+  // 7 was evidence: reserved, number and name
   google.protobuf.Struct attributes = 8;  // per kind, at most 4 KiB
 }
 ```
@@ -80,33 +79,37 @@ message AssetRelationship {
   and not built until now. A dataset edge anchors on the file that states it
   (`file`, the path relative to the repository root); the line is an
   attribute.
-- `RelationshipEvidence`: `ATTESTED` (a verified signed statement),
-  `DIGEST_EXACT` (both ends matched by one content digest), `RECORDED` (a
-  system of record lists it), `DECLARED` (a configuration or source file
-  states it). `UNSPECIFIED` means the producer does not say, which is every
-  ADR 030 edge today.
 - No producer, generation, confidence or derivation inputs. A scan's producer
   is mql and a dataset's is on its upload; the others belong to edges the
   platform derives in its own store.
 
-#### Evidence is superseded
+#### Evidence is removed
 
-Decided 2026-12-28. The field stays on the wire until it is removed; no
-new producer sets it and no reader is built on it.
+Field 7, `evidence`, and its enum `RelationshipEvidence` are removed from
+`AssetRelationship`. The proto reserves the number 7 and the name
+`evidence`, so no later field reuses them.
 
-What is built:
+The field held one of `ATTESTED`, `DIGEST_EXACT`, `RECORDED` or
+`DECLARED`, a class word for how the producer knew the relationship held.
+What there was when it was removed:
 
-- No producer sets a value. The three scan producers leave it
-  `UNSPECIFIED`. Nothing writes `ATTESTED`, `DIGEST_EXACT` or `RECORDED`.
-- The data-inventory dataset (ADR 061) is the only place a value is
-  required, and it is always `DECLARED`. The same record must have a
-  `declares` or `connects-to` kind and a `file` as its source resource, so
-  the value says nothing the record does not already say.
-- Two readers exist, both validators: `AssetRelationship.Validate` checks
-  the value is a known one, and `ValidateStoreRelationship` checks it is
-  `DECLARED`. Nothing ranks, filters or decides by it.
+- No producer set a value other than `DECLARED`. The three scan producers
+  left it unset. The data-inventory dataset (ADR 061) required `DECLARED`
+  on every store relationship, which already has a `declares` or
+  `connects-to` kind and a `file` as its source resource, so the value
+  said nothing the record did not already say.
+- The only readers were two validators: `AssetRelationship.Validate`
+  checked the value was a known one, and `ValidateStoreRelationship`
+  checked it was `DECLARED`. Both checks are removed. Nothing ranked,
+  filtered or decided by it.
 
-Why it is superseded:
+A record written by an older producer that still sets field 7 decodes
+without an error: the value is kept as an unknown field, and
+`Validate` and the dataset's `Read` accept the record.
+`TestAssetRelationshipDecodesOldEvidence` and `TestReadOldEvidence` decode
+bytes marshaled with the message as it stood before the removal.
+
+Why it was removed:
 
 - A value names a class of basis and leaves the basis out. A `DECLARED`
   record states its basis elsewhere (the source resource, `line`,
@@ -116,7 +119,7 @@ Why it is superseded:
   its signer.
 - `DIGEST_EXACT` is not a basis of the same sort as the others. It says
   how two ends were recognised as the same thing.
-- Read as a ranking, strongest first, the four values are one order for
+- Read as a ranking, strongest first, the four values were one order for
   every domain. The order that holds is specific to a domain. For
   Terraform it follows from which of the definition, the plan, the state
   and the running resource are known, and from when each was read. A
@@ -136,9 +139,6 @@ producer that reasons across several files (an expression resolved through
 a variable and a variable file, a value followed from a definition to a
 use) reports those steps as resources, so the relationship can point at
 them. Rules that weigh the inputs are written per domain by the reader.
-
-Follow-up: remove field 7 and `RelationshipEvidence`, and the two checks
-above, without changing anything else a dataset record carries.
 
 #### Attributes are superseded
 
@@ -230,7 +230,7 @@ keys with their types.
 
 `AssetRelationship.Validate` refuses an unknown kind, an end that is not a
 stub or has no identity, a claim the kind does not allow, half an anchor or a
-missing required one, an unknown evidence value, and an attribute the kind
+missing required one, and an attribute the kind
 does not register, of the wrong type, or past 4 KiB.
 
 `AssetRelationship.Traversable` reports whether ADR 031 follows the edge. The
@@ -247,8 +247,10 @@ of its own, outside the relationships.
 
 ### 5. Compatibility
 
-All fields are additive. The three producers write the empty kind and are
-unchanged; their edges validate as they are. `related_assets` stays
+All fields were added, and field 7 was later removed with its number and
+name reserved; a record that still carries it decodes (see "Evidence is
+removed"). The three producers write the empty kind and are unchanged;
+their edges validate as they are. `related_assets` stays
 deprecated in favor of `relationships`, as ADR 030 decided.
 
 ## Security implications
