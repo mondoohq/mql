@@ -2222,7 +2222,9 @@ private openstack.vpn.siteConnection @defaults("id name status peerAddress admin
 // every container. There is one account per scoped project. Compare
 // quotaBytes against bytesUsed for capacity planning, and check
 // tempUrlKeySet to confirm whether a temporary-URL signing key is
-// configured on the account.
+// configured on the account. adminAcl, readWriteAcl and readOnlyAcl list
+// the identities an account ACL lets into every container, bypassing the
+// container ACLs.
 private openstack.objectstorage.account @defaults("bytesUsed containerCount objectCount") {
   // Account identifier (Swift account URL path, e.g. AUTH_<project_id>)
   id string
@@ -2237,7 +2239,30 @@ private openstack.objectstorage.account @defaults("bytesUsed containerCount obje
   // Whether an X-Account-Meta-Temp-URL-Key is configured (presence only; value not exposed)
   tempUrlKeySet bool
   // Free-form account metadata (X-Account-Meta-* headers, without the prefix)
+  //
+  // The temporary-URL signing keys are left out, tempUrlKeySet reports their presence.
   metadata map[string]string
+  // Identities with full administrative access to the account (admin level of X-Account-Access-Control)
+  //
+  // Each entry can read and write every container and object in the account, change
+  // container ACLs and change the account ACL itself, whatever the container ACLs say.
+  // Null when the account did not return the header. Swift returns it only to callers
+  // with owner rights on the account, and only when the cluster's auth system implements
+  // account ACLs, so null does not mean that no grant exists. An empty list means the
+  // header was returned and grants this level to nobody.
+  adminAcl() []string
+  // Identities with read and write access to every container in the account (read-write level of X-Account-Access-Control)
+  //
+  // Each entry can read, create, overwrite and delete objects and containers in the
+  // account, whatever the container ACLs say. Null when the account did not return the
+  // header, which does not mean that no grant exists (see adminAcl).
+  readWriteAcl() []string
+  // Identities with read access to every container in the account (read-only level of X-Account-Access-Control)
+  //
+  // Each entry can list and read every container and object in the account, whatever the
+  // container ACLs say. Null when the account did not return the header, which does not
+  // mean that no grant exists (see adminAcl).
+  readOnlyAcl() []string
 }
 
 // OpenStack Swift object-storage container
@@ -2295,6 +2320,33 @@ private openstack.objectstorage.container @defaults("name objectCount bytes publ
   metadata() map[string]string
   // Whether the container's read ACL grants unauthenticated read access (i.e. contains ".r:*")
   public() bool
+  // Index object the static web middleware serves for the container (X-Container-Meta-Web-Index)
+  //
+  // Name of the object returned for the container root and for each pseudo-directory, for
+  // example index.html. Null when unset. It takes effect only on clusters that run the
+  // static web middleware, and only for requests the read ACL allows.
+  webIndex() string
+  // Whether the container metadata turns on static web listings (X-Container-Meta-Web-Listings)
+  //
+  // When true, the static web middleware renders a browsable HTML index of the objects for
+  // requests the read ACL allows. False does not mean the object list is private: a
+  // .rlistings entry in readACL lets anonymous clients list the container through the
+  // API without this setting.
+  webListingsEnabled() bool
+  // Origins the container metadata allows for cross-origin browser requests (X-Container-Meta-Access-Control-Allow-Origin)
+  //
+  // A `*` entry allows every origin. Empty when the container sets none. The cluster can
+  // allow further origins for all containers in its proxy configuration, which the API
+  // does not report, so an empty list does not prove that no origin is allowed.
+  corsAllowedOrigins() []string
+  // Maximum total size of the container in bytes (X-Container-Meta-Quota-Bytes)
+  //
+  // Null when no byte quota is set. Enforced only on clusters that run the container quotas middleware.
+  quotaBytes() int
+  // Maximum number of objects in the container (X-Container-Meta-Quota-Count)
+  //
+  // Null when no object count quota is set. Enforced only on clusters that run the container quotas middleware.
+  quotaObjectCount() int
   // Objects in this container (lazy; full listing can be expensive)
   objects() []openstack.objectstorage.object
 }
