@@ -158,9 +158,14 @@ const (
 	// status: new
 	VMExecutor Feature = 29
 
+	// When a git repository is cloned for a scan, fetch only the submodules on the host of that repository. A submodule on another host is skipped with a warning, and the scan does not see its files. The host is compared without the scheme and the port, so git@example.com:org/lib.git counts as the host of https://example.com/org/app. Applies to submodules of submodules too. Off by default, because shared modules or manifests can be in submodules on another host.
+	// start:  v14.x
+	// status: new
+	GitSubmodulesOwnHost Feature = 33
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 30
+	MAX_FEATURES byte = 34
 )
 
 var FeaturesValue = map[string]Feature{
@@ -193,6 +198,7 @@ var FeaturesValue = map[string]Feature{
 	"AssessmentLeafFields":         AssessmentLeafFields,
 	"PolicyFiltersV2":              PolicyFiltersV2,
 	"VMExecutor":                   VMExecutor,
+	"GitSubmodulesOwnHost":         GitSubmodulesOwnHost,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -222,4 +228,5 @@ var AvailableFeatures = Features{
 	byte(AssessmentLeafFields),
 	byte(PolicyFiltersV2),
 	byte(VMExecutor),
+	byte(GitSubmodulesOwnHost),
 }

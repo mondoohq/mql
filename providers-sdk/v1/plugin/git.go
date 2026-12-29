@@ -183,13 +183,16 @@ func gitClone(gitUrl string, opts ...gitCloneOption) (string, func(), error) {
 	secrets, userinfoNames := urlSecrets(gitUrl)
 
 	log.Info().Str("url", infoUrl).Str("path", cloneDir).Msg("git clone")
+	auth := gitServerAuthFor(cfg.server)
 	repo, err := git.PlainClone(cloneDir, false, &git.CloneOptions{
-		URL:               gitUrl,
-		Auth:              gitServerAuthFor(cfg.server),
-		Progress:          &progressWriter{out: os.Stderr},
-		Depth:             1,
-		RecurseSubmodules: git.DefaultSubmoduleRecursionDepth,
+		URL:      gitUrl,
+		Auth:     auth,
+		Progress: &progressWriter{out: os.Stderr},
+		Depth:    1,
 	})
+	if err == nil {
+		err = fetchSubmodules(repo, gitUrl, auth)
+	}
 	if err != nil {
 		closer()
 		return "", nil, errors.Wrap(redactSecrets(err, secrets, userinfoNames), "failed to clone git repo "+infoUrl)
