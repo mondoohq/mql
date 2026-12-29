@@ -21820,8 +21820,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.s3.bucket.versioning": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3Bucket).GetVersioning()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.s3.bucket.versioningEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3Bucket).GetVersioningEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.s3.bucket.mfaDeleteEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3Bucket).GetMfaDeleteEnabled()).ToDataRes(types.Bool)
+	},
 	"aws.s3.bucket.logging": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3Bucket).GetLogging()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.s3.bucket.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3Bucket).GetLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.s3.bucket.loggingTargetBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3Bucket).GetLoggingTargetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
 	},
 	"aws.s3.bucket.website": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3Bucket).GetWebsite()).ToDataRes(types.Resource("aws.s3.bucket.websiteConfiguration"))
@@ -21831,6 +21843,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3.bucket.replication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3Bucket).GetReplication()).ToDataRes(types.Dict)
+	},
+	"aws.s3.bucket.replicationIamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3Bucket).GetReplicationIamRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
 	"aws.s3.bucket.encryptionRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3Bucket).GetEncryptionRules()).ToDataRes(types.Array(types.Resource("aws.s3.bucket.encryptionRule")))
@@ -22051,6 +22066,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.s3.bucket.replicationRule.destinationBucket": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketReplicationRule).GetDestinationBucket()).ToDataRes(types.String)
 	},
+	"aws.s3.bucket.replicationRule.replicaBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketReplicationRule).GetReplicaBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
 	"aws.s3.bucket.replicationRule.destinationAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketReplicationRule).GetDestinationAccount()).ToDataRes(types.String)
 	},
@@ -22059,6 +22077,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3.bucket.replicationRule.deleteMarkerReplicationEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketReplicationRule).GetDeleteMarkerReplicationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.s3.bucket.replicationRule.replicaKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketReplicationRule).GetReplicaKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.s3.bucket.replicationRule.sseKmsEncryptedObjectsReplicated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketReplicationRule).GetSseKmsEncryptedObjectsReplicated()).ToDataRes(types.Bool)
+	},
+	"aws.s3.bucket.replicationRule.ownerOverrideEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketReplicationRule).GetOwnerOverrideEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.s3.bucket.replicationRule.replicationTimeControlEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketReplicationRule).GetReplicationTimeControlEnabled()).ToDataRes(types.Bool)
 	},
 	"aws.s3.bucket.metricsConfiguration.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketMetricsConfiguration).GetId()).ToDataRes(types.String)
@@ -74502,8 +74532,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsS3Bucket).Versioning, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.s3.bucket.versioningEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3Bucket).VersioningEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.mfaDeleteEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3Bucket).MfaDeleteEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.s3.bucket.logging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3Bucket).Logging, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.loggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3Bucket).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.loggingTargetBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3Bucket).LoggingTargetBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
 		return
 	},
 	"aws.s3.bucket.website": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -74516,6 +74562,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3.bucket.replication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3Bucket).Replication, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.replicationIamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3Bucket).ReplicationIamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
 	},
 	"aws.s3.bucket.encryptionRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -74834,6 +74884,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsS3BucketReplicationRule).DestinationBucket, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.s3.bucket.replicationRule.replicaBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketReplicationRule).ReplicaBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
 	"aws.s3.bucket.replicationRule.destinationAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3BucketReplicationRule).DestinationAccount, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -74844,6 +74898,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3.bucket.replicationRule.deleteMarkerReplicationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3BucketReplicationRule).DeleteMarkerReplicationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.replicationRule.replicaKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketReplicationRule).ReplicaKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.replicationRule.sseKmsEncryptedObjectsReplicated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketReplicationRule).SseKmsEncryptedObjectsReplicated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.replicationRule.ownerOverrideEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketReplicationRule).OwnerOverrideEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.replicationRule.replicationTimeControlEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketReplicationRule).ReplicationTimeControlEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.s3.bucket.metricsConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -178446,10 +178516,15 @@ type mqlAwsS3Bucket struct {
 	Cors                             plugin.TValue[[]any]
 	Location                         plugin.TValue[string]
 	Versioning                       plugin.TValue[map[string]any]
+	VersioningEnabled                plugin.TValue[bool]
+	MfaDeleteEnabled                 plugin.TValue[bool]
 	Logging                          plugin.TValue[map[string]any]
+	LoggingEnabled                   plugin.TValue[bool]
+	LoggingTargetBucket              plugin.TValue[*mqlAwsS3Bucket]
 	Website                          plugin.TValue[*mqlAwsS3BucketWebsiteConfiguration]
 	DefaultLock                      plugin.TValue[string]
 	Replication                      plugin.TValue[any]
+	ReplicationIamRole               plugin.TValue[*mqlAwsIamRole]
 	EncryptionRules                  plugin.TValue[[]any]
 	Encrypted                        plugin.TValue[bool]
 	KmsKey                           plugin.TValue[*mqlAwsKmsKey]
@@ -178630,9 +178705,43 @@ func (c *mqlAwsS3Bucket) GetVersioning() *plugin.TValue[map[string]any] {
 	})
 }
 
+func (c *mqlAwsS3Bucket) GetVersioningEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VersioningEnabled, func() (bool, error) {
+		return c.versioningEnabled()
+	})
+}
+
+func (c *mqlAwsS3Bucket) GetMfaDeleteEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MfaDeleteEnabled, func() (bool, error) {
+		return c.mfaDeleteEnabled()
+	})
+}
+
 func (c *mqlAwsS3Bucket) GetLogging() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Logging, func() (map[string]any, error) {
 		return c.logging()
+	})
+}
+
+func (c *mqlAwsS3Bucket) GetLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LoggingEnabled, func() (bool, error) {
+		return c.loggingEnabled()
+	})
+}
+
+func (c *mqlAwsS3Bucket) GetLoggingTargetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.LoggingTargetBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3.bucket", c.__id, "loggingTargetBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.loggingTargetBucket()
 	})
 }
 
@@ -178661,6 +178770,22 @@ func (c *mqlAwsS3Bucket) GetDefaultLock() *plugin.TValue[string] {
 func (c *mqlAwsS3Bucket) GetReplication() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Replication, func() (any, error) {
 		return c.replication()
+	})
+}
+
+func (c *mqlAwsS3Bucket) GetReplicationIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.ReplicationIamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3.bucket", c.__id, "replicationIamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.replicationIamRole()
 	})
 }
 
@@ -179454,15 +179579,20 @@ func (c *mqlAwsS3BucketEncryptionRule) GetBlockedEncryptionTypes() *plugin.TValu
 type mqlAwsS3BucketReplicationRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsS3BucketReplicationRuleInternal it will be used here
-	ResourceId                     plugin.TValue[string]
-	Id                             plugin.TValue[string]
-	Status                         plugin.TValue[string]
-	Priority                       plugin.TValue[int64]
-	DestinationBucket              plugin.TValue[string]
-	DestinationAccount             plugin.TValue[string]
-	DestinationStorageClass        plugin.TValue[string]
-	DeleteMarkerReplicationEnabled plugin.TValue[bool]
+	mqlAwsS3BucketReplicationRuleInternal
+	ResourceId                       plugin.TValue[string]
+	Id                               plugin.TValue[string]
+	Status                           plugin.TValue[string]
+	Priority                         plugin.TValue[int64]
+	DestinationBucket                plugin.TValue[string]
+	ReplicaBucket                    plugin.TValue[*mqlAwsS3Bucket]
+	DestinationAccount               plugin.TValue[string]
+	DestinationStorageClass          plugin.TValue[string]
+	DeleteMarkerReplicationEnabled   plugin.TValue[bool]
+	ReplicaKmsKey                    plugin.TValue[*mqlAwsKmsKey]
+	SseKmsEncryptedObjectsReplicated plugin.TValue[bool]
+	OwnerOverrideEnabled             plugin.TValue[bool]
+	ReplicationTimeControlEnabled    plugin.TValue[bool]
 }
 
 // createAwsS3BucketReplicationRule creates a new instance of this resource
@@ -179522,6 +179652,22 @@ func (c *mqlAwsS3BucketReplicationRule) GetDestinationBucket() *plugin.TValue[st
 	return &c.DestinationBucket
 }
 
+func (c *mqlAwsS3BucketReplicationRule) GetReplicaBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.ReplicaBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3.bucket.replicationRule", c.__id, "replicaBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.replicaBucket()
+	})
+}
+
 func (c *mqlAwsS3BucketReplicationRule) GetDestinationAccount() *plugin.TValue[string] {
 	return &c.DestinationAccount
 }
@@ -179532,6 +179678,34 @@ func (c *mqlAwsS3BucketReplicationRule) GetDestinationStorageClass() *plugin.TVa
 
 func (c *mqlAwsS3BucketReplicationRule) GetDeleteMarkerReplicationEnabled() *plugin.TValue[bool] {
 	return &c.DeleteMarkerReplicationEnabled
+}
+
+func (c *mqlAwsS3BucketReplicationRule) GetReplicaKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.ReplicaKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3.bucket.replicationRule", c.__id, "replicaKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.replicaKmsKey()
+	})
+}
+
+func (c *mqlAwsS3BucketReplicationRule) GetSseKmsEncryptedObjectsReplicated() *plugin.TValue[bool] {
+	return &c.SseKmsEncryptedObjectsReplicated
+}
+
+func (c *mqlAwsS3BucketReplicationRule) GetOwnerOverrideEnabled() *plugin.TValue[bool] {
+	return &c.OwnerOverrideEnabled
+}
+
+func (c *mqlAwsS3BucketReplicationRule) GetReplicationTimeControlEnabled() *plugin.TValue[bool] {
+	return &c.ReplicationTimeControlEnabled
 }
 
 // mqlAwsS3BucketMetricsConfiguration for the aws.s3.bucket.metricsConfiguration resource

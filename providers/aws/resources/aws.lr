@@ -16339,12 +16339,33 @@ private aws.s3.bucket @defaults("name location public") {
   // Keys `Status` (Enabled, Suspended, or empty when versioning was never
   // configured) and `MFADelete` (Enabled or Disabled).
   versioning() map[string]string
+  // Whether versioning is enabled on the bucket
+  //
+  // False when versioning is suspended or was never configured. Null when the
+  // versioning state could not be read.
+  versioningEnabled() bool
+  // Whether MFA delete is enabled on the bucket
+  //
+  // With MFA delete on, permanently deleting an object version or changing the
+  // versioning state needs the bucket owner's MFA device. False when it is
+  // disabled or was never configured. Null when the versioning state could not
+  // be read.
+  mfaDeleteEnabled() bool
   // Server access logging configuration of the bucket
   //
   // Keys `TargetBucket` (the bucket that receives the access logs) and
   // `TargetPrefix` (the key prefix applied to log objects). Empty when server
   // access logging is disabled. Null when the bucket could not be read.
   logging() map[string]string
+  // Whether server access logging is enabled on the bucket
+  //
+  // Null when the logging configuration could not be read.
+  loggingEnabled() bool
+  // Bucket that receives the server access logs
+  //
+  // Null when server access logging is disabled, and when the logging
+  // configuration could not be read.
+  loggingTargetBucket() aws.s3.bucket
   // Website configuration for the bucket
   website() aws.s3.bucket.websiteConfiguration
   // Object Lock enablement state of the bucket
@@ -16358,6 +16379,10 @@ private aws.s3.bucket @defaults("name location public") {
   // raw replication rules). See `replicationRules` for the same rules resolved
   // to typed records.
   replication() dict
+  // IAM role that S3 assumes to replicate objects
+  //
+  // Null when the bucket has no replication configuration.
+  replicationIamRole() aws.iam.role
   // Typed encryption rules for the bucket
   encryptionRules() []aws.s3.bucket.encryptionRule
   // Whether default server-side encryption is configured on the bucket
@@ -16622,13 +16647,35 @@ private aws.s3.bucket.replicationRule @defaults("id status") {
   // Priority of the rule
   priority int
   // Destination bucket ARN
-  destinationBucket string
+  //
+  // Deprecated in favor of replicaBucket, which resolves the same bucket.
+  destinationBucket @maturity("deprecated") string
+  // Bucket that receives the replicated objects
+  replicaBucket() aws.s3.bucket
   // Destination account ID
   destinationAccount string
   // Destination storage class
   destinationStorageClass string
   // Whether delete marker replication is enabled
   deleteMarkerReplicationEnabled bool
+  // KMS key that encrypts the replicas in the destination bucket
+  //
+  // Null when the rule sets no replica encryption key, which leaves objects
+  // encrypted with a KMS key out of replication unless the destination applies
+  // its own default encryption.
+  replicaKmsKey() aws.kms.key
+  // Whether objects encrypted with a KMS key are replicated
+  //
+  // False when the rule does not select them, so those objects stay in the
+  // source bucket only.
+  sseKmsEncryptedObjectsReplicated bool
+  // Whether replicas become owned by the account of the destination bucket
+  //
+  // False leaves each replica owned by the account that owns the source
+  // object, so the destination account cannot control what it stores.
+  ownerOverrideEnabled bool
+  // Whether S3 Replication Time Control is enabled for the rule
+  replicationTimeControlEnabled bool
 }
 
 // Amazon S3 bucket metrics configuration
