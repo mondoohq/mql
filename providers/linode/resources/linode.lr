@@ -15,8 +15,9 @@ option root = "linode"
 // user with its trusted devices, authorized OAuth apps and SSH keys, the
 // personal access tokens of that user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
-// volumes, managed databases, VPCs with their subnets, DNS domains, and a
-// bounded window of recent account events are queryable here.
+// volumes, the account's own StackScripts, managed databases, VPCs with
+// their subnets, DNS domains, and a bounded window of recent account events
+// are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -40,6 +41,11 @@ linode @root {
   objectStorageKeys() []linode.objectStorageKey
   // Block Storage volumes
   volumes() []linode.volume
+  // StackScripts owned by the account
+  //
+  // Only the account's own StackScripts, private and public. The public
+  // StackScripts of other accounts are not listed.
+  stackScripts() []linode.stackScript
   // Managed database clusters
   databases() []linode.database
   // Virtual private clouds (VPCs)
@@ -985,6 +991,56 @@ private linode.volume @defaults("id label region encrypted") {
   updatedAt time
   // Instance the volume is attached to, null when it is detached
   instance() linode.instance
+}
+
+// Linode StackScript
+//
+// A deployment script owned by the account, with the images it can be
+// deployed on, how many instances were deployed with it, the names of its
+// user-defined fields, and who created it. `public` tells whether every
+// Linode customer can read and deploy the script, which exposes any
+// credential written into it. The script body and the default values of its
+// user-defined fields are never read.
+private linode.stackScript @defaults("id label public") {
+  // Unique ID of the StackScript
+  id int
+  // Label of the StackScript
+  label string
+  // Description of the StackScript, null when none is set
+  description string
+  // Whether the StackScript is public
+  //
+  // A public StackScript can be read and deployed by every Linode customer,
+  // and cannot be made private again.
+  public bool
+  // Images the StackScript can be deployed on
+  //
+  // Image IDs such as `linode/debian13`. `any/all` means every image.
+  images []string
+  // Number of times the StackScript has been deployed
+  deploymentCount int
+  // Number of deployments of the StackScript that are still active
+  activeDeploymentCount int
+  // Note of the latest revision, null when none is set
+  revisionNote string
+  // Names of the user-defined fields the StackScript declares
+  //
+  // The variables the script asks for at deployment, in the order the script
+  // declares them. Names such as `db_password` show which secrets a
+  // deployment passes to the script.
+  userDefinedFieldNames []string
+  // Username of the user who created the StackScript
+  //
+  // Kept for users that were deleted since; `createdBy` resolves a current user.
+  createdByName string
+  // User who created the StackScript
+  //
+  // Null for users no longer on the account.
+  createdBy() linode.user
+  // When the StackScript was created
+  createdAt time
+  // When the StackScript was last updated
+  updatedAt time
 }
 
 // Linode DNS domain

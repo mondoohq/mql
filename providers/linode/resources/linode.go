@@ -28,6 +28,7 @@ const (
 	scopeNodeBalancers = "nodebalancers:read_only"
 	scopeObjectStorage = "object_storage:read_only"
 	scopeVolumes       = "volumes:read_only"
+	scopeStackScripts  = "stackscripts:read_only"
 	scopeDatabases     = "databases:read_only"
 	scopeDomains       = "domains:read_only"
 	scopeEvents        = "events:read_only"
