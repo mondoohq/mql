@@ -21,7 +21,11 @@ import (
 //
 // Links are followed, so this is about the file that would be run.
 func checkPermissions(paths ...string) error {
-	owners := acceptedOwners(os.Geteuid(), os.Getenv("SUDO_UID"))
+	return checkPermissionsFor(acceptedOwners(os.Geteuid(), os.Getenv("SUDO_UID")), paths...)
+}
+
+// checkPermissionsFor is checkPermissions for the given user ids as owners.
+func checkPermissionsFor(owners []int, paths ...string) error {
 	for _, path := range paths {
 		info, err := os.Stat(path)
 		if os.IsNotExist(err) {

@@ -8,6 +8,7 @@ package selfupdate
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	homedir "github.com/mitchellh/go-homedir"
@@ -52,17 +53,11 @@ func TestCheckPermissions(t *testing.T) {
 	})
 
 	t.Run("belongs to another user", func(t *testing.T) {
-		if os.Geteuid() != 0 {
-			t.Skip("only root can give a file to another user")
-		}
 		file := filepath.Join(t.TempDir(), "mql")
 		require.NoError(t, os.WriteFile(file, nil, 0o755))
-		require.NoError(t, os.Chown(file, 4242, 4242))
-
-		t.Setenv("SUDO_UID", "")
-		assert.ErrorContains(t, checkPermissions(file), "belongs to user id 4242")
-		t.Setenv("SUDO_UID", "4242")
-		assert.NoError(t, checkPermissions(file), "called with sudo by the owner")
+		me := os.Geteuid()
+		assert.ErrorContains(t, checkPermissionsFor([]int{me + 1}, file), "belongs to user id "+strconv.Itoa(me))
+		assert.NoError(t, checkPermissionsFor([]int{me + 1, me}, file))
 	})
 }
 
