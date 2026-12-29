@@ -3507,8 +3507,7 @@ private openstack.db.instance @defaults("id name status datastoreType datastoreV
   // True once root access was enabled through Trove and not disabled since. A
   // root user works outside the accounts that Trove manages, so its grants and
   // its allowed hosts are not visible in userAccounts. Null when Trove gives no
-  // answer: the datastore has no root support, the instance is not running, or
-  // the credentials may not read the setting.
+  // answer: the datastore has no root support or the instance is not running.
   rootEnabled() bool
   // Backups taken of the instance
   //
