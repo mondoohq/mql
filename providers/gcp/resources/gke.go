@@ -596,6 +596,13 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 			controlPlanePublicEndpointEnabled = !c.PrivateClusterConfig.EnablePrivateEndpoint
 		}
 
+		// Both are optional in the API: nil stays null rather than false.
+		var gcpPublicCidrsAccessEnabled, privateEndpointEnforcementEnabled *bool
+		if anc := gkeAuthorizedNetworksConfig(c); anc != nil {
+			gcpPublicCidrsAccessEnabled = anc.GcpPublicCidrsAccessEnabled
+			privateEndpointEnforcementEnabled = anc.PrivateEndpointEnforcementEnabled
+		}
+
 		controlPlaneLoggingComponents := make([]any, 0)
 		if cc := c.GetLoggingConfig().GetComponentConfig(); cc != nil {
 			for _, comp := range cc.EnableComponents {
@@ -843,97 +850,101 @@ func (g *mqlGcpProjectGkeService) clusters() ([]any, error) {
 		}
 
 		clusterArgs := map[string]*llx.RawData{
-			"projectId":                                llx.StringData(projectId),
-			"id":                                       llx.StringData(c.Id),
-			"name":                                     llx.StringData(c.Name),
-			"description":                              llx.StringData(c.Description),
-			"network":                                  llx.StringData(c.Network),
-			"clusterIpv4Cidr":                          llx.StringData(c.ClusterIpv4Cidr),
-			"subnetwork":                               llx.StringData(c.Subnetwork),
-			"nodePools":                                llx.ArrayData(nodePools, types.Resource("gcp.project.gkeService.cluster.nodepool")),
-			"locations":                                llx.ArrayData(convert.SliceAnyToInterface(c.Locations), types.String),
-			"enableKubernetesAlpha":                    llx.BoolData(c.EnableKubernetesAlpha),
-			"autopilotEnabled":                         llx.BoolData(autopilotEnabled),
-			"autopilotWorkloadPolicyAllowNetAdmin":     llx.BoolData(autopilotAllowNetAdmin),
-			"resourceUsageExportConfig":                llx.DictData(resourceUsageExportConfig),
-			"verticalPodAutoscalingEnabled":            llx.BoolData(verticalPodAutoscalingEnabled),
-			"intraNodeVisibilityEnabled":               llx.BoolData(intraNodeVisibilityEnabled),
-			"defaultMaxPodsPerNode":                    llx.IntData(defaultMaxPodsPerNode),
-			"location":                                 llx.StringData(c.Location),
-			"endpoint":                                 llx.StringData(c.Endpoint),
-			"initialClusterVersion":                    llx.StringData(c.InitialClusterVersion),
-			"currentMasterVersion":                     llx.StringData(c.CurrentMasterVersion),
-			"status":                                   llx.StringData(c.Status.String()),
-			"resourceLabels":                           llx.MapData(convert.MapToInterfaceMap(c.ResourceLabels), types.String),
-			"created":                                  llx.TimeDataPtr(parseTime(c.CreateTime)),
-			"expirationTime":                           llx.TimeDataPtr(parseTime(c.ExpireTime)),
-			"addonsConfig":                             llx.ResourceData(addonsConfig, "gcp.project.gkeService.cluster.addonsConfig"),
-			"workloadIdentityConfig":                   llx.DictData(workloadIdCfg),
-			"workloadIdentityEnabled":                  llx.BoolData(workloadIdentityEnabled),
-			"ipAllocationPolicy":                       llx.ResourceData(ipAllocPolicy, "gcp.project.gkeService.cluster.ipAllocationPolicy"),
-			"networkConfig":                            llx.ResourceData(networkConfig, "gcp.project.gkeService.cluster.networkConfig"),
-			"binaryAuthorizationEvaluationMode":        llx.StringData(binaryAuthorizationEvaluationMode),
-			"legacyAbac":                               llx.DictData(legacyAbac),
-			"legacyAbacEnabled":                        llx.BoolData(legacyAbacEnabled),
-			"masterAuth":                               llx.DictData(masterAuth),
-			"clientCertificateEnabled":                 llx.BoolData(clientCertificateEnabled),
-			"basicAuthEnabled":                         llx.BoolData(basicAuthEnabled),
-			"privateClusterConfig":                     llx.DictData(privateClusterCfg),
-			"databaseEncryption":                       llx.DictData(dbEnc.dict),
-			"databaseEncryptionState":                  llx.StringData(dbEnc.state),
-			"databaseEncryptionCurrentState":           llx.StringData(dbEnc.currentState),
-			"shieldedNodesConfig":                      llx.DictData(shieldedNodesConfig),
-			"shieldedNodesEnabled":                     llx.BoolData(shieldedNodesEnabled),
-			"costManagementConfig":                     llx.DictData(costManagementConfig),
-			"confidentialNodesConfig":                  llx.DictData(confidentialNodesConfig),
-			"confidentialNodesEnabled":                 llx.BoolData(confidentialNodesEnabled),
-			"identityServiceConfig":                    llx.DictData(identityServiceConfig),
-			"releaseChannel":                           llx.StringData(strings.ToLower(c.ReleaseChannel.GetChannel().String())),
-			"enableTpu":                                llx.BoolData(c.EnableTpu),
-			"currentNodeCount":                         llx.IntData(int64(c.CurrentNodeCount)),
-			"securityPostureConfig":                    llx.ResourceData(secPostureConfig, "gcp.project.gkeService.cluster.securityPostureConfig"),
-			"authenticatorGroupsEnabled":               llx.BoolData(authenticatorGroupsEnabled),
-			"authenticatorGroupsSecurityGroup":         llx.StringData(authenticatorGroupsSecurityGroup),
-			"compliancePostureMode":                    llx.StringData(compliancePostureMode),
-			"complianceStandards":                      llx.ArrayData(complianceStandards, types.String),
-			"maintenancePolicy":                        llx.ResourceData(maintenancePolicy, "gcp.project.gkeService.cluster.maintenancePolicy"),
-			"etag":                                     llx.StringData(c.Etag),
-			"initialNodeCount":                         llx.IntData(int64(c.InitialNodeCount)),
-			"servicesIpv4Cidr":                         llx.StringData(c.ServicesIpv4Cidr),
-			"nodeIpv4CidrSize":                         llx.IntData(int64(c.NodeIpv4CidrSize)),
-			"tpuIpv4CidrBlock":                         llx.StringData(c.TpuIpv4CidrBlock),
-			"enabledK8sBetaApis":                       llx.ArrayData(enabledK8sBetaApis, types.String),
-			"enterpriseClusterTier":                    llx.StringData(c.GetEnterpriseConfig().GetClusterTier().String()),
-			"enterpriseDesiredTier":                    llx.StringData(c.GetEnterpriseConfig().GetDesiredTier().String()),
-			"autoUpgradePatchMode":                     llx.StringData(c.GetGkeAutoUpgradeConfig().GetPatchMode().String()),
-			"secretSyncEnabled":                        llx.BoolData(c.GetSecretSyncConfig().GetEnabled()),
-			"secretSyncRotationEnabled":                llx.BoolData(c.GetSecretSyncConfig().GetRotationConfig().GetEnabled()),
-			"secretSyncRotationIntervalSeconds":        llx.IntData(c.GetSecretSyncConfig().GetRotationConfig().GetRotationInterval().GetSeconds()),
-			"podAutoscalingHpaProfile":                 llx.StringData(c.GetPodAutoscaling().GetHpaProfile().String()),
-			"currentNodeVersion":                       llx.StringData(c.GetCurrentNodeVersion()),
-			"statusMessage":                            llx.StringData(c.GetStatusMessage()),
-			"nodePoolAutoConfig":                       llx.DictData(nodePoolAutoConfig),
-			"nodeAutoprovisioning":                     nodeAutoprovisioningData,
-			"meshCertificates":                         llx.DictData(meshCertificates),
-			"controlPlaneEndpointsConfig":              llx.DictData(controlPlaneEndpointsConfig),
-			"controlPlaneEndpoints":                    controlPlaneEndpoints,
-			"controlPlanePublicEndpointEnabled":        llx.BoolData(controlPlanePublicEndpointEnabled),
-			"masterAuthorizedNetworksCidrs":            llx.ArrayData(masterAuthorizedNetworksCidrs, types.String),
-			"masterAuthorizedNetworksAllowed":          llx.BoolData(masterAuthorizedNetworksAllowed),
-			"controlPlaneLoggingComponents":            llx.ArrayData(controlPlaneLoggingComponents, types.String),
-			"controlPlaneMonitoringComponents":         llx.ArrayData(controlPlaneMonitoringComponents, types.String),
-			"loggingConfig":                            llx.DictData(loggingConfig),
-			"monitoringConfig":                         llx.DictData(monitoringConfig),
-			"secretManagerConfig":                      llx.DictData(secretManagerConfig),
-			"userManagedKeysConfig":                    llx.DictData(userManagedKeysConfig),
-			"anonymousAuthenticationConfig":            llx.DictData(anonymousAuthenticationConfig),
-			"fleet":                                    llx.DictData(fleet),
-			"rbacBindingConfig":                        llx.DictData(rbacBindingConfig),
-			"rbacBindingInsecureSystemUnauthenticated": llx.BoolData(rbacInsecureSystemUnauthenticated),
-			"rbacBindingInsecureSystemAuthenticated":   llx.BoolData(rbacInsecureSystemAuthenticated),
-			"conditions":                               llx.ArrayData(conditions, types.Dict),
-			"satisfiesPzi":                             llx.BoolDataPtr(c.SatisfiesPzi),
-			"satisfiesPzs":                             llx.BoolDataPtr(c.SatisfiesPzs),
+			"projectId":                            llx.StringData(projectId),
+			"id":                                   llx.StringData(c.Id),
+			"name":                                 llx.StringData(c.Name),
+			"description":                          llx.StringData(c.Description),
+			"network":                              llx.StringData(c.Network),
+			"clusterIpv4Cidr":                      llx.StringData(c.ClusterIpv4Cidr),
+			"subnetwork":                           llx.StringData(c.Subnetwork),
+			"nodePools":                            llx.ArrayData(nodePools, types.Resource("gcp.project.gkeService.cluster.nodepool")),
+			"locations":                            llx.ArrayData(convert.SliceAnyToInterface(c.Locations), types.String),
+			"enableKubernetesAlpha":                llx.BoolData(c.EnableKubernetesAlpha),
+			"autopilotEnabled":                     llx.BoolData(autopilotEnabled),
+			"autopilotWorkloadPolicyAllowNetAdmin": llx.BoolData(autopilotAllowNetAdmin),
+			"resourceUsageExportConfig":            llx.DictData(resourceUsageExportConfig),
+			"verticalPodAutoscalingEnabled":        llx.BoolData(verticalPodAutoscalingEnabled),
+			"intraNodeVisibilityEnabled":           llx.BoolData(intraNodeVisibilityEnabled),
+			"defaultMaxPodsPerNode":                llx.IntData(defaultMaxPodsPerNode),
+			"location":                             llx.StringData(c.Location),
+			"endpoint":                             llx.StringData(c.Endpoint),
+			"initialClusterVersion":                llx.StringData(c.InitialClusterVersion),
+			"currentMasterVersion":                 llx.StringData(c.CurrentMasterVersion),
+			"status":                               llx.StringData(c.Status.String()),
+			"resourceLabels":                       llx.MapData(convert.MapToInterfaceMap(c.ResourceLabels), types.String),
+			"created":                              llx.TimeDataPtr(parseTime(c.CreateTime)),
+			"expirationTime":                       llx.TimeDataPtr(parseTime(c.ExpireTime)),
+			"addonsConfig":                         llx.ResourceData(addonsConfig, "gcp.project.gkeService.cluster.addonsConfig"),
+			"workloadIdentityConfig":               llx.DictData(workloadIdCfg),
+			"workloadIdentityEnabled":              llx.BoolData(workloadIdentityEnabled),
+			"ipAllocationPolicy":                   llx.ResourceData(ipAllocPolicy, "gcp.project.gkeService.cluster.ipAllocationPolicy"),
+			"networkConfig":                        llx.ResourceData(networkConfig, "gcp.project.gkeService.cluster.networkConfig"),
+			"binaryAuthorizationEvaluationMode":    llx.StringData(binaryAuthorizationEvaluationMode),
+			"legacyAbac":                           llx.DictData(legacyAbac),
+			"legacyAbacEnabled":                    llx.BoolData(legacyAbacEnabled),
+			"masterAuth":                           llx.DictData(masterAuth),
+			"clientCertificateEnabled":             llx.BoolData(clientCertificateEnabled),
+			"basicAuthEnabled":                     llx.BoolData(basicAuthEnabled),
+			"privateClusterConfig":                 llx.DictData(privateClusterCfg),
+			"databaseEncryption":                   llx.DictData(dbEnc.dict),
+			"databaseEncryptionState":              llx.StringData(dbEnc.state),
+			"databaseEncryptionCurrentState":       llx.StringData(dbEnc.currentState),
+			"shieldedNodesConfig":                  llx.DictData(shieldedNodesConfig),
+			"shieldedNodesEnabled":                 llx.BoolData(shieldedNodesEnabled),
+			"costManagementConfig":                 llx.DictData(costManagementConfig),
+			"confidentialNodesConfig":              llx.DictData(confidentialNodesConfig),
+			"confidentialNodesEnabled":             llx.BoolData(confidentialNodesEnabled),
+			"identityServiceConfig":                llx.DictData(identityServiceConfig),
+			"releaseChannel":                       llx.StringData(strings.ToLower(c.ReleaseChannel.GetChannel().String())),
+			"enableTpu":                            llx.BoolData(c.EnableTpu),
+			"currentNodeCount":                     llx.IntData(int64(c.CurrentNodeCount)),
+			"securityPostureConfig":                llx.ResourceData(secPostureConfig, "gcp.project.gkeService.cluster.securityPostureConfig"),
+			"authenticatorGroupsEnabled":           llx.BoolData(authenticatorGroupsEnabled),
+			"authenticatorGroupsSecurityGroup":     llx.StringData(authenticatorGroupsSecurityGroup),
+			"compliancePostureMode":                llx.StringData(compliancePostureMode),
+			"complianceStandards":                  llx.ArrayData(complianceStandards, types.String),
+			"maintenancePolicy":                    llx.ResourceData(maintenancePolicy, "gcp.project.gkeService.cluster.maintenancePolicy"),
+			"etag":                                 llx.StringData(c.Etag),
+			"initialNodeCount":                     llx.IntData(int64(c.InitialNodeCount)),
+			"servicesIpv4Cidr":                     llx.StringData(c.ServicesIpv4Cidr),
+			"nodeIpv4CidrSize":                     llx.IntData(int64(c.NodeIpv4CidrSize)),
+			"tpuIpv4CidrBlock":                     llx.StringData(c.TpuIpv4CidrBlock),
+			"enabledK8sBetaApis":                   llx.ArrayData(enabledK8sBetaApis, types.String),
+			"enterpriseClusterTier":                llx.StringData(c.GetEnterpriseConfig().GetClusterTier().String()),
+			"enterpriseDesiredTier":                llx.StringData(c.GetEnterpriseConfig().GetDesiredTier().String()),
+			"autoUpgradePatchMode":                 llx.StringData(c.GetGkeAutoUpgradeConfig().GetPatchMode().String()),
+			"secretSyncEnabled":                    llx.BoolData(c.GetSecretSyncConfig().GetEnabled()),
+			"secretSyncRotationEnabled":            llx.BoolData(c.GetSecretSyncConfig().GetRotationConfig().GetEnabled()),
+			"secretSyncRotationIntervalSeconds":    llx.IntData(c.GetSecretSyncConfig().GetRotationConfig().GetRotationInterval().GetSeconds()),
+			"podAutoscalingHpaProfile":             llx.StringData(c.GetPodAutoscaling().GetHpaProfile().String()),
+			"currentNodeVersion":                   llx.StringData(c.GetCurrentNodeVersion()),
+			"statusMessage":                        llx.StringData(c.GetStatusMessage()),
+			"nodePoolAutoConfig":                   llx.DictData(nodePoolAutoConfig),
+			"nodeAutoprovisioning":                 nodeAutoprovisioningData,
+			"meshCertificates":                     llx.DictData(meshCertificates),
+			"controlPlaneEndpointsConfig":          llx.DictData(controlPlaneEndpointsConfig),
+			"controlPlaneEndpoints":                controlPlaneEndpoints,
+			"controlPlanePublicEndpointEnabled":    llx.BoolData(controlPlanePublicEndpointEnabled),
+			"masterAuthorizedNetworksCidrs":        llx.ArrayData(masterAuthorizedNetworksCidrs, types.String),
+			"masterAuthorizedNetworksAllowed":      llx.BoolData(masterAuthorizedNetworksAllowed),
+			"masterAuthorizedNetworksGcpPublicCidrsAccessEnabled":       llx.BoolDataPtr(gcpPublicCidrsAccessEnabled),
+			"masterAuthorizedNetworksPrivateEndpointEnforcementEnabled": llx.BoolDataPtr(privateEndpointEnforcementEnabled),
+			"privateNodesEnabled":                                llx.BoolDataPtr(gkeClusterPrivateNodesEnabled(c)),
+			"nodePoolDefaultsInsecureKubeletReadonlyPortEnabled": llx.BoolDataPtr(gkeClusterDefaultKubeletReadonlyPortEnabled(c)),
+			"controlPlaneLoggingComponents":                      llx.ArrayData(controlPlaneLoggingComponents, types.String),
+			"controlPlaneMonitoringComponents":                   llx.ArrayData(controlPlaneMonitoringComponents, types.String),
+			"loggingConfig":                                      llx.DictData(loggingConfig),
+			"monitoringConfig":                                   llx.DictData(monitoringConfig),
+			"secretManagerConfig":                                llx.DictData(secretManagerConfig),
+			"userManagedKeysConfig":                              llx.DictData(userManagedKeysConfig),
+			"anonymousAuthenticationConfig":                      llx.DictData(anonymousAuthenticationConfig),
+			"fleet":                                              llx.DictData(fleet),
+			"rbacBindingConfig":                                  llx.DictData(rbacBindingConfig),
+			"rbacBindingInsecureSystemUnauthenticated":           llx.BoolData(rbacInsecureSystemUnauthenticated),
+			"rbacBindingInsecureSystemAuthenticated":             llx.BoolData(rbacInsecureSystemAuthenticated),
+			"conditions":                                         llx.ArrayData(conditions, types.Dict),
+			"satisfiesPzi":                                       llx.BoolDataPtr(c.SatisfiesPzi),
+			"satisfiesPzs":                                       llx.BoolDataPtr(c.SatisfiesPzs),
 		}
 		if notificationConfig != nil {
 			clusterArgs["notificationConfig"] = llx.ResourceData(notificationConfig, "gcp.project.gkeService.cluster.notificationConfig")
@@ -1174,10 +1185,11 @@ func createMqlNodePoolConfig(runtime *plugin.Runtime, np *containerpb.NodePool, 
 	var mqlKubeletCfg plugin.Resource
 	if cfg.KubeletConfig != nil {
 		mqlKubeletCfg, err = CreateResource(runtime, "gcp.project.gkeService.cluster.nodepool.config.kubeletConfig", map[string]*llx.RawData{
-			"id":                llx.StringData(fmt.Sprintf("%s/kubeletConfig", nodePoolId)),
-			"cpuManagerPolicy":  llx.StringData(cfg.KubeletConfig.CpuManagerPolicy),
-			"cpuCfsQuotaPeriod": llx.StringData(cfg.KubeletConfig.CpuCfsQuotaPeriod),
-			"podPidsLimit":      llx.IntData(cfg.KubeletConfig.PodPidsLimit),
+			"id":                                 llx.StringData(fmt.Sprintf("%s/kubeletConfig", nodePoolId)),
+			"cpuManagerPolicy":                   llx.StringData(cfg.KubeletConfig.CpuManagerPolicy),
+			"cpuCfsQuotaPeriod":                  llx.StringData(cfg.KubeletConfig.CpuCfsQuotaPeriod),
+			"podPidsLimit":                       llx.IntData(cfg.KubeletConfig.PodPidsLimit),
+			"insecureKubeletReadonlyPortEnabled": llx.BoolDataPtr(cfg.KubeletConfig.InsecureKubeletReadonlyPortEnabled),
 		})
 		if err != nil {
 			return nil, err
@@ -1284,6 +1296,48 @@ func createMqlNodePoolConfig(runtime *plugin.Runtime, np *containerpb.NodePool, 
 	})
 }
 
+// gkeAuthorizedNetworksConfig returns the authorized-networks config in effect
+// for the control plane: the one under ControlPlaneEndpointsConfig when the
+// cluster reports it, otherwise the legacy cluster-level one. This is the same
+// precedence masterAuthorizedNetworksCidrs and masterAuthorizedNetworksAllowed
+// use. Nil when the cluster reports neither.
+func gkeAuthorizedNetworksConfig(c *containerpb.Cluster) *containerpb.MasterAuthorizedNetworksConfig {
+	if anc := c.GetControlPlaneEndpointsConfig().GetIpEndpointsConfig().GetAuthorizedNetworksConfig(); anc != nil {
+		return anc
+	}
+	// Deprecated in the API in favor of the config above, kept as the fallback
+	// for clusters whose response carries only the legacy block.
+	return c.GetMasterAuthorizedNetworksConfig() //nolint:staticcheck
+}
+
+// gkeClusterPrivateNodesEnabled reports whether the nodes of a cluster get
+// internal IP addresses only by default. Nil when the API reports neither the
+// network config default nor a private cluster config.
+func gkeClusterPrivateNodesEnabled(c *containerpb.Cluster) *bool {
+	if nc := c.GetNetworkConfig(); nc != nil && nc.DefaultEnablePrivateNodes != nil {
+		return nc.DefaultEnablePrivateNodes
+	}
+	// PrivateClusterConfig.EnablePrivateNodes is deprecated in favor of
+	// NetworkConfig.DefaultEnablePrivateNodes; it is read only when the API
+	// did not report the new field.
+	if pcc := c.GetPrivateClusterConfig(); pcc != nil {
+		v := pcc.GetEnablePrivateNodes() //nolint:staticcheck
+		return &v
+	}
+	return nil
+}
+
+// gkeClusterDefaultKubeletReadonlyPortEnabled reports the cluster default for
+// the kubelet read-only port on new node pools. Nil when the cluster sets no
+// default.
+func gkeClusterDefaultKubeletReadonlyPortEnabled(c *containerpb.Cluster) *bool {
+	kc := c.GetNodePoolDefaults().GetNodeConfigDefaults().GetNodeKubeletConfig()
+	if kc == nil {
+		return nil
+	}
+	return kc.InsecureKubeletReadonlyPortEnabled
+}
+
 func createMqlNodePoolNetworkConfig(runtime *plugin.Runtime, np *containerpb.NodePool, nodePoolId string) (plugin.Resource, error) {
 	netCfg := np.NetworkConfig
 	if netCfg == nil {
@@ -1305,10 +1359,11 @@ func createMqlNodePoolNetworkConfig(runtime *plugin.Runtime, np *containerpb.Nod
 	}
 
 	return CreateResource(runtime, "gcp.project.gkeService.cluster.nodepool.networkConfig", map[string]*llx.RawData{
-		"id":                llx.StringData(netCfgId),
-		"podRange":          llx.StringData(netCfg.PodRange),
-		"podIpv4CidrBlock":  llx.StringData(netCfg.PodIpv4CidrBlock),
-		"performanceConfig": llx.ResourceData(performanceConfig, "gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig"),
+		"id":                  llx.StringData(netCfgId),
+		"podRange":            llx.StringData(netCfg.PodRange),
+		"podIpv4CidrBlock":    llx.StringData(netCfg.PodIpv4CidrBlock),
+		"privateNodesEnabled": llx.BoolDataPtr(netCfg.EnablePrivateNodes),
+		"performanceConfig":   llx.ResourceData(performanceConfig, "gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig"),
 	})
 }
 
