@@ -37,6 +37,7 @@ const (
 	ResourceOpenstackFloatingIpPortForwarding           string = "openstack.floatingIp.portForwarding"
 	ResourceOpenstackSecurityGroup                      string = "openstack.securityGroup"
 	ResourceOpenstackSecurityGroupRule                  string = "openstack.securityGroup.rule"
+	ResourceOpenstackSecurityGroupDefaultRule           string = "openstack.securityGroup.defaultRule"
 	ResourceOpenstackBlockstorageVolume                 string = "openstack.blockstorage.volume"
 	ResourceOpenstackBlockstorageSnapshot               string = "openstack.blockstorage.snapshot"
 	ResourceOpenstackImage                              string = "openstack.image"
@@ -206,6 +207,10 @@ func init() {
 		"openstack.securityGroup.rule": {
 			// to override args, implement: initOpenstackSecurityGroupRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenstackSecurityGroupRule,
+		},
+		"openstack.securityGroup.defaultRule": {
+			// to override args, implement: initOpenstackSecurityGroupDefaultRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSecurityGroupDefaultRule,
 		},
 		"openstack.blockstorage.volume": {
 			Init:   initOpenstackBlockstorageVolume,
@@ -717,6 +722,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.addressGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetAddressGroups()).ToDataRes(types.Array(types.Resource("openstack.network.addressGroup")))
+	},
+	"openstack.securityGroupDefaultRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetSecurityGroupDefaultRules()).ToDataRes(types.Array(types.Resource("openstack.securityGroup.defaultRule")))
 	},
 	"openstack.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetVolumes()).ToDataRes(types.Array(types.Resource("openstack.blockstorage.volume")))
@@ -1596,6 +1604,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.securityGroup.rule.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSecurityGroupRule).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.securityGroup.defaultRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetId()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetDirection()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.ethertype": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetEthertype()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetProtocol()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.portRangeMin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetPortRangeMin()).ToDataRes(types.Int)
+	},
+	"openstack.securityGroup.defaultRule.portRangeMax": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetPortRangeMax()).ToDataRes(types.Int)
+	},
+	"openstack.securityGroup.defaultRule.remoteIpPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteIpPrefix()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.securityGroup.defaultRule.matchesOwnGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetMatchesOwnGroup()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.remoteGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteGroup()).ToDataRes(types.Resource("openstack.securityGroup"))
+	},
+	"openstack.securityGroup.defaultRule.remoteAddressGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetRemoteAddressGroup()).ToDataRes(types.Resource("openstack.network.addressGroup"))
+	},
+	"openstack.securityGroup.defaultRule.usedInDefaultSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetUsedInDefaultSecurityGroup()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.usedInCustomSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetUsedInCustomSecurityGroups()).ToDataRes(types.Bool)
+	},
+	"openstack.securityGroup.defaultRule.includesPublicSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSecurityGroupDefaultRule).GetIncludesPublicSource()).ToDataRes(types.Bool)
 	},
 	"openstack.blockstorage.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBlockstorageVolume).GetId()).ToDataRes(types.String)
@@ -4818,6 +4868,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).AddressGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.securityGroupDefaultRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).SecurityGroupDefaultRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6068,6 +6122,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.securityGroup.rule.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSecurityGroupRule).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.securityGroup.defaultRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.ethertype": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Ethertype, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.portRangeMin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).PortRangeMin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.portRangeMax": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).PortRangeMax, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteIpPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteIpPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.matchesOwnGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).MatchesOwnGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteGroup, ok = plugin.RawToTValue[*mqlOpenstackSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.remoteAddressGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).RemoteAddressGroup, ok = plugin.RawToTValue[*mqlOpenstackNetworkAddressGroup](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.usedInDefaultSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).UsedInDefaultSecurityGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.usedInCustomSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).UsedInCustomSecurityGroups, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.securityGroup.defaultRule.includesPublicSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSecurityGroupDefaultRule).IncludesPublicSource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"openstack.blockstorage.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10519,6 +10633,7 @@ type mqlOpenstack struct {
 	FloatingIps                 plugin.TValue[[]any]
 	SecurityGroups              plugin.TValue[[]any]
 	AddressGroups               plugin.TValue[[]any]
+	SecurityGroupDefaultRules   plugin.TValue[[]any]
 	Volumes                     plugin.TValue[[]any]
 	Snapshots                   plugin.TValue[[]any]
 	Backups                     plugin.TValue[[]any]
@@ -11206,6 +11321,22 @@ func (c *mqlOpenstack) GetAddressGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.addressGroups()
+	})
+}
+
+func (c *mqlOpenstack) GetSecurityGroupDefaultRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroupDefaultRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "securityGroupDefaultRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroupDefaultRules()
 	})
 }
 
@@ -14829,6 +14960,146 @@ func (c *mqlOpenstackSecurityGroupRule) GetProject() *plugin.TValue[*mqlOpenstac
 		}
 
 		return c.project()
+	})
+}
+
+// mqlOpenstackSecurityGroupDefaultRule for the openstack.securityGroup.defaultRule resource
+type mqlOpenstackSecurityGroupDefaultRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackSecurityGroupDefaultRuleInternal
+	Id                         plugin.TValue[string]
+	Direction                  plugin.TValue[string]
+	Ethertype                  plugin.TValue[string]
+	Protocol                   plugin.TValue[string]
+	PortRangeMin               plugin.TValue[int64]
+	PortRangeMax               plugin.TValue[int64]
+	RemoteIpPrefix             plugin.TValue[string]
+	Description                plugin.TValue[string]
+	MatchesOwnGroup            plugin.TValue[bool]
+	RemoteGroup                plugin.TValue[*mqlOpenstackSecurityGroup]
+	RemoteAddressGroup         plugin.TValue[*mqlOpenstackNetworkAddressGroup]
+	UsedInDefaultSecurityGroup plugin.TValue[bool]
+	UsedInCustomSecurityGroups plugin.TValue[bool]
+	IncludesPublicSource       plugin.TValue[bool]
+}
+
+// createOpenstackSecurityGroupDefaultRule creates a new instance of this resource
+func createOpenstackSecurityGroupDefaultRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSecurityGroupDefaultRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.securityGroup.defaultRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) MqlName() string {
+	return "openstack.securityGroup.defaultRule"
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetEthertype() *plugin.TValue[string] {
+	return &c.Ethertype
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetPortRangeMin() *plugin.TValue[int64] {
+	return &c.PortRangeMin
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetPortRangeMax() *plugin.TValue[int64] {
+	return &c.PortRangeMax
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteIpPrefix() *plugin.TValue[string] {
+	return &c.RemoteIpPrefix
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetMatchesOwnGroup() *plugin.TValue[bool] {
+	return &c.MatchesOwnGroup
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteGroup() *plugin.TValue[*mqlOpenstackSecurityGroup] {
+	return plugin.GetOrCompute[*mqlOpenstackSecurityGroup](&c.RemoteGroup, func() (*mqlOpenstackSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup.defaultRule", c.__id, "remoteGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSecurityGroup), nil
+			}
+		}
+
+		return c.remoteGroup()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetRemoteAddressGroup() *plugin.TValue[*mqlOpenstackNetworkAddressGroup] {
+	return plugin.GetOrCompute[*mqlOpenstackNetworkAddressGroup](&c.RemoteAddressGroup, func() (*mqlOpenstackNetworkAddressGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.securityGroup.defaultRule", c.__id, "remoteAddressGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackNetworkAddressGroup), nil
+			}
+		}
+
+		return c.remoteAddressGroup()
+	})
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetUsedInDefaultSecurityGroup() *plugin.TValue[bool] {
+	return &c.UsedInDefaultSecurityGroup
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetUsedInCustomSecurityGroups() *plugin.TValue[bool] {
+	return &c.UsedInCustomSecurityGroups
+}
+
+func (c *mqlOpenstackSecurityGroupDefaultRule) GetIncludesPublicSource() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IncludesPublicSource, func() (bool, error) {
+		return c.includesPublicSource()
 	})
 }
 
