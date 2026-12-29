@@ -10208,8 +10208,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.autonomousDatabase.localDisasterRecoveryType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetLocalDisasterRecoveryType()).ToDataRes(types.String)
 	},
-	"oci.database.autonomousDatabase.previewVersion": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlOciDatabaseAutonomousDatabase).GetPreviewVersion()).ToDataRes(types.Bool)
+	"oci.database.autonomousDatabase.preview": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetPreview()).ToDataRes(types.Bool)
 	},
 	"oci.database.autonomousDatabase.appliedSecurityAttributes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetAppliedSecurityAttributes()).ToDataRes(types.Array(types.Resource("oci.securityAttributes.applied")))
@@ -27571,8 +27571,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabaseAutonomousDatabase).LocalDisasterRecoveryType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"oci.database.autonomousDatabase.previewVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlOciDatabaseAutonomousDatabase).PreviewVersion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+	"oci.database.autonomousDatabase.preview": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).Preview, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"oci.database.autonomousDatabase.appliedSecurityAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65802,7 +65802,7 @@ type mqlOciDatabaseAutonomousDatabase struct {
 	DatabaseManagementStatus             plugin.TValue[string]
 	StorageAutoScalingEnabled            plugin.TValue[bool]
 	LocalDisasterRecoveryType            plugin.TValue[string]
-	PreviewVersion                       plugin.TValue[bool]
+	Preview                              plugin.TValue[bool]
 	AppliedSecurityAttributes            plugin.TValue[[]any]
 	State                                plugin.TValue[string]
 	Created                              plugin.TValue[*time.Time]
@@ -66215,8 +66215,8 @@ func (c *mqlOciDatabaseAutonomousDatabase) GetLocalDisasterRecoveryType() *plugi
 	return &c.LocalDisasterRecoveryType
 }
 
-func (c *mqlOciDatabaseAutonomousDatabase) GetPreviewVersion() *plugin.TValue[bool] {
-	return &c.PreviewVersion
+func (c *mqlOciDatabaseAutonomousDatabase) GetPreview() *plugin.TValue[bool] {
+	return &c.Preview
 }
 
 func (c *mqlOciDatabaseAutonomousDatabase) GetAppliedSecurityAttributes() *plugin.TValue[[]any] {

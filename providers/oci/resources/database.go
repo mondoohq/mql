@@ -363,7 +363,7 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"databaseManagementStatus":             adbEnumData(string(a.DatabaseManagementStatus)),
 					"storageAutoScalingEnabled":            llx.BoolDataPtr(a.IsAutoScalingForStorageEnabled),
 					"localDisasterRecoveryType":            adbEnumData(string(a.LocalDisasterRecoveryType)),
-					"previewVersion":                       llx.BoolDataPtr(a.IsPreview),
+					"preview":                              llx.BoolDataPtr(a.IsPreview),
 				})
 				if err != nil {
 					return nil, err

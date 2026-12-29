@@ -10156,7 +10156,7 @@ private oci.database.autonomousDatabase @defaults("name") {
   //
   // Preview versions are released for evaluation ahead of general
   // availability. Null when OCI does not report it.
-  previewVersion bool
+  preview bool
   // Security attributes applied to this resource, resolved
   //
   // Each labelling as a row carrying its namespace, its definition and whether

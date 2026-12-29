@@ -1816,7 +1816,7 @@ oci.database.autonomousDatabase.nextLongTermBackupTimestamp 13.21.1
 oci.database.autonomousDatabase.openMode 13.1.1
 oci.database.autonomousDatabase.operationsInsightsStatus 14.16.1
 oci.database.autonomousDatabase.permissionLevel 13.1.1
-oci.database.autonomousDatabase.previewVersion 14.16.1
+oci.database.autonomousDatabase.preview 14.16.1
 oci.database.autonomousDatabase.privateEndpointFqdn 14.16.1
 oci.database.autonomousDatabase.privateEndpointIp 13.1.1
 oci.database.autonomousDatabase.privateEndpointLabel 13.1.1
