@@ -818,11 +818,14 @@ func (o *mqlOciIdentityDomain) apps() ([]any, error) {
 			"isWebTierPolicy": llx.BoolData(boolValue(app.IsWebTierPolicy)),
 		}
 		maps.Copy(args, ociAppCryptoArgs(&app))
+		maps.Copy(args, ociAppOAuthArgs(&app))
 		mqlApp, err := CreateResource(o.MqlRuntime, "oci.identity.domain.app", args)
 		if err != nil {
 			return nil, err
 		}
 		a := mqlApp.(*mqlOciIdentityDomainApp)
+		a.cacheDomain = o
+		a.cacheNetworkPerimeterIDs = ociAppNetworkPerimeterIDs(app.AppsNetworkPerimeters)
 		a.cacheCertificates = ociAppCertificateValues(app.Certificates)
 		if saml := app.UrnIetfParamsScimSchemasOracleIdcsExtensionSamlServiceProviderApp; saml != nil {
 			a.cacheSamlSigningCertificate = stringValue(saml.SigningCertificate)
@@ -913,6 +916,8 @@ func ociGroupDescription(group identitydomains.Group) string {
 }
 
 type mqlOciIdentityDomainAppInternal struct {
+	cacheDomain                    *mqlOciIdentityDomain
+	cacheNetworkPerimeterIDs       []string
 	cacheCertificates              []string
 	cacheSamlSigningCertificate    string
 	cacheSamlEncryptionCertificate string
@@ -936,6 +941,116 @@ func ociAppCryptoArgs(app *identitydomains.App) map[string]*llx.RawData {
 		args["samlKeyEncryptionAlgorithm"] = llx.StringDataPtr(nonEmpty(&keyAlg))
 	}
 	return args
+}
+
+// ociAppOAuthArgs maps the OAuth client and resource configuration of an app.
+// A setting the app does not report stays null, so an unset bypassConsent or
+// token lifetime is not read as false or zero. The client secret the same
+// record carries is deliberately not mapped.
+func ociAppOAuthArgs(app *identitydomains.App) map[string]*llx.RawData {
+	loginMechanism, trustScope, ipChecking := string(app.LoginMechanism), string(app.TrustScope), string(app.ClientIPChecking)
+
+	allowedScopes := make([]any, 0, len(app.AllowedScopes))
+	for _, s := range app.AllowedScopes {
+		if s.Fqs != nil && *s.Fqs != "" {
+			allowedScopes = append(allowedScopes, *s.Fqs)
+		}
+	}
+
+	scopes := make([]any, 0, len(app.Scopes))
+	for _, s := range app.Scopes {
+		scopes = append(scopes, map[string]any{
+			"value":           ociStringOrNil(s.Value),
+			"fqs":             ociStringOrNil(s.Fqs),
+			"displayName":     ociStringOrNil(s.DisplayName),
+			"description":     ociStringOrNil(s.Description),
+			"requiresConsent": ociOptionalBool(s.RequiresConsent),
+		})
+	}
+
+	roles := make([]any, 0, len(app.GrantedAppRoles))
+	for _, r := range app.GrantedAppRoles {
+		roleType := string(r.Type)
+		roles = append(roles, map[string]any{
+			"id":        ociStringOrNil(r.Value),
+			"name":      ociStringOrNil(r.Display),
+			"appId":     ociStringOrNil(r.AppId),
+			"appName":   ociStringOrNil(r.AppName),
+			"adminRole": ociOptionalBool(r.AdminRole),
+			"type":      ociStringOrNil(nonEmpty(&roleType)),
+		})
+	}
+
+	return map[string]*llx.RawData{
+		"createdAt":                 llx.TimeDataPtr(ociScimCreatedAt(app.Meta)),
+		"loginMechanism":            llx.StringDataPtr(nonEmpty(&loginMechanism)),
+		"redirectUris":              llx.ArrayData(stringsToAny(app.RedirectUris), types.String),
+		"allUrlSchemesAllowed":      llx.BoolDataPtr(app.AllUrlSchemesAllowed),
+		"postLogoutRedirectUris":    llx.ArrayData(stringsToAny(app.PostLogoutRedirectUris), types.String),
+		"logoutUri":                 llx.StringDataPtr(nonEmpty(app.LogoutUri)),
+		"trustScope":                llx.StringDataPtr(nonEmpty(&trustScope)),
+		"allowedScopes":             llx.ArrayData(allowedScopes, types.String),
+		"scopes":                    llx.ArrayData(scopes, types.Dict),
+		"grantedAppRoles":           llx.ArrayData(roles, types.Dict),
+		"bypassConsent":             llx.BoolDataPtr(app.BypassConsent),
+		"accessTokenExpirySeconds":  intPtrData(app.AccessTokenExpiry),
+		"refreshTokenExpirySeconds": intPtrData(app.RefreshTokenExpiry),
+		"clientIpChecking":          llx.StringDataPtr(nonEmpty(&ipChecking)),
+	}
+}
+
+// ociOptionalBool keeps an absent boolean null inside a dict, where false
+// would read as an answer the service never gave.
+func ociOptionalBool(v *bool) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+// ociAppNetworkPerimeterIDs collects the SCIM ids of the network perimeters
+// assigned to an app.
+func ociAppNetworkPerimeterIDs(perimeters []identitydomains.AppAppsNetworkPerimeters) []string {
+	out := make([]string, 0, len(perimeters))
+	for _, p := range perimeters {
+		if id := stringValue(p.Value); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// allowedNetworkPerimeters resolves the app's perimeter references against
+// the domain's already fetched perimeter list, as the password policy does for
+// its groups.
+func (o *mqlOciIdentityDomainApp) allowedNetworkPerimeters() ([]any, error) {
+	if len(o.cacheNetworkPerimeterIDs) == 0 || o.cacheDomain == nil {
+		return []any{}, nil
+	}
+
+	perimeters := o.cacheDomain.GetNetworkPerimeters()
+	if perimeters.Error != nil {
+		return nil, perimeters.Error
+	}
+
+	byID := make(map[string]any, len(perimeters.Data))
+	for _, raw := range perimeters.Data {
+		p, ok := raw.(*mqlOciIdentityDomainNetworkPerimeter)
+		if !ok {
+			continue
+		}
+		byID[p.Id.Data] = p
+	}
+
+	res := make([]any, 0, len(o.cacheNetworkPerimeterIDs))
+	for _, id := range o.cacheNetworkPerimeterIDs {
+		if p, ok := byID[id]; ok {
+			res = append(res, p)
+			continue
+		}
+		log.Debug().Str("networkPerimeter", id).Msg("skipping unresolvable oci app network perimeter")
+	}
+	return res, nil
 }
 
 // ociAppCertificateValues collects the base64 certificates an app registered
