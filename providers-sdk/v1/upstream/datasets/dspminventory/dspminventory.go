@@ -62,7 +62,7 @@ func isStoreKind(kind string) bool {
 
 // ValidateStoreRelationship checks a store relationship record: the rules of
 // its kind (inventory.AssetRelationship.Validate), a kind of declares or
-// connects-to, a from anchor on a file, and declared evidence.
+// connects-to, and a from anchor on a file.
 func ValidateStoreRelationship(r *inventory.AssetRelationship) error {
 	if err := r.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidRecord, err)
@@ -73,9 +73,6 @@ func ValidateStoreRelationship(r *inventory.AssetRelationship) error {
 	}
 	if r.GetFromResourceType() != FileAnchorType {
 		return fmt.Errorf("%w: store relationship from anchor is %q, not %q", ErrInvalidRecord, r.GetFromResourceType(), FileAnchorType)
-	}
-	if r.GetEvidence() != inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED {
-		return fmt.Errorf("%w: store relationship evidence is %s, not declared", ErrInvalidRecord, r.GetEvidence())
 	}
 	return nil
 }
