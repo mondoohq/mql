@@ -10744,6 +10744,15 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   activeDirectoryAuth string
   // Password-based authentication state ("Enabled" or "Disabled")
   passwordAuth string
+  // Microsoft Entra administrators configured on the server
+  //
+  // The users, groups, and service principals that can sign in to the
+  // server as administrator with a Microsoft Entra token. Empty when no
+  // Entra administrator is set. Each entry carries principalType, so
+  // `azureAdAdministrators.where(principalType == "User")` finds
+  // administrator rights granted to an individual account instead of a
+  // group.
+  azureAdAdministrators() []azure.subscription.postgreSqlService.flexibleServer.administrator
   // Data encryption type ("SystemManaged" or "AzureKeyVault")
   dataEncryptionType string
   // Status of the primary encryption key
@@ -10788,6 +10797,51 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Resource group that contains the PostgreSQL flexible server
   resourceGroup() azure.subscription.resourcegroup
+}
+
+// Azure Database for PostgreSQL flexible server Microsoft Entra administrator
+//
+// A Microsoft Entra principal granted administrator rights on a PostgreSQL
+// flexible server. The principalName, principalType, objectId, and tenantId
+// fields identify the user, group, or service principal as the server
+// records it, and principal resolves the object ID against the directory
+// for its current display name, account state, and application identity.
+private azure.subscription.postgreSqlService.flexibleServer.administrator @defaults("principalName principalType") {
+  // Administrator resource ID
+  id string
+  // Administrator resource name
+  //
+  // The object ID of the principal, which is how Azure names the
+  // administrator resource.
+  name string
+  // Administrator resource type
+  type string
+  // Name of the Microsoft Entra principal
+  //
+  // The name recorded on the server when the administrator was added, for
+  // example a user principal name or a group display name.
+  principalName string
+  // Kind of Microsoft Entra principal
+  //
+  // One of "User", "Group", "ServicePrincipal", or "Unknown". Null when
+  // the server does not report a type.
+  principalType string
+  // Object ID of the Microsoft Entra principal
+  objectId string
+  // Tenant the Microsoft Entra principal belongs to
+  //
+  // Null when the server does not report a tenant.
+  tenantId string
+  // Microsoft Entra principal behind the administrator
+  //
+  // Resolves objectId against the directory the credential signs in to.
+  // Null when that directory has no such object, which is the case for a
+  // deleted principal and also for one that exists only in another tenant.
+  // Requires Microsoft Graph directory read access; without it this
+  // reports an error.
+  principal() azure.entraPrincipal
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
 }
 
 // Azure Database for PostgreSQL server

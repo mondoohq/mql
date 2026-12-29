@@ -300,19 +300,29 @@ func (a *mqlAzureSubscriptionAuthorizationService) resolvePrincipal(principalID 
 }
 
 func (a *mqlAzureSubscriptionAuthorizationServiceRoleAssignment) principal() (*mqlAzureEntraPrincipal, error) {
-	if a.PrincipalId.Data == "" {
-		a.Principal.State = plugin.StateIsSet | plugin.StateIsNull
+	return entraPrincipalByObjectID(a.MqlRuntime, a.PrincipalId.Data, &a.Principal)
+}
+
+// entraPrincipalByObjectID resolves a directory object ID to the principal
+// resource, for any field that names a Microsoft Entra principal by its object
+// ID. The field is marked null when the ID is empty or when Graph does not know
+// the object, which means the principal was deleted (or lives in a directory
+// other than the one the credential signs in to). A refused directory read is
+// returned as an error, never as a null.
+func entraPrincipalByObjectID(runtime *plugin.Runtime, objectID string, field *plugin.TValue[*mqlAzureEntraPrincipal]) (*mqlAzureEntraPrincipal, error) {
+	if objectID == "" {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 
-	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	conn, ok := runtime.Connection.(*connection.AzureConnection)
 	if !ok {
 		return nil, errors.New("invalid connection provided, it is not an Azure connection")
 	}
 
-	// Route through the subscription's authorization service so every assignment
+	// Route through the subscription's authorization service so every lookup
 	// shares one memo and one batched Graph fetch.
-	r, err := CreateResource(a.MqlRuntime, ResourceAzureSubscription, map[string]*llx.RawData{
+	r, err := CreateResource(runtime, ResourceAzureSubscription, map[string]*llx.RawData{
 		"__id":           llx.StringData("/subscriptions/" + conn.SubId()),
 		"subscriptionId": llx.StringData(conn.SubId()),
 	})
@@ -327,17 +337,16 @@ func (a *mqlAzureSubscriptionAuthorizationServiceRoleAssignment) principal() (*m
 		return nil, errors.New("cannot resolve the authorization service for the subscription")
 	}
 
-	p, err := iamVal.Data.resolvePrincipal(a.PrincipalId.Data)
+	p, err := iamVal.Data.resolvePrincipal(objectID)
 	if err != nil {
 		return nil, err
 	}
 	if p == nil {
-		// Graph does not know this object: the principal was deleted and this is
-		// an orphaned grant.
-		a.Principal.State = plugin.StateIsSet | plugin.StateIsNull
+		// Graph does not know this object.
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	return newMqlEntraPrincipal(a.MqlRuntime, conn.SubId(), p)
+	return newMqlEntraPrincipal(runtime, conn.SubId(), p)
 }
 
 // entraPrincipalID keys a principal by the subscription it was resolved for.

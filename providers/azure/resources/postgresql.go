@@ -903,6 +903,94 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) geoBackupEncryptio
 	return newKeyVaultKeyResource(a.MqlRuntime, a.cacheGeoBackupKeyURI)
 }
 
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+type mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministratorInternal struct {
+	cacheSystemData any
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
+	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator) principal() (*mqlAzureEntraPrincipal, error) {
+	return entraPrincipalByObjectID(a.MqlRuntime, a.ObjectId.Data, &a.Principal)
+}
+
+// postgresEntraAdministratorArgs maps one Microsoft Entra administrator record
+// onto the administrator resource's fields. A value Azure leaves out stays
+// null, so an unreported principalType or tenantId cannot be mistaken for an
+// empty one.
+//
+// The resource ID is the cache key, so a record without one is refused: two
+// such records would share a key and the second would report the first one's
+// principal.
+func postgresEntraAdministratorArgs(entry *flexible.AdministratorMicrosoftEntra) (map[string]*llx.RawData, error) {
+	if entry.ID == nil || *entry.ID == "" {
+		return nil, errors.New("PostgreSQL flexible server returned a Microsoft Entra administrator without a resource ID")
+	}
+	props := orZero(entry.Properties)
+	return map[string]*llx.RawData{
+		"id":            llx.StringDataPtr(entry.ID),
+		"name":          llx.StringDataPtr(entry.Name),
+		"type":          llx.StringDataPtr(entry.Type),
+		"principalName": llx.StringDataPtr(props.PrincipalName),
+		"principalType": llx.StringDataPtr((*string)(props.PrincipalType)),
+		"objectId":      llx.StringDataPtr(props.ObjectID),
+		"tenantId":      llx.StringDataPtr(props.TenantID),
+	}, nil
+}
+
+// azureAdAdministrators lists the Microsoft Entra administrators of the flexible server.
+func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) azureAdAdministrators() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	ctx := context.Background()
+	resourceID, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	server, err := resourceID.Component("flexibleServers")
+	if err != nil {
+		return nil, err
+	}
+	adminClient, err := flexible.NewAdministratorsMicrosoftEntraClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	pager := adminClient.NewListByServerPager(resourceID.ResourceGroup, server, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, classifyAzureRefusal(err, "Microsoft.DBforPostgreSQL/flexibleServers/administrators/read")
+		}
+		for _, entry := range page.Value {
+			if entry == nil {
+				continue
+			}
+			args, err := postgresEntraAdministratorArgs(entry)
+			if err != nil {
+				return nil, err
+			}
+			mqlAdmin, err := CreateResource(a.MqlRuntime, "azure.subscription.postgreSqlService.flexibleServer.administrator", args)
+			if err != nil {
+				return nil, err
+			}
+			sysData, err := convert.JsonToDict(entry.SystemData)
+			if err != nil {
+				return nil, err
+			}
+			mqlAdmin.(*mqlAzureSubscriptionPostgreSqlServiceFlexibleServerAdministrator).cacheSystemData = sysData
+			res = append(res, mqlAdmin)
+		}
+	}
+	return res, nil
+}
+
 // privateEndpointConnections lists private endpoint connections attached to the flexible server.
 func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) privateEndpointConnections() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
