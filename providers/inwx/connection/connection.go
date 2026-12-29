@@ -169,7 +169,7 @@ func newConnection(id uint32, asset *inventory.Asset, conf *inventory.Config, no
 	}
 	creds := GetCredentials(conf)
 	if creds.User == "" || creds.Password == "" {
-		return nil, errors.New("INWX credentials are required: use --user and --password (or INWX_USERNAME and INWX_PASSWORD), and --shared-secret (or INWX_SHARED_SECRET) for an account with two-factor authentication")
+		return nil, llx.Unauthenticated(errors.New("INWX credentials are required: use --user and --password (or INWX_USERNAME and INWX_PASSWORD), and --shared-secret (or INWX_SHARED_SECRET) for an account with two-factor authentication"))
 	}
 
 	jar, err := cookiejar.New(nil)
@@ -187,7 +187,7 @@ func newConnection(id uint32, asset *inventory.Asset, conf *inventory.Config, no
 		sleep:  sleep,
 	}
 	if err := c.doLogin(context.Background(), creds); err != nil {
-		return nil, err
+		return nil, ClassifyError(err)
 	}
 	return c, nil
 }
@@ -205,12 +205,12 @@ func (c *InwxConnection) doLogin(ctx context.Context, creds Credentials) error {
 	if res.TwoFactorEnabled() {
 		if creds.SharedSecret == "" {
 			c.logout()
-			return fmt.Errorf("INWX account uses two-factor authentication (%s): use --shared-secret (or INWX_SHARED_SECRET) with the shared secret of the authenticator app", string(res.TFA))
+			return llx.Unauthenticated(fmt.Errorf("INWX account uses two-factor authentication (%s): use --shared-secret (or INWX_SHARED_SECRET) with the shared secret of the authenticator app", string(res.TFA)))
 		}
 		tan, err := TOTP(creds.SharedSecret, c.now())
 		if err != nil {
 			c.logout()
-			return fmt.Errorf("INWX shared secret is not usable: %w", err)
+			return llx.Unauthenticated(fmt.Errorf("INWX shared secret is not usable: %w", err))
 		}
 		if err := c.call(ctx, "account.unlock", map[string]any{"tan": tan}, nil); err != nil {
 			c.logout()
