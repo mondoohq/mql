@@ -311,6 +311,8 @@ const (
 	ResourceAzureSubscriptionKeyVaultServiceKeyRotationPolicyObjectAction                               string = "azure.subscription.keyVaultService.key.rotationPolicyObject.action"
 	ResourceAzureSubscriptionKeyVaultServiceCertificate                                                 string = "azure.subscription.keyVaultService.certificate"
 	ResourceAzureSubscriptionKeyVaultServiceCertificatePolicy                                           string = "azure.subscription.keyVaultService.certificate.policy"
+	ResourceAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction                             string = "azure.subscription.keyVaultService.certificate.policy.lifetimeAction"
+	ResourceAzureSubscriptionKeyVaultServiceCertificateIssuer                                           string = "azure.subscription.keyVaultService.certificateIssuer"
 	ResourceAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties                              string = "azure.subscription.keyVaultService.certificate.policy.keyProperties"
 	ResourceAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters                           string = "azure.subscription.keyVaultService.certificate.policy.issuerParameters"
 	ResourceAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties                  string = "azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties"
@@ -1878,6 +1880,14 @@ func init() {
 		"azure.subscription.keyVaultService.certificate.policy": {
 			// to override args, implement: initAzureSubscriptionKeyVaultServiceCertificatePolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionKeyVaultServiceCertificatePolicy,
+		},
+		"azure.subscription.keyVaultService.certificate.policy.lifetimeAction": {
+			// to override args, implement: initAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction,
+		},
+		"azure.subscription.keyVaultService.certificateIssuer": {
+			// to override args, implement: initAzureSubscriptionKeyVaultServiceCertificateIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionKeyVaultServiceCertificateIssuer,
 		},
 		"azure.subscription.keyVaultService.certificate.policy.keyProperties": {
 			// to override args, implement: initAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -15103,6 +15113,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.keyVaultService.vault.secrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetSecrets()).ToDataRes(types.Array(types.Resource("azure.subscription.keyVaultService.secret")))
 	},
+	"azure.subscription.keyVaultService.vault.certificateContacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetCertificateContacts()).ToDataRes(types.Array(types.Dict))
+	},
+	"azure.subscription.keyVaultService.vault.certificateIssuers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetCertificateIssuers()).ToDataRes(types.Array(types.Resource("azure.subscription.keyVaultService.certificateIssuer")))
+	},
 	"azure.subscription.keyVaultService.vault.diagnosticSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetDiagnosticSettings()).ToDataRes(types.Array(types.Resource("azure.subscription.monitorService.diagnosticsetting")))
 	},
@@ -15349,6 +15365,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.keyVaultService.certificate.policy.platformManagedUsage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetPlatformManagedUsage()).ToDataRes(types.String)
 	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeActions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetLifetimeActions()).ToDataRes(types.Array(types.Resource("azure.subscription.keyVaultService.certificate.policy.lifetimeAction")))
+	},
+	"azure.subscription.keyVaultService.certificate.policy.autoRenewEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).GetAutoRenewEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).GetActionType()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.daysBeforeExpiry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).GetDaysBeforeExpiry()).ToDataRes(types.Int)
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.lifetimePercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).GetLifetimePercentage()).ToDataRes(types.Int)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetProvider()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.accountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetAccountId()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.organizationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetOrganizationId()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.curve": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties).GetCurve()).ToDataRes(types.String)
 	},
@@ -15372,6 +15427,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.keyVaultService.certificate.policy.issuerParameters.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters).GetIssuer()).ToDataRes(types.Resource("azure.subscription.keyVaultService.certificateIssuer"))
 	},
 	"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.subject": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties).GetSubject()).ToDataRes(types.String)
@@ -44836,6 +44894,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionKeyVaultServiceVault).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.keyVaultService.vault.certificateContacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceVault).CertificateContacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.vault.certificateIssuers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceVault).CertificateIssuers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.keyVaultService.vault.diagnosticSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceVault).DiagnosticSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -45200,6 +45266,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).PlatformManagedUsage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).LifetimeActions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.autoRenewEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicy).AutoRenewEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.daysBeforeExpiry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).DaysBeforeExpiry, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.lifetimeAction.lifetimePercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction).LifetimePercentage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.accountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.organizationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).OrganizationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificateIssuer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.keyVaultService.certificate.policy.keyProperties.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties).__id, ok = v.Value.(string)
 		return
@@ -45238,6 +45364,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.certificate.policy.issuerParameters.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.certificate.policy.issuerParameters.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters).Issuer, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103499,6 +103629,8 @@ type mqlAzureSubscriptionKeyVaultServiceVault struct {
 	Keys                         plugin.TValue[[]any]
 	Certificates                 plugin.TValue[[]any]
 	Secrets                      plugin.TValue[[]any]
+	CertificateContacts          plugin.TValue[[]any]
+	CertificateIssuers           plugin.TValue[[]any]
 	DiagnosticSettings           plugin.TValue[[]any]
 	DiagnosticSettingsCategories plugin.TValue[[]any]
 	Autorotation                 plugin.TValue[[]any]
@@ -103691,6 +103823,28 @@ func (c *mqlAzureSubscriptionKeyVaultServiceVault) GetSecrets() *plugin.TValue[[
 		}
 
 		return c.secrets()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceVault) GetCertificateContacts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateContacts, func() ([]any, error) {
+		return c.certificateContacts()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceVault) GetCertificateIssuers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateIssuers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.vault", c.__id, "certificateIssuers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateIssuers()
 	})
 }
 
@@ -104659,6 +104813,8 @@ type mqlAzureSubscriptionKeyVaultServiceCertificatePolicy struct {
 	KeyProperties             plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties]
 	IssuerParameters          plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters]
 	PlatformManagedUsage      plugin.TValue[string]
+	LifetimeActions           plugin.TValue[[]any]
+	AutoRenewEnabled          plugin.TValue[bool]
 }
 
 // createAzureSubscriptionKeyVaultServiceCertificatePolicy creates a new instance of this resource
@@ -104750,6 +104906,164 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetPlatformManage
 	return &c.PlatformManagedUsage
 }
 
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetLifetimeActions() *plugin.TValue[[]any] {
+	return &c.LifetimeActions
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicy) GetAutoRenewEnabled() *plugin.TValue[bool] {
+	return &c.AutoRenewEnabled
+}
+
+// mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction for the azure.subscription.keyVaultService.certificate.policy.lifetimeAction resource
+type mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeActionInternal it will be used here
+	ActionType         plugin.TValue[string]
+	DaysBeforeExpiry   plugin.TValue[int64]
+	LifetimePercentage plugin.TValue[int64]
+}
+
+// createAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction creates a new instance of this resource
+func createAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.keyVaultService.certificate.policy.lifetimeAction", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction) MqlName() string {
+	return "azure.subscription.keyVaultService.certificate.policy.lifetimeAction"
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction) GetDaysBeforeExpiry() *plugin.TValue[int64] {
+	return &c.DaysBeforeExpiry
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyLifetimeAction) GetLifetimePercentage() *plugin.TValue[int64] {
+	return &c.LifetimePercentage
+}
+
+// mqlAzureSubscriptionKeyVaultServiceCertificateIssuer for the azure.subscription.keyVaultService.certificateIssuer resource
+type mqlAzureSubscriptionKeyVaultServiceCertificateIssuer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionKeyVaultServiceCertificateIssuerInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Provider       plugin.TValue[string]
+	Enabled        plugin.TValue[bool]
+	AccountId      plugin.TValue[string]
+	OrganizationId plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	UpdatedAt      plugin.TValue[*time.Time]
+}
+
+// createAzureSubscriptionKeyVaultServiceCertificateIssuer creates a new instance of this resource
+func createAzureSubscriptionKeyVaultServiceCertificateIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionKeyVaultServiceCertificateIssuer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.keyVaultService.certificateIssuer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) MqlName() string {
+	return "azure.subscription.keyVaultService.certificateIssuer"
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetProvider() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Provider, func() (string, error) {
+		return c.provider()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Enabled, func() (bool, error) {
+		return c.enabled()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetAccountId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AccountId, func() (string, error) {
+		return c.accountId()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetOrganizationId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OrganizationId, func() (string, error) {
+		return c.organizationId()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CreatedAt, func() (*time.Time, error) {
+		return c.createdAt()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.UpdatedAt, func() (*time.Time, error) {
+		return c.updatedAt()
+	})
+}
+
 // mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties for the azure.subscription.keyVaultService.certificate.policy.keyProperties resource
 type mqlAzureSubscriptionKeyVaultServiceCertificatePolicyKeyProperties struct {
 	MqlRuntime *plugin.Runtime
@@ -104827,6 +105141,7 @@ type mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters struct
 	CertificateTransparency plugin.TValue[bool]
 	CertificateType         plugin.TValue[string]
 	Name                    plugin.TValue[string]
+	Issuer                  plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer]
 }
 
 // createAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters creates a new instance of this resource
@@ -104876,6 +105191,22 @@ func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters) G
 
 func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters) GetName() *plugin.TValue[string] {
 	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters) GetIssuer() *plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer] {
+	return plugin.GetOrCompute[*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer](&c.Issuer, func() (*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.keyVaultService.certificate.policy.issuerParameters", c.__id, "issuer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer), nil
+			}
+		}
+
+		return c.issuer()
+	})
 }
 
 // mqlAzureSubscriptionKeyVaultServiceCertificatePolicyX509CertificateProperties for the azure.subscription.keyVaultService.certificate.policy.x509CertificateProperties resource
