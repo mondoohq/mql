@@ -35,8 +35,9 @@ tencentcloud @root {
 //
 // Identity and access configuration for a Tencent Cloud account. Exposes the
 // CAM users, user groups, roles, and policies defined in the account, the
-// SAML identity providers it trusts, and the account-wide console password
-// policy.
+// SAML identity providers it trusts, the account-wide console password
+// policy, and the number of users, groups, roles, policies, and identity
+// providers. The root account is on tencentcloud.cam.rootAccount.
 tencentcloud.cam {
   // CAM users in the account
   users() []tencentcloud.cam.user
@@ -57,6 +58,48 @@ tencentcloud.cam {
   // that provider asserts, so each provider extends the account's trust to an
   // external directory.
   samlProviders() []tencentcloud.cam.samlProvider
+  // Number of CAM users (sub-accounts) in the account
+  userCount() int
+  // Number of user groups in the account
+  groupCount() int
+  // Number of roles in the account
+  roleCount() int
+  // Number of policies in the account
+  policyCount() int
+  // Number of identity providers the account trusts
+  identityProviderCount() int
+}
+
+// Root account of a Tencent Cloud account
+//
+// The root account (main account) that owns every resource and that no CAM
+// policy restricts. It is not in the list of CAM users. Exposes its UIN, the
+// multi-factor authentication methods required at console sign-in and for
+// sensitive operations, and the metadata of its API keys, for example
+// `tencentcloud.cam.rootAccount.accessKeys.none(active)`.
+tencentcloud.cam.rootAccount @defaults("uin") {
+  // UIN of the root account
+  uin() int
+  // Methods that verify the root account at console sign-in
+  //
+  // Subset of phone, softToken, hardToken, wechat, email, u2fToken, passkey,
+  // and custom. An empty list means console sign-in accepts the password
+  // alone.
+  loginMfaMethods() []string
+  // Whether console sign-in of the root account requires a second factor
+  loginMfaEnabled() bool
+  // Methods that verify the root account before sensitive operations
+  //
+  // Same values as loginMfaMethods. An empty list means sensitive operations
+  // run without a second verification.
+  actionMfaMethods() []string
+  // Whether sensitive operations of the root account require a second factor
+  actionMfaEnabled() bool
+  // Access keys of the root account (metadata only, never the SecretKey)
+  //
+  // A key of the root account has every permission in the account, so an
+  // empty list is the safe state.
+  accessKeys() []tencentcloud.cam.accessKey
 }
 
 // CAM user
@@ -120,8 +163,8 @@ tencentcloud.cam.user @defaults("name uin") {
 
 // CAM access key
 //
-// Metadata of one API key (SecretId) of a CAM user: status, creation time,
-// and last use. The SecretKey is never read.
+// Metadata of one API key (SecretId) of a CAM user or of the root account:
+// status, creation time, and last use. The SecretKey is never read.
 private tencentcloud.cam.accessKey @defaults("accessKeyId status") {
   // SecretId of the key, which identifies it but grants nothing on its own
   accessKeyId string
@@ -138,6 +181,8 @@ private tencentcloud.cam.accessKey @defaults("accessKeyId status") {
   // Reported with up to one day of delay. Null for a key that was never used.
   lastUsedAt() time
   // User the key belongs to
+  //
+  // Null for a key of the root account.
   user() tencentcloud.cam.user
 }
 

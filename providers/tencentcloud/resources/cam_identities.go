@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/tencentcloud/connection"
 )
 
 type mqlTencentcloudCamUserInternal struct {
@@ -149,7 +152,14 @@ func (r *mqlTencentcloudCamUser) accessKeys() ([]any, error) {
 	if err != nil {
 		return nil, classifyError(err, "cam:ListAccessKeys")
 	}
-	root, err := camRoot(r.MqlRuntime)
+	return accessKeyResources(r.MqlRuntime, keys, r)
+}
+
+// accessKeyResources creates the access key resources of one identity and
+// registers them for the batched last-use read. user is nil for the keys of
+// the root account, which is not a CAM user.
+func accessKeyResources(runtime *plugin.Runtime, keys []*cam.AccessKey, user *mqlTencentcloudCamUser) ([]any, error) {
+	root, err := camRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -157,15 +167,18 @@ func (r *mqlTencentcloudCamUser) accessKeys() ([]any, error) {
 	res := make([]any, 0, len(keys))
 	for _, k := range keys {
 		ids = append(ids, strVal(k.AccessKeyId))
-		mqlKey, err := CreateResource(r.MqlRuntime, "tencentcloud.cam.accessKey", map[string]*llx.RawData{
+		args := map[string]*llx.RawData{
 			"__id":        llx.StringData("tencentcloud.cam.accessKey/" + strVal(k.AccessKeyId)),
 			"accessKeyId": llx.StringDataPtr(k.AccessKeyId),
 			"status":      llx.StringDataPtr(k.Status),
 			"active":      llx.BoolData(strVal(k.Status) == "Active"),
 			"createdAt":   llx.TimeDataPtr(parseTencentTime(k.CreateTime)),
 			"description": llx.StringDataPtr(k.Description),
-			"user":        llx.ResourceData(r, "tencentcloud.cam.user"),
-		})
+		}
+		if user != nil {
+			args["user"] = llx.ResourceData(user, "tencentcloud.cam.user")
+		}
+		mqlKey, err := CreateResource(runtime, "tencentcloud.cam.accessKey", args)
 		if err != nil {
 			return nil, err
 		}
@@ -231,7 +244,8 @@ func boundaryPolicy(runtime *plugin.Runtime, id uint64, field *plugin.TValue[*mq
 }
 
 func (r *mqlTencentcloudCamAccessKey) user() (*mqlTencentcloudCamUser, error) {
-	// Always set at creation from the owning user.
+	// Set at creation from the owning user. A key of the root account has
+	// none.
 	r.User.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -262,6 +276,107 @@ func accessKeyLastUsed(row *cam.SecretIdLastUsed) *time.Time {
 		return t
 	}
 	return parseTencentTime(row.LastUsedDate)
+}
+
+type mqlTencentcloudCamRootAccountInternal struct {
+	lock    sync.Mutex
+	mfa     *cam.DescribeSafeAuthFlagResponseParams
+	mfaDone bool
+}
+
+func (r *mqlTencentcloudCamRootAccount) id() (string, error) {
+	return "tencentcloud.cam.rootAccount", nil
+}
+
+// parseOwnerUin converts the owner UIN the identity call reports as a string.
+func parseOwnerUin(s string) (uint64, error) {
+	uin, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || uin == 0 {
+		return 0, fmt.Errorf("cannot read the root account UIN from %q", s)
+	}
+	return uin, nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) ownerUin() (uint64, error) {
+	conn := r.MqlRuntime.Connection.(*connection.TencentcloudConnection)
+	id, err := conn.Identify()
+	if err != nil {
+		return 0, classifyError(err, "cam:GetUserAppId")
+	}
+	return parseOwnerUin(id.OwnerUin)
+}
+
+func (r *mqlTencentcloudCamRootAccount) uin() (int64, error) {
+	uin, err := r.ownerUin()
+	return int64(uin), err
+}
+
+// fetchMfa reads the root account's login and sensitive-operation protection
+// once.
+func (r *mqlTencentcloudCamRootAccount) fetchMfa() (*cam.DescribeSafeAuthFlagResponseParams, error) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+	if r.mfaDone {
+		return r.mfa, nil
+	}
+	client, err := camClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	mfa, err := fetchCamRootMfaFlags(client)
+	if err != nil {
+		return nil, classifyError(err, "cam:DescribeSafeAuthFlag")
+	}
+	r.mfa, r.mfaDone = mfa, true
+	return mfa, nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) loginMfaMethods() ([]any, error) {
+	m, err := r.fetchMfa()
+	if err != nil || m == nil {
+		return nil, err
+	}
+	return mfaMethods(m.LoginFlag), nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) loginMfaEnabled() (bool, error) {
+	m, err := r.fetchMfa()
+	if err != nil || m == nil {
+		return false, err
+	}
+	return len(mfaMethods(m.LoginFlag)) > 0, nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) actionMfaMethods() ([]any, error) {
+	m, err := r.fetchMfa()
+	if err != nil || m == nil {
+		return nil, err
+	}
+	return mfaMethods(m.ActionFlag), nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) actionMfaEnabled() (bool, error) {
+	m, err := r.fetchMfa()
+	if err != nil || m == nil {
+		return false, err
+	}
+	return len(mfaMethods(m.ActionFlag)) > 0, nil
+}
+
+func (r *mqlTencentcloudCamRootAccount) accessKeys() ([]any, error) {
+	uin, err := r.ownerUin()
+	if err != nil {
+		return nil, err
+	}
+	client, err := camClient(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := fetchCamAccessKeys(client, uin)
+	if err != nil {
+		return nil, classifyError(err, "cam:ListAccessKeys")
+	}
+	return accessKeyResources(r.MqlRuntime, keys, nil)
 }
 
 func (r *mqlTencentcloudCamGroup) members() ([]any, error) {

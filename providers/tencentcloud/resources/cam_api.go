@@ -155,6 +155,25 @@ func fetchCamUserMfaFlags(c *cam.Client, uin uint64) (*cam.DescribeSafeAuthFlagC
 	return resp.Response, nil
 }
 
+// fetchCamRootMfaFlags reads the login and sensitive-operation protection
+// DescribeSafeAuthFlag reports. The request takes no parameters, unlike
+// DescribeSafeAuthFlagColl, which names a sub-user.
+func fetchCamRootMfaFlags(c *cam.Client) (*cam.DescribeSafeAuthFlagResponseParams, error) {
+	resp, err := c.DescribeSafeAuthFlag(cam.NewDescribeSafeAuthFlagRequest())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
+func fetchCamAccountSummary(c *cam.Client) (*cam.GetAccountSummaryResponseParams, error) {
+	resp, err := c.GetAccountSummary(cam.NewGetAccountSummaryRequest())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
 func fetchCamUsersForGroup(c *cam.Client, groupID uint64) ([]*cam.GroupMemberInfo, error) {
 	return pageAll(camPageSizeDefault, func(m *cam.GroupMemberInfo) string { return u64Key(m.Uin) },
 		func(page, size uint64) ([]*cam.GroupMemberInfo, uint64, error) {
