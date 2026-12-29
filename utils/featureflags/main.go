@@ -103,6 +103,18 @@ func reIndex(dst string, all *features) {
 	}
 }
 
+// maxIdx is the highest index in use. Indexes can have gaps, so it is not the
+// number of features.
+func maxIdx(all features) int {
+	max := 0
+	for _, cur := range all.Features {
+		if cur.Idx > max {
+			max = cur.Idx
+		}
+	}
+	return max
+}
+
 func main() {
 	var featureType string
 	flag.StringVar(&featureType, "type", "Feature", "specify a go-type that will be used for each feature")
@@ -135,7 +147,7 @@ func main() {
 	}
 	out.WriteString("\t// Placeholder to indicate how many feature flags exist. This number\n")
 	out.WriteString("\t// is changing with every new feature and cannot be used as a featureflag itself.\n")
-	out.WriteString("\tMAX_FEATURES byte = " + strconv.Itoa(len(res.Features)+1) + "\n")
+	out.WriteString("\tMAX_FEATURES byte = " + strconv.Itoa(maxIdx(res)+1) + "\n")
 	out.WriteString(")\n\n")
 
 	// Feature string to ID mappings
