@@ -292,8 +292,10 @@ func CheckAndUpdate(cfg Config) (bool, error) {
 	// reads before it writes, so the steady state is one registry read.
 	cfg.registerVersion(currentVersion)
 
-	// Fetch the latest release information
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	// Fetch the latest release information. The timeout covers the manifest only:
+	// the archive download is bounded by its idle timeout instead, so a slow link
+	// can finish it.
+	ctx, cancel := context.WithTimeout(context.Background(), manifestTimeout)
 	defer cancel()
 
 	release, err := getLatestReleaseFrom(ctx, cfg.releaseURLs())
@@ -366,7 +368,7 @@ func CheckAndUpdate(cfg Config) (bool, error) {
 	}
 
 	// Download and install the update
-	binaryPath, err := downloadAndInstall(ctx, release, binPath, cfg.BinaryName)
+	binaryPath, err := downloadAndInstall(context.Background(), release, binPath, cfg.BinaryName)
 	if err != nil {
 		// If the download failed, we still set the marker because this is
 		// a larger step that can be annoying if it is re-run a lot.
@@ -447,33 +449,11 @@ func platformBinaryName(name string) string {
 // execLocalIfNewer checks if there's a newer binary already installed
 // in the bin path. If so, it execs to that binary. Returns true if exec happened.
 func execLocalIfNewer(cfg Config, binPath, binName, currentVersion string) (bool, error) {
-	localBinary := filepath.Join(binPath, binName)
-
-	// Check if local binary exists
-	if _, err := os.Stat(localBinary); err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
+	local, err := newerLocalBinary(binPath, binName, currentVersion)
+	if err != nil || local == nil {
 		return false, err
 	}
-
-	// Get the version of the local binary by running it with "version" command
-	// and parsing the output
-	localVersion, err := getLocalBinaryVersion(localBinary)
-	if err != nil {
-		return false, errors.Wrap(err, "failed to get local binary version")
-	}
-
-	// Compare versions
-	cmp, err := semver.Parser{}.Compare(localVersion, currentVersion)
-	if err != nil {
-		return false, errors.Wrap(err, "failed to compare versions")
-	}
-
-	if cmp <= 0 {
-		// Local binary is not newer
-		return false, nil
-	}
+	localBinary, localVersion := local.Path, local.Version
 
 	log.Info().
 		Str("installed", localVersion).
