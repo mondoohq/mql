@@ -1412,6 +1412,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.dbaas.service.grafanaBasicAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetGrafanaBasicAuthEnabled()).ToDataRes(types.Bool)
 	},
+	"exoscale.dbaas.service.opensearchAclsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetOpensearchAclsEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.opensearchExtendedAclsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetOpensearchExtendedAclsEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.opensearchAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetOpensearchAcls()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.dbaas.service.kafkaTopicAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaTopicAcls()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.dbaas.service.kafkaSchemaRegistryAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaSchemaRegistryAcls()).ToDataRes(types.Array(types.Dict))
+	},
 	"exoscale.dbaas.service.pendingUpdate.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasServicePendingUpdate).GetDescription()).ToDataRes(types.String)
 	},
@@ -3297,6 +3312,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaas.service.grafanaBasicAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).GrafanaBasicAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.opensearchAclsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).OpensearchAclsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.opensearchExtendedAclsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).OpensearchExtendedAclsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.opensearchAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).OpensearchAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaTopicAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaTopicAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaSchemaRegistryAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaSchemaRegistryAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.dbaas.service.pendingUpdate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7398,6 +7433,11 @@ type mqlExoscaleDbaasService struct {
 	OpensearchSettings                             plugin.TValue[any]
 	GrafanaSettings                                plugin.TValue[any]
 	GrafanaBasicAuthEnabled                        plugin.TValue[bool]
+	OpensearchAclsEnabled                          plugin.TValue[bool]
+	OpensearchExtendedAclsEnabled                  plugin.TValue[bool]
+	OpensearchAcls                                 plugin.TValue[[]any]
+	KafkaTopicAcls                                 plugin.TValue[[]any]
+	KafkaSchemaRegistryAcls                        plugin.TValue[[]any]
 }
 
 // createExoscaleDbaasService creates a new instance of this resource
@@ -7758,6 +7798,36 @@ func (c *mqlExoscaleDbaasService) GetGrafanaSettings() *plugin.TValue[any] {
 func (c *mqlExoscaleDbaasService) GetGrafanaBasicAuthEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.GrafanaBasicAuthEnabled, func() (bool, error) {
 		return c.grafanaBasicAuthEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetOpensearchAclsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpensearchAclsEnabled, func() (bool, error) {
+		return c.opensearchAclsEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetOpensearchExtendedAclsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpensearchExtendedAclsEnabled, func() (bool, error) {
+		return c.opensearchExtendedAclsEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetOpensearchAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OpensearchAcls, func() ([]any, error) {
+		return c.opensearchAcls()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaTopicAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KafkaTopicAcls, func() ([]any, error) {
+		return c.kafkaTopicAcls()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaSchemaRegistryAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KafkaSchemaRegistryAcls, func() ([]any, error) {
+		return c.kafkaSchemaRegistryAcls()
 	})
 }
 

@@ -1224,6 +1224,43 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   // Null when the setting is unset, which leaves the Grafana default in
   // place, or when the service is not Grafana.
   grafanaBasicAuthEnabled() bool
+  // Whether OpenSearch access control lists are enabled
+  //
+  // False when ACLs are disabled, which gives every authenticated user of the
+  // service unrestricted access to all indices. Null when the API does not
+  // report the setting or the service is not OpenSearch.
+  opensearchAclsEnabled() bool
+  // Whether OpenSearch enforces index rules on multi-index requests
+  //
+  // True when the index rules are also applied, in a limited fashion, to
+  // requests through the _mget, _msearch, and _bulk APIs. Null when the API
+  // does not report the setting or the service is not OpenSearch.
+  opensearchExtendedAclsEnabled() bool
+  // OpenSearch access control rules
+  //
+  // One entry per rule, with its `username`, `index` (an index name or
+  // pattern, where `*` matches every index), and `permission`. Values of
+  // `permission` include admin, read, write, readwrite, and deny. A user
+  // without rules has no entry. The rules apply only while
+  // opensearchAclsEnabled is true. Empty when no rule is configured. Null for
+  // services that are not OpenSearch.
+  opensearchAcls() []dict
+  // Kafka topic access control entries
+  //
+  // One entry per ACL, with its `id`, `username` (a user name or pattern),
+  // `topic` (a topic name or pattern, where `*` matches every topic), and
+  // `permission`. Values of `permission` include admin, read, write, and
+  // readwrite. Empty when no entry is configured. Null for services that are
+  // not Kafka.
+  kafkaTopicAcls() []dict
+  // Kafka Schema Registry access control entries
+  //
+  // One entry per ACL, with its `id`, `username` (a user name or pattern),
+  // `resource` (a Schema Registry resource name or pattern), and
+  // `permission`. Values of `permission` include schema_registry_read and
+  // schema_registry_write. Empty when no entry is configured. Null for
+  // services that are not Kafka.
+  kafkaSchemaRegistryAcls() []dict
 }
 
 // Exoscale DBaaS service pending maintenance update

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestDbaasApplyDetail(t *testing.T) {
@@ -843,4 +844,180 @@ func TestFetchDbaasDetailSettingsAndNodeStates(t *testing.T) {
 			assert.Equal(t, true, f["grafanaBasicAuthEnabled"].Value)
 		}
 	}
+}
+
+func TestFetchDbaasAclsOpensearch(t *testing.T) {
+	// Synthetic: an OpenSearch ACL configuration as egoscale v3 decodes it,
+	// with ACLs off, two users and one user without rules; no live service
+	// was read.
+	var path string
+	a, op, err := fetchDbaasAcls(dbaasCaClient(t, 200, `{
+		"acl-enabled": false,
+		"extended-acl-enabled": true,
+		"acls": [
+			{"username": "app", "rules": [{"index": "logs-*", "permission": "read"}, {"index": "*", "permission": "admin"}]},
+			{"username": "idle"},
+			{"username": "blocked", "rules": [{"index": "secret", "permission": "deny"}]}
+		]
+	}`, &path), "opensearch", "os-a")
+	require.NoError(t, err)
+	assert.Equal(t, "", op)
+	assert.Equal(t, "/dbaas-opensearch/os-a/acl-config", path)
+	f := aclFields(a)
+	assert.Equal(t, false, f["opensearchAclsEnabled"].Value)
+	assert.Equal(t, true, f["opensearchExtendedAclsEnabled"].Value)
+	assert.Equal(t, []any{
+		map[string]any{"username": "app", "index": "logs-*", "permission": "read"},
+		map[string]any{"username": "app", "index": "*", "permission": "admin"},
+		map[string]any{"username": "blocked", "index": "secret", "permission": "deny"},
+	}, f["opensearchAcls"].Value)
+	// The Kafka fields stay absent, which reads as null.
+	assert.Nil(t, f["kafkaTopicAcls"])
+	assert.Nil(t, f["kafkaSchemaRegistryAcls"])
+}
+
+func TestFetchDbaasAclsOpensearchUnset(t *testing.T) {
+	// Synthetic: an answer without the enable flags and without rules. The
+	// flags are null, never false, and the rule list is empty, not null.
+	var path string
+	a, _, err := fetchDbaasAcls(dbaasCaClient(t, 200, `{}`, &path), "opensearch", "os-a")
+	require.NoError(t, err)
+	f := aclFields(a)
+	require.NotNil(t, f["opensearchAclsEnabled"])
+	assert.Nil(t, f["opensearchAclsEnabled"].Value)
+	assert.Nil(t, f["opensearchExtendedAclsEnabled"].Value)
+	assert.Equal(t, []any{}, f["opensearchAcls"].Value)
+
+	// Synthetic: a rule without a permission; the permission is null.
+	a, _, err = fetchDbaasAcls(dbaasCaClient(t, 200, `{"acls": [{"username": "app", "rules": [{"index": "i"}]}]}`, &path), "opensearch", "os-a")
+	require.NoError(t, err)
+	assert.Equal(t, []any{map[string]any{"username": "app", "index": "i", "permission": nil}}, aclFields(a)["opensearchAcls"].Value)
+}
+
+func TestFetchDbaasAclsKafka(t *testing.T) {
+	// Synthetic: a Kafka ACL configuration as egoscale v3 decodes it, with
+	// the default wildcard entry; no live service was read.
+	var path string
+	a, _, err := fetchDbaasAcls(dbaasCaClient(t, 200, `{
+		"topic-acl": [
+			{"id": "default", "username": "avnadmin", "topic": "*", "permission": "admin"},
+			{"id": "acl4a1b", "username": "reader-*", "topic": "orders", "permission": "read"}
+		],
+		"schema-registry-acl": [
+			{"id": "default-sr-admin-config", "username": "avnadmin", "resource": "Config:", "permission": "schema_registry_write"},
+			{"username": "reader", "resource": "Subject:orders-value", "permission": "schema_registry_read"}
+		]
+	}`, &path), "kafka", "k-a")
+	require.NoError(t, err)
+	assert.Equal(t, "/dbaas-kafka/k-a/acl-config", path)
+	f := aclFields(a)
+	assert.Equal(t, []any{
+		map[string]any{"id": "default", "username": "avnadmin", "topic": "*", "permission": "admin"},
+		map[string]any{"id": "acl4a1b", "username": "reader-*", "topic": "orders", "permission": "read"},
+	}, f["kafkaTopicAcls"].Value)
+	assert.Equal(t, []any{
+		map[string]any{"id": "default-sr-admin-config", "username": "avnadmin", "resource": "Config:", "permission": "schema_registry_write"},
+		map[string]any{"id": nil, "username": "reader", "resource": "Subject:orders-value", "permission": "schema_registry_read"},
+	}, f["kafkaSchemaRegistryAcls"].Value)
+	// The OpenSearch fields stay absent, which reads as null rather than as
+	// ACLs being off.
+	assert.Nil(t, f["opensearchAclsEnabled"])
+	assert.Nil(t, f["opensearchAcls"])
+
+	// Synthetic: a Kafka service without any entry; both lists are empty.
+	a, _, err = fetchDbaasAcls(dbaasCaClient(t, 200, `{}`, &path), "kafka", "k-a")
+	require.NoError(t, err)
+	f = aclFields(a)
+	assert.Equal(t, []any{}, f["kafkaTopicAcls"].Value)
+	assert.Equal(t, []any{}, f["kafkaSchemaRegistryAcls"].Value)
+}
+
+func TestFetchDbaasAclsOtherEngines(t *testing.T) {
+	// Synthetic: service types without an ACL configuration. No request is
+	// made, and no ACL field is computed.
+	for _, engine := range []string{"pg", "mysql", "valkey", "grafana", "clickhouse", "thanos", "unknown"} {
+		path := "not requested"
+		a, op, err := fetchDbaasAcls(dbaasCaClient(t, 200, `{"acl-enabled": false}`, &path), engine, "db-a")
+		require.NoError(t, err, engine)
+		assert.Nil(t, a, engine)
+		assert.Equal(t, "", op, engine)
+		assert.Equal(t, "not requested", path, engine)
+		assert.Empty(t, aclFields(a), engine)
+		assert.False(t, dbaasTypeHasAcls(engine), engine)
+	}
+	assert.True(t, dbaasTypeHasAcls("opensearch"))
+	assert.True(t, dbaasTypeHasAcls("kafka"))
+}
+
+func TestFetchDbaasAclsRefusal(t *testing.T) {
+	// Synthetic: an API key whose IAM policy denies the operation. The
+	// refusal is an error naming the operation, never an empty ACL list.
+	for engine, wantOp := range map[string]string{
+		"opensearch": "get-dbaas-opensearch-acl-config",
+		"kafka":      "get-dbaas-kafka-acl-config",
+	} {
+		var path string
+		a, op, err := fetchDbaasAcls(dbaasCaClient(t, 403, `{"message":"Forbidden by IAM policy"}`, &path), engine, "db-a")
+		require.Error(t, err, engine)
+		assert.Nil(t, a, engine)
+		assert.Equal(t, wantOp, op, engine)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(classifyError(err, op)), engine)
+	}
+}
+
+func TestDbaasAclFieldNullForOtherEngines(t *testing.T) {
+	// Synthetic: a PostgreSQL service. Every ACL field resolves to null
+	// without a connection, and the boolean is null rather than false.
+	r := &mqlExoscaleDbaasService{}
+	r.Type = plugin.TValue[string]{Data: "pg", State: plugin.StateIsSet}
+	enabled, err := r.opensearchAclsEnabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.OpensearchAclsEnabled.State)
+	_, err = r.opensearchExtendedAclsEnabled()
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.OpensearchExtendedAclsEnabled.State)
+	rules, err := r.opensearchAcls()
+	require.NoError(t, err)
+	assert.Nil(t, rules)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.OpensearchAcls.State)
+	topics, err := r.kafkaTopicAcls()
+	require.NoError(t, err)
+	assert.Nil(t, topics)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.KafkaTopicAcls.State)
+	registry, err := r.kafkaSchemaRegistryAcls()
+	require.NoError(t, err)
+	assert.Nil(t, registry)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.KafkaSchemaRegistryAcls.State)
+}
+
+func TestDbaasAclFieldCached(t *testing.T) {
+	// Synthetic: ACL fields already read for an OpenSearch service. The
+	// accessors serve them, and a stored error is returned for every field.
+	r := &mqlExoscaleDbaasService{}
+	on := true
+	r.aclDone = true
+	r.cacheAcls = aclFields(&dbaasAcls{opensearch: &v3.DBAASOpensearchAclConfig{
+		AclEnabled: &on,
+		Acls: []v3.DBAASOpensearchAclConfigAcls{{Username: "app", Rules: []v3.DBAASOpensearchAclConfigAclsRules{
+			{Index: "*", Permission: v3.EnumOpensearchRulePermissionReadwrite},
+		}}},
+	}})
+	enabled, err := r.opensearchAclsEnabled()
+	require.NoError(t, err)
+	assert.True(t, enabled)
+	assert.Equal(t, plugin.StateIsSet, r.OpensearchAclsEnabled.State)
+	rules, err := r.opensearchAcls()
+	require.NoError(t, err)
+	assert.Equal(t, []any{map[string]any{"username": "app", "index": "*", "permission": "readwrite"}}, rules)
+	topics, err := r.kafkaTopicAcls()
+	require.NoError(t, err)
+	assert.Nil(t, topics)
+
+	failed := &mqlExoscaleDbaasService{}
+	failed.aclDone, failed.aclErr = true, llx.Forbidden(assert.AnError)
+	_, err = failed.opensearchAclsEnabled()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, err = failed.kafkaTopicAcls()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 }
