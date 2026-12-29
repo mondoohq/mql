@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -102,6 +103,45 @@ type RootModule struct {
 	Blocks []AppliedBlock
 }
 
+// OptionRootModules is the connection option, and the command-line flag,
+// naming the root modules of an HCL scan: directories relative to the scanned
+// directory, comma-separated. An inventory can set it directly. When it is set, the
+// named directories are the root modules and isRootModuleDir is not asked.
+const OptionRootModules = "root-modules"
+
+// parseRootModulesOption returns the directories an OptionRootModules value
+// names, cleaned, relative to scanDir and sorted, without duplicates. A
+// directory must be the scanned directory or below it, and must hold a
+// configuration file of the scan (one of dirs).
+func parseRootModulesOption(value, scanDir string, dirs map[string]struct{}) ([]string, error) {
+	seen := map[string]bool{}
+	var res []string
+	for _, entry := range strings.Split(value, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		rel := filepath.Clean(filepath.FromSlash(entry))
+		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("root module %q is not inside the scanned directory; name it relative to the scanned directory", entry)
+		}
+		dir := filepath.Join(scanDir, rel)
+		if _, ok := dirs[dir]; !ok {
+			return nil, fmt.Errorf("root module %q holds no Terraform or OpenTofu configuration file", entry)
+		}
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		res = append(res, dir)
+	}
+	if len(res) == 0 {
+		return nil, fmt.Errorf("option %s names no root module", OptionRootModules)
+	}
+	slices.Sort(res)
+	return res, nil
+}
+
 // moduleDirFacts is what decides whether a directory is a root module.
 type moduleDirFacts struct {
 	// Dir is the module directory.
@@ -135,11 +175,15 @@ func (c *Connection) RootModules() []*RootModule {
 }
 
 func (c *Connection) buildRootModules() []*RootModule {
-	files := c.ModuleFiles()
-	dirs := map[string]struct{}{}
-	for path := range files {
-		dirs[filepath.Dir(path)] = struct{}{}
+	if c.namedRootModules != nil {
+		roots := make([]*RootModule, 0, len(c.namedRootModules))
+		for _, dir := range c.namedRootModules {
+			roots = append(roots, c.buildRootModule(dir))
+		}
+		return roots
 	}
+
+	dirs := c.configDirs()
 
 	called := map[string]bool{}
 	for dir := range dirs {
@@ -282,6 +326,16 @@ func (c *Connection) manifestRecordsForRoot(dir string) map[string]Record {
 		}
 	}
 	return res
+}
+
+// configDirs returns the directories that hold a configuration file of the
+// scan.
+func (c *Connection) configDirs() map[string]struct{} {
+	dirs := map[string]struct{}{}
+	for path := range c.ModuleFiles() {
+		dirs[filepath.Dir(path)] = struct{}{}
+	}
+	return dirs
 }
 
 // insideScan reports whether dir is the scanned directory or below it.

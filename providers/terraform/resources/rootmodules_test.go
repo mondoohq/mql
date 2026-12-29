@@ -259,3 +259,24 @@ func keys[V any](m map[string]V) []string {
 	}
 	return res
 }
+
+// Root modules named with the root-modules option are the ones the resources
+// list.
+func TestRootModules_NamedRoots(t *testing.T) {
+	asset := &inventory.Asset{Connections: []*inventory.Config{{
+		Type: "hcl",
+		Options: map[string]string{
+			"path":                       filepath.Join(rootModulesFixtures, "module-repo"),
+			connection.OptionRootModules: ".",
+		},
+	}}}
+	conn, err := connection.NewHclConnection(1, asset)
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	roots := rootModulesOf(t, rt)
+	require.Len(t, roots, 1)
+	// Measured: plans/terraform/module-repo.json lists terraform_data.this.
+	assert.Equal(t, []string{"terraform_data.this"}, keys(appliedAddresses(t, roots["."])))
+	assert.Empty(t, moduleCallsOf(t, roots["."].GetModuleCalls()))
+}

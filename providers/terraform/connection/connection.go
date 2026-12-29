@@ -73,6 +73,10 @@ type Connection struct {
 	moduleFiles     map[string]*hcl.File
 	moduleFilesOnce sync.Once
 
+	// namedRootModules are the root module directories the user named with
+	// OptionRootModules, sorted; nil when the rule decides.
+	namedRootModules []string
+
 	// rootModules memoizes RootModules. Guarded by rootModulesOnce.
 	rootModules     []*RootModule
 	rootModulesOnce sync.Once

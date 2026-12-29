@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -91,6 +92,25 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		if ignore, ok := x.RawData().Value.(bool); ok && ignore {
 			conf.Options["ignore-dot-terraform"] = strconv.FormatBool(true)
 			log.Info().Msg("user requested to ignore .terraform")
+		}
+	}
+
+	// Root modules named on the command line replace the ones the provider
+	// finds. They describe a configuration, so a plan or state scan has no
+	// use for them; like --ignore-dot-terraform there, the flag is ignored.
+	if x, ok := flags[connection.OptionRootModules]; ok && x != nil {
+		if values, ok := x.RawData().Value.([]any); ok && len(values) > 0 {
+			dirs := make([]string, 0, len(values))
+			for _, v := range values {
+				if dir, ok := v.(string); ok {
+					dirs = append(dirs, dir)
+				}
+			}
+			if conf.Type == HclConnectionType {
+				conf.Options[connection.OptionRootModules] = strings.Join(dirs, ",")
+			} else {
+				log.Warn().Strs("root-modules", dirs).Msg("--root-modules applies to configuration scans; ignored for plan and state files")
+			}
 		}
 	}
 

@@ -393,3 +393,59 @@ func TestStripInstanceKeys(t *testing.T) {
 		assert.Equal(t, tc.want, StripInstanceKeys(tc.in), tc.in)
 	}
 }
+
+func newNamedRootsConnection(t *testing.T, path, roots string) (*Connection, error) {
+	t.Helper()
+	asset := hclAsset(path)
+	asset.Connections[0].Options[OptionDialect] = string(DialectTerraform)
+	asset.Connections[0].Options[OptionRootModules] = roots
+	return NewHclConnection(0, asset)
+}
+
+// Root modules the user names replace the ones the rule finds.
+func TestRootModules_Named(t *testing.T) {
+	t.Run("naming the top of a module repository makes it a root", func(t *testing.T) {
+		// Measured: plans/terraform/module-repo.json is Terraform v1.17.3's plan
+		// of the top directory, which the rule does not take as a root.
+		conn, err := newNamedRootsConnection(t, filepath.Join(rootModulesTestdata, "module-repo"), ".")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"."}, rootDirs(conn))
+		configured, _ := readPlanAddresses(t, "terraform", "module-repo")
+		assert.Equal(t, configured, blockAddresses(rootByDir(t, conn, ".")))
+	})
+
+	t.Run("named roots replace the found ones and are not added to them", func(t *testing.T) {
+		conn, err := newNamedRootsConnection(t, filepath.Join(rootModulesTestdata, "module-repo"), "examples/basic,.")
+		require.NoError(t, err)
+		assert.Equal(t, []string{".", "examples/basic"}, rootDirs(conn))
+
+		conn, err = newNamedRootsConnection(t, filepath.Join(rootModulesTestdata, "two-roots"), "live/prod")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"live/prod"}, rootDirs(conn))
+		configured, _ := readPlanAddresses(t, "terraform", "two-roots_live_prod")
+		assert.Equal(t, configured, blockAddresses(rootByDir(t, conn, "live/prod")))
+	})
+
+	t.Run("names are cleaned and duplicates dropped", func(t *testing.T) {
+		conn, err := newNamedRootsConnection(t, filepath.Join(rootModulesTestdata, "two-roots"), " ./live/prod/ ,live/staging,live/prod,,live/./staging")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"live/prod", "live/staging"}, rootDirs(conn))
+	})
+
+	errorCases := []struct {
+		name, roots, message string
+	}{
+		{"a directory that does not exist", "live/missing", `root module "live/missing" holds no Terraform or OpenTofu configuration file`},
+		{"a directory without configuration files", "modules", `root module "modules" holds no Terraform or OpenTofu configuration file`},
+		{"a path that leaves the scanned directory", "../one-root", `root module "../one-root" is not inside the scanned directory`},
+		{"an absolute path", "/live/prod", `root module "/live/prod" is not inside the scanned directory`},
+		{"an option naming nothing", " , ", "option root-modules names no root module"},
+	}
+	for _, tc := range errorCases {
+		t.Run("refused: "+tc.name, func(t *testing.T) {
+			_, err := newNamedRootsConnection(t, filepath.Join(rootModulesTestdata, "two-roots"), tc.roots)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.message)
+		})
+	}
+}
