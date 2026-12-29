@@ -4157,6 +4157,64 @@ alicloud.rds.instance {
   // The read-only instances that replicate from this primary instance. Empty
   // when the instance has none.
   readOnlyInstances() []alicloud.rds.instance
+  // Database accounts of the instance
+  //
+  // The accounts that can log in to the databases on the instance, each with
+  // its type and the privileges it holds per database. Audits include
+  // `accounts.where(privileged)` to list the accounts with instance-wide
+  // rights, and `accounts.none(privilegesExceeded)`.
+  accounts() []alicloud.rds.instance.account
+  // Whether the cloud disks of the instance are encrypted
+  //
+  // Cloud disk encryption protects the data files, backups and snapshots of
+  // the instance at the storage layer, separately from Transparent Data
+  // Encryption. True when the instance reports a disk encryption key, false
+  // when it reports none. Null when the instance reports no encryption state.
+  storageEncrypted() bool
+  // Key Management Service key that encrypts the cloud disks of the instance
+  //
+  // Null when the disks are not encrypted, and when they are encrypted with a
+  // service-managed key that cannot be read as a key of the account, in which
+  // case storageEncrypted is still true. Traverse to the key to see its
+  // rotation state, deletion protection, and who is allowed to use it.
+  storageEncryptionKey() alicloud.kms.key
+}
+
+// ApsaraDB RDS database account
+//
+// A database account on an ApsaraDB RDS instance, keyed by the account name
+// within its instance. Reports the account type, whether the account is a
+// privileged one, its status, and the privilege it holds on each database.
+private alicloud.rds.instance.account @defaults("name type status") {
+  // Account name, for example app_user
+  name string
+  // Account type
+  //
+  // Values include Normal (a standard account), Super (a privileged account),
+  // and Sysadmin (an account with SA permissions, on SQL Server instances).
+  type string
+  // Whether the account is a privileged account
+  //
+  // True when type is Super or Sysadmin, false when it is Normal. Null when
+  // the instance reports another type or none.
+  privileged bool
+  // Account status
+  //
+  // Values include Available and Unavailable.
+  status string
+  // Account description
+  description string
+  // Whether the account holds more privileges than its type is meant to have
+  //
+  // Null when the instance does not report it.
+  privilegesExceeded bool
+  // Privileges of the account on each database
+  //
+  // Each entry has the keys database (the database name), privilege (values
+  // include ReadWrite, ReadOnly, DDLOnly, DMLOnly, DBOwner, and Custom), and
+  // privilegeDetail (the individual rights behind the privilege, as the
+  // engine reports them). Empty when the account is granted no database.
+  databasePrivileges []dict
 }
 
 // ApsaraDB for Redis

@@ -2334,6 +2334,15 @@ alicloud.ram.user.userName 13.0.0
 alicloud.ram.users 13.0.0
 alicloud.rds 13.0.0
 alicloud.rds.instance 13.0.0
+alicloud.rds.instance.account 14.14.1
+alicloud.rds.instance.account.databasePrivileges 14.14.1
+alicloud.rds.instance.account.description 14.14.1
+alicloud.rds.instance.account.name 14.14.1
+alicloud.rds.instance.account.privileged 14.14.1
+alicloud.rds.instance.account.privilegesExceeded 14.14.1
+alicloud.rds.instance.account.status 14.14.1
+alicloud.rds.instance.account.type 14.14.1
+alicloud.rds.instance.accounts 14.14.1
 alicloud.rds.instance.archiveBackupRetentionDays 14.3.1
 alicloud.rds.instance.backupCompressed 14.3.1
 alicloud.rds.instance.backupMethod 14.3.1
@@ -2410,6 +2419,8 @@ alicloud.rds.instance.sqlAuditRetentionDays 13.5.1
 alicloud.rds.instance.sslEnabled 13.0.0
 alicloud.rds.instance.sslExpireTime 13.0.0
 alicloud.rds.instance.sslRequiresUpdate 14.9.1
+alicloud.rds.instance.storageEncrypted 14.14.1
+alicloud.rds.instance.storageEncryptionKey 14.14.1
 alicloud.rds.instance.tags 13.0.0
 alicloud.rds.instance.tdeEnabled 13.0.0
 alicloud.rds.instance.tdeEncryptionKey 13.5.1
