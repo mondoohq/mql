@@ -17,6 +17,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// maxExtractedSize bounds one extracted file, so a small archive cannot expand
+// until the disk is full. It is several times the size of a release binary. A
+// variable so that a test can lower it.
+var maxExtractedSize int64 = 2 << 30
+
 // writeExtracted writes r to destFile by way of a temporary file in the same
 // directory and a rename, so destFile is always either the old file or the
 // complete new one.
@@ -37,8 +42,14 @@ func writeExtracted(destFile string, r io.Reader) (err error) {
 		}
 	}()
 
-	if _, err = io.Copy(f, r); err != nil {
+	// One byte more than allowed, to tell a file of exactly the limit from a
+	// larger one.
+	n, err := io.Copy(f, io.LimitReader(r, maxExtractedSize+1))
+	if err != nil {
 		return errors.Wrap(err, "failed to extract file contents")
+	}
+	if n > maxExtractedSize {
+		return errors.Newf("file in archive is larger than %d bytes", maxExtractedSize)
 	}
 	// CreateTemp makes the file private; the binaries are for every user.
 	if err = f.Chmod(0o755); err != nil && runtime.GOOS != "windows" {

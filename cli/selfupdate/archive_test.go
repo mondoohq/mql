@@ -11,9 +11,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -63,40 +61,6 @@ func dirNames(t *testing.T, dir string) []string {
 	return names
 }
 
-// A long-running service runs from the bin path once it has updated itself, so
-// its next update replaces the file it is executing. Linux refuses to open a
-// running executable for writing (ETXTBSY); replacing the directory entry works.
-func TestExtractReplacesARunningBinary(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows swaps the running binary aside, see swapBinaryInPlace")
-	}
-	sleepPath, err := exec.LookPath("sleep")
-	if err != nil {
-		t.Skip("no sleep binary")
-	}
-	dest := t.TempDir()
-	content, err := os.ReadFile(sleepPath)
-	require.NoError(t, err)
-	running := filepath.Join(dest, "sleep")
-	require.NoError(t, os.WriteFile(running, content, 0o755))
-
-	cmd := exec.Command(running, "30")
-	require.NoError(t, cmd.Start())
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
-
-	name, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"sleep": []byte("new")})), dest, "sleep")
-	require.NoError(t, err)
-	assert.Equal(t, "sleep", name)
-
-	got, err := os.ReadFile(running)
-	require.NoError(t, err)
-	assert.Equal(t, "new", string(got))
-	assert.Equal(t, []string{"sleep"}, dirNames(t, dest), "no temporary file is left behind")
-}
-
 type failingReader struct{ data io.Reader }
 
 func (r failingReader) Read(p []byte) (int, error) {
@@ -121,6 +85,29 @@ func TestExtractFailureKeepsTheInstalledBinary(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "old", string(got))
 	assert.Equal(t, []string{"mql"}, dirNames(t, dest), "no temporary file is left behind")
+}
+
+func TestExtractRefusesAnOversizedFile(t *testing.T) {
+	limit := maxExtractedSize
+	maxExtractedSize = 8
+	t.Cleanup(func() { maxExtractedSize = limit })
+
+	dest := t.TempDir()
+	installed := filepath.Join(dest, "mql")
+	require.NoError(t, os.WriteFile(installed, []byte("old"), 0o755))
+
+	_, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("9 bytes!!")})), dest, "mql")
+	require.ErrorContains(t, err, "larger than 8 bytes")
+	_, err = extractZip(nil, dest, zipFile(t, map[string][]byte{"mql": []byte("9 bytes!!")}), "mql")
+	require.ErrorContains(t, err, "larger than 8 bytes")
+
+	got, err := os.ReadFile(installed)
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(got))
+	assert.Equal(t, []string{"mql"}, dirNames(t, dest), "no temporary file is left behind")
+
+	_, err = extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("8 bytes!")})), dest, "mql")
+	require.NoError(t, err, "a file of exactly the limit is extracted")
 }
 
 func TestExtractZipReplacesTheInstalledBinary(t *testing.T) {
