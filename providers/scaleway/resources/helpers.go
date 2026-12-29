@@ -14,6 +14,7 @@ import (
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/rs/zerolog/log"
+	function "github.com/scaleway/scaleway-sdk-go/api/function/v1beta1"
 	k8s "github.com/scaleway/scaleway-sdk-go/api/k8s/v1"
 	rdb "github.com/scaleway/scaleway-sdk-go/api/rdb/v1"
 	registry "github.com/scaleway/scaleway-sdk-go/api/registry/v1"
@@ -251,6 +252,8 @@ type mqlScalewayInternal struct {
 	k8sVersionCatalog partitionCache[scw.Region, []*k8s.Version]
 	// Managed Database engine catalog of a region
 	rdbEngineCatalog partitionCache[scw.Region, []*rdb.DatabaseEngine]
+	// Serverless Functions runtime catalog of a region
+	functionRuntimeCatalog partitionCache[scw.Region, []*function.Runtime]
 }
 
 // partitionCache holds one value per partition (a zone or a region), read
