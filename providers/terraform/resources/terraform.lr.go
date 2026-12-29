@@ -474,6 +474,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.resources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetResources()).ToDataRes(types.Array(types.Resource("terraform.state.resource")))
 	},
+	"terraform.state.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetWorkspace()).ToDataRes(types.String)
+	},
+	"terraform.state.hclSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetHclSource()).ToDataRes(types.Asset("terraform"))
+	},
 	"terraform.state.output.identifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateOutput).GetIdentifier()).ToDataRes(types.String)
 	},
@@ -566,6 +572,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.plan.deferredChanges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetDeferredChanges()).ToDataRes(types.Array(types.Resource("terraform.plan.deferredChange")))
+	},
+	"terraform.plan.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetWorkspace()).ToDataRes(types.String)
+	},
+	"terraform.plan.hclSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformPlan).GetHclSource()).ToDataRes(types.Asset("terraform"))
 	},
 	"terraform.plan.configuration.providerConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlanConfiguration).GetProviderConfig()).ToDataRes(types.Array(types.Dict))
@@ -1099,6 +1111,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformState).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"terraform.state.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Workspace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.state.hclSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
+		return
+	},
 	"terraform.state.output.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformStateOutput).__id, ok = v.Value.(string)
 		return
@@ -1237,6 +1257,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.plan.deferredChanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformPlan).DeferredChanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).Workspace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.plan.hclSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformPlan).HclSource, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
 		return
 	},
 	"terraform.plan.configuration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2766,6 +2794,8 @@ type mqlTerraformState struct {
 	RootModule       plugin.TValue[*mqlTerraformStateModule]
 	Modules          plugin.TValue[[]any]
 	Resources        plugin.TValue[[]any]
+	Workspace        plugin.TValue[string]
+	HclSource        plugin.TValue[*llx.AssetValue]
 }
 
 // createTerraformState creates a new instance of this resource
@@ -2882,6 +2912,16 @@ func (c *mqlTerraformState) GetResources() *plugin.TValue[[]any] {
 		}
 
 		return c.resources()
+	})
+}
+
+func (c *mqlTerraformState) GetWorkspace() *plugin.TValue[string] {
+	return &c.Workspace
+}
+
+func (c *mqlTerraformState) GetHclSource() *plugin.TValue[*llx.AssetValue] {
+	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
+		return c.hclSource()
 	})
 }
 
@@ -3157,6 +3197,8 @@ type mqlTerraformPlan struct {
 	OutputChanges    plugin.TValue[[]any]
 	Checks           plugin.TValue[[]any]
 	DeferredChanges  plugin.TValue[[]any]
+	Workspace        plugin.TValue[string]
+	HclSource        plugin.TValue[*llx.AssetValue]
 }
 
 // createTerraformPlan creates a new instance of this resource
@@ -3301,6 +3343,16 @@ func (c *mqlTerraformPlan) GetDeferredChanges() *plugin.TValue[[]any] {
 		}
 
 		return c.deferredChanges()
+	})
+}
+
+func (c *mqlTerraformPlan) GetWorkspace() *plugin.TValue[string] {
+	return &c.Workspace
+}
+
+func (c *mqlTerraformPlan) GetHclSource() *plugin.TValue[*llx.AssetValue] {
+	return plugin.GetOrCompute[*llx.AssetValue](&c.HclSource, func() (*llx.AssetValue, error) {
+		return c.hclSource()
 	})
 }
 

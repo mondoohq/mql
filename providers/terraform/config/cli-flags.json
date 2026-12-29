@@ -7,13 +7,26 @@
       ],
       "flags": [
         {
+          "long": "hcl-source",
+          "type": "String"
+        },
+        {
           "long": "ignore-dot-terraform",
           "type": "Bool",
           "default": "false"
         },
         {
+          "long": "root-module",
+          "type": "String"
+        },
+        {
           "long": "root-modules",
           "type": "List"
+        },
+        {
+          "long": "workspace",
+          "type": "String",
+          "default": "default"
         }
       ]
     },
@@ -24,13 +37,26 @@
       ],
       "flags": [
         {
+          "long": "hcl-source",
+          "type": "String"
+        },
+        {
           "long": "ignore-dot-terraform",
           "type": "Bool",
           "default": "false"
         },
         {
+          "long": "root-module",
+          "type": "String"
+        },
+        {
           "long": "root-modules",
           "type": "List"
+        },
+        {
+          "long": "workspace",
+          "type": "String",
+          "default": "default"
         }
       ]
     }

@@ -105,6 +105,10 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 
 	assetType = statefile
 	stateFilePath := cc.Options["path"]
+	hclSource, workspace, err := readHclSourceOptions(cc)
+	if err != nil {
+		return nil, err
+	}
 	log.Debug().Str("path", stateFilePath).Msg("load terraform state file")
 	data, err := os.ReadFile(stateFilePath)
 	if err != nil {
@@ -134,6 +138,8 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 		Connection: plugin.NewConnection(id, asset),
 		asset:      asset,
 		assetType:  assetType,
+		hclSource:  hclSource,
+		workspace:  workspace,
 
 		state: &tfState,
 		// The state JSON has the same shape for both tools (OpenTofu keeps the

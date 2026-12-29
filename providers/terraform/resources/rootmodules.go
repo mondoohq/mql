@@ -54,7 +54,7 @@ func (t *mqlTerraform) rootModules() ([]any, error) {
 	for _, root := range roots {
 		dir := scanRelative(conn, root.Dir)
 		r, err := CreateResource(t.MqlRuntime, "terraform.rootModule", map[string]*llx.RawData{
-			"__id": llx.StringData("terraform.rootModule/" + dir),
+			"__id": llx.StringData(connection.RootModuleResourceID(dir)),
 			"dir":  llx.StringData(dir),
 		})
 		if err != nil {
@@ -68,7 +68,7 @@ func (t *mqlTerraform) rootModules() ([]any, error) {
 }
 
 func (r *mqlTerraformRootModule) id() (string, error) {
-	return "terraform.rootModule/" + r.Dir.Data, nil
+	return connection.RootModuleResourceID(r.Dir.Data), nil
 }
 
 func (r *mqlTerraformRootModule) moduleCalls() ([]any, error) {

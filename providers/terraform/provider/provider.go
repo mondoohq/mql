@@ -22,7 +22,7 @@ const (
 	// asset connection types, used internally
 	StateConnectionType  = "terraform-state"
 	PlanConnectionType   = "terraform-plan"
-	HclConnectionType    = "terraform-hcl"
+	HclConnectionType    = connection.HclConnectionType
 	HclGitConnectionType = "terraform-hcl-git"
 	// CLI keywords, e.g. `<binary> run terraform plan file.json ...`
 	CLIPlan  = "plan"
@@ -96,8 +96,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	}
 
 	// Root modules named on the command line replace the ones the provider
-	// finds. They describe a configuration, so a plan or state scan has no
-	// use for them; like --ignore-dot-terraform there, the flag is ignored.
+	// finds. They describe a configuration. On a plan or state scan the flag
+	// is refused rather than ignored: it is one letter away from
+	// --root-module, which a plan or state scan does take.
 	if x, ok := flags[connection.OptionRootModules]; ok && x != nil {
 		if values, ok := x.RawData().Value.([]any); ok && len(values) > 0 {
 			dirs := make([]string, 0, len(values))
@@ -106,12 +107,15 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 					dirs = append(dirs, dir)
 				}
 			}
-			if conf.Type == HclConnectionType {
-				conf.Options[connection.OptionRootModules] = strings.Join(dirs, ",")
-			} else {
-				log.Warn().Strs("root-modules", dirs).Msg("--root-modules applies to configuration scans; ignored for plan and state files")
+			if conf.Type != HclConnectionType {
+				return nil, errors.New("--root-modules applies to a configuration scan; a state or plan names its one root module with --root-module")
 			}
+			conf.Options[connection.OptionRootModules] = strings.Join(dirs, ",")
 		}
+	}
+
+	if err := parseHclSourceFlags(conf, flags); err != nil {
+		return nil, err
 	}
 
 	// The connector the user invoked is the choice of tool: `terraform` reads
@@ -159,6 +163,7 @@ func (s *Service) Connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 	}
 
 	attachContextConfig(req.Asset, conn)
+	attachHclSourceRelationship(req.Asset, conn)
 
 	return &plugin.ConnectRes{
 		Id:        uint32(conn.ID()),

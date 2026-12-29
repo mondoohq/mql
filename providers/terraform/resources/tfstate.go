@@ -19,7 +19,7 @@ import (
 )
 
 func (t *mqlTerraformState) id() (string, error) {
-	return "terraform.state", nil
+	return connection.StateResourceID, nil
 }
 
 func initTerraformState(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -37,6 +37,7 @@ func initTerraformState(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 	args["terraformVersion"] = llx.StringData(state.TerraformVersion)
 	args["serial"] = llx.IntDataPtr(state.Serial)
 	args["lineage"] = llx.StringDataPtr(state.Lineage)
+	args["workspace"] = llx.StringData(conn.Workspace())
 
 	return args, nil, nil
 }

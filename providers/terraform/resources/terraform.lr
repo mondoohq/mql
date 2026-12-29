@@ -424,6 +424,18 @@ terraform.state {
   modules() []terraform.state.module
   // A flat list of all resources across all modules
   resources() []terraform.state.resource
+  // Workspace the state belongs to
+  //
+  // Experimental: may change. The name given with `--workspace` when the
+  // state was scanned, `default` when none was given.
+  workspace @maturity("experimental") string
+  // Configuration the state was applied from
+  //
+  // Experimental: may change. The Terraform asset that holds the root module
+  // named with `--hcl-source` (and `--root-module`) when the state was
+  // scanned. Null when none was given: the state is then not tied to a
+  // configuration.
+  hclSource() @maturity("experimental") asset<terraform>
 }
 
 // Terraform state output value
@@ -559,6 +571,18 @@ terraform.plan {
   // the reason and the deferred resource change. A plan with deferred changes
   // is not `complete`.
   deferredChanges() []terraform.plan.deferredChange
+  // Workspace the plan belongs to
+  //
+  // Experimental: may change. The name given with `--workspace` when the
+  // plan was scanned, `default` when none was given.
+  workspace @maturity("experimental") string
+  // Configuration the plan was created from
+  //
+  // Experimental: may change. The Terraform asset that holds the root module
+  // named with `--hcl-source` (and `--root-module`) when the plan was
+  // scanned. Null when none was given: the plan is then not tied to a
+  // configuration.
+  hclSource() @maturity("experimental") asset<terraform>
 }
 
 // Terraform plan configuration
