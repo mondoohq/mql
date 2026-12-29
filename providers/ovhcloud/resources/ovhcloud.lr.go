@@ -45,6 +45,9 @@ const (
 	ResourceOvhcloudCloudProjectDatabase             string = "ovhcloud.cloud.project.database"
 	ResourceOvhcloudCloudProjectDatabaseUser         string = "ovhcloud.cloud.project.database.user"
 	ResourceOvhcloudCloudProjectVolume               string = "ovhcloud.cloud.project.volume"
+	ResourceOvhcloudCloudProjectVolumeSnapshot       string = "ovhcloud.cloud.project.volumeSnapshot"
+	ResourceOvhcloudCloudProjectVolumeBackup         string = "ovhcloud.cloud.project.volumeBackup"
+	ResourceOvhcloudCloudProjectInstanceSnapshot     string = "ovhcloud.cloud.project.instanceSnapshot"
 	ResourceOvhcloudCloudProjectLoadBalancer         string = "ovhcloud.cloud.project.loadBalancer"
 	ResourceOvhcloudCloudProjectLoadBalancerListener string = "ovhcloud.cloud.project.loadBalancer.listener"
 	ResourceOvhcloudCloudProjectGateway              string = "ovhcloud.cloud.project.gateway"
@@ -178,6 +181,18 @@ func init() {
 		"ovhcloud.cloud.project.volume": {
 			// to override args, implement: initOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectVolume,
+		},
+		"ovhcloud.cloud.project.volumeSnapshot": {
+			// to override args, implement: initOvhcloudCloudProjectVolumeSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectVolumeSnapshot,
+		},
+		"ovhcloud.cloud.project.volumeBackup": {
+			// to override args, implement: initOvhcloudCloudProjectVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectVolumeBackup,
+		},
+		"ovhcloud.cloud.project.instanceSnapshot": {
+			// to override args, implement: initOvhcloudCloudProjectInstanceSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectInstanceSnapshot,
 		},
 		"ovhcloud.cloud.project.loadBalancer": {
 			// to override args, implement: initOvhcloudCloudProjectLoadBalancer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -763,6 +778,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProject).GetVolumes()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volume")))
 	},
+	"ovhcloud.cloud.project.volumeSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetVolumeSnapshots()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volumeSnapshot")))
+	},
+	"ovhcloud.cloud.project.volumeBackups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetVolumeBackups()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volumeBackup")))
+	},
+	"ovhcloud.cloud.project.instanceSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetInstanceSnapshots()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.instanceSnapshot")))
+	},
 	"ovhcloud.cloud.project.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProject).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer")))
 	},
@@ -1297,11 +1321,86 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.volume.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetInstances()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.instance")))
 	},
+	"ovhcloud.cloud.project.volume.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetSnapshots()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volumeSnapshot")))
+	},
+	"ovhcloud.cloud.project.volume.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolume).GetBackups()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.volumeBackup")))
+	},
 	"ovhcloud.cloud.project.volume.planCode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetPlanCode()).ToDataRes(types.String)
 	},
 	"ovhcloud.cloud.project.volume.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetSizeGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.volume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetVolume()).ToDataRes(types.Resource("ovhcloud.cloud.project.volume"))
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.volumeBackup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeBackup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeBackup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeBackup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.volumeBackup.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetSizeGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.volumeBackup.volume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetVolume()).ToDataRes(types.Resource("ovhcloud.cloud.project.volume"))
+	},
+	"ovhcloud.cloud.project.volumeBackup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectVolumeBackup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.visibility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetVisibility()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetSizeGb()).ToDataRes(types.Float)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.minDiskGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetMinDiskGb()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstanceSnapshot).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"ovhcloud.cloud.project.loadBalancer.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetId()).ToDataRes(types.String)
@@ -2425,6 +2524,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProject).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.volumeSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).VolumeSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).VolumeBackups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).InstanceSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.loadBalancers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProject).LoadBalancers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -3189,12 +3300,124 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectVolume).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.volume.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volume.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolume).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.volume.planCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectVolume).PlanCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.volume.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectVolume).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).SizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).Volume, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectVolume](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeSnapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).SizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).Volume, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectVolume](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.volumeBackup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectVolumeBackup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.visibility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).Visibility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).SizeGb, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.minDiskGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).MinDiskGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instanceSnapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstanceSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.loadBalancer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5453,6 +5676,9 @@ type mqlOvhcloudCloudProject struct {
 	PrivateNetworks     plugin.TValue[[]any]
 	Databases           plugin.TValue[[]any]
 	Volumes             plugin.TValue[[]any]
+	VolumeSnapshots     plugin.TValue[[]any]
+	VolumeBackups       plugin.TValue[[]any]
+	InstanceSnapshots   plugin.TValue[[]any]
 	LoadBalancers       plugin.TValue[[]any]
 	Gateways            plugin.TValue[[]any]
 	FloatingIps         plugin.TValue[[]any]
@@ -5689,6 +5915,54 @@ func (c *mqlOvhcloudCloudProject) GetVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.volumes()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetVolumeSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeSnapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "volumeSnapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeSnapshots()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetVolumeBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeBackups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "volumeBackups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeBackups()
+	})
+}
+
+func (c *mqlOvhcloudCloudProject) GetInstanceSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceSnapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "instanceSnapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instanceSnapshots()
 	})
 }
 
@@ -7308,6 +7582,8 @@ type mqlOvhcloudCloudProjectVolume struct {
 	Bootable         plugin.TValue[bool]
 	Encrypted        plugin.TValue[bool]
 	Instances        plugin.TValue[[]any]
+	Snapshots        plugin.TValue[[]any]
+	Backups          plugin.TValue[[]any]
 	PlanCode         plugin.TValue[string]
 	CreatedAt        plugin.TValue[*time.Time]
 }
@@ -7400,11 +7676,299 @@ func (c *mqlOvhcloudCloudProjectVolume) GetInstances() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOvhcloudCloudProjectVolume) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.volume", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectVolume) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.volume", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectVolume) GetPlanCode() *plugin.TValue[string] {
 	return &c.PlanCode
 }
 
 func (c *mqlOvhcloudCloudProjectVolume) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectVolumeSnapshot for the ovhcloud.cloud.project.volumeSnapshot resource
+type mqlOvhcloudCloudProjectVolumeSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectVolumeSnapshotInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Status      plugin.TValue[string]
+	SizeGb      plugin.TValue[int64]
+	Volume      plugin.TValue[*mqlOvhcloudCloudProjectVolume]
+	CreatedAt   plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectVolumeSnapshot creates a new instance of this resource
+func createOvhcloudCloudProjectVolumeSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectVolumeSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.volumeSnapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) MqlName() string {
+	return "ovhcloud.cloud.project.volumeSnapshot"
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetSizeGb() *plugin.TValue[int64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetVolume() *plugin.TValue[*mqlOvhcloudCloudProjectVolume] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectVolume](&c.Volume, func() (*mqlOvhcloudCloudProjectVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.volumeSnapshot", c.__id, "volume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectVolume), nil
+			}
+		}
+
+		return c.volume()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectVolumeBackup for the ovhcloud.cloud.project.volumeBackup resource
+type mqlOvhcloudCloudProjectVolumeBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectVolumeBackupInternal
+	Id        plugin.TValue[string]
+	Name      plugin.TValue[string]
+	Region    plugin.TValue[string]
+	Status    plugin.TValue[string]
+	SizeGb    plugin.TValue[int64]
+	Volume    plugin.TValue[*mqlOvhcloudCloudProjectVolume]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectVolumeBackup creates a new instance of this resource
+func createOvhcloudCloudProjectVolumeBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectVolumeBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.volumeBackup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) MqlName() string {
+	return "ovhcloud.cloud.project.volumeBackup"
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetSizeGb() *plugin.TValue[int64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetVolume() *plugin.TValue[*mqlOvhcloudCloudProjectVolume] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectVolume](&c.Volume, func() (*mqlOvhcloudCloudProjectVolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.volumeBackup", c.__id, "volume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectVolume), nil
+			}
+		}
+
+		return c.volume()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectVolumeBackup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectInstanceSnapshot for the ovhcloud.cloud.project.instanceSnapshot resource
+type mqlOvhcloudCloudProjectInstanceSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectInstanceSnapshotInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Visibility plugin.TValue[string]
+	Status     plugin.TValue[string]
+	SizeGb     plugin.TValue[float64]
+	MinDiskGb  plugin.TValue[int64]
+	CreatedAt  plugin.TValue[*time.Time]
+}
+
+// createOvhcloudCloudProjectInstanceSnapshot creates a new instance of this resource
+func createOvhcloudCloudProjectInstanceSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectInstanceSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.instanceSnapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) MqlName() string {
+	return "ovhcloud.cloud.project.instanceSnapshot"
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetVisibility() *plugin.TValue[string] {
+	return &c.Visibility
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetSizeGb() *plugin.TValue[float64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetMinDiskGb() *plugin.TValue[int64] {
+	return &c.MinDiskGb
+}
+
+func (c *mqlOvhcloudCloudProjectInstanceSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
