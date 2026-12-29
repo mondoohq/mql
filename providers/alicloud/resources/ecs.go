@@ -104,6 +104,13 @@ type mqlAlicloudEcsDiskInternal struct {
 	cacheAutoSnapshotPolicyID string
 }
 
+// mqlAlicloudEcsSecuritygroupInternal keeps what DescribeSecurityGroupAttribute
+// says about the group itself. The call is made by permissions, so
+// innerAccessPolicy reads it from here instead of calling again.
+type mqlAlicloudEcsSecuritygroupInternal struct {
+	cacheInnerAccessPolicy *string
+}
+
 // mqlAlicloudEcsSecuritygroupPermissionInternal caches the identifiers needed
 // to resolve the rule's typed source/destination security group references.
 type mqlAlicloudEcsSecuritygroupPermissionInternal struct {
@@ -1176,7 +1183,14 @@ func (r *mqlAlicloudEcsSecuritygroup) permissions() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if resp == nil || resp.Body == nil || resp.Body.Permissions == nil {
+		if resp == nil || resp.Body == nil {
+			break
+		}
+		// every page repeats the group's own attributes
+		if resp.Body.InnerAccessPolicy != nil {
+			r.cacheInnerAccessPolicy = resp.Body.InnerAccessPolicy
+		}
+		if resp.Body.Permissions == nil {
 			break
 		}
 
@@ -1234,6 +1248,20 @@ func (r *mqlAlicloudEcsSecuritygroup) permissions() ([]any, error) {
 		req.NextToken = resp.Body.NextToken
 	}
 	return res, nil
+}
+
+// innerAccessPolicy is part of the DescribeSecurityGroupAttribute answer that
+// permissions reads, so it goes through that field rather than calling again.
+// Null when the answer carried no policy.
+func (r *mqlAlicloudEcsSecuritygroup) innerAccessPolicy() (string, error) {
+	if perms := r.GetPermissions(); perms.Error != nil {
+		return "", perms.Error
+	}
+	if r.cacheInnerAccessPolicy == nil || *r.cacheInnerAccessPolicy == "" {
+		r.InnerAccessPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *r.cacheInnerAccessPolicy, nil
 }
 
 func (r *mqlAlicloudEcsSecuritygroupPermission) id() (string, error) {
