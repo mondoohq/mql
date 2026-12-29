@@ -95,6 +95,8 @@ const (
 	ResourceOpenstackContainerinfraClusterExposure      string = "openstack.containerinfra.cluster.exposure"
 	ResourceOpenstackContainerinfraClusterTemplate      string = "openstack.containerinfra.clusterTemplate"
 	ResourceOpenstackDbInstance                         string = "openstack.db.instance"
+	ResourceOpenstackDbUserAccount                      string = "openstack.db.userAccount"
+	ResourceOpenstackDbBackup                           string = "openstack.db.backup"
 	ResourceOpenstackBaremetalNode                      string = "openstack.baremetal.node"
 	ResourceOpenstackBaremetalPort                      string = "openstack.baremetal.port"
 	ResourceOpenstackOrchestrationStack                 string = "openstack.orchestration.stack"
@@ -439,6 +441,14 @@ func init() {
 		"openstack.db.instance": {
 			Init:   initOpenstackDbInstance,
 			Create: createOpenstackDbInstance,
+		},
+		"openstack.db.userAccount": {
+			// to override args, implement: initOpenstackDbUserAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDbUserAccount,
+		},
+		"openstack.db.backup": {
+			// to override args, implement: initOpenstackDbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDbBackup,
 		},
 		"openstack.baremetal.node": {
 			Init:   initOpenstackBaremetalNode,
@@ -3983,6 +3993,63 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.db.instance.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetUsers()).ToDataRes(types.Array(types.Dict))
+	},
+	"openstack.db.instance.userAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetUserAccounts()).ToDataRes(types.Array(types.Resource("openstack.db.userAccount")))
+	},
+	"openstack.db.instance.rootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetRootEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.db.instance.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetBackups()).ToDataRes(types.Array(types.Resource("openstack.db.backup")))
+	},
+	"openstack.db.instance.replicationSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetReplicationSource()).ToDataRes(types.Resource("openstack.db.instance"))
+	},
+	"openstack.db.instance.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetReplicas()).ToDataRes(types.Array(types.Resource("openstack.db.instance")))
+	},
+	"openstack.db.userAccount.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetName()).ToDataRes(types.String)
+	},
+	"openstack.db.userAccount.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetHost()).ToDataRes(types.String)
+	},
+	"openstack.db.userAccount.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbUserAccount).GetDatabases()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.db.backup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetId()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetName()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.sizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetSizeGb()).ToDataRes(types.Float)
+	},
+	"openstack.db.backup.incremental": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetIncremental()).ToDataRes(types.Bool)
+	},
+	"openstack.db.backup.parent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetParent()).ToDataRes(types.Resource("openstack.db.backup"))
+	},
+	"openstack.db.backup.datastoreType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDatastoreType()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.datastoreVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetDatastoreVersion()).ToDataRes(types.String)
+	},
+	"openstack.db.backup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.db.backup.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbBackup).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.baremetal.node.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetId()).ToDataRes(types.String)
@@ -9526,6 +9593,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.db.instance.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDbInstance).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.userAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).UserAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.rootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).RootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.replicationSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).ReplicationSource, ok = plugin.RawToTValue[*mqlOpenstackDbInstance](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).Replicas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.db.userAccount.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.userAccount.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbUserAccount).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.db.backup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.sizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).SizeGb, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.incremental": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Incremental, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.parent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).Parent, ok = plugin.RawToTValue[*mqlOpenstackDbBackup](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.datastoreType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).DatastoreType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.datastoreVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).DatastoreVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.db.backup.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbBackup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.baremetal.node.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23340,6 +23491,11 @@ type mqlOpenstackDbInstance struct {
 	Flavor             plugin.TValue[*mqlOpenstackComputeFlavor]
 	Databases          plugin.TValue[[]any]
 	Users              plugin.TValue[[]any]
+	UserAccounts       plugin.TValue[[]any]
+	RootEnabled        plugin.TValue[bool]
+	Backups            plugin.TValue[[]any]
+	ReplicationSource  plugin.TValue[*mqlOpenstackDbInstance]
+	Replicas           plugin.TValue[[]any]
 }
 
 // createOpenstackDbInstance creates a new instance of this resource
@@ -23449,6 +23605,241 @@ func (c *mqlOpenstackDbInstance) GetUsers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
 		return c.users()
 	})
+}
+
+func (c *mqlOpenstackDbInstance) GetUserAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "userAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userAccounts()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetRootEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RootEnabled, func() (bool, error) {
+		return c.rootEnabled()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetReplicationSource() *plugin.TValue[*mqlOpenstackDbInstance] {
+	return plugin.GetOrCompute[*mqlOpenstackDbInstance](&c.ReplicationSource, func() (*mqlOpenstackDbInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "replicationSource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDbInstance), nil
+			}
+		}
+
+		return c.replicationSource()
+	})
+}
+
+func (c *mqlOpenstackDbInstance) GetReplicas() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicas, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.instance", c.__id, "replicas")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicas()
+	})
+}
+
+// mqlOpenstackDbUserAccount for the openstack.db.userAccount resource
+type mqlOpenstackDbUserAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackDbUserAccountInternal it will be used here
+	Name      plugin.TValue[string]
+	Host      plugin.TValue[string]
+	Databases plugin.TValue[[]any]
+}
+
+// createOpenstackDbUserAccount creates a new instance of this resource
+func createOpenstackDbUserAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDbUserAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.db.userAccount", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDbUserAccount) MqlName() string {
+	return "openstack.db.userAccount"
+}
+
+func (c *mqlOpenstackDbUserAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDbUserAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackDbUserAccount) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlOpenstackDbUserAccount) GetDatabases() *plugin.TValue[[]any] {
+	return &c.Databases
+}
+
+// mqlOpenstackDbBackup for the openstack.db.backup resource
+type mqlOpenstackDbBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackDbBackupInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Description      plugin.TValue[string]
+	Status           plugin.TValue[string]
+	SizeGb           plugin.TValue[float64]
+	Incremental      plugin.TValue[bool]
+	Parent           plugin.TValue[*mqlOpenstackDbBackup]
+	DatastoreType    plugin.TValue[string]
+	DatastoreVersion plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+}
+
+// createOpenstackDbBackup creates a new instance of this resource
+func createOpenstackDbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDbBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.db.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDbBackup) MqlName() string {
+	return "openstack.db.backup"
+}
+
+func (c *mqlOpenstackDbBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDbBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackDbBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackDbBackup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackDbBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenstackDbBackup) GetSizeGb() *plugin.TValue[float64] {
+	return &c.SizeGb
+}
+
+func (c *mqlOpenstackDbBackup) GetIncremental() *plugin.TValue[bool] {
+	return &c.Incremental
+}
+
+func (c *mqlOpenstackDbBackup) GetParent() *plugin.TValue[*mqlOpenstackDbBackup] {
+	return plugin.GetOrCompute[*mqlOpenstackDbBackup](&c.Parent, func() (*mqlOpenstackDbBackup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.db.backup", c.__id, "parent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackDbBackup), nil
+			}
+		}
+
+		return c.parent()
+	})
+}
+
+func (c *mqlOpenstackDbBackup) GetDatastoreType() *plugin.TValue[string] {
+	return &c.DatastoreType
+}
+
+func (c *mqlOpenstackDbBackup) GetDatastoreVersion() *plugin.TValue[string] {
+	return &c.DatastoreVersion
+}
+
+func (c *mqlOpenstackDbBackup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenstackDbBackup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlOpenstackBaremetalNode for the openstack.baremetal.node resource

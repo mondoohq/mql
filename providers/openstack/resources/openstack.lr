@@ -3447,9 +3447,11 @@ private openstack.containerinfra.clusterTemplate @defaults("id name coe tlsDisab
 // flag outdated database software. The `publiclyAccessible` and `allowedCidrs`
 // fields report the instance's network access setting, so you can find
 // databases that are exposed to the public and how far their clients are
-// restricted. The `databases` and `users` fields enumerate the logical
+// restricted. The `databases` and `userAccounts` fields enumerate the logical
 // databases and accounts on the instance; user passwords are intentionally not
-// exposed.
+// exposed. The `rootEnabled` field reports whether the root user was enabled,
+// `backups` lists the backups taken of the instance, and `replicationSource`
+// and `replicas` show how instances replicate from each other.
 private openstack.db.instance @defaults("id name status datastoreType datastoreVersion") {
   init(id? string)
   // Instance ID (UUID)
@@ -3492,7 +3494,80 @@ private openstack.db.instance @defaults("id name status datastoreType datastoreV
   // Logical databases hosted on the instance ([{name, charset, collate}])
   databases() []dict
   // Database user accounts on the instance ([{name, databases: [string]}]); passwords are not included
-  users() []dict
+  //
+  // Deprecated in favor of userAccounts, which also reports the host each account connects from.
+  users() @maturity("deprecated") []dict
+  // Database user accounts on the instance
+  //
+  // Accounts that Trove manages on the instance. The root user and the
+  // accounts Trove uses itself are not listed. Passwords are not included.
+  userAccounts() []openstack.db.userAccount
+  // Whether the root user of the database is enabled
+  //
+  // True once root access was enabled through Trove and not disabled since. A
+  // root user works outside the accounts that Trove manages, so its grants and
+  // its allowed hosts are not visible in userAccounts. Null when Trove gives no
+  // answer: the datastore has no root support, the instance is not running, or
+  // the credentials may not read the setting.
+  rootEnabled() bool
+  // Backups taken of the instance
+  //
+  // An instance with no backup in the `COMPLETED` status cannot be restored
+  // through Trove.
+  backups() []openstack.db.backup
+  // Instance this instance replicates from; null when it is not a replica
+  replicationSource() openstack.db.instance
+  // Instances that replicate from this instance
+  replicas() []openstack.db.instance
+}
+
+// OpenStack Trove database user account
+//
+// Account on a Trove database instance, identified by its `name` and the
+// `host` it connects from. The `host` field shows where logins are accepted
+// from, so you can find accounts that are open to any client, and `databases`
+// lists the logical databases the account has access to. Passwords are not
+// exposed.
+private openstack.db.userAccount @defaults("name host") {
+  // Account name
+  name string
+  // Host the account connects from
+  //
+  // The host part of a MySQL or MariaDB account. `%` accepts logins from any
+  // host. Null for datastores whose accounts have no host part.
+  host string
+  // Names of the logical databases the account has access to
+  databases []string
+}
+
+// OpenStack Trove database backup
+//
+// Backup of a Trove database instance. The `status` field shows whether the
+// backup finished and can be restored, `createdAt` shows how old it is, and
+// `parent` links an incremental backup to the backup it builds on.
+private openstack.db.backup @defaults("id name status createdAt") {
+  // Backup ID (UUID)
+  id string
+  // Backup name
+  name string
+  // Description
+  description string
+  // Backup status (for example `NEW`, `BUILDING`, `COMPLETED`, or `FAILED`)
+  status string
+  // Size of the backup in gibibytes; null while the backup has not been saved
+  sizeGb float
+  // Whether the backup is incremental, which means that it stores only the changes since its parent
+  incremental bool
+  // Backup that this incremental backup builds on; null for a full backup
+  parent() openstack.db.backup
+  // Datastore type of the instance at the time of the backup (the database engine, for example `mysql`)
+  datastoreType string
+  // Datastore version of the instance at the time of the backup
+  datastoreVersion string
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
 }
 
 // OpenStack Ironic bare-metal node
