@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,6 +28,7 @@ import (
 	"go.mondoo.com/mql/logger/zerologadapter"
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/utils/httpx"
+	"go.mondoo.com/mql/utils/iox"
 	"go.mondoo.com/mql/utils/sysproxy"
 )
 
@@ -56,6 +58,16 @@ const (
 	defaultHttpTimeout         = 30 * time.Second
 	defaultIdleConnTimeout     = 30 * time.Second
 	defaultTLSHandshakeTimeout = 10 * time.Second
+)
+
+// The most that is read of a release manifest and of a release archive.
+//
+// The largest archive of any release so far is cnspec 8.28.4 for macOS with 71
+// MB; those of 14.24.0 are 36 MB (cnspec) and 24 MB (mql). A manifest lists one
+// release, a few dozen files of some hundred bytes each.
+const (
+	maxManifestSize int64 = 10 << 20
+	maxArchiveSize  int64 = 512 << 20
 )
 
 // Config holds the configuration for self-update checks
@@ -595,7 +607,7 @@ func getLatestRelease(ctx context.Context, releaseURL string) (*Release, error) 
 		return nil, errors.Newf("unexpected status code %d from %s", resp.StatusCode, releaseURL)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := iox.ReadAllLimit(resp.Body, maxManifestSize)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to read response body")
 	}
@@ -691,6 +703,11 @@ func getPlatformFile(release *Release, binaryName string) *ReleaseFile {
 
 // downloadAndInstall downloads and installs the release, returning the path to the new binary
 func downloadAndInstall(ctx context.Context, release *Release, destPath string, binaryName string) (string, error) {
+	return downloadAndInstallLimit(ctx, release, destPath, binaryName, maxArchiveSize)
+}
+
+// downloadAndInstallLimit is downloadAndInstall for archives up to maxSize bytes.
+func downloadAndInstallLimit(ctx context.Context, release *Release, destPath string, binaryName string, maxSize int64) (string, error) {
 	file := getPlatformFile(release, binaryName)
 	if file == nil {
 		return "", errors.Newf("no release file found for platform %s_%s", runtime.GOOS, runtime.GOARCH)
@@ -748,14 +765,23 @@ func downloadAndInstall(ctx context.Context, release *Release, destPath string, 
 	hash := sha256.New()
 	writer := io.MultiWriter(tmpFile, hash)
 
-	if _, err := io.Copy(writer, idleReader); err != nil {
-		tmpFile.Close()
+	// One byte more than allowed, to tell a file of exactly that size from a
+	// larger one.
+	written, err := io.Copy(writer, io.LimitReader(idleReader, maxSize+1))
+	tmpFile.Close()
+	if err != nil {
 		return "", errors.Wrap(err, "failed to download file")
 	}
-	tmpFile.Close()
+	if written > maxSize {
+		return "", errors.Newf("release archive exceeds %d bytes", maxSize)
+	}
 
 	// Verify checksum
 	computedHash := hex.EncodeToString(hash.Sum(nil))
+	if file.Hash == "" {
+		log.Warn().Str("file", path.Base(file.Filename)).Str("sha256", computedHash).
+			Msg("self-update: the release manifest has no checksum for this file, installing it without comparing one")
+	}
 	if file.Hash != "" && computedHash != file.Hash {
 		return "", errors.Newf("checksum mismatch: expected %s, got %s", file.Hash, computedHash)
 	}
