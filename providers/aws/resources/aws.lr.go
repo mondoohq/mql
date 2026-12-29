@@ -19192,6 +19192,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eventbridge.eventBus.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetPolicy()).ToDataRes(types.String)
 	},
+	"aws.eventbridge.eventBus.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeEventBus).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.eventbridge.eventBus.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeEventBus).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetManagedBy()).ToDataRes(types.String)
 	},
@@ -21804,6 +21810,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3.bucket.accessPoint.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketAccessPoint).GetPolicy()).ToDataRes(types.String)
+	},
+	"aws.s3.bucket.accessPoint.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketAccessPoint).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.s3.bucket.accessPoint.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3BucketAccessPoint).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.s3.bucket.accessPoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3BucketAccessPoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -38346,6 +38358,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.glue.resourcePolicy.policyInJson": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsGlueResourcePolicy).GetPolicyInJson()).ToDataRes(types.String)
+	},
+	"aws.glue.resourcePolicy.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueResourcePolicy).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.glue.resourcePolicy.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueResourcePolicy).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.glue.resourcePolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsGlueResourcePolicy).GetCreatedAt()).ToDataRes(types.Time)
@@ -70152,6 +70170,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEventbridgeEventBus).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.eventbridge.eventBus.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeEventBus).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.eventBus.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeEventBus).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeEventBus).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -74042,6 +74068,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3.bucket.accessPoint.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3BucketAccessPoint).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.accessPoint.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketAccessPoint).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.s3.bucket.accessPoint.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3BucketAccessPoint).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.s3.bucket.accessPoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97898,6 +97932,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.glue.resourcePolicy.policyInJson": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsGlueResourcePolicy).PolicyInJson, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.glue.resourcePolicy.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueResourcePolicy).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.glue.resourcePolicy.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueResourcePolicy).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.glue.resourcePolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -166383,15 +166425,17 @@ type mqlAwsEventbridgeEventBus struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEventbridgeEventBusInternal
-	Arn       plugin.TValue[string]
-	Name      plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
-	Region    plugin.TValue[string]
-	Tags      plugin.TValue[map[string]any]
-	Rules     plugin.TValue[[]any]
-	Policy    plugin.TValue[string]
-	ManagedBy plugin.TValue[string]
-	KmsKey    plugin.TValue[*mqlAwsKmsKey]
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	Region            plugin.TValue[string]
+	Tags              plugin.TValue[map[string]any]
+	Rules             plugin.TValue[[]any]
+	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+	ManagedBy         plugin.TValue[string]
+	KmsKey            plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeEventBus creates a new instance of this resource
@@ -166467,6 +166511,28 @@ func (c *mqlAwsEventbridgeEventBus) GetRules() *plugin.TValue[[]any] {
 func (c *mqlAwsEventbridgeEventBus) GetPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Policy, func() (string, error) {
 		return c.policy()
+	})
+}
+
+func (c *mqlAwsEventbridgeEventBus) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.eventBus", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsEventbridgeEventBus) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -177484,6 +177550,8 @@ type mqlAwsS3BucketAccessPoint struct {
 	PublicAccessBlock plugin.TValue[any]
 	BlockPublicAccess plugin.TValue[*mqlAwsS3PublicAccessBlock]
 	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
 	Tags              plugin.TValue[map[string]any]
 }
 
@@ -177601,6 +177669,28 @@ func (c *mqlAwsS3BucketAccessPoint) GetBlockPublicAccess() *plugin.TValue[*mqlAw
 func (c *mqlAwsS3BucketAccessPoint) GetPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Policy, func() (string, error) {
 		return c.policy()
+	})
+}
+
+func (c *mqlAwsS3BucketAccessPoint) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.s3.bucket.accessPoint", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsS3BucketAccessPoint) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -236529,11 +236619,13 @@ type mqlAwsGlueResourcePolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsGlueResourcePolicyInternal it will be used here
-	PolicyHash   plugin.TValue[string]
-	Region       plugin.TValue[string]
-	PolicyInJson plugin.TValue[string]
-	CreatedAt    plugin.TValue[*time.Time]
-	UpdatedAt    plugin.TValue[*time.Time]
+	PolicyHash        plugin.TValue[string]
+	Region            plugin.TValue[string]
+	PolicyInJson      plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
 }
 
 // createAwsGlueResourcePolicy creates a new instance of this resource
@@ -236578,6 +236670,28 @@ func (c *mqlAwsGlueResourcePolicy) GetRegion() *plugin.TValue[string] {
 
 func (c *mqlAwsGlueResourcePolicy) GetPolicyInJson() *plugin.TValue[string] {
 	return &c.PolicyInJson
+}
+
+func (c *mqlAwsGlueResourcePolicy) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.glue.resourcePolicy", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsGlueResourcePolicy) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
 }
 
 func (c *mqlAwsGlueResourcePolicy) GetCreatedAt() *plugin.TValue[*time.Time] {

@@ -1790,6 +1790,16 @@ func newMqlAwsGlueResourcePolicy(runtime *plugin.Runtime, region string, policy 
 	return resource.(*mqlAwsGlueResourcePolicy), nil
 }
 
+func (a *mqlAwsGlueResourcePolicy) policyStatements() ([]any, error) {
+	return policyStatementsFromString(a.MqlRuntime, a.__id, a.GetPolicyInJson())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access that no source condition scopes.
+func (a *mqlAwsGlueResourcePolicy) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 // parseGlueAPITime parses Glue's string-formatted timestamps (used by the
 // Schema Registry APIs). Returns nil time when the input is nil or unparseable.
 func parseGlueAPITime(s *string) *time.Time {

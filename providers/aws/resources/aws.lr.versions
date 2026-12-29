@@ -7228,10 +7228,12 @@ aws.eventbridge.endpoints 13.26.3
 aws.eventbridge.eventBus 11.16.1
 aws.eventbridge.eventBus.arn 11.16.1
 aws.eventbridge.eventBus.createdAt 13.38.2
+aws.eventbridge.eventBus.hasWildcardPolicy 14.35.1
 aws.eventbridge.eventBus.kmsKey 14.21.1
 aws.eventbridge.eventBus.managedBy 14.0.2
 aws.eventbridge.eventBus.name 11.16.1
 aws.eventbridge.eventBus.policy 13.23.2
+aws.eventbridge.eventBus.policyStatements 14.35.1
 aws.eventbridge.eventBus.region 11.16.1
 aws.eventbridge.eventBus.rules 11.16.1
 aws.eventbridge.eventBus.tags 11.16.1
@@ -7821,8 +7823,10 @@ aws.glue.jobs 11.16.1
 aws.glue.resourcePolicies 13.26.3
 aws.glue.resourcePolicy 13.26.3
 aws.glue.resourcePolicy.createdAt 13.26.3
+aws.glue.resourcePolicy.hasWildcardPolicy 14.35.1
 aws.glue.resourcePolicy.policyHash 13.26.3
 aws.glue.resourcePolicy.policyInJson 13.26.3
+aws.glue.resourcePolicy.policyStatements 14.35.1
 aws.glue.resourcePolicy.region 13.26.3
 aws.glue.resourcePolicy.updatedAt 13.26.3
 aws.glue.schema 13.26.3
@@ -12898,9 +12902,11 @@ aws.s3.bucket.accessPoint.arn 13.26.2
 aws.s3.bucket.accessPoint.blockPublicAccess 13.53.4
 aws.s3.bucket.accessPoint.bucket 13.26.2
 aws.s3.bucket.accessPoint.bucketAccountId 13.26.2
+aws.s3.bucket.accessPoint.hasWildcardPolicy 14.35.1
 aws.s3.bucket.accessPoint.name 13.26.2
 aws.s3.bucket.accessPoint.networkOrigin 13.26.2
 aws.s3.bucket.accessPoint.policy 13.26.2
+aws.s3.bucket.accessPoint.policyStatements 14.35.1
 aws.s3.bucket.accessPoint.publicAccessBlock 13.26.2
 aws.s3.bucket.accessPoint.tags 14.3.3
 aws.s3.bucket.accessPoint.vpc 13.26.2
