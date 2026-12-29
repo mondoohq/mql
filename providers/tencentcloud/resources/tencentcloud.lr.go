@@ -356,18 +356,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cam.rootAccount.uin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamRootAccount).GetUin()).ToDataRes(types.Int)
 	},
-	"tencentcloud.cam.rootAccount.loginMfaMethods": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlTencentcloudCamRootAccount).GetLoginMfaMethods()).ToDataRes(types.Array(types.String))
-	},
-	"tencentcloud.cam.rootAccount.loginMfaEnabled": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlTencentcloudCamRootAccount).GetLoginMfaEnabled()).ToDataRes(types.Bool)
-	},
-	"tencentcloud.cam.rootAccount.actionMfaMethods": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlTencentcloudCamRootAccount).GetActionMfaMethods()).ToDataRes(types.Array(types.String))
-	},
-	"tencentcloud.cam.rootAccount.actionMfaEnabled": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlTencentcloudCamRootAccount).GetActionMfaEnabled()).ToDataRes(types.Bool)
-	},
 	"tencentcloud.cam.rootAccount.accessKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamRootAccount).GetAccessKeys()).ToDataRes(types.Array(types.Resource("tencentcloud.cam.accessKey")))
 	},
@@ -1864,22 +1852,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cam.rootAccount.uin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCamRootAccount).Uin, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
-	"tencentcloud.cam.rootAccount.loginMfaMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlTencentcloudCamRootAccount).LoginMfaMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
-	"tencentcloud.cam.rootAccount.loginMfaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlTencentcloudCamRootAccount).LoginMfaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
-		return
-	},
-	"tencentcloud.cam.rootAccount.actionMfaMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlTencentcloudCamRootAccount).ActionMfaMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
-	"tencentcloud.cam.rootAccount.actionMfaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlTencentcloudCamRootAccount).ActionMfaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cam.rootAccount.accessKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4203,13 +4175,9 @@ func (c *mqlTencentcloudCam) GetIdentityProviderCount() *plugin.TValue[int64] {
 type mqlTencentcloudCamRootAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	mqlTencentcloudCamRootAccountInternal
-	Uin              plugin.TValue[int64]
-	LoginMfaMethods  plugin.TValue[[]any]
-	LoginMfaEnabled  plugin.TValue[bool]
-	ActionMfaMethods plugin.TValue[[]any]
-	ActionMfaEnabled plugin.TValue[bool]
-	AccessKeys       plugin.TValue[[]any]
+	// optional: if you define mqlTencentcloudCamRootAccountInternal it will be used here
+	Uin        plugin.TValue[int64]
+	AccessKeys plugin.TValue[[]any]
 }
 
 // createTencentcloudCamRootAccount creates a new instance of this resource
@@ -4252,30 +4220,6 @@ func (c *mqlTencentcloudCamRootAccount) MqlID() string {
 func (c *mqlTencentcloudCamRootAccount) GetUin() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.Uin, func() (int64, error) {
 		return c.uin()
-	})
-}
-
-func (c *mqlTencentcloudCamRootAccount) GetLoginMfaMethods() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.LoginMfaMethods, func() ([]any, error) {
-		return c.loginMfaMethods()
-	})
-}
-
-func (c *mqlTencentcloudCamRootAccount) GetLoginMfaEnabled() *plugin.TValue[bool] {
-	return plugin.GetOrCompute[bool](&c.LoginMfaEnabled, func() (bool, error) {
-		return c.loginMfaEnabled()
-	})
-}
-
-func (c *mqlTencentcloudCamRootAccount) GetActionMfaMethods() *plugin.TValue[[]any] {
-	return plugin.GetOrCompute[[]any](&c.ActionMfaMethods, func() ([]any, error) {
-		return c.actionMfaMethods()
-	})
-}
-
-func (c *mqlTencentcloudCamRootAccount) GetActionMfaEnabled() *plugin.TValue[bool] {
-	return plugin.GetOrCompute[bool](&c.ActionMfaEnabled, func() (bool, error) {
-		return c.actionMfaEnabled()
 	})
 }
 

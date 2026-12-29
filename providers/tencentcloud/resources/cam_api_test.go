@@ -295,25 +295,6 @@ func TestFetchCamUserMfaFlags(t *testing.T) {
 	assert.Empty(t, mfaMethods(flags.ActionFlag))
 }
 
-func TestFetchCamRootMfaFlags(t *testing.T) {
-	// Synthetic: DescribeSafeAuthFlag request and response shape from the
-	// SDK model (cam v20190116): no request parameters, and the same
-	// LoginActionFlag objects as DescribeSafeAuthFlagColl. Soft token at
-	// sign-in, nothing for sensitive operations; no target showed this.
-	api := newFakeAPI(t, func(action string, params map[string]any) string {
-		require.Equal(t, "DescribeSafeAuthFlag", action)
-		assert.Empty(t, params, "the request names no user")
-		return `{"LoginFlag":{"Phone":0,"Token":0,"Stoken":1,"Wechat":0,"Custom":0,"Mail":0,"U2FToken":0,"Passkey":0},
-			"ActionFlag":{"Phone":0,"Token":0,"Stoken":0,"Wechat":0,"Custom":0},
-			"OffsiteFlag":{"VerifyFlag":0,"NotifyPhone":0,"NotifyEmail":0,"NotifyWechat":0,"Tips":0},
-			"PromptTrust":0,"RequestId":"r"}`
-	})
-	flags, err := fetchCamRootMfaFlags(api.camClient(t))
-	require.NoError(t, err)
-	assert.Equal(t, []any{"softToken"}, mfaMethods(flags.LoginFlag))
-	assert.Empty(t, mfaMethods(flags.ActionFlag))
-}
-
 func TestFetchCamAccountSummary(t *testing.T) {
 	// Synthetic: GetAccountSummary response shape from the SDK model
 	// (cam v20190116), with a different value in every count so a mistyped

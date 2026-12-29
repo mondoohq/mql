@@ -278,12 +278,6 @@ func accessKeyLastUsed(row *cam.SecretIdLastUsed) *time.Time {
 	return parseTencentTime(row.LastUsedDate)
 }
 
-type mqlTencentcloudCamRootAccountInternal struct {
-	lock    sync.Mutex
-	mfa     *cam.DescribeSafeAuthFlagResponseParams
-	mfaDone bool
-}
-
 func (r *mqlTencentcloudCamRootAccount) id() (string, error) {
 	return "tencentcloud.cam.rootAccount", nil
 }
@@ -309,58 +303,6 @@ func (r *mqlTencentcloudCamRootAccount) ownerUin() (uint64, error) {
 func (r *mqlTencentcloudCamRootAccount) uin() (int64, error) {
 	uin, err := r.ownerUin()
 	return int64(uin), err
-}
-
-// fetchMfa reads the root account's login and sensitive-operation protection
-// once.
-func (r *mqlTencentcloudCamRootAccount) fetchMfa() (*cam.DescribeSafeAuthFlagResponseParams, error) {
-	r.lock.Lock()
-	defer r.lock.Unlock()
-	if r.mfaDone {
-		return r.mfa, nil
-	}
-	client, err := camClient(r.MqlRuntime)
-	if err != nil {
-		return nil, err
-	}
-	mfa, err := fetchCamRootMfaFlags(client)
-	if err != nil {
-		return nil, classifyError(err, "cam:DescribeSafeAuthFlag")
-	}
-	r.mfa, r.mfaDone = mfa, true
-	return mfa, nil
-}
-
-func (r *mqlTencentcloudCamRootAccount) loginMfaMethods() ([]any, error) {
-	m, err := r.fetchMfa()
-	if err != nil || m == nil {
-		return nil, err
-	}
-	return mfaMethods(m.LoginFlag), nil
-}
-
-func (r *mqlTencentcloudCamRootAccount) loginMfaEnabled() (bool, error) {
-	m, err := r.fetchMfa()
-	if err != nil || m == nil {
-		return false, err
-	}
-	return len(mfaMethods(m.LoginFlag)) > 0, nil
-}
-
-func (r *mqlTencentcloudCamRootAccount) actionMfaMethods() ([]any, error) {
-	m, err := r.fetchMfa()
-	if err != nil || m == nil {
-		return nil, err
-	}
-	return mfaMethods(m.ActionFlag), nil
-}
-
-func (r *mqlTencentcloudCamRootAccount) actionMfaEnabled() (bool, error) {
-	m, err := r.fetchMfa()
-	if err != nil || m == nil {
-		return false, err
-	}
-	return len(mfaMethods(m.ActionFlag)) > 0, nil
 }
 
 func (r *mqlTencentcloudCamRootAccount) accessKeys() ([]any, error) {

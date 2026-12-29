@@ -73,28 +73,12 @@ tencentcloud.cam {
 // Root account of a Tencent Cloud account
 //
 // The root account (main account) that owns every resource and that no CAM
-// policy restricts. It is not in the list of CAM users. Exposes its UIN, the
-// multi-factor authentication methods required at console sign-in and for
-// sensitive operations, and the metadata of its API keys, for example
+// policy restricts. It is not in the list of CAM users. Exposes its UIN and
+// the metadata of its API keys, for example
 // `tencentcloud.cam.rootAccount.accessKeys.none(active)`.
 tencentcloud.cam.rootAccount @defaults("uin") {
   // UIN of the root account
   uin() int
-  // Methods that verify the root account at console sign-in
-  //
-  // Subset of phone, softToken, hardToken, wechat, email, u2fToken, passkey,
-  // and custom. An empty list means console sign-in accepts the password
-  // alone.
-  loginMfaMethods() []string
-  // Whether console sign-in of the root account requires a second factor
-  loginMfaEnabled() bool
-  // Methods that verify the root account before sensitive operations
-  //
-  // Same values as loginMfaMethods. An empty list means sensitive operations
-  // run without a second verification.
-  actionMfaMethods() []string
-  // Whether sensitive operations of the root account require a second factor
-  actionMfaEnabled() bool
   // Access keys of the root account (metadata only, never the SecretKey)
   //
   // A key of the root account has every permission in the account, so an

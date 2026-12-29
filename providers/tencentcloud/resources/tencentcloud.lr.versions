@@ -67,10 +67,6 @@ tencentcloud.cam.roleCount 14.1.2
 tencentcloud.cam.roles 14.0.0
 tencentcloud.cam.rootAccount 14.1.2
 tencentcloud.cam.rootAccount.accessKeys 14.1.2
-tencentcloud.cam.rootAccount.actionMfaEnabled 14.1.2
-tencentcloud.cam.rootAccount.actionMfaMethods 14.1.2
-tencentcloud.cam.rootAccount.loginMfaEnabled 14.1.2
-tencentcloud.cam.rootAccount.loginMfaMethods 14.1.2
 tencentcloud.cam.rootAccount.uin 14.1.2
 tencentcloud.cam.samlProvider 14.0.0
 tencentcloud.cam.samlProvider.createdAt 14.0.0
