@@ -375,6 +375,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.terraformVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetTerraformVersion()).ToDataRes(types.String)
 	},
+	"terraform.state.serial": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetSerial()).ToDataRes(types.Int)
+	},
+	"terraform.state.lineage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformState).GetLineage()).ToDataRes(types.String)
+	},
 	"terraform.state.outputs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformState).GetOutputs()).ToDataRes(types.Array(types.Resource("terraform.state.output")))
 	},
@@ -437,6 +443,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"terraform.state.resource.deposedKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateResource).GetDeposedKey()).ToDataRes(types.String)
+	},
+	"terraform.state.resource.objectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformStateResource).GetObjectId()).ToDataRes(types.String)
+	},
+	"terraform.state.resource.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTerraformStateResource).GetArn()).ToDataRes(types.String)
 	},
 	"terraform.plan.formatVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformPlan).GetFormatVersion()).ToDataRes(types.String)
@@ -882,6 +894,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTerraformState).TerraformVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"terraform.state.serial": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Serial, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"terraform.state.lineage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformState).Lineage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"terraform.state.outputs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformState).Outputs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -976,6 +996,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.state.resource.deposedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformStateResource).DeposedKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.state.resource.objectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformStateResource).ObjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"terraform.state.resource.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTerraformStateResource).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"terraform.plan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2201,6 +2229,8 @@ type mqlTerraformState struct {
 	// optional: if you define mqlTerraformStateInternal it will be used here
 	FormatVersion    plugin.TValue[string]
 	TerraformVersion plugin.TValue[string]
+	Serial           plugin.TValue[int64]
+	Lineage          plugin.TValue[string]
 	Outputs          plugin.TValue[[]any]
 	RootModule       plugin.TValue[*mqlTerraformStateModule]
 	Modules          plugin.TValue[[]any]
@@ -2250,6 +2280,14 @@ func (c *mqlTerraformState) GetFormatVersion() *plugin.TValue[string] {
 
 func (c *mqlTerraformState) GetTerraformVersion() *plugin.TValue[string] {
 	return &c.TerraformVersion
+}
+
+func (c *mqlTerraformState) GetSerial() *plugin.TValue[int64] {
+	return &c.Serial
+}
+
+func (c *mqlTerraformState) GetLineage() *plugin.TValue[string] {
+	return &c.Lineage
 }
 
 func (c *mqlTerraformState) GetOutputs() *plugin.TValue[[]any] {
@@ -2482,6 +2520,8 @@ type mqlTerraformStateResource struct {
 	DependsOn     plugin.TValue[[]any]
 	Tainted       plugin.TValue[bool]
 	DeposedKey    plugin.TValue[string]
+	ObjectId      plugin.TValue[string]
+	Arn           plugin.TValue[string]
 }
 
 // createTerraformStateResource creates a new instance of this resource
@@ -2559,6 +2599,14 @@ func (c *mqlTerraformStateResource) GetTainted() *plugin.TValue[bool] {
 
 func (c *mqlTerraformStateResource) GetDeposedKey() *plugin.TValue[string] {
 	return &c.DeposedKey
+}
+
+func (c *mqlTerraformStateResource) GetObjectId() *plugin.TValue[string] {
+	return &c.ObjectId
+}
+
+func (c *mqlTerraformStateResource) GetArn() *plugin.TValue[string] {
+	return &c.Arn
 }
 
 // mqlTerraformPlan for the terraform.plan resource

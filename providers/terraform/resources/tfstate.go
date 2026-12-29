@@ -35,6 +35,8 @@ func initTerraformState(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 
 	args["formatVersion"] = llx.StringData(state.FormatVersion)
 	args["terraformVersion"] = llx.StringData(state.TerraformVersion)
+	args["serial"] = llx.IntDataPtr(state.Serial)
+	args["lineage"] = llx.StringDataPtr(state.Lineage)
 
 	return args, nil, nil
 }
@@ -398,6 +400,8 @@ func newMqlResource(runtime *plugin.Runtime, resource *connection.Resource) (plu
 		"dependsOn":     llx.ArrayData(convert.SliceAnyToInterface[string](resource.DependsOn), types.String),
 		"tainted":       llx.BoolData(resource.Tainted),
 		"deposedKey":    llx.StringData(resource.DeposedKey),
+		"objectId":      llx.StringDataPtr(resource.ObjectID()),
+		"arn":           llx.StringDataPtr(resource.ARN()),
 	})
 	if err != nil {
 		return nil, err
