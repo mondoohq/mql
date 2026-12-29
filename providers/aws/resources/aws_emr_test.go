@@ -5,8 +5,10 @@ package resources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/emr"
 	emrtypes "github.com/aws/aws-sdk-go-v2/service/emr/types"
 	"github.com/stretchr/testify/assert"
 	"go.mondoo.com/mql/llx"
@@ -35,5 +37,85 @@ func TestEmrStepAdditionalInfo(t *testing.T) {
 		rm, ids := emrStepAdditionalInfo(&emrtypes.StepAdditionalInfo{ResourceManager: aws.String("rm")})
 		assert.Equal(t, "rm", rm.Value)
 		assert.Equal(t, llx.NilData, ids)
+	})
+}
+
+func TestEmrPortRangesToDicts(t *testing.T) {
+	t.Run("range and single port", func(t *testing.T) {
+		// Synthetic: field shape from the v1.74.3 SDK types; no target showed this.
+		got := emrPortRangesToDicts([]emrtypes.PortRange{
+			{MinRange: aws.Int32(22), MaxRange: aws.Int32(22)},
+			{MinRange: aws.Int32(8000), MaxRange: aws.Int32(8100)},
+		})
+		assert.Equal(t, []any{
+			map[string]any{"fromPort": int64(22), "toPort": int64(22)},
+			map[string]any{"fromPort": int64(8000), "toPort": int64(8100)},
+		}, got)
+	})
+
+	t.Run("absent MaxRange is a single port", func(t *testing.T) {
+		// Synthetic: MaxRange is optional in the API; no target showed this.
+		got := emrPortRangesToDicts([]emrtypes.PortRange{{MinRange: aws.Int32(443)}})
+		assert.Equal(t, []any{map[string]any{"fromPort": int64(443), "toPort": int64(443)}}, got)
+	})
+
+	t.Run("range without MinRange is dropped", func(t *testing.T) {
+		// Synthetic: malformed entry; MinRange is required by the API.
+		got := emrPortRangesToDicts([]emrtypes.PortRange{{MaxRange: aws.Int32(80)}, {MinRange: aws.Int32(0), MaxRange: aws.Int32(0)}})
+		assert.Equal(t, []any{map[string]any{"fromPort": int64(0), "toPort": int64(0)}}, got)
+	})
+
+	t.Run("no ranges is an empty list", func(t *testing.T) {
+		// Synthetic: every port blocked.
+		assert.Empty(t, emrPortRangesToDicts(nil))
+	})
+}
+
+func TestEmrBlockPublicAccessSettingArgs(t *testing.T) {
+	t.Run("enabled with the default SSH exception", func(t *testing.T) {
+		// Synthetic: the documented default of an account created after July 2019; no target showed this.
+		created := time.Date(2019, 11, 5, 9, 30, 0, 0, time.UTC)
+		args, err := emrBlockPublicAccessSettingArgs("us-east-1", &emr.GetBlockPublicAccessConfigurationOutput{
+			BlockPublicAccessConfiguration: &emrtypes.BlockPublicAccessConfiguration{
+				BlockPublicSecurityGroupRules:          aws.Bool(true),
+				PermittedPublicSecurityGroupRuleRanges: []emrtypes.PortRange{{MinRange: aws.Int32(22), MaxRange: aws.Int32(22)}},
+			},
+			BlockPublicAccessConfigurationMetadata: &emrtypes.BlockPublicAccessConfigurationMetadata{
+				CreatedByArn:     aws.String("arn:aws:iam::123456789012:user/admin"),
+				CreationDateTime: &created,
+			},
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, "aws.emr.blockPublicAccessSetting/us-east-1", args["__id"].Value)
+		assert.Equal(t, "us-east-1", args["region"].Value)
+		assert.Equal(t, true, args["enabled"].Value)
+		assert.Equal(t, []any{map[string]any{"fromPort": int64(22), "toPort": int64(22)}}, args["permittedPublicPortRanges"].Value)
+		assert.Equal(t, &created, args["createdAt"].Value)
+		assert.Equal(t, "arn:aws:iam::123456789012:user/admin", args["createdByArn"].Value)
+	})
+
+	t.Run("disabled region without metadata", func(t *testing.T) {
+		// Synthetic: a region where the block is off and the API sends no metadata.
+		args, err := emrBlockPublicAccessSettingArgs("eu-west-1", &emr.GetBlockPublicAccessConfigurationOutput{
+			BlockPublicAccessConfiguration: &emrtypes.BlockPublicAccessConfiguration{
+				BlockPublicSecurityGroupRules: aws.Bool(false),
+			},
+		})
+		assert.NoError(t, err)
+		// The key keeps the regions of one account apart.
+		assert.Equal(t, "aws.emr.blockPublicAccessSetting/eu-west-1", args["__id"].Value)
+		assert.Equal(t, false, args["enabled"].Value)
+		assert.Empty(t, args["permittedPublicPortRanges"].Value)
+		assert.Nil(t, args["createdAt"].Value, "an absent creation time is null, not year 1")
+		assert.Nil(t, args["createdByArn"].Value)
+	})
+
+	t.Run("absent flag is null", func(t *testing.T) {
+		// Synthetic: the flag is required by the API; a response without it must not read as disabled.
+		args, err := emrBlockPublicAccessSettingArgs("eu-west-1", &emr.GetBlockPublicAccessConfigurationOutput{
+			BlockPublicAccessConfiguration: &emrtypes.BlockPublicAccessConfiguration{},
+		})
+		assert.NoError(t, err)
+		assert.Nil(t, args["enabled"].Value)
 	})
 }

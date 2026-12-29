@@ -403,6 +403,7 @@ const (
 	ResourceAwsEmrClusterBootstrapAction                                        string = "aws.emr.cluster.bootstrapAction"
 	ResourceAwsEmrStudio                                                        string = "aws.emr.studio"
 	ResourceAwsEmrSystemTablesConfiguration                                     string = "aws.emr.systemTablesConfiguration"
+	ResourceAwsEmrBlockPublicAccessSetting                                      string = "aws.emr.blockPublicAccessSetting"
 	ResourceAwsEventbridge                                                      string = "aws.eventbridge"
 	ResourceAwsEventbridgeSchemaRegistry                                        string = "aws.eventbridge.schemaRegistry"
 	ResourceAwsEventbridgeEventBus                                              string = "aws.eventbridge.eventBus"
@@ -2891,6 +2892,10 @@ func init() {
 		"aws.emr.systemTablesConfiguration": {
 			// to override args, implement: initAwsEmrSystemTablesConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEmrSystemTablesConfiguration,
+		},
+		"aws.emr.blockPublicAccessSetting": {
+			// to override args, implement: initAwsEmrBlockPublicAccessSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEmrBlockPublicAccessSetting,
 		},
 		"aws.eventbridge": {
 			// to override args, implement: initAwsEventbridge(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -18775,6 +18780,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.emr.blockPublicAccessConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmr).GetBlockPublicAccessConfiguration()).ToDataRes(types.Dict)
 	},
+	"aws.emr.blockPublicAccessSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmr).GetBlockPublicAccessSettings()).ToDataRes(types.Array(types.Resource("aws.emr.blockPublicAccessSetting")))
+	},
 	"aws.emr.securityConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmr).GetSecurityConfigurations()).ToDataRes(types.Array(types.Resource("aws.emr.securityConfiguration")))
 	},
@@ -19116,6 +19124,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.emr.systemTablesConfiguration.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.emr.blockPublicAccessSetting.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.emr.blockPublicAccessSetting.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.emr.blockPublicAccessSetting.permittedPublicPortRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetPermittedPublicPortRanges()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.emr.blockPublicAccessSetting.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.emr.blockPublicAccessSetting.createdByArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetCreatedByArn()).ToDataRes(types.String)
 	},
 	"aws.eventbridge.eventBuses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridge).GetEventBuses()).ToDataRes(types.Array(types.Resource("aws.eventbridge.eventBus")))
@@ -69570,6 +69593,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEmr).BlockPublicAccessConfiguration, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.emr.blockPublicAccessSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmr).BlockPublicAccessSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.emr.securityConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEmr).SecurityConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -70056,6 +70083,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.emr.systemTablesConfiguration.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEmrSystemTablesConfiguration).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.permittedPublicPortRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).PermittedPublicPortRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.emr.blockPublicAccessSetting.createdByArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrBlockPublicAccessSetting).CreatedByArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -164776,6 +164827,7 @@ type mqlAwsEmr struct {
 	// optional: if you define mqlAwsEmrInternal it will be used here
 	Clusters                       plugin.TValue[[]any]
 	BlockPublicAccessConfiguration plugin.TValue[any]
+	BlockPublicAccessSettings      plugin.TValue[[]any]
 	SecurityConfigurations         plugin.TValue[[]any]
 	Studios                        plugin.TValue[[]any]
 	SystemTablesConfigurations     plugin.TValue[[]any]
@@ -164837,6 +164889,22 @@ func (c *mqlAwsEmr) GetClusters() *plugin.TValue[[]any] {
 func (c *mqlAwsEmr) GetBlockPublicAccessConfiguration() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.BlockPublicAccessConfiguration, func() (any, error) {
 		return c.blockPublicAccessConfiguration()
+	})
+}
+
+func (c *mqlAwsEmr) GetBlockPublicAccessSettings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BlockPublicAccessSettings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.emr", c.__id, "blockPublicAccessSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blockPublicAccessSettings()
 	})
 }
 
@@ -166097,6 +166165,70 @@ func (c *mqlAwsEmrSystemTablesConfiguration) GetKmsKey() *plugin.TValue[*mqlAwsK
 
 		return c.kmsKey()
 	})
+}
+
+// mqlAwsEmrBlockPublicAccessSetting for the aws.emr.blockPublicAccessSetting resource
+type mqlAwsEmrBlockPublicAccessSetting struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEmrBlockPublicAccessSettingInternal it will be used here
+	Region                    plugin.TValue[string]
+	Enabled                   plugin.TValue[bool]
+	PermittedPublicPortRanges plugin.TValue[[]any]
+	CreatedAt                 plugin.TValue[*time.Time]
+	CreatedByArn              plugin.TValue[string]
+}
+
+// createAwsEmrBlockPublicAccessSetting creates a new instance of this resource
+func createAwsEmrBlockPublicAccessSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEmrBlockPublicAccessSetting{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.emr.blockPublicAccessSetting", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) MqlName() string {
+	return "aws.emr.blockPublicAccessSetting"
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) GetPermittedPublicPortRanges() *plugin.TValue[[]any] {
+	return &c.PermittedPublicPortRanges
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsEmrBlockPublicAccessSetting) GetCreatedByArn() *plugin.TValue[string] {
+	return &c.CreatedByArn
 }
 
 // mqlAwsEventbridge for the aws.eventbridge resource

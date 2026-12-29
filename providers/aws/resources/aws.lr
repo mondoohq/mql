@@ -13074,22 +13074,28 @@ private aws.ecs.taskDefinition.ephemeralStorage {
 // Managed Hadoop and Spark big-data platform in an account. The `clusters`
 // list enumerates every EMR cluster across enabled regions with its release
 // label, applications, instance groups, security configuration, and run-time
-// status; `blockPublicAccessConfiguration` reports the account-level block
-// public access posture applied to cluster security groups;
+// status; `blockPublicAccessSettings` reports, for each region, whether EMR
+// blocks clusters whose security groups allow public inbound traffic;
 // `securityConfigurations` covers the reusable encryption and authentication
 // profiles clusters can attach; and `studios` covers the web-based notebook
 // environments.
 aws.emr {
   // List of EMR clusters
   clusters() []aws.emr.cluster
-  // Account-level block public access configuration
+  // Block public access configuration of one region
   //
-  // Governs whether EMR blocks clusters from launching with security groups
-  // that permit public inbound access. Keys: `BlockPublicSecurityGroupRules`
-  // (bool, whether the block is enforced) and
+  // Deprecated in favor of blockPublicAccessSettings, which reports every
+  // enabled region. This field reports only the first enabled region. Keys:
+  // `BlockPublicSecurityGroupRules` (bool, whether the block is enforced) and
   // `PermittedPublicSecurityGroupRuleRanges` (list of `{MinRange, MaxRange}`
   // port ranges exempted from the block).
-  blockPublicAccessConfiguration() dict
+  blockPublicAccessConfiguration() @maturity("deprecated") dict
+  // Block public access setting of each enabled region
+  //
+  // EMR block public access is set per region, so an account has one entry
+  // for every enabled region. A region whose entry has `enabled == false`
+  // lets clusters launch with security groups open to the internet.
+  blockPublicAccessSettings() []aws.emr.blockPublicAccessSetting
   // Security configurations defined in the account
   securityConfigurations() []aws.emr.securityConfiguration
   // List of EMR Studios (web-based development environments backed by EMR)
@@ -13419,6 +13425,35 @@ private aws.emr.systemTablesConfiguration @defaults("platform mode region") {
   //
   // Null when the tables are not encrypted with a customer managed key.
   kmsKey() aws.kms.key
+}
+
+// Amazon EMR block public access setting
+//
+// Block public access setting of an account in one region. The `enabled`
+// field reports whether EMR refuses to launch a cluster whose security groups
+// allow inbound traffic from 0.0.0.0/0 or ::/0, and `permittedPublicPortRanges`
+// lists the ports exempted from that block. Supports audits such as
+// `aws.emr.blockPublicAccessSettings.all(enabled == true)`.
+private aws.emr.blockPublicAccessSetting @defaults("region enabled") {
+  // Region the setting applies to
+  region string
+  // Whether block public access is enabled in the region
+  //
+  // When true, EMR refuses to launch a cluster if one of its security groups
+  // allows inbound traffic from 0.0.0.0/0 or ::/0 on a port outside
+  // `permittedPublicPortRanges`.
+  enabled bool
+  // Port ranges that may stay open to public sources
+  //
+  // Each entry has `fromPort` and `toPort`. A single port has both set to the
+  // same value. Port 22 is permitted by default.
+  permittedPublicPortRanges []dict
+  // When the setting was created
+  createdAt time
+  // ARN of the principal that created or last modified the setting
+  //
+  // An IAM user, an IAM role, or an assumed-role session.
+  createdByArn string
 }
 
 // Amazon EventBridge
