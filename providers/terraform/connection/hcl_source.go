@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -206,13 +207,16 @@ func CleanRootModule(dir string) (string, error) {
 }
 
 // parseHclSourcePath reads a local directory. It returns nil and no error
-// when the value names no existing path, so it can still be read as a git
+// when the value names no path that exists, so it can still be read as a git
 // URL in the scp-like form. The `//` is read before the path is cleaned.
 func parseHclSourcePath(value, rootModule string) (*HclSource, error) {
 	base, sub, hasSub := strings.Cut(value, subdirSeparator)
 	fi, err := os.Stat(base)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidHclSource, err)
 	}
 	if hasSub && rootModule != "" {
 		return nil, errBothRootModuleForms(value)
