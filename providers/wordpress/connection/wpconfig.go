@@ -249,8 +249,12 @@ func heredocEnd(src string, start int) int {
 		if next >= 0 {
 			end = rest + next
 		}
-		if strings.HasPrefix(strings.TrimSpace(src[rest:end]), label) {
-			return rest + strings.Index(src[rest:end], label) + len(label)
+		// Since PHP 7.3 the closing label may be indented and followed by
+		// code, as in `EOT );`, but not by another label character: a line
+		// starting with EOTable does not close EOT.
+		body := strings.TrimLeft(src[rest:end], " \t")
+		if strings.HasPrefix(body, label) && (len(body) == len(label) || !isLabelByte(body[len(label)])) {
+			return end - len(body) + len(label)
 		}
 		if next < 0 {
 			break
@@ -258,6 +262,12 @@ func heredocEnd(src string, start int) int {
 		rest = end + 1
 	}
 	return len(src)
+}
+
+// isLabelByte reports whether c can be part of a PHP label: a letter, a digit,
+// an underscore or a byte of a multi-byte character.
+func isLabelByte(c byte) bool {
+	return c == '_' || c >= 0x80 || ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
 }
 
 // literal reads a value made of one literal token, or of a minus and a

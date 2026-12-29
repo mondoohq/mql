@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,7 +97,12 @@ func NewWordpressConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 	}
 	conn.site = site
 	if root := conf.Options[OptionPath]; root != "" {
-		conn.root = path.Clean(root)
+		// The CLI makes --path absolute. A relative one from an inventory
+		// would depend on where the provider happens to run.
+		if !path.IsAbs(root) && !filepath.IsAbs(root) {
+			return nil, fmt.Errorf("the WordPress directory must be an absolute path, not %q", root)
+		}
+		conn.root = path.Clean(filepath.ToSlash(root))
 		conn.hostFs = afero.NewOsFs()
 	}
 

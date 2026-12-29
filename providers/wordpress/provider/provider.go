@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -46,7 +47,12 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Host = site.Host
 	}
 	if root := stringFlag(req.Flags, connection.OptionPath); root != "" {
-		conf.Options[connection.OptionPath] = root
+		// --path . means the directory mql runs in.
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			return nil, err
+		}
+		conf.Options[connection.OptionPath] = filepath.ToSlash(abs)
 	}
 	if insecure, ok := boolFlag(req.Flags, connection.OptionInsecure); ok && insecure {
 		conf.Options[connection.OptionInsecure] = "true"
