@@ -415,8 +415,10 @@ private ovhcloud.cloud.project @defaults("name id") {
 
 // Public Cloud instance
 //
-// A compute instance with its region, flavor, image, status and IP addresses.
-// Use `hasPublicIp` to find instances attached to the public network.
+// A compute instance with its region, flavor, image, status, IP addresses and
+// security groups. Use `hasPublicIp` to find instances attached to the public
+// network and `internetIngressRules` for the security group rules that admit
+// any address.
 private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Instance identifier
   id string
@@ -463,6 +465,15 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   ipAddresses []dict
   // Whether the instance has a public IP address
   hasPublicIp() bool
+  // Security groups attached to the ports of the instance
+  securityGroups() []ovhcloud.cloud.project.securityGroup
+  // Ingress rules of the attached security groups that admit any address
+  //
+  // The rules of `securityGroups` whose `isOpenToInternet` is true. Each rule
+  // names the protocol and the port range it opens. A public port can be
+  // reachable without any security group when port security is off, which the
+  // API does not report, so an empty list is not proof the instance is closed.
+  internetIngressRules() []ovhcloud.cloud.project.securityGroup.rule
   // Time the instance was created
   createdAt time
 }
@@ -486,6 +497,8 @@ private ovhcloud.cloud.project.securityGroup @defaults("name region") {
   resourceStatus string
   // Firewall rules of the security group
   rules() []ovhcloud.cloud.project.securityGroup.rule
+  // Instances the security group is attached to
+  instances() []ovhcloud.cloud.project.instance
   // Egress rules created automatically by OpenStack
   //
   // Each entry has the same keys as a rule: `direction`, `ethernetType`,

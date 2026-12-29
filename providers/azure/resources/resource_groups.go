@@ -74,6 +74,12 @@ func (a *mqlAzureSubscriptionResourcegroup) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the resource group scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionResourcegroup) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 // resourceGroupFanOutLimit bounds how many resource groups one lister asks at a
 // time. ARM throttles per subscription, so it stays small.
 const resourceGroupFanOutLimit = 10

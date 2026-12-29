@@ -31,7 +31,8 @@ var Config = plugin.Provider{
 			Long: fmt.Sprintf(`
 Use the linode provider to query the account settings, users, access tokens,
 instances, Cloud Firewalls, LKE clusters, NodeBalancers, Object Storage,
-volumes, domains, and events of a Linode (Akamai Cloud Computing) account.
+volumes, managed databases, domains, and events of a Linode (Akamai Cloud
+Computing) account.
 
 Authenticate with a personal access token. Read-only scopes are enough:
 

@@ -295,6 +295,23 @@ func TestFetchCamUserMfaFlags(t *testing.T) {
 	assert.Empty(t, mfaMethods(flags.ActionFlag))
 }
 
+func TestFetchCamAccountSummary(t *testing.T) {
+	// Synthetic: GetAccountSummary response shape from the SDK model
+	// (cam v20190116), with a different value in every count so a mistyped
+	// field shows; no target showed this.
+	api := newFakeAPI(t, func(action string, params map[string]any) string {
+		require.Equal(t, "GetAccountSummary", action)
+		return `{"Policies":6,"Roles":5,"Idps":1,"User":4,"Group":3,"Member":7,"IdentityProviders":2,"RequestId":"r"}`
+	})
+	summary, err := fetchCamAccountSummary(api.camClient(t))
+	require.NoError(t, err)
+	assert.Equal(t, uint64(4), u64(summary.User))
+	assert.Equal(t, uint64(3), u64(summary.Group))
+	assert.Equal(t, uint64(5), u64(summary.Roles))
+	assert.Equal(t, uint64(6), u64(summary.Policies))
+	assert.Equal(t, uint64(2), u64(summary.IdentityProviders))
+}
+
 func TestFetchCamBoundaryIDs(t *testing.T) {
 	// Synthetic: from https://www.tencentcloud.com/document/api/598/32222 (GetUserPermissionBoundary,
 	// GetRolePermissionBoundary). A user without a boundary answers with no

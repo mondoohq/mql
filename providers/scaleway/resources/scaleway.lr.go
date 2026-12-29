@@ -1121,6 +1121,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.vpc.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpc).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
 	},
+	"scaleway.vpc.aclIpv4Rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetAclIpv4Rules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.vpc.aclIpv4DefaultPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetAclIpv4DefaultPolicy()).ToDataRes(types.String)
+	},
+	"scaleway.vpc.aclIpv6Rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetAclIpv6Rules()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.vpc.aclIpv6DefaultPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayVpc).GetAclIpv6DefaultPolicy()).ToDataRes(types.String)
+	},
 	"scaleway.vpc.privateNetwork.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayVpcPrivateNetwork).GetId()).ToDataRes(types.String)
 	},
@@ -3534,6 +3546,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.vpc.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayVpc).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.aclIpv4Rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).AclIpv4Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.aclIpv4DefaultPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).AclIpv4DefaultPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.aclIpv6Rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).AclIpv6Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.vpc.aclIpv6DefaultPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayVpc).AclIpv6DefaultPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"scaleway.vpc.privateNetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8292,6 +8320,10 @@ type mqlScalewayVpc struct {
 	UpdatedAt                      plugin.TValue[*time.Time]
 	Project                        plugin.TValue[*mqlScalewayProject]
 	PrivateNetworks                plugin.TValue[[]any]
+	AclIpv4Rules                   plugin.TValue[[]any]
+	AclIpv4DefaultPolicy           plugin.TValue[string]
+	AclIpv6Rules                   plugin.TValue[[]any]
+	AclIpv6DefaultPolicy           plugin.TValue[string]
 }
 
 // createScalewayVpc creates a new instance of this resource
@@ -8395,6 +8427,30 @@ func (c *mqlScalewayVpc) GetPrivateNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.privateNetworks()
+	})
+}
+
+func (c *mqlScalewayVpc) GetAclIpv4Rules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclIpv4Rules, func() ([]any, error) {
+		return c.aclIpv4Rules()
+	})
+}
+
+func (c *mqlScalewayVpc) GetAclIpv4DefaultPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AclIpv4DefaultPolicy, func() (string, error) {
+		return c.aclIpv4DefaultPolicy()
+	})
+}
+
+func (c *mqlScalewayVpc) GetAclIpv6Rules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclIpv6Rules, func() ([]any, error) {
+		return c.aclIpv6Rules()
+	})
+}
+
+func (c *mqlScalewayVpc) GetAclIpv6DefaultPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AclIpv6DefaultPolicy, func() (string, error) {
+		return c.aclIpv6DefaultPolicy()
 	})
 }
 
