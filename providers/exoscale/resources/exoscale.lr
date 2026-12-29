@@ -793,6 +793,37 @@ private exoscale.sks.cluster @defaults("name zone version state") {
   // space). An empty allowedNetworks blocks every client. Null when the API
   // reports no allow-list.
   internetReachable() bool
+  // Whether Exoscale still offers the Kubernetes version of the control plane
+  //
+  // True when the catalog of SKS versions Exoscale offers in the cluster's
+  // zone holds a version of the same Kubernetes minor release as version
+  // (1.31 for 1.31.4). The patch level is not compared, so a cluster that is
+  // behind on patches of an offered minor release still reads true. False
+  // when no offered version shares the minor release, which means the control
+  // plane runs a Kubernetes release Exoscale has retired. Null when the
+  // catalog is empty or the cluster's version is not a Kubernetes version
+  // number.
+  versionSupported() bool
+  // Newest Kubernetes version Exoscale offers for SKS clusters
+  //
+  // The highest version in the catalog of SKS versions offered in the
+  // cluster's zone, for example 1.33.2. Compare it with version to find
+  // clusters that can be upgraded. Null when the catalog is empty.
+  latestAvailableVersion() string
+  // Kubernetes API resources in use that Kubernetes has deprecated
+  //
+  // One entry per deprecated Kubernetes API the cluster's workloads or
+  // clients still call. Each entry holds `group` (the API group, empty for
+  // the core group), `version` (the API version, for example v1beta1),
+  // `resource`, `subresource` (empty when the resource itself is meant), and
+  // `removedRelease` (the Kubernetes release that removes the API, for
+  // example 1.32). Empty when the cluster uses no deprecated API.
+  deprecatedResources() []dict
+  // Whether the cluster still uses deprecated Kubernetes API resources
+  //
+  // True when deprecatedResources has at least one entry. Such a cluster
+  // breaks on an upgrade to the release named in an entry's `removedRelease`.
+  usesDeprecatedResources() bool
 }
 
 // Exoscale SKS node pool
