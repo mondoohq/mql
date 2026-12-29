@@ -14,7 +14,7 @@ var Config = plugin.Provider{
 	// The foundation is the one kind of asset this provider hands out (ADR 031).
 	Root:    "cloudfoundry",
 	ID:      "go.mondoo.com/mql/providers/cloudfoundry",
-	Version: "14.1.0",
+	Version: "14.1.1",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
