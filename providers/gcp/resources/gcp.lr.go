@@ -13927,6 +13927,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.alloydbService.instance.outboundPublicIpAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetOutboundPublicIpAddresses()).ToDataRes(types.Array(types.String))
 	},
+	"gcp.project.alloydbService.instance.outboundPublicIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetOutboundPublicIpEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.authorizedExternalNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetAuthorizedExternalNetworks()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.alloydbService.instance.hasOpenAuthorizedNetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetHasOpenAuthorizedNetworks()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.instance.sslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetSslMode()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.instance.connectorsRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetConnectorsRequired()).ToDataRes(types.Bool)
+	},
 	"gcp.project.alloydbService.instance.databaseFlags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceInstance).GetDatabaseFlags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -41033,6 +41051,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.alloydbService.instance.outboundPublicIpAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceInstance).OutboundPublicIpAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.outboundPublicIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).OutboundPublicIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.authorizedExternalNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).AuthorizedExternalNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.hasOpenAuthorizedNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).HasOpenAuthorizedNetworks, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.sslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).SslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.instance.connectorsRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceInstance).ConnectorsRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.alloydbService.instance.databaseFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -95566,6 +95608,12 @@ type mqlGcpProjectAlloydbServiceInstance struct {
 	NetworkConfig                  plugin.TValue[any]
 	EnablePublicIp                 plugin.TValue[bool]
 	OutboundPublicIpAddresses      plugin.TValue[[]any]
+	OutboundPublicIpEnabled        plugin.TValue[bool]
+	AuthorizedExternalNetworks     plugin.TValue[[]any]
+	HasOpenAuthorizedNetworks      plugin.TValue[bool]
+	InternetReachable              plugin.TValue[bool]
+	SslMode                        plugin.TValue[string]
+	ConnectorsRequired             plugin.TValue[bool]
 	DatabaseFlags                  plugin.TValue[map[string]any]
 	Labels                         plugin.TValue[map[string]any]
 	QueryInsightsConfig            plugin.TValue[any]
@@ -95684,6 +95732,34 @@ func (c *mqlGcpProjectAlloydbServiceInstance) GetEnablePublicIp() *plugin.TValue
 
 func (c *mqlGcpProjectAlloydbServiceInstance) GetOutboundPublicIpAddresses() *plugin.TValue[[]any] {
 	return &c.OutboundPublicIpAddresses
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetOutboundPublicIpEnabled() *plugin.TValue[bool] {
+	return &c.OutboundPublicIpEnabled
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetAuthorizedExternalNetworks() *plugin.TValue[[]any] {
+	return &c.AuthorizedExternalNetworks
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetHasOpenAuthorizedNetworks() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasOpenAuthorizedNetworks, func() (bool, error) {
+		return c.hasOpenAuthorizedNetworks()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetSslMode() *plugin.TValue[string] {
+	return &c.SslMode
+}
+
+func (c *mqlGcpProjectAlloydbServiceInstance) GetConnectorsRequired() *plugin.TValue[bool] {
+	return &c.ConnectorsRequired
 }
 
 func (c *mqlGcpProjectAlloydbServiceInstance) GetDatabaseFlags() *plugin.TValue[map[string]any] {
