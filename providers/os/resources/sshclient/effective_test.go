@@ -118,4 +118,11 @@ func TestEffectiveCommand(t *testing.T) {
 
 	_, err = EffectiveCommand(`C:\Users\%USERNAME%\.ssh\config`, true, shared.ShellEscape)
 	assert.Error(t, err)
+
+	// Synthetic: PowerShell ends a double-quoted string at a typographic
+	// double quote, and cmd.exe ends the command at a line break.
+	for _, c := range []string{"\u201c", "\u201d", "\u201e", "\r", "\n"} {
+		_, err = EffectiveCommand("C:\\ssh\\my"+c+"config", true, shared.ShellEscape)
+		assert.Error(t, err, "%q", c)
+	}
 }

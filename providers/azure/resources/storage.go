@@ -1331,6 +1331,15 @@ func getStorageAccount(id string, runtime *plugin.Runtime, azureConnection *conn
 	if subscriptionID == "" {
 		subscriptionID = azureConnection.SubId()
 	}
+
+	// One account often receives the diagnostic settings of a whole
+	// subscription, so answer from the account list, which one call returns.
+	if listed, ok := lookupInServiceList(runtime, ResourceAzureSubscriptionStorageService,
+		func(s *mqlAzureSubscriptionStorageService) *plugin.TValue[[]any] { return s.GetAccounts() },
+		id).(*mqlAzureSubscriptionStorageServiceAccount); ok {
+		return listed, nil
+	}
+
 	client, err := storage.NewAccountsClient(subscriptionID, azureConnection.Token(), &arm.ClientOptions{
 		ClientOptions: azureConnection.ClientOptions(),
 	})

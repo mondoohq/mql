@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/azuredevops/internal/fakeado"
@@ -78,6 +79,7 @@ func TestVerifyExplainsARejectedCredential(t *testing.T) {
 		assert.Contains(t, err.Error(), "AZURE_DEVOPS_TOKEN")
 		assert.NotContains(t, err.Error(), "a-token-the-server-refuses", "the error never echoes the secret")
 		assert.True(t, IsUnauthorized(err), "the cause stays inspectable")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
 	})
 
 	t.Run("entra", func(t *testing.T) {
@@ -102,6 +104,7 @@ func TestVerifyExplainsAnUnknownOrganization(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `organization "no-such-org" was not found`)
 	assert.True(t, IsNotFound(err), "the cause stays inspectable")
+	assert.ErrorIs(t, err, llx.ErrNotFound)
 }
 
 func TestVerifyExplainsACredentialThatMayNotReadTheOrganization(t *testing.T) {
@@ -121,6 +124,7 @@ func TestVerifyExplainsACredentialThatMayNotReadTheOrganization(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "may not read organization")
 	assert.True(t, IsNoAccess(err))
+	assert.ErrorIs(t, err, llx.ErrForbidden)
 	assert.False(t, IsUnauthorized(err))
 }
 

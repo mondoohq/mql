@@ -90,7 +90,7 @@ func (r *mqlAlicloudPrivatelink) listServices(region string) ([]*mqlAlicloudPriv
 	for {
 		resp, err := client.ListVpcEndpointServices(req)
 		if err != nil {
-			return nil, classifyAlicloudError(err, "privatelink:ListVpcEndpointServices")
+			return nil, pageError(req.NextToken == nil, classifyAlicloudError(err, "privatelink:ListVpcEndpointServices"))
 		}
 		if resp == nil || resp.Body == nil {
 			break
@@ -153,18 +153,21 @@ func (r *mqlAlicloudPrivatelink) endpointServices() ([]any, error) {
 		return nil, err
 	}
 	res := []any{}
+	sweep := newRegionSweep("PrivateLink", "privatelink:ListVpcEndpointServices")
 	for _, region := range regions {
 		services, err := r.servicesIn(region)
 		if err != nil {
-			// a denied or unavailable region is a partial result; keep the others
-			logSkippedRegion(err, "PrivateLink", region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		for _, s := range services {
 			res = append(res, s)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.EndpointServices)
 }
 
 func (r *mqlAlicloudPrivatelinkEndpointService) id() (string, error) {
@@ -300,6 +303,7 @@ func (r *mqlAlicloudPrivatelink) endpoints() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("PrivateLink endpoint", "privatelink:ListVpcEndpoints")
 	for _, region := range regions {
 		client, err := conn.PrivateLinkClient(region)
 		if err != nil {
@@ -309,19 +313,15 @@ func (r *mqlAlicloudPrivatelink) endpoints() ([]any, error) {
 			RegionId:   new(region),
 			MaxResults: tea.Int32(privateLinkPageSize),
 		}
-		firstPage := true
 		for {
 			resp, err := client.ListVpcEndpoints(req)
 			if err != nil {
-				// A first-page error is a region the credential cannot read;
-				// keep the other regions. A later-page error is real.
-				if firstPage {
-					logSkippedRegion(err, "PrivateLink", region)
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, classifyAlicloudError(err, "privatelink:ListVpcEndpoints")
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -341,7 +341,7 @@ func (r *mqlAlicloudPrivatelink) endpoints() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Endpoints)
 }
 
 func newPrivateLinkEndpoint(runtime *plugin.Runtime, region string, e *privatelinkclient.ListVpcEndpointsResponseBodyEndpoints) (*mqlAlicloudPrivatelinkEndpoint, error) {

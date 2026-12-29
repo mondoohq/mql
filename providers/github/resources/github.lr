@@ -305,8 +305,9 @@ github.organization @defaults("login name") @root {
   deployKeysEnabledForRepositories bool
   // Whether contributors blocked by secret scanning push protection are shown a custom link
   //
-  // Null when the token lacks organization owner access.
-  secretScanningPushProtectionCustomLinkEnabled bool
+  // Deprecated in favor of secretScanningPushProtectionCustomLink, which holds
+  // the link itself. Null when the token lacks organization owner access.
+  secretScanningPushProtectionCustomLinkEnabled @maturity("deprecated") @replaced_by("github.organization.secretScanningPushProtectionCustomLink") bool
   // Link shown to contributors blocked by secret scanning push protection
   //
   // Null when no custom link is set or the token lacks organization owner access.
@@ -370,6 +371,28 @@ github.organization @defaults("login name") @root {
   // enforced in addition to any ruleset defined on an individual repository,
   // so a repository's effective protections are the union of both.
   rulesets() []github.repositoryRuleset
+  // Pushes evaluated against rules in the organization's repositories in the last month
+  //
+  // Requires GitHub Enterprise. Null when the plan does not include it or the
+  // token may not read it.
+  ruleSuites() []github.ruleSuite
+  // Security campaigns of the organization
+  //
+  // Null when campaigns are not available or the token may not read them.
+  campaigns() []github.campaign
+  // Text of the announcement banner shown to the organization's members
+  //
+  // Requires GitHub Enterprise Cloud. Null when no banner is set or it cannot
+  // be read.
+  announcement() string
+  // Time the announcement banner expires
+  //
+  // Null when no banner is set, it does not expire, or it cannot be read.
+  announcementExpiresAt() time
+  // Whether users can dismiss the announcement banner
+  //
+  // Null when no banner is set or it cannot be read.
+  announcementUserDismissible() bool
   // Claims added to the subject of OIDC tokens issued to workflows
   //
   // Claim names the organization adds to the `sub` claim of the OpenID Connect
@@ -725,7 +748,9 @@ private github.organization.customRole @defaults("id name baseRole") {
   baseRole string
   // Permission identifiers granted by the role (e.g., repository.read, team.admin)
   permissions []string
-  // Origin of the role (e.g., Organization, Enterprise)
+  // Origin of the role
+  //
+  // One of Organization, Enterprise, or Predefined.
   source string
   // Role creation time
   createdAt time
@@ -928,6 +953,15 @@ private github.organization.copilot @defaults("seatManagementSetting seatsTotal"
   contentExclusion() dict
   // Per-user Copilot seat assignments
   seats() []github.organization.copilot.seat
+  // Which repositories may use the Copilot coding agent
+  //
+  // One of all, selected, or none. Null when the setting cannot be read.
+  codingAgentEnabledRepositories() string
+  // Repositories allowed to use the Copilot coding agent
+  //
+  // The list in force when codingAgentEnabledRepositories is selected. Null for
+  // any other setting, where no list applies, or when the list cannot be read.
+  codingAgentSelectedRepositories() []github.repository
 }
 
 // GitHub Copilot Space
@@ -955,6 +989,15 @@ private github.organization.copilotSpace @defaults("name number baseRole") {
   createdAt time
   // Time the space was last updated
   updatedAt time
+  // Users and teams given access to the space
+  //
+  // Null when the token may not read them.
+  collaborators() []github.copilotSpaceCollaborator
+  // Repositories, files, issues and other content attached to the space
+  //
+  // Anyone with access to the space can use this content through Copilot. Null
+  // when the token may not read it.
+  resources() []github.copilotSpaceResource
 }
 
 // GitHub Copilot seat assignment
@@ -1284,8 +1327,10 @@ github.repository @defaults("fullName") @root {
   topics []string
   // Repository language
   language string
-  // Number of users watching the repository
-  watchersCount int
+  // Number of users who starred the repository
+  //
+  // Deprecated in favor of stargazersCount, which reports the same value.
+  watchersCount @maturity("deprecated") @replaced_by("github.repository.stargazersCount") int
   // Number of repository forks
   forksCount int
   // Number of repository stargazers
@@ -1327,7 +1372,11 @@ github.repository @defaults("fullName") @root {
   // Whether the repository has pages
   hasPages bool
   // Whether the repository has downloads
-  hasDownloads bool
+  //
+  // Deprecated in favor of releases, which replaced repository downloads on
+  // GitHub. GitHub removes this setting from its REST API with version
+  // 2026-03-10. Null when GitHub does not report it.
+  hasDownloads @maturity("deprecated") bool
   // Whether the repository has discussions
   hasDiscussions bool
   // Whether the repository has pull requests enabled
@@ -1478,6 +1527,21 @@ github.repository @defaults("fullName") @root {
   webCommitSignoffRequired bool
   // Repository rulesets
   rulesets() []github.repositoryRuleset
+  // Pushes evaluated against the repository's rules in the last month
+  //
+  // Each entry is one push with the outcome of every rule that applied. A
+  // `result` of bypass marks a push that a rule would have blocked but that
+  // went through because the actor may bypass the rule. GitHub keeps no longer
+  // history. Null when the token may not read it.
+  ruleSuites() []github.ruleSuite
+  // Hash algorithm of the repository's Git objects
+  //
+  // One of sha1 or sha256. Null when it cannot be read.
+  hashAlgorithm() string
+  // GitHub Actions concurrency groups that are active now
+  //
+  // Null when the token may not read them.
+  concurrencyGroups() []github.concurrencyGroup
   // GitHub Actions settings for this repository
   actionsSettings() github.repositoryActionsSettings
   // Deploy keys configured on the repository
@@ -2050,6 +2114,14 @@ private github.repositoryActionsSettings @defaults("allowedActions") {
   //
   // Null when the setting cannot be read.
   artifactRetentionMaxDays() int
+  // Longest time, in days, that GitHub Actions caches can be kept
+  //
+  // Null when the setting cannot be read.
+  cacheRetentionMaxDays() int
+  // Largest total size, in GB, of the repository's GitHub Actions caches
+  //
+  // Null when the setting cannot be read.
+  cacheSizeMaxGb() int
 }
 
 // GitHub Actions settings for an organization
@@ -2545,6 +2617,27 @@ private github.branchRules @defaults("requiresPullRequest requiredApprovingRevie
   requiresMergeQueue bool
   // IDs of the rulesets the rules come from
   rulesetIds []int
+  // Whether changes that cannot be attributed to a user need an extra approval
+  requireExtraApprovalForUnattributedChanges bool
+  // Whether code quality results must pass before merging
+  requiresCodeQuality bool
+  // Lowest code quality severity that blocks a merge, the strictest any ruleset sets
+  //
+  // One of errors, warnings, notes, or all. Null when no ruleset requires code
+  // quality results.
+  codeQualitySeverity string
+  // Whether a code coverage threshold must be met before merging
+  requiresCodeCoverage bool
+  // Code coverage a pull request needs, in percent, the highest any ruleset requires
+  //
+  // Null when no ruleset sets a minimum.
+  minimumCodeCoverage float
+  // Largest drop in code coverage a pull request may cause, in percentage points, the lowest any ruleset allows
+  //
+  // Null when no ruleset limits the drop.
+  maximumCodeCoverageDrop float
+  // Whether license compliance scanning must pass before merging
+  requiresLicenseComplianceScanning bool
 }
 
 // GitHub branch protection rule
@@ -2782,9 +2875,15 @@ private github.mergeRequest @defaults("id state") {
   requestedTeams []github.team
   // SHA of the merge commit
   //
-  // For an open pull request, the test merge commit GitHub created. Null when
-  // GitHub has not created one.
-  mergeCommitSha string
+  // Deprecated in favor of merged and mergedAt, which report whether and when
+  // the pull request was merged. No field replaces the SHA itself, which GitHub
+  // removes from its REST API with version 2026-03-10. For an open pull request,
+  // the test merge commit GitHub created. Null when GitHub has not created one.
+  mergeCommitSha @maturity("deprecated") string
+  // Artifacts attached to the pull request
+  //
+  // Null when the token may not read them.
+  artifacts() []github.mergeRequestArtifact
 }
 
 // GitHub pull request review
@@ -2985,6 +3084,10 @@ private github.issue @defaults("title") {
   locked bool
   // Issue milestone
   milestone github.milestone
+  // Artifacts attached to the issue
+  //
+  // Null when the token may not read them.
+  artifacts() []github.issueArtifact
 }
 
 // GitHub Dependabot alert
@@ -3045,6 +3148,17 @@ private github.dependabotAlert @defaults("number state severity") {
   dismissedReason string
   // Comment on dismissal
   dismissedComment string
+  // Users assigned to the alert
+  assignees() []github.user
+  // State of the request to dismiss the alert
+  //
+  // For example pending, approved, or rejected. Null when nobody asked for a
+  // dismissal, which only delegated alert dismissal requires.
+  dismissalRequestStatus string
+  // Time the dismissal was requested, null without a dismissal request
+  dismissalRequestedAt time
+  // User who asked to dismiss the alert, null without a dismissal request
+  dismissalRequestedBy() github.user
 }
 
 // GitHub secret scanning alert
@@ -3188,6 +3302,14 @@ private github.codeScanningAlert @defaults("number state") {
   // `end_line`, `start_column`, `end_column`), `html_url`, and
   // `classifications`.
   mostRecentInstance dict
+  // User who approved the request to dismiss the alert
+  //
+  // Null when the dismissal needed no approval or the alert is not dismissed.
+  dismissalApprovedBy() github.user
+  // Users assigned to the alert
+  assignees() []github.user
+  // Pull requests linked to the alert to fix it
+  linkedMergeRequests() []github.mergeRequest
 }
 
 // GitHub organization audit log entry
@@ -3995,6 +4117,10 @@ private github.repositorySecurityAdvisory @defaults("ghsaId severity state") {
   cvssScore float
   // CVSS vector string
   cvssVector string
+  // CVSS v4 base score, null when the advisory has no CVSS v4 assessment
+  cvssV4Score float
+  // CVSS v4 vector string, null when the advisory has no CVSS v4 assessment
+  cvssV4Vector string
   // CWE IDs the vulnerability is classified under
   cweIds []string
   // Time the advisory was created
@@ -4275,4 +4401,210 @@ private github.team.idpGroup @defaults("name") {
   name string
   // Group description
   description string
+}
+
+// GitHub rule suite
+//
+// Record of one push evaluated against the rulesets and branch protection of a
+// repository. The `result` field tells pushes that met every rule from pushes
+// that were blocked or that bypassed a rule, and `ruleEvaluations` names the
+// rules behind it. Use it to find who bypassed branch protection and when.
+private github.ruleSuite @defaults("result ref pushedAt") {
+  // Rule suite ID
+  id int
+  // User who pushed, null when GitHub names no user, as for a deploy key
+  actor() github.user
+  // Repository that was pushed to
+  repository() github.repository
+  // Git ref that was pushed to, for example refs/heads/main
+  ref string
+  // Commit SHA of the ref before the push
+  beforeSha string
+  // Commit SHA of the ref after the push
+  afterSha string
+  // Time of the push
+  pushedAt time
+  // Outcome of the rules that are enforced
+  //
+  // One of pass, fail, or bypass.
+  result string
+  // Outcome of the rules in evaluate mode
+  //
+  // One of pass, fail, or bypass. Null when no evaluate-mode rule applied.
+  evaluationResult() string
+  // Outcome of each rule that applied to the push
+  ruleEvaluations() []github.ruleEvaluation
+}
+
+// Outcome of one rule for a push
+private github.ruleEvaluation @defaults("ruleType result enforcement") {
+  // Type of the rule, for example pull_request, deletion, or required_status_checks
+  ruleType string
+  // Outcome of the rule, either pass or fail
+  result string
+  // Enforcement of the rule
+  //
+  // One of active, evaluate, or `deleted ruleset`.
+  enforcement string
+  // Explanation of the outcome, null when GitHub gives none
+  details string
+  // Where the rule is defined, for example ruleset or protected_branch
+  sourceType string
+  // Name of the ruleset that defines the rule, null for branch protection
+  sourceName string
+  // Ruleset that defines the rule
+  //
+  // Null for branch protection, for a deleted ruleset, and for a ruleset the
+  // token may not read.
+  ruleset() github.repositoryRuleset
+}
+
+// GitHub security campaign
+//
+// Time-boxed effort to fix a set of security alerts across an organization's
+// repositories, with its due date (`endsAt`), the people in charge, and how
+// many alerts are still open. Use it to find overdue campaigns.
+private github.campaign @defaults("number name state endsAt") {
+  // Campaign number, unique within the organization
+  number int
+  // Campaign name
+  name string
+  // Campaign description
+  description string
+  // Campaign state, either open or closed
+  state string
+  // Contact link of the campaign, null when none is set
+  contactLink string
+  // Time the campaign was created
+  createdAt time
+  // Time the campaign was last updated
+  updatedAt time
+  // Time the campaign was published, null while it is a draft
+  publishedAt time
+  // Time the campaign is due
+  endsAt time
+  // Time the campaign was closed, null while it is open
+  closedAt time
+  // Number of open alerts in the campaign, null when GitHub does not report it
+  openAlertCount int
+  // Number of closed alerts in the campaign, null when GitHub does not report it
+  closedAlertCount int
+  // Number of alerts in the campaign that are being worked on, null when GitHub does not report it
+  inProgressAlertCount int
+  // Users who manage the campaign
+  managers() []github.user
+  // Teams that manage the campaign
+  teamManagers() []github.team
+}
+
+// GitHub Actions concurrency group
+//
+// Named group in which GitHub Actions runs one workflow run or job at a time,
+// with the runs and jobs that hold or wait for it now. Use it to check that
+// deployments to an environment are serialized.
+private github.concurrencyGroup @defaults("name lastAcquiredAt") {
+  // Name of the group
+  name string
+  // Time a run or job last took the group
+  lastAcquiredAt time
+  // Workflow runs and jobs that hold or wait for the group
+  //
+  // Null when the group ended since it was listed.
+  members() []github.concurrencyGroupMember
+}
+
+// Workflow run or job in a GitHub Actions concurrency group
+private github.concurrencyGroupMember @defaults("runName jobName status position") {
+  // Name of the workflow run
+  runName string
+  // Name of the job, null when the whole run is in the group
+  jobName string
+  // Whether the run or job holds the group or waits for it, for example in_progress or pending
+  status string
+  // Position in the queue of the group, null when GitHub does not report it
+  position int
+  // Workflow run
+  run() github.workflow.run
+}
+
+// User or team with access to a Copilot Space
+private github.copilotSpaceCollaborator @defaults("actorType role") {
+  // Type of the collaborator, either User or Team
+  actorType string
+  // Access of the collaborator to the space, for example reader, writer, or admin
+  role string
+  // User with access, null for a team
+  user() github.user
+  // Team with access, null for a user
+  team() github.team
+}
+
+// Content attached to a Copilot Space
+private github.copilotSpaceResource @defaults("resourceType name filePath") {
+  // Resource ID
+  id int
+  // Type of the content, for example repository, github_file, github_issue, or free_text
+  resourceType string
+  // Name of the content, null when it has none
+  name string
+  // Path of an attached repository file, null for other content
+  filePath string
+  // Number of an attached issue or pull request, null for other content
+  number int
+  // Repository the content comes from, null for uploaded and free text content
+  repository() github.repository
+  // Time the content was attached
+  createdAt time
+  // Time the content was last updated
+  updatedAt time
+}
+
+// Artifact attached to a GitHub issue
+private github.issueArtifact @defaults("number type name") {
+  // Artifact ID
+  id int
+  // Artifact number within the issue
+  number int
+  // Artifact type
+  type string
+  // Artifact name
+  name string
+  // Artifact description
+  description string
+  // Artifact text
+  body string
+  // Web URL
+  htmlUrl string
+  // Time the artifact was created
+  createdAt time
+  // Time the artifact was last updated
+  updatedAt time
+  // User who created the artifact
+  createdBy() github.user
+  // User who last updated the artifact, null when nobody has
+  updatedBy() github.user
+}
+
+// Artifact attached to a GitHub pull request
+private github.mergeRequestArtifact @defaults("number type name") {
+  // Artifact ID
+  id int
+  // Artifact number within the pull request
+  number int
+  // Artifact type
+  type string
+  // Artifact name
+  name string
+  // Artifact text
+  body string
+  // SHA of the commit the artifact belongs to, null when it belongs to none
+  commitSha string
+  // Time the artifact was created
+  createdAt time
+  // Time the artifact was last updated
+  updatedAt time
+  // User who created the artifact
+  createdBy() github.user
+  // User who last updated the artifact, null when nobody has
+  updatedBy() github.user
 }

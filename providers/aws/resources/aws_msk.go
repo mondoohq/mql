@@ -458,6 +458,13 @@ func initAwsMskCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		args["__id"] = llx.StringData(arnVal)
 		return args, nil, nil
 	}
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsMskCluster, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Kafka(parsed.Region)
 	out, err := svc.DescribeClusterV2(context.Background(), &kafka.DescribeClusterV2Input{ClusterArn: &arnVal})

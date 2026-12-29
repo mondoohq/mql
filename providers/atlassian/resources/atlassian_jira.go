@@ -664,24 +664,33 @@ func (a *mqlAtlassianJira) auditRecords() ([]any, error) {
 	jiraClient := conn.Client()
 
 	res := []any{}
-	offset := 0
-	// Safety bound to guard against misbehaving servers that never signal end-of-results.
+	// Records past this offset are not read.
 	const maxOffset = 100000
 
-	for offset < maxOffset {
-		page, _, err := jiraClient.Audit.Get(context.Background(), nil, offset, JIRA_SEARCH_MAX_RESULTS)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil {
-			break
-		}
-
-		for _, record := range page.Records {
-			if record == nil {
-				continue
+	err := walkListPages("the list of Jira audit records",
+		func(record *models.AuditRecordScheme) string {
+			if record.ID == 0 {
+				return ""
 			}
-
+			return strconv.Itoa(record.ID)
+		},
+		func(offset int) (listPage[models.AuditRecordScheme], error) {
+			page, _, err := jiraClient.Audit.Get(context.Background(), nil, offset, JIRA_SEARCH_MAX_RESULTS)
+			if err != nil || page == nil {
+				return listPage[models.AuditRecordScheme]{}, err
+			}
+			// The audit log has no isLast. A full page is always followed by
+			// another request, also when it reaches the total, in case the
+			// total counts only this page.
+			limit := JIRA_SEARCH_MAX_RESULTS
+			if page.Limit > 0 && page.Limit < limit {
+				limit = page.Limit
+			}
+			res := jiraListPage(page.Records, offset, false, page.Total)
+			res.more = (res.more || len(page.Records) >= limit) && res.next < maxOffset
+			return res, nil
+		},
+		func(record *models.AuditRecordScheme) error {
 			var createdAt *time.Time
 			if record.Created != "" {
 				// Audit records use RFC3339-ish timestamps; tolerate parse failures.
@@ -747,15 +756,13 @@ func (a *mqlAtlassianJira) auditRecords() ([]any, error) {
 
 			mqlAuditRecord, err := CreateResource(a.MqlRuntime, "atlassian.jira.auditRecord", args)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlAuditRecord)
-		}
-
-		offset += len(page.Records)
-		if len(page.Records) < JIRA_SEARCH_MAX_RESULTS {
-			break
-		}
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -971,19 +978,16 @@ func (a *mqlAtlassianJiraProject) versions() ([]any, error) {
 	}
 
 	res := []any{}
-	startAt := 0
-	for {
-		page, _, err := jiraClient.Project.Version.Search(context.Background(), projectKey, nil, startAt, JIRA_SEARCH_MAX_RESULTS)
-		if err != nil {
-			return nil, err
-		}
-		if page == nil || len(page.Values) == 0 {
-			break
-		}
-		for _, v := range page.Values {
-			if v == nil {
-				continue
+	err := walkListPages("the list of Jira project versions",
+		func(v *models.VersionScheme) string { return v.ID },
+		func(startAt int) (listPage[models.VersionScheme], error) {
+			page, _, err := jiraClient.Project.Version.Search(context.Background(), projectKey, nil, startAt, JIRA_SEARCH_MAX_RESULTS)
+			if err != nil || page == nil {
+				return listPage[models.VersionScheme]{}, err
 			}
+			return jiraListPage(page.Values, startAt, page.IsLast, page.Total), nil
+		},
+		func(v *models.VersionScheme) error {
 			mqlVersion, err := CreateResource(a.MqlRuntime, "atlassian.jira.project.version",
 				map[string]*llx.RawData{
 					"id":          llx.StringData(v.ID),
@@ -996,14 +1000,13 @@ func (a *mqlAtlassianJiraProject) versions() ([]any, error) {
 					"overdue":     llx.BoolData(v.Overdue),
 				})
 			if err != nil {
-				return nil, err
+				return err
 			}
 			res = append(res, mqlVersion)
-		}
-		if page.IsLast || len(page.Values) < JIRA_SEARCH_MAX_RESULTS {
-			break
-		}
-		startAt += len(page.Values)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return res, nil
 }

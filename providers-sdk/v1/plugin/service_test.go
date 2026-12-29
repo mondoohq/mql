@@ -500,12 +500,16 @@ func TestHeartbeatWatchdog_SurvivesSuspend(t *testing.T) {
 	armed := make(chan struct{})
 	original := watchdogNow
 	watchdogNow = func() time.Time {
+		// Take the reading before signalling: the test freezes the clock as
+		// soon as armed closes, and a first reading that already included
+		// the hour would hide the suspend from the watchdog.
+		now := time.Now().Add(time.Duration(frozen.Load()))
 		// NewService reads the clock, then Heartbeat, then the watchdog it
 		// starts: the third read is the watchdog's own first reading
 		if calls.Add(1) == 3 {
 			close(armed)
 		}
-		return time.Now().Add(time.Duration(frozen.Load()))
+		return now
 	}
 	t.Cleanup(func() { watchdogNow = original })
 

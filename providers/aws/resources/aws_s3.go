@@ -222,6 +222,13 @@ func initAwsS3Bucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 	log.Debug().Str("arn", arnVal).Msg("init s3 bucket with arn")
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsS3Bucket, arnVal); cached != nil {
+		return args, cached, nil
+	}
+
 	// A single HeadBucket confirms existence without listing every bucket in
 	// every region. It is possible for a resource to reference a
 	// non-existent/deleted bucket; recording exists=false lets per-bucket field

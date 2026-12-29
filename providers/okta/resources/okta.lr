@@ -18,6 +18,18 @@ option root = "okta"
 okta @root {
   // Okta users
   users() []okta.user
+  // Users Okta lists as holding an administrator role
+  //
+  // Read from the org's list of users with role assignments, which names the
+  // administrators without asking for the roles of every account. Okta does
+  // not document whether the list includes users who are administrators only
+  // through a group, so a user missing here is not proof that the account has
+  // no administrator rights. Read `groups` with their `roles` and `members`
+  // to cover administrator rights granted through groups. OAuth 2.0 service
+  // clients that hold roles are not users and are not listed; read
+  // `applications` with their `adminRoles` for those. Needs the
+  // `okta.roles.read` scope.
+  adminUsers() []okta.adminUser
   // Okta groups
   groups() []okta.group
   // Okta group rules
@@ -352,6 +364,27 @@ private okta.user @defaults("profile['email']" ){
   blocks() []dict
 }
 
+// Okta user holding an administrator role
+//
+// One entry of the org's list of users with role assignments, selected by the
+// `id` of the account. The `roles` field lists the administrator roles the
+// account holds and `user` resolves the account itself, so an audit can find
+// the super administrators first and then check the status, last sign-in and
+// enrolled factors of only those accounts.
+private okta.adminUser @defaults("id") {
+  // Unique identifier of the user account
+  id string
+  // Administrator roles the user holds
+  //
+  // The `assignmentType` of a role is USER when it is assigned to the account
+  // and GROUP when the account holds it through a group.
+  roles() []okta.role
+  // Account that holds the roles
+  //
+  // Null when the org no longer has the account.
+  user() okta.user
+}
+
 // Application available to an Okta user
 //
 // One application on a user's dashboard, together with the assignment that put
@@ -566,7 +599,9 @@ private okta.authenticator.aaguid @defaults("name aaguid") {
 // tokens, tokens nearing expiry, and tokens that have gone unused. The
 // `lastUpdated` timestamp doubles as the last-used time, `expiresAt` and
 // `tokenWindow` describe the token's lifetime, and `user` resolves the
-// Okta account the token acts on behalf of.
+// Okta account the token acts on behalf of. `networkConnection` tells
+// whether the token works from any address or only from selected network
+// zones.
 private okta.api.token @defaults("name") {
   // Unique identifier of the API token
   id string
@@ -584,6 +619,34 @@ private okta.api.token @defaults("name") {
   tokenWindow string
   // The user the token belongs to
   user() okta.user
+  // Where the token can be used from
+  //
+  // ANYWHERE when the token works from any IP address, or ZONE when network
+  // zones limit it, in which case `networkInclude` and `networkExclude` name
+  // the zones. Null when Okta reports no network condition for the token.
+  networkConnection string
+  // Network zones the token can be used from, as Okta reports them
+  //
+  // Zone ids, or a keyword that stands for more than one zone. Empty when the
+  // condition names none, null when Okta reports no network condition.
+  networkInclude []string
+  // Network zones the token cannot be used from, as Okta reports them
+  //
+  // Zone ids, or a keyword that stands for more than one zone. Empty when the
+  // condition names none, null when Okta reports no network condition.
+  networkExclude []string
+  // Network zones the token can be used from
+  //
+  // The zones that `networkInclude` names by id. An entry that is a keyword,
+  // or the id of a zone the org no longer has, is only in `networkInclude`.
+  // Null when Okta reports no network condition.
+  includedNetworks() []okta.network
+  // Network zones the token cannot be used from
+  //
+  // The zones that `networkExclude` names by id. An entry that is a keyword,
+  // or the id of a zone the org no longer has, is only in `networkExclude`.
+  // Null when Okta reports no network condition.
+  excludedNetworks() []okta.network
 }
 
 // Okta administrative role assigned to a user or group

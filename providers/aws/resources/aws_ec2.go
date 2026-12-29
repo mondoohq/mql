@@ -259,6 +259,63 @@ func (a *mqlAwsEc2) eips() ([]any, error) {
 	return res, nil
 }
 
+func (a *mqlAwsEc2) networkInterfaces() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := []any{}
+	poolOfJobs := jobpool.CreatePool(a.getNetworkInterfaces(conn), 5)
+	poolOfJobs.Run()
+
+	if poolOfJobs.HasErrors() {
+		return nil, poolOfJobs.GetErrors()
+	}
+	for i := range poolOfJobs.Jobs {
+		res = append(res, poolOfJobs.Jobs[i].Result.([]any)...)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsEc2) getNetworkInterfaces(conn *connection.AwsConnection) []*jobpool.Job {
+	tasks := make([]*jobpool.Job, 0)
+
+	regions, err := conn.Regions()
+	if err != nil {
+		return []*jobpool.Job{{Err: err}}
+	}
+	for _, region := range regions {
+		f := func() (jobpool.JobResult, error) {
+			log.Debug().Msgf("ec2>getNetworkInterfaces>calling aws with region %s", region)
+
+			svc := conn.Ec2(region)
+			ctx := context.Background()
+			res := []any{}
+
+			paginator := ec2.NewDescribeNetworkInterfacesPaginator(svc, &ec2.DescribeNetworkInterfacesInput{})
+			for paginator.HasMorePages() {
+				page, err := paginator.NextPage(ctx)
+				if err != nil {
+					// A denied region is a partial result: keep the other
+					// regions' interfaces, as the other EC2 listers do.
+					if Is400AccessDeniedError(err) {
+						log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+						return res, nil
+					}
+					return nil, err
+				}
+				for _, eni := range page.NetworkInterfaces {
+					_, mqlEni, err := buildNetworkInterfaceResource(a.MqlRuntime, region, eni)
+					if err != nil {
+						return nil, err
+					}
+					res = append(res, mqlEni)
+				}
+			}
+			return jobpool.JobResult(res), nil
+		}
+		tasks = append(tasks, jobpool.NewJob(f))
+	}
+	return tasks
+}
+
 func (a *mqlAwsEc2) getEIPs(conn *connection.AwsConnection) []*jobpool.Job {
 	tasks := make([]*jobpool.Job, 0)
 
@@ -1814,6 +1871,18 @@ func initAwsEc2Networkinterface(runtime *plugin.Runtime, args map[string]*llx.Ra
 	return buildNetworkInterfaceResource(runtime, region, resp.NetworkInterfaces[0])
 }
 
+// networkInterfaceIpv6Addresses returns the addresses of a network interface's
+// IPv6 assignments. An interface without any answers an empty list, not null.
+func networkInterfaceIpv6Addresses(assigned []ec2types.NetworkInterfaceIpv6Address) []any {
+	res := make([]any, 0, len(assigned))
+	for _, a := range assigned {
+		if addr := convert.ToValue(a.Ipv6Address); addr != "" {
+			res = append(res, addr)
+		}
+	}
+	return res
+}
+
 func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni ec2types.NetworkInterface) (map[string]*llx.RawData, plugin.Resource, error) {
 	var publicIp, publicDnsName string
 	var cacheElasticIp *string
@@ -1843,30 +1912,32 @@ func buildNetworkInterfaceResource(runtime *plugin.Runtime, region string, eni e
 	}
 
 	args := map[string]*llx.RawData{
-		"__id":                llx.StringDataPtr(eni.NetworkInterfaceId),
-		"availabilityZone":    llx.StringDataPtr(eni.AvailabilityZone),
-		"description":         llx.StringDataPtr(eni.Description),
-		"id":                  llx.StringDataPtr(eni.NetworkInterfaceId),
-		"ipv6Native":          llx.BoolDataPtr(eni.Ipv6Native),
-		"macAddress":          llx.StringDataPtr(eni.MacAddress),
-		"privateDnsName":      llx.StringDataPtr(eni.PrivateDnsName),
-		"privateIpAddress":    llx.StringDataPtr(eni.PrivateIpAddress),
-		"requesterManaged":    llx.BoolDataPtr(eni.RequesterManaged),
-		"sourceDestCheck":     llx.BoolDataPtr(eni.SourceDestCheck),
-		"status":              llx.StringData(string(eni.Status)),
-		"tags":                llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
-		"region":              llx.StringData(region),
-		"interfaceType":       llx.StringData(string(eni.InterfaceType)),
-		"publicIp":            llx.StringData(publicIp),
-		"publicDnsName":       llx.StringData(publicDnsName),
-		"attachmentStatus":    llx.StringData(attachmentStatus),
-		"attachmentTime":      llx.TimeDataPtr(attachmentTime),
-		"deviceIndex":         llx.IntDataPtr(deviceIndex),
-		"networkCardIndex":    llx.IntDataPtr(networkCardIndex),
-		"deleteOnTermination": llx.BoolData(deleteOnTermination),
-		"ownerId":             llx.StringDataPtr(eni.OwnerId),
-		"requesterId":         llx.StringDataPtr(eni.RequesterId),
-		"instanceOwnerId":     llx.StringDataPtr(instanceOwnerID),
+		"__id":                         llx.StringDataPtr(eni.NetworkInterfaceId),
+		"availabilityZone":             llx.StringDataPtr(eni.AvailabilityZone),
+		"description":                  llx.StringDataPtr(eni.Description),
+		"id":                           llx.StringDataPtr(eni.NetworkInterfaceId),
+		"ipv6Native":                   llx.BoolDataPtr(eni.Ipv6Native),
+		"ipv6Addresses":                llx.ArrayData(networkInterfaceIpv6Addresses(eni.Ipv6Addresses), types.String),
+		"internetGatewayTrafficDenied": llx.BoolDataPtr(eni.DenyAllIgwTraffic),
+		"macAddress":                   llx.StringDataPtr(eni.MacAddress),
+		"privateDnsName":               llx.StringDataPtr(eni.PrivateDnsName),
+		"privateIpAddress":             llx.StringDataPtr(eni.PrivateIpAddress),
+		"requesterManaged":             llx.BoolDataPtr(eni.RequesterManaged),
+		"sourceDestCheck":              llx.BoolDataPtr(eni.SourceDestCheck),
+		"status":                       llx.StringData(string(eni.Status)),
+		"tags":                         llx.MapData(toInterfaceMap(ec2TagsToMap(eni.TagSet)), types.String),
+		"region":                       llx.StringData(region),
+		"interfaceType":                llx.StringData(string(eni.InterfaceType)),
+		"publicIp":                     llx.StringData(publicIp),
+		"publicDnsName":                llx.StringData(publicDnsName),
+		"attachmentStatus":             llx.StringData(attachmentStatus),
+		"attachmentTime":               llx.TimeDataPtr(attachmentTime),
+		"deviceIndex":                  llx.IntDataPtr(deviceIndex),
+		"networkCardIndex":             llx.IntDataPtr(networkCardIndex),
+		"deleteOnTermination":          llx.BoolData(deleteOnTermination),
+		"ownerId":                      llx.StringDataPtr(eni.OwnerId),
+		"requesterId":                  llx.StringDataPtr(eni.RequesterId),
+		"instanceOwnerId":              llx.StringDataPtr(instanceOwnerID),
 	}
 	res, err := CreateResource(runtime, ResourceAwsEc2Networkinterface, args)
 	if err != nil {
@@ -2863,18 +2934,19 @@ func initAwsEc2Volume(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsVolume); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Volume, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil {
@@ -3262,18 +3334,19 @@ func initAwsEc2Snapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		return args, nil, nil
 	}
 
-	// A reference already materialized by an earlier referrer or by the
-	// list that built it. NewResource consults the cache only after this
-	// init returns, so without this the same target is fetched once per
-	// referring resource and the result discarded.
-	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
-		return args, cached, nil
-	}
-
 	if len(args) == 0 {
 		if assetArn := getAssetIdentifier(runtime, connection.PlatformEbsSnapshot); assetArn != "" {
 			args["arn"] = llx.StringData(assetArn)
 		}
+	}
+
+	// A reference already materialized by an earlier referrer or by the
+	// list that built it. NewResource consults the cache only after this
+	// init returns, so without this the same target is fetched once per
+	// referring resource, or once per query for a scanned asset, and the result
+	// discarded.
+	if cached := cachedArgByArn(runtime, ResourceAwsEc2Snapshot, args); cached != nil {
+		return args, cached, nil
 	}
 
 	if args["arn"] == nil && args["id"] == nil {

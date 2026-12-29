@@ -6,7 +6,7 @@ package resources
 import (
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -30,10 +30,10 @@ func TestPullRequestStackFields(t *testing.T) {
 	t.Run("stacked pull request reports its position", func(t *testing.T) {
 		fields := pullRequestStackFields(&github.PullRequest{
 			Stack: &github.PullRequestStack{
-				ID:       github.Ptr(int64(4210)),
-				Number:   github.Ptr(7),
-				Size:     github.Ptr(3),
-				Position: github.Ptr(2),
+				ID:       new(int64(4210)),
+				Number:   new(7),
+				Size:     new(3),
+				Position: new(2),
 				Base: &github.PullRequestStackBase{
 					Ref: "main",
 					SHA: "8e1f0c0a4d2b6f9c3a5e7d1b0f2c4a6e8d0b2f4a",
@@ -54,7 +54,7 @@ func TestPullRequestStackFields(t *testing.T) {
 	// works if the unstacked case is null rather than 0.
 	t.Run("bottom of the stack is position 1", func(t *testing.T) {
 		fields := pullRequestStackFields(&github.PullRequest{
-			Stack: &github.PullRequestStack{Position: github.Ptr(1), Size: github.Ptr(2)},
+			Stack: &github.PullRequestStack{Position: new(1), Size: new(2)},
 		})
 
 		assert.Equal(t, int64(1), fields["stackPosition"].Value)
@@ -63,7 +63,7 @@ func TestPullRequestStackFields(t *testing.T) {
 
 	t.Run("missing base leaves only the base fields null", func(t *testing.T) {
 		fields := pullRequestStackFields(&github.PullRequest{
-			Stack: &github.PullRequestStack{ID: github.Ptr(int64(9)), Size: github.Ptr(2)},
+			Stack: &github.PullRequestStack{ID: new(int64(9)), Size: new(2)},
 		})
 
 		assert.Equal(t, int64(9), fields["stackId"].Value)
@@ -74,7 +74,7 @@ func TestPullRequestStackFields(t *testing.T) {
 	// An absent counter inside a present stack must not silently become 0.
 	t.Run("absent counters inside a present stack stay null", func(t *testing.T) {
 		fields := pullRequestStackFields(&github.PullRequest{
-			Stack: &github.PullRequestStack{ID: github.Ptr(int64(11))},
+			Stack: &github.PullRequestStack{ID: new(int64(11))},
 		})
 
 		assert.Nil(t, fields["stackSize"].Value)

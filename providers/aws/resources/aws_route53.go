@@ -540,6 +540,30 @@ func (a *mqlAwsRoute53Record) resourceRecords() ([]any, error) {
 	return a.resourceRecordsCache, nil
 }
 
+func (a *mqlAwsRoute53Record) awsAddresses() ([]any, error) {
+	res := []any{}
+	if a.IsAlias.Data || (a.Type.Data != "A" && a.Type.Data != "AAAA") {
+		return res, nil
+	}
+	values := make([]string, 0, len(a.resourceRecordsCache))
+	for _, v := range a.resourceRecordsCache {
+		if s, ok := v.(string); ok {
+			values = append(values, s)
+		}
+	}
+	if len(values) == 0 {
+		return res, nil
+	}
+	ranges, err := publishedAwsIpRanges(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range addressesInPrefixes(values, ranges) {
+		res = append(res, s)
+	}
+	return res, nil
+}
+
 func (a *mqlAwsRoute53Record) aliasTarget() (any, error) {
 	if len(a.aliasTargetCache) == 0 {
 		return nil, nil

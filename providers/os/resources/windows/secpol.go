@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"gopkg.in/ini.v1"
 )
 
@@ -230,7 +231,7 @@ Remove-Item $cfg | Out-Null
 func SidLookupScript(names []string) string {
 	quoted := make([]string, 0, len(names))
 	for _, name := range names {
-		quoted = append(quoted, "'"+strings.ReplaceAll(name, "'", "''")+"'")
+		quoted = append(quoted, powershell.SingleQuote(name))
 	}
 	sids := make([]string, 0, len(UntranslatableNameSids))
 	for _, sid := range UntranslatableNameSids {

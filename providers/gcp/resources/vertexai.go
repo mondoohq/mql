@@ -1455,6 +1455,9 @@ func initGcpProjectVertexaiServiceCustomJob(runtime *plugin.Runtime, args map[st
 		fullName = fmt.Sprintf("projects/%s/locations/%s/customJobs/%s", projectId, region, name)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceCustomJob, fullName); cached != nil {
+		return nil, cached, nil
+	}
 	// Ask whether the API is on before paying for a Get that cannot succeed
 	// without it. The answer is memoized per project, so this is free after the
 	// first caller.
@@ -1523,6 +1526,9 @@ func initGcpProjectVertexaiServiceEndpoint(runtime *plugin.Runtime, args map[str
 		return nil, nil, errors.New(`gcp.project.vertexaiService.endpoint requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceEndpoint, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai endpoint init: could not determine region from name " + name)
@@ -1600,6 +1606,9 @@ func initGcpProjectVertexaiServicePipelineJob(runtime *plugin.Runtime, args map[
 		return nil, nil, errors.New(`gcp.project.vertexaiService.pipelineJob requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServicePipelineJob, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai pipeline job init: could not determine region from name " + name)
@@ -1680,6 +1689,9 @@ func initGcpProjectVertexaiServiceNotebookRuntimeTemplate(runtime *plugin.Runtim
 		return nil, nil, errors.New(`gcp.project.vertexaiService.notebookRuntimeTemplate requires a non-empty "name" argument`)
 	}
 
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntimeTemplate, name); cached != nil {
+		return args, cached, nil
+	}
 	region := vertexaiRegionFromName(name)
 	if region == "" {
 		return nil, nil, errors.New("vertexai notebook runtime template init: could not determine region from name " + name)
@@ -1772,6 +1784,9 @@ func initGcpProjectVertexaiServiceNotebookRuntime(runtime *plugin.Runtime, args 
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceNotebookRuntime, name); cached != nil {
+		return nil, cached, nil
+	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {
 		return nil, nil, err
@@ -1805,6 +1820,9 @@ func initGcpProjectVertexaiServiceIndexEndpoint(runtime *plugin.Runtime, args ma
 	if err != nil {
 		return nil, nil, err
 	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceIndexEndpoint, name); cached != nil {
+		return nil, cached, nil
+	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {
 		return nil, nil, err
@@ -1837,6 +1855,9 @@ func initGcpProjectVertexaiServiceReasoningEngine(runtime *plugin.Runtime, args 
 	name, err := resourceNameForInit(runtime, args, "gcp.project.vertexaiService.reasoningEngine", "reasoningEngines")
 	if err != nil {
 		return nil, nil, err
+	}
+	if cached := cachedByResourceName(runtime, ResourceGcpProjectVertexaiServiceReasoningEngine, name); cached != nil {
+		return nil, cached, nil
 	}
 	opts, err := vertexaiInitClientOptions(runtime, name)
 	if err != nil {

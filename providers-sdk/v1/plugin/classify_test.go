@@ -4,9 +4,12 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -105,6 +108,56 @@ func TestClassifyHTTPStatus(t *testing.T) {
 		h.Set("Retry-After", "7")
 		err := ClassifyHTTPStatus(upstream, 401, h)
 		assert.Zero(t, llx.ErrorDetailOf(err).RetryAfterMs)
+	})
+}
+
+// The errors net/http itself reports for a target that does not answer.
+func TestClassifyTransport(t *testing.T) {
+	get := func(client *http.Client, url string) error {
+		resp, err := client.Get(url)
+		if err == nil {
+			resp.Body.Close()
+		}
+		require.Error(t, err)
+		return err
+	}
+
+	t.Run("refused connection", func(t *testing.T) {
+		srv := httptest.NewServer(http.NotFoundHandler())
+		url := srv.URL
+		srv.Close()
+		err := get(http.DefaultClient, url)
+		got := ClassifyTransport(err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(got))
+		assert.Equal(t, err.Error(), got.Error())
+	})
+
+	t.Run("failed lookup", func(t *testing.T) {
+		err := fmt.Errorf("get: %w", &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "x.invalid"}})
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(ClassifyTransport(err)))
+	})
+
+	t.Run("timeout stays unclassified", func(t *testing.T) {
+		done := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+		defer srv.Close()
+		defer close(done)
+		err := get(&http.Client{Timeout: 50 * time.Millisecond}, srv.URL)
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Equal(t, err, ClassifyTransport(err))
+	})
+
+	t.Run("untrusted certificate stays unclassified", func(t *testing.T) {
+		srv := httptest.NewTLSServer(http.NotFoundHandler())
+		defer srv.Close()
+		err := get(&http.Client{}, srv.URL)
+		assert.Equal(t, err, ClassifyTransport(err))
+	})
+
+	t.Run("nil and classified errors pass through", func(t *testing.T) {
+		assert.NoError(t, ClassifyTransport(nil))
+		mine := llx.NotApplicable(&net.DNSError{Err: "no such host"})
+		assert.Same(t, mine, ClassifyTransport(mine))
 	})
 }
 

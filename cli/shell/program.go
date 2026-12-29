@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/cockroachdb/errors"
 	"github.com/mattn/go-isatty"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/cli/theme"
@@ -172,16 +173,16 @@ func (s *ShellProgram) Close() {
 	}
 }
 
-// RunOnce executes a query and returns the results (non-interactive)
+// RunOnce executes a query and returns the results (non-interactive). An error is
+// only returned, not written to the output, which can be a JSON document. The
+// suggestions for a query that does not compile go to stderr.
 func (s *ShellProgram) RunOnce(cmd string) (*llx.CodeBundle, map[string]*llx.RawResult, error) {
 	code, err := mqlc.Compile(cmd, nil, s.compilerConfig())
 	if err != nil {
-		fmt.Fprintln(s.out, s.printTheme.Error("failed to compile: "+err.Error()))
-
 		if code != nil && code.Suggestions != nil {
-			fmt.Fprintln(s.out, formatSuggestions(code.Suggestions, s.printTheme))
+			fmt.Fprintln(os.Stderr, formatSuggestions(code.Suggestions, s.printTheme))
 		}
-		return nil, nil, err
+		return nil, nil, errors.Wrap(err, "failed to compile")
 	}
 
 	res, err := s.RunOnceBundle(code)

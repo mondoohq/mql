@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/shadowscatcher/shodan/search"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/shodan/connection"
 )
 
@@ -321,5 +323,89 @@ func TestDiscoverAddrs(t *testing.T) {
 		assert.Equal(t, []string{"203.0.113.7"}, addrStrings(got))
 		assert.Empty(t, f.countArgs, "oversized range must not be searched")
 		assert.Equal(t, []string{"203.0.113.7", "203.0.113.8"}, f.lookups)
+	})
+}
+
+func TestInitShodanApiPlan(t *testing.T) {
+	t.Run("credits and limits", func(t *testing.T) {
+		// Synthetic: the shape is the api-info answer in the Shodan API
+		// documentation, with distinct numbers.
+		runtime, _ := fakeRuntime(t, map[string]fakeAnswer{"/api-info": {200, `{
+			"scan_credits": 80, "query_credits": 75, "monitored_ips": 19, "unlocked_left": 74,
+			"usage_limits": {"scan_credits": 100, "query_credits": 200, "monitored_ips": -1},
+			"plan": "dev", "https": false, "unlocked": true, "telnet": false}`}})
+		args, _, err := initShodanApiPlan(runtime, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(80), args["scanCredits"].Value)
+		assert.Equal(t, int64(75), args["queryCredits"].Value)
+		assert.Equal(t, int64(19), args["monitoredIps"].Value)
+		assert.Equal(t, int64(100), args["scanCreditsLimit"].Value)
+		assert.Equal(t, int64(200), args["queryCreditsLimit"].Value)
+		assert.Equal(t, int64(-1), args["monitoredIpsLimit"].Value)
+	})
+
+	t.Run("limits not reported are null", func(t *testing.T) {
+		runtime, _ := fakeRuntime(t, map[string]fakeAnswer{"/api-info": {200, `{"plan": "oss", "query_credits": 0, "usage_limits": {"scan_credits": 0}}`}})
+		args, _, err := initShodanApiPlan(runtime, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), args["scanCreditsLimit"].Value)
+		assert.Nil(t, args["queryCreditsLimit"].Value)
+		assert.Nil(t, args["monitoredIpsLimit"].Value)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		runtime, _ := fakeRuntime(t, map[string]fakeAnswer{"/api-info": {403, `{"error": "Access denied"}`}})
+		_, _, err := initShodanApiPlan(runtime, map[string]*llx.RawData{})
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+}
+
+func TestShodanAlerts(t *testing.T) {
+	alerts := func(t *testing.T, answer fakeAnswer) (*mqlShodan, error) {
+		runtime, _ := fakeRuntime(t, map[string]fakeAnswer{"/shodan/alert/info": answer})
+		res, err := CreateResource(runtime, "shodan", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		root := res.(*mqlShodan)
+		return root, root.GetAlerts().Error
+	}
+
+	t.Run("alerts without their notification targets", func(t *testing.T) {
+		// Synthetic: the first alert has the shape in the Shodan API
+		// documentation; the second adds triggers, an end and a notifier.
+		root, err := alerts(t, fakeAnswer{200, `[
+			{"name": "DNS Alert", "created": "2021-01-27T03:44:22.989000", "triggers": {}, "has_triggers": false,
+				"expires": 0, "notify": {}, "expiration": null, "filters": {"ip": ["203.0.113.7", "198.51.100.0/24"]},
+				"notifiers": [], "id": "OYPRB8IR9Z35AZPR", "size": 257},
+			{"name": "Office", "created": "2021-01-27T03:42:50.908000", "triggers": {"vulnerable": {}, "new_service": {"ignore": [{"ip": "203.0.113.7", "port": 53}]}},
+				"has_triggers": true, "expires": 86400, "expiration": "2021-01-28T03:42:50.908000", "filters": {"ip": ["203.0.113.8"]},
+				"notifiers": [{"id": "n1", "provider": "slack", "args": {"webhook_url": "https://hooks.example.com/TOPSECRET"}}],
+				"id": "RIO8WNQZMI4ZQXW6", "size": 1}]`})
+		require.NoError(t, err)
+		require.Len(t, root.Alerts.Data, 2)
+
+		first := root.Alerts.Data[0].(*mqlShodanAlert)
+		assert.Equal(t, "OYPRB8IR9Z35AZPR", first.Id.Data)
+		assert.Equal(t, "DNS Alert", first.Name.Data)
+		assert.Equal(t, []any{"203.0.113.7", "198.51.100.0/24"}, first.Networks.Data)
+		assert.Empty(t, first.Triggers.Data)
+		assert.Equal(t, 2021, first.CreatedAt.Data.Year())
+		assert.True(t, first.ExpiresAt.IsNull())
+
+		second := root.Alerts.Data[1].(*mqlShodanAlert)
+		assert.Equal(t, []any{"new_service", "vulnerable"}, second.Triggers.Data)
+		assert.Equal(t, 28, second.ExpiresAt.Data.Day())
+		assert.NotContains(t, fmt.Sprint(second.Id.Data, second.Name.Data, second.Networks.Data, second.Triggers.Data), "TOPSECRET")
+	})
+
+	t.Run("no alerts", func(t *testing.T) {
+		root, err := alerts(t, fakeAnswer{200, `[]`})
+		require.NoError(t, err)
+		assert.False(t, root.Alerts.IsNull())
+		assert.Empty(t, root.Alerts.Data)
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		_, err := alerts(t, fakeAnswer{403, `{"error": "Access denied"}`})
+		assert.ErrorIs(t, err, llx.ErrForbidden)
 	})
 }

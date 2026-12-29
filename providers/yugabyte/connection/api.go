@@ -5,8 +5,6 @@ package connection
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +16,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // maxResponseBytes caps what is read from one HTTP response; a varz with
@@ -37,32 +36,18 @@ func (c *YugabyteConnection) get(ctx context.Context, addr, path string) ([]byte
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, transportError(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 	c.recordWebserverCertificates(addr, resp)
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return nil, llx.Unavailable(err)
+		return nil, plugin.ClassifyTransport(err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, httpError(addr+path, resp.StatusCode, body)
 	}
 	return body, nil
-}
-
-// transportError classifies a request that got no answer. A certificate
-// the client refused is a configuration problem, not an unavailable server,
-// and is returned as is.
-func transportError(err error) error {
-	var verifyErr *tls.CertificateVerificationError
-	var hostErr x509.HostnameError
-	var authErr x509.UnknownAuthorityError
-	var invalidErr x509.CertificateInvalidError
-	if errors.As(err, &verifyErr) || errors.As(err, &hostErr) || errors.As(err, &authErr) || errors.As(err, &invalidErr) {
-		return err
-	}
-	return llx.Unavailable(err)
 }
 
 // httpError classifies a non-200 answer of a YugabyteDB server.
@@ -78,7 +63,7 @@ func httpError(target string, code int, body []byte) error {
 	case code == http.StatusForbidden:
 		return llx.Forbidden(err)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	default:
 		// A master that cannot find its leader answers 404 with a message
 		// saying so; anything else is returned as is. The status is carried

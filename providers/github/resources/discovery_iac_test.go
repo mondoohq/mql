@@ -6,12 +6,12 @@ package resources
 import (
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/stretchr/testify/assert"
 )
 
 func blob(path string) *github.TreeEntry {
-	return &github.TreeEntry{Path: github.Ptr(path), Type: github.Ptr("blob")}
+	return &github.TreeEntry{Path: new(path), Type: new("blob")}
 }
 
 func TestIsDockerfile(t *testing.T) {
@@ -82,7 +82,7 @@ func TestClassifyIacTree(t *testing.T) {
 
 	t.Run("skips trees, hidden paths and mql bundles", func(t *testing.T) {
 		got := classifyIacTree([]*github.TreeEntry{
-			{Path: github.Ptr("charts"), Type: github.Ptr("tree")},
+			{Path: new("charts"), Type: new("tree")},
 			blob(".github/workflows/ci.yml"),
 			blob("mql.yaml"),
 			blob("policies/mql.yml"),

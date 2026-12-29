@@ -10,6 +10,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aiven/go-client-codegen/handler/service"
@@ -352,11 +353,18 @@ func initAivenService(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		_, _ = listServices(conn, projects[i].ProjectName)
 	})
 	var found *mqlAivenService
+	var refusal error
+	refused := []string{}
 	for i := range projects {
 		svc, err := serviceByName(runtime, projects[i].ProjectName, name)
 		if errors.Is(err, llx.ErrForbidden) {
 			// One project refusing its service list is a gap in that project,
-			// not a failed lookup across all of them.
+			// not a failed lookup across all of them. It matters only when no
+			// other project has the service.
+			if refusal == nil {
+				refusal = err
+			}
+			refused = append(refused, projects[i].ProjectName)
 			log.Debug().Err(err).Str("project", projects[i].ProjectName).Msg("aiven> skipping project whose services cannot be listed")
 			continue
 		}
@@ -371,6 +379,10 @@ func initAivenService(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 				name, found.projectName, svc.projectName, svc.projectName, name)
 		}
 		found = svc
+	}
+	if found == nil && refusal != nil {
+		return nil, nil, fmt.Errorf("aiven.service with name %q not found in the readable projects, and the services of %s cannot be listed: %w",
+			name, strings.Join(refused, ", "), refusal)
 	}
 	if found == nil {
 		return nil, nil, fmt.Errorf("aiven.service with name %q not found", name)

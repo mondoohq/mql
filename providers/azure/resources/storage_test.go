@@ -4,10 +4,15 @@
 package resources
 
 import (
+	"strings"
 	"testing"
 
 	storage "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/storage/armstorage/v4"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/azure/connection"
 )
 
 func TestStorageTurboTier(t *testing.T) {
@@ -96,4 +101,23 @@ func TestContainerLegalHoldTags(t *testing.T) {
 		HasLegalHold: new(true),
 		LegalHold:    &storage.LegalHoldProperties{Tags: []*storage.TagProperty{nil, {Tag: new("case-1")}}},
 	}).Value)
+}
+
+// Many diagnostic settings name one archive account. It comes from the account
+// list; the connection here has no usable credential, so a Get would fail.
+// Synthetic ids.
+func TestGetStorageAccountComesFromTheAccountList(t *testing.T) {
+	runtime := runtimeForAsset(t, nil)
+	id := "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/archive"
+	listed, err := CreateResource(runtime, ResourceAzureSubscriptionStorageServiceAccount,
+		map[string]*llx.RawData{"id": llx.StringData(id)})
+	require.NoError(t, err)
+	svc, err := NewResource(runtime, ResourceAzureSubscriptionStorageService,
+		map[string]*llx.RawData{"subscriptionId": llx.StringData("sub-1")})
+	require.NoError(t, err)
+	svc.(*mqlAzureSubscriptionStorageService).Accounts = plugin.TValue[[]any]{Data: []any{listed}, State: plugin.StateIsSet}
+
+	got, err := getStorageAccount(strings.Replace(id, "/rg/", "/RG/", 1), runtime, runtime.Connection.(*connection.AzureConnection))
+	require.NoError(t, err)
+	assert.Same(t, listed, got)
 }

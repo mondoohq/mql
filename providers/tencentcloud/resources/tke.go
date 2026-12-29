@@ -45,10 +45,12 @@ func (r *mqlTencentcloudTke) id() (string, error) {
 }
 
 type mqlTencentcloudTkeClusterInternal struct {
-	cacheVpcID string
-	lock       sync.Mutex
-	endpoints  *tke.DescribeClusterEndpointsResponseParams
-	epDone     bool
+	cacheVpcID               string
+	cacheCoreSecurityGroupID string
+	cacheLoadBalancerID      string
+	lock                     sync.Mutex
+	endpoints                *tke.DescribeClusterEndpointsResponseParams
+	epDone                   bool
 }
 
 func (r *mqlTencentcloudTke) clusters() ([]any, error) {
@@ -72,6 +74,8 @@ func (r *mqlTencentcloudTke) clusters() ([]any, error) {
 			if cl.ClusterNetworkSettings != nil {
 				c.cacheVpcID = strVal(cl.ClusterNetworkSettings.VpcId)
 			}
+			c.cacheCoreSecurityGroupID = strVal(cl.MasterUSG)
+			c.cacheLoadBalancerID = strVal(cl.ClbId)
 			res = append(res, c)
 		}
 		return res, nil
@@ -209,6 +213,33 @@ func (r *mqlTencentcloudTkeCluster) clusterIntranetEnabled() (bool, error) {
 		return false, err
 	}
 	return strVal(ep.ClusterIntranetEndpoint) != "" || strVal(ep.ClusterIntranetDomain) != "", nil
+}
+
+func (r *mqlTencentcloudTkeCluster) coreSecurityGroup() (*mqlTencentcloudVpcSecurityGroup, error) {
+	var ids []string
+	if r.cacheCoreSecurityGroupID != "" {
+		ids = []string{r.cacheCoreSecurityGroupID}
+	}
+	groups, err := securityGroupsByID(r.MqlRuntime, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(groups) == 0 {
+		r.CoreSecurityGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return groups[0].(*mqlTencentcloudVpcSecurityGroup), nil
+}
+
+func (r *mqlTencentcloudTkeCluster) loadBalancer() (*mqlTencentcloudClbLoadBalancer, error) {
+	lb, err := loadBalancerByID(r.MqlRuntime, r.cacheLoadBalancerID)
+	if err != nil {
+		return nil, err
+	}
+	if lb == nil {
+		r.LoadBalancer.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return lb, nil
 }
 
 // initTencentcloudTkeCluster resolves a cluster by clusterId through the

@@ -1,0 +1,22 @@
+Public Key Object; RSA 1024 bits
+  label:      old-key
+  ID:         01
+  Usage:      encrypt, verify, verifyRecover, wrap
+  Access:     local
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy;id=%01;object=old-key;type=public
+Private Key Object; RSA 
+  label:      old-key
+  ID:         01
+  Usage:      decrypt, sign, signRecover, unwrap
+  Access:     sensitive, always sensitive, extractable, local
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy;id=%01;object=old-key;type=private
+Secret Key Object; DES3
+  label:      
+  Usage:      encrypt, decrypt, sign, verify, wrap, unwrap
+  Access:     never extractable
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy;object=;type=secret-key
+Secret Key Object; DES3
+  label:      
+  Usage:      encrypt, decrypt, sign, verify, wrap, unwrap
+  Access:     never extractable
+  uri:        pkcs11:model=SoftHSM%20v2;manufacturer=SoftHSM%20project;serial=bea5efbd6fc66bac;token=legacy;object=;type=secret-key

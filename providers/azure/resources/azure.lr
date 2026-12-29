@@ -16107,9 +16107,9 @@ private azure.subscription.cacheService @defaults("subscriptionId") {
 // Microsoft.Cache/redisEnterprise resource. Covers the transport-security
 // settings: minimumTlsVersion and, per database, whether clients connect
 // over TLS or plaintext (`databases`, `clientProtocol`). Also covers the
-// network exposure (publicNetworkAccess), the high-availability and
-// redundancy settings, the SKU, the managed identity, and the
-// customer-managed key that encrypts data at rest (encryptionKey).
+// network exposure (publicNetworkAccess, privateEndpointConnections), the
+// high-availability and redundancy settings, the SKU, the managed identity,
+// and the customer-managed key that encrypts data at rest (encryptionKey).
 azure.subscription.cacheService.redisEnterpriseCluster @defaults("name location minimumTlsVersion") {
   // ARM resource ID of the cluster
   id string
@@ -16171,6 +16171,12 @@ azure.subscription.cacheService.redisEnterpriseCluster @defaults("name location 
   // The user-assigned identity named in the key settings, or the cluster's
   // system-assigned identity. Null when the cluster uses Microsoft-managed keys.
   encryptionKeyIdentity() azure.subscription.managedIdentity
+  // Private endpoint connections to the cluster
+  //
+  // Each connection's approval status is in
+  // `privateLinkServiceConnectionState`. Null when Azure's response leaves the
+  // list out, which does not prove that the cluster has none.
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Databases hosted on the cluster
   databases() []azure.subscription.cacheService.redisEnterpriseCluster.database
 }

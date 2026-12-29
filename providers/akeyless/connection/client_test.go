@@ -258,7 +258,8 @@ func TestClassify(t *testing.T) {
 		{http.StatusUnauthorized, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
 		{http.StatusForbidden, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
 		{http.StatusTooManyRequests, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
-		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{http.StatusBadGateway, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{http.StatusServiceUnavailable, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		{http.StatusBadRequest, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}
 	for _, tc := range cases {

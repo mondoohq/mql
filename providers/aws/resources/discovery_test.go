@@ -6,6 +6,9 @@ package resources
 import (
 	"errors"
 	"maps"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -827,4 +830,75 @@ func TestApplyAccountTagsToAssets(t *testing.T) {
 	require.Equal(t, "web-01", ec2Asset.Labels["Name"])
 	require.Equal(t, "team-a", ec2Asset.Labels["Owner"])
 	require.Equal(t, "cc-42", ec2Asset.Labels["CostCenter"])
+}
+
+// Synthetic: whatever order the targets finish in, the assets come back in the
+// order of the targets, and a target that fails or panics loses only its own.
+func TestRunDiscoveryTargets(t *testing.T) {
+	targets := []string{
+		DiscoveryKMSKeys, DiscoverySecurityGroups, DiscoverySqsQueues, DiscoveryEKSClusters, DiscoveryVolumes, DiscoverySnsTopics,
+	}
+	lastDone := make(chan struct{})
+	assets := runDiscoveryTargets(targets, func(target string) ([]*inventory.Asset, error) {
+		switch target {
+		case DiscoveryKMSKeys:
+			// The first target finishes after the last one. That needs both to
+			// run at once, so a sequential run times out here.
+			select {
+			case <-lastDone:
+			case <-time.After(10 * time.Second):
+				return nil, errors.New("the targets did not run in parallel")
+			}
+		case DiscoverySqsQueues:
+			return nil, errors.New("throttled")
+		case DiscoveryEKSClusters:
+			panic("nil pointer")
+		case DiscoverySnsTopics:
+			close(lastDone)
+		}
+		return []*inventory.Asset{{Name: target + "-1"}, {Name: target + "-2"}}, nil
+	})
+
+	names := []string{}
+	for _, a := range assets {
+		names = append(names, a.Name)
+	}
+	require.Equal(t, []string{
+		"kms-keys-1", "kms-keys-2",
+		"security-groups-1", "security-groups-2",
+		"ec2-volumes-1", "ec2-volumes-2",
+		"sns-topics-1", "sns-topics-2",
+	}, names)
+}
+
+// Synthetic: targets that read the same service resource never overlap.
+func TestRunDiscoveryTargetsKeepsAServiceSequential(t *testing.T) {
+	var mu sync.Mutex
+	running := map[string]int{}
+	runDiscoveryTargets(append(slices.Clone(All), DiscoveryECSContainersAPI, DiscoveryECRImageAPI,
+		DiscoveryEC2InstanceAPI, DiscoverySSMInstanceAPI, DiscoveryOrg), func(target string) ([]*inventory.Asset, error) {
+		service, _, _ := strings.Cut(target, "-")
+		// These targets do not start with the name of their service.
+		switch target {
+		case DiscoveryInstances, DiscoverySecurityGroups:
+			service = "ec2"
+		case DiscoveryOrg:
+			service = "accounts"
+		case DiscoveryBedrockAgentCoreGateways, DiscoveryBedrockAgentCoreRuntimes:
+			// AgentCore is an API and a resource of its own.
+			service = "bedrock-agentcore"
+		}
+		mu.Lock()
+		running[service]++
+		overlap := running[service] > 1
+		mu.Unlock()
+		if overlap {
+			t.Errorf("%s ran while another %s target was running", target, service)
+		}
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		running[service]--
+		mu.Unlock()
+		return nil, nil
+	})
 }

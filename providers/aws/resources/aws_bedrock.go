@@ -266,6 +266,13 @@ func initAwsBedrockCustomModel(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 	region := parsed.Region
 
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockCustomModel, modelArn); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 	svc := conn.Bedrock(region)
 	resp, err := svc.GetCustomModel(context.Background(), &bedrock.GetCustomModelInput{
@@ -579,6 +586,13 @@ func initAwsBedrockGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawDa
 	}
 	if identifier == "" || region == "" {
 		return nil, nil, errors.New("arn or id and region required to fetch bedrock guardrail")
+	}
+
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsBedrockGuardrail, identifier); cached != nil {
+		return args, cached, nil
 	}
 
 	conn := runtime.Connection.(*connection.AwsConnection)

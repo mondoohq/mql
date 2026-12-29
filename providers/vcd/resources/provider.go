@@ -33,6 +33,7 @@ func (v *mqlVcd) providerVDCs() ([]any, error) {
 
 func newMqlVcdProvider(runtime *plugin.Runtime, vcdProvider *types.QueryResultVMWProviderVdcRecordType) (any, error) {
 	return CreateResource(runtime, "vcd.vdcProvider", map[string]*llx.RawData{
+		"__id":                    llx.StringData(resourceID("vcd.vdcProvider", vcdProvider.Name, vcdProvider.HREF)),
 		"name":                    llx.StringData(vcdProvider.Name),
 		"status":                  llx.StringData(vcdProvider.Status),
 		"isBusy":                  llx.BoolData(vcdProvider.IsBusy),

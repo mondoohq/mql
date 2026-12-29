@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func newTestConn(t *testing.T, opts map[string]string) *ElasticsearchConnection {
@@ -137,5 +138,53 @@ func TestErrorReasonIgnoresOtherBodies(t *testing.T) {
 		if got := errorReason([]byte(body)); got != "" {
 			t.Errorf("errorReason(%q) = %q, want empty", body, got)
 		}
+	}
+}
+
+// Synthetic: placeholder keys. The cluster is an httptest server that records
+// the Authorization header the client sends, so each case checks what goes on
+// the wire, not only the field the connection keeps.
+func TestAPIKeySources(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Elastic-Product", "Elasticsearch")
+		fmt.Fprint(w, `{}`)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+
+	dial := func(t *testing.T, opts map[string]string, creds ...*vault.Credential) string {
+		t.Helper()
+		got = ""
+		opts[OptionHost] = u.Hostname()
+		opts[OptionPort] = u.Port()
+		opts[OptionScheme] = "http"
+		conf := &inventory.Config{Type: "elasticsearch", Options: opts, Credentials: creds}
+		conn, err := NewElasticsearchConnection(1, &inventory.Asset{Connections: []*inventory.Config{conf}}, conf)
+		if err != nil {
+			t.Fatalf("NewElasticsearchConnection: %v", err)
+		}
+		if err := conn.Get("/", nil); err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return got
+	}
+	bearer := func(key string) *vault.Credential {
+		return &vault.Credential{Type: vault.CredentialType_bearer, Secret: []byte(key)}
+	}
+
+	if h := dial(t, map[string]string{}, bearer("test-credential-key")); h != "APIKey test-credential-key" {
+		t.Errorf("bearer credential: Authorization = %q, want the key as APIKey (elastic-transport-go's spelling)", h)
+	}
+	if h := dial(t, map[string]string{OptionAPIKey: "test-option-key"}); h != "APIKey test-option-key" {
+		t.Errorf("api-key option (older inventories): Authorization = %q", h)
+	}
+	if h := dial(t, map[string]string{OptionAPIKey: "test-option-key"}, bearer("test-credential-key")); h != "APIKey test-credential-key" {
+		t.Errorf("credential and option: Authorization = %q, want the credential's key", h)
+	}
+	if h := dial(t, map[string]string{}, vault.NewPasswordCredential("auditor", "pw")); !strings.HasPrefix(h, "Basic ") {
+		t.Errorf("password credential: Authorization = %q, want basic auth", h)
 	}
 }

@@ -129,6 +129,41 @@ aws.account @defaults("id aliases.first organization.id") {
   // management account nor a delegated administrator.
   joinedTimestamp() time
 
+  // Whether multi-party approval protects sensitive operations of the organization
+  //
+  // Only the organization's management account has a multi-party approval
+  // configuration, and only that account can read it. Null when the
+  // configuration cannot be read, as for a member account.
+  multiPartyApprovalEnabled() bool
+
+  // ARN of the approval team that must approve protected actions
+  //
+  // Null when multi-party approval is not enabled or cannot be read.
+  multiPartyApprovalTeamArn() string
+
+  // Version of the set of protected actions in effect
+  //
+  // Null when multi-party approval is not enabled or cannot be read.
+  multiPartyApprovalProtectedActionsVersion() string
+
+  // Operation of the pending or latest request to change multi-party approval
+  //
+  // One of PutMpaConfiguration or DeleteMpaConfiguration. Null when no change
+  // was ever requested, or when the configuration cannot be read.
+  multiPartyApprovalRequestOperation() string
+
+  // Status of the pending or latest request to change multi-party approval
+  //
+  // One of PENDING, APPROVED, FAILED, or CANCELLED. Null when no change was
+  // ever requested, or when the configuration cannot be read.
+  multiPartyApprovalRequestStatus() string
+
+  // When the pending or latest request to change multi-party approval started
+  //
+  // Null when no change was ever requested, or when the configuration cannot
+  // be read.
+  multiPartyApprovalRequestStartedAt() time
+
   // Organization policies attached directly to the account, across every policy type
   //
   // Only the policies attached to this account, not the ones it inherits from
@@ -2612,7 +2647,8 @@ private aws.kms.key @defaults("id region aliases description") {
   // Null when the key policy withholds kms:GetKeyRotationStatus, which
   // AWS-managed keys such as alias/aws/acm do even for an account
   // administrator. Null means the rotation state could not be read, not that
-  // rotation is off.
+  // rotation is off. False for a key in a custom key store (CloudHSM or
+  // external), which KMS cannot rotate.
   keyRotationEnabled() bool
   // Raw key metadata as returned by the KMS DescribeKey API
   //
@@ -2689,7 +2725,10 @@ private aws.kms.key @defaults("id region aliases description") {
   origin() string
   // Identifier of the current key material version backing the key
   currentKeyMaterialId() string
-  // CloudHSM cluster hosting the key's material (null unless the key origin is AWS_CLOUDHSM)
+  // CloudHSM cluster hosting the key's material
+  //
+  // Null unless the key origin is AWS_CLOUDHSM, and null when the cluster no
+  // longer exists.
   cloudHsmCluster() aws.cloudhsm.cluster
   // Custom key store that hosts the key's material (null when AWS-managed)
   customKeyStore() aws.kms.customKeyStore
@@ -3320,6 +3359,20 @@ private aws.iam.policy @defaults("arn name") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the default version
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 
   // List of users attached to the policy
   attachedUsers() []aws.iam.user
@@ -3397,6 +3450,20 @@ private aws.iam.inlinePolicy @defaults("name entityType entityName") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the policy
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 }
 
 // AWS IAM service last-accessed record
@@ -10997,6 +11064,17 @@ aws.securityhub {
   // enabled, or where the caller lacks securityhub:DescribeSecurityHubV2,
   // report no entries.
   subscriptions() []aws.securityhub.subscription
+  // Partner products set up through the Security Hub Extended plan
+  //
+  // One entry per product and region. Regions where Security Hub is not
+  // enabled, or where the caller lacks securityhub:ListProviderTenants, report
+  // no entries.
+  providerTenants() []aws.securityhub.providerTenant
+  // Deployments of partner products into the organization's accounts
+  //
+  // Regions where Security Hub is not enabled, or where the caller lacks
+  // securityhub:ListProviderDeployments, report no entries.
+  providerDeployments() []aws.securityhub.providerDeployment
 }
 
 // Security Hub subscription in one region
@@ -11017,6 +11095,93 @@ private aws.securityhub.subscription @defaults("region plan") {
   subscribedAt time
   // Status of each feature, ENABLED or DISABLED, keyed by feature name
   featureStatuses map[string]string
+}
+
+// Partner product set up through the AWS Security Hub Extended plan
+//
+// The tenant a partner provisioned for the organization, with the status of
+// the provisioning.
+private aws.securityhub.providerTenant @defaults("productId status region") {
+  // ARN of the tenant
+  arn string
+  // Tenant ID
+  id string
+  // Region of the tenant
+  region string
+  // ID of the Extended plan product the tenant is for
+  productId string
+  // Provisioning status
+  //
+  // One of PROVIDER_PROVISIONING_IN_PROGRESS, PROVIDER_PROVISIONING_COMPLETED,
+  // PROVIDER_PROVISIONING_FAILED, or DELETED.
+  status string
+  // Why the provisioning failed
+  //
+  // Null unless status is PROVIDER_PROVISIONING_FAILED.
+  statusReason string
+  // When the tenant was created
+  createdAt time
+  // When the tenant was last updated
+  updatedAt time
+}
+
+// Deployment of a partner product by AWS Security Hub
+//
+// What a partner product rolls out to accounts of the organization: the
+// capability and its version, the accounts and regions it targets, the IAM
+// role that starts it, and its status.
+private aws.securityhub.providerDeployment @defaults("productId capabilityId status region") {
+  // ARN of the deployment
+  arn string
+  // Deployment ID
+  id string
+  // Region the deployment is managed in
+  region string
+  // ID of the Extended plan product the deployment is for
+  productId string
+  // Tenant the deployment is for
+  //
+  // Null when the tenant is no longer listed.
+  tenant() aws.securityhub.providerTenant
+  // ID of the capability that is deployed
+  capabilityId string
+  // Version of the capability template
+  capabilityVersion string
+  // Whether Security Hub starts the deployment once the partner has provisioned
+  autoDeploymentEnabled bool
+  // Deployment status
+  //
+  // One of CAPABILITY_PROVISIONING_IN_PROGRESS,
+  // CAPABILITY_PROVISIONING_COMPLETED, CAPABILITY_PROVISIONING_FAILED,
+  // PENDING_DEPLOYMENT, DEPLOYING, DEPLOY_FAILED, DEPLOYED, DELETING,
+  // DELETE_FAILED, or DELETED.
+  status string
+  // Why the deployment failed
+  //
+  // Null when no failure is reported.
+  statusReason() string
+  // Which accounts are targeted: ALL_ACCOUNTS or ORGANIZATIONAL_UNITS
+  targetType() string
+  // IDs of the targeted organizational units
+  //
+  // Holds the ID of the organization root when targetType is ALL_ACCOUNTS.
+  targetOrganizationalUnitIds() []string
+  // Regions the deployment targets
+  targetRegions() []string
+  // IAM role that starts the deployment
+  invokerRole() aws.iam.role
+  // CloudFormation stack the deployment created
+  //
+  // Null before the first deployment, and when the stack cannot be read.
+  cloudformationStack() aws.cloudformation.stack
+  // When the deployment was created
+  createdAt time
+  // When the deployment was last updated
+  updatedAt time
+  // When the latest deployment started
+  //
+  // Null when it never started.
+  startedAt time
 }
 
 // AWS Security Hub hub
@@ -19668,6 +19833,15 @@ private aws.route53.record @defaults("name type") {
   ttl int
   // List of resource record values (IP addresses, domain names, etc.)
   resourceRecords() []string
+  // Values of this record that are addresses in the address ranges AWS publishes
+  //
+  // Lists the IPv4 and IPv6 values of a non-alias A or AAAA record that lie
+  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
+  // for other record types, for alias records and for addresses outside AWS.
+  // An AWS address that the account no longer holds can be allocated by
+  // someone else, who then receives the traffic for this name. Returns an
+  // error when the published ranges cannot be read.
+  awsAddresses() []string
   // Alias target configuration for AWS resource aliases
   //
   // Deprecated in favor of aliasTargetDnsName, aliasTargetHostedZoneId, and
@@ -22829,6 +23003,13 @@ aws.ec2 {
   keypairs() []aws.ec2.keypair
   // List of Elastic IPs (EIPs)
   eips() []aws.ec2.eip
+  // List of network interfaces in all regions
+  //
+  // Every public IPv4 address in use in the account sits on a network
+  // interface, whether it is an Elastic IP or an address AWS assigned
+  // automatically, so `publicIp` over this list gives the addresses the
+  // account currently holds.
+  networkInterfaces() []aws.ec2.networkinterface
   // List of AMI images owned by the account
   images() []aws.ec2.image
   // List of transit gateways
@@ -25322,6 +25503,19 @@ private aws.ec2.networkinterface @defaults("id privateIpAddress macAddress") {
   effectiveIngress() []aws.network.effectiveIngress
   // Whether this is an IPv6 only network interface
   ipv6Native bool
+  // IPv6 addresses assigned to the network interface
+  //
+  // Empty when the interface has none. A VPC assigns IPv6 addresses from
+  // globally unique ranges or from private ranges (such as `fd00::/8`), so an
+  // address alone does not mean the interface is reachable from the internet.
+  // Prefixes delegated to the interface are not included.
+  ipv6Addresses []string
+  // Whether inbound internet traffic to an interface with IPv6 addresses is dropped
+  //
+  // When true, the interface is reachable from peered VPCs and networks connected
+  // through a transit gateway, but not from the internet, and no Elastic IP can be
+  // assigned to it. Null when AWS does not report the setting.
+  internetGatewayTrafficDenied bool
   // MAC address of the network interface
   macAddress string
   // Private DNS name of the network interface (IPv4)
@@ -27274,6 +27468,10 @@ private aws.cognito.userPool @defaults("arn name") {
   identityProviders() []aws.cognito.userPoolIdentityProvider
   // WAF web ACL protecting the user pool, or null when none is associated
   webAcl() aws.waf.acl
+  // Branding styles of the managed login pages
+  managedLoginBrandings() []aws.cognito.userPool.managedLoginBranding
+  // Terms documents (terms of use, privacy policy) shown on the managed login pages
+  termsDocuments() []aws.cognito.userPool.termsDocument
   // User pool feature plan: LITE, ESSENTIALS, or PLUS
   //
   // Determines eligibility for managed login, access-token customization,
@@ -27394,6 +27592,44 @@ private aws.cognito.userPool.passwordRequirements @defaults("minimumLength requi
   // Defaults to 7. If the user does not sign in within this window, an
   // administrator has to reset the password again.
   temporaryPasswordValidityDays int
+}
+
+// Branding style of the managed login pages of a Cognito user pool
+private aws.cognito.userPool.managedLoginBranding @defaults("name isCognitoDefault") {
+  // Branding style ID
+  id string
+  // Friendly name of the style
+  //
+  // Null when it has none.
+  name string
+  // Whether the style uses the options Cognito provides, without customization
+  isCognitoDefault bool
+  // App clients that show the style
+  clients() []aws.cognito.userPoolClient
+  // When the style was created
+  createdAt time
+  // When the style was last modified
+  updatedAt time
+}
+
+// Terms document of a Cognito user pool
+//
+// Terms of use or a privacy policy that the managed login pages link to.
+private aws.cognito.userPool.termsDocument @defaults("name enforcement") {
+  // Terms document ID
+  id string
+  // Name of the document, for example terms-of-use or privacy-policy
+  name string
+  // Whether accepting the terms is enforced
+  //
+  // NONE is the only value Cognito supports.
+  enforcement string
+  // App clients that show the document
+  clients() []aws.cognito.userPoolClient
+  // When the document was created
+  createdAt time
+  // When the document was last modified
+  updatedAt time
 }
 
 // Cognito user pool app client
@@ -30569,6 +30805,14 @@ private aws.workspaces.workspace @defaults("workspaceId userName state region") 
   securityGroups() []aws.ec2.securitygroup
   // AWS region
   region string
+  // Snapshots the WorkSpace can be restored from
+  //
+  // They cover both the root volume and the user volume.
+  restoreSnapshots() []aws.workspaces.workspace.snapshot
+  // Snapshots the WorkSpace can be rebuilt from
+  //
+  // They cover the user volume.
+  rebuildSnapshots() []aws.workspaces.workspace.snapshot
   // Category of the WorkSpace: PERSONAL or AGENTIC
   //
   // An AGENTIC WorkSpace runs an AI agent; its agent, connectors, and enforced
@@ -30578,6 +30822,22 @@ private aws.workspaces.workspace @defaults("workspaceId userName state region") 
   //
   // Null for WorkSpaces that are not AGENTIC.
   agenticConfiguration() aws.workspaces.workspace.agenticConfiguration
+}
+
+// Snapshot of an Amazon WorkSpace
+private aws.workspaces.workspace.snapshot @defaults("createdAt expiresAt") {
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot expires and can no longer be used
+  //
+  // Null when it is not reported.
+  expiresAt time
+  // How the snapshot differs from the WorkSpace as it is now
+  //
+  // Any of INSTALLED_APPLICATIONS, PROTOCOL_COMPATIBILITY, or
+  // FIRMWARE_COMPATIBILITY. With either of the last two, the WorkSpace can
+  // only be rebuilt from the snapshot, not restored.
+  differences []string
 }
 
 // Amazon WorkSpaces image
@@ -32225,10 +32485,36 @@ private aws.dsql.cluster @defaults("arn identifier status region") {
   // Null when the cluster was created empty, or when the source cluster is
   // no longer listed in the account.
   sourceCluster() aws.dsql.cluster
+  // Time Aurora DSQL deletes the cluster automatically
+  //
+  // Only an ephemeral cluster has one. Null for every other cluster.
+  scheduledDeletionAt() time
+  // Early-access features in effect on the cluster
+  earlyAccessFeatures() []string
+  // Major versions of the cluster
+  versions() []aws.dsql.cluster.version
   // Change data capture (CDC) streams that deliver row-level changes from the cluster
   streams() []aws.dsql.cluster.stream
   // Tags for the cluster
   tags() map[string]string
+}
+
+// Major version of an Aurora DSQL cluster
+private aws.dsql.cluster.version @defaults("version action status") {
+  // Major version, for example MVR.2026.1
+  version string
+  // Most recent action for the version
+  //
+  // One of DEFAULT (accepts connections and is the default), ALLOW (accepts
+  // connections that ask for it), DRAIN (accepts no new connections), CANCEL
+  // (removed because the upgrade was canceled), or DECOMMISSION (retired).
+  action string
+  // Status of the action: IN_PROGRESS, PENDING_MULTI_REGION_SYNC, COMPLETE, or FAILED
+  status string
+  // Details of the status, for example why the action failed
+  //
+  // Null when none are reported.
+  statusReason string
 }
 
 // Amazon Aurora DSQL change data capture (CDC) stream
@@ -34541,6 +34827,10 @@ aws.lightsail @defaults("instances") {
   buckets() []aws.lightsail.bucket
   // List of Lightsail block storage disks
   disks() []aws.lightsail.disk
+  // Snapshots of Lightsail disks
+  diskSnapshots() []aws.lightsail.diskSnapshot
+  // Snapshots of Lightsail instances
+  instanceSnapshots() []aws.lightsail.instanceSnapshot
   // List of Lightsail content delivery network (CDN) distributions
   distributions() []aws.lightsail.distribution
 }
@@ -34907,6 +35197,86 @@ private aws.lightsail.disk @defaults("name arn state sizeInGb isAttached") {
   // Date the disk was created
   createdAt time
   // Tags for the disk
+  tags map[string]string
+}
+
+// Lightsail disk snapshot
+//
+// A point-in-time copy of a Lightsail block storage disk, or of the system
+// disk of an instance.
+private aws.lightsail.diskSnapshot @defaults("name state createdAt region") {
+  // Name of the snapshot
+  name string
+  // ARN of the snapshot
+  arn string
+  // Region of the snapshot
+  region string
+  // State of the snapshot: pending, completed, error, or unknown
+  state string
+  // Size of the disk in GB
+  sizeInGb int
+  // Full size of the snapshot in bytes, including data shared with earlier snapshots
+  //
+  // Null while the snapshot is being created.
+  fullSizeBytes int
+  // Whether an automatic snapshot is the source of the snapshot
+  fromAutoSnapshot bool
+  // Name of the disk the snapshot was taken of
+  //
+  // Set even after the disk is deleted. Null for the system disk of an instance.
+  sourceDiskName string
+  // Disk the snapshot was taken of
+  //
+  // Null when the disk no longer exists, and for the system disk of an instance.
+  sourceDisk() aws.lightsail.disk
+  // Name of the instance whose system disk the snapshot was taken of
+  //
+  // Null for a snapshot of a block storage disk.
+  sourceInstanceName string
+  // Instance whose system disk the snapshot was taken of
+  //
+  // Null when the instance no longer exists, and for a block storage disk.
+  sourceInstance() aws.lightsail.instance
+  // When the snapshot was created
+  createdAt time
+  // Tags for the snapshot
+  tags map[string]string
+}
+
+// Lightsail instance snapshot
+//
+// A point-in-time copy of a Lightsail instance, with its system disk and the
+// disks attached to it.
+private aws.lightsail.instanceSnapshot @defaults("name state createdAt region") {
+  // Name of the snapshot
+  name string
+  // ARN of the snapshot
+  arn string
+  // Region of the snapshot
+  region string
+  // State of the snapshot: pending, error, or available
+  state string
+  // Size of the system disk in GB
+  sizeInGb int
+  // Full size of the snapshot in bytes, including data shared with earlier snapshots
+  //
+  // Null while the snapshot is being created.
+  fullSizeBytes int
+  // Whether an automatic snapshot is the source of the snapshot
+  fromAutoSnapshot bool
+  // Blueprint the source instance was created from, for example amazon_linux_2023
+  blueprintId string
+  // Name of the instance the snapshot was taken of
+  //
+  // Set even after the instance is deleted.
+  sourceInstanceName string
+  // Instance the snapshot was taken of
+  //
+  // Null when the instance no longer exists.
+  sourceInstance() aws.lightsail.instance
+  // When the snapshot was created
+  createdAt time
+  // Tags for the snapshot
   tags map[string]string
 }
 

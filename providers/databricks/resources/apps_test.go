@@ -229,3 +229,17 @@ func TestFindAppSpace(t *testing.T) {
 	assert.Equal(t, "finance", got.Name.Data)
 	assert.Nil(t, findAppSpace(spaces, "marketing"))
 }
+
+func TestAppFieldsComputeType(t *testing.T) {
+	// Synthetic: a choice left to the default differs from what the app runs on; no target showed this.
+	var a apps.App
+	mustDecode(t, `{"name":"dash","effective_compute_type":"PROVISIONED"}`, &a)
+	fields := appFields(a)
+	assert.Equal(t, "", fields["computeType"].Value)
+	assert.Equal(t, "PROVISIONED", fields["effectiveComputeType"].Value)
+
+	// Synthetic: an app in a space that asked for LIQUID; no target showed this.
+	a = apps.App{}
+	mustDecode(t, `{"name":"dash","compute_type":"LIQUID"}`, &a)
+	assert.Equal(t, "LIQUID", appFields(a)["computeType"].Value)
+}

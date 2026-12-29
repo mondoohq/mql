@@ -159,3 +159,44 @@ func TestFetchFlowLogs(t *testing.T) {
 	assert.Equal(t, true, args["enabled"].Value)
 	assert.Equal(t, "ALL", args["trafficType"].Value)
 }
+
+func TestFetchEndpoints(t *testing.T) {
+	// Synthetic: EndPoint shape from the SDK model vpc/v20170312.EndPoint. The
+	// API answers for one IP version per request; no target showed this.
+	answer := func(v6 string) func(string, map[string]any) string {
+		return func(action string, params map[string]any) string {
+			require.Equal(t, "DescribeVpcEndPoint", action)
+			if params["IpAddressType"] == "Ipv6" {
+				return v6
+			}
+			return `{"TotalCount":1,"EndPointSet":[{"EndPointId":"vpce-1","EndPointName":"db","VpcId":"vpc-1","SubnetId":"subnet-1",
+				"State":"PENDING","EndPointServiceId":"vpcsvc-1","EndPointVip":"10.0.0.8","ServiceVip":"10.9.0.8",
+				"TerminationProtection":true,"TrafficProtection":false,"CreateTime":"2024-01-01 00:00:00"}],"RequestId":"r"}`
+		}
+	}
+
+	t.Run("both IP versions, without duplicates", func(t *testing.T) {
+		api := newFakeAPI(t, answer(`{"TotalCount":2,"EndPointSet":[{"EndPointId":"vpce-1"},{"EndPointId":"vpce-6"}],"RequestId":"r"}`))
+		eps, err := fetchEndpoints(api.vpcClient(t))
+		require.NoError(t, err)
+		require.Len(t, eps, 2)
+		assert.Equal(t, "vpce-6", *eps[1].EndPointId)
+
+		args := endpointArgs("ap-guangzhou", eps[0])
+		assert.Equal(t, "PENDING", args["state"].Value)
+		assert.Equal(t, "10.0.0.8", args["vip"].Value)
+		assert.Equal(t, "10.9.0.8", args["serviceVip"].Value)
+		assert.Equal(t, true, args["deletionProtectionEnabled"].Value)
+		assert.Equal(t, false, args["trafficProtectionEnabled"].Value)
+
+		bare := endpointArgs("ap-guangzhou", eps[1])
+		assert.Nil(t, bare["deletionProtectionEnabled"].Value, "unreported protection is null, not off")
+	})
+
+	t.Run("a refused IPv6 request keeps the IPv4 endpoints", func(t *testing.T) {
+		api := newFakeAPI(t, answer(`{"Error":{"Code":"InvalidParameterValue","Message":"IpAddressType"},"RequestId":"r"}`))
+		eps, err := fetchEndpoints(api.vpcClient(t))
+		require.NoError(t, err)
+		require.Len(t, eps, 1)
+	})
+}

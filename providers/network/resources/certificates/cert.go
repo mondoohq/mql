@@ -152,6 +152,15 @@ func Sha256Hash(cert *x509.Certificate) []byte {
 	return h.Sum(nil)
 }
 
+// SPKISha256 is the lowercase hex SHA-256 digest of the certificate's DER
+// subjectPublicKeyInfo, which identifies its key pair. The bytes are hashed
+// as the certificate carries them, not re-encoded from the parsed key, so a
+// key whose algorithm crypto/x509 does not know has a digest too.
+func SPKISha256(cert *x509.Certificate) string {
+	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+	return hex.EncodeToString(sum[:])
+}
+
 func Md5Hash(cert *x509.Certificate) []byte {
 	h := md5.New()
 	if cert != nil {

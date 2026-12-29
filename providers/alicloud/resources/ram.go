@@ -10,7 +10,6 @@ import (
 	"time"
 
 	ramclient "github.com/alibabacloud-go/ram-20150501/v2/client"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
@@ -437,8 +436,8 @@ func (r *mqlAlicloudRamUser) getUser() (*ramclient.GetUserResponseBodyUser, erro
 func (r *mqlAlicloudRamUser) lastLoginDate() (*time.Time, error) {
 	u, err := r.getUser()
 	if err != nil {
-		log.Warn().Err(err).Str("user", r.UserName.Data).Msg("alicloud: could not fetch RAM user detail")
-		return nil, nil
+		// null reads as "never signed in", so a failed call must not end there
+		return unreadField(err, &r.LastLoginDate, "ram:GetUser")
 	}
 	return ramParseTime(u.LastLoginDate), nil
 }
@@ -649,7 +648,10 @@ func (r *mqlAlicloudRamUser) effectivePolicies() ([]any, error) {
 }
 
 func (r *mqlAlicloudRamUser) mfaDevice() (any, error) {
-	dev := r.mfaDeviceDetail()
+	dev, err := r.mfaDeviceDetail()
+	if err != nil {
+		return unreadField(err, &r.MfaDevice, permRamGetUserMFAInfo)
+	}
 	if dev == nil {
 		return nil, nil
 	}
@@ -660,7 +662,10 @@ func (r *mqlAlicloudRamUser) mfaDevice() (any, error) {
 }
 
 func (r *mqlAlicloudRamUser) loginProfile() (any, error) {
-	lp := r.loginProfileDetail()
+	lp, err := r.loginProfileDetail()
+	if err != nil {
+		return unreadField(err, &r.LoginProfile, permRamGetLoginProfile)
+	}
 	if lp == nil {
 		return nil, nil
 	}

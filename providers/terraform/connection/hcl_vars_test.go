@@ -140,3 +140,100 @@ func TestVariableEvalContext_ValuesReadWithoutContext(t *testing.T) {
 	assert.Equal(t, `${jsonencode("x")}`, vars.GetAttr("j").AsString())
 	assert.Equal(t, "keep", vars.GetAttr("n").AsString(), "a function call in .tfvars is not a value")
 }
+
+// The variables of a module that other directories call have the values the
+// calls pass, as in terraform plan.
+func TestVariableEvalContextForDir_ModuleInputs(t *testing.T) {
+	// value resolves var.encrypted in modules/db, or returns "unresolved".
+	value := func(t *testing.T, files map[string]string) string {
+		t.Helper()
+		root := t.TempDir()
+		for name, content := range files {
+			writeFile(t, filepath.Join(root, filepath.FromSlash(name)), content)
+		}
+		conn, err := NewHclConnection(0, hclAsset(root))
+		require.NoError(t, err)
+		ctx := conn.VariableEvalContextForDir(filepath.Join(root, "modules", "db"))
+		require.NotNil(t, ctx)
+		vars, ok := ctx.Variables["var"]
+		if !ok || !vars.Type().HasAttribute("encrypted") {
+			return "unresolved"
+		}
+		return vars.GetAttr("encrypted").GoString()
+	}
+	const db = "variable \"encrypted\" { default = true }\n"
+
+	tests := map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"the value of the call": {map[string]string{
+			"main.tf":            "module \"db\" {\n  source = \"./modules/db\"\n  encrypted = false\n}\n",
+			"modules/db/main.tf": db,
+		}, "cty.False"},
+		"the default if the call does not set it": {map[string]string{
+			"main.tf":            "module \"db\" {\n  source = \"./modules/db\"\n}\n",
+			"modules/db/main.tf": db,
+		}, "cty.True"},
+		"a variable without a default": {map[string]string{
+			"main.tf":            "module \"db\" {\n  source = \"./modules/db\"\n  encrypted = false\n}\n",
+			"modules/db/main.tf": "variable \"encrypted\" {}\n",
+		}, "cty.False"},
+		"an expression of the caller": {map[string]string{
+			"main.tf":            "variable \"enc\" { default = true }\nlocals { e = var.enc }\nmodule \"db\" {\n  source = \"./modules/db\"\n  encrypted = local.e\n}\n",
+			"terraform.tfvars":   "enc = false\n",
+			"modules/db/main.tf": db,
+		}, "cty.False"},
+		"through a module in between": {map[string]string{
+			"main.tf":             "module \"app\" {\n  source = \"./modules/app\"\n  enc = false\n}\n",
+			"modules/app/main.tf": "variable \"enc\" { default = true }\nmodule \"db\" {\n  source = \"../db\"\n  encrypted = var.enc\n}\n",
+			"modules/db/main.tf":  db,
+		}, "cty.False"},
+		"JSON syntax": {map[string]string{
+			"main.tf.json":       `{"module": {"db": {"source": "./modules/db", "encrypted": false}}}`,
+			"modules/db/main.tf": db,
+		}, "cty.False"},
+		"calls that agree": {map[string]string{
+			"main.tf":            "module \"a\" {\n  source = \"./modules/db\"\n  encrypted = false\n}\nmodule \"b\" {\n  source = \"./modules/db/\"\n  encrypted = false\n}\n",
+			"modules/db/main.tf": db,
+		}, "cty.False"},
+		"calls that differ": {map[string]string{
+			"main.tf":            "module \"a\" {\n  source = \"./modules/db\"\n  encrypted = false\n}\nmodule \"b\" {\n  source = \"./modules/db\"\n}\n",
+			"modules/db/main.tf": db,
+		}, "unresolved"},
+		"a value that is not known": {map[string]string{
+			"main.tf":            "module \"db\" {\n  source = \"./modules/db\"\n  encrypted = aws_kms_key.k.is_enabled\n}\n",
+			"modules/db/main.tf": db,
+		}, "unresolved"},
+		"the module's own .tfvars differ from the call": {map[string]string{
+			"main.tf":                     "module \"db\" {\n  source = \"./modules/db\"\n  encrypted = false\n}\n",
+			"modules/db/main.tf":          db,
+			"modules/db/terraform.tfvars": "encrypted = true\n",
+		}, "unresolved"},
+		"a registry module of the same name": {map[string]string{
+			"main.tf":            "module \"db\" {\n  source = \"modules/db\"\n  encrypted = false\n}\n",
+			"modules/db/main.tf": db,
+		}, "cty.True"},
+		"modules that call each other": {map[string]string{
+			"main.tf":            "locals {}\n",
+			"modules/db/main.tf": db + "module \"x\" {\n  source = \"../x\"\n  v = var.encrypted\n}\n",
+			"modules/x/main.tf":  "variable \"v\" {}\nmodule \"db\" {\n  source = \"../db\"\n  encrypted = var.v\n}\n",
+		}, "unresolved"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, value(t, tt.files))
+		})
+	}
+}
+
+// Scanning a module repository: the scanned directory is the root module, even
+// though the module's own example calls it.
+func TestVariableEvalContext_RootCalledByExample(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "main.tf"), `variable "encrypted" { default = true }`)
+	writeFile(t, filepath.Join(root, "examples", "basic", "main.tf"), "module \"db\" {\n  source = \"../../\"\n  encrypted = false\n}\n")
+	conn, err := NewHclConnection(0, hclAsset(root))
+	require.NoError(t, err)
+	assert.True(t, conn.VariableEvalContext().Variables["var"].GetAttr("encrypted").True())
+}

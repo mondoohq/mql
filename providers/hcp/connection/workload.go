@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/hashicorp/hcp-sdk-go/auth"
 	"github.com/hashicorp/hcp-sdk-go/auth/workload"
 	hcpconf "github.com/hashicorp/hcp-sdk-go/config"
+	"github.com/hashicorp/hcp-sdk-go/config/geography"
 	"go.mondoo.com/mql/llx"
 	"golang.org/x/oauth2"
 )
@@ -37,6 +39,14 @@ const (
 	// EnvCredentialFile is the HCP SDK's own environment variable for a
 	// credential file path.
 	EnvCredentialFile = auth.EnvHCPCredFile
+
+	// OptionGeography selects the HCP geography (us or eu): the auth, API and
+	// portal hosts the connection talks to.
+	OptionGeography = "geography"
+	// EnvGeography is the HCP SDK's environment variable for the geography.
+	// The SDK only reads it when it builds its own config, which this
+	// provider never lets it do, so the connection reads it here.
+	EnvGeography = "HCP_GEOGRAPHY"
 
 	// workloadRefreshMargin is how long before expiry an exchanged token is
 	// replaced, so a request never leaves with a token about to lapse.
@@ -60,12 +70,20 @@ type authSettings struct {
 	credentialFile string
 	providerName   string
 	tokenFile      string
+	// geography is a validated HCP geography, or empty for the SDK default (us).
+	geography string
 }
 
 // authFromConf reads the credential options of a connection and checks that
 // exactly one way to authenticate was chosen.
 func authFromConf(options map[string]string, clientSecret string) (authSettings, error) {
+	geo, err := geographyFrom(options, os.Getenv)
+	if err != nil {
+		return authSettings{}, err
+	}
+
 	s := authSettings{
+		geography:      geo,
 		clientID:       options[OptionClientID],
 		clientSecret:   clientSecret,
 		credentialFile: strings.TrimSpace(options[OptionCredentialFile]),
@@ -99,6 +117,25 @@ func authFromConf(options map[string]string, clientSecret string) (authSettings,
 		s.mode = authClientCredentials
 	}
 	return s, nil
+}
+
+// geographyFrom picks the HCP geography: the geography option first, then
+// HCP_GEOGRAPHY, else empty for the SDK default (us). An unknown value is an
+// error, so a typo never silently scans the wrong geography.
+func geographyFrom(options map[string]string, getenv func(string) string) (string, error) {
+	geo := strings.ToLower(strings.TrimSpace(options[OptionGeography]))
+	source := "--" + OptionGeography
+	if geo == "" {
+		geo = strings.ToLower(strings.TrimSpace(getenv(EnvGeography)))
+		source = EnvGeography
+	}
+	if geo == "" {
+		return "", nil
+	}
+	if !geography.ValidateGeo(geography.Geo(geo)) {
+		return "", fmt.Errorf("%s %q is not an HCP geography, supported: %v", source, geo, geography.Geographies)
+	}
+	return geo, nil
 }
 
 // validateProviderResourceName catches a provider id or URL passed where the
@@ -144,6 +181,11 @@ func (s authSettings) workloadConfig() (*workload.IdentityProviderConfig, *auth.
 // the API rejected.
 func hcpConfigFor(s authSettings, extra ...hcpconf.HCPConfigOption) (hcpconf.HCPConfig, *workloadTokenSource, error) {
 	opts := []hcpconf.HCPConfigOption{hcpconf.WithoutBrowserLogin()}
+	// The geography sets the auth, API and portal hosts together, so it goes
+	// first: options after it (tests point the API at a local server) win.
+	if s.geography != "" {
+		opts = append(opts, hcpconf.WithGeography(s.geography))
+	}
 
 	wl, cf, err := s.workloadConfig()
 	if err != nil {

@@ -58,8 +58,14 @@ func slackUserRef(runtime *plugin.Runtime, id string, field *plugin.TValue[*mqlS
 // unixTimeData converts a Unix timestamp in seconds to time data, reading 0
 // (the value Slack's JSON decodes to when the timestamp is absent) as null.
 func unixTimeData(ts int64) *llx.RawData {
+	return llx.TimeDataPtr(unixTimePtr(ts))
+}
+
+// unixTimePtr is unixTimeData for times inside a dict.
+func unixTimePtr(ts int64) *time.Time {
 	if ts == 0 {
-		return llx.NilData
+		return nil
 	}
-	return llx.TimeData(time.Unix(ts, 0))
+	t := time.Unix(ts, 0)
+	return &t
 }

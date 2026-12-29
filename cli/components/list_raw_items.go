@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 
 	"go.mondoo.com/mql/cli/theme"
+	"go.mondoo.com/mql/utils/stringx"
 )
 
 // ListableItem is the interface that a list need to implement so we can display its items.
@@ -50,7 +51,7 @@ func List[O ListableItem](theme *theme.Theme, list []O) string {
 
 		for i, key := range assetObj.PrintableKeys() {
 			fmt.Fprint(w, theme.Primary(key, ":\t"))
-			fmt.Fprintln(w, assetObj.PrintableValue(i))
+			fmt.Fprintln(w, stringx.EscapeControl(assetObj.PrintableValue(i)))
 		}
 
 		fmt.Fprintln(w, "")

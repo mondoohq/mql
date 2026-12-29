@@ -771,6 +771,7 @@ azure.subscription.cacheService.redisEnterpriseCluster.kind 14.21.3
 azure.subscription.cacheService.redisEnterpriseCluster.location 14.21.3
 azure.subscription.cacheService.redisEnterpriseCluster.minimumTlsVersion 14.21.3
 azure.subscription.cacheService.redisEnterpriseCluster.name 14.21.3
+azure.subscription.cacheService.redisEnterpriseCluster.privateEndpointConnections 14.26.2
 azure.subscription.cacheService.redisEnterpriseCluster.provisioningState 14.21.3
 azure.subscription.cacheService.redisEnterpriseCluster.publicNetworkAccess 14.21.3
 azure.subscription.cacheService.redisEnterpriseCluster.redisVersion 14.21.3

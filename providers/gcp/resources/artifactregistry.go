@@ -98,8 +98,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 		return nil, err
 	}
 
-	var repos []any
-	for _, loc := range locations {
+	return fanOutAll(locations, func(loc string) ([]any, error) {
+		var repos []any
 		it := client.ListRepositories(ctx, &artifactregistrypb.ListRepositoriesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, loc),
 		})
@@ -119,8 +119,8 @@ func (g *mqlGcpProjectArtifactRegistryService) repositories() ([]any, error) {
 			}
 			repos = append(repos, mqlRepo)
 		}
-	}
-	return repos, nil
+		return repos, nil
+	})
 }
 
 func listArtifactRegistryLocations(ctx context.Context, client *artifactregistry.Client, projectId string) ([]string, error) {

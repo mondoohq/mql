@@ -513,6 +513,7 @@ openai.project.archivedAt 13.0.0
 openai.project.certificates 13.0.12
 openai.project.codeInterpreterEnabled 13.0.12
 openai.project.createdAt 13.0.0
+openai.project.cyberAccessProgram 14.5.4
 openai.project.dataRetentionType 13.0.12
 openai.project.defaultServiceTier 14.1.4
 openai.project.enabledServiceTiers 14.1.4

@@ -55,6 +55,7 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ACK", "cs:GetClusters")
 	for _, region := range regions {
 		client, err := conn.CsClient(region)
 		if err != nil {
@@ -70,13 +71,12 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// A region may not have ACK enabled or the credential may lack
-				// access there; skip it rather than failing the whole scan. Log
-				// so a transient failure leaves a trace instead of silently
-				// omitting a region's clusters.
-				log.Warn().Err(err).Str("region", region).Msg("alicloud: failed to list ACK clusters")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -102,7 +102,7 @@ func (r *mqlAlicloudCs) clusters() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Clusters)
 }
 
 // mqlAlicloudCsClusterInternal caches the identifiers for the typed

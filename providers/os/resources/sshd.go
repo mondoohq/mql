@@ -855,7 +855,9 @@ func (s *mqlSshdConfig) effectiveConfigCommand() (string, error) {
 		}
 		// Inside double quotes cmd.exe still expands %VAR% and PowerShell
 		// expands $var, $(...) and backtick escapes; & | < > stay literal.
-		if strings.ContainsAny(path, "\"%$`") {
+		// PowerShell also reads the typographic quotes U+201C to U+201E as
+		// double quotes, and a line break ends the command for cmd.exe.
+		if strings.ContainsAny(path, "\"%$`\r\n\u201c\u201d\u201e") {
 			return "", fmt.Errorf("cannot run sshd -T for %q: the path contains a character the Windows shell would expand", path)
 		}
 		return command + ` -f "` + path + `"`, nil

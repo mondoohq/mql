@@ -33,11 +33,11 @@ func TestClassifyError(t *testing.T) {
 		{"client ip locked", &APIError{Number: 1017150, Message: "Parameter RequestIP is disabled or locked"}, llx.ErrorKind_ERROR_KIND_FORBIDDEN, true},
 		{"access denied on a domain", &APIError{Number: 4011103, Message: "Access denied"}, llx.ErrorKind_ERROR_KIND_FORBIDDEN, false},
 		{"domain not found", &APIError{Number: 2019166, Message: "Domain not found"}, llx.ErrorKind_ERROR_KIND_NOT_FOUND, false},
-		{"unknown exception", &APIError{Number: 5050169, Message: "Unknown exceptions"}, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, false},
-		{"registry failure", &APIError{Number: 3050900, Message: "Unknown error from Enom"}, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, false},
+		{"unknown exception", &APIError{Number: 5050169, Message: "Unknown exceptions"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, false},
+		{"registry failure", &APIError{Number: 3050900, Message: "Unknown error from Enom"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, false},
 		{"unlisted number", &APIError{Number: 2030166, Message: "Domain is invalid"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, false},
 		{"HTTP 405 rate limit", &APIError{HTTPStatus: 405, Message: "Method Not Allowed"}, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, false},
-		{"HTTP 500", &APIError{HTTPStatus: 500}, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, false},
+		{"HTTP 500", &APIError{HTTPStatus: 500}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, false},
 		{"HTTP 404", &APIError{HTTPStatus: 404}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, false},
 	}
 	for _, tc := range cases {

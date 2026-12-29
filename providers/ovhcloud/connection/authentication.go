@@ -17,8 +17,8 @@ import (
 
 // Flag and option names. The non-secret values (endpoint, application key,
 // client id) travel in the connection options; the secrets (application
-// secret, consumer key, client secret) travel as password credentials, keyed
-// by the credential user so each can be told apart.
+// secret, consumer key, client secret, access token) travel as password
+// credentials, keyed by the credential user so each can be told apart.
 const (
 	OptionEndpoint       = "endpoint"
 	OptionApplicationKey = "application-key"
@@ -27,6 +27,7 @@ const (
 	CredApplicationSecret = "application-secret"
 	CredConsumerKey       = "consumer-key"
 	CredClientSecret      = "client-secret"
+	CredAccessToken       = "access-token"
 )
 
 // Environment variables, the same names the OVHcloud SDKs and CLI read.
@@ -37,6 +38,7 @@ const (
 	EnvConsumerKey       = "OVH_CONSUMER_KEY"
 	EnvClientID          = "OVH_CLIENT_ID"
 	EnvClientSecret      = "OVH_CLIENT_SECRET"
+	EnvAccessToken       = "OVH_ACCESS_TOKEN"
 )
 
 // DefaultEndpoint is the API region used when none is given.
@@ -58,6 +60,10 @@ const (
 	// AuthOAuth2 exchanges a service account's client id and secret for an
 	// access token (client credentials flow).
 	AuthOAuth2
+	// AuthAccessToken sends an OAuth2 access token that was obtained
+	// elsewhere, for example by an authorization-code grant, as a bearer
+	// token. The token is short-lived and is not refreshed.
+	AuthAccessToken
 )
 
 // Credentials is the resolved authentication configuration.
@@ -68,11 +74,14 @@ type Credentials struct {
 	ConsumerKey       string
 	ClientID          string
 	ClientSecret      string
+	AccessToken       string
 }
 
 // Method reports which authentication method the credentials select.
 func (c Credentials) Method() AuthMethod {
 	switch {
+	case c.AccessToken != "":
+		return AuthAccessToken
 	case c.ClientID != "" || c.ClientSecret != "":
 		return AuthOAuth2
 	case c.ApplicationKey != "" || c.ApplicationSecret != "" || c.ConsumerKey != "":
@@ -86,6 +95,12 @@ func (c Credentials) Method() AuthMethod {
 func (c Credentials) Validate() error {
 	appKeySet := c.ApplicationKey != "" || c.ApplicationSecret != "" || c.ConsumerKey != ""
 	oauthSet := c.ClientID != "" || c.ClientSecret != ""
+	if c.AccessToken != "" && (appKeySet || oauthSet) {
+		return errors.New("use an access token on its own, without an application key or an OAuth2 client id and client secret")
+	}
+	if c.AccessToken != "" {
+		return nil
+	}
 	if appKeySet && oauthSet {
 		return errors.New("use either an application key, application secret and consumer key, or an OAuth2 client id and client secret, not both")
 	}
@@ -152,6 +167,8 @@ func CredentialsFromConfig(conf *inventory.Config) Credentials {
 			c.ConsumerKey = string(cred.Secret)
 		case CredClientSecret:
 			c.ClientSecret = string(cred.Secret)
+		case CredAccessToken:
+			c.AccessToken = string(cred.Secret)
 		}
 	}
 	if c.ApplicationSecret == "" {
@@ -162,6 +179,9 @@ func CredentialsFromConfig(conf *inventory.Config) Credentials {
 	}
 	if c.ClientSecret == "" {
 		c.ClientSecret = os.Getenv(EnvClientSecret)
+	}
+	if c.AccessToken == "" {
+		c.AccessToken = os.Getenv(EnvAccessToken)
 	}
 	return c
 }

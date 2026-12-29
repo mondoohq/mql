@@ -6,11 +6,16 @@ package logger
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUseJSONLogging_IncludesCaller(t *testing.T) {
@@ -75,5 +80,29 @@ func TestUseGCPJSONLogging_NoLabelsByDefault(t *testing.T) {
 
 	if strings.Contains(buf.String(), "logging.googleapis.com/labels") {
 		t.Errorf("did not expect a labels field without WithGCPLabels, got %q", buf.String())
+	}
+}
+
+func TestWriteDump(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dump.json")
+	other := filepath.Join(dir, "other.json")
+	require.NoError(t, os.WriteFile(other, []byte("other"), 0o644))
+	if err := os.Symlink(other, path); err != nil {
+		t.Skip("symbolic links are not available")
+	}
+
+	require.NoError(t, writeDump(path, []byte("data")))
+
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "data", string(got))
+	kept, err := os.ReadFile(other)
+	require.NoError(t, err)
+	assert.Equal(t, "other", string(kept))
+	if runtime.GOOS != "windows" {
+		info, err := os.Lstat(path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode())
 	}
 }

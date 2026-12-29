@@ -120,7 +120,7 @@ func TestClassifyError(t *testing.T) {
 		{ldap.LDAPResultStrongAuthRequired, llx.ErrForbidden},
 		{ldap.LDAPResultNoSuchObject, llx.ErrNotFound},
 		{ldap.LDAPResultUnavailable, llx.ErrTargetUnavailable},
-		{ldap.ErrorNetwork, llx.ErrTargetUnavailable},
+		{ldap.LDAPResultBusy, llx.ErrTargetUnavailable},
 	}
 	for _, c := range cases {
 		err := ClassifyError(ldap.NewError(c.code, errors.New("x")))
@@ -129,6 +129,10 @@ func TestClassifyError(t *testing.T) {
 
 	// An unclassified result code keeps no kind.
 	err := ClassifyError(ldap.NewError(ldap.LDAPResultUnwillingToPerform, errors.New("x")))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+
+	// The client reports a timeout as a network error, without a cause.
+	err = ClassifyError(ldap.NewError(ldap.ErrorNetwork, errors.New("connection timed out")))
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 
 	// A non-LDAP error passes through.
@@ -358,6 +362,12 @@ func TestMonitoredInfo(t *testing.T) {
 	assert.Equal(t, "OpenLDAP: slapd 2.6.10", c.MonitoredInfo(), "a busy server is asked again")
 	assert.Equal(t, 2, m.searches)
 
+	m = &monitorLdap{err: ldap.NewError(ldap.ErrorNetwork, errors.New("connection timed out"))}
+	c = &LdapConnection{conn: m, rootDSE: rootDSE}
+	assert.Equal(t, "", c.MonitoredInfo())
+	assert.Equal(t, "", c.MonitoredInfo())
+	assert.Equal(t, 2, m.searches, "a timeout is retried")
+
 	m = &monitorLdap{err: ldap.NewError(ldap.LDAPResultInsufficientAccessRights, errors.New("denied"))}
 	c = &LdapConnection{conn: m, rootDSE: rootDSE}
 	assert.Equal(t, "", c.MonitoredInfo())
@@ -448,7 +458,7 @@ func TestProbeAnonymousRead(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, res.AnonymousBind, "the bind was answered")
 		assert.Nil(t, res.AnonymousRead)
-		assert.ErrorIs(t, res.AnonymousReadErr, llx.ErrTargetUnavailable)
+		assert.ErrorContains(t, res.AnonymousReadErr, "connection closed")
 	})
 
 	t.Run("not tested without a base DN", func(t *testing.T) {

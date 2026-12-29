@@ -9,6 +9,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/networkfirewall"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // namedItem stands in for a policy collection member so the selector can be
@@ -186,4 +187,36 @@ func TestNetworkFirewallApplicationUnionMembers(t *testing.T) {
 			assert.NotEmpty(t, fields["type"].Value, "a classified member must report its type")
 		})
 	}
+}
+
+func TestOciUrlCategoryActionFields(t *testing.T) {
+	// Synthetic: a URL list and a predefined category with the same name; no target showed this.
+	list := ociUrlCategoryActionFields("p/urlFilteringProfile/web", networkfirewall.UrlCategoryAction{
+		Name: new("gambling"), Type: networkfirewall.UrlCategoryTypeUrlList, Action: networkfirewall.UrlFilteringActionTypeAllow,
+	})
+	category := ociUrlCategoryActionFields("p/urlFilteringProfile/web", networkfirewall.UrlCategoryAction{
+		Name: new("gambling"), Type: networkfirewall.UrlCategoryTypePreDefinedCategory, Action: networkfirewall.UrlFilteringActionTypeBlock,
+	})
+	assert.NotEqual(t, list["__id"].Value, category["__id"].Value)
+	assert.Equal(t, "ALLOW", list["action"].Value)
+	assert.Equal(t, "PRE_DEFINED_CATEGORY", category["type"].Value)
+	assert.Equal(t, "BLOCK", category["action"].Value)
+}
+
+func TestOciFirewallPolicyMembers(t *testing.T) {
+	// Synthetic: collection members by name; no target showed this.
+	collection := func(*mqlOciNetworkFirewallPolicy) *plugin.TValue[[]any] {
+		return &plugin.TValue[[]any]{Data: []any{namedItem{name: "corp"}, namedItem{name: "vpn"}}}
+	}
+	got, err := ociFirewallPolicyMembers(&mqlOciNetworkFirewallPolicy{}, []string{"vpn"}, collection, nameOfNamedItem)
+	require.NoError(t, err)
+	assert.Equal(t, []any{namedItem{name: "vpn"}}, got)
+
+	// A rule without names must not fetch the collection.
+	got, err = ociFirewallPolicyMembers(&mqlOciNetworkFirewallPolicy{}, nil, func(*mqlOciNetworkFirewallPolicy) *plugin.TValue[[]any] {
+		t.Fatal("fetched the collection")
+		return nil
+	}, nameOfNamedItem)
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }

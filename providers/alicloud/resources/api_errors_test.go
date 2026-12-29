@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/alibabacloud-go/tea/tea"
+	oss "github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,6 +46,12 @@ func TestClassifyAlicloudError(t *testing.T) {
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE,
 			llx.KindOf(classifyAlicloudError(teaErr(400, "ServiceNotActivated"), perm)))
 	})
+	t.Run("an Object Storage Service error is classified by its status", func(t *testing.T) {
+		// Synthetic: the error type of the OSS SDK, which is not a Tea client.
+		assert.ErrorIs(t, classifyAlicloudError(&oss.ServiceError{StatusCode: 403, Code: "AccessDenied"}, perm), llx.ErrForbidden)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
+			llx.KindOf(classifyAlicloudError(&oss.ServiceError{StatusCode: 503, Code: "ServiceUnavailable"}, perm)))
+	})
 	t.Run("throttling is too many requests", func(t *testing.T) {
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS,
 			llx.KindOf(classifyAlicloudError(teaErr(400, "Throttling.User"), perm)))
@@ -75,6 +82,22 @@ func TestAlicloudRegionSkippable(t *testing.T) {
 	assert.True(t, alicloudRegionSkippable(teaErr(400, "Forbidden.NotOpen")))
 	assert.False(t, alicloudRegionSkippable(teaErr(500, "InternalError")), "a server fault must be warned about")
 	assert.False(t, alicloudRegionSkippable(errors.New("dial tcp: i/o timeout")))
+	assert.True(t, alicloudRegionSkippable(fmt.Errorf("list instances: %w", teaErr(403, "NoPermission"))))
+	assert.False(t, alicloudRegionSkippable(teaErr(429, "")))
+	assert.False(t, alicloudRegionSkippable(&tea.SDKError{Code: new("Throttling")}), "an SDK error without a status")
+
+	// Synthetic: codes from the API references.
+	assert.False(t, alicloudRegionSkippable(teaErr(403, "ReadQuotaExceed")), "Log Service throttling")
+	assert.False(t, alicloudRegionSkippable(teaErr(404, "InvalidAccessKeyId.NotFound")), "an unknown access key")
+	assert.True(t, alicloudRegionSkippable(teaErr(400, "RegionDissolvedEOM")))
+	assert.True(t, alicloudRegionSkippable(teaErr(400, "Region.NotSupported")))
+	assert.False(t, alicloudRegionSkippable(teaErr(400, "InvalidParameter")))
+}
+
+func TestClassifyAlicloudErrorKeepsClassification(t *testing.T) {
+	// Synthetic: a list helper classified the error and its caller does so again.
+	inner := classifyAlicloudError(teaErr(403, "NoPermission"), "eas:ListServices")
+	assert.Equal(t, inner, classifyAlicloudError(inner, "eas:Other"))
 }
 
 func TestParseAlicloudTime(t *testing.T) {

@@ -71,8 +71,8 @@ func (g *mqlGcpProjectCloudTasksService) queues() ([]any, error) {
 	}
 
 	cmek := &cloudTasksCmekCache{projectId: projectId, keys: map[string]string{}}
-	var res []any
-	for _, location := range locations {
+	return fanOutAll(locations, func(location string) ([]any, error) {
+		var res []any
 		it := client.ListQueues(ctx, &cloudtaskspb.ListQueuesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, location),
 		})
@@ -131,9 +131,8 @@ func (g *mqlGcpProjectCloudTasksService) queues() ([]any, error) {
 			mqlQ.cmek = cmek
 			res = append(res, mqlQueue)
 		}
-	}
-
-	return res, nil
+		return res, nil
+	})
 }
 
 // listCloudTasksLocations returns the location IDs where Cloud Tasks is

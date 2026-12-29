@@ -18,6 +18,7 @@ import (
 const (
 	ResourceNutanix                           string = "nutanix"
 	ResourceNutanixCluster                    string = "nutanix.cluster"
+	ResourceNutanixClusterRsyslogServer       string = "nutanix.cluster.rsyslogServer"
 	ResourceNutanixClusterNetworkConfig       string = "nutanix.cluster.networkConfig"
 	ResourceNutanixClusterFaultToleranceState string = "nutanix.cluster.faultToleranceState"
 	ResourceNutanixClusterNode                string = "nutanix.cluster.node"
@@ -57,6 +58,10 @@ func init() {
 		"nutanix.cluster": {
 			// to override args, implement: initNutanixCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createNutanixCluster,
+		},
+		"nutanix.cluster.rsyslogServer": {
+			// to override args, implement: initNutanixClusterRsyslogServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createNutanixClusterRsyslogServer,
 		},
 		"nutanix.cluster.networkConfig": {
 			// to override args, implement: initNutanixClusterNetworkConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -394,6 +399,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nutanix.cluster.snmpUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixCluster).GetSnmpUsers()).ToDataRes(types.Array(types.Dict))
+	},
+	"nutanix.cluster.rsyslogServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixCluster).GetRsyslogServers()).ToDataRes(types.Array(types.Resource("nutanix.cluster.rsyslogServer")))
+	},
+	"nutanix.cluster.rsyslogServer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetId()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.rsyslogServer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetName()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.rsyslogServer.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetAddress()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.rsyslogServer.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetPort()).ToDataRes(types.Int)
+	},
+	"nutanix.cluster.rsyslogServer.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetProtocol()).ToDataRes(types.String)
+	},
+	"nutanix.cluster.rsyslogServer.modules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixClusterRsyslogServer).GetModules()).ToDataRes(types.Array(types.Dict))
 	},
 	"nutanix.cluster.networkConfig.externalAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixClusterNetworkConfig).GetExternalAddress()).ToDataRes(types.String)
@@ -1694,6 +1720,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nutanix.cluster.snmpUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixCluster).SnmpUsers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixCluster).RsyslogServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).__id, ok = v.Value.(string)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.cluster.rsyslogServer.modules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixClusterRsyslogServer).Modules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"nutanix.cluster.networkConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3604,6 +3662,7 @@ type mqlNutanixCluster struct {
 	SnmpEnabled                  plugin.TValue[bool]
 	SnmpTransports               plugin.TValue[[]any]
 	SnmpUsers                    plugin.TValue[[]any]
+	RsyslogServers               plugin.TValue[[]any]
 }
 
 // createNutanixCluster creates a new instance of this resource
@@ -3850,6 +3909,91 @@ func (c *mqlNutanixCluster) GetSnmpUsers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.SnmpUsers, func() ([]any, error) {
 		return c.snmpUsers()
 	})
+}
+
+func (c *mqlNutanixCluster) GetRsyslogServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RsyslogServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nutanix.cluster", c.__id, "rsyslogServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rsyslogServers()
+	})
+}
+
+// mqlNutanixClusterRsyslogServer for the nutanix.cluster.rsyslogServer resource
+type mqlNutanixClusterRsyslogServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlNutanixClusterRsyslogServerInternal it will be used here
+	Id       plugin.TValue[string]
+	Name     plugin.TValue[string]
+	Address  plugin.TValue[string]
+	Port     plugin.TValue[int64]
+	Protocol plugin.TValue[string]
+	Modules  plugin.TValue[[]any]
+}
+
+// createNutanixClusterRsyslogServer creates a new instance of this resource
+func createNutanixClusterRsyslogServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlNutanixClusterRsyslogServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("nutanix.cluster.rsyslogServer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlNutanixClusterRsyslogServer) MqlName() string {
+	return "nutanix.cluster.rsyslogServer"
+}
+
+func (c *mqlNutanixClusterRsyslogServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlNutanixClusterRsyslogServer) GetModules() *plugin.TValue[[]any] {
+	return &c.Modules
 }
 
 // mqlNutanixClusterNetworkConfig for the nutanix.cluster.networkConfig resource

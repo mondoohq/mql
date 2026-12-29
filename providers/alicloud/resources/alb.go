@@ -31,6 +31,7 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB", "alb:ListLoadBalancers")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
@@ -38,23 +39,18 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 		}
 
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListLoadBalancers(&albclient.ListLoadBalancersRequest{
 				MaxResults: tea.Int32(100),
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					// the region may not have ALB enabled or the credential may
-					// lack access there; skip it rather than failing the scan
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				// a mid-pagination failure means the region is reachable, so the
-				// error is real and must not be masked as a partial result
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -77,7 +73,7 @@ func (r *mqlAlicloudAlb) loadBalancers() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.LoadBalancers)
 }
 
 // mqlAlicloudAlbLoadBalancerInternal caches the identifiers for the typed
@@ -438,20 +434,21 @@ func newAlbListener(runtime *plugin.Runtime, region string, l *albclient.ListLis
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.alb.listener", map[string]*llx.RawData{
-		"__id":             llx.StringData(region + "/" + listenerID),
-		"regionId":         llx.StringData(region),
-		"listenerId":       llx.StringData(listenerID),
-		"loadBalancerId":   llx.StringDataPtr(l.LoadBalancerId),
-		"protocol":         llx.StringDataPtr(l.ListenerProtocol),
-		"port":             llx.IntData(int64(tea.Int32Value(l.ListenerPort))),
-		"status":           llx.StringDataPtr(l.ListenerStatus),
-		"description":      llx.StringDataPtr(l.ListenerDescription),
-		"securityPolicyId": llx.StringDataPtr(l.SecurityPolicyId),
-		"http2Enabled":     llx.BoolDataPtr(l.Http2Enabled),
-		"gzipEnabled":      llx.BoolDataPtr(l.GzipEnabled),
-		"idleTimeout":      llx.IntData(int64(tea.Int32Value(l.IdleTimeout))),
-		"requestTimeout":   llx.IntData(int64(tea.Int32Value(l.RequestTimeout))),
-		"tags":             llx.MapData(tags, types.String),
+		"__id":                  llx.StringData(region + "/" + listenerID),
+		"regionId":              llx.StringData(region),
+		"listenerId":            llx.StringData(listenerID),
+		"loadBalancerId":        llx.StringDataPtr(l.LoadBalancerId),
+		"protocol":              llx.StringDataPtr(l.ListenerProtocol),
+		"port":                  llx.IntData(int64(tea.Int32Value(l.ListenerPort))),
+		"status":                llx.StringDataPtr(l.ListenerStatus),
+		"description":           llx.StringDataPtr(l.ListenerDescription),
+		"securityPolicyId":      llx.StringDataPtr(l.SecurityPolicyId),
+		"http2Enabled":          llx.BoolDataPtr(l.Http2Enabled),
+		"gzipEnabled":           llx.BoolDataPtr(l.GzipEnabled),
+		"idleTimeout":           llx.IntData(int64(tea.Int32Value(l.IdleTimeout))),
+		"requestTimeout":        llx.IntData(int64(tea.Int32Value(l.RequestTimeout))),
+		"connectTimeoutSeconds": llx.IntDataPtr(l.ConnectTimeout),
+		"tags":                  llx.MapData(tags, types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -605,25 +602,25 @@ func (r *mqlAlicloudAlb) serverGroups() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ALB server group", "alb:ListServerGroups")
 	for _, region := range regions {
 		client, err := conn.AlbClient(region)
 		if err != nil {
 			return nil, err
 		}
 		var nextToken *string
-		firstPage := true
 		for {
 			resp, err := client.ListServerGroups(&albclient.ListServerGroupsRequest{
 				MaxResults: tea.Int32(100),
 				NextToken:  nextToken,
 			})
 			if err != nil {
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -643,7 +640,7 @@ func (r *mqlAlicloudAlb) serverGroups() ([]any, error) {
 			nextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.ServerGroups)
 }
 
 // mqlAlicloudAlbServerGroupInternal caches the region and VPC id for the typed
@@ -652,6 +649,16 @@ type mqlAlicloudAlbServerGroupInternal struct {
 	region        string
 	serverGroupId string
 	cacheVpcId    string
+}
+
+func albConnectionSettings(settings []*albclient.ListServerGroupsResponseBodyServerGroupsConnectionSettings) map[string]any {
+	res := map[string]any{}
+	for _, s := range settings {
+		if s != nil && s.Key != nil {
+			res[*s.Key] = tea.StringValue(s.Value)
+		}
+	}
+	return res
 }
 
 func newAlbServerGroup(runtime *plugin.Runtime, region string, sg *albclient.ListServerGroupsResponseBodyServerGroups) (*mqlAlicloudAlbServerGroup, error) {
@@ -695,6 +702,7 @@ func newAlbServerGroup(runtime *plugin.Runtime, region string, sg *albclient.Lis
 		"healthCheckPath":      llx.StringData(hcPath),
 		"stickySessionEnabled": llx.BoolData(stickyEnabled),
 		"stickySessionType":    llx.StringData(stickyType),
+		"connectionSettings":   llx.MapData(albConnectionSettings(sg.ConnectionSettings), types.String),
 		"tags":                 llx.MapData(tags, types.String),
 	})
 	if err != nil {

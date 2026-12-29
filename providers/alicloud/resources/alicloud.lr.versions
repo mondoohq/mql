@@ -149,6 +149,7 @@ alicloud.alb 13.0.1
 alicloud.alb.listener 13.0.1
 alicloud.alb.listener.certificateIds 13.0.1
 alicloud.alb.listener.certificates 14.10.2
+alicloud.alb.listener.connectTimeoutSeconds 14.12.5
 alicloud.alb.listener.description 13.0.1
 alicloud.alb.listener.gzipEnabled 13.0.1
 alicloud.alb.listener.http2Enabled 13.0.1
@@ -211,6 +212,7 @@ alicloud.alb.securityPolicy.status 13.5.1
 alicloud.alb.securityPolicy.tags 13.5.1
 alicloud.alb.securityPolicy.tlsVersions 13.5.1
 alicloud.alb.serverGroup 13.0.1
+alicloud.alb.serverGroup.connectionSettings 14.12.5
 alicloud.alb.serverGroup.createTime 13.0.1
 alicloud.alb.serverGroup.crossZoneEnabled 13.0.1
 alicloud.alb.serverGroup.healthCheckEnabled 13.0.1
@@ -1279,6 +1281,7 @@ alicloud.fc.function.resourceGroup 13.3.2
 alicloud.fc.function.resourceGroupId 13.0.1
 alicloud.fc.function.runtime 13.0.1
 alicloud.fc.function.securityGroup 13.0.1
+alicloud.fc.function.securityGuardEnabled 14.12.5
 alicloud.fc.function.state 13.0.1
 alicloud.fc.function.stateReason 13.0.1
 alicloud.fc.function.tags 13.0.1
@@ -1490,7 +1493,9 @@ alicloud.modelStudio.apiKeys 14.2.11
 alicloud.modelStudio.workspace 14.2.11
 alicloud.modelStudio.workspace.apiHost 14.2.11
 alicloud.modelStudio.workspace.apiKeys 14.2.11
+alicloud.modelStudio.workspace.auditLogEnabled 14.12.5
 alicloud.modelStudio.workspace.createTime 14.2.11
+alicloud.modelStudio.workspace.inferenceLogEnabled 14.12.5
 alicloud.modelStudio.workspace.name 14.2.11
 alicloud.modelStudio.workspace.regionId 14.2.11
 alicloud.modelStudio.workspace.serviceSite 14.2.11
@@ -2027,14 +2032,19 @@ alicloud.polardb.cluster.whitelistAllowsAllAddresses 13.5.1
 alicloud.polardb.cluster.zoneId 13.0.0
 alicloud.polardb.clusters 13.0.0
 alicloud.polardb.knowledgeBase 13.5.1
+alicloud.polardb.knowledgeBase.administrators 14.12.5
 alicloud.polardb.knowledgeBase.bindingAppCount 13.5.1
 alicloud.polardb.knowledgeBase.createTime 13.5.1
 alicloud.polardb.knowledgeBase.description 13.5.1
+alicloud.polardb.knowledgeBase.embeddingModel 14.12.5
+alicloud.polardb.knowledgeBase.indexMode 14.12.5
 alicloud.polardb.knowledgeBase.knowledgeBaseId 13.5.1
 alicloud.polardb.knowledgeBase.knowledgeBaseType 13.5.1
 alicloud.polardb.knowledgeBase.knowledgeSpace 13.5.1
 alicloud.polardb.knowledgeBase.name 13.5.1
 alicloud.polardb.knowledgeBase.regionId 13.5.1
+alicloud.polardb.knowledgeBase.rerankModel 14.12.5
+alicloud.polardb.knowledgeBase.stagingAuditEnabled 14.12.5
 alicloud.polardb.knowledgeBase.status 13.5.1
 alicloud.polardb.knowledgeBase.syncLink 13.5.1
 alicloud.polardb.knowledgeBase.syncLink.clientId 13.5.1

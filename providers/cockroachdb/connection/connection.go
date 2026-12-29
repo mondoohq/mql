@@ -279,19 +279,19 @@ func (c *CockroachdbConnection) Cluster() (ClusterInfo, error) {
 	c.clusterOnce.Do(func() {
 		pool, err := c.Client()
 		if err != nil {
-			c.clusterErr = err
+			c.clusterErr = Classify(err)
 			return
 		}
 		rows, err := pool.Query(context.Background(), `SELECT field, value FROM crdb_internal.node_build_info`)
 		if err != nil {
-			c.clusterErr = err
+			c.clusterErr = Classify(err)
 			return
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var field, value string
 			if err := rows.Scan(&field, &value); err != nil {
-				c.clusterErr = err
+				c.clusterErr = Classify(err)
 				return
 			}
 			switch field {
@@ -306,7 +306,7 @@ func (c *CockroachdbConnection) Cluster() (ClusterInfo, error) {
 			}
 		}
 		if err := rows.Err(); err != nil {
-			c.clusterErr = err
+			c.clusterErr = Classify(err)
 			return
 		}
 		if c.cluster.ID == "" {

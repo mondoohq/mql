@@ -25,6 +25,22 @@ The provider accepts one of:
 Combining a client secret with a credential file or workload identity flags is
 an error.
 
+## Geography
+
+HCP runs in two geographies, `us` (the default) and `eu`. Select one with
+`--geography` (or `HCP_GEOGRAPHY`); it sets the auth, API and portal hosts:
+
+| geography | auth host | API host |
+|---|---|---|
+| `us` | `auth.idp.hashicorp.com` | `api.cloud.hashicorp.com` |
+| `eu` | `auth.idp.eu.hashicorp.com` | `api.cloud.eu.hashicorp.com` |
+
+```bash
+cnspec shell hcp --geography eu --client-id <id> --client-secret <secret>
+```
+
+In an inventory, the geography is the connection option `geography`.
+
 ## Workload identity federation
 
 With workload identity federation, a workload uses a token it already holds (a

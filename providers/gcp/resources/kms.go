@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -499,46 +498,32 @@ func (g *mqlGcpProjectKmsService) keyrings() ([]any, error) {
 	}
 	defer kmsSvc.Close()
 
-	var keyrings []any
-	var wg sync.WaitGroup
-	wg.Add(len(locations.Data))
-	mux := &sync.Mutex{}
-
-	for _, location := range locations.Data {
-		go func(svc *kms.KeyManagementClient, project string, location string) {
-			defer wg.Done()
-			it := kmsSvc.ListKeyRings(ctx,
-				&kmspb.ListKeyRingsRequest{Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, location)})
-			for {
-				k, err := it.Next()
-				if err == iterator.Done {
-					break
-				}
-				if err != nil {
-					log.Error().Err(err).Str("location", location).Msg("could not list kms keyrings")
-					return
-				}
-
-				created := k.CreateTime.AsTime()
-				mqlKeyring, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.keyring", map[string]*llx.RawData{
-					"projectId":    llx.StringData(projectId),
-					"resourcePath": llx.StringData(k.Name),
-					"name":         llx.StringData(parseResourceName(k.Name)),
-					"created":      llx.TimeData(created),
-					"location":     llx.StringData(location),
-				})
-				if err != nil {
-					log.Error().Err(err).Str("location", location).Msg("could not create kms keyring resource")
-					return
-				}
-				mux.Lock()
-				keyrings = append(keyrings, mqlKeyring)
-				mux.Unlock()
+	return fanOutLocations(locations.Data, "KMS key rings", "cloudkms.keyRings.list", func(location string) ([]any, error) {
+		var keyrings []any
+		it := kmsSvc.ListKeyRings(ctx,
+			&kmspb.ListKeyRingsRequest{Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, location)})
+		for {
+			k, err := it.Next()
+			if err == iterator.Done {
+				return keyrings, nil
 			}
-		}(kmsSvc, projectId, location.(string))
-	}
-	wg.Wait()
-	return keyrings, nil
+			if err != nil {
+				return keyrings, err
+			}
+
+			mqlKeyring, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.keyring", map[string]*llx.RawData{
+				"projectId":    llx.StringData(projectId),
+				"resourcePath": llx.StringData(k.Name),
+				"name":         llx.StringData(parseResourceName(k.Name)),
+				"created":      llx.TimeData(k.CreateTime.AsTime()),
+				"location":     llx.StringData(location),
+			})
+			if err != nil {
+				return nil, err
+			}
+			keyrings = append(keyrings, mqlKeyring)
+		}
+	})
 }
 
 func (g *mqlGcpProjectKmsServiceKeyring) cryptokeys() ([]any, error) {
@@ -888,12 +873,8 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 	}
 	defer kmsSvc.Close()
 
-	var res []any
-	for _, loc := range locations.Data {
-		locStr, ok := loc.(string)
-		if !ok {
-			continue
-		}
+	return fanOutLocations(locations.Data, "retired KMS resources", "cloudkms.retiredResources.list", func(locStr string) ([]any, error) {
+		var res []any
 		it := kmsSvc.ListRetiredResources(ctx, &kmspb.ListRetiredResourcesRequest{
 			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, locStr),
 		})
@@ -903,8 +884,7 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 				break
 			}
 			if err != nil {
-				log.Warn().Str("location", locStr).Err(err).Msg("could not list retired KMS resources")
-				break
+				return res, err
 			}
 
 			mqlRR, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.retiredResource", map[string]*llx.RawData{
@@ -918,8 +898,8 @@ func (g *mqlGcpProjectKmsService) retiredResources() ([]any, error) {
 			}
 			res = append(res, mqlRR)
 		}
-	}
-	return res, nil
+		return res, nil
+	})
 }
 
 func (g *mqlGcpProjectKmsServiceEkmConnection) id() (string, error) {
@@ -958,62 +938,49 @@ func (g *mqlGcpProjectKmsService) ekmConnections() ([]any, error) {
 	}
 	defer ekmSvc.Close()
 
-	var res []any
-	var mux sync.Mutex
-	var wg sync.WaitGroup
-	wg.Add(len(locations.Data))
-
-	for _, loc := range locations.Data {
-		go func(locStr string) {
-			defer wg.Done()
-			it := ekmSvc.ListEkmConnections(ctx, &kmspb.ListEkmConnectionsRequest{
-				Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, locStr),
-			})
-			for {
-				ec, err := it.Next()
-				if err == iterator.Done {
-					return
-				}
-				if err != nil {
-					log.Warn().Str("location", locStr).Err(err).Msg("could not list EKM connections")
-					return
-				}
-
-				resolvers := make([]any, 0, len(ec.ServiceResolvers))
-				for _, sr := range ec.ServiceResolvers {
-					d, err := protoToDict(sr)
-					if err != nil {
-						log.Warn().Err(err).Msg("could not convert EKM service resolver")
-						continue
-					}
-					resolvers = append(resolvers, d)
-				}
-
-				serverCertPems := ekmServerCertificatePems(ec.ServiceResolvers)
-				mqlEc, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.ekmConnection", map[string]*llx.RawData{
-					"projectId":         llx.StringData(projectId),
-					"resourcePath":      llx.StringData(ec.Name),
-					"name":              llx.StringData(parseResourceName(ec.Name)),
-					"location":          llx.StringData(locStr),
-					"created":           llx.TimeDataPtr(timestampAsTimePtr(ec.CreateTime)),
-					"etag":              llx.StringData(ec.Etag),
-					"keyManagementMode": llx.StringData(ec.KeyManagementMode.String()),
-					"cryptoSpacePath":   llx.StringData(ec.CryptoSpacePath),
-					"serviceResolvers":  llx.ArrayData(resolvers, types.Dict),
-				})
-				if err != nil {
-					log.Warn().Err(err).Msg("could not create EKM connection resource")
-					return
-				}
-				mqlEc.(*mqlGcpProjectKmsServiceEkmConnection).cacheServerCertificatePems = serverCertPems
-				mux.Lock()
-				res = append(res, mqlEc)
-				mux.Unlock()
+	return fanOutLocations(locations.Data, "KMS EKM connections", "cloudkms.ekmConnections.list", func(locStr string) ([]any, error) {
+		var res []any
+		it := ekmSvc.ListEkmConnections(ctx, &kmspb.ListEkmConnectionsRequest{
+			Parent: fmt.Sprintf("projects/%s/locations/%s", projectId, locStr),
+		})
+		for {
+			ec, err := it.Next()
+			if err == iterator.Done {
+				return res, nil
 			}
-		}(loc.(string))
-	}
-	wg.Wait()
-	return res, nil
+			if err != nil {
+				return res, err
+			}
+
+			resolvers := make([]any, 0, len(ec.ServiceResolvers))
+			for _, sr := range ec.ServiceResolvers {
+				d, err := protoToDict(sr)
+				if err != nil {
+					log.Warn().Err(err).Msg("could not convert EKM service resolver")
+					continue
+				}
+				resolvers = append(resolvers, d)
+			}
+
+			serverCertPems := ekmServerCertificatePems(ec.ServiceResolvers)
+			mqlEc, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.ekmConnection", map[string]*llx.RawData{
+				"projectId":         llx.StringData(projectId),
+				"resourcePath":      llx.StringData(ec.Name),
+				"name":              llx.StringData(parseResourceName(ec.Name)),
+				"location":          llx.StringData(locStr),
+				"created":           llx.TimeDataPtr(timestampAsTimePtr(ec.CreateTime)),
+				"etag":              llx.StringData(ec.Etag),
+				"keyManagementMode": llx.StringData(ec.KeyManagementMode.String()),
+				"cryptoSpacePath":   llx.StringData(ec.CryptoSpacePath),
+				"serviceResolvers":  llx.ArrayData(resolvers, types.Dict),
+			})
+			if err != nil {
+				return nil, err
+			}
+			mqlEc.(*mqlGcpProjectKmsServiceEkmConnection).cacheServerCertificatePems = serverCertPems
+			res = append(res, mqlEc)
+		}
+	})
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringImportJob) id() (string, error) {

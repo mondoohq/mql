@@ -334,8 +334,17 @@ type projectAccess struct {
 // projectAccessConcurrency bounds the parallel project user list reads.
 const projectAccessConcurrency = 4
 
+// projectAccessIndex is the project access of every user. refusal is set when
+// no project's user list could be read. It is kept in the index, so that it is
+// memoized with it: asking each user must not repeat the refused requests.
+type projectAccessIndex struct {
+	byUser  map[string][]projectAccess
+	refusal error
+}
+
 // projectAccessByUser reads the user list of every project and groups the
-// entries by user, in project list order.
+// entries by user, in project list order. When no project's list could be
+// read, it returns the reason instead of a user without access.
 func projectAccessByUser(runtime *plugin.Runtime) (map[string][]projectAccess, error) {
 	v, err := env0Conn(runtime).Memo("projectAccessByUser", func() (any, error) {
 		projects, err := fetchProjects(runtime)
@@ -343,6 +352,7 @@ func projectAccessByUser(runtime *plugin.Runtime) (map[string][]projectAccess, e
 			return nil, err
 		}
 		perProject := make([][]projectUserRecord, len(projects))
+		skipped := make([]error, len(projects))
 		g := errgroup.Group{}
 		g.SetLimit(projectAccessConcurrency)
 		for i := range projects {
@@ -352,6 +362,7 @@ func projectAccessByUser(runtime *plugin.Runtime) (map[string][]projectAccess, e
 					// One project the key cannot read leaves the others'
 					// access intact.
 					log.Debug().Err(err).Str("project", projects[i].ID).Msg("env0> skipping project user list")
+					skipped[i] = err
 					return nil
 				}
 				perProject[i] = recs
@@ -361,18 +372,38 @@ func projectAccessByUser(runtime *plugin.Runtime) (map[string][]projectAccess, e
 		if err := g.Wait(); err != nil {
 			return nil, err
 		}
+		if refusal := allSkipped(skipped); refusal != nil {
+			return projectAccessIndex{refusal: refusal}, nil
+		}
 		byUser := map[string][]projectAccess{}
 		for i, recs := range perProject {
 			for _, rec := range recs {
 				byUser[rec.UserID] = append(byUser[rec.UserID], projectAccess{projectID: projects[i].ID, rec: rec})
 			}
 		}
-		return byUser, nil
+		return projectAccessIndex{byUser: byUser}, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return v.(map[string][]projectAccess), nil
+	index := v.(projectAccessIndex)
+	return index.byUser, index.refusal
+}
+
+// allSkipped returns why no partition could be read, or nil when at least one
+// answered or there are none. A refusal is preferred over a 404, since it says
+// what to fix.
+func allSkipped(skipped []error) error {
+	var reason error
+	for _, err := range skipped {
+		if err == nil {
+			return nil
+		}
+		if reason == nil || (!errors.Is(reason, llx.ErrForbidden) && errors.Is(err, llx.ErrForbidden)) {
+			reason = err
+		}
+	}
+	return reason
 }
 
 func (r *mqlEnv0Team) members() ([]any, error) {

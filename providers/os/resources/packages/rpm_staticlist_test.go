@@ -84,3 +84,51 @@ func TestRpmStaticListKeepsThePathOrderBetweenPopulatedDatabases(t *testing.T) {
 	require.NotEmpty(t, pkgs)
 	assert.Equal(t, []FileRecord{{Path: sysimageRpmdb}}, pkgs[0].Files)
 }
+
+func rpmHeaderNames(hs []rpmHeader) []string {
+	out := make([]string, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, h.name)
+	}
+	return out
+}
+
+// The package sources are read from the same databases as the package list, so
+// the empty database of the oraclelinux:9 image must not hide the real one:
+// every package would be reported with an unknown source.
+func TestReadRpmHeadersSkipsAnEmptyDatabase(t *testing.T) {
+	m := staticRpmManager(t, map[string]string{
+		sysimageRpmdb: "rpmdb-ol9-sysimage-empty.sqlite",
+		varlibRpmdb:   "rpmdb-ol9-two-packages.sqlite",
+	})
+	headers, err := readRpmHeaders(m.conn)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"basesystem", "dbus"}, rpmHeaderNames(headers))
+}
+
+func TestReadRpmHeadersOnlyAnEmptyDatabase(t *testing.T) {
+	m := staticRpmManager(t, map[string]string{sysimageRpmdb: "rpmdb-ol9-sysimage-empty.sqlite"})
+	headers, err := readRpmHeaders(m.conn)
+	require.NoError(t, err)
+	assert.Empty(t, headers)
+}
+
+func TestReadRpmHeadersPopulatedDatabaseWinsOverUnreadableOne(t *testing.T) {
+	// not a database: reading it fails, and must not hide the readable one
+	files := map[string]*mock.MockFileData{
+		sysimageRpmdb: {Path: sysimageRpmdb, Content: "this is not an rpm database"},
+		varlibRpmdb:   {Path: varlibRpmdb, Content: readManifestTestdata(t, "rpmdb-ol9-two-packages.sqlite")},
+	}
+	conn, err := mock.New(0, &inventory.Asset{Platform: oracleLinux98}, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	headers, err := readRpmHeaders(conn)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"basesystem", "dbus"}, rpmHeaderNames(headers))
+
+	// and when it is the only one, it is an error
+	delete(files, varlibRpmdb)
+	conn, err = mock.New(0, &inventory.Asset{Platform: oracleLinux98}, mock.WithData(&mock.TomlData{Files: map[string]*mock.MockFileData{sysimageRpmdb: files[sysimageRpmdb]}}))
+	require.NoError(t, err)
+	_, err = readRpmHeaders(conn)
+	require.Error(t, err)
+}

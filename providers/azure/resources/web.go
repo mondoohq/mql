@@ -1424,97 +1424,87 @@ func (a *mqlAzureSubscriptionWebServiceAppsite) metadata() (any, error) {
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) ftp() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteFtpPublishingPolicy(a.MqlRuntime, a.Id.Data)
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "ftp")
 }
 
-func siteFtpPublishingPolicy(runtime *plugin.Runtime, siteID string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
+// sitePublishingPolicy returns the basic authentication policy a site has for one
+// way of publishing, "ftp" or "scm". One list returns both, and both are checked
+// together, so the second one is answered from the resource cache.
+func sitePublishingPolicy(runtime *plugin.Runtime, siteID string, name string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
+	policyID := siteID + "/basicPublishingCredentialsPolicies/" + name
+	if cached, ok := cachedResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies,
+		publishingPolicyCacheID(policyID, name)).(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies); ok {
+		return cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := siteID
-	resourceID, err := ParseResourceID(id)
+	resourceID, err := ParseResourceID(siteID)
 	if err != nil {
 		return nil, err
 	}
-	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
+	site, err := resourceID.Component("sites")
+	if err != nil {
+		return nil, err
+	}
+	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, conn.Token(), &arm.ClientOptions{
 		ClientOptions: conn.ClientOptions(),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	site, err := resourceID.Component("sites")
-	if err != nil {
-		return nil, err
+	var res *mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies
+	pager := client.NewListBasicPublishingCredentialsPoliciesPager(resourceID.ResourceGroup, site, nil)
+	for pager.More() {
+		page, err := pager.NextPage(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		for _, policy := range page.Value {
+			if policy == nil {
+				continue
+			}
+			mqlPolicy, err := publishingPolicyToMql(runtime, policy)
+			if err != nil {
+				return nil, err
+			}
+			if strings.EqualFold(convert.ToValue(policy.Name), name) {
+				res = mqlPolicy
+			}
+		}
 	}
-
-	response, err := client.GetFtpAllowed(ctx, resourceID.ResourceGroup, site, nil)
-	if err != nil {
-		return nil, err
+	if res == nil {
+		return nil, fmt.Errorf("%s with id %q not found", ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, policyID)
 	}
+	return res, nil
+}
 
+func publishingPolicyToMql(runtime *plugin.Runtime, policy *web.CsmPublishingCredentialsPoliciesEntity) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
 	args := map[string]*llx.RawData{
-		"id":   llx.StringDataPtr(response.ID),
-		"name": llx.StringDataPtr(response.Name),
-		"type": llx.StringDataPtr(response.Type),
+		"id":   llx.StringDataPtr(policy.ID),
+		"name": llx.StringDataPtr(policy.Name),
+		"type": llx.StringDataPtr(policy.Type),
 	}
-	if response.Properties != nil {
-		args["allow"] = llx.BoolDataPtr(response.Properties.Allow)
+	if policy.Properties != nil {
+		args["allow"] = llx.BoolDataPtr(policy.Properties.Allow)
 	}
-	mqlResource, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+	return res.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+}
+
+func publishingPolicyCacheID(id, name string) string {
+	return id + "/" + name
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies) id() (string, error) {
-	return fmt.Sprintf("%s/%s", a.Id.Data, a.Name.Data), nil
+	return publishingPolicyCacheID(a.Id.Data, a.Name.Data), nil
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) scm() (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	return siteScmPublishingPolicy(a.MqlRuntime, a.Id.Data)
-}
-
-func siteScmPublishingPolicy(runtime *plugin.Runtime, siteID string) (*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, error) {
-	conn := runtime.Connection.(*connection.AzureConnection)
-	ctx := context.Background()
-	token := conn.Token()
-	id := siteID
-	resourceID, err := ParseResourceID(id)
-	if err != nil {
-		return nil, err
-	}
-	client, err := web.NewWebAppsClient(resourceID.SubscriptionID, token, &arm.ClientOptions{
-		ClientOptions: conn.ClientOptions(),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	site, err := resourceID.Component("sites")
-	if err != nil {
-		return nil, err
-	}
-
-	response, err := client.GetScmAllowed(ctx, resourceID.ResourceGroup, site, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	args := map[string]*llx.RawData{
-		"id":   llx.StringDataPtr(response.ID),
-		"name": llx.StringDataPtr(response.Name),
-		"type": llx.StringDataPtr(response.Type),
-	}
-	if response.Properties != nil {
-		args["allow"] = llx.BoolDataPtr(response.Properties.Allow)
-	}
-	mqlResource, err := CreateResource(runtime, ResourceAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies, args)
-	if err != nil {
-		return nil, err
-	}
-	return mqlResource.(*mqlAzureSubscriptionWebServiceAppsiteBasicPublishingCredentialsPolicies), nil
+	return sitePublishingPolicy(a.MqlRuntime, a.Id.Data, "scm")
 }
 
 func (a *mqlAzureSubscriptionWebServiceAppsite) functions() ([]any, error) {

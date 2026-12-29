@@ -58,8 +58,10 @@ func NewMongoServerPlatform(serverID string) *inventory.Platform {
 
 // NewMongoDatabasePlatform returns the platform for a single-database asset
 // discovered under a server.
-func NewMongoDatabasePlatform(serverID, database string) *inventory.Platform {
+// The version is that of the server: a database has none of its own.
+func NewMongoDatabasePlatform(serverID, database, version string) *inventory.Platform {
 	pf := &inventory.Platform{
+		Version:               version,
 		TechnologyUrlSegments: []string{"db", "mongo", "server", serverID, "database", database},
 	}
 	PlatformByName("mongo-database").Apply(pf)

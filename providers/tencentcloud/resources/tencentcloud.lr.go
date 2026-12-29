@@ -39,6 +39,7 @@ const (
 	ResourceTencentcloudVpcNetworkAclEntry       string = "tencentcloud.vpc.networkAcl.entry"
 	ResourceTencentcloudVpcEip                   string = "tencentcloud.vpc.eip"
 	ResourceTencentcloudVpcFlowLog               string = "tencentcloud.vpc.flowLog"
+	ResourceTencentcloudVpcEndpoint              string = "tencentcloud.vpc.endpoint"
 	ResourceTencentcloudCos                      string = "tencentcloud.cos"
 	ResourceTencentcloudCosBucket                string = "tencentcloud.cos.bucket"
 	ResourceTencentcloudClb                      string = "tencentcloud.clb"
@@ -154,6 +155,10 @@ func init() {
 		"tencentcloud.vpc.flowLog": {
 			Init:   initTencentcloudVpcFlowLog,
 			Create: createTencentcloudVpcFlowLog,
+		},
+		"tencentcloud.vpc.endpoint": {
+			Init:   initTencentcloudVpcEndpoint,
+			Create: createTencentcloudVpcEndpoint,
 		},
 		"tencentcloud.cos": {
 			// to override args, implement: initTencentcloudCos(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -763,6 +768,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.vpc.flowLogs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpc).GetFlowLogs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.flowLog")))
 	},
+	"tencentcloud.vpc.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpc).GetEndpoints()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.endpoint")))
+	},
 	"tencentcloud.vpc.vpc.vpcId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcVpc).GetVpcId()).ToDataRes(types.String)
 	},
@@ -804,6 +812,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.vpc.vpc.flowLogs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcVpc).GetFlowLogs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.flowLog")))
+	},
+	"tencentcloud.vpc.vpc.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcVpc).GetEndpoints()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.endpoint")))
 	},
 	"tencentcloud.vpc.subnet.subnetId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcSubnet).GetSubnetId()).ToDataRes(types.String)
@@ -1081,6 +1092,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.vpc.flowLog.subnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpcFlowLog).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
 	},
+	"tencentcloud.vpc.endpoint.endpointId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetEndpointId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.ownerAppId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetOwnerAppId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.vip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetVip()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.serviceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetServiceId()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.serviceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetServiceName()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.serviceVip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetServiceVip()).ToDataRes(types.String)
+	},
+	"tencentcloud.vpc.endpoint.deletionProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetDeletionProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.endpoint.trafficProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetTrafficProtectionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.vpc.endpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.vpc.endpoint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.vpc.endpoint.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetVpc()).ToDataRes(types.Resource("tencentcloud.vpc.vpc"))
+	},
+	"tencentcloud.vpc.endpoint.subnet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetSubnet()).ToDataRes(types.Resource("tencentcloud.vpc.subnet"))
+	},
+	"tencentcloud.vpc.endpoint.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudVpcEndpoint).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.securityGroup")))
+	},
 	"tencentcloud.cos.buckets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCos).GetBuckets()).ToDataRes(types.Array(types.Resource("tencentcloud.cos.bucket")))
 	},
@@ -1302,6 +1361,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.tke.cluster.clusterIntranetEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudTkeCluster).GetClusterIntranetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.coreSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetCoreSecurityGroup()).ToDataRes(types.Resource("tencentcloud.vpc.securityGroup"))
+	},
+	"tencentcloud.tke.cluster.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetLoadBalancer()).ToDataRes(types.Resource("tencentcloud.clb.loadBalancer"))
 	},
 	"tencentcloud.mysql.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudMysql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.mysql.instance")))
@@ -2367,6 +2432,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudVpc).FlowLogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.vpc.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpc).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.vpc.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcVpc).__id, ok = v.Value.(string)
 		return
@@ -2425,6 +2494,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.vpc.vpc.flowLogs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudVpcVpc).FlowLogs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.vpc.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcVpc).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.vpc.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2823,6 +2896,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudVpcFlowLog).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.vpc.endpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.vpc.endpoint.endpointId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).EndpointId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.ownerAppId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).OwnerAppId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.vip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Vip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.serviceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).ServiceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.serviceVip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).ServiceVip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.deletionProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).DeletionProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.trafficProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).TrafficProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Vpc, ok = plugin.RawToTValue[*mqlTencentcloudVpcVpc](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).Subnet, ok = plugin.RawToTValue[*mqlTencentcloudVpcSubnet](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.vpc.endpoint.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudVpcEndpoint).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cos.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCos).__id, ok = v.Value.(string)
 		return
@@ -3145,6 +3286,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.tke.cluster.clusterIntranetEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudTkeCluster).ClusterIntranetEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.coreSecurityGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).CoreSecurityGroup, ok = plugin.RawToTValue[*mqlTencentcloudVpcSecurityGroup](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).LoadBalancer, ok = plugin.RawToTValue[*mqlTencentcloudClbLoadBalancer](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.mysql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5407,6 +5556,7 @@ type mqlTencentcloudVpc struct {
 	NetworkAcls    plugin.TValue[[]any]
 	Eips           plugin.TValue[[]any]
 	FlowLogs       plugin.TValue[[]any]
+	Endpoints      plugin.TValue[[]any]
 }
 
 // createTencentcloudVpc creates a new instance of this resource
@@ -5542,6 +5692,22 @@ func (c *mqlTencentcloudVpc) GetFlowLogs() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTencentcloudVpc) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
 // mqlTencentcloudVpcVpc for the tencentcloud.vpc.vpc resource
 type mqlTencentcloudVpcVpc struct {
 	MqlRuntime *plugin.Runtime
@@ -5561,6 +5727,7 @@ type mqlTencentcloudVpcVpc struct {
 	Tags             plugin.TValue[map[string]any]
 	Subnets          plugin.TValue[[]any]
 	FlowLogs         plugin.TValue[[]any]
+	Endpoints        plugin.TValue[[]any]
 }
 
 // createTencentcloudVpcVpc creates a new instance of this resource
@@ -5672,6 +5839,22 @@ func (c *mqlTencentcloudVpcVpc) GetFlowLogs() *plugin.TValue[[]any] {
 		}
 
 		return c.flowLogs()
+	})
+}
+
+func (c *mqlTencentcloudVpcVpc) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.vpc", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
 	})
 }
 
@@ -6540,6 +6723,161 @@ func (c *mqlTencentcloudVpcFlowLog) GetSubnet() *plugin.TValue[*mqlTencentcloudV
 	})
 }
 
+// mqlTencentcloudVpcEndpoint for the tencentcloud.vpc.endpoint resource
+type mqlTencentcloudVpcEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudVpcEndpointInternal
+	EndpointId                plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	State                     plugin.TValue[string]
+	OwnerAppId                plugin.TValue[string]
+	Vip                       plugin.TValue[string]
+	ServiceId                 plugin.TValue[string]
+	ServiceName               plugin.TValue[string]
+	ServiceVip                plugin.TValue[string]
+	DeletionProtectionEnabled plugin.TValue[bool]
+	TrafficProtectionEnabled  plugin.TValue[bool]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+	Vpc                       plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                    plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups            plugin.TValue[[]any]
+}
+
+// createTencentcloudVpcEndpoint creates a new instance of this resource
+func createTencentcloudVpcEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudVpcEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.vpc.endpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudVpcEndpoint) MqlName() string {
+	return "tencentcloud.vpc.endpoint"
+}
+
+func (c *mqlTencentcloudVpcEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetEndpointId() *plugin.TValue[string] {
+	return &c.EndpointId
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetOwnerAppId() *plugin.TValue[string] {
+	return &c.OwnerAppId
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetVip() *plugin.TValue[string] {
+	return &c.Vip
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetServiceId() *plugin.TValue[string] {
+	return &c.ServiceId
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetServiceName() *plugin.TValue[string] {
+	return &c.ServiceName
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetServiceVip() *plugin.TValue[string] {
+	return &c.ServiceVip
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetDeletionProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeletionProtectionEnabled
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetTrafficProtectionEnabled() *plugin.TValue[bool] {
+	return &c.TrafficProtectionEnabled
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetVpc() *plugin.TValue[*mqlTencentcloudVpcVpc] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcVpc](&c.Vpc, func() (*mqlTencentcloudVpcVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.endpoint", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetSubnet() *plugin.TValue[*mqlTencentcloudVpcSubnet] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSubnet](&c.Subnet, func() (*mqlTencentcloudVpcSubnet, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.endpoint", c.__id, "subnet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSubnet), nil
+			}
+		}
+
+		return c.subnet()
+	})
+}
+
+func (c *mqlTencentcloudVpcEndpoint) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.vpc.endpoint", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
 // mqlTencentcloudCos for the tencentcloud.cos resource
 type mqlTencentcloudCos struct {
 	MqlRuntime *plugin.Runtime
@@ -6770,7 +7108,7 @@ func (c *mqlTencentcloudCosBucket) GetLogPrefix() *plugin.TValue[string] {
 type mqlTencentcloudClb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlTencentcloudClbInternal it will be used here
+	mqlTencentcloudClbInternal
 	LoadBalancers plugin.TValue[[]any]
 }
 
@@ -7202,6 +7540,8 @@ type mqlTencentcloudTkeCluster struct {
 	PublicEndpointAllowedCidrs     plugin.TValue[[]any]
 	ClusterInternetSecurityGroup   plugin.TValue[*mqlTencentcloudVpcSecurityGroup]
 	ClusterIntranetEnabled         plugin.TValue[bool]
+	CoreSecurityGroup              plugin.TValue[*mqlTencentcloudVpcSecurityGroup]
+	LoadBalancer                   plugin.TValue[*mqlTencentcloudClbLoadBalancer]
 }
 
 // createTencentcloudTkeCluster creates a new instance of this resource
@@ -7369,6 +7709,38 @@ func (c *mqlTencentcloudTkeCluster) GetClusterInternetSecurityGroup() *plugin.TV
 func (c *mqlTencentcloudTkeCluster) GetClusterIntranetEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ClusterIntranetEnabled, func() (bool, error) {
 		return c.clusterIntranetEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetCoreSecurityGroup() *plugin.TValue[*mqlTencentcloudVpcSecurityGroup] {
+	return plugin.GetOrCompute[*mqlTencentcloudVpcSecurityGroup](&c.CoreSecurityGroup, func() (*mqlTencentcloudVpcSecurityGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "coreSecurityGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudVpcSecurityGroup), nil
+			}
+		}
+
+		return c.coreSecurityGroup()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetLoadBalancer() *plugin.TValue[*mqlTencentcloudClbLoadBalancer] {
+	return plugin.GetOrCompute[*mqlTencentcloudClbLoadBalancer](&c.LoadBalancer, func() (*mqlTencentcloudClbLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.tke.cluster", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudClbLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
 	})
 }
 

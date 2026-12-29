@@ -21,6 +21,7 @@ import (
 	account "github.com/scaleway/scaleway-sdk-go/api/account/v3"
 	iam "github.com/scaleway/scaleway-sdk-go/api/iam/v1alpha1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -181,18 +182,25 @@ func organizationFromAPIKey(api *iam.API, accessKey string) (string, error) {
 	return "", errors.New("the API key has neither a user nor an application bearer")
 }
 
+// verifyError classifies a failed Verify by what the API answered (ADR 046).
+// A failure without an answer stays unclassified.
 func verifyError(err error) error {
 	var denied *scw.DeniedAuthenticationError
 	var resp *scw.ResponseError
 	if errors.As(err, &denied) || (errors.As(err, &resp) && resp.StatusCode == http.StatusUnauthorized) {
-		return fmt.Errorf("invalid Scaleway credentials; verify the access key and secret key: %w", err)
+		return llx.Unauthenticated(fmt.Errorf("invalid Scaleway credentials; verify the access key and secret key: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
 	}
 	var perm *scw.PermissionsDeniedError
 	if errors.As(err, &perm) {
-		return fmt.Errorf("could not determine the Scaleway organization; set --%s or %s: %w",
-			OPTION_ORGANIZATION_ID, SCW_ORGANIZATION_ID_VAR, err)
+		return llx.Forbidden(fmt.Errorf("could not determine the Scaleway organization; set --%s or %s: %w",
+			OPTION_ORGANIZATION_ID, SCW_ORGANIZATION_ID_VAR, err), llx.WithPermissions("IAMReadOnly"))
 	}
-	return fmt.Errorf("failed to verify Scaleway connection: %w", err)
+	wrapped := fmt.Errorf("failed to verify Scaleway connection: %w", err)
+	if resp != nil {
+		return plugin.ClassifyHTTPStatus(wrapped, resp.StatusCode, nil)
+	}
+	return wrapped
 }
 
 func (c *ScalewayConnection) Name() string            { return "scaleway" }

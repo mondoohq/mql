@@ -189,6 +189,13 @@ func initAwsEcsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		return nil, nil, errors.New("arn required to fetch ecs cluster")
 	}
 	a := args["arn"].Value.(string)
+	// Checked before the API call: discovery and earlier references have
+	// usually built the resource already, and NewResource would discard this one
+	// in favour of it.
+	if cached := cachedByArn(runtime, ResourceAwsEcsCluster, a); cached != nil {
+		return args, cached, nil
+	}
+
 	conn := runtime.Connection.(*connection.AwsConnection)
 
 	// Validate and parse ARN if provided
@@ -2682,6 +2689,7 @@ func initAwsEcsService(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	res.(*mqlAwsEcsService).cacheClusterArn = convert.ToValue(s.ClusterArn)
 	res.(*mqlAwsEcsService).cacheRoleArn = s.RoleArn
 	res.(*mqlAwsEcsService).cachePrimaryDeployment = primaryEcsDeployment(s.Deployments)
+	res.(*mqlAwsEcsService).cacheTaskSetIds = ecsTaskSetIds(s.TaskSets)
 	return args, res, nil
 }
 
@@ -2689,6 +2697,21 @@ type mqlAwsEcsServiceInternal struct {
 	cacheClusterArn        string
 	cacheRoleArn           *string
 	cachePrimaryDeployment *ecstypes.Deployment
+	// cacheTaskSetIds holds the IDs of the task sets DescribeServices returned
+	// for the service. DescribeTaskSets rejects a request that names none.
+	cacheTaskSetIds []string
+}
+
+// ecsTaskSetIds returns the IDs of the given task sets, skipping entries
+// without one.
+func ecsTaskSetIds(taskSets []ecstypes.TaskSet) []string {
+	ids := make([]string, 0, len(taskSets))
+	for i := range taskSets {
+		if id := convert.ToValue(taskSets[i].Id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // primaryEcsDeployment returns the deployment carrying the service's current
@@ -2945,22 +2968,27 @@ func (s *mqlAwsEcsService) taskSets() ([]any, error) {
 	}
 	region := parsedARN.Region
 
+	// Only a service that uses the EXTERNAL or CODE_DEPLOY deployment
+	// controller has task sets, and DescribeServices already lists them.
+	// DescribeTaskSets answers a request without task set IDs with
+	// InvalidParameterException ("TaskSets cannot be empty"), so it is called
+	// with those IDs and not at all when there are none.
+	if len(s.cacheTaskSetIds) == 0 {
+		return []any{}, nil
+	}
+
 	svc := conn.Ecs(region)
 	ctx := context.Background()
 
 	resp, err := svc.DescribeTaskSets(ctx, &ecsservice.DescribeTaskSetsInput{
-		Cluster: &clusterArn,
-		Service: &serviceArn,
-		Include: []ecstypes.TaskSetField{ecstypes.TaskSetFieldTags},
+		Cluster:  &clusterArn,
+		Service:  &serviceArn,
+		TaskSets: s.cacheTaskSetIds,
+		Include:  []ecstypes.TaskSetField{ecstypes.TaskSetFieldTags},
 	})
 	if err != nil {
 		if Is400AccessDeniedError(err) {
 			log.Warn().Str("service", serviceArn).Msg("error accessing task sets for service")
-			return []any{}, nil
-		}
-		// DescribeTaskSets returns InvalidParameterException for services that
-		// don't use EXTERNAL or CODE_DEPLOY deployment controllers
-		if strings.Contains(err.Error(), "InvalidParameterException") {
 			return []any{}, nil
 		}
 		return nil, errors.Wrap(err, "could not describe task sets")

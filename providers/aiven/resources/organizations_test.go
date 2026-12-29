@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/aiven/go-client-codegen/handler/applicationuser"
@@ -341,4 +342,60 @@ func TestUserGrants(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, organization.PrincipalTypeUser, got[0].PrincipalType)
 	assert.Empty(t, userGrants(perms, "u3"))
+}
+
+// Synthetic: two pages of events from https://api.aiven.io/doc/#tag/Organizations/operation/OrganizationEventLogsGet;
+// no live organization was checked.
+func TestOrganizationAuditLog(t *testing.T) {
+	routes := orgRoutes()
+	var requests []string
+	routes["/v1/organization/org1/event-logs"] = route{answer: func(body string) string {
+		requests = append(requests, body)
+		if strings.Contains(body, `"cursor":"c2"`) {
+			return `{"events":[{"log_entry_id":"e2","event_type":"organization_update","summary":"Updated","create_time":"2026-12-01T10:00:00Z","actor":"former@example.com","actor_user_id":"gone"}]}`
+		}
+		return `{"events":[{"log_entry_id":"e1","event_type":"user_add","summary":"Added bob","create_time":"2026-12-02T10:00:00Z","actor":"alice@example.com","actor_user_id":"u1","billing_group_id":"bg1","metadata":{"role":"admin"}}],"next":"c2"}`
+	}}
+	routes["/v1/project"] = route{body: `{"projects":[{"project_name":"prod","billing_group_id":"bg1","billing_group_name":"Main"}]}`}
+	_, org := testOrganization(t, routes)
+
+	log, err := org.auditLog()
+	require.NoError(t, err)
+	require.Len(t, log, 2)
+	require.Len(t, requests, 2)
+	assert.Contains(t, requests[0], `"order_by":"create_time:desc"`)
+	assert.NotContains(t, requests[1], "order_by", "the API refuses a cursor next to a sort order")
+
+	first := log[0].(*mqlAivenOrganizationAuditLogEntry)
+	assert.Equal(t, "user_add", first.EventType.Data)
+	assert.Equal(t, map[string]any{"role": "admin"}, first.Metadata.Data)
+	assert.True(t, first.ProjectId.IsNull())
+	actor, err := first.actor()
+	require.NoError(t, err)
+	require.NotNil(t, actor)
+	assert.Equal(t, "alice@example.com", actor.Email.Data)
+	bg, err := first.billingGroup()
+	require.NoError(t, err)
+	require.NotNil(t, bg)
+	assert.Equal(t, "Main", bg.Name.Data)
+
+	second := log[1].(*mqlAivenOrganizationAuditLogEntry)
+	actor, err = second.actor()
+	require.NoError(t, err)
+	assert.Nil(t, actor)
+	assert.True(t, second.Actor.IsNull())
+	assert.Equal(t, "former@example.com", second.ActorName.Data)
+	bg, err = second.billingGroup()
+	require.NoError(t, err)
+	assert.Nil(t, bg)
+	assert.True(t, second.BillingGroup.IsNull())
+}
+
+// Synthetic: a server that keeps answering with the same cursor; no target showed this.
+func TestOrganizationAuditLogStuckCursor(t *testing.T) {
+	routes := orgRoutes()
+	routes["/v1/organization/org1/event-logs"] = route{body: `{"events":[],"next":"same"}`}
+	_, org := testOrganization(t, routes)
+	_, err := org.auditLog()
+	assert.ErrorContains(t, err, "same page cursor twice")
 }

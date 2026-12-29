@@ -39,6 +39,9 @@ type mqlJavaKeystoreEntryInternal struct {
 	// certs holds the entry's DER-encoded certificates, carried over from the
 	// parse so the entry does not have to re-read the store.
 	certs [][]byte
+	// keyCert is the DER-encoded certificate issued for the entry's private
+	// key, nil when the entry holds none (java.Entry.KeyCert).
+	keyCert []byte
 }
 
 func initJavaKeystore(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -153,6 +156,7 @@ func (s *mqlJavaKeystore) entries() ([]any, error) {
 		}
 		mqlEntry := raw.(*mqlJavaKeystoreEntry)
 		mqlEntry.certs = entry.Certs
+		mqlEntry.keyCert = entry.KeyCert
 		res = append(res, mqlEntry)
 	}
 	return res, nil
@@ -202,6 +206,32 @@ func (s *mqlJavaKeystoreEntry) id() (string, error) {
 
 func (s *mqlJavaKeystoreEntry) certificates() ([]any, error) {
 	return certificatesFromDER(s.MqlRuntime, s.certs)
+}
+
+// spkiSha256 identifies the entry's private key by its public half, which the
+// certificate issued for the key carries in the clear. Neither the store
+// password nor the key is needed.
+func (s *mqlJavaKeystoreEntry) spkiSha256() (string, error) {
+	digest, ok := keyCertSPKISha256(s.keyCert)
+	if !ok {
+		s.SpkiSha256.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return digest, nil
+}
+
+// keyCertSPKISha256 is the SPKI digest of a DER-encoded certificate. ok is
+// false when there is no certificate or it does not parse.
+func keyCertSPKISha256(der []byte) (string, bool) {
+	if len(der) == 0 {
+		return "", false
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		log.Debug().Err(err).Msg("java.keystore> the certificate of a private key entry does not parse, its key is not identified")
+		return "", false
+	}
+	return spkiSha256Hex(cert.RawSubjectPublicKeyInfo), true
 }
 
 // readableDER splits certificates into those the X.509 parser accepts and a

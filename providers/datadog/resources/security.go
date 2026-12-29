@@ -483,6 +483,12 @@ func (r *mqlDatadog) rumArchiveConfigs() ([]any, error) {
 
 	items, httpResp, err := listRUMArchiveConfigs(conn.AuthCtx(), api)
 	if err != nil {
+		// This is the one endpoint the provider calls whose API spec lists only
+		// the key pair, not an access token. A refusal in token mode says so,
+		// instead of reading as a missing scope.
+		if conn.UsesAccessToken() && isRefused(httpResp) {
+			return nil, llx.Forbidden(fmt.Errorf("the RUM archive configuration API does not list access tokens among its authentication methods, use an API key and application key to read it: %w", err))
+		}
 		if isForbidden(httpResp) {
 			return nil, llx.Forbidden(err)
 		}
