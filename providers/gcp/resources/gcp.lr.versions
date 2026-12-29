@@ -1750,6 +1750,7 @@ gcp.project.cloudBuildService.githubEnterpriseConfig.webhookSecret 14.19.4
 gcp.project.cloudBuildService.githubEnterpriseConfigs 14.19.4
 gcp.project.cloudBuildService.projectId 13.7.2
 gcp.project.cloudBuildService.trigger 13.7.2
+gcp.project.cloudBuildService.trigger.approvalRequired 14.23.3
 gcp.project.cloudBuildService.trigger.bitbucketServer 14.19.4
 gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig 14.19.4
 gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.bitbucketServerConfig 14.19.4
@@ -1761,6 +1762,7 @@ gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushBranch 14.
 gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushInvertRegex 14.19.4
 gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.pushTag 14.19.4
 gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.repoSlug 14.19.4
+gcp.project.cloudBuildService.trigger.buildDefinitionType 14.23.3
 gcp.project.cloudBuildService.trigger.createTime 13.7.2
 gcp.project.cloudBuildService.trigger.description 13.7.2
 gcp.project.cloudBuildService.trigger.developerConnect 14.19.4
@@ -1777,6 +1779,7 @@ gcp.project.cloudBuildService.trigger.disabled 13.7.2
 gcp.project.cloudBuildService.trigger.eventType 14.19.4
 gcp.project.cloudBuildService.trigger.filename 13.7.2
 gcp.project.cloudBuildService.trigger.filter 13.7.2
+gcp.project.cloudBuildService.trigger.gitFileSource 14.23.3
 gcp.project.cloudBuildService.trigger.github 13.7.2
 gcp.project.cloudBuildService.trigger.githubEventsConfig 13.7.2
 gcp.project.cloudBuildService.trigger.githubEventsConfig.enterpriseConfig 14.19.4
@@ -1787,7 +1790,12 @@ gcp.project.cloudBuildService.trigger.githubEventsConfig.owner 13.7.2
 gcp.project.cloudBuildService.trigger.githubEventsConfig.pullRequest 13.7.2
 gcp.project.cloudBuildService.trigger.githubEventsConfig.push 13.7.2
 gcp.project.cloudBuildService.trigger.iamServiceAccount 13.7.2
+gcp.project.cloudBuildService.trigger.ignoredFiles 14.23.3
 gcp.project.cloudBuildService.trigger.includeBuildLogs 14.19.4
+gcp.project.cloudBuildService.trigger.includedFiles 14.23.3
+gcp.project.cloudBuildService.trigger.inlineBuildSteps 14.23.3
+gcp.project.cloudBuildService.trigger.inlineBuildSubstitutionNames 14.23.3
+gcp.project.cloudBuildService.trigger.inlineBuildUsesSecrets 14.23.3
 gcp.project.cloudBuildService.trigger.name 13.7.2
 gcp.project.cloudBuildService.trigger.projectId 13.7.2
 gcp.project.cloudBuildService.trigger.pubsubConfig 13.7.2
@@ -1804,9 +1812,11 @@ gcp.project.cloudBuildService.trigger.repositoryEventConfig.pullRequest 13.7.2
 gcp.project.cloudBuildService.trigger.repositoryEventConfig.push 13.7.2
 gcp.project.cloudBuildService.trigger.repositoryEventConfig.repository 13.7.2
 gcp.project.cloudBuildService.trigger.repositoryEventConfig.repositoryType 13.7.2
+gcp.project.cloudBuildService.trigger.sourceToBuild 14.23.3
 gcp.project.cloudBuildService.trigger.substitutions 13.7.2
 gcp.project.cloudBuildService.trigger.tags 13.7.2
 gcp.project.cloudBuildService.trigger.triggerId 13.7.2
+gcp.project.cloudBuildService.trigger.usesDefaultServiceAccount 14.23.3
 gcp.project.cloudBuildService.trigger.webhookConfig 13.7.2
 gcp.project.cloudBuildService.trigger.webhookConfig.id 13.7.2
 gcp.project.cloudBuildService.trigger.webhookConfig.state 13.7.2

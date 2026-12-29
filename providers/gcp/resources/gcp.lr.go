@@ -23947,6 +23947,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudBuildService.trigger.developerConnect": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetDeveloperConnect()).ToDataRes(types.Resource("gcp.project.cloudBuildService.trigger.developerConnectEventConfig"))
 	},
+	"gcp.project.cloudBuildService.trigger.approvalRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetApprovalRequired()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.includedFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetIncludedFiles()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.ignoredFiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetIgnoredFiles()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.buildDefinitionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetBuildDefinitionType()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudBuildService.trigger.gitFileSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetGitFileSource()).ToDataRes(types.Dict)
+	},
+	"gcp.project.cloudBuildService.trigger.sourceToBuild": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetSourceToBuild()).ToDataRes(types.Dict)
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSteps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildSteps()).ToDataRes(types.Array(types.Dict))
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSubstitutionNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildSubstitutionNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildUsesSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetInlineBuildUsesSecrets()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudBuildService.trigger.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudBuildServiceTrigger).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
 	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.projectKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig).GetProjectKey()).ToDataRes(types.String)
 	},
@@ -55531,6 +55561,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudBuildService.trigger.developerConnect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudBuildServiceTrigger).DeveloperConnect, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.approvalRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).ApprovalRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.includedFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).IncludedFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.ignoredFiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).IgnoredFiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.buildDefinitionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).BuildDefinitionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.gitFileSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).GitFileSource, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.sourceToBuild": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).SourceToBuild, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSteps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildSteps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildSubstitutionNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildSubstitutionNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.inlineBuildUsesSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).InlineBuildUsesSecrets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudBuildService.trigger.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudBuildServiceTrigger).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -130842,25 +130912,35 @@ type mqlGcpProjectCloudBuildServiceTrigger struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectCloudBuildServiceTriggerInternal
-	ProjectId             plugin.TValue[string]
-	Name                  plugin.TValue[string]
-	TriggerId             plugin.TValue[string]
-	Description           plugin.TValue[string]
-	Disabled              plugin.TValue[bool]
-	Tags                  plugin.TValue[[]any]
-	Filename              plugin.TValue[string]
-	Filter                plugin.TValue[string]
-	Substitutions         plugin.TValue[map[string]any]
-	IamServiceAccount     plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
-	Github                plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig]
-	PubsubConfig          plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig]
-	WebhookConfig         plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerWebhookConfig]
-	RepositoryEventConfig plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerRepositoryEventConfig]
-	CreateTime            plugin.TValue[*time.Time]
-	IncludeBuildLogs      plugin.TValue[string]
-	EventType             plugin.TValue[string]
-	BitbucketServer       plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig]
-	DeveloperConnect      plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig]
+	ProjectId                    plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	TriggerId                    plugin.TValue[string]
+	Description                  plugin.TValue[string]
+	Disabled                     plugin.TValue[bool]
+	Tags                         plugin.TValue[[]any]
+	Filename                     plugin.TValue[string]
+	Filter                       plugin.TValue[string]
+	Substitutions                plugin.TValue[map[string]any]
+	IamServiceAccount            plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	Github                       plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerGithubEventsConfig]
+	PubsubConfig                 plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerPubsubConfig]
+	WebhookConfig                plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerWebhookConfig]
+	RepositoryEventConfig        plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerRepositoryEventConfig]
+	CreateTime                   plugin.TValue[*time.Time]
+	IncludeBuildLogs             plugin.TValue[string]
+	EventType                    plugin.TValue[string]
+	BitbucketServer              plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig]
+	DeveloperConnect             plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig]
+	ApprovalRequired             plugin.TValue[bool]
+	IncludedFiles                plugin.TValue[[]any]
+	IgnoredFiles                 plugin.TValue[[]any]
+	BuildDefinitionType          plugin.TValue[string]
+	GitFileSource                plugin.TValue[any]
+	SourceToBuild                plugin.TValue[any]
+	InlineBuildSteps             plugin.TValue[[]any]
+	InlineBuildSubstitutionNames plugin.TValue[[]any]
+	InlineBuildUsesSecrets       plugin.TValue[bool]
+	UsesDefaultServiceAccount    plugin.TValue[bool]
 }
 
 // createGcpProjectCloudBuildServiceTrigger creates a new instance of this resource
@@ -130986,6 +131066,46 @@ func (c *mqlGcpProjectCloudBuildServiceTrigger) GetBitbucketServer() *plugin.TVa
 
 func (c *mqlGcpProjectCloudBuildServiceTrigger) GetDeveloperConnect() *plugin.TValue[*mqlGcpProjectCloudBuildServiceTriggerDeveloperConnectEventConfig] {
 	return &c.DeveloperConnect
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetApprovalRequired() *plugin.TValue[bool] {
+	return &c.ApprovalRequired
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIncludedFiles() *plugin.TValue[[]any] {
+	return &c.IncludedFiles
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetIgnoredFiles() *plugin.TValue[[]any] {
+	return &c.IgnoredFiles
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetBuildDefinitionType() *plugin.TValue[string] {
+	return &c.BuildDefinitionType
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetGitFileSource() *plugin.TValue[any] {
+	return &c.GitFileSource
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetSourceToBuild() *plugin.TValue[any] {
+	return &c.SourceToBuild
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildSteps() *plugin.TValue[[]any] {
+	return &c.InlineBuildSteps
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildSubstitutionNames() *plugin.TValue[[]any] {
+	return &c.InlineBuildSubstitutionNames
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetInlineBuildUsesSecrets() *plugin.TValue[bool] {
+	return &c.InlineBuildUsesSecrets
+}
+
+func (c *mqlGcpProjectCloudBuildServiceTrigger) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return &c.UsesDefaultServiceAccount
 }
 
 // mqlGcpProjectCloudBuildServiceTriggerBitbucketServerEventsConfig for the gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig resource

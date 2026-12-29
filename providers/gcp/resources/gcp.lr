@@ -23803,6 +23803,71 @@ private gcp.project.cloudBuildService.trigger @defaults("name description disabl
   bitbucketServer gcp.project.cloudBuildService.trigger.bitbucketServerEventsConfig
   // Developer Connect event configuration
   developerConnect gcp.project.cloudBuildService.trigger.developerConnectEventConfig
+  // Whether a build from this trigger waits for manual approval before it starts
+  //
+  // False when the trigger has no approval configuration. Without approval, an
+  // event that fires the trigger (for example a pull request) starts a build
+  // under the trigger's service account right away.
+  approvalRequired bool
+  // File globs a changed file must match for the trigger to fire
+  //
+  // Empty when every changed file counts.
+  includedFiles []string
+  // File globs whose changes do not fire the trigger
+  ignoredFiles []string
+  // Where the build configuration comes from
+  //
+  // INLINE for a build definition stored in the trigger, FILENAME for a build
+  // configuration file in the triggering repository, GIT_FILE_SOURCE for a
+  // file in the repository named by `gitFileSource`, and AUTODETECT when Cloud
+  // Build looks for a cloudbuild.yaml or Dockerfile. Null when the trigger
+  // sets none of them.
+  buildDefinitionType string
+  // Git repository file that holds the build configuration
+  //
+  // Dict with the keys `path`, `uri`, `repoType` (for example GITHUB,
+  // CLOUD_SOURCE_REPOSITORIES, BITBUCKET_SERVER, GITLAB, or UNKNOWN),
+  // `revision`, `repository`, `githubEnterpriseConfig`, and
+  // `bitbucketServerConfig`. A key is absent when the trigger does not set it.
+  // Null unless `buildDefinitionType` is GIT_FILE_SOURCE.
+  gitFileSource dict
+  // Git repository and revision a manual, Pub/Sub, or webhook trigger builds
+  //
+  // Dict with the keys `uri`, `ref`, `repoType`, `repository`,
+  // `githubEnterpriseConfig`, and `bitbucketServerConfig`. A key is absent
+  // when the trigger does not set it. Null when the trigger builds the
+  // repository of the event that fired it.
+  sourceToBuild dict
+  // Steps of the inline build definition
+  //
+  // One dict per step with the keys `id`, `name` (the builder image),
+  // `entrypoint`, `dir`, `waitFor`, `envNames`, `secretEnv`, `hasArgs`,
+  // `hasScript`, and `allowFailure`. Only the structure of a step is reported:
+  // `envNames` and `secretEnv` list variable names, and environment values,
+  // arguments, and script contents are left out because they can hold
+  // credentials. Null unless `buildDefinitionType` is INLINE.
+  inlineBuildSteps []dict
+  // Names of the substitutions the inline build definition declares
+  //
+  // Names only. The values are left out because they can hold credentials.
+  // Null unless `buildDefinitionType` is INLINE.
+  inlineBuildSubstitutionNames []string
+  // Whether the inline build definition is given secrets
+  //
+  // True when the build declares Secret Manager or KMS-encrypted secrets, or
+  // a step reads a secret environment variable. False does not rule out
+  // credentials written directly into environment values or arguments. Null
+  // unless `buildDefinitionType` is INLINE, so a build configuration kept in a
+  // repository file is not reported as free of secrets.
+  inlineBuildUsesSecrets bool
+  // Whether builds run as the project's default Cloud Build service account
+  //
+  // True when the trigger names no service account, so builds run as the
+  // project default, which can be the legacy Cloud Build service account with
+  // broad project permissions. False when the trigger names a service
+  // account (see `iamServiceAccount`). Null when only the inline build
+  // definition names one.
+  usesDefaultServiceAccount bool
 }
 
 // Google Cloud (GCP) Cloud Build trigger Bitbucket Server events configuration
