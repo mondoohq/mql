@@ -252,6 +252,12 @@ type Asset struct {
 	TraceId    string `protobuf:"bytes,38,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	// Resource-anchored relationships to other assets (ADR 030). Each edge
 	// names the counterparty asset and the resource on it that anchors the edge.
+	//
+	// This is a record of the relationships discovery found when it created
+	// this asset, and nothing more. It is not a resolver and it is not
+	// complete: a reference that only shows in a resource field is not in it,
+	// a link from another asset to this one is not in it, and nothing adds to
+	// it after discovery.
 	Relationships []*AssetRelationship `protobuf:"bytes,39,rep,name=relationships,proto3" json:"relationships,omitempty"`
 	// Preview: may still change (cnspec ADR-0006).
 	// The mondoo.yml found at the root this asset was scanned from, as the
