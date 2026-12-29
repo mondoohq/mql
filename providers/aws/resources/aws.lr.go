@@ -19134,15 +19134,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.emr.blockPublicAccessSetting.permittedPublicPortRanges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetPermittedPublicPortRanges()).ToDataRes(types.Array(types.Dict))
 	},
-	"aws.emr.blockPublicAccessSetting.classification": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetClassification()).ToDataRes(types.String)
-	},
-	"aws.emr.blockPublicAccessSetting.properties": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetProperties()).ToDataRes(types.Map(types.String, types.String))
-	},
-	"aws.emr.blockPublicAccessSetting.configurations": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetConfigurations()).ToDataRes(types.Array(types.Dict))
-	},
 	"aws.emr.blockPublicAccessSetting.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmrBlockPublicAccessSetting).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -70090,18 +70081,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.emr.blockPublicAccessSetting.permittedPublicPortRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEmrBlockPublicAccessSetting).PermittedPublicPortRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
-	"aws.emr.blockPublicAccessSetting.classification": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsEmrBlockPublicAccessSetting).Classification, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"aws.emr.blockPublicAccessSetting.properties": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsEmrBlockPublicAccessSetting).Properties, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
-		return
-	},
-	"aws.emr.blockPublicAccessSetting.configurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsEmrBlockPublicAccessSetting).Configurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.emr.blockPublicAccessSetting.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -166154,9 +166133,6 @@ type mqlAwsEmrBlockPublicAccessSetting struct {
 	Region                    plugin.TValue[string]
 	Enabled                   plugin.TValue[bool]
 	PermittedPublicPortRanges plugin.TValue[[]any]
-	Classification            plugin.TValue[string]
-	Properties                plugin.TValue[map[string]any]
-	Configurations            plugin.TValue[[]any]
 	CreatedAt                 plugin.TValue[*time.Time]
 	CreatedByArn              plugin.TValue[string]
 }
@@ -166203,18 +166179,6 @@ func (c *mqlAwsEmrBlockPublicAccessSetting) GetEnabled() *plugin.TValue[bool] {
 
 func (c *mqlAwsEmrBlockPublicAccessSetting) GetPermittedPublicPortRanges() *plugin.TValue[[]any] {
 	return &c.PermittedPublicPortRanges
-}
-
-func (c *mqlAwsEmrBlockPublicAccessSetting) GetClassification() *plugin.TValue[string] {
-	return &c.Classification
-}
-
-func (c *mqlAwsEmrBlockPublicAccessSetting) GetProperties() *plugin.TValue[map[string]any] {
-	return &c.Properties
-}
-
-func (c *mqlAwsEmrBlockPublicAccessSetting) GetConfigurations() *plugin.TValue[[]any] {
-	return &c.Configurations
 }
 
 func (c *mqlAwsEmrBlockPublicAccessSetting) GetCreatedAt() *plugin.TValue[*time.Time] {

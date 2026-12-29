@@ -6951,13 +6951,10 @@ aws.elb.truststore.totalRevokedEntries 13.49.1
 aws.emr 11.15.2
 aws.emr.blockPublicAccessConfiguration 13.12.1
 aws.emr.blockPublicAccessSetting 14.35.1
-aws.emr.blockPublicAccessSetting.classification 14.35.1
-aws.emr.blockPublicAccessSetting.configurations 14.35.1
 aws.emr.blockPublicAccessSetting.createdAt 14.35.1
 aws.emr.blockPublicAccessSetting.createdByArn 14.35.1
 aws.emr.blockPublicAccessSetting.enabled 14.35.1
 aws.emr.blockPublicAccessSetting.permittedPublicPortRanges 14.35.1
-aws.emr.blockPublicAccessSetting.properties 14.35.1
 aws.emr.blockPublicAccessSetting.region 14.35.1
 aws.emr.blockPublicAccessSettings 14.35.1
 aws.emr.cluster 11.15.2

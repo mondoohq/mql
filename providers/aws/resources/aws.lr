@@ -13448,14 +13448,6 @@ private aws.emr.blockPublicAccessSetting @defaults("region enabled") {
   // Each entry has `fromPort` and `toPort`. A single port has both set to the
   // same value. Port 22 is permitted by default.
   permittedPublicPortRanges []dict
-  // Classification within the configuration
-  classification string
-  // Properties set within the configuration classification
-  properties map[string]string
-  // Additional configurations applied within the configuration
-  //
-  // Each entry has `Classification`, `Properties`, and nested `Configurations`.
-  configurations []dict
   // When the setting was created
   createdAt time
   // ARN of the principal that created or last modified the setting

@@ -79,9 +79,6 @@ func TestEmrBlockPublicAccessSettingArgs(t *testing.T) {
 			BlockPublicAccessConfiguration: &emrtypes.BlockPublicAccessConfiguration{
 				BlockPublicSecurityGroupRules:          aws.Bool(true),
 				PermittedPublicSecurityGroupRuleRanges: []emrtypes.PortRange{{MinRange: aws.Int32(22), MaxRange: aws.Int32(22)}},
-				Classification:                         aws.String("core-site"),
-				Properties:                             map[string]string{"k": "v"},
-				Configurations:                         []emrtypes.Configuration{{Classification: aws.String("nested")}},
 			},
 			BlockPublicAccessConfigurationMetadata: &emrtypes.BlockPublicAccessConfigurationMetadata{
 				CreatedByArn:     aws.String("arn:aws:iam::123456789012:user/admin"),
@@ -93,12 +90,6 @@ func TestEmrBlockPublicAccessSettingArgs(t *testing.T) {
 		assert.Equal(t, "us-east-1", args["region"].Value)
 		assert.Equal(t, true, args["enabled"].Value)
 		assert.Equal(t, []any{map[string]any{"fromPort": int64(22), "toPort": int64(22)}}, args["permittedPublicPortRanges"].Value)
-		assert.Equal(t, "core-site", args["classification"].Value)
-		assert.Equal(t, map[string]any{"k": "v"}, args["properties"].Value)
-		configurations := args["configurations"].Value.([]any)
-		if assert.Len(t, configurations, 1) {
-			assert.Equal(t, "nested", configurations[0].(map[string]any)["Classification"])
-		}
 		assert.Equal(t, &created, args["createdAt"].Value)
 		assert.Equal(t, "arn:aws:iam::123456789012:user/admin", args["createdByArn"].Value)
 	})
@@ -117,7 +108,6 @@ func TestEmrBlockPublicAccessSettingArgs(t *testing.T) {
 		assert.Empty(t, args["permittedPublicPortRanges"].Value)
 		assert.Nil(t, args["createdAt"].Value, "an absent creation time is null, not year 1")
 		assert.Nil(t, args["createdByArn"].Value)
-		assert.Nil(t, args["classification"].Value)
 	})
 
 	t.Run("absent flag is null", func(t *testing.T) {

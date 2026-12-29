@@ -886,10 +886,6 @@ func (a *mqlAwsEmr) blockPublicAccessSettings() ([]any, error) {
 // configuration. The caller checks that the configuration is present.
 func emrBlockPublicAccessSettingArgs(region string, out *emr.GetBlockPublicAccessConfigurationOutput) (map[string]*llx.RawData, error) {
 	cfg := out.BlockPublicAccessConfiguration
-	configurations, err := convert.JsonToDictSlice(cfg.Configurations)
-	if err != nil {
-		return nil, err
-	}
 	var createdAt *time.Time
 	var createdByArn *string
 	if md := out.BlockPublicAccessConfigurationMetadata; md != nil {
@@ -901,9 +897,6 @@ func emrBlockPublicAccessSettingArgs(region string, out *emr.GetBlockPublicAcces
 		"region":                    llx.StringData(region),
 		"enabled":                   llx.BoolDataPtr(cfg.BlockPublicSecurityGroupRules),
 		"permittedPublicPortRanges": llx.ArrayData(emrPortRangesToDicts(cfg.PermittedPublicSecurityGroupRuleRanges), types.Dict),
-		"classification":            llx.StringDataPtr(cfg.Classification),
-		"properties":                llx.MapData(convert.MapToInterfaceMap(cfg.Properties), types.String),
-		"configurations":            llx.ArrayData(configurations, types.Dict),
 		"createdAt":                 llx.TimeDataPtr(createdAt),
 		"createdByArn":              llx.StringDataPtr(createdByArn),
 	}, nil
