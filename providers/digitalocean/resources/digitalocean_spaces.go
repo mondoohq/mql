@@ -48,6 +48,12 @@ const bucketConcurrency = 8
 // lets hasWildcardPolicy answer false.
 type mqlDigitaloceanSpacesBucketInternal struct {
 	policyRead bool
+
+	// The logging configuration is read on first use and shared by the three
+	// logging fields. Only an answer is kept: a failed read is tried again.
+	loggingLock sync.Mutex
+	loggingRead bool
+	logging     *spacesBucketLogging
 }
 
 func (r *mqlDigitaloceanSpacesBucket) id() (string, error) {
@@ -635,4 +641,136 @@ func (r *mqlDigitaloceanSpacesBucket) cdnEndpoints() ([]any, error) {
 		}
 	}
 	return out, nil
+}
+
+// spacesBucketLogging is the access logging configuration of a bucket as the
+// service reported it.
+type spacesBucketLogging struct {
+	enabled      bool
+	targetBucket string
+	targetPrefix string
+}
+
+// spacesLoggingValue folds a GetBucketLogging answer into the bucket's
+// logging state, keeping three outcomes apart.
+//
+// S3 has no "no such configuration" error for logging: a bucket that does not
+// log answers successfully with no LoggingEnabled element, and that is a real
+// answer. A service that does not implement the call has no setting to read,
+// so the state is nil and the fields read null instead of "logging is off".
+// A read the credentials may not make is a refusal and stays an error, as
+// does every other failure.
+func spacesLoggingValue(out *s3.GetBucketLoggingOutput, err error) (*spacesBucketLogging, error) {
+	if err != nil {
+		if isUnsupportedOperation(err) {
+			return nil, nil
+		}
+		if isAccessDenied(err) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+	if out == nil || out.LoggingEnabled == nil {
+		return &spacesBucketLogging{}, nil
+	}
+	return &spacesBucketLogging{
+		enabled:      true,
+		targetBucket: aws.ToString(out.LoggingEnabled.TargetBucket),
+		targetPrefix: aws.ToString(out.LoggingEnabled.TargetPrefix),
+	}, nil
+}
+
+// loggingState returns the bucket's logging configuration, reading it once.
+// nil without an error means the service does not implement the call.
+func (r *mqlDigitaloceanSpacesBucket) loggingState() (*spacesBucketLogging, error) {
+	r.loggingLock.Lock()
+	defer r.loggingLock.Unlock()
+	if r.loggingRead {
+		return r.logging, nil
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client, err := conn.SpacesClient(r.Region.Data)
+	if err != nil {
+		return nil, err
+	}
+	name := r.Name.Data
+	state, err := spacesLoggingValue(client.GetBucketLogging(context.Background(), &s3.GetBucketLoggingInput{Bucket: aws.String(name)}))
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		log.Warn().Str("bucket", name).
+			Msg("digitalocean> bucket logging is not implemented by the service; it is reported as null")
+	}
+	r.logging, r.loggingRead = state, true
+	return state, nil
+}
+
+func (r *mqlDigitaloceanSpacesBucket) loggingEnabled() (bool, error) {
+	state, err := r.loggingState()
+	if err != nil {
+		return false, err
+	}
+	if state == nil {
+		r.LoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return state.enabled, nil
+}
+
+func (r *mqlDigitaloceanSpacesBucket) loggingTargetPrefix() (string, error) {
+	state, err := r.loggingState()
+	if err != nil {
+		return "", err
+	}
+	if state == nil || !state.enabled {
+		r.LoggingTargetPrefix.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return state.targetPrefix, nil
+}
+
+// spacesBucketByName finds a bucket in a listing by name. Bucket names are
+// unique across Spaces regions, so the name alone identifies it.
+func spacesBucketByName(buckets []any, name string) *mqlDigitaloceanSpacesBucket {
+	if name == "" {
+		return nil
+	}
+	for _, b := range buckets {
+		if mb, ok := b.(*mqlDigitaloceanSpacesBucket); ok && mb.Name.Data == name {
+			return mb
+		}
+	}
+	return nil
+}
+
+// loggingTargetBucket resolves the log target from the account's cached
+// bucket listing rather than fetching it by name, so one listing serves every
+// bucket and the discovery filters apply to the target as well.
+func (r *mqlDigitaloceanSpacesBucket) loggingTargetBucket() (*mqlDigitaloceanSpacesBucket, error) {
+	state, err := r.loggingState()
+	if err != nil {
+		return nil, err
+	}
+	if state == nil || !state.enabled || state.targetBucket == "" {
+		r.LoggingTargetBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if state.targetBucket == r.Name.Data {
+		return r, nil
+	}
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	buckets := parent.GetSpacesBuckets()
+	if buckets.Error != nil {
+		return nil, buckets.Error
+	}
+	target := spacesBucketByName(buckets.Data, state.targetBucket)
+	if target == nil {
+		r.LoggingTargetBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return target, nil
 }

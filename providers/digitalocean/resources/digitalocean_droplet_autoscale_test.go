@@ -30,6 +30,7 @@ func TestAutoscaleTemplateArgs(t *testing.T) {
 	assert.Equal(t, true, args["ipv6"].Value)
 	assert.Equal(t, false, args["publicNetworking"].Value)
 	assert.Equal(t, true, args["withDropletAgent"].Value)
+	assert.Equal(t, true, args["userDataConfigured"].Value)
 	for k, v := range args {
 		assert.NotContains(t, fmt.Sprint(v.Value), "not-a-real-secret", "field %s must not carry user data", k)
 	}
@@ -39,6 +40,15 @@ func TestAutoscaleTemplateArgs(t *testing.T) {
 	args, err = autoscaleTemplateArgs("pool-1", &tpl)
 	require.NoError(t, err)
 	assert.Nil(t, args["publicNetworking"].Value)
+
+	// Synthetic: a template without a script, and one whose script is only
+	// whitespace, have no user data to review; no target showed this.
+	for _, script := range []string{"", " \n\t"} {
+		tpl.UserData = script
+		args, err = autoscaleTemplateArgs("pool-1", &tpl)
+		require.NoError(t, err)
+		assert.Equal(t, false, args["userDataConfigured"].Value, "script %q", script)
+	}
 }
 
 func TestTemplateImageID(t *testing.T) {
