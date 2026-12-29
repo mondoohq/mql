@@ -129,9 +129,9 @@ func (r *mqlScaleway) blockVolumes() ([]any, error) {
 }
 
 func blockVolumeArgs(v *block.Volume) map[string]*llx.RawData {
-	storageClass, iops := "", llx.NilData
+	storageClass, iops := llx.NilData, llx.NilData
 	if v.Specs != nil {
-		storageClass = string(v.Specs.Class)
+		storageClass = llx.StringData(string(v.Specs.Class))
 		iops = uint32PtrData(v.Specs.PerfIops)
 	}
 	return map[string]*llx.RawData{
@@ -139,7 +139,7 @@ func blockVolumeArgs(v *block.Volume) map[string]*llx.RawData {
 		"id":             llx.StringData(v.ID),
 		"name":           llx.StringData(v.Name),
 		"type":           llx.StringData(v.Type),
-		"storageClass":   llx.StringData(storageClass),
+		"storageClass":   storageClass,
 		"iops":           iops,
 		"sizeBytes":      llx.IntData(int64(v.Size)),
 		"status":         llx.StringData(string(v.Status)),

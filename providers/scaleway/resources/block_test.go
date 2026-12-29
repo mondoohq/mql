@@ -96,7 +96,7 @@ func TestBlockVolumeArgsDetached(t *testing.T) {
 	assert.Equal(t, false, args["attached"].Value)
 	assert.Empty(t, args["references"].Value)
 	assert.Nil(t, args["iops"].Value)
-	assert.Equal(t, "", args["storageClass"].Value)
+	assert.Nil(t, args["storageClass"].Value)
 	assert.Nil(t, args["createdAt"].Value)
 	assert.Equal(t, time.Date(2025, 4, 10, 12, 0, 0, 0, time.UTC), *args["lastDetachedAt"].Value.(*time.Time))
 }
