@@ -66,6 +66,8 @@ type ModuleCall struct {
 	// ModuleCallLocal or ModuleCallInstalled.
 	Dir        string
 	Resolution ModuleCallResolution
+	// Record is the modules.json record of an installed call; nil otherwise.
+	Record *Record
 	// Calls are the module calls of the called module.
 	Calls []*ModuleCall
 }
@@ -253,6 +255,7 @@ func (c *Connection) resolveModuleCall(rootDir, moduleDir string, b *hcl.Block, 
 	default:
 		call.Resolution = ModuleCallInstalled
 		call.Dir = target
+		call.Record = &record
 	}
 	return call
 }
@@ -319,18 +322,54 @@ func (c *Connection) moduleDirFiles(dir string) map[string]*hcl.File {
 	if c.installedModules == nil {
 		c.installedModules = map[string]map[string]*hcl.File{}
 	}
-	files := readModuleDir(dir, c.Dialect())
+	files, raw := readModuleDir(dir, c.Dialect())
 	c.installedModules[dir] = files
+	if c.installedFiles == nil {
+		c.installedFiles = map[string]*hcl.File{}
+	}
+	maps.Copy(c.installedFiles, raw)
 	return files
 }
 
+// SourceFile returns the file at path as read from disk: a scanned
+// configuration file, or a file of an installed module that a root module
+// applies. It returns nil for any other path.
+func (c *Connection) SourceFile(path string) *hcl.File {
+	if c.parsed != nil {
+		if f := c.parsed.Files()[path]; f != nil {
+			return f
+		}
+	}
+	c.installedLock.Lock()
+	defer c.installedLock.Unlock()
+	return c.installedFiles[path]
+}
+
+// ModuleDirs returns the directories of the module calls a root module
+// resolved, to any depth.
+func (r *RootModule) ModuleDirs() []string {
+	var res []string
+	var walk func([]*ModuleCall)
+	walk = func(calls []*ModuleCall) {
+		for _, call := range calls {
+			if call.Resolved() {
+				res = append(res, call.Dir)
+			}
+			walk(call.Calls)
+		}
+	}
+	walk(r.Calls)
+	return res
+}
+
 // readModuleDir parses the configuration files of one module directory, the
-// files the dialect reads, with override files merged in.
-func readModuleDir(dir string, dialect Dialect) map[string]*hcl.File {
+// files the dialect reads. It returns them with override files merged in, and
+// as read from disk.
+func readModuleDir(dir string, dialect Dialect) (merged, raw map[string]*hcl.File) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		log.Debug().Err(err).Str("dir", dir).Msg("cannot read terraform module directory")
-		return map[string]*hcl.File{}
+		return map[string]*hcl.File{}, map[string]*hcl.File{}
 	}
 	var paths []string
 	for _, e := range entries {
@@ -350,7 +389,7 @@ func readModuleDir(dir string, dialect Dialect) map[string]*hcl.File {
 			files[path] = f
 		}
 	}
-	return mergeOverrideFiles(files)
+	return mergeOverrideFiles(files), files
 }
 
 // fileBlocks returns the top-level blocks of a configuration file in either
