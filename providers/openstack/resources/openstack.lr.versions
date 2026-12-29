@@ -29,6 +29,7 @@ openstack.baremetal.node.createdAt 13.1.4
 openstack.baremetal.node.deployInterface 13.1.4
 openstack.baremetal.node.description 13.1.4
 openstack.baremetal.node.driver 13.1.4
+openstack.baremetal.node.driverInfoKeys 14.2.4
 openstack.baremetal.node.fault 13.1.4
 openstack.baremetal.node.id 13.1.4
 openstack.baremetal.node.instance 13.1.4
@@ -37,10 +38,12 @@ openstack.baremetal.node.lastError 13.1.4
 openstack.baremetal.node.lessee 13.2.1
 openstack.baremetal.node.maintenance 13.1.4
 openstack.baremetal.node.maintenanceReason 13.1.4
+openstack.baremetal.node.managementInterface 14.2.4
 openstack.baremetal.node.name 13.1.4
 openstack.baremetal.node.networkInterface 13.1.4
 openstack.baremetal.node.owner 13.2.1
 openstack.baremetal.node.ports 13.1.4
+openstack.baremetal.node.powerInterface 14.2.4
 openstack.baremetal.node.powerState 13.1.4
 openstack.baremetal.node.protected 13.1.4
 openstack.baremetal.node.protectedReason 13.1.4
@@ -319,6 +322,8 @@ openstack.computeQuotaSet 13.5.2
 openstack.computeServices 13.0.1
 openstack.containerinfra.cluster 13.1.4
 openstack.containerinfra.cluster.apiAddress 13.1.4
+openstack.containerinfra.cluster.apiAllowedCidrs 14.2.4
+openstack.containerinfra.cluster.autoHealingEnabled 14.2.4
 openstack.containerinfra.cluster.caCertificate 14.1.3
 openstack.containerinfra.cluster.caCertificateExpiresAt 13.7.6
 openstack.containerinfra.cluster.caCertificateSubject 13.7.6
@@ -327,6 +332,11 @@ openstack.containerinfra.cluster.coeVersion 13.1.4
 openstack.containerinfra.cluster.createdAt 13.1.4
 openstack.containerinfra.cluster.discoveryUrl 13.1.4
 openstack.containerinfra.cluster.dockerVolumeSize 13.1.4
+openstack.containerinfra.cluster.exposure 14.2.4
+openstack.containerinfra.cluster.exposure.floatingIps 14.2.4
+openstack.containerinfra.cluster.exposure.internetReachable 14.2.4
+openstack.containerinfra.cluster.exposure.openToWorld 14.2.4
+openstack.containerinfra.cluster.exposure.publiclyAccessible 14.2.4
 openstack.containerinfra.cluster.fixedNetwork 13.1.4
 openstack.containerinfra.cluster.fixedSubnet 13.1.4
 openstack.containerinfra.cluster.flavor 13.1.4
@@ -334,11 +344,14 @@ openstack.containerinfra.cluster.floatingIpEnabled 13.1.4
 openstack.containerinfra.cluster.healthStatus 13.1.4
 openstack.containerinfra.cluster.id 13.1.4
 openstack.containerinfra.cluster.keypair 13.1.4
+openstack.containerinfra.cluster.keystoneAuthEnabled 14.2.4
+openstack.containerinfra.cluster.kubeDashboardEnabled 14.2.4
 openstack.containerinfra.cluster.labels 13.1.4
 openstack.containerinfra.cluster.masterAddresses 13.1.4
 openstack.containerinfra.cluster.masterCount 13.1.4
 openstack.containerinfra.cluster.masterFlavor 13.1.4
 openstack.containerinfra.cluster.masterLbEnabled 13.1.4
+openstack.containerinfra.cluster.masterLbFloatingIpEnabled 14.2.4
 openstack.containerinfra.cluster.name 13.1.4
 openstack.containerinfra.cluster.nodeAddresses 13.1.4
 openstack.containerinfra.cluster.nodeCount 13.1.4

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"net/netip"
+	"net/url"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -476,4 +478,155 @@ func (r *mqlOpenstackOctaviaLoadBalancer) exposure() (*mqlOpenstackOctaviaLoadBa
 		return nil, err
 	}
 	return res.(*mqlOpenstackOctaviaLoadBalancerExposure), nil
+}
+
+// --- Magnum cluster API exposure ---
+
+// carrierGradeNAT is the shared address space of RFC 6598, which is not
+// routable on the internet although netip does not count it as private.
+var carrierGradeNAT = netip.MustParsePrefix("100.64.0.0/10")
+
+// apiAddressHost returns the host of a Magnum api_address
+// ("https://203.0.113.10:6443"), or "" when there is none.
+func apiAddressHost(apiAddress string) string {
+	s := strings.TrimSpace(apiAddress)
+	if s == "" {
+		return ""
+	}
+	if !strings.Contains(s, "://") {
+		s = "//" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// isPublicIP reports whether an address is routable on the internet.
+func isPublicIP(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !carrierGradeNAT.Contains(addr)
+}
+
+// clusterAPIFloatingIPAssigned reports whether the cluster's configuration
+// gives its API endpoint a floating IP. Behind a master load balancer the
+// master_lb_floating_ip_enabled label decides, and Magnum falls back to
+// floating_ip_enabled when the label is not set. Without a load balancer the
+// endpoint is a master node, which gets a floating IP with floating_ip_enabled.
+func clusterAPIFloatingIPAssigned(masterLbEnabled, floatingIPEnabled bool, masterLbFloatingIP *bool) bool {
+	if masterLbEnabled && masterLbFloatingIP != nil {
+		return *masterLbFloatingIP
+	}
+	return floatingIPEnabled
+}
+
+// clusterAPIPubliclyAccessible reports whether the API endpoint has a public
+// edge. It is true when a floating IP is known, or when the API address is a
+// public IP. It is false only when no floating IP is known and the API address
+// is an IP that is not public. Anything else (no address yet, a host name) is
+// nil: unknown, not closed.
+func clusterAPIPubliclyAccessible(hasFloatingIP bool, apiAddress string) *bool {
+	if hasFloatingIP {
+		return new(true)
+	}
+	addr, err := netip.ParseAddr(apiAddressHost(apiAddress))
+	if err != nil {
+		return nil
+	}
+	return new(isPublicIP(addr))
+}
+
+// clusterAPIOpenToWorld reports whether the API load balancer accepts
+// connections from the internet, as the master_lb_allowed_cidrs label states
+// it. An empty list is Magnum's allow-all default. Without a master load
+// balancer the label does not apply and the master nodes' security groups
+// decide, so the answer is nil. It is also nil when the readable entries do
+// not admit the internet but some entry cannot be read.
+func clusterAPIOpenToWorld(masterLbEnabled bool, allowedCidrs []string) *bool {
+	if !masterLbEnabled {
+		return nil
+	}
+	if len(allowedCidrs) == 0 {
+		return new(true)
+	}
+	set, unparsed := netx.ParseAddressSet(allowedCidrs, netx.ParseOptions{})
+	if set.AdmitsInternet() {
+		return new(true)
+	}
+	if len(unparsed) > 0 {
+		return nil
+	}
+	return new(false)
+}
+
+// bothTrue is a three-valued AND: false when either side is known false, true
+// when both are known true, nil otherwise.
+func bothTrue(a, b *bool) *bool {
+	if (a != nil && !*a) || (b != nil && !*b) {
+		return new(false)
+	}
+	if a == nil || b == nil {
+		return nil
+	}
+	return new(true)
+}
+
+// floatingIpsWithAddress returns the floating IPs from the project's
+// floating-IP list whose address is the given one.
+func floatingIpsWithAddress(runtime *plugin.Runtime, addr netip.Addr) ([]any, error) {
+	root, err := CreateResource(runtime, "openstack", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := root.(*mqlOpenstack).GetFloatingIps()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	out := make([]any, 0)
+	for _, raw := range list.Data {
+		fip, ok := raw.(*mqlOpenstackFloatingIp)
+		if !ok {
+			continue
+		}
+		if fipAddr, err := netip.ParseAddr(fip.FloatingIpAddress.Data); err == nil && fipAddr.Unmap() == addr.Unmap() {
+			out = append(out, fip)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlOpenstackContainerinfraCluster) exposure() (*mqlOpenstackContainerinfraClusterExposure, error) {
+	floatingIps := []any{}
+	if addr, err := netip.ParseAddr(apiAddressHost(r.ApiAddress.Data)); err == nil {
+		fips, err := floatingIpsWithAddress(r.MqlRuntime, addr)
+		if err != nil {
+			return nil, err
+		}
+		floatingIps = fips
+	}
+
+	allowedCidrs := []string{}
+	for _, raw := range r.ApiAllowedCidrs.Data {
+		if s, ok := raw.(string); ok {
+			allowedCidrs = append(allowedCidrs, s)
+		}
+	}
+
+	hasFloatingIP := len(floatingIps) > 0 ||
+		clusterAPIFloatingIPAssigned(r.MasterLbEnabled.Data, r.FloatingIpEnabled.Data, r.cacheMasterLbFloatingIP)
+	publiclyAccessible := clusterAPIPubliclyAccessible(hasFloatingIP, r.ApiAddress.Data)
+	openToWorld := clusterAPIOpenToWorld(r.MasterLbEnabled.Data, allowedCidrs)
+
+	res, err := CreateResource(r.MqlRuntime, "openstack.containerinfra.cluster.exposure", map[string]*llx.RawData{
+		"__id":               llx.StringData("openstack.containerinfra.cluster.exposure/" + r.Id.Data),
+		"internetReachable":  llx.BoolDataPtr(bothTrue(publiclyAccessible, openToWorld)),
+		"publiclyAccessible": llx.BoolDataPtr(publiclyAccessible),
+		"openToWorld":        llx.BoolDataPtr(openToWorld),
+		"floatingIps":        llx.ArrayData(floatingIps, types.Resource("openstack.floatingIp")),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlOpenstackContainerinfraClusterExposure), nil
 }

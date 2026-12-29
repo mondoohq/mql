@@ -91,6 +91,7 @@ const (
 	ResourceOpenstackSharedfilesystemSecurityService    string = "openstack.sharedfilesystem.securityService"
 	ResourceOpenstackSharedfilesystemShareNetwork       string = "openstack.sharedfilesystem.shareNetwork"
 	ResourceOpenstackContainerinfraCluster              string = "openstack.containerinfra.cluster"
+	ResourceOpenstackContainerinfraClusterExposure      string = "openstack.containerinfra.cluster.exposure"
 	ResourceOpenstackContainerinfraClusterTemplate      string = "openstack.containerinfra.clusterTemplate"
 	ResourceOpenstackDbInstance                         string = "openstack.db.instance"
 	ResourceOpenstackBaremetalNode                      string = "openstack.baremetal.node"
@@ -421,6 +422,10 @@ func init() {
 		"openstack.containerinfra.cluster": {
 			Init:   initOpenstackContainerinfraCluster,
 			Create: createOpenstackContainerinfraCluster,
+		},
+		"openstack.containerinfra.cluster.exposure": {
+			// to override args, implement: initOpenstackContainerinfraClusterExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackContainerinfraClusterExposure,
 		},
 		"openstack.containerinfra.clusterTemplate": {
 			Init:   initOpenstackContainerinfraClusterTemplate,
@@ -3719,11 +3724,29 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.containerinfra.cluster.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"openstack.containerinfra.cluster.apiAllowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetApiAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.containerinfra.cluster.masterLbFloatingIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetMasterLbFloatingIpEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.keystoneAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetKeystoneAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.kubeDashboardEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetKubeDashboardEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.autoHealingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetAutoHealingEnabled()).ToDataRes(types.Bool)
+	},
 	"openstack.containerinfra.cluster.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.containerinfra.cluster.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.containerinfra.cluster.exposure": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraCluster).GetExposure()).ToDataRes(types.Resource("openstack.containerinfra.cluster.exposure"))
 	},
 	"openstack.containerinfra.cluster.clusterTemplate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetClusterTemplate()).ToDataRes(types.Resource("openstack.containerinfra.clusterTemplate"))
@@ -3763,6 +3786,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetCaCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"openstack.containerinfra.cluster.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.openToWorld": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetOpenToWorld()).ToDataRes(types.Bool)
+	},
+	"openstack.containerinfra.cluster.exposure.floatingIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackContainerinfraClusterExposure).GetFloatingIps()).ToDataRes(types.Array(types.Resource("openstack.floatingIp")))
 	},
 	"openstack.containerinfra.clusterTemplate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraClusterTemplate).GetId()).ToDataRes(types.String)
@@ -3970,6 +4005,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.baremetal.node.networkInterface": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetNetworkInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.managementInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetManagementInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.powerInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetPowerInterface()).ToDataRes(types.String)
+	},
+	"openstack.baremetal.node.driverInfoKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackBaremetalNode).GetDriverInfoKeys()).ToDataRes(types.Array(types.String))
 	},
 	"openstack.baremetal.node.traits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackBaremetalNode).GetTraits()).ToDataRes(types.Array(types.String))
@@ -9078,12 +9122,36 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackContainerinfraCluster).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"openstack.containerinfra.cluster.apiAllowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).ApiAllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.masterLbFloatingIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).MasterLbFloatingIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.keystoneAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).KeystoneAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.kubeDashboardEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).KubeDashboardEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.autoHealingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).AutoHealingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openstack.containerinfra.cluster.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.cluster.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraCluster).Exposure, ok = plugin.RawToTValue[*mqlOpenstackContainerinfraClusterExposure](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.cluster.clusterTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9136,6 +9204,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.containerinfra.cluster.caCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackContainerinfraCluster).CaCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.openToWorld": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).OpenToWorld, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.containerinfra.cluster.exposure.floatingIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackContainerinfraClusterExposure).FloatingIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.clusterTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9424,6 +9512,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.baremetal.node.networkInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackBaremetalNode).NetworkInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.managementInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).ManagementInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.powerInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).PowerInterface, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.baremetal.node.driverInfoKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackBaremetalNode).DriverInfoKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.baremetal.node.traits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22236,37 +22336,43 @@ type mqlOpenstackContainerinfraCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackContainerinfraClusterInternal
-	Id                     plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	Status                 plugin.TValue[string]
-	StatusReason           plugin.TValue[string]
-	HealthStatus           plugin.TValue[string]
-	CoeVersion             plugin.TValue[string]
-	ApiAddress             plugin.TValue[string]
-	MasterCount            plugin.TValue[int64]
-	NodeCount              plugin.TValue[int64]
-	MasterAddresses        plugin.TValue[[]any]
-	NodeAddresses          plugin.TValue[[]any]
-	DockerVolumeSize       plugin.TValue[int64]
-	FloatingIpEnabled      plugin.TValue[bool]
-	MasterLbEnabled        plugin.TValue[bool]
-	DiscoveryUrl           plugin.TValue[string]
-	Labels                 plugin.TValue[map[string]any]
-	CreatedAt              plugin.TValue[*time.Time]
-	UpdatedAt              plugin.TValue[*time.Time]
-	ClusterTemplate        plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate]
-	Keypair                plugin.TValue[*mqlOpenstackComputeKeypair]
-	Flavor                 plugin.TValue[*mqlOpenstackComputeFlavor]
-	MasterFlavor           plugin.TValue[*mqlOpenstackComputeFlavor]
-	FixedNetwork           plugin.TValue[*mqlOpenstackNetwork]
-	FixedSubnet            plugin.TValue[*mqlOpenstackSubnet]
-	Project                plugin.TValue[*mqlOpenstackProject]
-	User                   plugin.TValue[*mqlOpenstackUser]
-	Stack                  plugin.TValue[*mqlOpenstackOrchestrationStack]
-	NodeGroups             plugin.TValue[[]any]
-	CaCertificateExpiresAt plugin.TValue[*time.Time]
-	CaCertificateSubject   plugin.TValue[string]
-	CaCertificate          plugin.TValue[plugin.Resource]
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	StatusReason              plugin.TValue[string]
+	HealthStatus              plugin.TValue[string]
+	CoeVersion                plugin.TValue[string]
+	ApiAddress                plugin.TValue[string]
+	MasterCount               plugin.TValue[int64]
+	NodeCount                 plugin.TValue[int64]
+	MasterAddresses           plugin.TValue[[]any]
+	NodeAddresses             plugin.TValue[[]any]
+	DockerVolumeSize          plugin.TValue[int64]
+	FloatingIpEnabled         plugin.TValue[bool]
+	MasterLbEnabled           plugin.TValue[bool]
+	DiscoveryUrl              plugin.TValue[string]
+	Labels                    plugin.TValue[map[string]any]
+	ApiAllowedCidrs           plugin.TValue[[]any]
+	MasterLbFloatingIpEnabled plugin.TValue[bool]
+	KeystoneAuthEnabled       plugin.TValue[bool]
+	KubeDashboardEnabled      plugin.TValue[bool]
+	AutoHealingEnabled        plugin.TValue[bool]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+	Exposure                  plugin.TValue[*mqlOpenstackContainerinfraClusterExposure]
+	ClusterTemplate           plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate]
+	Keypair                   plugin.TValue[*mqlOpenstackComputeKeypair]
+	Flavor                    plugin.TValue[*mqlOpenstackComputeFlavor]
+	MasterFlavor              plugin.TValue[*mqlOpenstackComputeFlavor]
+	FixedNetwork              plugin.TValue[*mqlOpenstackNetwork]
+	FixedSubnet               plugin.TValue[*mqlOpenstackSubnet]
+	Project                   plugin.TValue[*mqlOpenstackProject]
+	User                      plugin.TValue[*mqlOpenstackUser]
+	Stack                     plugin.TValue[*mqlOpenstackOrchestrationStack]
+	NodeGroups                plugin.TValue[[]any]
+	CaCertificateExpiresAt    plugin.TValue[*time.Time]
+	CaCertificateSubject      plugin.TValue[string]
+	CaCertificate             plugin.TValue[plugin.Resource]
 }
 
 // createOpenstackContainerinfraCluster creates a new instance of this resource
@@ -22370,12 +22476,48 @@ func (c *mqlOpenstackContainerinfraCluster) GetLabels() *plugin.TValue[map[strin
 	return &c.Labels
 }
 
+func (c *mqlOpenstackContainerinfraCluster) GetApiAllowedCidrs() *plugin.TValue[[]any] {
+	return &c.ApiAllowedCidrs
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetMasterLbFloatingIpEnabled() *plugin.TValue[bool] {
+	return &c.MasterLbFloatingIpEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetKeystoneAuthEnabled() *plugin.TValue[bool] {
+	return &c.KeystoneAuthEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetKubeDashboardEnabled() *plugin.TValue[bool] {
+	return &c.KubeDashboardEnabled
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetAutoHealingEnabled() *plugin.TValue[bool] {
+	return &c.AutoHealingEnabled
+}
+
 func (c *mqlOpenstackContainerinfraCluster) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
 
 func (c *mqlOpenstackContainerinfraCluster) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlOpenstackContainerinfraCluster) GetExposure() *plugin.TValue[*mqlOpenstackContainerinfraClusterExposure] {
+	return plugin.GetOrCompute[*mqlOpenstackContainerinfraClusterExposure](&c.Exposure, func() (*mqlOpenstackContainerinfraClusterExposure, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.containerinfra.cluster", c.__id, "exposure")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackContainerinfraClusterExposure), nil
+			}
+		}
+
+		return c.exposure()
+	})
 }
 
 func (c *mqlOpenstackContainerinfraCluster) GetClusterTemplate() *plugin.TValue[*mqlOpenstackContainerinfraClusterTemplate] {
@@ -22564,6 +22706,65 @@ func (c *mqlOpenstackContainerinfraCluster) GetCaCertificate() *plugin.TValue[pl
 
 		return c.caCertificate()
 	})
+}
+
+// mqlOpenstackContainerinfraClusterExposure for the openstack.containerinfra.cluster.exposure resource
+type mqlOpenstackContainerinfraClusterExposure struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackContainerinfraClusterExposureInternal it will be used here
+	InternetReachable  plugin.TValue[bool]
+	PubliclyAccessible plugin.TValue[bool]
+	OpenToWorld        plugin.TValue[bool]
+	FloatingIps        plugin.TValue[[]any]
+}
+
+// createOpenstackContainerinfraClusterExposure creates a new instance of this resource
+func createOpenstackContainerinfraClusterExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackContainerinfraClusterExposure{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.containerinfra.cluster.exposure", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) MqlName() string {
+	return "openstack.containerinfra.cluster.exposure"
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetInternetReachable() *plugin.TValue[bool] {
+	return &c.InternetReachable
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetPubliclyAccessible() *plugin.TValue[bool] {
+	return &c.PubliclyAccessible
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetOpenToWorld() *plugin.TValue[bool] {
+	return &c.OpenToWorld
+}
+
+func (c *mqlOpenstackContainerinfraClusterExposure) GetFloatingIps() *plugin.TValue[[]any] {
+	return &c.FloatingIps
 }
 
 // mqlOpenstackContainerinfraClusterTemplate for the openstack.containerinfra.clusterTemplate resource
@@ -23008,6 +23209,9 @@ type mqlOpenstackBaremetalNode struct {
 	BootInterface        plugin.TValue[string]
 	DeployInterface      plugin.TValue[string]
 	NetworkInterface     plugin.TValue[string]
+	ManagementInterface  plugin.TValue[string]
+	PowerInterface       plugin.TValue[string]
+	DriverInfoKeys       plugin.TValue[[]any]
 	Traits               plugin.TValue[[]any]
 	InstanceUuid         plugin.TValue[string]
 	CreatedAt            plugin.TValue[*time.Time]
@@ -23149,6 +23353,18 @@ func (c *mqlOpenstackBaremetalNode) GetDeployInterface() *plugin.TValue[string] 
 
 func (c *mqlOpenstackBaremetalNode) GetNetworkInterface() *plugin.TValue[string] {
 	return &c.NetworkInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetManagementInterface() *plugin.TValue[string] {
+	return &c.ManagementInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetPowerInterface() *plugin.TValue[string] {
+	return &c.PowerInterface
+}
+
+func (c *mqlOpenstackBaremetalNode) GetDriverInfoKeys() *plugin.TValue[[]any] {
+	return &c.DriverInfoKeys
 }
 
 func (c *mqlOpenstackBaremetalNode) GetTraits() *plugin.TValue[[]any] {
