@@ -172,3 +172,114 @@ func databaseAllowsAnyIP(restrictions []databaseIPRestriction) bool {
 	}
 	return false
 }
+
+// databaseUserRecord is GET /cloud/project/{serviceName}/database/{engine}/{clusterId}/user/{userId}.
+// The engines answer with different models (service.User, service.UserWithRoles,
+// redis.User, opensearch.User, m3db.User); this is their union. None of them
+// holds the password on a read: the API returns it only when a user is created
+// or its credentials are reset.
+type databaseUserRecord struct {
+	ID         string            `json:"id"`
+	Username   string            `json:"username"`
+	Status     string            `json:"status"`
+	CreatedAt  ovhTime           `json:"createdAt"`
+	Roles      []string          `json:"roles"`
+	Group      *string           `json:"group"`
+	Categories []string          `json:"categories"`
+	Commands   []string          `json:"commands"`
+	Keys       []string          `json:"keys"`
+	Channels   []string          `json:"channels"`
+	ACLs       []databaseUserACL `json:"acls"`
+}
+
+type databaseUserACL struct {
+	Pattern    string `json:"pattern"`
+	Permission string `json:"permission"`
+}
+
+// The per-engine routes below /database/{engine}/{clusterId} are not uniform.
+// These engines have no `user` route.
+var databaseEnginesWithoutUsers = map[string]bool{
+	"kafkaMirrorMaker": true,
+	"m3aggregator":     true,
+}
+
+// These engines have no `advancedConfiguration` route.
+var databaseEnginesWithoutAdvancedConfiguration = map[string]bool{
+	"clickhouse":       true,
+	"kafkaMirrorMaker": true,
+	"m3aggregator":     true,
+	"mongodb":          true,
+}
+
+// enginePath is the engine-specific route of the service and the prefix of
+// the IAM actions its sub-routes need.
+func (r *mqlOvhcloudCloudProjectDatabase) enginePath() (path, action string) {
+	engine := r.Engine.Data
+	return "/cloud/project/" + esc(r.projectID) + "/database/" + esc(engine) + "/" + esc(r.Id.Data),
+		"publicCloudProject:apiovh:database/" + engine
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) users() ([]any, error) {
+	if r.Engine.Data == "" || databaseEnginesWithoutUsers[r.Engine.Data] {
+		return []any{}, nil
+	}
+	base, action := r.enginePath()
+	base += "/user"
+	action += "/user/get"
+
+	var ids []string
+	if err := apiGet(r.MqlRuntime, base, action, &ids); err != nil {
+		if isNotFoundErr(err) {
+			// An engine without a user route.
+			return []any{}, nil
+		}
+		return nil, err
+	}
+	parent := r.__id
+	return fetchEach(r.MqlRuntime, ids, func(runtime *plugin.Runtime, id string) (plugin.Resource, error) {
+		var rec databaseUserRecord
+		if err := apiGet(runtime, base+"/"+esc(id), action, &rec); err != nil {
+			return nil, err
+		}
+		return newDatabaseUser(runtime, parent, rec)
+	})
+}
+
+func newDatabaseUser(runtime *plugin.Runtime, parent string, rec databaseUserRecord) (plugin.Resource, error) {
+	acls, err := toDictList(rec.ACLs)
+	if err != nil {
+		return nil, err
+	}
+	return CreateResource(runtime, ResourceOvhcloudCloudProjectDatabaseUser, map[string]*llx.RawData{
+		"__id":          llx.StringData(parent + "/user/" + rec.ID),
+		"id":            llx.StringData(rec.ID),
+		"username":      llx.StringData(rec.Username),
+		"status":        llx.StringData(rec.Status),
+		"createdAt":     rec.CreatedAt.data(),
+		"roles":         llx.ArrayData(strSlice(rec.Roles), types.String),
+		"group":         llx.StringDataPtr(rec.Group),
+		"aclCategories": llx.ArrayData(strSlice(rec.Categories), types.String),
+		"aclCommands":   llx.ArrayData(strSlice(rec.Commands), types.String),
+		"aclKeys":       llx.ArrayData(strSlice(rec.Keys), types.String),
+		"aclChannels":   llx.ArrayData(strSlice(rec.Channels), types.String),
+		"indexAcls":     llx.ArrayData(acls, types.Dict),
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) advancedConfiguration() (map[string]any, error) {
+	if r.Engine.Data == "" || databaseEnginesWithoutAdvancedConfiguration[r.Engine.Data] {
+		return map[string]any{}, nil
+	}
+	base, action := r.enginePath()
+
+	var settings map[string]string
+	if err := apiGet(r.MqlRuntime, base+"/advancedConfiguration", action+"/advancedConfiguration/get", &settings); err != nil {
+		if isNotFoundErr(err) {
+			// An engine without an advanced configuration route.
+			return map[string]any{}, nil
+		}
+		return nil, err
+	}
+	return strMap(settings), nil
+}

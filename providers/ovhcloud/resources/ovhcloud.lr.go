@@ -42,6 +42,7 @@ const (
 	ResourceOvhcloudCloudProjectKubeNodepool         string = "ovhcloud.cloud.project.kube.nodepool"
 	ResourceOvhcloudCloudProjectPrivateNetwork       string = "ovhcloud.cloud.project.privateNetwork"
 	ResourceOvhcloudCloudProjectDatabase             string = "ovhcloud.cloud.project.database"
+	ResourceOvhcloudCloudProjectDatabaseUser         string = "ovhcloud.cloud.project.database.user"
 	ResourceOvhcloudCloudProjectVolume               string = "ovhcloud.cloud.project.volume"
 	ResourceOvhcloudCloudProjectLoadBalancer         string = "ovhcloud.cloud.project.loadBalancer"
 	ResourceOvhcloudCloudProjectLoadBalancerListener string = "ovhcloud.cloud.project.loadBalancer.listener"
@@ -163,6 +164,10 @@ func init() {
 		"ovhcloud.cloud.project.database": {
 			// to override args, implement: initOvhcloudCloudProjectDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectDatabase,
+		},
+		"ovhcloud.cloud.project.database.user": {
+			// to override args, implement: initOvhcloudCloudProjectDatabaseUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectDatabaseUser,
 		},
 		"ovhcloud.cloud.project.volume": {
 			// to override args, implement: initOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1185,6 +1190,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.database.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabase).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.database.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetUsers()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.user")))
+	},
+	"ovhcloud.cloud.project.database.advancedConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetAdvancedConfiguration()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ovhcloud.cloud.project.database.user.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.user.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetUsername()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.user.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.user.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.database.user.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.database.user.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetGroup()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.user.aclCategories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetAclCategories()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.database.user.aclCommands": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetAclCommands()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.database.user.aclKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetAclKeys()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.database.user.aclChannels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetAclChannels()).ToDataRes(types.Array(types.String))
+	},
+	"ovhcloud.cloud.project.database.user.indexAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetIndexAcls()).ToDataRes(types.Array(types.Dict))
 	},
 	"ovhcloud.cloud.project.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetId()).ToDataRes(types.String)
@@ -2939,6 +2983,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.database.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.advancedConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).AdvancedConfiguration, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.aclCategories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).AclCategories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.aclCommands": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).AclCommands, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.aclKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).AclKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.aclChannels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).AclChannels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.indexAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).IndexAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6679,6 +6779,8 @@ type mqlOvhcloudCloudProjectDatabase struct {
 	Nodes                 plugin.TValue[[]any]
 	Endpoints             plugin.TValue[[]any]
 	CreatedAt             plugin.TValue[*time.Time]
+	Users                 plugin.TValue[[]any]
+	AdvancedConfiguration plugin.TValue[map[string]any]
 }
 
 // createOvhcloudCloudProjectDatabase creates a new instance of this resource
@@ -6813,6 +6915,122 @@ func (c *mqlOvhcloudCloudProjectDatabase) GetEndpoints() *plugin.TValue[[]any] {
 
 func (c *mqlOvhcloudCloudProjectDatabase) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetAdvancedConfiguration() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.AdvancedConfiguration, func() (map[string]any, error) {
+		return c.advancedConfiguration()
+	})
+}
+
+// mqlOvhcloudCloudProjectDatabaseUser for the ovhcloud.cloud.project.database.user resource
+type mqlOvhcloudCloudProjectDatabaseUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectDatabaseUserInternal it will be used here
+	Id            plugin.TValue[string]
+	Username      plugin.TValue[string]
+	Status        plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	Roles         plugin.TValue[[]any]
+	Group         plugin.TValue[string]
+	AclCategories plugin.TValue[[]any]
+	AclCommands   plugin.TValue[[]any]
+	AclKeys       plugin.TValue[[]any]
+	AclChannels   plugin.TValue[[]any]
+	IndexAcls     plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectDatabaseUser creates a new instance of this resource
+func createOvhcloudCloudProjectDatabaseUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectDatabaseUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.database.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) MqlName() string {
+	return "ovhcloud.cloud.project.database.user"
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetRoles() *plugin.TValue[[]any] {
+	return &c.Roles
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetAclCategories() *plugin.TValue[[]any] {
+	return &c.AclCategories
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetAclCommands() *plugin.TValue[[]any] {
+	return &c.AclCommands
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetAclKeys() *plugin.TValue[[]any] {
+	return &c.AclKeys
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetAclChannels() *plugin.TValue[[]any] {
+	return &c.AclChannels
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetIndexAcls() *plugin.TValue[[]any] {
+	return &c.IndexAcls
 }
 
 // mqlOvhcloudCloudProjectVolume for the ovhcloud.cloud.project.volume resource

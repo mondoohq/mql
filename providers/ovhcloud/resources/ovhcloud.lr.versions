@@ -37,6 +37,7 @@ ovhcloud.cloud.project.containerRegistry.url 14.0.3
 ovhcloud.cloud.project.containerRegistry.version 14.0.3
 ovhcloud.cloud.project.createdAt 14.0.0
 ovhcloud.cloud.project.database 14.0.0
+ovhcloud.cloud.project.database.advancedConfiguration 14.1.1
 ovhcloud.cloud.project.database.allowedIpRanges 14.0.0
 ovhcloud.cloud.project.database.allowsAnyIp 14.0.0
 ovhcloud.cloud.project.database.backupRegions 14.0.0
@@ -58,6 +59,19 @@ ovhcloud.cloud.project.database.pointInTimeRecoveryAt 14.0.0
 ovhcloud.cloud.project.database.privateNetwork 14.0.0
 ovhcloud.cloud.project.database.status 14.0.0
 ovhcloud.cloud.project.database.subnetId 14.0.0
+ovhcloud.cloud.project.database.user 14.1.1
+ovhcloud.cloud.project.database.user.aclCategories 14.1.1
+ovhcloud.cloud.project.database.user.aclChannels 14.1.1
+ovhcloud.cloud.project.database.user.aclCommands 14.1.1
+ovhcloud.cloud.project.database.user.aclKeys 14.1.1
+ovhcloud.cloud.project.database.user.createdAt 14.1.1
+ovhcloud.cloud.project.database.user.group 14.1.1
+ovhcloud.cloud.project.database.user.id 14.1.1
+ovhcloud.cloud.project.database.user.indexAcls 14.1.1
+ovhcloud.cloud.project.database.user.roles 14.1.1
+ovhcloud.cloud.project.database.user.status 14.1.1
+ovhcloud.cloud.project.database.user.username 14.1.1
+ovhcloud.cloud.project.database.users 14.1.1
 ovhcloud.cloud.project.database.version 14.0.0
 ovhcloud.cloud.project.databases 14.0.0
 ovhcloud.cloud.project.description 14.0.0

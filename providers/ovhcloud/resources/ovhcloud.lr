@@ -873,6 +873,72 @@ private ovhcloud.cloud.project.database @defaults("description engine version") 
   endpoints []dict
   // Time the service was created
   createdAt time
+  // Users of the service
+  //
+  // The accounts that can log in to the engine, with their roles or access
+  // rules. Passwords are never read. Empty for engines that have no users,
+  // such as `kafkaMirrorMaker`.
+  users() []ovhcloud.cloud.project.database.user
+  // Advanced configuration of the engine
+  //
+  // Engine settings that differ from the defaults, keyed by setting name, for
+  // example `log_min_duration_statement` on PostgreSQL or `sql_mode` on
+  // MySQL. Empty for engines that have no advanced configuration, such as
+  // `mongodb`.
+  advancedConfiguration() map[string]string
+}
+
+// Managed database user
+//
+// A user of a managed database service with its `status` and the access it
+// holds: `roles` on PostgreSQL, MongoDB and ClickHouse, the `acl` fields on
+// Redis and Valkey, `indexAcls` on OpenSearch and `group` on M3DB. Use it to
+// find users with broad access, for example a Valkey user whose
+// `aclCategories` contain `+@all`.
+private ovhcloud.cloud.project.database.user @defaults("username status") {
+  // User identifier
+  id string
+  // Name the user logs in with
+  username string
+  // User status, for example `READY` or `PENDING`
+  status string
+  // Time the user was created
+  createdAt time
+  // Roles the user belongs to
+  //
+  // Set on PostgreSQL, MongoDB and ClickHouse, for example `replication` or
+  // `readWrite@admin`. Empty on other engines.
+  roles []string
+  // Group of the user
+  //
+  // Set on M3DB only.
+  group string
+  // Command categories of the user
+  //
+  // Set on Redis and Valkey, for example `+@all` or `-@dangerous`. Empty on
+  // other engines.
+  aclCategories []string
+  // Commands the user can or cannot run
+  //
+  // Set on Redis and Valkey, for example `+get` or `-flushall`. Empty on
+  // other engines.
+  aclCommands []string
+  // Key patterns the user can access
+  //
+  // Set on Redis and Valkey, where `*` matches every key. Empty on other
+  // engines.
+  aclKeys []string
+  // Pub/Sub channel patterns the user can access
+  //
+  // Set on Redis and Valkey, where `*` matches every channel. Empty on other
+  // engines.
+  aclChannels []string
+  // Index access rules of the user
+  //
+  // Set on OpenSearch. Each entry has the index `pattern` and the
+  // `permission`, for example `admin`, `read` or `deny`. Empty on other
+  // engines.
+  indexAcls []dict
 }
 
 // Public Cloud block storage volume
