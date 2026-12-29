@@ -60,6 +60,27 @@ func TestRawDataJson_nevertime(t *testing.T) {
 	require.True(t, json.Valid(res.Bytes()))
 }
 
+// Synthetic: a time the RFC 3339 format has no form for; no target showed
+// this. The other values of the list must stay.
+func TestRawDataJson_yearAbove9999(t *testing.T) {
+	late := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	early := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := `["2024-01-02T03:04:05Z","10000-01-01T00:00:00Z"]`
+	assert.Equal(t, want, string(ArrayData([]any{&early, &late}, types.Time).JSON("", nil)))
+	assert.Equal(t, want, string(DictData([]any{early, late}).JSON("", nil)))
+}
+
+// Synthetic: the score kinds; the vector is an example, no target showed it.
+func TestRawDataJson_score(t *testing.T) {
+	cvss, err := scoreString("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
+	require.NoError(t, err)
+	for want, value := range map[string]any{
+		`80`: []byte{scoreTypeMondoo, 80}, `"9.80 (CVSSv3)"`: cvss, `null`: []byte{},
+	} {
+		assert.Equal(t, want, string((&RawData{Type: types.Score, Value: value}).JSON("", nil)))
+	}
+}
+
 func TestRawDataJson_duration(t *testing.T) {
 	const mins = 60         // 1 minute in seconds
 	const hours = 60 * mins // 1 hour in seconds

@@ -810,7 +810,7 @@ func installProviderByName(name string, schemaOnly bool) {
 
 func installProviderUrl(u string) {
 	if i := strings.Index(u, "://"); i == -1 {
-		u = "http://" + u
+		u = "https://" + u
 	}
 	uUrl, err := url.Parse(u)
 	if err != nil {
@@ -820,6 +820,10 @@ func installProviderUrl(u string) {
 	res, err := http.Get(uUrl.String())
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to install")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		log.Fatal().Str("status", res.Status).Msg("failed to download the provider")
 	}
 
 	installed, err := providers.InstallIO(res.Body, providers.InstallConf{

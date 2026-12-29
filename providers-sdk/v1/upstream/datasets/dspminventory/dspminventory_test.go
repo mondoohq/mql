@@ -45,7 +45,6 @@ func storeRel(t testing.TB, kind, file string, claim *inventory.AssetClaim, attr
 		Asset:            &inventory.Asset{Claims: []*inventory.AssetClaim{claim}},
 		FromResourceType: FileAnchorType,
 		FromResourceId:   file,
-		Evidence:         inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED,
 		Attributes:       s,
 	}}}
 }
@@ -93,7 +92,6 @@ func sample(t testing.TB) []*Record {
 			Asset:            &inventory.Asset{PlatformIds: []string{"//platformid.api.mondoo.app/runtime/aws/s3/v1/accounts/111122223333/regions/us-east-1/bucket/acme-exports"}},
 			FromResourceType: FileAnchorType,
 			FromResourceId:   "infra/exports.tf",
-			Evidence:         inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_DECLARED,
 		}}},
 		{Record: &Record_UnresolvedStore{UnresolvedStore: &UnresolvedStore{Kind: inventory.RelationshipKindConnectsTo, File: "config/database.yml", Line: 12, Reason: "erb", Scheme: "postgresql"}}},
 		{Record: &Record_Field{Field: &Field{Entity: "User", EntityFile: "models/user.go", Name: "Email", Column: "email_addr", Category: "PII", Confidence: "HIGH", File: "models/user.go", Line: 4}}},
@@ -255,9 +253,6 @@ func TestStoreRelationshipRules(t *testing.T) {
 		}, `store relationship kind "" is not`},
 		{"from anchor not a file", func(r *inventory.AssetRelationship) { r.FromResourceType = "storeRef" }, `from anchor is "storeRef"`},
 		{"no from anchor", func(r *inventory.AssetRelationship) { r.FromResourceType, r.FromResourceId = "", "" }, "from anchor is required"},
-		{"evidence not declared", func(r *inventory.AssetRelationship) {
-			r.Evidence = inventory.RelationshipEvidence_RELATIONSHIP_EVIDENCE_RECORDED
-		}, "not declared"},
 		{"store named by the wrong claim kind", func(r *inventory.AssetRelationship) {
 			r.Asset.Claims = []*inventory.AssetClaim{inventory.NewDatabaseEndpointClaim("postgresql", "db", "", "")}
 		}, "cannot identify"},
@@ -399,6 +394,38 @@ func TestReadTruncated(t *testing.T) {
 	// A lone continuation byte: a length prefix that never ends.
 	_, err = Read(bytes.NewReader([]byte{0x80}))
 	assert.Error(t, err)
+}
+
+// oldStoreDataset is a one-record dataset written by a producer that still
+// set the store relationship's field 7 (evidence) to declared, the value
+// Write required then. The bytes are Write's output, made with the
+// AssetRelationship message as it stood before field 7 was reserved, for
+// this record:
+//
+//	kind: "declares"
+//	asset: {claims: [inventory.NewCloudResourceClaim("aws_s3_bucket", "acme-logs")]}
+//	from_resource_type: "file", from_resource_id: "main.tf"
+//	evidence (field 7): 4, the value named DECLARED
+//	attributes: {resource_address: "aws_s3_bucket.logs", line: 3}
+//
+// Field 7 is the "3804" after "main.tf".
+const oldStoreDataset = "9c012a99010a3dca023a0a0e636c6f75642d7265736f7572636512110a046e616d65120961636d652d6c6f677312150a0474797065120d6177735f73335f6275636b657422086465636c617265732a0466696c6532076d61696e2e74663804423d0a110a046c696e6512091100000000000008400a280a107265736f757263655f6164647265737312141a126177735f73335f6275636b65742e6c6f6773"
+
+func TestReadOldEvidence(t *testing.T) {
+	data, err := hex.DecodeString(oldStoreDataset)
+	require.NoError(t, err)
+
+	got, err := Read(bytes.NewReader(data))
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	r := got[0].GetRelationship()
+	require.NotNil(t, r)
+	assert.Equal(t, inventory.RelationshipKindDeclares, r.GetKind())
+	assert.Equal(t, "acme-logs", storeName(r))
+	assert.Equal(t, FileAnchorType, r.GetFromResourceType())
+	assert.Equal(t, "main.tf", r.GetFromResourceId())
+	assert.Equal(t, "aws_s3_bucket.logs", r.GetAttributes().GetFields()["resource_address"].GetStringValue())
+	assert.EqualValues(t, 3, attrNumber(r, "line"))
 }
 
 func TestReadEmpty(t *testing.T) {

@@ -468,6 +468,13 @@ var awsPermissionOverrides = map[string]string{
 	// Reference lists the GetAwsOrganizationsFeatureState operation but maps it
 	// to no action, and has no action of that name (checked 2026-12-11).
 	"ec2:GetAwsOrganizationsFeatureState": "",
+
+	// Cognito managed login styles and terms documents: AWS's Service Reference
+	// lists these operations but maps them to no action, and has no action of
+	// these names (checked 2026-12-28).
+	"cognito-idp:ListManagedLoginBrandingAssociations": "",
+	"cognito-idp:ListManagedLoginBrandings":            "",
+	"cognito-idp:ListTermsAssociations":                "",
 }
 
 // awsAdditionalPermissions lists, by the IAM action derived for an operation,
@@ -787,6 +794,11 @@ func awsConnectionMethodToService(method string) string {
 		"inspector2":               "inspector2",
 		"inspector":                "inspector2",
 		"kafka":                    "kafka",
+		"amplify":                  "amplify",
+		"kafkaconnect":             "kafkaconnect",
+		"oam":                      "oam",
+		"schemas":                  "schemas",
+		"servicecatalog":           "servicecatalog",
 		"keyspaces":                "keyspaces",
 		"lightsail":                "lightsail",
 		"macie2":                   "macie2",

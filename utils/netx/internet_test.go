@@ -50,6 +50,11 @@ func TestCoversInternet(t *testing.T) {
 		{"IPv6 halves", []string{"::/1", "8000::/1"}, true},
 		{"IPv6 aligned /11", []string{"2000::/11"}, true},
 		{"IPv6 /12", []string{"2000::/12"}, false},
+		// Synthetic: rules made of the blocks the registries hold.
+		{"IPv6 registry blocks", []string{"2001::/16", "2400::/12", "2600::/12", "2800::/12", "2a00::/12", "2c00::/12"}, true},
+		{"IPv6 half of the registry blocks", []string{"2400::/12", "2600::/12", "2a00::/12"}, true},
+		{"IPv6 two registry blocks", []string{"2600::/12", "2a00::/12", "2001::/16"}, false},
+		{"IPv6 unallocated /12s", []string{"3000::/12", "3020::/12", "3040::/12"}, false},
 		{"IPv6 unique local", []string{"fc00::/7"}, false},
 		{"IPv6 host routes are too narrow to count", []string{"2001:db8::1/128"}, false},
 		{"IPv4-mapped IPv6 any", []string{"::ffff:0.0.0.0/96"}, true},

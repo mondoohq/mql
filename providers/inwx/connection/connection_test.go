@@ -420,7 +420,7 @@ func TestCall(t *testing.T) {
 		f, conn := login(t, map[string]string{"account.info": `{"code": 1000}`})
 		f.status["account.info"] = []int{502, 502, 502, 502}
 		err := conn.Call(context.Background(), "account.info", nil, nil)
-		assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 		assert.Len(t, f.methods(), 4)
 	})
 

@@ -4,13 +4,18 @@
 package recording
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func TestLoadRecording(t *testing.T) {
@@ -693,4 +698,41 @@ func TestGetResourceLookupTypes(t *testing.T) {
 		assert.False(t, ok)
 		assert.Nil(t, fields)
 	})
+}
+
+func TestSaveOmitsCredentials(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recording.json")
+	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o644))
+
+	conf := &inventory.Config{
+		Id:          1,
+		Type:        "ssh",
+		Credentials: []*vault.Credential{{Type: vault.CredentialType_password, User: "the-user"}},
+	}
+	asset := &inventory.Asset{
+		Mrn:         "test-asset",
+		PlatformIds: []string{"pid"},
+		Platform:    &inventory.Platform{Name: "debian"},
+		Connections: []*inventory.Config{conf},
+	}
+	r := &recording{Path: path}
+	r.EnsureAsset(asset, "os", 1, conf)
+	r.AddData(llx.AddDataReq{ConnectionID: 1, Resource: "file", ResourceID: "f", RequestResourceId: "f", Field: "path", Data: llx.StringData("/f")})
+	require.NoError(t, r.Save())
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "the-user")
+	assert.Len(t, conf.Credentials, 1, "the live connection keeps its credentials")
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode())
+	}
+
+	loaded, err := LoadRecordingFile(path)
+	require.NoError(t, err)
+	data, ok := loaded.GetData(llx.AssetRecordingLookup{Mrn: "test-asset"}, "file", "f", "path")
+	require.True(t, ok)
+	assert.Equal(t, "/f", data.Value)
 }

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -394,5 +396,58 @@ func TestIamUserLoginProfileRefused(t *testing.T) {
 		}).GetLoginProfile()
 		require.NoError(t, got.Error)
 		assert.True(t, got.IsNull())
+	})
+}
+
+// virtualMfaPages serves one page per call; the marker is the page index.
+type virtualMfaPages struct {
+	pages [][]iamtypes.VirtualMFADevice
+	err   error // returned instead of the page after the last one
+	calls []*iam.ListVirtualMFADevicesInput
+}
+
+func (f *virtualMfaPages) ListVirtualMFADevices(_ context.Context, in *iam.ListVirtualMFADevicesInput, _ ...func(*iam.Options)) (*iam.ListVirtualMFADevicesOutput, error) {
+	page := len(f.calls)
+	f.calls = append(f.calls, in)
+	if page == len(f.pages) {
+		return nil, f.err
+	}
+	out := &iam.ListVirtualMFADevicesOutput{VirtualMFADevices: f.pages[page]}
+	if page+1 < len(f.pages) || f.err != nil {
+		out.IsTruncated = true
+		out.Marker = aws.String(fmt.Sprintf("page-%d", page+1))
+	}
+	return out, nil
+}
+
+func TestListVirtualMfaDevices(t *testing.T) {
+	device := func(serial string) iamtypes.VirtualMFADevice {
+		return iamtypes.VirtualMFADevice{SerialNumber: aws.String(serial)}
+	}
+	first := []iamtypes.VirtualMFADevice{device("arn:aws:iam::123456789012:mfa/alice")}
+	second := []iamtypes.VirtualMFADevice{device("arn:aws:iam::123456789012:mfa/root-account-mfa-device")}
+
+	t.Run("reads every page", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first, second}}
+		devices, err := listVirtualMfaDevices(context.Background(), client)
+		require.NoError(t, err)
+		require.Len(t, devices, 2)
+		assert.Equal(t, "arn:aws:iam::123456789012:mfa/root-account-mfa-device", aws.ToString(devices[1].SerialNumber))
+		assert.Equal(t, "page-1", aws.ToString(client.calls[1].Marker))
+	})
+
+	t.Run("asks for the largest page, so most accounts need one call", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first}}
+		_, err := listVirtualMfaDevices(context.Background(), client)
+		require.NoError(t, err)
+		require.Len(t, client.calls, 1)
+		assert.Equal(t, int32(1000), aws.ToInt32(client.calls[0].MaxItems))
+	})
+
+	t.Run("a failure on a later page is an error, not a short list", func(t *testing.T) {
+		client := &virtualMfaPages{pages: [][]iamtypes.VirtualMFADevice{first}, err: errors.New("Throttling: Rate exceeded")}
+		devices, err := listVirtualMfaDevices(context.Background(), client)
+		require.Error(t, err)
+		assert.Nil(t, devices)
 	})
 }

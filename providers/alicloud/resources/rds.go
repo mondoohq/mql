@@ -164,6 +164,7 @@ func (r *mqlAlicloudRds) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("RDS", "rds:DescribeDBInstances")
 	for _, region := range regions {
 		client, err := conn.RdsClient(region)
 		if err != nil {
@@ -179,10 +180,12 @@ func (r *mqlAlicloudRds) instances() ([]any, error) {
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// A region may not have RDS enabled or the credential may lack
-				// access there. Skip it rather than failing the whole list.
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Items == nil {
 				break
 			}
@@ -217,7 +220,7 @@ func (r *mqlAlicloudRds) instances() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // newRdsInstance builds a fully populated alicloud.rds.instance from a

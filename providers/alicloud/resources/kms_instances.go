@@ -95,6 +95,7 @@ func (r *mqlAlicloudKms) instances() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("KMS instance", "kms:ListKmsInstances")
 	for _, region := range regions {
 		client, err := conn.KmsClient(region)
 		if err != nil {
@@ -108,12 +109,12 @@ func (r *mqlAlicloudKms) instances() ([]any, error) {
 				PageSize:   tea.Int32(kmsInstancePageSize),
 			})
 			if err != nil {
-				if page == 1 {
-					logSkippedRegion(err, "KMS instance", region)
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, classifyAlicloudError(err, "kms:ListKmsInstances")
+				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.KmsInstances == nil {
 				break
 			}
@@ -161,7 +162,7 @@ func (r *mqlAlicloudKms) instances() ([]any, error) {
 			page++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Instances)
 }
 
 // kmsInstancePageDone reports whether a ListKmsInstances walk is complete: the

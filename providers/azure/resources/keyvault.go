@@ -472,7 +472,7 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) autorotation() ([]any, error)
 		// Resolve auto-rotation status concurrently. Azure Key Vault has no
 		// batch endpoint for rotation policies, so we fan out per-key
 		// GetKeyRotationPolicy calls within a bounded errgroup.
-		enabledByKid := make(map[string]bool, len(page.Value))
+		enabledByKid := make(map[string]*llx.RawData, len(page.Value))
 		var mu sync.Mutex
 		g, gctx := errgroup.WithContext(ctx)
 		g.SetLimit(10)
@@ -491,17 +491,12 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) autorotation() ([]any, error)
 			keyName := kvid.Name
 			g.Go(func() error {
 				policyResp, err := client.GetKeyRotationPolicy(gctx, keyName, nil)
-				if err != nil || policyResp.LifetimeActions == nil {
-					return nil
-				}
-				for _, action := range policyResp.LifetimeActions {
-					if isKeyRotateAction(action.Action) {
-						mu.Lock()
-						enabledByKid[kid] = true
-						mu.Unlock()
-						return nil
-					}
-				}
+				enabled := keyAutorotationEnabled(kid, policyResp.LifetimeActions, err)
+				mu.Lock()
+				enabledByKid[kid] = enabled
+				mu.Unlock()
+				// A policy that could not be read is the answer for its own
+				// key only, so the other keys keep theirs.
 				return nil
 			})
 		}
@@ -511,15 +506,18 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) autorotation() ([]any, error)
 			if entry == nil {
 				continue
 			}
-			autoRotationEnabled := false
+			// Null for an identifier no rotation policy could be asked for.
+			enabled := llx.NilData
 			if entry.KID != nil {
-				autoRotationEnabled = enabledByKid[string(*entry.KID)]
+				if v, ok := enabledByKid[string(*entry.KID)]; ok {
+					enabled = v
+				}
 			}
 
 			mqlAzure, err := CreateResource(a.MqlRuntime, "azure.subscription.keyVaultService.key.autorotation",
 				map[string]*llx.RawData{
 					"kid":     llx.StringDataPtr((*string)(entry.KID)),
-					"enabled": llx.BoolData(autoRotationEnabled),
+					"enabled": enabled,
 				})
 			if err != nil {
 				return nil, err
@@ -529,6 +527,32 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) autorotation() ([]any, error)
 	}
 
 	return res, nil
+}
+
+// keyAutorotationEnabled is the `enabled` value of a key's rotation row, from the
+// answer to its GetKeyRotationPolicy call.
+//
+// A key without a rotation policy is not rotated, which is a false. A policy
+// that could not be read says nothing about rotation: a refused read is null,
+// or the refusal itself when structured errors are on, and any other failure
+// is an error on this field.
+func keyAutorotationEnabled(kid string, actions []*azkeys.LifetimeAction, err error) *llx.RawData {
+	switch {
+	case err == nil:
+		for _, action := range actions {
+			if action != nil && isKeyRotateAction(action.Action) {
+				return llx.BoolTrue
+			}
+		}
+		return llx.BoolFalse
+	case isAzureFeatureUnavailable(err):
+		return llx.BoolFalse
+	case isKeyVaultReadRefused(err) && !plugin.StructuredErrors():
+		log.Warn().Err(err).Str("key", kid).
+			Msg("azure> not permitted to read the key rotation policy, reporting null")
+		return llx.NilData
+	}
+	return &llx.RawData{Type: types.Nil, Error: classifyAzureRefusal(err)}
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) secrets() ([]any, error) {

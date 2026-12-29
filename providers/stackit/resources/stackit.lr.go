@@ -1047,6 +1047,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.ufw.rule.etherType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetEtherType()).ToDataRes(types.String)
 	},
+	"stackit.ufw.rule.icmpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetIcmpType()).ToDataRes(types.Int)
+	},
+	"stackit.ufw.rule.icmpCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitUfwRule).GetIcmpCode()).ToDataRes(types.Int)
+	},
 	"stackit.ufw.rule.stateful": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitUfwRule).GetStateful()).ToDataRes(types.Bool)
 	},
@@ -5903,6 +5909,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.ufw.rule.etherType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitUfwRule).EtherType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.icmpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).IcmpType, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"stackit.ufw.rule.icmpCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitUfwRule).IcmpCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"stackit.ufw.rule.stateful": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13549,6 +13563,8 @@ type mqlStackitUfwRule struct {
 	PortRange           plugin.TValue[string]
 	Protocol            plugin.TValue[string]
 	EtherType           plugin.TValue[string]
+	IcmpType            plugin.TValue[int64]
+	IcmpCode            plugin.TValue[int64]
 	Stateful            plugin.TValue[bool]
 	Status              plugin.TValue[string]
 	ErrorMessage        plugin.TValue[string]
@@ -13638,6 +13654,14 @@ func (c *mqlStackitUfwRule) GetProtocol() *plugin.TValue[string] {
 
 func (c *mqlStackitUfwRule) GetEtherType() *plugin.TValue[string] {
 	return &c.EtherType
+}
+
+func (c *mqlStackitUfwRule) GetIcmpType() *plugin.TValue[int64] {
+	return &c.IcmpType
+}
+
+func (c *mqlStackitUfwRule) GetIcmpCode() *plugin.TValue[int64] {
+	return &c.IcmpCode
 }
 
 func (c *mqlStackitUfwRule) GetStateful() *plugin.TValue[bool] {

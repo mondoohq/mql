@@ -11,6 +11,8 @@ import (
 	tea "github.com/alibabacloud-go/tea/tea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // TestPolardbKnowledgeSpaceIDs covers the only route to the knowledge spaces of
@@ -205,4 +207,13 @@ func TestKnowledgeBasesDecode(t *testing.T) {
 	assert.Equal(t, int32(2), tea.Int32Value(kb.BindingAppCount))
 	assert.Equal(t, int64(231984), tea.Int64Value(kb.TotalSizeBytes))
 	assert.Equal(t, []string{"pks-bp1example"}, polardbKnowledgeSpaceIDs(body.Items))
+}
+
+func TestValueOrNull(t *testing.T) {
+	// Synthetic: staging audit reported off, and not reported at all; no target showed this.
+	var off, absent plugin.TValue[bool]
+	assert.False(t, valueOrNull(new(false), &off))
+	assert.False(t, off.IsNull(), "a reported false is not null")
+	valueOrNull(nil, &absent)
+	assert.True(t, absent.IsNull())
 }

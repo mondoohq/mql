@@ -287,10 +287,23 @@ func (c *config) buildkit(index name.Digest, digest string, ropts []remote.Optio
 	return out, nil
 }
 
-// readLayer reads one layer blob, bounded compressed and uncompressed.
+// readLayer reads one layer blob, bounded compressed and uncompressed, and in
+// total over all layers of one call.
 func (c *config) readLayer(img v1.Image, l v1.Descriptor) ([]byte, error) {
 	if l.Size > c.maxBlob {
 		return nil, llx.MalformedData(fmt.Errorf("a signature layer is %d bytes, above the %d-byte bound", l.Size, c.maxBlob))
+	}
+	// The registry client requests the URLs of a descriptor when the registry
+	// does not serve the blob. It finds the descriptor by digest, so every
+	// descriptor with this digest counts.
+	m, err := img.Manifest()
+	if err != nil {
+		return nil, classifyRegistry(err)
+	}
+	for _, d := range append([]v1.Descriptor{m.Config}, m.Layers...) {
+		if d.Digest == l.Digest && len(d.URLs) > 0 {
+			return nil, llx.MalformedData(fmt.Errorf("the signature layer %s names URLs outside the registry", l.Digest))
+		}
 	}
 	layer, err := img.LayerByDigest(l.Digest)
 	if err != nil {
@@ -301,9 +314,14 @@ func (c *config) readLayer(img v1.Image, l v1.Descriptor) ([]byte, error) {
 		return nil, classifyRegistry(err)
 	}
 	defer func() { _ = rc.Close() }()
-	b, err := io.ReadAll(io.LimitReader(rc, c.maxBlob+1))
+	limit := min(c.maxBlob, c.maxTotal-c.read)
+	b, err := io.ReadAll(io.LimitReader(rc, limit+1))
 	if err != nil {
 		return nil, classifyRegistry(err)
+	}
+	c.read += int64(len(b))
+	if c.read > c.maxTotal {
+		return nil, llx.MalformedData(fmt.Errorf("the signature layers unpack to more than the %d-byte bound for one image", c.maxTotal))
 	}
 	if int64(len(b)) > c.maxBlob {
 		return nil, llx.MalformedData(fmt.Errorf("a signature layer unpacks to more than the %d-byte bound", c.maxBlob))
@@ -352,7 +370,7 @@ type rekorAnnotation struct {
 // key to try.
 func (l *legacyLayer) build(keyFP string) (entity, error) {
 	vm := &protobundle.VerificationMaterial{}
-	e := entity{envelope: l.env, raw: append(append([]byte{}, l.blob...), []byte(fmt.Sprint(l.ann))...)}
+	e := entity{envelope: l.env, raw: contentID(l.blob, []byte(fmt.Sprint(l.ann)))}
 
 	// The log entry, when there is one.
 	var loggedKeyHint string

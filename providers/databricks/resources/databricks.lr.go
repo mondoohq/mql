@@ -883,6 +883,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.workspaceConf.restrictWorkspaceAdminsStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksWorkspaceConf).GetRestrictWorkspaceAdminsStatus()).ToDataRes(types.String)
 	},
+	"databricks.workspaceConf.adminDomainCreationDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspaceConf).GetAdminDomainCreationDisabled()).ToDataRes(types.Bool)
+	},
 	"databricks.workspaceConf.automaticClusterUpdateEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksWorkspaceConf).GetAutomaticClusterUpdateEnabled()).ToDataRes(types.Bool)
 	},
@@ -2275,6 +2278,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.job.task.jobClusterKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJobTask).GetJobClusterKey()).ToDataRes(types.String)
 	},
+	"databricks.job.task.acceleratorPoolId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobTask).GetAcceleratorPoolId()).ToDataRes(types.String)
+	},
 	"databricks.job.task.environmentVariablesKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJobTask).GetEnvironmentVariablesKey()).ToDataRes(types.String)
 	},
@@ -2784,6 +2790,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.app.computeSize": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksApp).GetComputeSize()).ToDataRes(types.String)
+	},
+	"databricks.app.computeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetComputeType()).ToDataRes(types.String)
+	},
+	"databricks.app.effectiveComputeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetEffectiveComputeType()).ToDataRes(types.String)
 	},
 	"databricks.app.computeState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksApp).GetComputeState()).ToDataRes(types.String)
@@ -3879,6 +3891,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.workspaceConf.restrictWorkspaceAdminsStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksWorkspaceConf).RestrictWorkspaceAdminsStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.workspaceConf.adminDomainCreationDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspaceConf).AdminDomainCreationDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"databricks.workspaceConf.automaticClusterUpdateEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5873,6 +5889,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksJobTask).JobClusterKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.job.task.acceleratorPoolId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobTask).AcceleratorPoolId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"databricks.job.task.environmentVariablesKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksJobTask).EnvironmentVariablesKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -6603,6 +6623,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.app.computeSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksApp).ComputeSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.computeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ComputeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.effectiveComputeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).EffectiveComputeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"databricks.app.computeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9129,6 +9157,7 @@ type mqlDatabricksWorkspaceConf struct {
 	ComplianceSecurityStandards                      plugin.TValue[[]any]
 	EnhancedSecurityMonitoringEnabled                plugin.TValue[bool]
 	RestrictWorkspaceAdminsStatus                    plugin.TValue[string]
+	AdminDomainCreationDisabled                      plugin.TValue[bool]
 	AutomaticClusterUpdateEnabled                    plugin.TValue[bool]
 	DisableLegacyAccess                              plugin.TValue[bool]
 	NotebookExportEnabled                            plugin.TValue[bool]
@@ -9235,6 +9264,12 @@ func (c *mqlDatabricksWorkspaceConf) GetEnhancedSecurityMonitoringEnabled() *plu
 func (c *mqlDatabricksWorkspaceConf) GetRestrictWorkspaceAdminsStatus() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.RestrictWorkspaceAdminsStatus, func() (string, error) {
 		return c.restrictWorkspaceAdminsStatus()
+	})
+}
+
+func (c *mqlDatabricksWorkspaceConf) GetAdminDomainCreationDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AdminDomainCreationDisabled, func() (bool, error) {
+		return c.adminDomainCreationDisabled()
 	})
 }
 
@@ -13496,6 +13531,7 @@ type mqlDatabricksJobTask struct {
 	MaxRetries              plugin.TValue[int64]
 	TimeoutSeconds          plugin.TValue[int64]
 	JobClusterKey           plugin.TValue[string]
+	AcceleratorPoolId       plugin.TValue[string]
 	EnvironmentVariablesKey plugin.TValue[string]
 	ExistingCluster         plugin.TValue[*mqlDatabricksCluster]
 	NewCluster              plugin.TValue[*mqlDatabricksClusterSpec]
@@ -13596,6 +13632,10 @@ func (c *mqlDatabricksJobTask) GetTimeoutSeconds() *plugin.TValue[int64] {
 
 func (c *mqlDatabricksJobTask) GetJobClusterKey() *plugin.TValue[string] {
 	return &c.JobClusterKey
+}
+
+func (c *mqlDatabricksJobTask) GetAcceleratorPoolId() *plugin.TValue[string] {
+	return &c.AcceleratorPoolId
 }
 
 func (c *mqlDatabricksJobTask) GetEnvironmentVariablesKey() *plugin.TValue[string] {
@@ -15117,6 +15157,8 @@ type mqlDatabricksApp struct {
 	CreateTime                plugin.TValue[*time.Time]
 	UpdateTime                plugin.TValue[*time.Time]
 	ComputeSize               plugin.TValue[string]
+	ComputeType               plugin.TValue[string]
+	EffectiveComputeType      plugin.TValue[string]
 	ComputeState              plugin.TValue[string]
 	ComputeStatusMessage      plugin.TValue[string]
 	AppState                  plugin.TValue[string]
@@ -15231,6 +15273,14 @@ func (c *mqlDatabricksApp) GetUpdateTime() *plugin.TValue[*time.Time] {
 
 func (c *mqlDatabricksApp) GetComputeSize() *plugin.TValue[string] {
 	return &c.ComputeSize
+}
+
+func (c *mqlDatabricksApp) GetComputeType() *plugin.TValue[string] {
+	return &c.ComputeType
+}
+
+func (c *mqlDatabricksApp) GetEffectiveComputeType() *plugin.TValue[string] {
+	return &c.EffectiveComputeType
 }
 
 func (c *mqlDatabricksApp) GetComputeState() *plugin.TValue[string] {

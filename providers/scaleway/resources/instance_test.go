@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Synthetic: from https://www.scaleway.com/en/developers/api/instance/#path-instances-list-all-instances
@@ -171,4 +172,77 @@ func TestServerPrivateNetworkIDs(t *testing.T) {
 
 func sprintf(format string, position int) string {
 	return fmt.Sprintf(format, position)
+}
+
+func TestInstanceImageArgs(t *testing.T) {
+	// Synthetic: from https://www.scaleway.com/en/developers/api/instance/#path-images-list-instance-images
+	var resp instance.ListImagesResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"images":[
+		{"id":"img-1","name":"golden-web","arch":"arm64","creation_date":"2026-05-01T00:00:00Z",
+		 "modification_date":"2026-05-02T00:00:00Z","extra_volumes":{},"from_server":"srv-1",
+		 "organization":"org-1","public":true,"root_volume":{"id":"snap-1","name":"root","size":20000000000,"volume_type":"l_ssd"},
+		 "state":"available","project":"proj-1","tags":["golden"],"zone":"fr-par-2"},
+		{"id":"img-2","name":"scratch","arch":"x86_64","from_server":"","public":false,"root_volume":null,
+		 "state":"creating","project":"proj-1","tags":[],"zone":"nl-ams-1"}
+	],"total_count":2}`), &resp))
+
+	shared := instanceImageArgs(resp.Images[0])
+	assert.Equal(t, "golden-web", shared["name"].Value)
+	assert.Equal(t, "arm64", shared["arch"].Value)
+	assert.Equal(t, true, shared["public"].Value)
+	assert.Equal(t, int64(20), shared["rootVolumeSizeGb"].Value)
+	assert.Equal(t, "fr-par-2", shared["zone"].Value)
+
+	// Synthetic: a private image still being created, without a root volume.
+	scratch := instanceImageArgs(resp.Images[1])
+	assert.Equal(t, false, scratch["public"].Value)
+	assert.Equal(t, "creating", scratch["state"].Value)
+	assert.Nil(t, scratch["rootVolumeSizeGb"].Value)
+}
+
+func TestInstanceImageBlockStorageRootSize(t *testing.T) {
+	// Synthetic: an image whose root volume is a Block Storage snapshot, without
+	// and with a size, and a local volume of size 0; no target showed this.
+	for _, tc := range []struct {
+		volume string
+		want   any
+	}{
+		{`{"id":"snap-1","size":0,"volume_type":"sbs_snapshot"}`, nil},
+		{`{"id":"snap-1","size":30000000000,"volume_type":"sbs_snapshot"}`, int64(30)},
+		{`{"id":"snap-1","size":0,"volume_type":"l_ssd"}`, int64(0)},
+	} {
+		var img instance.Image
+		require.NoError(t, json.Unmarshal([]byte(`{"id":"img-3","root_volume":`+tc.volume+`}`), &img))
+		assert.Equal(t, tc.want, instanceImageArgs(&img)["rootVolumeSizeGb"].Value, tc.volume)
+	}
+}
+
+func TestServerImage(t *testing.T) {
+	runtime := testRuntime()
+	newServer := func(id string, img *instance.Image) *mqlScalewayInstanceServer {
+		res, err := CreateResource(runtime, "scaleway.instance.server", map[string]*llx.RawData{
+			"__id": llx.StringData("scaleway.instance.server/fr-par-1/" + id),
+			"id":   llx.StringData(id),
+		})
+		require.NoError(t, err)
+		srv := res.(*mqlScalewayInstanceServer)
+		srv.cacheImage = img
+		return srv
+	}
+
+	// The image comes from the copy embedded in the server answer.
+	var s instance.Server
+	require.NoError(t, json.Unmarshal([]byte(serverJSON), &s))
+	img, err := newServer("s1", s.Image).image()
+	require.NoError(t, err)
+	require.NotNil(t, img)
+	assert.Equal(t, "9c41e95b-add2-4ef8-b1b1-af8899748eda", img.Id.Data)
+	assert.Equal(t, "Ubuntu 22.04 Jammy Jellyfish", img.Name.Data)
+
+	// Synthetic: a server without an image reads null, and says so.
+	srv := newServer("s2", nil)
+	img, err = srv.image()
+	require.NoError(t, err)
+	assert.Nil(t, img)
+	assert.True(t, srv.Image.State&plugin.StateIsNull != 0)
 }

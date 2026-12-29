@@ -50,7 +50,7 @@ func classifyError(err error, permission string) error {
 	case code == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, nil)
 	}
 	return err
 }

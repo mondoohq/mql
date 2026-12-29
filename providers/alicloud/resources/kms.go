@@ -89,6 +89,7 @@ func (r *mqlAlicloudKms) keys() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("KMS", "kms:ListKeys")
 	for _, region := range regions {
 		client, err := conn.KmsClient(region)
 		if err != nil {
@@ -97,23 +98,18 @@ func (r *mqlAlicloudKms) keys() ([]any, error) {
 
 		pageNumber := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListKeys(&kmsclient.ListKeysRequest{
 				PageNumber: new(pageNumber),
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// A first-page error means the region has no KMS or the
-				// credential lacks access there; skip it. A later-page error is
-				// real (region reachable) — surface it rather than silently
-				// truncating the key list.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Keys == nil {
 				break
 			}
@@ -152,7 +148,7 @@ func (r *mqlAlicloudKms) keys() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Keys)
 }
 
 // describeKmsKey fetches the full metadata for a single key within a region.
@@ -283,7 +279,10 @@ func (r *mqlAlicloudKmsKey) aliases() ([]any, error) {
 			PageNumber: new(pageNumber),
 			PageSize:   new(pageSize),
 		})
-		if err != nil || resp == nil || resp.Body == nil || resp.Body.Aliases == nil {
+		if err != nil {
+			return unreadField(err, &r.Aliases, "kms:ListAliasesByKeyId")
+		}
+		if resp == nil || resp.Body == nil || resp.Body.Aliases == nil {
 			break
 		}
 		items := resp.Body.Aliases.Alias
@@ -310,6 +309,7 @@ func (r *mqlAlicloudKms) secrets() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("KMS secret", "kms:ListSecrets")
 	for _, region := range regions {
 		client, err := conn.KmsClient(region)
 		if err != nil {
@@ -318,21 +318,18 @@ func (r *mqlAlicloudKms) secrets() ([]any, error) {
 
 		pageNumber := int32(1)
 		pageSize := int32(100)
-		firstPage := true
 		for {
 			resp, err := client.ListSecrets(&kmsclient.ListSecretsRequest{
 				PageNumber: new(pageNumber),
 				PageSize:   new(pageSize),
 			})
 			if err != nil {
-				// First-page error = region has no KMS / no access (skip);
-				// later-page error is real — surface rather than truncate.
-				if firstPage {
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, err
+				break
 			}
-			firstPage = false
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.SecretList == nil {
 				break
 			}
@@ -356,7 +353,7 @@ func (r *mqlAlicloudKms) secrets() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Secrets)
 }
 
 // newKmsSecret builds a fully populated alicloud.kms.secret. The list item

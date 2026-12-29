@@ -84,7 +84,7 @@ func (r *mqlAlicloudEcs) listAutoSnapshotPolicies(region string) ([]*mqlAlicloud
 			PageSize:   tea.Int32(ecsAutoSnapshotPolicyPageSize),
 		})
 		if err != nil {
-			return nil, classifyAlicloudError(err, "ecs:DescribeAutoSnapshotPolicyEx")
+			return nil, pageError(page == 1, classifyAlicloudError(err, "ecs:DescribeAutoSnapshotPolicyEx"))
 		}
 		if resp == nil || resp.Body == nil || resp.Body.AutoSnapshotPolicies == nil {
 			break
@@ -169,18 +169,21 @@ func (r *mqlAlicloudEcs) autoSnapshotPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS automatic snapshot policy", "ecs:DescribeAutoSnapshotPolicyEx")
 	for _, region := range regions {
 		policies, err := r.autoSnapshotPoliciesIn(region)
 		if err != nil {
-			// a denied or unavailable region is a partial result; keep the others
-			logSkippedRegion(err, "ECS automatic snapshot policy", region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		for _, p := range policies {
 			res = append(res, p)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.AutoSnapshotPolicies)
 }
 
 func (r *mqlAlicloudEcsAutoSnapshotPolicy) id() (string, error) {
@@ -231,6 +234,7 @@ func (r *mqlAlicloudEcs) diskEncryptionDefaults() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS disk encryption default", "ecs:DescribeDiskEncryptionByDefaultStatus")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -240,10 +244,12 @@ func (r *mqlAlicloudEcs) diskEncryptionDefaults() ([]any, error) {
 			RegionId: new(region),
 		})
 		if err != nil {
-			// a denied or unavailable region is a partial result; keep the others
-			logSkippedRegion(err, "ECS disk encryption default", region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		if status == nil || status.Body == nil || status.Body.Encrypted == nil {
 			continue
 		}
@@ -274,7 +280,7 @@ func (r *mqlAlicloudEcs) diskEncryptionDefaults() ([]any, error) {
 		def.cacheKmsKeyID = kmsKeyID
 		res = append(res, def)
 	}
-	return res, nil
+	return sweep.result(res, &r.DiskEncryptionDefaults)
 }
 
 func (r *mqlAlicloudEcsDiskEncryptionDefault) kmsKey() (*mqlAlicloudKmsKey, error) {

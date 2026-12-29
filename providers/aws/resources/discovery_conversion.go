@@ -282,6 +282,9 @@ func getPlatformName(awsObject awsObject) string {
 		if awsObject.objectType == "hostedzone" {
 			return "aws-route53-hostedzone"
 		}
+		if awsObject.objectType == "domain" {
+			return "aws-route53-domain"
+		}
 	case "memorydb":
 		if awsObject.objectType == "cluster" {
 			return "aws-memorydb-cluster"
@@ -345,6 +348,18 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-bedrock-agentcore-gateway"
 		case "runtime":
 			return "aws-bedrock-agentcore-runtime"
+		}
+	case "elasticbeanstalk":
+		if awsObject.objectType == "environment" {
+			return "aws-elasticbeanstalk-environment"
+		}
+	case "glue":
+		if awsObject.objectType == "job" {
+			return "aws-glue-job"
+		}
+	case "kinesis":
+		if awsObject.objectType == "stream" {
+			return "aws-kinesis-stream"
 		}
 	}
 	return ""

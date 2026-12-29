@@ -9,7 +9,6 @@ import (
 
 	slbclient "github.com/alibabacloud-go/slb-20140515/v4/client"
 	tea "github.com/alibabacloud-go/tea/tea"
-	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -86,6 +85,7 @@ func (r *mqlAlicloudSlb) tlsCipherPolicies() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("CLB TLS policy", "slb:ListTLSCipherPolicies")
 	for _, region := range regions {
 		client, err := conn.SlbClient(region)
 		if err != nil {
@@ -100,10 +100,12 @@ func (r *mqlAlicloudSlb) tlsCipherPolicies() ([]any, error) {
 		for {
 			resp, err := client.ListTLSCipherPolicies(req)
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list CLB TLS cipher policies")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil {
 				break
 			}
@@ -126,7 +128,7 @@ func (r *mqlAlicloudSlb) tlsCipherPolicies() ([]any, error) {
 			req.NextToken = new(next)
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.TlsCipherPolicies)
 }
 
 // listeners resolves the listeners that use the policy by walking the load

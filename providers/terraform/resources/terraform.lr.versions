@@ -129,6 +129,7 @@ terraform.settings.requiredProvider.version 11.1.92
 terraform.settings.requiredProviders 9.0.0
 terraform.state 9.0.0
 terraform.state.formatVersion 9.0.0
+terraform.state.lineage 14.2.2
 terraform.state.module 9.0.0
 terraform.state.module.address 9.0.0
 terraform.state.module.childModules 9.0.0
@@ -142,10 +143,12 @@ terraform.state.output.value 9.0.0
 terraform.state.outputs 9.0.0
 terraform.state.resource 9.0.0
 terraform.state.resource.address 9.0.0
+terraform.state.resource.arn 14.2.2
 terraform.state.resource.dependsOn 9.0.0
 terraform.state.resource.deposedKey 9.0.0
 terraform.state.resource.mode 9.0.0
 terraform.state.resource.name 9.0.0
+terraform.state.resource.objectId 14.2.2
 terraform.state.resource.providerName 9.0.0
 terraform.state.resource.schemaVersion 9.0.0
 terraform.state.resource.tainted 9.0.0
@@ -153,6 +156,7 @@ terraform.state.resource.type 9.0.0
 terraform.state.resource.values 9.0.0
 terraform.state.resources 9.0.0
 terraform.state.rootModule 9.0.0
+terraform.state.serial 14.2.2
 terraform.state.terraformVersion 9.0.0
 terraform.tfvars 9.0.0
 terraform.variables 9.0.0

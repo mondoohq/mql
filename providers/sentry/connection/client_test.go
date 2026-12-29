@@ -6,7 +6,6 @@ package connection
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -209,9 +208,12 @@ func (timeoutErr) Temporary() bool { return true }
 var _ net.Error = timeoutErr{}
 
 func TestTransportError(t *testing.T) {
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(transportError(fmt.Errorf("get: %w", timeoutErr{}))))
-	// An error that is not a network error stays unclassified.
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(transportError(errors.New("unsupported protocol scheme"))))
+	// Synthetic: an instance that does not listen.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	_, err := testClient(url).Teams(context.Background(), "acme")
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
 }
 
 // fastRetries keeps the retry tests quick while exercising the same policy.
@@ -261,7 +263,7 @@ func TestRetries(t *testing.T) {
 	// Synthetic: a 500 is a server bug, not a passing condition: no retry.
 	c, calls = sequenceServer(t, "", 500, 200)
 	_, err = c.Teams(ctx, "acme")
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, 1, *calls)
 
 	// Synthetic: a 403 is never retried.

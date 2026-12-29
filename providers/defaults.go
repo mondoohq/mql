@@ -1934,6 +1934,36 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"salesforce": {
+		Provider: &plugin.Provider{
+			Name:            "salesforce",
+			ID:              "go.mondoo.com/mql/providers/salesforce",
+			ConnectionTypes: []string{"salesforce"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "salesforce",
+					Use:   "salesforce",
+					Short: "a Salesforce org",
+				},
+			},
+		},
+	},
+
+	"sapbtp": {
+		Provider: &plugin.Provider{
+			Name:            "sapbtp",
+			ID:              "go.mondoo.com/mql/providers/sapbtp",
+			ConnectionTypes: []string{"sapbtp"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "sapbtp",
+					Use:   "sapbtp",
+					Short: "an SAP Business Technology Platform global account",
+				},
+			},
+		},
+	},
+
 	"scaleway": {
 		Provider: &plugin.Provider{
 			Name:            "scaleway",
@@ -2273,6 +2303,21 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "weaviate",
 					Use:   "weaviate [host]",
 					Short: "a Weaviate vector database",
+				},
+			},
+		},
+	},
+
+	"wordpress": {
+		Provider: &plugin.Provider{
+			Name:            "wordpress",
+			ID:              "go.mondoo.com/mql/providers/wordpress",
+			ConnectionTypes: []string{"wordpress"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "wordpress",
+					Use:   "wordpress",
+					Short: "a WordPress site",
 				},
 			},
 		},

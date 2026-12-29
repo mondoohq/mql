@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -339,20 +340,16 @@ func (x *mqlHttpGet) body() (string, error) {
 }
 
 func parseHeaderFields(raw []any, f func(key string, value string)) {
-	parseHeaderFieldsD(raw, f, ";", "=")
-}
-
-func parseHeaderFieldsD(raw []any, f func(key string, value string), delimFields string, delimKV string) {
 	for i := range raw {
 		h := raw[i].(string)
-		fields := strings.Split(h, delimFields)
+		fields := strings.Split(h, ";")
 		for j := range fields {
 			field := strings.TrimSpace(fields[j])
 			if field == "" {
 				// a trailing or doubled delimiter separates nothing
 				continue
 			}
-			s := strings.SplitN(field, delimKV, 2)
+			s := strings.SplitN(field, "=", 2)
 			if len(s) == 1 {
 				f(s[0], "")
 			} else {
@@ -385,6 +382,10 @@ func (x *mqlHttpHeader) id() (string, error) {
 
 func parseStsDirectives(raw []any) (preload bool, includeSubDomains bool, maxAge *llx.RawData) {
 	maxAge = llx.NilData
+	// RFC 6797 section 8.1: of several headers, only the first is processed
+	if len(raw) > 1 {
+		raw = raw[:1]
+	}
 	parseHeaderFields(raw, func(key string, value string) {
 		// RFC 6797 section 6.1: directive names are case-insensitive, LWS may
 		// surround the "=", and a value may be a token or a quoted-string
@@ -673,18 +674,60 @@ func (x *mqlHttpHeader) setCookies() ([]any, error) {
 	return res, nil
 }
 
-func parseCspDirectives(raw []any) map[string]any {
-	m := map[string]any{}
-	parseHeaderFieldsD(raw, func(key string, value string) {
-		// CSP3: directive names are ASCII case-insensitive; their values
-		// keep their casing. A browser ignores a directive whose name the
-		// policy already used, so the first one is in effect.
-		key = strings.ToLower(key)
-		if _, ok := m[key]; !ok {
-			m[key] = value
+// parseCspPolicy parses one serialized policy as CSP3 section 2.2.1 does:
+// directives are separated by semicolons and their tokens by any whitespace.
+// Directive names are ASCII case-insensitive, values keep their casing. A
+// browser ignores a directive whose name the policy already used, so the first
+// one is in effect.
+func parseCspPolicy(policy string) map[string]string {
+	res := map[string]string{}
+	for directive := range strings.SplitSeq(policy, ";") {
+		tokens := strings.Fields(directive)
+		if len(tokens) == 0 {
+			// a trailing or doubled semicolon separates nothing
+			continue
 		}
-	}, ";", " ")
-	return m
+		name := strings.ToLower(tokens[0])
+		if _, ok := res[name]; !ok {
+			res[name] = strings.Join(tokens[1:], " ")
+		}
+	}
+	return res
+}
+
+// parseCspDirectives merges the policies of all Content-Security-Policy headers,
+// each of which can hold a comma-separated list of them. A browser enforces
+// every policy, so a resource has to be allowed by all of them. One value per
+// directive cannot express that in general, so different values are all kept,
+// separated by ", " as in a combined header; a value never holds a comma of its
+// own. Only a value that allows nothing decides the directive alone.
+func parseCspDirectives(raw []any) map[string]any {
+	values := map[string][]string{}
+	for i := range raw {
+		for policy := range strings.SplitSeq(raw[i].(string), ",") {
+			for name, value := range parseCspPolicy(policy) {
+				if !slices.Contains(values[name], value) {
+					values[name] = append(values[name], value)
+				}
+			}
+		}
+	}
+
+	res := make(map[string]any, len(values))
+	for name, all := range values {
+		if i := slices.IndexFunc(all, cspAllowsNothing); i >= 0 {
+			res[name] = all[i]
+			continue
+		}
+		res[name] = strings.Join(all, ", ")
+	}
+	return res
+}
+
+// cspAllowsNothing reports whether a directive's value is the strictest one: a
+// source list of 'none', or an empty list, which also matches nothing.
+func cspAllowsNothing(value string) bool {
+	return value == "" || strings.EqualFold(value, "'none'")
 }
 
 func (x *mqlHttpHeader) csp() (map[string]any, error) {

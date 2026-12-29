@@ -77,32 +77,34 @@ func TestClassifyDocument(t *testing.T) {
 
 func TestValidateStateDocument(t *testing.T) {
 	t.Run("accepts show -json output", func(t *testing.T) {
-		assert.NoError(t, validateStateDocument(
-			[]byte(`{"format_version":"1.0","values":{"root_module":{}}}`)))
+		kind, err := validateStateDocument([]byte(`{"format_version":"1.0","values":{"root_module":{}}}`))
+		require.NoError(t, err)
+		assert.Equal(t, documentShowJSON, kind)
+	})
+
+	t.Run("accepts a raw state file", func(t *testing.T) {
+		kind, err := validateStateDocument([]byte(`{"version":4,"resources":[]}`))
+		require.NoError(t, err)
+		assert.Equal(t, documentNativeState, kind)
 	})
 
 	t.Run("rejects an encrypted state file", func(t *testing.T) {
-		err := validateStateDocument([]byte(`{"encrypted_data":"AAAA","encryption_version":"v0"}`))
+		_, err := validateStateDocument([]byte(`{"encrypted_data":"AAAA","encryption_version":"v0"}`))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "encrypted")
 		assert.Contains(t, err.Error(), "tofu show -json")
 		assert.NotContains(t, err.Error(), "terraform show")
 	})
 
-	t.Run("rejects a raw state file", func(t *testing.T) {
-		err := validateStateDocument([]byte(`{"version":4,"resources":[]}`))
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "raw state file")
-	})
-
-	t.Run("rejects an object with no format_version", func(t *testing.T) {
-		err := validateStateDocument([]byte(`{"something":"else"}`))
+	t.Run("rejects an object with neither version field", func(t *testing.T) {
+		_, err := validateStateDocument([]byte(`{"something":"else"}`))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "format_version")
 	})
 
 	t.Run("rejects malformed JSON", func(t *testing.T) {
-		assert.Error(t, validateStateDocument([]byte(`{not json`)))
+		_, err := validateStateDocument([]byte(`{not json`))
+		assert.Error(t, err)
 	})
 }
 
@@ -193,7 +195,7 @@ func TestHclConnectionSurfacesParseErrors(t *testing.T) {
 }
 
 func TestStateAndPlanDocumentsThatAreNotJSONAreMalformed(t *testing.T) {
-	err := validateStateDocument([]byte("not json"))
+	_, err := validateStateDocument([]byte("not json"))
 	require.Error(t, err)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_MALFORMED_DATA, llx.KindOf(err))
 
@@ -203,7 +205,7 @@ func TestStateAndPlanDocumentsThatAreNotJSONAreMalformed(t *testing.T) {
 
 	// An encrypted state is readable JSON in a shape this provider does not
 	// decrypt; it is not malformed.
-	err = validateStateDocument([]byte(`{"encrypted_data":"AAAA","encryption_version":"v0"}`))
+	_, err = validateStateDocument([]byte(`{"encrypted_data":"AAAA","encryption_version":"v0"}`))
 	require.Error(t, err)
 	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 }
@@ -220,9 +222,17 @@ func TestStateConnectionRejectsUnreadableFiles(t *testing.T) {
 			wantMessage: "encrypted",
 		},
 		{
-			name:        "raw state file",
-			content:     `{"version":4,"terraform_version":"1.9.0","resources":[]}`,
-			wantMessage: "raw state file",
+			// Synthetic: the layout Terraform before 0.12 wrote; no target
+			// showed this.
+			name:        "raw state file of format version 3",
+			content:     `{"version":3,"terraform_version":"0.11.14","serial":2,"lineage":"x","modules":[]}`,
+			wantMessage: "format version 3",
+		},
+		{
+			// Synthetic: a format version no release writes yet.
+			name:        "raw state file of an unknown format version",
+			content:     `{"version":5,"terraform_version":"9.0.0","resources":[]}`,
+			wantMessage: "format version 5",
 		},
 	}
 

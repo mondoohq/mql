@@ -38,11 +38,6 @@ type mqlAlicloudPolardbAiClusterInternal struct {
 }
 
 // aiClusters lists the PolarDB AI clusters across every enabled region.
-//
-// A first-page error means the region does not offer PolarDB for AI or the
-// credential cannot read it there; that region is skipped and the others are
-// kept. A later-page error is returned, because a truncated walk would report
-// fewer clusters than exist.
 func (r *mqlAlicloudPolardb) aiClusters() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	regions, err := conn.GetRegions()
@@ -51,6 +46,7 @@ func (r *mqlAlicloudPolardb) aiClusters() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("PolarDB AI", "polardb:DescribeAIDBClusters")
 	for _, region := range regions {
 		client, err := conn.PolarDBClient(region)
 		if err != nil {
@@ -65,12 +61,12 @@ func (r *mqlAlicloudPolardb) aiClusters() ([]any, error) {
 				PageSize:   tea.Int32(polardbAIPageSize),
 			})
 			if err != nil {
-				if page == 1 {
-					logSkippedRegion(err, "PolarDB AI", region)
-					break
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
 				}
-				return nil, classifyAlicloudError(err, "polardb:DescribeAIDBClusters")
+				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Items == nil {
 				break
 			}
@@ -93,7 +89,7 @@ func (r *mqlAlicloudPolardb) aiClusters() ([]any, error) {
 			}
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.AiClusters)
 }
 
 // polardbAIPagesDone reports whether a DescribeAIDBClusters walk is complete:

@@ -11,12 +11,14 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"github.com/exoscale/egoscale/v3/credentials"
 	"github.com/hashicorp/go-retryablehttp"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -99,13 +101,39 @@ func newHTTPClient() *http.Client {
 func (c *ExoscaleConnection) Verify() error {
 	org, err := c.client.GetOrganization(context.Background())
 	if err != nil {
-		if errors.Is(err, v3.ErrUnauthorized) || errors.Is(err, v3.ErrForbidden) {
-			return fmt.Errorf("invalid Exoscale API credentials; verify the API key and secret: %w", err)
-		}
-		return fmt.Errorf("failed to verify Exoscale connection: %w", err)
+		return verifyError(err)
 	}
 	c.org = org
 	return nil
+}
+
+// verifyError classifies a failed Verify by what the API answered (ADR 046).
+// A failure without an answer stays unclassified.
+func verifyError(err error) error {
+	var apiErr *v3.APIError
+	if !errors.As(err, &apiErr) {
+		return fmt.Errorf("failed to verify Exoscale connection: %w", err)
+	}
+	switch {
+	case apiErr.StatusCode == http.StatusUnauthorized || IsBadSignature(apiErr):
+		return llx.Unauthenticated(fmt.Errorf("invalid Exoscale API credentials; verify the API key and secret: %w", err),
+			llx.WithScope(llx.ErrorScope_ERROR_SCOPE_ASSET, ""))
+	case apiErr.StatusCode == http.StatusForbidden:
+		return llx.Forbidden(fmt.Errorf("the Exoscale API key may not read the organization; allow the get-organization operation in its IAM role: %w", err),
+			llx.WithPermissions("get-organization"))
+	}
+	var opts []llx.ErrorOption
+	if rl, ok := apiErr.Response.(*v3.RateLimited); ok && rl.RetryAfter > 0 {
+		opts = append(opts, llx.WithRetryAfter(time.Duration(rl.RetryAfter*float64(time.Second))))
+	}
+	return plugin.ClassifyHTTPStatus(fmt.Errorf("failed to verify Exoscale connection: %w", err), apiErr.StatusCode, nil, opts...)
+}
+
+// IsBadSignature reports the answer Exoscale gives a wrong API secret: a 403
+// "Invalid request signature" rather than a 401. It is a credential failure,
+// not a permission one.
+func IsBadSignature(apiErr *v3.APIError) bool {
+	return apiErr.StatusCode == http.StatusForbidden && strings.Contains(strings.ToLower(apiErr.Message), "invalid request signature")
 }
 
 func (c *ExoscaleConnection) Name() string            { return "exoscale" }

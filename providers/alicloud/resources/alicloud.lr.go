@@ -5125,6 +5125,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.polardb.knowledgeBase.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetCreateTime()).ToDataRes(types.Time)
 	},
+	"alicloud.polardb.knowledgeBase.administrators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetAdministrators()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.polardb.knowledgeBase.stagingAuditEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetStagingAuditEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.knowledgeBase.indexMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetIndexMode()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.knowledgeBase.embeddingModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetEmbeddingModel()).ToDataRes(types.String)
+	},
+	"alicloud.polardb.knowledgeBase.rerankModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetRerankModel()).ToDataRes(types.String)
+	},
 	"alicloud.polardb.knowledgeBase.syncLinks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbKnowledgeBase).GetSyncLinks()).ToDataRes(types.Array(types.Resource("alicloud.polardb.knowledgeBase.syncLink")))
 	},
@@ -6682,6 +6697,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.alb.listener.requestTimeout": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbListener).GetRequestTimeout()).ToDataRes(types.Int)
 	},
+	"alicloud.alb.listener.connectTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbListener).GetConnectTimeoutSeconds()).ToDataRes(types.Int)
+	},
 	"alicloud.alb.listener.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbListener).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -6747,6 +6765,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.alb.serverGroup.stickySessionType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbServerGroup).GetStickySessionType()).ToDataRes(types.String)
+	},
+	"alicloud.alb.serverGroup.connectionSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbServerGroup).GetConnectionSettings()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"alicloud.alb.serverGroup.servers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbServerGroup).GetServers()).ToDataRes(types.Array(types.Resource("alicloud.alb.serverGroup.server")))
@@ -7110,6 +7131,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.fc.function.internetAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudFcFunction).GetInternetAccess()).ToDataRes(types.Bool)
+	},
+	"alicloud.fc.function.securityGuardEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudFcFunction).GetSecurityGuardEnabled()).ToDataRes(types.Bool)
 	},
 	"alicloud.fc.function.instanceConcurrency": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudFcFunction).GetInstanceConcurrency()).ToDataRes(types.Int)
@@ -10620,6 +10644,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.modelStudio.workspace.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudModelStudioWorkspace).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"alicloud.modelStudio.workspace.auditLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudModelStudioWorkspace).GetAuditLogEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.modelStudio.workspace.inferenceLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudModelStudioWorkspace).GetInferenceLogEnabled()).ToDataRes(types.Bool)
 	},
 	"alicloud.modelStudio.workspace.apiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudModelStudioWorkspace).GetApiKeys()).ToDataRes(types.Array(types.Resource("alicloud.modelStudio.apiKey")))
@@ -16305,6 +16335,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudPolardbKnowledgeBase).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"alicloud.polardb.knowledgeBase.administrators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbKnowledgeBase).Administrators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.knowledgeBase.stagingAuditEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbKnowledgeBase).StagingAuditEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.knowledgeBase.indexMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbKnowledgeBase).IndexMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.knowledgeBase.embeddingModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbKnowledgeBase).EmbeddingModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.knowledgeBase.rerankModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbKnowledgeBase).RerankModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"alicloud.polardb.knowledgeBase.syncLinks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPolardbKnowledgeBase).SyncLinks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -18525,6 +18575,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudAlbListener).RequestTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"alicloud.alb.listener.connectTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbListener).ConnectTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"alicloud.alb.listener.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbListener).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -18615,6 +18669,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.alb.serverGroup.stickySessionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbServerGroup).StickySessionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.serverGroup.connectionSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbServerGroup).ConnectionSettings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.alb.serverGroup.servers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19135,6 +19193,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.fc.function.internetAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudFcFunction).InternetAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.fc.function.securityGuardEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudFcFunction).SecurityGuardEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.fc.function.instanceConcurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24151,6 +24213,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.modelStudio.workspace.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudModelStudioWorkspace).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.modelStudio.workspace.auditLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudModelStudioWorkspace).AuditLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.modelStudio.workspace.inferenceLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudModelStudioWorkspace).InferenceLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.modelStudio.workspace.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36879,18 +36949,23 @@ type mqlAlicloudPolardbKnowledgeBase struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudPolardbKnowledgeBaseInternal
-	RegionId          plugin.TValue[string]
-	KnowledgeBaseId   plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Description       plugin.TValue[string]
-	KnowledgeBaseType plugin.TValue[string]
-	Status            plugin.TValue[string]
-	KnowledgeSpace    plugin.TValue[*mqlAlicloudPolardbKnowledgeSpace]
-	BindingAppCount   plugin.TValue[int64]
-	TotalDocs         plugin.TValue[int64]
-	TotalSizeBytes    plugin.TValue[int64]
-	CreateTime        plugin.TValue[*time.Time]
-	SyncLinks         plugin.TValue[[]any]
+	RegionId            plugin.TValue[string]
+	KnowledgeBaseId     plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	KnowledgeBaseType   plugin.TValue[string]
+	Status              plugin.TValue[string]
+	KnowledgeSpace      plugin.TValue[*mqlAlicloudPolardbKnowledgeSpace]
+	BindingAppCount     plugin.TValue[int64]
+	TotalDocs           plugin.TValue[int64]
+	TotalSizeBytes      plugin.TValue[int64]
+	CreateTime          plugin.TValue[*time.Time]
+	Administrators      plugin.TValue[[]any]
+	StagingAuditEnabled plugin.TValue[bool]
+	IndexMode           plugin.TValue[string]
+	EmbeddingModel      plugin.TValue[string]
+	RerankModel         plugin.TValue[string]
+	SyncLinks           plugin.TValue[[]any]
 }
 
 // createAlicloudPolardbKnowledgeBase creates a new instance of this resource
@@ -36979,6 +37054,36 @@ func (c *mqlAlicloudPolardbKnowledgeBase) GetTotalSizeBytes() *plugin.TValue[int
 
 func (c *mqlAlicloudPolardbKnowledgeBase) GetCreateTime() *plugin.TValue[*time.Time] {
 	return &c.CreateTime
+}
+
+func (c *mqlAlicloudPolardbKnowledgeBase) GetAdministrators() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Administrators, func() ([]any, error) {
+		return c.administrators()
+	})
+}
+
+func (c *mqlAlicloudPolardbKnowledgeBase) GetStagingAuditEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.StagingAuditEnabled, func() (bool, error) {
+		return c.stagingAuditEnabled()
+	})
+}
+
+func (c *mqlAlicloudPolardbKnowledgeBase) GetIndexMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IndexMode, func() (string, error) {
+		return c.indexMode()
+	})
+}
+
+func (c *mqlAlicloudPolardbKnowledgeBase) GetEmbeddingModel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EmbeddingModel, func() (string, error) {
+		return c.embeddingModel()
+	})
+}
+
+func (c *mqlAlicloudPolardbKnowledgeBase) GetRerankModel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RerankModel, func() (string, error) {
+		return c.rerankModel()
+	})
 }
 
 func (c *mqlAlicloudPolardbKnowledgeBase) GetSyncLinks() *plugin.TValue[[]any] {
@@ -42186,25 +42291,26 @@ type mqlAlicloudAlbListener struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudAlbListenerInternal
-	RegionId         plugin.TValue[string]
-	ListenerId       plugin.TValue[string]
-	LoadBalancerId   plugin.TValue[string]
-	LoadBalancer     plugin.TValue[*mqlAlicloudAlbLoadBalancer]
-	Protocol         plugin.TValue[string]
-	Port             plugin.TValue[int64]
-	Status           plugin.TValue[string]
-	Description      plugin.TValue[string]
-	SecurityPolicyId plugin.TValue[string]
-	SecurityPolicy   plugin.TValue[*mqlAlicloudAlbSecurityPolicy]
-	Http2Enabled     plugin.TValue[bool]
-	GzipEnabled      plugin.TValue[bool]
-	IdleTimeout      plugin.TValue[int64]
-	RequestTimeout   plugin.TValue[int64]
-	Tags             plugin.TValue[map[string]any]
-	CertificateIds   plugin.TValue[[]any]
-	Certificates     plugin.TValue[[]any]
-	MutualTlsEnabled plugin.TValue[bool]
-	ServerGroups     plugin.TValue[[]any]
+	RegionId              plugin.TValue[string]
+	ListenerId            plugin.TValue[string]
+	LoadBalancerId        plugin.TValue[string]
+	LoadBalancer          plugin.TValue[*mqlAlicloudAlbLoadBalancer]
+	Protocol              plugin.TValue[string]
+	Port                  plugin.TValue[int64]
+	Status                plugin.TValue[string]
+	Description           plugin.TValue[string]
+	SecurityPolicyId      plugin.TValue[string]
+	SecurityPolicy        plugin.TValue[*mqlAlicloudAlbSecurityPolicy]
+	Http2Enabled          plugin.TValue[bool]
+	GzipEnabled           plugin.TValue[bool]
+	IdleTimeout           plugin.TValue[int64]
+	RequestTimeout        plugin.TValue[int64]
+	ConnectTimeoutSeconds plugin.TValue[int64]
+	Tags                  plugin.TValue[map[string]any]
+	CertificateIds        plugin.TValue[[]any]
+	Certificates          plugin.TValue[[]any]
+	MutualTlsEnabled      plugin.TValue[bool]
+	ServerGroups          plugin.TValue[[]any]
 }
 
 // createAlicloudAlbListener creates a new instance of this resource
@@ -42324,6 +42430,10 @@ func (c *mqlAlicloudAlbListener) GetRequestTimeout() *plugin.TValue[int64] {
 	return &c.RequestTimeout
 }
 
+func (c *mqlAlicloudAlbListener) GetConnectTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.ConnectTimeoutSeconds
+}
+
 func (c *mqlAlicloudAlbListener) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
 }
@@ -42394,6 +42504,7 @@ type mqlAlicloudAlbServerGroup struct {
 	HealthCheckPath      plugin.TValue[string]
 	StickySessionEnabled plugin.TValue[bool]
 	StickySessionType    plugin.TValue[string]
+	ConnectionSettings   plugin.TValue[map[string]any]
 	Servers              plugin.TValue[[]any]
 	Tags                 plugin.TValue[map[string]any]
 	Vpc                  plugin.TValue[*mqlAlicloudVpcNetwork]
@@ -42514,6 +42625,10 @@ func (c *mqlAlicloudAlbServerGroup) GetStickySessionEnabled() *plugin.TValue[boo
 
 func (c *mqlAlicloudAlbServerGroup) GetStickySessionType() *plugin.TValue[string] {
 	return &c.StickySessionType
+}
+
+func (c *mqlAlicloudAlbServerGroup) GetConnectionSettings() *plugin.TValue[map[string]any] {
+	return &c.ConnectionSettings
 }
 
 func (c *mqlAlicloudAlbServerGroup) GetServers() *plugin.TValue[[]any] {
@@ -43663,6 +43778,7 @@ type mqlAlicloudFcFunction struct {
 	CreatedTime          plugin.TValue[*time.Time]
 	LastModifiedTime     plugin.TValue[*time.Time]
 	InternetAccess       plugin.TValue[bool]
+	SecurityGuardEnabled plugin.TValue[bool]
 	InstanceConcurrency  plugin.TValue[int64]
 	ResourceGroupId      plugin.TValue[string]
 	ResourceGroup        plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
@@ -43787,6 +43903,10 @@ func (c *mqlAlicloudFcFunction) GetLastModifiedTime() *plugin.TValue[*time.Time]
 
 func (c *mqlAlicloudFcFunction) GetInternetAccess() *plugin.TValue[bool] {
 	return &c.InternetAccess
+}
+
+func (c *mqlAlicloudFcFunction) GetSecurityGuardEnabled() *plugin.TValue[bool] {
+	return &c.SecurityGuardEnabled
 }
 
 func (c *mqlAlicloudFcFunction) GetInstanceConcurrency() *plugin.TValue[int64] {
@@ -55232,13 +55352,15 @@ type mqlAlicloudModelStudioWorkspace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudModelStudioWorkspaceInternal it will be used here
-	RegionId    plugin.TValue[string]
-	WorkspaceId plugin.TValue[string]
-	Name        plugin.TValue[string]
-	ServiceSite plugin.TValue[string]
-	ApiHost     plugin.TValue[string]
-	CreateTime  plugin.TValue[*time.Time]
-	ApiKeys     plugin.TValue[[]any]
+	RegionId            plugin.TValue[string]
+	WorkspaceId         plugin.TValue[string]
+	Name                plugin.TValue[string]
+	ServiceSite         plugin.TValue[string]
+	ApiHost             plugin.TValue[string]
+	CreateTime          plugin.TValue[*time.Time]
+	AuditLogEnabled     plugin.TValue[bool]
+	InferenceLogEnabled plugin.TValue[bool]
+	ApiKeys             plugin.TValue[[]any]
 }
 
 // createAlicloudModelStudioWorkspace creates a new instance of this resource
@@ -55300,6 +55422,18 @@ func (c *mqlAlicloudModelStudioWorkspace) GetApiHost() *plugin.TValue[string] {
 
 func (c *mqlAlicloudModelStudioWorkspace) GetCreateTime() *plugin.TValue[*time.Time] {
 	return &c.CreateTime
+}
+
+func (c *mqlAlicloudModelStudioWorkspace) GetAuditLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AuditLogEnabled, func() (bool, error) {
+		return c.auditLogEnabled()
+	})
+}
+
+func (c *mqlAlicloudModelStudioWorkspace) GetInferenceLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InferenceLogEnabled, func() (bool, error) {
+		return c.inferenceLogEnabled()
+	})
 }
 
 func (c *mqlAlicloudModelStudioWorkspace) GetApiKeys() *plugin.TValue[[]any] {

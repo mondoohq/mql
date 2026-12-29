@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "ovhcloud",
 	ID:      "go.mondoo.com/mql/providers/ovhcloud",
-	Version: "14.0.2",
+	Version: "14.1.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -30,9 +30,9 @@ var Config = plugin.Provider{
 			Aliases: []string{"ovh"},
 			Long: `Use the ovhcloud provider to query the configuration and security posture of an OVHcloud account: account security settings, IAM, Public Cloud projects, domains, DNS zones and dedicated servers.
 
-Authenticate with an application key, application secret and consumer key, or
-with an OAuth2 service account (client id and client secret). Read-only (GET)
-access is enough.
+Authenticate with an application key, application secret and consumer key,
+with an OAuth2 service account (client id and client secret), or with an OAuth2
+access token. Read-only (GET) access is enough.
 
 Examples:
   cnspec shell ovhcloud --application-key <key> --application-secret <secret> --consumer-key <consumer_key>
@@ -40,7 +40,7 @@ Examples:
 
 Notes:
   If you set the OVH_APPLICATION_KEY, OVH_APPLICATION_SECRET and OVH_CONSUMER_KEY
-  (or OVH_CLIENT_ID and OVH_CLIENT_SECRET) and OVH_ENDPOINT environment
+  (or OVH_CLIENT_ID and OVH_CLIENT_SECRET, or OVH_ACCESS_TOKEN) and OVH_ENDPOINT environment
   variables, you can omit the flags. Without flags or variables, ~/.ovh.conf is read.
 `,
 			Discovery: []string{},
@@ -84,6 +84,14 @@ Notes:
 					Type:        plugin.FlagType_String,
 					Default:     "",
 					Desc:        "OAuth2 client secret of a service account",
+					Option:      plugin.FlagOption_Password,
+					ConfigEntry: "-",
+				},
+				{
+					Long:        connection.CredAccessToken,
+					Type:        plugin.FlagType_String,
+					Default:     "",
+					Desc:        "OAuth2 access token, sent as a bearer token and not refreshed",
 					Option:      plugin.FlagOption_Password,
 					ConfigEntry: "-",
 				},

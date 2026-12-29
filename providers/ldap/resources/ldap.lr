@@ -45,8 +45,8 @@ ldap @root {
   //
   // ppolicy entries (object class pwdPolicy), 389 Directory Server global and
   // local policies, the Active Directory domain policy and fine-grained
-  // password settings objects, searched across every naming context. Null when
-  // the server refuses the search and no policy could be read.
+  // password settings objects, searched across every naming context. An error
+  // when the server refuses the search and no policy could be read.
   passwordPolicies() []ldap.passwordPolicy
 }
 
@@ -275,8 +275,7 @@ ldap.user @defaults("uid name disabled") {
   // lockoutTime) on Active Directory, and an accountUnlockTime in the future on
   // 389 Directory Server. On OpenLDAP, a pwdAccountLockedTime whose lockout
   // duration (pwdLockoutDuration of the user's password policy) has not yet
-  // passed, or that has no duration. When that policy cannot be read, any
-  // pwdAccountLockedTime counts as locked.
+  // passed, or that has no duration. An error when that policy cannot be read.
   locked() bool
   // Time the account was locked out
   //
@@ -337,8 +336,9 @@ ldap.user @defaults("uid name disabled") {
   //
   // The policy named by pwdPolicySubentry, or msDS-ResultantPSO on Active
   // Directory, otherwise the server's default policy when it is readable. Null
-  // when the server has no default policy, and also when it refused the search
-  // for policies and no default was found.
+  // when the server has no default policy. An error when the default is
+  // unknown, because the server refused the search for policies or the
+  // configuration that names the default.
   passwordPolicy() ldap.passwordPolicy
 }
 
@@ -502,5 +502,8 @@ ldap.passwordPolicy @defaults("name kind minLength maxAgeSeconds lockoutEnabled"
   // msDS-PasswordSettingsPrecedence; the lowest value wins.
   precedence int
   // Users this policy is in effect for
+  //
+  // An error when the server does not say whether this is the default policy,
+  // since users without a policy of their own can then belong to it.
   users() []ldap.user
 }

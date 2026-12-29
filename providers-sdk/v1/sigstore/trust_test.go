@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -269,4 +270,35 @@ func TestReadTrustState_Corrupt(t *testing.T) {
 	assert.NotNil(t, s.Highest)
 	b, _ := json.Marshal(s)
 	assert.JSONEq(t, `{"highest":{}}`, string(b))
+}
+
+// Synthetic: a service with no variable that names a cache directory; no
+// target showed this.
+func TestDefaultCacheDir_WithoutEnvironment(t *testing.T) {
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, "")
+	}
+	dir, err := defaultCacheDir()
+	u, uerr := user.Current()
+	if uerr != nil || !filepath.IsAbs(u.HomeDir) {
+		// the user database names no home directory either
+		require.ErrorContains(t, err, "set TrustOptions.CacheDir")
+		return
+	}
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(u.HomeDir, ".cache", "mondoo", "sigstore"), dir)
+}
+
+// Synthetic: a symlink with a temporary file's name; no target showed this.
+func TestWriteTrustState_LeavesOtherFilesAlone(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(t.TempDir(), "other")
+	require.NoError(t, os.WriteFile(other, []byte("content"), 0o600))
+	require.NoError(t, os.Symlink(other, trustStatePath(dir)+".tmp"))
+
+	writeTrustState(dir, trustState{Highest: map[string]int64{"repo": 3}})
+	b, err := os.ReadFile(other)
+	require.NoError(t, err)
+	assert.Equal(t, "content", string(b))
+	assert.Equal(t, int64(3), readTrustState(dir).Highest["repo"])
 }

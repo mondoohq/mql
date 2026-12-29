@@ -464,6 +464,16 @@ func (s *mqlTraefikConfig) accessLogFormat() (string, error) {
 	return traefikScalar(s, &s.AccessLogFormat, func(i *traefik.Inventory) string { return i.AccessLogFormat })
 }
 
+func (s *mqlTraefikConfig) accessLogHeaders() (map[string]any, error) {
+	return traefikScalar(s, &s.AccessLogHeaders, func(i *traefik.Inventory) map[string]any {
+		out := make(map[string]any, len(i.AccessLogHeaders))
+		for name, mode := range i.AccessLogHeaders {
+			out[name] = mode
+		}
+		return out
+	})
+}
+
 func (s *mqlTraefikConfig) accessLogHeadersMode() (string, error) {
 	return traefikScalar(s, &s.AccessLogHeadersMode, func(i *traefik.Inventory) string { return i.AccessLogHeadersMode })
 }
@@ -667,7 +677,7 @@ func (s *mqlTraefikConfig) buildRouting(provider string, m *traefik.Merged) erro
 			return err
 		}
 		res := r.(*mqlTraefikMiddleware)
-		res.cfg, res.sourceFile, res.dockerContainer = s, file, container
+		res.cfg, res.conf, res.sourceFile, res.dockerContainer = s, mw, file, container
 		s.middlewareRes = append(s.middlewareRes, res)
 	}
 
@@ -1162,6 +1172,37 @@ func (r *mqlTraefikRouter) middlewares() ([]any, error) {
 	return r.cfg.middlewareList(r.conf.Middlewares, r.conf.Protocol, r.provider), nil
 }
 
+func (r *mqlTraefikRouter) effectiveMiddlewares() ([]any, error) {
+	proto := r.conf.Protocol
+	expand := func(refs []string, provider string) []traefik.MiddlewareRef {
+		return traefik.ExpandChains(refs, provider, func(ref traefik.MiddlewareRef) ([]string, bool) {
+			mw := r.cfg.middleware(ref.Name, proto, ref.Provider)
+			if mw == nil || mw.conf.Type != "chain" {
+				return nil, false
+			}
+			return mw.conf.Chain, true
+		})
+	}
+	var entryPoints [][]traefik.MiddlewareRef
+	// Entry points have middlewares for HTTP only.
+	if proto == "http" {
+		eps, err := r.entryPoints()
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range eps {
+			entryPoints = append(entryPoints, expand(ep.(*mqlTraefikEntryPoint).conf.Middlewares, "file"))
+		}
+	}
+	out := []any{}
+	for _, ref := range traefik.EffectiveMiddlewares(entryPoints, expand(r.conf.Middlewares, r.provider)) {
+		if mw := r.cfg.middleware(ref.Name, proto, ref.Provider); mw != nil {
+			out = append(out, mw)
+		}
+	}
+	return out, nil
+}
+
 func (r *mqlTraefikRouter) tlsCertResolver() (*mqlTraefikCertificateResolver, error) {
 	if res := r.cfg.resolver(r.conf.TLSCertResolver); res != nil {
 		return res, nil
@@ -1236,8 +1277,13 @@ func (sv *mqlTraefikService) serversTransport() (*mqlTraefikServersTransport, er
 
 type mqlTraefikMiddlewareInternal struct {
 	cfg             *mqlTraefikConfig
+	conf            traefik.MiddlewareConfig
 	sourceFile      string
 	dockerContainer *mqlDockerContainer
+}
+
+func (m *mqlTraefikMiddleware) middlewares() ([]any, error) {
+	return m.cfg.middlewareList(m.conf.Chain, m.conf.Protocol, m.Provider.Data), nil
 }
 
 func (m *mqlTraefikMiddleware) file() (*mqlFile, error) {

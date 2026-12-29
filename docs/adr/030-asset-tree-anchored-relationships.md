@@ -3,7 +3,8 @@
 ## Status
 
 Proposed. [ADR 060](060-asset-relationship-kinds.md) extends the edge with
-kinds, an anchor on the carrying asset, evidence and attributes.
+kinds, an anchor on the carrying asset and attributes. The attributes
+field is superseded; an evidence field it once added is removed (ADR 060).
 
 ## Context
 
@@ -94,7 +95,7 @@ setting, not a state we reach overnight.
 Introduce a **first-class, directed asset relationship (edge)** anchored to the
 resource tree, and **deprecate `RelatedAssets` in favor of it** over time.
 
-### Edge shape (illustrative)
+### Edge shape (the first sketch)
 
 ```
 AssetRelationship {
@@ -129,6 +130,95 @@ Key properties:
 - **`RelatedAssets` becomes the degenerate edge** — no `fromResource` anchor, no
   connection. Existing producers (docker, k8s, gcp, os) keep working unchanged and
   migrate onto the new edge opportunistically. No big-bang proto break.
+
+### The edge as built
+
+The shape above was the sketch. This is what was built
+(`providers-sdk/v1/inventory/inventory.proto`), and it is the decision:
+
+```proto
+message Asset {
+  // ...
+  repeated AssetRelationship relationships = 39;
+}
+
+message AssetRelationship {
+  Asset  asset         = 1;  // the other asset, as a stub
+  string resource_type = 2;  // the anchor resource on `asset`
+  string resource_id   = 3;
+}
+```
+
+- **The discovered asset carries the edge.** `relationships` is a field of
+  the asset that hangs (the container, the MCP server), because that asset
+  is discovered on its own and is the one that knows what it came from.
+  Each record names the other asset (the host) and the resource on it that
+  the carrying asset hangs off. For a container `web` on a docker host:
+
+  ```
+  container asset:
+    relationships: [ { asset: <docker host>, resource_type: "docker.container", resource_id: "<id of web>" } ]
+  ```
+
+- **This record is the only place the link is stored.** The forward field
+  (`docker.container.running`) returns a value that holds the anchor
+  `(resource_type, resource_id)` and not the target. The target is found by
+  searching for the asset whose record names that anchor on this asset
+  (`providers/asset_resolver.go`). Forward and reverse are one relationship,
+  not two.
+
+- **It is a record of what discovery found, not a resolver.** The list is
+  written once, by the code that creates the asset, and holds what that
+  discovery pass knew. It is not the set of all relationships the asset has:
+  a reference that only shows in a resource field is not in it, a link from
+  another asset to this one is not in it, and nothing adds to it after
+  discovery.
+
+- **There is no way back in a query.** No MQL field reads `relationships`, so
+  a query on the discovered asset cannot reach the asset it hangs off.
+
+- **Not built from the sketch:** `relation` (every edge means "hangs off the
+  anchor") and `toAsset.connection` (how to reach the target is asked for at
+  connect time, see [ADR 031](031-in-query-cross-asset-traversal.md)). The
+  sketch's `fromResource` is the anchor; it is stored as `resource_type` and
+  `resource_id`, next to the asset that owns it.
+
+### The edge moves to the source asset
+
+Storing the edge on the discovered asset fits only the case where the
+source's own scan creates the target. It does not fit a target that is never
+scanned, or one that is scanned by something that never sees the source: the
+source knows the link and the target does not, and whoever scans the target
+writes its list without it. The source also holds the resource the edge
+starts from, and the edge should go when a rescan of the source no longer
+finds it.
+
+So the edge is stored on the **source** asset: the asset that owns the
+anchor resource. In the one case the old side worked, the same scan creates
+both assets and can write it there as well.
+
+- **Until v15, producers write both.** The discovered asset keeps its record
+  as today, and the source asset carries the same edge.
+- **A reader takes the source's edge when there is one** and falls back to
+  the record on the discovered asset, so recordings and clients from before
+  this change keep working.
+- From v15 on, the record on the discovered asset is no longer written.
+
+On the source asset the edge has a resource at each end. The message holds
+both:
+
+| End | Fields | asset and resource → asset | asset and resource → asset and resource |
+|---|---|---|---|
+| the resource on the source (the carrying asset) | `from_resource_type`, `from_resource_id` | set | set |
+| the target asset | `asset` | set | set |
+| the resource on the target asset | `resource_type`, `resource_id` | empty | set |
+
+`from_resource_type` and `from_resource_id` are part of this edge. On a
+record carried by the discovered asset (the old side, until v15)
+`resource_type` and `resource_id` keep their old meaning: the anchor on the
+other asset, which there is the source.
+
+How such an edge is written and read in MQL is not settled here.
 
 ### Scope of the first implementation slice
 
@@ -204,6 +294,15 @@ rather than relying on parsing.
 
 ## Follow-Ups
 
+- **Validation has to follow the source-side edge.**
+  `AssetRelationship.Validate` and `RelationshipKinds`
+  (`providers-sdk/v1/inventory/asset_relationship.go`) still enforce the old
+  rule: an edge with no kind must have `resource_type` and `resource_id` set
+  and no rule covers the from fields. A source-side edge sets the from fields
+  and may leave the target's resource empty, so it fails today. Change the
+  rules with the producers, and keep accepting a record on the discovered
+  asset until v15. The readers to change with it: `recordedTargetForAnchor`
+  in `providers/asset_resolver.go` (take the source's edge first).
 - **Discovery gating** for `mcp-servers`: off by default and under `auto`, on only
   when explicitly targeted or under `all`. In the `os` provider the default set lives
   in `providers/os/config/config.go` and each resolver block gates on

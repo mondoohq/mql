@@ -22,7 +22,7 @@ Network access to the API endpoint of the account's region:
 
 ## Authentication
 
-Two methods are supported. Both accept the same `OVH_*` environment variables
+Three methods are supported. All accept the same `OVH_*` environment variables
 as the OVHcloud SDKs and CLI, and without flags or variables the provider reads
 `~/.ovh.conf`.
 
@@ -51,6 +51,19 @@ Environment variables: `OVH_ENDPOINT`, `OVH_CLIENT_ID`, `OVH_CLIENT_SECRET`.
 > Create the service account with `POST /me/api/oauth2/client` (flow
 > `CLIENT_CREDENTIALS`) and grant its identity read actions with an IAM policy,
 > for example the `*:apiovh:get` actions on the account's resources.
+
+**OAuth2 access token**
+
+```shell
+mql shell ovhcloud --endpoint ovh-eu --access-token ACCESS_TOKEN
+```
+
+Environment variables: `OVH_ENDPOINT`, `OVH_ACCESS_TOKEN`.
+
+> An access token obtained elsewhere, for example by an OAuth2
+> authorization-code grant, is sent as a bearer token. It is short-lived and the
+> provider does not refresh it, so a long scan needs a fresh token. It cannot be
+> combined with the other methods.
 
 `ovh` is accepted as an alias of `ovhcloud`.
 

@@ -187,7 +187,7 @@ func IsRefused(err error) bool {
 }
 
 // Classify wraps an Aiven API error in its ADR 046 kind: 401, 403 (naming
-// the Aiven permission the operation requires when it is known), 429 and 5xx.
+// the Aiven permission the operation requires when it is known), 429 and 503.
 // The SDK retries 429 and 5xx before giving up, so these are what is left
 // after its retries. Any other error, including a 404, is returned unchanged.
 func Classify(err error, permissions ...string) error {
@@ -196,7 +196,7 @@ func Classify(err error, permissions ...string) error {
 	case status == http.StatusTooManyRequests:
 		return llx.TooManyRequests(err)
 	case status >= 500 && status <= 599:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, nil)
 	}
 	switch status {
 	case http.StatusUnauthorized:

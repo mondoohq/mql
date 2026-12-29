@@ -129,6 +129,41 @@ aws.account @defaults("id aliases.first organization.id") {
   // management account nor a delegated administrator.
   joinedTimestamp() time
 
+  // Whether multi-party approval protects sensitive operations of the organization
+  //
+  // Only the organization's management account has a multi-party approval
+  // configuration, and only that account can read it. Null when the
+  // configuration cannot be read, as for a member account.
+  multiPartyApprovalEnabled() bool
+
+  // ARN of the approval team that must approve protected actions
+  //
+  // Null when multi-party approval is not enabled or cannot be read.
+  multiPartyApprovalTeamArn() string
+
+  // Version of the set of protected actions in effect
+  //
+  // Null when multi-party approval is not enabled or cannot be read.
+  multiPartyApprovalProtectedActionsVersion() string
+
+  // Operation of the pending or latest request to change multi-party approval
+  //
+  // One of PutMpaConfiguration or DeleteMpaConfiguration. Null when no change
+  // was ever requested, or when the configuration cannot be read.
+  multiPartyApprovalRequestOperation() string
+
+  // Status of the pending or latest request to change multi-party approval
+  //
+  // One of PENDING, APPROVED, FAILED, or CANCELLED. Null when no change was
+  // ever requested, or when the configuration cannot be read.
+  multiPartyApprovalRequestStatus() string
+
+  // When the pending or latest request to change multi-party approval started
+  //
+  // Null when no change was ever requested, or when the configuration cannot
+  // be read.
+  multiPartyApprovalRequestStartedAt() time
+
   // Organization policies attached directly to the account, across every policy type
   //
   // Only the policies attached to this account, not the ones it inherits from
@@ -3324,6 +3359,20 @@ private aws.iam.policy @defaults("arn name") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the default version
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 
   // List of users attached to the policy
   attachedUsers() []aws.iam.user
@@ -3401,6 +3450,20 @@ private aws.iam.inlinePolicy @defaults("name entityType entityName") {
   // True when an Allow statement includes a wildcard action — the global `*`
   // or a service-wide wildcard such as `s3:*` — or the all-resources `*`.
   hasWildcardAllow() bool
+  // Known privilege escalation paths that the policy grants
+  //
+  // Sets of actions that together let a principal raise its own permissions,
+  // for example `iam:CreatePolicyVersion` alone or `iam:PassRole` with
+  // `ec2:RunInstances`. Each entry has `name` (the actions joined with `+`),
+  // `actions`, and `prerequisite`, which names a resource that must already
+  // exist for the path to work and is empty otherwise. An action counts as
+  // granted when an Allow statement covers it through Action or NotAction,
+  // wildcards included, and no Deny statement without a condition removes it
+  // on every resource. The resources and conditions of Allow statements are
+  // not evaluated, and neither are other policies of the same principal,
+  // permissions boundaries, or service control policies. Empty when the policy
+  // grants no known path.
+  privilegeEscalationPaths() []dict
 }
 
 // AWS IAM service last-accessed record
@@ -9937,8 +10000,33 @@ private aws.codeartifact.repository @defaults("arn name domainName region") {
   //
   // Keys are package format names (`npm`, `pypi`, `maven`, `nuget`, `generic`, `ruby`, `swift`, `cargo`); values are the corresponding repository endpoint URLs.
   endpoints() map[string]string
+  // Packages in the repository
+  packages() []aws.codeartifact.package
   // Tags for the repository
   tags map[string]string
+}
+
+// Package in a CodeArtifact repository
+private aws.codeartifact.package @defaults("format namespace name") {
+  // Name of the package
+  name string
+  // Namespace of the package, for example the npm scope or the Maven group ID
+  namespace string
+  // Format of the package, for example npm, pypi, maven, nuget, generic, ruby, swift, or cargo
+  format string
+  // Whether new versions can be published directly to the repository
+  publishAllowed bool
+  // Whether new versions can come from an external connection or an upstream repository
+  upstreamAllowed bool
+  // Version that was published last (empty when the package has no version)
+  latestVersion() string
+  // Origin of the version that was published last
+  //
+  // INTERNAL for a version that was published directly to a repository,
+  // EXTERNAL for one that came from an external connection, or UNKNOWN.
+  // An INTERNAL package that also has upstreamAllowed set can receive a
+  // version with the same name from a public registry.
+  latestVersionOriginType() string
 }
 
 // Amazon GuardDuty
@@ -11001,6 +11089,17 @@ aws.securityhub {
   // enabled, or where the caller lacks securityhub:DescribeSecurityHubV2,
   // report no entries.
   subscriptions() []aws.securityhub.subscription
+  // Partner products set up through the Security Hub Extended plan
+  //
+  // One entry per product and region. Regions where Security Hub is not
+  // enabled, or where the caller lacks securityhub:ListProviderTenants, report
+  // no entries.
+  providerTenants() []aws.securityhub.providerTenant
+  // Deployments of partner products into the organization's accounts
+  //
+  // Regions where Security Hub is not enabled, or where the caller lacks
+  // securityhub:ListProviderDeployments, report no entries.
+  providerDeployments() []aws.securityhub.providerDeployment
 }
 
 // Security Hub subscription in one region
@@ -11021,6 +11120,93 @@ private aws.securityhub.subscription @defaults("region plan") {
   subscribedAt time
   // Status of each feature, ENABLED or DISABLED, keyed by feature name
   featureStatuses map[string]string
+}
+
+// Partner product set up through the AWS Security Hub Extended plan
+//
+// The tenant a partner provisioned for the organization, with the status of
+// the provisioning.
+private aws.securityhub.providerTenant @defaults("productId status region") {
+  // ARN of the tenant
+  arn string
+  // Tenant ID
+  id string
+  // Region of the tenant
+  region string
+  // ID of the Extended plan product the tenant is for
+  productId string
+  // Provisioning status
+  //
+  // One of PROVIDER_PROVISIONING_IN_PROGRESS, PROVIDER_PROVISIONING_COMPLETED,
+  // PROVIDER_PROVISIONING_FAILED, or DELETED.
+  status string
+  // Why the provisioning failed
+  //
+  // Null unless status is PROVIDER_PROVISIONING_FAILED.
+  statusReason string
+  // When the tenant was created
+  createdAt time
+  // When the tenant was last updated
+  updatedAt time
+}
+
+// Deployment of a partner product by AWS Security Hub
+//
+// What a partner product rolls out to accounts of the organization: the
+// capability and its version, the accounts and regions it targets, the IAM
+// role that starts it, and its status.
+private aws.securityhub.providerDeployment @defaults("productId capabilityId status region") {
+  // ARN of the deployment
+  arn string
+  // Deployment ID
+  id string
+  // Region the deployment is managed in
+  region string
+  // ID of the Extended plan product the deployment is for
+  productId string
+  // Tenant the deployment is for
+  //
+  // Null when the tenant is no longer listed.
+  tenant() aws.securityhub.providerTenant
+  // ID of the capability that is deployed
+  capabilityId string
+  // Version of the capability template
+  capabilityVersion string
+  // Whether Security Hub starts the deployment once the partner has provisioned
+  autoDeploymentEnabled bool
+  // Deployment status
+  //
+  // One of CAPABILITY_PROVISIONING_IN_PROGRESS,
+  // CAPABILITY_PROVISIONING_COMPLETED, CAPABILITY_PROVISIONING_FAILED,
+  // PENDING_DEPLOYMENT, DEPLOYING, DEPLOY_FAILED, DEPLOYED, DELETING,
+  // DELETE_FAILED, or DELETED.
+  status string
+  // Why the deployment failed
+  //
+  // Null when no failure is reported.
+  statusReason() string
+  // Which accounts are targeted: ALL_ACCOUNTS or ORGANIZATIONAL_UNITS
+  targetType() string
+  // IDs of the targeted organizational units
+  //
+  // Holds the ID of the organization root when targetType is ALL_ACCOUNTS.
+  targetOrganizationalUnitIds() []string
+  // Regions the deployment targets
+  targetRegions() []string
+  // IAM role that starts the deployment
+  invokerRole() aws.iam.role
+  // CloudFormation stack the deployment created
+  //
+  // Null before the first deployment, and when the stack cannot be read.
+  cloudformationStack() aws.cloudformation.stack
+  // When the deployment was created
+  createdAt time
+  // When the deployment was last updated
+  updatedAt time
+  // When the latest deployment started
+  //
+  // Null when it never started.
+  startedAt time
 }
 
 // AWS Security Hub hub
@@ -13186,6 +13372,32 @@ aws.eventbridge @defaults("eventBuses") {
   replays() []aws.eventbridge.replay
   // List of EventBridge global endpoints (multi-Region routing)
   endpoints() []aws.eventbridge.endpoint
+  // List of EventBridge schema registries of the account
+  //
+  // Leaves out the registries that AWS manages, such as `aws.events`: they are
+  // the same in every account and AWS does not disclose their policy.
+  schemaRegistries() []aws.eventbridge.schemaRegistry
+}
+
+// Amazon EventBridge schema registry
+private aws.eventbridge.schemaRegistry @defaults("name region") {
+  // ARN of the schema registry
+  arn string
+  // Name of the schema registry
+  name string
+  // Region of the schema registry
+  region string
+  // Tags for the schema registry
+  tags map[string]string
+  // Resource policy attached to the schema registry (JSON); empty if none is attached
+  policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
 }
 
 // Amazon EventBridge event bus
@@ -14930,6 +15142,11 @@ private aws.cloudfront.distribution @defaults("domainName status") {
   enforcesHttps() bool
   // ID of the continuous deployment policy associated with the distribution (empty string when none)
   continuousDeploymentPolicyId() string
+  // Object that CloudFront returns for a request to the root URL
+  //
+  // For example index.html. Empty when none is set, in which case a request to
+  // the root URL reaches the origin and can return a listing of its contents.
+  defaultRootObject() string
   // Type of geographic restriction applied to the distribution (none, whitelist, or blacklist)
   geoRestrictionType string
   // Countries the geographic restriction allows or blocks
@@ -15742,6 +15959,27 @@ aws.s3control @defaults("accountBlockPublicAccess") {
   // all, which reads the same way as all four settings being off: the
   // protection is not in effect either way.
   accountBlockPublicAccess() aws.s3.publicAccessBlock
+  // Multi-Region Access Points of the account
+  multiRegionAccessPoints() []aws.s3control.multiRegionAccessPoint
+}
+
+// S3 Multi-Region Access Point
+private aws.s3control.multiRegionAccessPoint @defaults("name status") {
+  // Name of the Multi-Region Access Point
+  name string
+  // Alias of the Multi-Region Access Point, which is part of its host name
+  alias string
+  // Status of the Multi-Region Access Point, for example READY or CREATING
+  status string
+  // Time the Multi-Region Access Point was created
+  createdAt time
+  // Block Public Access configuration of the Multi-Region Access Point
+  //
+  // Set at creation and not changeable afterwards. Null when there is none,
+  // which reads the same way as all four settings being off.
+  blockPublicAccess() aws.s3.publicAccessBlock
+  // Buckets behind the Multi-Region Access Point that belong to this account
+  buckets() []aws.s3.bucket
 }
 
 // Block Public Access configuration of an S3 account, bucket, or access point
@@ -17857,6 +18095,12 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
   // paid Extended Support. Null when AWS publishes no date for the version.
   engineStandardSupportEndsAt() time
+  // Status of the engine version in the RDS version catalog
+  //
+  // Either available or deprecated, and further values for custom engine
+  // versions. RDS creates no new databases on a deprecated version. Null when
+  // the catalog of the region does not list the version.
+  engineVersionStatus() string
   // Whether the cluster is publicly accessible. Note: This will only return a value for non-Aurora Multi-AZ DB clusters
   publiclyAccessible bool
   // Whether the cluster is a Multi-AZ deployment
@@ -18159,6 +18403,12 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
   // paid Extended Support. Null when AWS publishes no date for the version.
   engineStandardSupportEndsAt() time
+  // Status of the engine version in the RDS version catalog
+  //
+  // Either available or deprecated, and further values for custom engine
+  // versions. RDS creates no new databases on a deprecated version. Null when
+  // the catalog of the region does not list the version.
+  engineVersionStatus() string
   // List of VPC security group elements that the database instance belongs to
   securityGroups() []aws.ec2.securitygroup
   // Current state of this database
@@ -19675,7 +19925,9 @@ private aws.route53.record @defaults("name type") {
   // Values of this record that are addresses in the address ranges AWS publishes
   //
   // Lists the IPv4 and IPv6 values of a non-alias A or AAAA record that lie
-  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
+  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. IPv6
+  // values are in the compressed lower-case form that other AWS resources
+  // use, however the record spells them. Empty
   // for other record types, for alias records and for addresses outside AWS.
   // An AWS address that the account no longer holds can be allocated by
   // someone else, who then receives the traffic for this name. Returns an
@@ -19915,6 +20167,8 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   registrarName() string
   // Abuse contact email
   abuseContactEmail() string
+  // Tags for the domain
+  tags() map[string]string
 }
 
 // Delegation signer record of a Route 53 registered domain
@@ -24335,12 +24589,12 @@ private aws.ec2.vpcEndpointServiceConfiguration @defaults("id name state") {
 // the instance's own tags are readable through it. These decide how much an
 // SSRF against a workload on the instance can reach.
 private aws.ec2.launchtemplate.instanceMetadataOptions @defaults("httpTokens httpEndpoint httpPutResponseHopLimit") {
-  // Whether IMDSv2 is required on instances launched from the default version
+  // Whether IMDSv2 is required on instances launched from the version
   //
   // Either optional (IMDSv1 credentials are still available without a session
   // token) or required (every metadata request must carry a session token).
   httpTokens string
-  // Whether the HTTP metadata endpoint is enabled on instances launched from the default version
+  // Whether the HTTP metadata endpoint is enabled on instances launched from the version
   //
   // Either enabled or disabled. A disabled endpoint makes instance metadata,
   // including any IAM role credentials, unreachable from the instance.
@@ -24412,6 +24666,46 @@ private aws.ec2.launchtemplate @defaults("name region") {
   instanceType() string
   // AMI image ID from the default version
   imageId() string
+  // Whether the default version assigns a public IPv4 address to a network interface
+  //
+  // True when at least one network interface assigns one. Null when no network
+  // interface has the setting, in which case the subnet decides.
+  associatePublicIpAddress() bool
+  // All versions of the launch template
+  //
+  // An instance or an Auto Scaling group can use any version, so a version
+  // that is not the default can still be in use.
+  versions() []aws.ec2.launchtemplate.version
+}
+
+// Version of an EC2 launch template
+private aws.ec2.launchtemplate.version @defaults("version isDefault createdAt") {
+  // Version number
+  version int
+  // Whether this is the default version of the launch template
+  isDefault bool
+  // Description of the version
+  description string
+  // Time the version was created
+  createdAt time
+  // Principal that created the version
+  createdBy string
+  // User data that instances run at launch (base64-decoded)
+  //
+  // Empty when the version has none.
+  userData() string
+  // Instance metadata service options
+  //
+  // Null when the version sets no metadata options, in which case instances
+  // launch with the account-level defaults.
+  instanceMetadata() aws.ec2.launchtemplate.instanceMetadataOptions
+  // Whether the version assigns a public IPv4 address to a network interface
+  //
+  // True when at least one network interface assigns one. Null when no network
+  // interface has the setting, in which case the subnet decides.
+  associatePublicIpAddress bool
+  // Instance type
+  instanceType string
 }
 
 // Amazon EC2 launch configuration (legacy, used by Auto Scaling)
@@ -25010,6 +25304,16 @@ private aws.inspector.finding.packageVulnerability @defaults("vulnerabilityId so
   referenceUrls []string
   // Related vulnerability IDs
   relatedVulnerabilities []string
+  // Whether CISA lists the vulnerability in its Known Exploited Vulnerabilities catalog
+  //
+  // Null when Amazon Inspector has no record of the vulnerability.
+  knownExploited() bool
+  // Date CISA added the vulnerability to the catalog (null when it is not listed)
+  knownExploitedAddedAt() time
+  // Date by which CISA requires US federal agencies to remediate the vulnerability (null when it is not listed)
+  knownExploitedDueAt() time
+  // Action that CISA requires for the vulnerability (empty when it is not listed)
+  knownExploitedRequiredAction() string
   // Affected packages
   vulnerablePackages []aws.inspector.finding.vulnerablePackage
 }
@@ -26881,6 +27185,10 @@ aws.neptune @defaults("clusters") {
   instances() []aws.neptune.instance
   // Cluster parameter groups across all enabled regions, including the default groups
   clusterParameterGroups() []aws.neptune.clusterParameterGroup
+  // Cluster snapshots across all enabled regions
+  //
+  // Includes the snapshots of clusters that are deleted.
+  snapshots() []aws.neptune.snapshot
 }
 
 // Amazon Neptune cluster
@@ -27167,6 +27475,10 @@ private aws.neptune.snapshot @defaults("arn status createdAt") {
   kmsKey() aws.kms.key
   // ARN of the cluster snapshot this snapshot was copied from
   sourceSnapshot string
+  // AWS account IDs the snapshot is shared with ("all" indicates the snapshot is public)
+  sharedWith() []string
+  // Whether the snapshot is shared publicly (sharedWith contains "all")
+  isPublic() bool
   // Availability zones for the snapshot
   availabilityZones []string
   // Time the snapshot was taken
@@ -27307,6 +27619,10 @@ private aws.cognito.userPool @defaults("arn name") {
   identityProviders() []aws.cognito.userPoolIdentityProvider
   // WAF web ACL protecting the user pool, or null when none is associated
   webAcl() aws.waf.acl
+  // Branding styles of the managed login pages
+  managedLoginBrandings() []aws.cognito.userPool.managedLoginBranding
+  // Terms documents (terms of use, privacy policy) shown on the managed login pages
+  termsDocuments() []aws.cognito.userPool.termsDocument
   // User pool feature plan: LITE, ESSENTIALS, or PLUS
   //
   // Determines eligibility for managed login, access-token customization,
@@ -27427,6 +27743,44 @@ private aws.cognito.userPool.passwordRequirements @defaults("minimumLength requi
   // Defaults to 7. If the user does not sign in within this window, an
   // administrator has to reset the password again.
   temporaryPasswordValidityDays int
+}
+
+// Branding style of the managed login pages of a Cognito user pool
+private aws.cognito.userPool.managedLoginBranding @defaults("name isCognitoDefault") {
+  // Branding style ID
+  id string
+  // Friendly name of the style
+  //
+  // Null when it has none.
+  name string
+  // Whether the style uses the options Cognito provides, without customization
+  isCognitoDefault bool
+  // App clients that show the style
+  clients() []aws.cognito.userPoolClient
+  // When the style was created
+  createdAt time
+  // When the style was last modified
+  updatedAt time
+}
+
+// Terms document of a Cognito user pool
+//
+// Terms of use or a privacy policy that the managed login pages link to.
+private aws.cognito.userPool.termsDocument @defaults("name enforcement") {
+  // Terms document ID
+  id string
+  // Name of the document, for example terms-of-use or privacy-policy
+  name string
+  // Whether accepting the terms is enforced
+  //
+  // NONE is the only value Cognito supports.
+  enforcement string
+  // App clients that show the document
+  clients() []aws.cognito.userPoolClient
+  // When the document was created
+  createdAt time
+  // When the document was last modified
+  updatedAt time
 }
 
 // Cognito user pool app client
@@ -30602,6 +30956,14 @@ private aws.workspaces.workspace @defaults("workspaceId userName state region") 
   securityGroups() []aws.ec2.securitygroup
   // AWS region
   region string
+  // Snapshots the WorkSpace can be restored from
+  //
+  // They cover both the root volume and the user volume.
+  restoreSnapshots() []aws.workspaces.workspace.snapshot
+  // Snapshots the WorkSpace can be rebuilt from
+  //
+  // They cover the user volume.
+  rebuildSnapshots() []aws.workspaces.workspace.snapshot
   // Category of the WorkSpace: PERSONAL or AGENTIC
   //
   // An AGENTIC WorkSpace runs an AI agent; its agent, connectors, and enforced
@@ -30611,6 +30973,22 @@ private aws.workspaces.workspace @defaults("workspaceId userName state region") 
   //
   // Null for WorkSpaces that are not AGENTIC.
   agenticConfiguration() aws.workspaces.workspace.agenticConfiguration
+}
+
+// Snapshot of an Amazon WorkSpace
+private aws.workspaces.workspace.snapshot @defaults("createdAt expiresAt") {
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot expires and can no longer be used
+  //
+  // Null when it is not reported.
+  expiresAt time
+  // How the snapshot differs from the WorkSpace as it is now
+  //
+  // Any of INSTALLED_APPLICATIONS, PROTOCOL_COMPATIBILITY, or
+  // FIRMWARE_COMPATIBILITY. With either of the last two, the WorkSpace can
+  // only be rebuilt from the snapshot, not restored.
+  differences []string
 }
 
 // Amazon WorkSpaces image
@@ -31255,8 +31633,7 @@ private aws.kinesis.stream @defaults("name status region") {
   streamModeDetails @maturity("deprecated") @replaced_by("aws.kinesis.stream.capacityMode") dict
   // Capacity mode of the stream
   //
-  // Null when the mode is not reported, which is what a stream reached by ARN
-  // before its description is read returns.
+  // Null when the mode is not reported.
   capacityMode aws.kinesis.streamModeDetails
   // Enhanced (shard-level) monitoring settings
   //
@@ -32258,10 +32635,36 @@ private aws.dsql.cluster @defaults("arn identifier status region") {
   // Null when the cluster was created empty, or when the source cluster is
   // no longer listed in the account.
   sourceCluster() aws.dsql.cluster
+  // Time Aurora DSQL deletes the cluster automatically
+  //
+  // Only an ephemeral cluster has one. Null for every other cluster.
+  scheduledDeletionAt() time
+  // Early-access features in effect on the cluster
+  earlyAccessFeatures() []string
+  // Major versions of the cluster
+  versions() []aws.dsql.cluster.version
   // Change data capture (CDC) streams that deliver row-level changes from the cluster
   streams() []aws.dsql.cluster.stream
   // Tags for the cluster
   tags() map[string]string
+}
+
+// Major version of an Aurora DSQL cluster
+private aws.dsql.cluster.version @defaults("version action status") {
+  // Major version, for example MVR.2026.1
+  version string
+  // Most recent action for the version
+  //
+  // One of DEFAULT (accepts connections and is the default), ALLOW (accepts
+  // connections that ask for it), DRAIN (accepts no new connections), CANCEL
+  // (removed because the upgrade was canceled), or DECOMMISSION (retired).
+  action string
+  // Status of the action: IN_PROGRESS, PENDING_MULTI_REGION_SYNC, COMPLETE, or FAILED
+  status string
+  // Details of the status, for example why the action failed
+  //
+  // Null when none are reported.
+  statusReason string
 }
 
 // Amazon Aurora DSQL change data capture (CDC) stream
@@ -33299,6 +33702,38 @@ aws.msk @defaults("clusters replicators") {
   configurations() []aws.msk.configuration
   // List of MSK replicators
   replicators() []aws.msk.replicator
+  // List of MSK Connect connectors
+  connectors() []aws.msk.connector
+}
+
+// Amazon MSK Connect connector
+private aws.msk.connector @defaults("name state encryptionInTransit region") {
+  // ARN of the connector
+  arn string
+  // Name of the connector
+  name string
+  // Description of the connector
+  description string
+  // State of the connector: CREATING, RUNNING, UPDATING, DELETING, or FAILED
+  state string
+  // Region of the connector
+  region string
+  // Time the connector was created
+  createdAt time
+  // Version of Kafka Connect that the connector runs on
+  kafkaConnectVersion string
+  // Bootstrap servers of the Kafka cluster that the connector connects to
+  bootstrapServers []string
+  // Encryption of the traffic between the connector and the Kafka cluster: TLS or PLAINTEXT
+  encryptionInTransit string
+  // How the connector authenticates to the Kafka cluster: IAM or NONE
+  clientAuthentication string
+  // IAM role that the connector uses to access AWS resources
+  serviceExecutionRole() aws.iam.role
+  // Subnets that the connector runs in
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the connector
+  securityGroups() []aws.ec2.securitygroup
 }
 
 // Amazon MSK cluster
@@ -34574,6 +35009,10 @@ aws.lightsail @defaults("instances") {
   buckets() []aws.lightsail.bucket
   // List of Lightsail block storage disks
   disks() []aws.lightsail.disk
+  // Snapshots of Lightsail disks
+  diskSnapshots() []aws.lightsail.diskSnapshot
+  // Snapshots of Lightsail instances
+  instanceSnapshots() []aws.lightsail.instanceSnapshot
   // List of Lightsail content delivery network (CDN) distributions
   distributions() []aws.lightsail.distribution
 }
@@ -34940,6 +35379,86 @@ private aws.lightsail.disk @defaults("name arn state sizeInGb isAttached") {
   // Date the disk was created
   createdAt time
   // Tags for the disk
+  tags map[string]string
+}
+
+// Lightsail disk snapshot
+//
+// A point-in-time copy of a Lightsail block storage disk, or of the system
+// disk of an instance.
+private aws.lightsail.diskSnapshot @defaults("name state createdAt region") {
+  // Name of the snapshot
+  name string
+  // ARN of the snapshot
+  arn string
+  // Region of the snapshot
+  region string
+  // State of the snapshot: pending, completed, error, or unknown
+  state string
+  // Size of the disk in GB
+  sizeInGb int
+  // Full size of the snapshot in bytes, including data shared with earlier snapshots
+  //
+  // Null while the snapshot is being created.
+  fullSizeBytes int
+  // Whether an automatic snapshot is the source of the snapshot
+  fromAutoSnapshot bool
+  // Name of the disk the snapshot was taken of
+  //
+  // Set even after the disk is deleted. Null for the system disk of an instance.
+  sourceDiskName string
+  // Disk the snapshot was taken of
+  //
+  // Null when the disk no longer exists, and for the system disk of an instance.
+  sourceDisk() aws.lightsail.disk
+  // Name of the instance whose system disk the snapshot was taken of
+  //
+  // Null for a snapshot of a block storage disk.
+  sourceInstanceName string
+  // Instance whose system disk the snapshot was taken of
+  //
+  // Null when the instance no longer exists, and for a block storage disk.
+  sourceInstance() aws.lightsail.instance
+  // When the snapshot was created
+  createdAt time
+  // Tags for the snapshot
+  tags map[string]string
+}
+
+// Lightsail instance snapshot
+//
+// A point-in-time copy of a Lightsail instance, with its system disk and the
+// disks attached to it.
+private aws.lightsail.instanceSnapshot @defaults("name state createdAt region") {
+  // Name of the snapshot
+  name string
+  // ARN of the snapshot
+  arn string
+  // Region of the snapshot
+  region string
+  // State of the snapshot: pending, error, or available
+  state string
+  // Size of the system disk in GB
+  sizeInGb int
+  // Full size of the snapshot in bytes, including data shared with earlier snapshots
+  //
+  // Null while the snapshot is being created.
+  fullSizeBytes int
+  // Whether an automatic snapshot is the source of the snapshot
+  fromAutoSnapshot bool
+  // Blueprint the source instance was created from, for example amazon_linux_2023
+  blueprintId string
+  // Name of the instance the snapshot was taken of
+  //
+  // Set even after the instance is deleted.
+  sourceInstanceName string
+  // Instance the snapshot was taken of
+  //
+  // Null when the instance no longer exists.
+  sourceInstance() aws.lightsail.instance
+  // When the snapshot was created
+  createdAt time
+  // Tags for the snapshot
   tags map[string]string
 }
 
@@ -41237,12 +41756,31 @@ private aws.bedrock.flow @defaults("name status version") {
   executionRoleArn() string
   // Customer-managed KMS key used to encrypt the flow
   customerEncryptionKey() aws.kms.key
+  // Nodes of the working draft, including the nodes inside loops
+  nodes() []aws.bedrock.flow.node
   // Time the flow was created
   createdAt time
   // Time the flow was last updated
   updatedAt time
   // Tags assigned to the flow
   tags() map[string]string
+}
+
+// Node of a Bedrock flow
+private aws.bedrock.flow.node @defaults("name type") {
+  // Name of the node
+  name string
+  // Type of the node, for example Prompt, KnowledgeBase, Agent, LambdaFunction, or Loop
+  type string
+  // Name of the loop node that contains this node (empty for a node outside of a loop)
+  loopName string
+  // Guardrail that the node applies
+  //
+  // Prompt and KnowledgeBase nodes can have one. Null when none is set and for
+  // the other node types.
+  guardrail() aws.bedrock.guardrail
+  // Version of the guardrail that the node applies (empty when it has none)
+  guardrailVersion string
 }
 
 // Amazon Bedrock model-evaluation job
@@ -47479,4 +48017,172 @@ private aws.iot.domainConfiguration @defaults("name domainName tlsSecurityPolicy
   // Empty for default and AWS managed domains, which present a certificate
   // owned by AWS.
   serverCertificates() []aws.acm.certificate
+}
+
+// AWS Service Catalog
+//
+// Portfolios of the account in every enabled region. The `portfolios` field
+// lists the product collections with their direct shares to other accounts and
+// their shares inside the organization, which shows a portfolio that is shared
+// outside of the organization.
+aws.servicecatalog @defaults("portfolios") {
+  // Portfolios that the account created
+  portfolios() []aws.servicecatalog.portfolio
+}
+
+// AWS Service Catalog portfolio
+private aws.servicecatalog.portfolio @defaults("name providerName region") {
+  // ARN of the portfolio
+  arn string
+  // ID of the portfolio
+  id string
+  // Display name of the portfolio
+  name string
+  // Description of the portfolio
+  description string
+  // Name of the person or organization that owns the portfolio
+  providerName string
+  // Region of the portfolio
+  region string
+  // Time the portfolio was created
+  createdAt time
+  // Shares of the portfolio with individual accounts
+  //
+  // Service Catalog does not check whether such an account belongs to the
+  // organization.
+  accountShares() []aws.servicecatalog.portfolioShare
+  // Shares of the portfolio through AWS Organizations
+  //
+  // Covers shares with the organization, with an organizational unit, and with
+  // a member account of the organization. AWS answers this only for the
+  // management account and for a delegated administrator.
+  organizationShares() []aws.servicecatalog.portfolioShare
+}
+
+// Share of an AWS Service Catalog portfolio
+private aws.servicecatalog.portfolioShare @defaults("type principalId accepted") {
+  // Kind of recipient: ACCOUNT, ORGANIZATION, ORGANIZATIONAL_UNIT, or ORGANIZATION_MEMBER_ACCOUNT
+  type string
+  // ID of the account, organization, or organizational unit that receives the share
+  principalId string
+  // Whether the recipient imported the portfolio
+  accepted bool
+  // Whether the principals associated with the portfolio are shared as well
+  sharesPrincipals bool
+  // Whether the tag options of the portfolio are shared as well
+  sharesTagOptions bool
+}
+
+// Amazon CloudWatch Observability Access Manager
+//
+// Sinks of the account in every enabled region. A sink receives the metrics,
+// logs, and traces of the source accounts that link to it. The `sinks` field
+// lists them with the policy that decides which accounts may link.
+aws.oam @defaults("sinks") {
+  // Sinks of the account
+  sinks() []aws.oam.sink
+}
+
+// Observability Access Manager sink
+private aws.oam.sink @defaults("name region") {
+  // ARN of the sink
+  arn string
+  // ID of the sink
+  id string
+  // Name of the sink
+  name string
+  // Region of the sink
+  region string
+  // Resource policy attached to the sink (JSON); empty if none is attached
+  policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
+}
+
+// AWS Amplify Hosting
+//
+// Web apps that Amplify builds and hosts in every enabled region. The `apps`
+// field lists them with their environment variables, build settings, IAM
+// roles, and branches.
+aws.amplify @defaults("apps") {
+  // Amplify apps of the account
+  apps() []aws.amplify.app
+}
+
+// AWS Amplify app
+private aws.amplify.app @defaults("name platform region") {
+  // ARN of the app
+  arn string
+  // ID of the app
+  id string
+  // Name of the app
+  name string
+  // Description of the app
+  description string
+  // Region of the app
+  region string
+  // Platform of the app: WEB, WEB_COMPUTE, or WEB_DYNAMIC
+  platform string
+  // URL of the Git repository that the app is built from
+  repository string
+  // Default domain of the app
+  defaultDomain string
+  // Environment variables of the app
+  //
+  // Every branch inherits them. Everyone who can describe the app can read
+  // the values.
+  environmentVariables map[string]string
+  // Build specification of the app (YAML)
+  buildSpec string
+  // Whether visitors need a user name and password for every branch of the app
+  basicAuthEnabled bool
+  // IAM role that Amplify uses to build and deploy the app
+  iamServiceRole() aws.iam.role
+  // IAM role that the server-side code of the app runs with
+  computeRole() aws.iam.role
+  // Branches of the app
+  branches() []aws.amplify.branch
+  // Tags for the app
+  tags map[string]string
+  // Time the app was created
+  createdAt time
+  // Time the app was last updated
+  updatedAt time
+}
+
+// Branch of an AWS Amplify app
+private aws.amplify.branch @defaults("name stage region") {
+  // ARN of the branch
+  arn string
+  // Name of the branch
+  name string
+  // Description of the branch
+  description string
+  // Region of the branch
+  region string
+  // Stage of the branch: PRODUCTION, BETA, DEVELOPMENT, EXPERIMENTAL, or PULL_REQUEST
+  stage string
+  // Environment variables set on the branch
+  //
+  // Does not contain the variables inherited from the app.
+  environmentVariables map[string]string
+  // Build specification of the branch (YAML)
+  buildSpec string
+  // Whether visitors need a user name and password for the branch
+  basicAuthEnabled bool
+  // Whether a push to the branch starts a build
+  autoBuildEnabled bool
+  // IAM role that the server-side code of the branch runs with
+  computeRole() aws.iam.role
+  // Tags for the branch
+  tags map[string]string
+  // Time the branch was created
+  createdAt time
+  // Time the branch was last updated
+  updatedAt time
 }

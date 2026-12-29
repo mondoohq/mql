@@ -131,6 +131,9 @@ func ufwRuleKey(projectID, region string, rule *ufw.RuleResponse) string {
 		rule.GetDestination(), rule.GetPortRange(), rule.GetProtocol(), rule.GetEtherType(),
 		rule.GetSecurityGroupId(), rule.GetRemoteSecurityGroupId(), offset,
 	}
+	if icmp, ok := rule.GetIcmpParametersOk(); ok && icmp != nil {
+		parts = append(parts, strconv.Itoa(int(icmp.Type)), strconv.Itoa(int(icmp.Code)))
+	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return base + "/" + hex.EncodeToString(sum[:8])
 }
@@ -148,6 +151,12 @@ func ufwRuleArgs(key string, rule *ufw.RuleResponse) map[string]*llx.RawData {
 		v := int64(*o)
 		offset = &v
 	}
+	// Type 0 (echo reply) and code 0 are real values, so their absence has to
+	// stay distinct from zero.
+	icmpType, icmpCode := llx.NilData, llx.NilData
+	if icmp, ok := rule.GetIcmpParametersOk(); ok && icmp != nil {
+		icmpType, icmpCode = llx.IntData(int64(icmp.Type)), llx.IntData(int64(icmp.Code))
+	}
 	return map[string]*llx.RawData{
 		"__id":         llx.StringData(key),
 		"refId":        llx.StringData(rule.GetRefId()),
@@ -162,6 +171,8 @@ func ufwRuleArgs(key string, rule *ufw.RuleResponse) map[string]*llx.RawData {
 		"portRange":    llx.StringData(rule.GetPortRange()),
 		"protocol":     llx.StringData(rule.GetProtocol()),
 		"etherType":    llx.StringData(rule.GetEtherType()),
+		"icmpType":     icmpType,
+		"icmpCode":     icmpCode,
 		"stateful":     llx.BoolDataPtr(optBool(rule.GetStatefulOk())),
 		"status":       llx.StringData(string(rule.GetStatus())),
 		"errorMessage": llx.StringData(rule.GetErrorMessage()),

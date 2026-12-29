@@ -252,7 +252,7 @@ func TestGetClassifiesErrors(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, llx.ErrUnauthenticated},
 		{http.StatusForbidden, llx.ErrForbidden},
-		{http.StatusBadGateway, llx.ErrTargetUnavailable},
+		{http.StatusServiceUnavailable, llx.ErrTargetUnavailable},
 	}
 	for _, tt := range tests {
 		t.Run(http.StatusText(tt.status), func(t *testing.T) {

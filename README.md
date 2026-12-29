@@ -224,6 +224,8 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | Running containers            | `docker`                   | `mql shell docker CONTAINER_ID`                                                                                                                 |
 | Redfish controller (BMC)      | `redfish`                  | `mql shell redfish USER@HOST --ask-pass --insecure`                                                                                            |
 | Redis or Valkey server        | `redisdb`                  | `mql shell redisdb localhost --ask-pass`                                                                                                        |
+| Salesforce orgs               | `salesforce`               | `mql shell salesforce --instance-url https://ORG.my.salesforce.com --client-id CLIENT_ID --client-secret CLIENT_SECRET`                         |
+| SAP BTP global accounts       | `sapbtp`                   | `mql shell sapbtp --service-key SERVICE_KEY_FILE`                                                                                               |
 | Scaleway organizations        | `scaleway`                 | `mql shell scaleway --access-key SCW_ACCESS_KEY --secret-key SCW_SECRET_KEY`                                                                    |
 | Sentry organization           | `sentry`                   | `mql shell sentry ORG_SLUG --token AUTH_TOKEN`                                                                                                  |
 | Shodan organization           | `shodan`                   | `mql shell shodan`                                                                                                                              |
@@ -248,6 +250,7 @@ To learn about Mondoo Platform, read the [Mondoo Platform docs](https://mondoo.c
 | VMware vSphere                | `vsphere`                  | `mql shell vsphere user@domain@host --ask-pass`                                                                                                 |
 | Weaviate vector database      | `weaviate`                 | `mql shell weaviate localhost --api-key API_KEY`                                                                                                |
 | Windows hosts                 | `local`, `ssh`, `winrm`    | `mql shell local`,<br></br>`mql shell ssh Administrator@IP_ADDRESS --ask-pass` or<br></br>`mql shell winrm Administrator@IP_ADDRESS --ask-pass` |
+| WordPress site                | `wordpress`                | `mql shell wordpress https://www.example.com --user USER --application-password PASSWORD`                                                       |
 | WorkOS environment            | `workos`                   | `mql shell workos --api-key API_KEY`                                                                                                            |
 | YugabyteDB cluster            | `yugabyte`                 | `mql shell yugabyte localhost`                                                                                                                  |
 | Zendesk accounts              | `zendesk`                  | `mql shell zendesk --subdomain SUBDOMAIN --email EMAIL --token API_TOKEN`                                                                       |

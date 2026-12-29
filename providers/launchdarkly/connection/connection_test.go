@@ -150,7 +150,7 @@ func TestRetryGivesUpAndClassifiesTheLastAnswer(t *testing.T) {
 
 	_, err := testConn(srv).CallerIdentity(context.Background())
 	require.Error(t, err)
-	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(err))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
 	assert.Equal(t, int32(retryMax+1), calls.Load())
 }
 

@@ -46,6 +46,44 @@ talos @root {
   // The SideroLink endpoint the node is enrolled to, such as an Omni
   // instance, and the state of the link. Null on a node without SideroLink.
   sideroLink() talos.sideroLink
+  // Boot and kernel security state of the node
+  //
+  // Secure Boot, the keys that signed the boot image, SELinux, FIPS mode,
+  // module signature enforcement and kernel lockdown. Null on a node that
+  // doesn't serve the SecurityState resource.
+  securityState() talos.securityState
+}
+
+// Boot and kernel security state of a Talos node
+//
+// What the running node reports in its SecurityState resource. A Talos version
+// that doesn't know one of the properties leaves it out, and it then reads as
+// off: `false`, `disabled` or `none`.
+private talos.securityState @defaults("secureBootEnabled selinuxState lockdownState") {
+  // Whether the node booted with UEFI Secure Boot
+  secureBootEnabled bool
+  // Whether the node booted from a unified kernel image (UKI)
+  bootedWithUki bool
+  // Fingerprint of the key that signed the UKI
+  //
+  // Null when the node reports none.
+  ukiSigningKeyFingerprint string
+  // Fingerprint of the key that signed the PCR policy for disk encryption
+  //
+  // Null when the node reports none.
+  pcrSigningKeyFingerprint string
+  // Fingerprints of the Secure Boot db certificates that authorized this boot
+  secureBootAuthorityFingerprints []string
+  // SELinux state: disabled, permissive, or enforcing
+  selinuxState string
+  // Whether SELinux separates workloads with MCS categories
+  selinuxCategoriesEnabled bool
+  // FIPS mode: disabled, enabled, or strict
+  fipsState string
+  // Whether the kernel loads only signed modules
+  moduleSignatureEnforced bool
+  // Kernel lockdown level: none, integrity, or confidentiality
+  lockdownState string
 }
 
 // Talos API service (apid) settings of a node

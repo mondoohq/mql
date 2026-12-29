@@ -5,12 +5,13 @@ package connection
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 )
 
 // scimPageSize is the count requested per SCIM list page.
@@ -149,11 +150,9 @@ func scimList[T any](ctx context.Context, api *APIClient, path string) ([]T, err
 			return all, nil
 		}
 		if len(resp.Resources) == 0 {
-			// The server announced more results than it serves. Nothing
-			// more can be read, so keep what it served and say so.
-			log.Warn().Str("path", path).Int("read", len(all)).Int("totalResults", resp.TotalResults).
-				Msg("1password provisioning returned an empty page before reaching totalResults")
-			return all, nil
+			// The server announced more results than it serves. Which ones
+			// are missing is unknown, so the list is not returned cut short.
+			return nil, llx.MalformedData(fmt.Errorf("1password scim API %s: the server returned %d of %d results; the list would be incomplete", path, len(all), resp.TotalResults))
 		}
 		start += len(resp.Resources)
 	}

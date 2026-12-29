@@ -43,7 +43,8 @@ clean/proto:
 
 .PHONY: version
 version:
-	@echo $(VERSION)
+	$(info $(VERSION))
+	@:
 
 #   🔨 TOOLS       #
 
@@ -343,6 +344,7 @@ PROVIDERS := \
 	vllm \
 	vsphere \
 	weaviate \
+	wordpress \
 	workos \
 	yugabyte \
 	zendesk \
@@ -453,7 +455,8 @@ TEST_PROVIDERS := \
 	together \
 	vcd \
 	vllm \
-	vsphere
+	vsphere \
+	wordpress
 
 providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
 
