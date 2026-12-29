@@ -97,3 +97,48 @@ func fetchCvmImageSharedAccounts(c *cvm.Client, imageID string) ([]string, error
 	}
 	return res, nil
 }
+
+func fetchCvmKeyPairs(c *cvm.Client) ([]*cvm.KeyPair, error) {
+	return pageAll(regionalPageSize, func(k *cvm.KeyPair) string { return strVal(k.KeyId) },
+		func(page, size uint64) ([]*cvm.KeyPair, uint64, error) {
+			req := cvm.NewDescribeKeyPairsRequest()
+			req.Offset = common.Int64Ptr(int64(offsetPage(page, size)))
+			req.Limit = common.Int64Ptr(int64(size))
+			resp, err := c.DescribeKeyPairs(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.KeyPairSet), i64(resp.Response.TotalCount), nil
+		})
+}
+
+// cvmAttributeInstancesPerCall is the number of InstanceIds sent to
+// DescribeInstancesAttributes per call.
+const cvmAttributeInstancesPerCall = 100
+
+// fetchCvmUserDataPresence reports, per instance, whether user data is set.
+// The content of the user data is dropped here and never leaves this
+// function. An instance the service does not answer for is absent from the
+// map.
+func fetchCvmUserDataPresence(c *cvm.Client, instanceIDs []string) (map[string]bool, error) {
+	res := make(map[string]bool, len(instanceIDs))
+	for _, batch := range chunks(instanceIDs, cvmAttributeInstancesPerCall) {
+		req := cvm.NewDescribeInstancesAttributesRequest()
+		req.Attributes = common.StringPtrs([]string{"UserData"})
+		req.InstanceIds = common.StringPtrs(batch)
+		resp, err := c.DescribeInstancesAttributes(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.Response == nil {
+			continue
+		}
+		for _, inst := range resp.Response.InstanceSet {
+			if inst == nil || strVal(inst.InstanceId) == "" {
+				continue
+			}
+			res[*inst.InstanceId] = inst.Attributes != nil && strVal(inst.Attributes.UserData) != ""
+		}
+	}
+	return res, nil
+}

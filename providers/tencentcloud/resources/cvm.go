@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -39,6 +40,25 @@ type mqlTencentcloudCvmInternal struct {
 	// in batches. A nil entry is an image that no longer exists.
 	launchImagesLock sync.Mutex
 	launchImages     map[string]map[string]*mqlTencentcloudCvmImage
+
+	keyPairIdx idIndex[*mqlTencentcloudCvmKeyPair]
+	// instancesByKeyPair groups the instance list by the key pairs bound to
+	// an instance.
+	instancesByKeyPair multiIndex[*mqlTencentcloudCvmInstance]
+
+	// userData holds, per region, which instances have user data set, read
+	// in batches for all instances of the region. An instance the service
+	// did not answer for has no entry.
+	userDataLock sync.Mutex
+	userData     map[string]regionUserData
+}
+
+// regionUserData is the answer of one region's user data read, or the error
+// it failed with, kept so that every instance of the region does not repeat
+// a refused call.
+type regionUserData struct {
+	present map[string]bool
+	err     error
 }
 
 func (r *mqlTencentcloudCvm) id() (string, error) {
@@ -73,6 +93,7 @@ type mqlTencentcloudCvmInstanceInternal struct {
 	cacheSubnetID         string
 	cacheSecurityGroupIDs []string
 	cacheCamRoleName      string
+	cacheKeyIDs           []string
 }
 
 func cvmInstanceArgs(region string, inst *cvm.Instance) map[string]*llx.RawData {
@@ -130,6 +151,9 @@ func cvmInstanceArgs(region string, inst *cvm.Instance) map[string]*llx.RawData 
 		"internetMaxBandwidthOut":      llx.IntData(bandwidth),
 		"internetChargeType":           llx.StringData(chargeType),
 		"keyIds":                       llx.ArrayData(keyIDs, types.String),
+		"defaultLoginUser":             llx.StringDataPtr(inst.DefaultLoginUser),
+		"defaultLoginPort":             llx.IntDataPtr(inst.DefaultLoginPort),
+		"stopChargingMode":             llx.StringDataPtr(inst.StopChargingMode),
 		"terminationProtectionEnabled": llx.BoolDataPtr(inst.DisableApiTermination),
 		"tags":                         llx.MapData(tagMap(inst.Tags, func(t *cvm.Tag) (*string, *string) { return t.Key, t.Value }), types.String),
 	}
@@ -152,7 +176,23 @@ func newCvmInstance(runtime *plugin.Runtime, region string, inst *cvm.Instance) 
 			mqlInst.cacheSecurityGroupIDs = append(mqlInst.cacheSecurityGroupIDs, *sg)
 		}
 	}
+	mqlInst.cacheKeyIDs = instanceKeyIDs(inst)
 	return mqlInst, nil
+}
+
+// instanceKeyIDs returns the IDs of the key pairs bound to an instance. Only
+// the key pair IDs are read; the login password is never touched.
+func instanceKeyIDs(inst *cvm.Instance) []string {
+	res := []string{}
+	if inst.LoginSettings == nil {
+		return res
+	}
+	for _, id := range inst.LoginSettings.KeyIds {
+		if id != nil && *id != "" && !slices.Contains(res, *id) {
+			res = append(res, *id)
+		}
+	}
+	return res
 }
 
 // instanceByID resolves an instance through the cached instance list.
@@ -340,6 +380,148 @@ func (r *mqlTencentcloudCvmInstance) camRole() (*mqlTencentcloudCamRole, error) 
 	return nil, nil
 }
 
+func (r *mqlTencentcloudCvmInstance) keyPairs() ([]any, error) {
+	if len(r.cacheKeyIDs) == 0 {
+		return []any{}, nil
+	}
+	root, err := cvmRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := root.keyPairIdx.get(root.GetKeyPairs(), func(k *mqlTencentcloudCvmKeyPair) string { return k.KeyId.Data })
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(r.cacheKeyIDs))
+	for _, id := range r.cacheKeyIDs {
+		if kp, ok := idx[id]; ok {
+			res = append(res, kp)
+			continue
+		}
+		log.Debug().Str("instance", r.InstanceId.Data).Str("keyPair", id).
+			Msg("tencentcloud> key pair of the instance not found in the key pair list")
+	}
+	return res, nil
+}
+
+func (r *mqlTencentcloudCvmInstance) hasUserData() (bool, error) {
+	root, err := cvmRoot(r.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	present, err := root.regionUserData(r.Region.Data)
+	if err != nil {
+		return false, err
+	}
+	has, ok := present[r.InstanceId.Data]
+	if !ok {
+		// The service gave no answer for this instance.
+		r.HasUserData.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return has, nil
+}
+
+// regionUserData returns which instances of a region have user data set. The
+// first call for a region reads all of the region's instances, a hundred per
+// call.
+func (r *mqlTencentcloudCvm) regionUserData(region string) (map[string]bool, error) {
+	r.userDataLock.Lock()
+	defer r.userDataLock.Unlock()
+	if known, ok := r.userData[region]; ok {
+		return known.present, known.err
+	}
+	instances := r.GetInstances()
+	if instances.Error != nil {
+		return nil, instances.Error
+	}
+	ids := []string{}
+	for _, it := range instances.Data {
+		inst := it.(*mqlTencentcloudCvmInstance)
+		if inst.Region.Data == region && inst.InstanceId.Data != "" {
+			ids = append(ids, inst.InstanceId.Data)
+		}
+	}
+	var res regionUserData
+	client, err := cvmClient(r.MqlRuntime, region)
+	if err != nil {
+		return nil, err
+	}
+	res.present, err = fetchCvmUserDataPresence(client, ids)
+	if err != nil {
+		res.present, res.err = nil, classifyError(err, "cvm:DescribeInstancesAttributes")
+	}
+	if r.userData == nil {
+		r.userData = map[string]regionUserData{}
+	}
+	r.userData[region] = res
+	return res.present, res.err
+}
+
+func (r *mqlTencentcloudCvm) keyPairs() ([]any, error) {
+	keyPairs, err := perRegion(r.MqlRuntime, "cvm:DescribeKeyPairs", func(region string) ([]*cvm.KeyPair, error) {
+		client, err := cvmClient(r.MqlRuntime, region)
+		if err != nil {
+			return nil, err
+		}
+		return fetchCvmKeyPairs(client)
+	})
+	if err != nil {
+		return nil, err
+	}
+	keyPairs = uniqueKeyPairs(keyPairs)
+	res := make([]any, 0, len(keyPairs))
+	for _, kp := range keyPairs {
+		mqlKp, err := CreateResource(r.MqlRuntime, "tencentcloud.cvm.keyPair", cvmKeyPairArgs(kp))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlKp)
+	}
+	return res, nil
+}
+
+// uniqueKeyPairs drops the repeats of a key pair that more than one region
+// lists, keeping the first. A key pair ID names one key pair in every region.
+func uniqueKeyPairs(keyPairs []*cvm.KeyPair) []*cvm.KeyPair {
+	seen := map[string]bool{}
+	res := make([]*cvm.KeyPair, 0, len(keyPairs))
+	for _, kp := range keyPairs {
+		id := strVal(kp.KeyId)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		res = append(res, kp)
+	}
+	return res
+}
+
+// cvmKeyPairArgs never reads the private key: the service does not store it,
+// and the field is only set in the answer that creates a key pair.
+func cvmKeyPairArgs(kp *cvm.KeyPair) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("tencentcloud.cvm.keyPair/" + strVal(kp.KeyId)),
+		"keyId":       llx.StringDataPtr(kp.KeyId),
+		"name":        llx.StringDataPtr(kp.KeyName),
+		"description": llx.StringDataPtr(kp.Description),
+		"projectId":   llx.IntDataPtr(kp.ProjectId),
+		"publicKey":   llx.StringDataPtr(kp.PublicKey),
+		"createdAt":   llx.TimeDataPtr(parseTencentTime(kp.CreatedTime)),
+		"tags":        llx.MapData(tagMap(kp.Tags, func(t *cvm.Tag) (*string, *string) { return t.Key, t.Value }), types.String),
+	}
+}
+
+func (r *mqlTencentcloudCvmKeyPair) instances() ([]any, error) {
+	root, err := cvmRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return root.instancesByKeyPair.lookup(root.GetInstances(), func(i *mqlTencentcloudCvmInstance) []string {
+		return i.cacheKeyIDs
+	}, r.KeyId.Data)
+}
+
 func (r *mqlTencentcloudCvm) images() ([]any, error) {
 	return perRegion(r.MqlRuntime, "cvm:DescribeImages", func(region string) ([]any, error) {
 		client, err := cvmClient(r.MqlRuntime, region)
@@ -423,6 +605,21 @@ func initTencentcloudCvmInstance(runtime *plugin.Runtime, args map[string]*llx.R
 			return listOf(root.GetInstances())
 		},
 		selector[*mqlTencentcloudCvmInstance]{"instanceId", func(i *mqlTencentcloudCvmInstance) any { return i.InstanceId.Data }},
+	)
+}
+
+// initTencentcloudCvmKeyPair resolves a key pair by keyId through the cached
+// key pair list.
+func initTencentcloudCvmKeyPair(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return selectFromList("tencentcloud.cvm.keyPair", args,
+		func() ([]any, error) {
+			root, err := cvmRoot(runtime)
+			if err != nil {
+				return nil, err
+			}
+			return listOf(root.GetKeyPairs())
+		},
+		selector[*mqlTencentcloudCvmKeyPair]{"keyId", func(k *mqlTencentcloudCvmKeyPair) any { return k.KeyId.Data }},
 	)
 }
 

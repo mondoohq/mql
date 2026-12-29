@@ -230,8 +230,11 @@ tencentcloud.cvm.instance.camRole 14.0.0
 tencentcloud.cvm.instance.chargeType 14.0.0
 tencentcloud.cvm.instance.cpu 14.0.0
 tencentcloud.cvm.instance.createdAt 14.0.0
+tencentcloud.cvm.instance.defaultLoginPort 14.1.2
+tencentcloud.cvm.instance.defaultLoginUser 14.1.2
 tencentcloud.cvm.instance.disks 14.0.0
 tencentcloud.cvm.instance.expiresAt 14.0.0
+tencentcloud.cvm.instance.hasUserData 14.1.2
 tencentcloud.cvm.instance.hostname 14.0.0
 tencentcloud.cvm.instance.image 14.0.0
 tencentcloud.cvm.instance.instanceId 14.0.0
@@ -239,6 +242,7 @@ tencentcloud.cvm.instance.internetChargeType 14.0.0
 tencentcloud.cvm.instance.internetMaxBandwidthOut 14.0.0
 tencentcloud.cvm.instance.ipv6Addresses 14.0.0
 tencentcloud.cvm.instance.keyIds 14.0.0
+tencentcloud.cvm.instance.keyPairs 14.1.2
 tencentcloud.cvm.instance.memoryGb 14.0.0
 tencentcloud.cvm.instance.name 14.0.0
 tencentcloud.cvm.instance.osName 14.0.0
@@ -249,6 +253,7 @@ tencentcloud.cvm.instance.publicIpAssigned 14.0.0
 tencentcloud.cvm.instance.region 14.0.0
 tencentcloud.cvm.instance.securityGroups 14.0.0
 tencentcloud.cvm.instance.state 14.0.0
+tencentcloud.cvm.instance.stopChargingMode 14.1.2
 tencentcloud.cvm.instance.subnet 14.0.0
 tencentcloud.cvm.instance.tags 14.0.0
 tencentcloud.cvm.instance.terminationProtectionEnabled 14.0.0
@@ -256,6 +261,16 @@ tencentcloud.cvm.instance.type 14.0.0
 tencentcloud.cvm.instance.vpc 14.0.0
 tencentcloud.cvm.instance.zone 14.0.0
 tencentcloud.cvm.instances 14.0.0
+tencentcloud.cvm.keyPair 14.1.2
+tencentcloud.cvm.keyPair.createdAt 14.1.2
+tencentcloud.cvm.keyPair.description 14.1.2
+tencentcloud.cvm.keyPair.instances 14.1.2
+tencentcloud.cvm.keyPair.keyId 14.1.2
+tencentcloud.cvm.keyPair.name 14.1.2
+tencentcloud.cvm.keyPair.projectId 14.1.2
+tencentcloud.cvm.keyPair.publicKey 14.1.2
+tencentcloud.cvm.keyPair.tags 14.1.2
+tencentcloud.cvm.keyPairs 14.1.2
 tencentcloud.kms 14.0.0
 tencentcloud.kms.key 14.0.0
 tencentcloud.kms.key.alias 14.0.0
