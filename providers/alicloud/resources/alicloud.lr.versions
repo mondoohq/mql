@@ -927,14 +927,17 @@ alicloud.ecs.image.status 13.0.0
 alicloud.ecs.image.usage 13.0.0
 alicloud.ecs.images 13.0.0
 alicloud.ecs.instance 13.0.0
+alicloud.ecs.instance.allDisksEncrypted 14.13.1
 alicloud.ecs.instance.autoReleaseTime 13.0.0
 alicloud.ecs.instance.cpu 13.0.0
 alicloud.ecs.instance.creationTime 13.0.0
 alicloud.ecs.instance.creditSpecification 13.0.0
+alicloud.ecs.instance.dedicatedHostId 14.13.1
 alicloud.ecs.instance.deletionProtection 13.0.0
 alicloud.ecs.instance.deploymentSetId 13.0.0
 alicloud.ecs.instance.description 13.0.0
 alicloud.ecs.instance.deviceAvailable 13.0.0
+alicloud.ecs.instance.disks 14.13.1
 alicloud.ecs.instance.eipAddress 13.0.0
 alicloud.ecs.instance.expiredTime 13.0.0
 alicloud.ecs.instance.gpuAmount 13.0.0
@@ -951,6 +954,7 @@ alicloud.ecs.instance.internetExposed 13.0.0
 alicloud.ecs.instance.internetMaxBandwidthIn 13.0.0
 alicloud.ecs.instance.internetMaxBandwidthOut 13.0.0
 alicloud.ecs.instance.ioOptimized 13.0.0
+alicloud.ecs.instance.ipv6Addresses 14.13.1
 alicloud.ecs.instance.keyPair 13.3.2
 alicloud.ecs.instance.keyPairName 13.0.0
 alicloud.ecs.instance.localStorageAmount 13.0.0
@@ -960,6 +964,7 @@ alicloud.ecs.instance.metadataEndpointEnabled 13.2.5
 alicloud.ecs.instance.metadataHopLimit 13.2.5
 alicloud.ecs.instance.metadataHttpTokens 13.2.5
 alicloud.ecs.instance.networkType 13.0.0
+alicloud.ecs.instance.nonRootLoginEnabled 14.13.1
 alicloud.ecs.instance.osName 13.0.0
 alicloud.ecs.instance.osNameEn 13.0.0
 alicloud.ecs.instance.osType 13.0.0
@@ -980,6 +985,7 @@ alicloud.ecs.instance.startTime 13.0.0
 alicloud.ecs.instance.status 13.0.0
 alicloud.ecs.instance.stoppedMode 13.0.0
 alicloud.ecs.instance.tags 13.0.0
+alicloud.ecs.instance.tenancy 14.13.1
 alicloud.ecs.instance.userData 13.2.5
 alicloud.ecs.instance.vpc 13.0.0
 alicloud.ecs.instance.vswitch 13.0.0
