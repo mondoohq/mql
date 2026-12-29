@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/digitalocean/godo"
 	"go.mondoo.com/mql/llx"
@@ -159,7 +160,8 @@ func (r *mqlDigitaloceanDropletAutoscalePool) vpc() (*mqlDigitaloceanVpc, error)
 
 // autoscaleTemplateArgs maps the droplet template of a pool. The user data
 // script is left out: bootstrap scripts routinely carry credentials, and the
-// droplet resource does not expose its user data either.
+// droplet resource does not expose its user data either. Only whether the
+// template has a script is reported.
 func autoscaleTemplateArgs(poolID string, t *godo.DropletAutoscaleResourceTemplate) (map[string]*llx.RawData, error) {
 	id, err := resourceID("digitalocean.dropletAutoscalePool.template", poolID)
 	if err != nil {
@@ -174,6 +176,9 @@ func autoscaleTemplateArgs(poolID string, t *godo.DropletAutoscaleResourceTempla
 		"ipv6":             llx.BoolData(t.IPV6),
 		"publicNetworking": llx.BoolDataPtr(t.PublicNetworking),
 		"withDropletAgent": llx.BoolData(t.WithDropletAgent),
+		// A script of nothing but whitespace runs nothing, so it does not
+		// count as configured.
+		"userDataConfigured": llx.BoolData(strings.TrimSpace(t.UserData) != ""),
 	}, nil
 }
 
