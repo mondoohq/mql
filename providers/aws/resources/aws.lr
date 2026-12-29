@@ -7505,9 +7505,12 @@ aws.sns {
 // exposes its resource access policy and parsed policy statements, a
 // derived `hasWildcardPolicy` flag, the KMS key used for server-side encryption,
 // FIFO and content-based deduplication settings, the data protection
-// policy, and the subscriptions delivering its messages. Use it to find
-// topics that allow public or cross-account publishing or that lack
-// encryption at rest.
+// policy, and the subscriptions delivering its messages. The
+// `externalAccountPrincipals` field lists the other accounts the policy
+// names, `enforceSslOnly` reports whether publishing without TLS is denied,
+// and `deliveryStatusLoggingConfigs` shows which protocols log their
+// deliveries. Use it to find topics that allow public or cross-account
+// publishing or that lack encryption at rest.
 private aws.sns.topic @defaults("arn") {
   // SNS topic ARN
   arn string
@@ -7564,11 +7567,32 @@ private aws.sns.topic @defaults("arn") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the topic's account that the access policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted.
+  // Conditions are not evaluated, so an account admitted only through a
+  // condition key such as aws:SourceAccount is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Null when the policy could
+  // not be read.
+  externalAccountPrincipals() []string
+  // Whether the topic access policy denies publishing without TLS
+  //
+  // True when a Deny statement applies to every principal, to the
+  // sns:Publish action and to this topic on the sole condition that
+  // aws:SecureTransport is false. A Deny limited to some principals, or one
+  // with a further condition, leaves some publish over plain HTTP possible
+  // and does not count. Null when the policy could not be read.
+  enforceSslOnly() bool
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
   // active in the resource's region.
   externalAccessFindings() []aws.iam.accessAnalyzer.finding
+  // Delivery status logging settings of the topic, one entry per protocol
+  //
+  // Only protocols with a feedback role or a sample rate set on the topic are
+  // listed, so an empty list means the topic logs no delivery status at all.
+  deliveryStatusLoggingConfigs() []aws.sns.topic.deliveryStatusLoggingConfig
   // Whether the topic is a FIFO topic
   fifoTopic() bool
   // Whether content-based deduplication is enabled (FIFO topics only)
@@ -7600,6 +7624,28 @@ private aws.sns.topic @defaults("arn") {
   deliveryPolicy() dict
   // Display name used for SMS or email subscriptions
   displayName() string
+}
+
+// Delivery status logging of an SNS topic for one protocol
+private aws.sns.topic.deliveryStatusLoggingConfig @defaults("protocol") {
+  // Delivery protocol the settings apply to
+  //
+  // Lower-cased protocol name from the topic attributes, such as http, sqs,
+  // lambda, firehose, or application. http covers HTTP and HTTPS endpoints.
+  protocol string
+  // IAM role SNS uses to log successful deliveries to CloudWatch Logs
+  //
+  // Null when successful deliveries are not logged for this protocol.
+  successFeedbackRole() aws.iam.role
+  // IAM role SNS uses to log failed deliveries to CloudWatch Logs
+  //
+  // Null when failed deliveries are not logged for this protocol.
+  failureFeedbackRole() aws.iam.role
+  // Percentage of successful deliveries that are logged
+  //
+  // Between 0 and 100. Null when the topic sets no sample rate for this
+  // protocol.
+  successFeedbackSampleRate int
 }
 
 // Amazon SNS subscription
@@ -17955,7 +18001,10 @@ aws.sqs {
 // redrive settings, message retention, delivery delay, and visibility
 // timeout. The resource-based access policy is available as raw policy
 // JSON or as parsed policyStatements, with hasWildcardPolicy flagging queues whose
-// policy grants access to any principal. FIFO queues additionally expose
+// policy grants access to any principal, externalAccountPrincipals listing
+// the other accounts the policy names, externalAccessFindings giving the
+// IAM Access Analyzer results, and enforceSslOnly reporting whether requests
+// without TLS are denied. FIFO queues additionally expose
 // deduplicationScope, fifoThroughputLimit, and contentBasedDeduplication.
 private aws.sqs.queue {
   // ARN for the queue
@@ -18022,6 +18071,27 @@ private aws.sqs.queue {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the queue's account that the access policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted.
+  // Conditions are not evaluated, so an account admitted only through a
+  // condition key such as aws:SourceAccount is not listed, and a wildcard
+  // principal is reported by hasWildcardPolicy. Null when the policy could
+  // not be read.
+  externalAccountPrincipals() []string
+  // Whether the queue access policy denies requests without TLS
+  //
+  // True when a Deny statement applies to every principal, to every SQS
+  // action and to this queue on the sole condition that aws:SecureTransport
+  // is false. A Deny limited to some principals or actions, or one with a
+  // further condition, leaves some request over plain HTTP possible and does
+  // not count. Null when the policy could not be read.
+  enforceSslOnly() bool
+  // IAM Access Analyzer findings reporting external or public access to this resource
+  //
+  // Only external-access findings. Errors when no external-access analyzer is
+  // active in the resource's region.
+  externalAccessFindings() []aws.iam.accessAnalyzer.finding
   // Resource tags for the queue
   tags() map[string]string
   // CloudFormation stack that manages this queue, if any

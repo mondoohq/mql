@@ -564,6 +564,17 @@ func (a *mqlAwsS3Bucket) enforceSslOnly() (bool, error) {
 // S3 action to every caller on the sole condition that the request does not
 // use TLS. Any further condition exempts some requests from the Deny.
 func statementDeniesAllInsecureTransport(stmt *mqlAwsIamPolicyStatement) (bool, error) {
+	return statementDeniesInsecureTransport(stmt, func(actions []any) bool {
+		return containsFold(actions, "*") || containsFold(actions, "s3:*")
+	})
+}
+
+// statementDeniesInsecureTransport reports whether a statement denies the
+// actions actionsCovered accepts to every caller on the sole condition that the
+// request does not use TLS. Any further condition exempts some requests from
+// the Deny. actionsCovered is given the statement's Action list, which is empty
+// for a statement written with NotAction.
+func statementDeniesInsecureTransport(stmt *mqlAwsIamPolicyStatement, actionsCovered func(actions []any) bool) (bool, error) {
 	effect := stmt.GetEffect()
 	if effect.Error != nil {
 		return false, effect.Error
@@ -582,7 +593,7 @@ func statementDeniesAllInsecureTransport(stmt *mqlAwsIamPolicyStatement) (bool, 
 	}
 	return strings.EqualFold(effect.Data, "Deny") &&
 		principalsIncludeEveryone(principals.Data) &&
-		(containsFold(actions.Data, "*") || containsFold(actions.Data, "s3:*")) &&
+		actionsCovered(actions.Data) &&
 		conditionIsSingleKey(conditions.Data) &&
 		conditionDeniesInsecureTransport(conditions.Data), nil
 }
