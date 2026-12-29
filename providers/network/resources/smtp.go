@@ -103,8 +103,16 @@ func (s *mqlSmtp) probe() (*smtpSession, error) {
 }
 
 // readSmtpSession connects to addr, reads the greeting, sends EHLO, and quits.
-// It sends nothing else: no STARTTLS, no AUTH, no mail.
+// It sends nothing else: no STARTTLS, no AUTH, no mail. It connects again after a
+// temporary refusal: the TLS probes of the same server can use up its connection
+// limit.
 func readSmtpSession(proto, addr string, dialTimeout time.Duration) (*smtpSession, error) {
+	return starttls.Retry(func() (*smtpSession, error) {
+		return readSmtpSessionOnce(proto, addr, dialTimeout)
+	}, nil)
+}
+
+func readSmtpSessionOnce(proto, addr string, dialTimeout time.Duration) (*smtpSession, error) {
 	conn, err := net.DialTimeout(proto, addr, dialTimeout)
 	if err != nil {
 		return nil, llx.Unavailable(err)
@@ -147,6 +155,10 @@ func smtpExchange(tp *textproto.Conn, ehlo string) (*smtpSession, error) {
 		var replyErr *textproto.Error
 		if !errors.As(err, &replyErr) {
 			return nil, llx.Unavailable(err)
+		}
+		if replyErr.Code == 421 {
+			// The server ends the session, which says nothing about EHLO.
+			return nil, llx.Unavailable(errors.Wrap(err, "the SMTP server refused the session"))
 		}
 		// a server that rejects EHLO advertises no extensions
 	}

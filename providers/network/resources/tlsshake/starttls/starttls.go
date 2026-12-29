@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/textproto"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -76,12 +77,17 @@ type temporaryRefusal struct{ error }
 
 func (e temporaryRefusal) Unwrap() error { return e.error }
 
-// IsTemporary reports whether err is an ErrRefused that the server marked as
+// IsTemporary reports whether err is a refusal that the server marked as
 // temporary: a 4xx reply (RFC 5321 section 4.2.1), such as 421 from a server
-// that has reached its connection limit.
+// that has reached its connection limit. err is an ErrRefused, or wraps the
+// textproto.Error of a client that reads the replies with net/textproto.
 func IsTemporary(err error) bool {
 	var t temporaryRefusal
-	return errors.As(err, &t)
+	if errors.As(err, &t) {
+		return true
+	}
+	var reply *textproto.Error
+	return errors.As(err, &reply) && reply.Code/100 == 4
 }
 
 // RetryDelays are the waits before Retry connects again. Exim accepts 20
@@ -90,11 +96,11 @@ func IsTemporary(err error) bool {
 // open at a time. A var so tests can shorten it.
 var RetryDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second}
 
-// Retry calls dial, which connects and runs an upgrade, again after a
+// Retry calls dial, which connects and starts a session, again after a
 // temporary refusal. Once the attempts are used up it sets exhausted: the
 // server then refuses for another reason than the caller's own connections,
 // and callers that share exhausted stop waiting for it. It may be nil.
-func Retry(dial func() (net.Conn, error), exhausted *atomic.Bool) (net.Conn, error) {
+func Retry[T any](dial func() (T, error), exhausted *atomic.Bool) (T, error) {
 	for _, delay := range RetryDelays {
 		conn, err := dial()
 		if err == nil || !IsTemporary(err) || (exhausted != nil && exhausted.Load()) {
