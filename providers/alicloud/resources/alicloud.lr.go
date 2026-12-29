@@ -2290,6 +2290,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.securitygroup.permissions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsSecuritygroup).GetPermissions()).ToDataRes(types.Array(types.Resource("alicloud.ecs.securitygroup.permission")))
 	},
+	"alicloud.ecs.securitygroup.innerAccessPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsSecuritygroup).GetInnerAccessPolicy()).ToDataRes(types.String)
+	},
 	"alicloud.ecs.securitygroup.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsSecuritygroup).GetInstances()).ToDataRes(types.Array(types.Resource("alicloud.ecs.instance")))
 	},
@@ -3531,6 +3534,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.oss.buckets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOss).GetBuckets()).ToDataRes(types.Array(types.Resource("alicloud.oss.bucket")))
+	},
+	"alicloud.oss.blockPublicAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOss).GetBlockPublicAccess()).ToDataRes(types.Bool)
 	},
 	"alicloud.oss.bucket.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOssBucket).GetName()).ToDataRes(types.String)
@@ -12355,6 +12361,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudEcsSecuritygroup).Permissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.ecs.securitygroup.innerAccessPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsSecuritygroup).InnerAccessPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"alicloud.ecs.securitygroup.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsSecuritygroup).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -14097,6 +14107,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.oss.buckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudOss).Buckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.blockPublicAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOss).BlockPublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.oss.bucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -28015,7 +28029,7 @@ func (c *mqlAlicloudEcsKeypair) GetTags() *plugin.TValue[map[string]any] {
 type mqlAlicloudEcsSecuritygroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAlicloudEcsSecuritygroupInternal it will be used here
+	mqlAlicloudEcsSecuritygroupInternal
 	SecurityGroupId   plugin.TValue[string]
 	SecurityGroupName plugin.TValue[string]
 	Description       plugin.TValue[string]
@@ -28028,6 +28042,7 @@ type mqlAlicloudEcsSecuritygroup struct {
 	ResourceGroup     plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
 	Tags              plugin.TValue[map[string]any]
 	Permissions       plugin.TValue[[]any]
+	InnerAccessPolicy plugin.TValue[string]
 	Instances         plugin.TValue[[]any]
 }
 
@@ -28149,6 +28164,12 @@ func (c *mqlAlicloudEcsSecuritygroup) GetPermissions() *plugin.TValue[[]any] {
 		}
 
 		return c.permissions()
+	})
+}
+
+func (c *mqlAlicloudEcsSecuritygroup) GetInnerAccessPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InnerAccessPolicy, func() (string, error) {
+		return c.innerAccessPolicy()
 	})
 }
 
@@ -31915,7 +31936,8 @@ type mqlAlicloudOss struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAlicloudOssInternal it will be used here
-	Buckets plugin.TValue[[]any]
+	Buckets           plugin.TValue[[]any]
+	BlockPublicAccess plugin.TValue[bool]
 }
 
 // createAlicloudOss creates a new instance of this resource
@@ -31968,6 +31990,12 @@ func (c *mqlAlicloudOss) GetBuckets() *plugin.TValue[[]any] {
 		}
 
 		return c.buckets()
+	})
+}
+
+func (c *mqlAlicloudOss) GetBlockPublicAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BlockPublicAccess, func() (bool, error) {
+		return c.blockPublicAccess()
 	})
 }
 
