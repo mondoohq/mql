@@ -15214,8 +15214,13 @@ private gcp.project.workbenchService {
 // (disablePublicIp), whether proxy access to the Jupyter UI is turned off,
 // whether deletion protection is enabled, who owns the instance, and the
 // health state of the notebook agent (HEALTHY, UNHEALTHY,
-// AGENT_NOT_INSTALLED, or AGENT_NOT_RUNNING). The Compute Engine configuration, including network
-// interfaces and disks, is exposed through gceSetup.
+// AGENT_NOT_INSTALLED, or AGENT_NOT_RUNNING). Hardening of the VM is
+// queryable through secureBootEnabled, vtpmEnabled,
+// integrityMonitoringEnabled, kmsKeys, networkTags and serviceAccountScopes,
+// and the notebook restrictions through rootAccessDisabled, terminalDisabled,
+// fileDownloadsDisabled, nbconvertDisabled and idleTimeoutSeconds. The
+// Compute Engine configuration, including network interfaces and disks, is
+// exposed through gceSetup.
 private gcp.project.workbenchService.instance @defaults("name state healthState") {
   // Project ID
   projectId string
@@ -15264,6 +15269,54 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   networks() []gcp.project.computeService.network
   // Subnetworks the instance VM's network interfaces attach to
   subnetworks() []gcp.project.computeService.subnetwork
+  // OAuth scopes granted to the service accounts of the instance VM
+  serviceAccountScopes []string
+  // Network tags on the instance VM, which firewall rules and routes select on
+  networkTags []string
+  // Whether Secure Boot is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  secureBootEnabled bool
+  // Whether a virtual Trusted Platform Module is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  vtpmEnabled bool
+  // Whether Shielded VM integrity monitoring is enabled on the instance VM
+  //
+  // Null when the API returns no Shielded VM settings for the instance.
+  integrityMonitoringEnabled bool
+  // Confidential Computing technology of the instance VM
+  //
+  // For example SEV. Null when the instance is not a Confidential VM.
+  confidentialInstanceType string
+  // Customer-managed KMS keys that encrypt the boot and data disks (empty when Google-managed)
+  kmsKeys() []gcp.project.kmsService.keyring.cryptokey
+  // Whether root access to the notebook is turned off
+  //
+  // Read from the `notebook-disable-root` key of the VM metadata. Null when
+  // the key is not set or holds a value other than true or false.
+  rootAccessDisabled bool
+  // Whether the JupyterLab terminal is turned off
+  //
+  // Read from the `notebook-disable-terminal` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  terminalDisabled bool
+  // Whether downloading files from JupyterLab is turned off
+  //
+  // Read from the `notebook-disable-downloads` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  fileDownloadsDisabled bool
+  // Whether exporting notebooks with nbconvert is turned off
+  //
+  // Read from the `notebook-disable-nbconvert` key of the VM metadata. Null
+  // when the key is not set or holds a value other than true or false.
+  nbconvertDisabled bool
+  // Seconds of inactivity after which the instance shuts down
+  //
+  // Read from the `idle-timeout-seconds` key of the VM metadata. Null when
+  // the key is not set or is not a number, which means no idle shutdown is
+  // configured in the metadata.
+  idleTimeoutSeconds int
   // Instance creation time
   createTime time
   // Instance last update time

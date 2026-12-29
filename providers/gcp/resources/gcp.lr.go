@@ -16006,6 +16006,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetSubnetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.subnetwork")))
 	},
+	"gcp.project.workbenchService.instance.serviceAccountScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetServiceAccountScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.workbenchService.instance.networkTags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetNetworkTags()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.workbenchService.instance.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.vtpmEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetVtpmEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.integrityMonitoringEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIntegrityMonitoringEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.confidentialInstanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetConfidentialInstanceType()).ToDataRes(types.String)
+	},
+	"gcp.project.workbenchService.instance.kmsKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetKmsKeys()).ToDataRes(types.Array(types.Resource("gcp.project.kmsService.keyring.cryptokey")))
+	},
+	"gcp.project.workbenchService.instance.rootAccessDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetRootAccessDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.terminalDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetTerminalDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.fileDownloadsDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetFileDownloadsDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.nbconvertDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetNbconvertDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.workbenchService.instance.idleTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIdleTimeoutSeconds()).ToDataRes(types.Int)
+	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetCreateTime()).ToDataRes(types.Time)
 	},
@@ -44079,6 +44115,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.workbenchService.instance.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.serviceAccountScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ServiceAccountScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.networkTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).NetworkTags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.vtpmEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).VtpmEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.integrityMonitoringEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).IntegrityMonitoringEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.confidentialInstanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).ConfidentialInstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.kmsKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).KmsKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.rootAccessDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).RootAccessDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.terminalDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).TerminalDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.fileDownloadsDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).FileDownloadsDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.nbconvertDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).NbconvertDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.idleTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).IdleTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"gcp.project.workbenchService.instance.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -102723,6 +102807,18 @@ type mqlGcpProjectWorkbenchServiceInstance struct {
 	ServiceAccounts                  plugin.TValue[[]any]
 	Networks                         plugin.TValue[[]any]
 	Subnetworks                      plugin.TValue[[]any]
+	ServiceAccountScopes             plugin.TValue[[]any]
+	NetworkTags                      plugin.TValue[[]any]
+	SecureBootEnabled                plugin.TValue[bool]
+	VtpmEnabled                      plugin.TValue[bool]
+	IntegrityMonitoringEnabled       plugin.TValue[bool]
+	ConfidentialInstanceType         plugin.TValue[string]
+	KmsKeys                          plugin.TValue[[]any]
+	RootAccessDisabled               plugin.TValue[bool]
+	TerminalDisabled                 plugin.TValue[bool]
+	FileDownloadsDisabled            plugin.TValue[bool]
+	NbconvertDisabled                plugin.TValue[bool]
+	IdleTimeoutSeconds               plugin.TValue[int64]
 	CreateTime                       plugin.TValue[*time.Time]
 	UpdateTime                       plugin.TValue[*time.Time]
 	UpgradeHistory                   plugin.TValue[[]any]
@@ -102889,6 +102985,66 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetSubnetworks() *plugin.TValue[
 
 		return c.subnetworks()
 	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetServiceAccountScopes() *plugin.TValue[[]any] {
+	return &c.ServiceAccountScopes
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetNetworkTags() *plugin.TValue[[]any] {
+	return &c.NetworkTags
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetSecureBootEnabled() *plugin.TValue[bool] {
+	return &c.SecureBootEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetVtpmEnabled() *plugin.TValue[bool] {
+	return &c.VtpmEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetIntegrityMonitoringEnabled() *plugin.TValue[bool] {
+	return &c.IntegrityMonitoringEnabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetConfidentialInstanceType() *plugin.TValue[string] {
+	return &c.ConfidentialInstanceType
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetKmsKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmsKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "kmsKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmsKeys()
+	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetRootAccessDisabled() *plugin.TValue[bool] {
+	return &c.RootAccessDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetTerminalDisabled() *plugin.TValue[bool] {
+	return &c.TerminalDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetFileDownloadsDisabled() *plugin.TValue[bool] {
+	return &c.FileDownloadsDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetNbconvertDisabled() *plugin.TValue[bool] {
+	return &c.NbconvertDisabled
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetIdleTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.IdleTimeoutSeconds
 }
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetCreateTime() *plugin.TValue[*time.Time] {
