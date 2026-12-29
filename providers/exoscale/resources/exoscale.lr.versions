@@ -151,7 +151,9 @@ exoscale.dbaas.service.kafkaCertificateAuthenticationEnabled 14.3.3
 exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedAudience 14.2.1
 exoscale.dbaas.service.kafkaOauthbearerAllowUnverifiedIssuer 14.2.1
 exoscale.dbaas.service.kafkaSaslAuthenticationEnabled 14.3.3
+exoscale.dbaas.service.kafkaSchemaRegistryAcls 14.4.1
 exoscale.dbaas.service.kafkaSettings 14.2.1
+exoscale.dbaas.service.kafkaTopicAcls 14.4.1
 exoscale.dbaas.service.lastBackupAt 14.3.3
 exoscale.dbaas.service.maintenanceDow 14.0.0
 exoscale.dbaas.service.maintenanceTime 14.0.0
@@ -166,6 +168,9 @@ exoscale.dbaas.service.nodeCpuCount 14.0.0
 exoscale.dbaas.service.nodeMemory 14.0.0
 exoscale.dbaas.service.nodeStates 14.3.3
 exoscale.dbaas.service.notifications 14.3.3
+exoscale.dbaas.service.opensearchAcls 14.4.1
+exoscale.dbaas.service.opensearchAclsEnabled 14.4.1
+exoscale.dbaas.service.opensearchExtendedAclsEnabled 14.4.1
 exoscale.dbaas.service.opensearchSettings 14.3.3
 exoscale.dbaas.service.organization 14.1.3
 exoscale.dbaas.service.pendingUpdate 14.3.3

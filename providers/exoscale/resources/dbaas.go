@@ -37,6 +37,12 @@ type mqlExoscaleDbaasServiceInternal struct {
 	// null.
 	maintenanceKnown bool
 	cacheUpdates     []v3.DBAASServiceUpdate
+	// Access control lists, read with their own API call; cacheAcls holds the
+	// ACL fields by name once aclDone is set.
+	aclLock   sync.Mutex
+	aclDone   bool
+	aclErr    error
+	cacheAcls map[string]*llx.RawData
 }
 
 func dbaasMqlID(zone, name string) string {
@@ -652,6 +658,171 @@ func nodeStateDicts(nodes []v3.DBAASNodeState) []any {
 		})
 	}
 	return out
+}
+
+// dbaasAcls is the access control configuration of a service. Only OpenSearch
+// and Kafka have one, each with its own GET operation.
+type dbaasAcls struct {
+	opensearch *v3.DBAASOpensearchAclConfig
+	kafka      *v3.DBAASKafkaAcls
+}
+
+// fetchDbaasAcls reads the ACL configuration of an OpenSearch or Kafka
+// service. Any other service type has none: it makes no call and returns nil.
+func fetchDbaasAcls(c *v3.Client, serviceType, name string) (*dbaasAcls, string, error) {
+	switch serviceType {
+	case "opensearch":
+		a, err := c.GetDBAASOpensearchAclConfig(ctx(), name)
+		if err != nil {
+			return nil, "get-dbaas-opensearch-acl-config", err
+		}
+		if a == nil {
+			a = &v3.DBAASOpensearchAclConfig{}
+		}
+		return &dbaasAcls{opensearch: a}, "", nil
+	case "kafka":
+		a, err := c.GetDBAASKafkaAclConfig(ctx(), name)
+		if err != nil {
+			return nil, "get-dbaas-kafka-acl-config", err
+		}
+		if a == nil {
+			a = &v3.DBAASKafkaAcls{}
+		}
+		return &dbaasAcls{kafka: a}, "", nil
+	}
+	return nil, "", nil
+}
+
+// aclFields computes the ACL fields from the configuration, keyed by field
+// name. Fields of another engine are absent, which reads as null: a service
+// without ACLs must not read as one whose ACLs are off or empty.
+func aclFields(a *dbaasAcls) map[string]*llx.RawData {
+	out := map[string]*llx.RawData{}
+	if a == nil {
+		return out
+	}
+	if o := a.opensearch; o != nil {
+		out["opensearchAclsEnabled"] = llx.BoolDataPtr(o.AclEnabled)
+		out["opensearchExtendedAclsEnabled"] = llx.BoolDataPtr(o.ExtendedAclEnabled)
+		// One entry per rule, so a rule is matched without a nested query.
+		rules := []any{}
+		for _, u := range o.Acls {
+			for _, rule := range u.Rules {
+				rules = append(rules, map[string]any{
+					"username":   string(u.Username),
+					"index":      rule.Index,
+					"permission": stringOrNil(string(rule.Permission)).Value,
+				})
+			}
+		}
+		out["opensearchAcls"] = llx.ArrayData(rules, types.Dict)
+	}
+	if k := a.kafka; k != nil {
+		topics := make([]any, 0, len(k.TopicAcl))
+		for _, e := range k.TopicAcl {
+			topics = append(topics, map[string]any{
+				"id":         stringOrNil(string(e.ID)).Value,
+				"username":   e.Username,
+				"topic":      e.Topic,
+				"permission": string(e.Permission),
+			})
+		}
+		out["kafkaTopicAcls"] = llx.ArrayData(topics, types.Dict)
+		registry := make([]any, 0, len(k.SchemaRegistryAcl))
+		for _, e := range k.SchemaRegistryAcl {
+			registry = append(registry, map[string]any{
+				"id":         stringOrNil(string(e.ID)).Value,
+				"username":   e.Username,
+				"resource":   e.Resource,
+				"permission": string(e.Permission),
+			})
+		}
+		out["kafkaSchemaRegistryAcls"] = llx.ArrayData(registry, types.Dict)
+	}
+	return out
+}
+
+// aclField reads the ACL configuration once and returns the named field; nil
+// for a field the service type does not have.
+func (r *mqlExoscaleDbaasService) aclField(name string) (*llx.RawData, error) {
+	r.aclLock.Lock()
+	defer r.aclLock.Unlock()
+	if !r.aclDone {
+		r.aclDone = true
+		r.cacheAcls, r.aclErr = r.fetchAclFields()
+	}
+	if r.aclErr != nil {
+		return nil, r.aclErr
+	}
+	return r.cacheAcls[name], nil
+}
+
+func (r *mqlExoscaleDbaasService) fetchAclFields() (map[string]*llx.RawData, error) {
+	if !dbaasTypeHasAcls(r.Type.Data) {
+		return aclFields(nil), nil
+	}
+	z, ok, err := zoneByName(r.MqlRuntime, r.Zone.Data)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("exoscale.dbaas.service %s: zone %q is not queried by this connection", r.Name.Data, r.Zone.Data)
+	}
+	a, op, err := fetchDbaasAcls(conn(r.MqlRuntime).ZoneClient(z), r.Type.Data, r.Name.Data)
+	if err != nil {
+		return nil, classifyError(err, op)
+	}
+	return aclFields(a), nil
+}
+
+// dbaasTypeHasAcls reports the service types with an ACL configuration.
+func dbaasTypeHasAcls(serviceType string) bool {
+	return serviceType == "opensearch" || serviceType == "kafka"
+}
+
+func (r *mqlExoscaleDbaasService) opensearchAclsEnabled() (bool, error) {
+	d, err := r.aclField("opensearchAclsEnabled")
+	if err != nil {
+		return false, err
+	}
+	setFromRaw(&r.OpensearchAclsEnabled, d)
+	return r.OpensearchAclsEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) opensearchExtendedAclsEnabled() (bool, error) {
+	d, err := r.aclField("opensearchExtendedAclsEnabled")
+	if err != nil {
+		return false, err
+	}
+	setFromRaw(&r.OpensearchExtendedAclsEnabled, d)
+	return r.OpensearchExtendedAclsEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) opensearchAcls() ([]any, error) {
+	d, err := r.aclField("opensearchAcls")
+	if err != nil {
+		return nil, err
+	}
+	setFromRaw(&r.OpensearchAcls, d)
+	return r.OpensearchAcls.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaTopicAcls() ([]any, error) {
+	d, err := r.aclField("kafkaTopicAcls")
+	if err != nil {
+		return nil, err
+	}
+	setFromRaw(&r.KafkaTopicAcls, d)
+	return r.KafkaTopicAcls.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaSchemaRegistryAcls() ([]any, error) {
+	d, err := r.aclField("kafkaSchemaRegistryAcls")
+	if err != nil {
+		return nil, err
+	}
+	setFromRaw(&r.KafkaSchemaRegistryAcls, d)
+	return r.KafkaSchemaRegistryAcls.Data, nil
 }
 
 func dbaasPendingUpdateArgs(serviceID string, index int, u v3.DBAASServiceUpdate) map[string]*llx.RawData {
