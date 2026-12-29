@@ -3196,10 +3196,38 @@ private openstack.containerinfra.cluster @defaults("id name status nodeCount mas
   discoveryUrl string
   // Labels (key/value tuning and feature flags) applied to the cluster
   labels map[string]string
+  // Address ranges allowed to reach the Kubernetes API load balancer (label `master_lb_allowed_cidrs`)
+  //
+  // Empty when the label is not set, which leaves the load balancer open to every
+  // address. The label only takes effect when `masterLbEnabled` is true.
+  apiAllowedCidrs []string
+  // Whether the Kubernetes API load balancer gets a floating IP (label `master_lb_floating_ip_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`. Magnum then
+  // falls back to `floatingIpEnabled`. The label only takes effect when
+  // `masterLbEnabled` is true.
+  masterLbFloatingIpEnabled bool
+  // Whether Kubernetes authenticates and authorizes users through Keystone (label `keystone_auth_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  keystoneAuthEnabled bool
+  // Whether the Kubernetes dashboard is deployed in the cluster (label `kube_dashboard_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  kubeDashboardEnabled bool
+  // Whether failed nodes are repaired automatically (label `auto_healing_enabled`)
+  //
+  // Null when the label is not set or is not `true` or `false`, so the default
+  // of the Magnum release applies.
+  autoHealingEnabled bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
   updatedAt time
+  // Internet-exposure summary for the cluster's Kubernetes API endpoint
+  exposure() openstack.containerinfra.cluster.exposure
   // Template the cluster was created from
   clusterTemplate() openstack.containerinfra.clusterTemplate
   // SSH key pair injected into the nodes
@@ -3235,6 +3263,39 @@ private openstack.containerinfra.cluster @defaults("id name status nodeCount mas
   // authority is not readable, an error when Magnum returns a certificate that
   // does not parse.
   caCertificate() network.certificate
+}
+
+// OpenStack Magnum cluster Kubernetes API internet exposure
+//
+// Summary of whether the Kubernetes API endpoint of a Magnum cluster is
+// reachable from the public internet, judged from the cluster's API address,
+// its floating IP settings and the address ranges allowed on the API load
+// balancer. Each answer is null when the cluster does not report enough to
+// decide, so a null is never a statement that the endpoint is closed.
+private openstack.containerinfra.cluster.exposure @defaults("internetReachable publiclyAccessible") {
+  // Whether the API endpoint is reachable from the internet
+  //
+  // True when the endpoint is publicly accessible and `openToWorld` is true.
+  // False when either one is false. Null when neither is false and at least
+  // one is unknown.
+  internetReachable bool
+  // Whether the API endpoint has a public edge
+  //
+  // True when the cluster assigns a floating IP to the endpoint, when the API
+  // address is a floating IP of the project, or when it is a public IP
+  // address. False only when no floating IP is assigned and the API address is
+  // a private IP address. Null otherwise, for example when the cluster has no
+  // API address yet or reports a host name.
+  publiclyAccessible bool
+  // Whether the API load balancer accepts connections from the internet
+  //
+  // True when `apiAllowedCidrs` is empty or its entries, taken together, admit
+  // the internet. Null when the cluster has no API load balancer
+  // (`masterLbEnabled` is false), since the security groups of the master
+  // nodes decide then, and when an entry cannot be read.
+  openToWorld bool
+  // Floating (public) IPs of the project whose address is the API address
+  floatingIps []openstack.floatingIp
 }
 
 // OpenStack Magnum cluster template
@@ -3435,6 +3496,22 @@ private openstack.baremetal.node @defaults("id name provisionState powerState ma
   deployInterface string
   // Network interface driver (for example `flat` or `neutron`)
   networkInterface string
+  // Management interface driver (for example `ipmitool` or `redfish`)
+  //
+  // The protocol Ironic uses to reach the node's baseboard management controller for
+  // boot device and firmware operations.
+  managementInterface string
+  // Power interface driver (for example `ipmitool` or `redfish`)
+  //
+  // The protocol Ironic uses to reach the node's baseboard management controller for
+  // power control.
+  powerInterface string
+  // Names of the driver settings configured on the node, sorted
+  //
+  // Only the setting names, for example `ipmi_address` or `redfish_verify_ca`. The
+  // values are never read into the result, because they hold the management
+  // controller's address and credentials.
+  driverInfoKeys []string
   // Traits advertised by the node for scheduling
   traits []string
   // UUID of the Nova instance deployed on this node; empty when the node is not in use
