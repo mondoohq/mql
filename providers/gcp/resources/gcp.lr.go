@@ -17047,6 +17047,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetAccelerators()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.accelerator")))
 	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.nics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetNics()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance.networkInterface")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.networks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetNetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.network")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.subnetworks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetSubnetworks()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.subnetwork")))
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.usesDefaultServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetUsesDefaultServiceAccount()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasFullCloudPlatformScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetHasFullCloudPlatformScope()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.blockProjectSshKeysEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetBlockProjectSshKeysEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.osLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetOsLoginEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.serialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).GetSerialPortEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.cloudDeployService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudDeployService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -45508,6 +45535,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.instanceTemplate.instanceProperties.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.nics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Nics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.networks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Networks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.subnetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).Subnetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.usesDefaultServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).UsesDefaultServiceAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.hasFullCloudPlatformScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).HasFullCloudPlatformScope, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.blockProjectSshKeysEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).BlockProjectSshKeysEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.osLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).OsLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instanceTemplate.instanceProperties.serialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties).SerialPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudDeployService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -106151,7 +106214,7 @@ func (c *mqlGcpProjectComputeServiceInstanceTemplate) GetCreationTimestamp() *pl
 type mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectComputeServiceInstanceTemplateInstancePropertiesInternal it will be used here
+	mqlGcpProjectComputeServiceInstanceTemplateInstancePropertiesInternal
 	MachineType                 plugin.TValue[string]
 	CanIpForward                plugin.TValue[bool]
 	MinCpuPlatform              plugin.TValue[string]
@@ -106172,6 +106235,15 @@ type mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties struct {
 	Disks                       plugin.TValue[[]any]
 	NetworkInterfaces           plugin.TValue[[]any]
 	Accelerators                plugin.TValue[[]any]
+	Nics                        plugin.TValue[[]any]
+	Networks                    plugin.TValue[[]any]
+	Subnetworks                 plugin.TValue[[]any]
+	HasPublicIp                 plugin.TValue[bool]
+	UsesDefaultServiceAccount   plugin.TValue[bool]
+	HasFullCloudPlatformScope   plugin.TValue[bool]
+	BlockProjectSshKeysEnabled  plugin.TValue[bool]
+	OsLoginEnabled              plugin.TValue[bool]
+	SerialPortEnabled           plugin.TValue[bool]
 }
 
 // createGcpProjectComputeServiceInstanceTemplateInstanceProperties creates a new instance of this resource
@@ -106284,6 +106356,78 @@ func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNetwo
 
 func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetAccelerators() *plugin.TValue[[]any] {
 	return &c.Accelerators
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNics() *plugin.TValue[[]any] {
+	return &c.Nics
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetNetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Networks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instanceTemplate.instanceProperties", c.__id, "networks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networks()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetSubnetworks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnetworks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instanceTemplate.instanceProperties", c.__id, "subnetworks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnetworks()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetHasPublicIp() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasPublicIp, func() (bool, error) {
+		return c.hasPublicIp()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetUsesDefaultServiceAccount() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesDefaultServiceAccount, func() (bool, error) {
+		return c.usesDefaultServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetHasFullCloudPlatformScope() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasFullCloudPlatformScope, func() (bool, error) {
+		return c.hasFullCloudPlatformScope()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetBlockProjectSshKeysEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BlockProjectSshKeysEnabled, func() (bool, error) {
+		return c.blockProjectSshKeysEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetOsLoginEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OsLoginEnabled, func() (bool, error) {
+		return c.osLoginEnabled()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstanceTemplateInstanceProperties) GetSerialPortEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SerialPortEnabled, func() (bool, error) {
+		return c.serialPortEnabled()
+	})
 }
 
 // mqlGcpProjectCloudDeployService for the gcp.project.cloudDeployService resource
