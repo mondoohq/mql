@@ -21,7 +21,7 @@ import (
 )
 
 func (t *mqlTerraformPlan) id() (string, error) {
-	return "terraform.plan", nil
+	return connection.PlanResourceID, nil
 }
 
 func initTerraformPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -52,6 +52,7 @@ func initTerraformPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 			"complete":         llx.BoolData(false),
 			"timestamp":        llx.NilData,
 			"variables":        llx.ArrayData([]any{}, types.Resource("terraform.plan.variable")),
+			"workspace":        llx.StringData(conn.Workspace()),
 		}, nil, nil
 	}
 
@@ -61,6 +62,7 @@ func initTerraformPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["errored"] = llx.BoolDataPtr(plan.Errored)
 	args["complete"] = llx.BoolDataPtr(plan.Complete)
 	args["timestamp"] = llx.TimeDataPtr(planTimestamp(plan.Timestamp))
+	args["workspace"] = llx.StringData(conn.Workspace())
 	args["variables"] = llx.ArrayData(
 		variablesToArrayInterface(runtime, plan.Variables),
 		types.Resource("terraform.plan.variable"),

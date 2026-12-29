@@ -91,6 +91,7 @@ terraform.plan.deferredChange.resourceChange 14.0.20
 terraform.plan.deferredChanges 14.0.20
 terraform.plan.errored 11.1.0
 terraform.plan.formatVersion 9.0.0
+terraform.plan.hclSource 14.2.2
 terraform.plan.outputChange 14.0.20
 terraform.plan.outputChange.actions 14.0.20
 terraform.plan.outputChange.after 14.0.20
@@ -129,6 +130,7 @@ terraform.plan.variable 11.1.0
 terraform.plan.variable.name 11.1.0
 terraform.plan.variable.value 11.1.0
 terraform.plan.variables 11.1.0
+terraform.plan.workspace 14.2.2
 terraform.providers 9.0.0
 terraform.resources 11.1.50
 terraform.resources.list 11.1.50
@@ -154,6 +156,7 @@ terraform.settings.requiredProvider.version 11.1.92
 terraform.settings.requiredProviders 9.0.0
 terraform.state 9.0.0
 terraform.state.formatVersion 9.0.0
+terraform.state.hclSource 14.2.2
 terraform.state.lineage 14.2.2
 terraform.state.module 9.0.0
 terraform.state.module.address 9.0.0
@@ -183,5 +186,6 @@ terraform.state.resources 9.0.0
 terraform.state.rootModule 9.0.0
 terraform.state.serial 14.2.2
 terraform.state.terraformVersion 9.0.0
+terraform.state.workspace 14.2.2
 terraform.tfvars 9.0.0
 terraform.variables 9.0.0

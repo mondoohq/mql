@@ -36,6 +36,12 @@ type Connection struct {
 	plan            *Plan
 	closer          func()
 
+	// hclSource is the root module a state or plan was applied from, nil
+	// when the scan named none. workspace is the workspace of a state or
+	// plan, empty for other connections.
+	hclSource *HclSource
+	workspace string
+
 	// cloneRoot is the directory a git connection cloned into. It is empty for
 	// connections that read a path the user gave.
 	cloneRoot string
@@ -278,4 +284,16 @@ func (c *Connection) State() (*State, error) {
 
 func (c *Connection) Plan() (*Plan, error) {
 	return c.plan, nil
+}
+
+// HclSource is the root module a state or plan was applied from, nil when the
+// scan named none.
+func (c *Connection) HclSource() *HclSource {
+	return c.hclSource
+}
+
+// Workspace is the workspace of a state or plan, empty for an HCL
+// configuration.
+func (c *Connection) Workspace() string {
+	return c.workspace
 }

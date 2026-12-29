@@ -73,11 +73,36 @@ Root modules (experimental):
     cnspec shell terraform ./infra --root-modules live/prod,live/staging \
       -c "terraform.rootModules { dir blocks { address } }"
 
+State and plan origin (experimental):
+  A state or plan does not say which configuration it was applied from, or in
+  which workspace. Name the root module with --hcl-source and the workspace
+  with --workspace (default "default"). terraform.state.hclSource and
+  terraform.plan.hclSource then lead to the configuration asset, and the
+  root module is terraform.rootModules.where(dir == ...) on it.
+
+  --hcl-source takes the root module's directory. Inside a git checkout the
+  configuration is the repository root and the root module is the directory's
+  path in the repository; outside one it is the directory itself, root module
+  ".". A git URL names the repository, with the root module after //:
+
+    cnspec scan terraform state prod.json --hcl-source ./infra/live/prod --workspace prod
+    cnspec scan terraform state prod.json --hcl-source https://github.com/org/repo//live/prod
+
+  When the configuration was scanned at another directory, name that
+  directory and the root module in it, in either of two equivalent forms:
+
+    cnspec scan terraform state prod.json --hcl-source ./infra//live/prod
+    cnspec scan terraform state prod.json --hcl-source ./infra --root-module live/prod
+
+  An automated caller can name the configuration by the MRN of its asset, and
+  the root module in it with --root-module.
+
 Examples:
   cnspec shell terraform <PATH-TO-HCL-DIRECTORY>
   cnspec scan terraform <PATH-TO-HCL-FILE>
   cnspec scan terraform plan <PATH-TO-PLAN-JSON>
   cnspec scan terraform state <PATH-TO-STATE-JSON>
+  cnspec scan terraform state <PATH-TO-STATE-JSON> --hcl-source <ROOT-MODULE-DIRECTORY> --workspace <WORKSPACE>
 `,
 			MinArgs:   1,
 			MaxArgs:   2,
@@ -118,11 +143,36 @@ Root modules (experimental):
     cnspec shell opentofu ./infra --root-modules live/prod,live/staging \
       -c "terraform.rootModules { dir blocks { address } }"
 
+State and plan origin (experimental):
+  A state or plan does not say which configuration it was applied from, or in
+  which workspace. Name the root module with --hcl-source and the workspace
+  with --workspace (default "default"). terraform.state.hclSource and
+  terraform.plan.hclSource then lead to the configuration asset, and the
+  root module is terraform.rootModules.where(dir == ...) on it.
+
+  --hcl-source takes the root module's directory. Inside a git checkout the
+  configuration is the repository root and the root module is the directory's
+  path in the repository; outside one it is the directory itself, root module
+  ".". A git URL names the repository, with the root module after //:
+
+    cnspec scan opentofu state prod.json --hcl-source ./infra/live/prod --workspace prod
+    cnspec scan opentofu state prod.json --hcl-source https://github.com/org/repo//live/prod
+
+  When the configuration was scanned at another directory, name that
+  directory and the root module in it, in either of two equivalent forms:
+
+    cnspec scan opentofu state prod.json --hcl-source ./infra//live/prod
+    cnspec scan opentofu state prod.json --hcl-source ./infra --root-module live/prod
+
+  An automated caller can name the configuration by the MRN of its asset, and
+  the root module in it with --root-module.
+
 Examples:
   cnspec shell opentofu <PATH-TO-HCL-DIRECTORY>
   cnspec scan opentofu <PATH-TO-HCL-FILE>
   cnspec scan opentofu plan <PATH-TO-PLAN-JSON>
   cnspec scan opentofu state <PATH-TO-STATE-JSON>
+  cnspec scan opentofu state <PATH-TO-STATE-JSON> --hcl-source <ROOT-MODULE-DIRECTORY> --workspace <WORKSPACE>
 `,
 			MinArgs:   1,
 			MaxArgs:   2,
@@ -169,6 +219,28 @@ func iacFlags() []plugin.Flag {
 			Desc: "Experimental: root modules of the configuration, as directories relative to the scanned directory, " +
 				"comma-separated (live/prod,live/staging). They replace the root modules found in the configuration. " +
 				"Ignored for plan and state files",
+			ConfigEntry: "-",
+		},
+		{
+			Long: connection.OptionHclSource,
+			Type: plugin.FlagType_String,
+			Desc: "Experimental: root module a state or plan was applied from: its directory, a git URL with the directory after // " +
+				"(https://github.com/org/repo//live/prod), or the MRN of the configuration's asset. " +
+				"DIR//SUB names the configuration DIR as it was scanned and the root module SUB in it",
+			ConfigEntry: "-",
+		},
+		{
+			Long: connection.OptionRootModule,
+			Type: plugin.FlagType_String,
+			Desc: "Experimental: root module of a state or plan, as one directory relative to the configuration --hcl-source names. " +
+				"Same as --hcl-source DIR//SUB",
+			ConfigEntry: "-",
+		},
+		{
+			Long:        connection.OptionWorkspace,
+			Type:        plugin.FlagType_String,
+			Default:     connection.DefaultWorkspace,
+			Desc:        "Experimental: workspace a state or plan belongs to",
 			ConfigEntry: "-",
 		},
 	}

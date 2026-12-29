@@ -42,11 +42,16 @@ func TestParseCLI_RootModules(t *testing.T) {
 		assert.False(t, ok)
 	})
 
-	t.Run("plan and state scans ignore it", func(t *testing.T) {
+	// One letter away from --root-module, which a plan or state scan takes,
+	// so it is refused there rather than ignored.
+	t.Run("plan and state scans refuse it", func(t *testing.T) {
 		for _, kind := range []string{"plan", "state"} {
-			opts := parse([]string{kind, "./file.json"}, "live/prod")
-			_, ok := opts[connection.OptionRootModules]
-			assert.False(t, ok, kind)
+			flags := map[string]*llx.Primitive{
+				connection.OptionRootModules: llx.ArrayPrimitiveT([]string{"live/prod"}, llx.StringPrimitive, types.String),
+			}
+			_, err := (&Service{Service: plugin.NewService()}).ParseCLI(&plugin.ParseCLIReq{Connector: "terraform", Args: []string{kind, "./file.json"}, Flags: flags})
+			require.Error(t, err, kind)
+			assert.Contains(t, err.Error(), "--root-module", kind)
 		}
 	})
 }
