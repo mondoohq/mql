@@ -1126,6 +1126,8 @@ private ovhcloud.cloud.project.loadBalancer @defaults("name region vipAddress") 
   flavorId string
   // Listeners of the load balancer
   listeners() []ovhcloud.cloud.project.loadBalancer.listener
+  // Pools of backend members the load balancer forwards to
+  pools() []ovhcloud.cloud.project.loadBalancer.pool
   // Time the load balancer was created
   createdAt time
   // Time the load balancer was last updated
@@ -1160,6 +1162,200 @@ private ovhcloud.cloud.project.loadBalancer.listener @defaults("name protocol po
   operatingStatus string
   // Provisioning status, for example `active`
   provisioningStatus string
+  // Identifier of the secret that holds the certificate, or null when the listener has none
+  certificateId string
+  // Pool that receives the requests no layer 7 policy sends elsewhere, or null when the listener has none
+  defaultPool() ovhcloud.cloud.project.loadBalancer.pool
+  // Layer 7 policies of the listener
+  l7Policies() []ovhcloud.cloud.project.loadBalancer.l7Policy
+}
+
+// Public Cloud load balancer pool
+//
+// A group of backend members a load balancer forwards requests to, with its
+// balancing `algorithm`, the `protocol` spoken to the members, its session
+// persistence, its `members` and its `healthMonitor`. A pool without a health
+// monitor keeps sending requests to members that stopped answering.
+private ovhcloud.cloud.project.loadBalancer.pool @defaults("name protocol algorithm") {
+  // Pool identifier
+  id string
+  // Pool name
+  name string
+  // Region of the pool, for example `GRA11`
+  region string
+  // Protocol the load balancer speaks to the members
+  //
+  // Values include `http`, `https`, `proxy`, `proxyV2`, `tcp`, `udp` and
+  // `sctp`. With `http` requests reach the members without TLS.
+  protocol string
+  // Balancing algorithm
+  //
+  // Values include `roundRobin`, `leastConnections` and `sourceIP`.
+  algorithm string
+  // Session persistence type
+  //
+  // Values include `sourceIP`, `httpCookie`, `appCookie` and `disabled`. Null
+  // when the pool has no session persistence setting.
+  sessionPersistenceType string
+  // Name of the application cookie used for session persistence, or null when none is set
+  sessionPersistenceCookieName string
+  // Operating status
+  //
+  // Values include `online`, `offline`, `degraded`, `draining`, `error` and
+  // `noMonitor`.
+  operatingStatus string
+  // Provisioning status
+  //
+  // Values include `active`, `creating`, `updating`, `deleting`, `deleted`
+  // and `error`.
+  provisioningStatus string
+  // Load balancer the pool belongs to
+  loadBalancer() ovhcloud.cloud.project.loadBalancer
+  // Listener the pool is attached to, or null when it is attached to none
+  listener() ovhcloud.cloud.project.loadBalancer.listener
+  // Health monitor that probes the members, or null when the pool has none
+  healthMonitor() ovhcloud.cloud.project.loadBalancer.healthMonitor
+  // Backend members of the pool
+  members() []ovhcloud.cloud.project.loadBalancer.pool.member
+}
+
+// Public Cloud load balancer pool member
+//
+// A backend server of a load balancer pool, with its address, port, weight and
+// operating status.
+private ovhcloud.cloud.project.loadBalancer.pool.member @defaults("name address protocolPort operatingStatus") {
+  // Member identifier
+  id string
+  // Member name
+  name string
+  // IP address of the member
+  address string
+  // Port the member receives requests on
+  protocolPort int
+  // Share of requests the member serves compared to the other members, or null when none is set
+  weight int
+  // Operating status
+  //
+  // Values include `online`, `offline`, `degraded`, `draining`, `error` and
+  // `noMonitor`. `noMonitor` means that no health monitor probes the member,
+  // so its health is not known.
+  operatingStatus string
+  // Provisioning status
+  //
+  // Values include `active`, `creating`, `updating`, `deleting`, `deleted`
+  // and `error`.
+  provisioningStatus string
+}
+
+// Public Cloud load balancer health monitor
+//
+// A probe that checks the members of one load balancer pool, with its type,
+// its timing and, for HTTP probes, the request it sends and the status codes
+// it accepts.
+private ovhcloud.cloud.project.loadBalancer.healthMonitor @defaults("name type delaySeconds") {
+  // Health monitor identifier
+  id string
+  // Health monitor name
+  name string
+  // Region of the health monitor, for example `GRA11`
+  region string
+  // Type of probe
+  //
+  // Values include `http`, `https`, `ping`, `tcp`, `tls-hello`, `udp-connect`
+  // and `sctp`.
+  type string
+  // Seconds between two probes of a member
+  delaySeconds int
+  // Seconds a probe waits for the member to answer
+  timeoutSeconds int
+  // Number of successful probes after which a member is online
+  maxRetries int
+  // Number of failed probes after which a member is in error, or null when none is set
+  maxRetriesDown int
+  // HTTP method of the probe, for example `GET`, or null when the probe is not an HTTP request
+  httpMethod string
+  // HTTP version of the probe, for example `1.1`, or null when none is set
+  httpVersion string
+  // URL path the probe requests, or null when the probe is not an HTTP request
+  httpUrlPath string
+  // Status codes that mark a member healthy, or null when the probe is not an HTTP request
+  //
+  // A single code such as `200`, a list such as `200, 202` or a range such as
+  // `200-204`.
+  httpExpectedCodes string
+  // Domain name the probe sends as HTTP Host header, or null when none is set
+  httpDomainName string
+  // Operating status
+  //
+  // Values include `online`, `offline`, `degraded`, `draining`, `error` and
+  // `noMonitor`.
+  operatingStatus string
+  // Provisioning status
+  //
+  // Values include `active`, `creating`, `updating`, `deleting`, `deleted`
+  // and `error`.
+  provisioningStatus string
+  // Pool whose members the health monitor probes
+  pool() ovhcloud.cloud.project.loadBalancer.pool
+}
+
+// Public Cloud load balancer layer 7 policy
+//
+// A rule set of a load balancer listener that rejects matching requests or
+// redirects them to a URL, a URL prefix or another pool. `redirectsToHttps`
+// is true for a policy that redirects to an `https://` address, and `rules`
+// lists the conditions a request has to meet for the policy to apply.
+private ovhcloud.cloud.project.loadBalancer.l7Policy @defaults("name action position") {
+  // Policy identifier
+  id string
+  // Policy name
+  name string
+  // Policy description
+  description string
+  // Region of the policy, for example `GRA11`
+  region string
+  // Action taken on a matching request
+  //
+  // Values include `redirectToURL`, `redirectPrefix`, `redirectToPool` and
+  // `reject`.
+  action string
+  // Position of the policy on the listener, starting at 1
+  position int
+  // URL matching requests are redirected to, or null when the action is not `redirectToURL`
+  redirectUrl string
+  // URL prefix matching requests are redirected to, or null when the action is not `redirectPrefix`
+  redirectPrefix string
+  // HTTP status code of the redirect, for example 301, or null when none is set
+  redirectHttpCode int
+  // Whether the policy redirects matching requests to an `https://` address
+  //
+  // False for a policy that rejects, redirects to a pool or redirects to
+  // another scheme. Null when the action is not known or the redirect has no
+  // target. It describes the target only: `rules` decide which requests the
+  // policy applies to.
+  redirectsToHttps bool
+  // Operating status
+  //
+  // Values include `online`, `offline`, `degraded`, `draining`, `error` and
+  // `noMonitor`.
+  operatingStatus string
+  // Provisioning status
+  //
+  // Values include `active`, `creating`, `updating`, `deleting`, `deleted`
+  // and `error`.
+  provisioningStatus string
+  // Listener the policy belongs to
+  listener() ovhcloud.cloud.project.loadBalancer.listener
+  // Pool matching requests are sent to, or null when the action is not `redirectToPool`
+  redirectPool() ovhcloud.cloud.project.loadBalancer.pool
+  // Conditions a request has to meet for the policy to apply
+  //
+  // Each entry has the rule `id`, its `ruleType` (values include `path`,
+  // `hostName`, `header`, `cookie` and `fileType`), its `compareType` (values
+  // include `equalTo`, `startsWith`, `endsWith`, `contains` and `regex`), the
+  // `key` and `value` it compares, whether the comparison is inverted
+  // (`invert`), and its `operatingStatus` and `provisioningStatus`.
+  rules() []dict
 }
 
 // Public Cloud gateway
