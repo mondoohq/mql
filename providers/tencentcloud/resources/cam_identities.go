@@ -327,7 +327,7 @@ func (r *mqlTencentcloudCamPolicy) document() (any, error) {
 	if err != nil {
 		return nil, classifyError(err, "cam:GetPolicy")
 	}
-	return parsePolicyDocument(&doc), nil
+	return parsePolicyDocument(&doc)
 }
 
 type mqlTencentcloudCamPolicyInternal struct {

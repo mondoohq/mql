@@ -171,10 +171,15 @@ func (r *mqlLdapUser) locked() (bool, error) {
 	}
 	pi, err := loadPolicies(r.MqlRuntime)
 	if err != nil {
-		return true, nil
+		return false, err
 	}
 	p, err := pi.effective(r.policyDN, r.Dn.Data)
-	if err != nil || p == nil {
+	if err != nil {
+		return false, err
+	}
+	if p == nil {
+		// No policy gives the lock a duration, so it holds until an
+		// administrator unlocks the account.
 		return true, nil
 	}
 	return ppolicyLockActive(*r.ppolicyLockedAt, p.LockoutDurationSeconds, time.Now()), nil
@@ -763,9 +768,17 @@ func (r *mqlLdapPasswordPolicy) users() ([]any, error) {
 	res := []any{}
 	for _, u := range users.Data {
 		user := u.(*mqlLdapUser)
-		// A user whose policy cannot be resolved is in effect for no policy
-		// this list knows.
-		if p, err := pi.effective(user.policyDN, user.Dn.Data); err == nil && p == r {
+		p, err := pi.effective(user.policyDN, user.Dn.Data)
+		if err != nil {
+			// A user that names another policy, or falls back to a default
+			// this policy is known not to be, does not belong here. When this
+			// policy can be the default, the list would be short.
+			if user.policyDN == "" && r.IsDefault.IsNull() {
+				return nil, err
+			}
+			continue
+		}
+		if p == r {
 			res = append(res, user)
 		}
 	}
