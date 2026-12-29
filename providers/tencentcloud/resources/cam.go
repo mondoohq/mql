@@ -6,7 +6,9 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -178,14 +180,25 @@ func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
 	}
 }
 
-// parsePolicyDocument decodes a JSON policy document. A missing document
-// decodes to nil, which the field reports as null. A malformed one is an error.
+// parsePolicyDocument decodes a JSON policy document, plain or URL-encoded. A
+// missing document decodes to nil, which the field reports as null. A
+// malformed one is an error.
 func parsePolicyDocument(doc *string) (any, error) {
-	if doc == nil || *doc == "" {
+	if doc == nil {
 		return nil, nil
 	}
+	raw := strings.TrimSpace(*doc)
+	if raw == "" {
+		return nil, nil
+	}
+	// Some CAM answers carry the document URL-encoded.
+	if strings.HasPrefix(strings.ToLower(raw), "%7b") {
+		if decoded, err := url.QueryUnescape(raw); err == nil {
+			raw = decoded
+		}
+	}
 	var res any
-	if err := json.Unmarshal([]byte(*doc), &res); err != nil {
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
 		return nil, llx.MalformedData(fmt.Errorf("cannot decode the policy document: %w", err))
 	}
 	return res, nil

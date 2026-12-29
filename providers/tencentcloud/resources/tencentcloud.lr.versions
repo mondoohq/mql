@@ -61,6 +61,12 @@ tencentcloud.cam.role.permissionBoundary 14.0.0
 tencentcloud.cam.role.roleId 14.0.0
 tencentcloud.cam.role.sessionDurationSeconds 14.0.0
 tencentcloud.cam.role.tags 14.0.0
+tencentcloud.cam.role.trustStatements 14.1.2
+tencentcloud.cam.role.trustedExternalPrincipals 14.1.2
+tencentcloud.cam.role.trustedFederatedPrincipals 14.1.2
+tencentcloud.cam.role.trustedPrincipals 14.1.2
+tencentcloud.cam.role.trustedServices 14.1.2
+tencentcloud.cam.role.trustsAnyPrincipal 14.1.2
 tencentcloud.cam.role.type 14.0.0
 tencentcloud.cam.role.updatedAt 14.0.0
 tencentcloud.cam.roleCount 14.1.2

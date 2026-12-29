@@ -494,6 +494,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cam.role.permissionBoundary": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamRole).GetPermissionBoundary()).ToDataRes(types.Resource("tencentcloud.cam.policy"))
 	},
+	"tencentcloud.cam.role.trustStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustStatements()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.cam.role.trustedPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustedPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.role.trustedServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustedServices()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.role.trustedFederatedPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustedFederatedPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.role.trustedExternalPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustedExternalPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cam.role.trustsAnyPrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCamRole).GetTrustsAnyPrincipal()).ToDataRes(types.Bool)
+	},
 	"tencentcloud.cam.policy.policyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCamPolicy).GetPolicyId()).ToDataRes(types.Int)
 	},
@@ -2052,6 +2070,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cam.role.permissionBoundary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCamRole).PermissionBoundary, ok = plugin.RawToTValue[*mqlTencentcloudCamPolicy](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustedPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustedPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustedServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustedServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustedFederatedPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustedFederatedPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustedExternalPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustedExternalPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cam.role.trustsAnyPrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCamRole).TrustsAnyPrincipal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.cam.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4619,19 +4661,25 @@ type mqlTencentcloudCamRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlTencentcloudCamRoleInternal it will be used here
-	RoleId                 plugin.TValue[string]
-	Name                   plugin.TValue[string]
-	Arn                    plugin.TValue[string]
-	Document               plugin.TValue[any]
-	Description            plugin.TValue[string]
-	ConsoleLoginEnabled    plugin.TValue[bool]
-	Type                   plugin.TValue[string]
-	SessionDurationSeconds plugin.TValue[int64]
-	CreatedAt              plugin.TValue[*time.Time]
-	UpdatedAt              plugin.TValue[*time.Time]
-	Tags                   plugin.TValue[map[string]any]
-	AttachedPolicies       plugin.TValue[[]any]
-	PermissionBoundary     plugin.TValue[*mqlTencentcloudCamPolicy]
+	RoleId                     plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Arn                        plugin.TValue[string]
+	Document                   plugin.TValue[any]
+	Description                plugin.TValue[string]
+	ConsoleLoginEnabled        plugin.TValue[bool]
+	Type                       plugin.TValue[string]
+	SessionDurationSeconds     plugin.TValue[int64]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	Tags                       plugin.TValue[map[string]any]
+	AttachedPolicies           plugin.TValue[[]any]
+	PermissionBoundary         plugin.TValue[*mqlTencentcloudCamPolicy]
+	TrustStatements            plugin.TValue[[]any]
+	TrustedPrincipals          plugin.TValue[[]any]
+	TrustedServices            plugin.TValue[[]any]
+	TrustedFederatedPrincipals plugin.TValue[[]any]
+	TrustedExternalPrincipals  plugin.TValue[[]any]
+	TrustsAnyPrincipal         plugin.TValue[bool]
 }
 
 // createTencentcloudCamRole creates a new instance of this resource
@@ -4739,6 +4787,42 @@ func (c *mqlTencentcloudCamRole) GetPermissionBoundary() *plugin.TValue[*mqlTenc
 		}
 
 		return c.permissionBoundary()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustStatements, func() ([]any, error) {
+		return c.trustStatements()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustedPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedPrincipals, func() ([]any, error) {
+		return c.trustedPrincipals()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustedServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedServices, func() ([]any, error) {
+		return c.trustedServices()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustedFederatedPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedFederatedPrincipals, func() ([]any, error) {
+		return c.trustedFederatedPrincipals()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustedExternalPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedExternalPrincipals, func() ([]any, error) {
+		return c.trustedExternalPrincipals()
+	})
+}
+
+func (c *mqlTencentcloudCamRole) GetTrustsAnyPrincipal() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TrustsAnyPrincipal, func() (bool, error) {
+		return c.trustsAnyPrincipal()
 	})
 }
 
