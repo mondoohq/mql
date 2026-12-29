@@ -3110,6 +3110,90 @@ alicloud.oss.bucket {
   // Replication moves object data out of this bucket, and the destination can
   // be in another region or owned by another account.
   replicationRules() []alicloud.oss.bucket.replicationRule
+  // Lifecycle rules that expire objects or move them to another storage class
+  //
+  // Empty when the bucket has no lifecycle configuration, meaning objects,
+  // previous versions and unfinished multipart uploads are kept until someone
+  // deletes them.
+  lifecycleRules() []alicloud.oss.bucket.lifecycleRule
+}
+
+// OSS bucket lifecycle rule
+//
+// One lifecycle rule of a bucket, keyed by its rule ID. Reports which objects
+// the rule covers (prefix, tags, size bounds, exclusions) and what it does to
+// them: when current objects, previous versions and unfinished multipart
+// uploads are deleted, and when objects move to a colder storage class. Use it
+// to audit retention, for example a rule that deletes audit logs too early or
+// a versioned bucket that never removes previous versions.
+alicloud.oss.bucket.lifecycleRule @defaults("id enabled prefix expirationDays") {
+  // Lifecycle rule ID, unique within the bucket
+  id string
+  // Whether the rule is applied
+  //
+  // False for a rule that is stored but ignored by Object Storage Service.
+  enabled bool
+  // Object name prefix the rule covers
+  //
+  // Empty when the rule covers the whole bucket.
+  prefix string
+  // Object tags the rule covers
+  //
+  // An object must carry all of these tags to match. Empty when the rule does
+  // not select by tag.
+  tags map[string]string
+  // Smallest object size the rule covers, in bytes
+  //
+  // Only objects larger than this match. Null when the rule sets no lower bound.
+  objectSizeGreaterThanBytes int
+  // Largest object size the rule covers, in bytes
+  //
+  // Only objects smaller than this match. Null when the rule sets no upper bound.
+  objectSizeLessThanBytes int
+  // Objects the rule leaves alone
+  //
+  // One entry per exclusion, with the prefix of the excluded object names and,
+  // when the exclusion also selects by tag, tagKey and tagValue. Empty when the
+  // rule excludes nothing.
+  exclusions []dict
+  // Days after the last modification when objects are deleted
+  //
+  // Null when the rule does not delete current objects by age.
+  expirationDays int
+  // Date before which objects must have been last modified to be deleted
+  //
+  // Null when the rule does not delete current objects by date.
+  expirationCreatedBeforeAt time
+  // Whether delete markers with no remaining versions are removed
+  //
+  // Applies to buckets with versioning. False when the rule does not say.
+  expiredDeleteMarkerRemovalEnabled bool
+  // Storage class changes for current objects
+  //
+  // One entry per change, with storageClass (for example IA, Archive,
+  // ColdArchive or DeepColdArchive), days or createdBeforeDate as the trigger,
+  // and isAccessTime, returnToStdWhenVisit and allowSmallFile when the rule
+  // sets them. Empty when the rule moves no objects.
+  transitions []dict
+  // Days after becoming a previous version when an object version is deleted
+  //
+  // Null when the rule does not delete previous versions, so a bucket with
+  // versioning keeps every overwritten and deleted object.
+  noncurrentVersionExpirationDays int
+  // Storage class changes for previous versions
+  //
+  // One entry per change, with storageClass, noncurrentDays as the trigger, and
+  // isAccessTime, returnToStdWhenVisit and allowSmallFile when the rule sets
+  // them. Empty when the rule moves no previous versions.
+  noncurrentVersionTransitions []dict
+  // Days after the start of a multipart upload when its unfinished parts are deleted
+  //
+  // Null when the rule does not remove unfinished multipart uploads by age.
+  abortMultipartUploadDays int
+  // Date before which a multipart upload must have started for its unfinished parts to be deleted
+  //
+  // Null when the rule does not remove unfinished multipart uploads by date.
+  abortMultipartUploadCreatedBeforeAt time
 }
 
 // OSS bucket cross-origin resource sharing rule
