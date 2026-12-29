@@ -11,8 +11,9 @@ option root = "ovhcloud"
 //
 // An OVHcloud account and the services it owns. The `cloudProjects` field lists
 // the Public Cloud projects, `domains` the registered domain names, `dnsZones`
-// the hosted DNS zones and `dedicatedServers` the bare-metal servers. Account
-// security settings live on `ovhcloud.me` and IAM policies on `ovhcloud.iam`.
+// the hosted DNS zones, `dedicatedServers` the bare-metal servers and `ips` the
+// IP blocks with their network firewall. Account security settings live on
+// `ovhcloud.me` and IAM policies on `ovhcloud.iam`.
 ovhcloud @root {
   // Public Cloud projects of the account
   cloudProjects() []ovhcloud.cloud.project
@@ -22,6 +23,8 @@ ovhcloud @root {
   dnsZones() []ovhcloud.domain.zone
   // Dedicated servers of the account
   dedicatedServers() []ovhcloud.dedicated.server
+  // IP blocks of the account
+  ips() []ovhcloud.ip
 }
 
 // OVHcloud account profile and security settings
@@ -1682,4 +1685,127 @@ private ovhcloud.dedicated.server @defaults("name displayName os") {
   urn string
   // Tags of the server
   tags map[string]string
+}
+
+// IP block
+//
+// An IP block of the account, in CIDR notation, with the service it is routed
+// to. The `firewalls` field lists the addresses of the block that have a
+// network firewall and whether it is enabled, each with its `rules`. The
+// `mitigations` field lists the addresses under anti-DDoS mitigation. Use
+// `firewalls.none(enabled)` to find IPv4 blocks without an enabled firewall.
+private ovhcloud.ip @defaults("ip type routedToServiceName") {
+  // IP block in CIDR notation, for example `192.0.2.0/24`
+  ip string
+  // IP version of the block, 4 or 6, read from its CIDR notation
+  version int
+  // Kind of service the block belongs to
+  //
+  // Values include `cdn`, `cloud`, `dedicated`, `failover`, `hosted_ssl`,
+  // `housing`, `loadBalancing`, `mail`, `overthebox`, `pcc`, `pci`, `private`,
+  // `vpn`, `vps`, `vrack` and `xdsl`.
+  type string
+  // Custom description of the block
+  description string
+  // Country of the block as an ISO country code, for example `fr`
+  country string
+  // Name of the service the block is routed to
+  //
+  // The kind of service follows `type`, for example a dedicated server or a
+  // Public Cloud project. Null when the block is not routed to a service.
+  routedToServiceName string
+  // IAM URN of the block, as used in IAM policies
+  urn string
+  // Tags of the block
+  tags map[string]string
+  // Addresses of the block that have a network firewall
+  //
+  // An address of the block that is not listed has no network firewall. The
+  // network firewall covers IPv4 only, so the list is empty for an IPv6 block.
+  firewalls() []ovhcloud.ip.firewall
+  // Addresses of the block under anti-DDoS mitigation
+  //
+  // An address of the block that is not listed is not under mitigation.
+  // Mitigation covers IPv4 only, so the list is empty for an IPv6 block.
+  mitigations() []ovhcloud.ip.mitigation
+}
+
+// Network firewall of an IP address
+//
+// The network firewall of one IPv4 address of an IP block, with its `rules`.
+// The `enabled` field tells whether the firewall filters traffic. Use
+// `rules.where(permitsAnySource)` to find rules that admit every source
+// address.
+private ovhcloud.ip.firewall @defaults("ip enabled state") {
+  // IPv4 address the firewall protects
+  ip string
+  // Whether the firewall is enabled
+  enabled bool
+  // State of the firewall
+  //
+  // Values include `ok`, `enableFirewallPending` and `disableFirewallPending`.
+  state string
+  // Rules of the firewall
+  rules() []ovhcloud.ip.firewall.rule
+}
+
+// Network firewall rule
+//
+// One rule of the network firewall of an IP address. It permits or denies
+// traffic of `protocol` from `source` to `destination`, and rules apply in the
+// order of `sequence`.
+private ovhcloud.ip.firewall.rule @defaults("sequence action protocol source destinationPort") {
+  // Position of the rule; rules apply in ascending order
+  sequence int
+  // Action of the rule
+  //
+  // Values include `permit` and `deny`.
+  action string
+  // Network protocol the rule matches
+  //
+  // Values include `ah`, `esp`, `gre`, `icmp`, `ipv4`, `tcp` and `udp`.
+  protocol string
+  // Source address of the rule
+  source string
+  // Source port range of the rule, for TCP and UDP only
+  sourcePort string
+  // Destination address of the rule
+  destination string
+  // Destination port range of the rule, for TCP and UDP only
+  destinationPort string
+  // Fragments option of the rule, or null when the rule does not set it
+  fragments bool
+  // TCP option of the rule, or null when the rule does not set it
+  tcpOption string
+  // Text of the rule as the firewall applies it
+  rule string
+  // State of the rule
+  //
+  // Values include `ok`, `creationPending` and `removalPending`.
+  state string
+  // Whether the rule permits traffic from every source address
+  //
+  // True for a `permit` rule whose `source` is `any` or a block covering every
+  // address, false for a `deny` rule or a narrower source, and null when
+  // `action` or `source` cannot be read as either.
+  permitsAnySource() bool
+  // Time the rule was created
+  createdAt time
+}
+
+// Anti-DDoS mitigation of an IP address
+//
+// One IPv4 address of an IP block that is under anti-DDoS mitigation, with
+// whether the mitigation is permanent or automatic.
+private ovhcloud.ip.mitigation @defaults("ip state permanent") {
+  // IPv4 address under mitigation
+  ip string
+  // Whether the address is on automatic mitigation
+  automatic bool
+  // Whether the mitigation is permanent
+  permanent bool
+  // State of the mitigation
+  //
+  // Values include `ok`, `creationPending` and `removalPending`.
+  state string
 }
