@@ -21,6 +21,7 @@ const (
 	ResourceScalewayProject                   string = "scaleway.project"
 	ResourceScalewayIamUser                   string = "scaleway.iam.user"
 	ResourceScalewayIamApiKey                 string = "scaleway.iam.apiKey"
+	ResourceScalewayIamSshKey                 string = "scaleway.iam.sshKey"
 	ResourceScalewayIamApplication            string = "scaleway.iam.application"
 	ResourceScalewayIamGroup                  string = "scaleway.iam.group"
 	ResourceScalewayIamPolicy                 string = "scaleway.iam.policy"
@@ -87,6 +88,10 @@ func init() {
 		"scaleway.iam.apiKey": {
 			// to override args, implement: initScalewayIamApiKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayIamApiKey,
+		},
+		"scaleway.iam.sshKey": {
+			// to override args, implement: initScalewayIamSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayIamSshKey,
 		},
 		"scaleway.iam.application": {
 			// to override args, implement: initScalewayIamApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -335,6 +340,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.iamApiKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetIamApiKeys()).ToDataRes(types.Array(types.Resource("scaleway.iam.apiKey")))
 	},
+	"scaleway.iamSshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetIamSshKeys()).ToDataRes(types.Array(types.Resource("scaleway.iam.sshKey")))
+	},
 	"scaleway.iamApplications": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetIamApplications()).ToDataRes(types.Array(types.Resource("scaleway.iam.application")))
 	},
@@ -571,6 +579,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.iam.apiKey.application": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApiKey).GetApplication()).ToDataRes(types.Resource("scaleway.iam.application"))
+	},
+	"scaleway.iam.sshKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.iam.sshKey.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.iam.sshKey.publicKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetPublicKey()).ToDataRes(types.String)
+	},
+	"scaleway.iam.sshKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"scaleway.iam.sshKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"scaleway.iam.sshKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetBits()).ToDataRes(types.Int)
+	},
+	"scaleway.iam.sshKey.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.iam.sshKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.iam.sshKey.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.iam.sshKey.organization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetOrganization()).ToDataRes(types.Resource("scaleway.organization"))
+	},
+	"scaleway.iam.sshKey.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamSshKey).GetProject()).ToDataRes(types.Resource("scaleway.project"))
 	},
 	"scaleway.iam.application.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApplication).GetId()).ToDataRes(types.String)
@@ -2452,6 +2493,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScaleway).IamApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.iamSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).IamSshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.iamApplications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).IamApplications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2782,6 +2827,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.iam.apiKey.application": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamApiKey).Application, ok = plugin.RawToTValue[*mqlScalewayIamApplication](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.iam.sshKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.publicKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).PublicKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.organization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Organization, ok = plugin.RawToTValue[*mqlScalewayOrganization](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.sshKey.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamSshKey).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
 		return
 	},
 	"scaleway.iam.application.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5445,6 +5538,7 @@ type mqlScaleway struct {
 	Zones                  plugin.TValue[[]any]
 	IamUsers               plugin.TValue[[]any]
 	IamApiKeys             plugin.TValue[[]any]
+	IamSshKeys             plugin.TValue[[]any]
 	IamApplications        plugin.TValue[[]any]
 	IamGroups              plugin.TValue[[]any]
 	IamPolicies            plugin.TValue[[]any]
@@ -5563,6 +5657,22 @@ func (c *mqlScaleway) GetIamApiKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.iamApiKeys()
+	})
+}
+
+func (c *mqlScaleway) GetIamSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamSshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "iamSshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamSshKeys()
 	})
 }
 
@@ -6564,6 +6674,124 @@ func (c *mqlScalewayIamApiKey) GetApplication() *plugin.TValue[*mqlScalewayIamAp
 		}
 
 		return c.application()
+	})
+}
+
+// mqlScalewayIamSshKey for the scaleway.iam.sshKey resource
+type mqlScalewayIamSshKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayIamSshKeyInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	PublicKey    plugin.TValue[string]
+	Fingerprint  plugin.TValue[string]
+	Algorithm    plugin.TValue[string]
+	Bits         plugin.TValue[int64]
+	Disabled     plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Organization plugin.TValue[*mqlScalewayOrganization]
+	Project      plugin.TValue[*mqlScalewayProject]
+}
+
+// createScalewayIamSshKey creates a new instance of this resource
+func createScalewayIamSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayIamSshKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.iam.sshKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayIamSshKey) MqlName() string {
+	return "scaleway.iam.sshKey"
+}
+
+func (c *mqlScalewayIamSshKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayIamSshKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayIamSshKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayIamSshKey) GetPublicKey() *plugin.TValue[string] {
+	return &c.PublicKey
+}
+
+func (c *mqlScalewayIamSshKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlScalewayIamSshKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlScalewayIamSshKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlScalewayIamSshKey) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlScalewayIamSshKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayIamSshKey) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayIamSshKey) GetOrganization() *plugin.TValue[*mqlScalewayOrganization] {
+	return plugin.GetOrCompute[*mqlScalewayOrganization](&c.Organization, func() (*mqlScalewayOrganization, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.sshKey", c.__id, "organization")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayOrganization), nil
+			}
+		}
+
+		return c.organization()
+	})
+}
+
+func (c *mqlScalewayIamSshKey) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.sshKey", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/types"
 )
 
@@ -240,6 +241,62 @@ func groupByID(runtime *plugin.Runtime, id string) (*mqlScalewayIamGroup, bool, 
 		return nil, false, groups.Error
 	}
 	return lookupByID(runtime, groups.Data, id, func(g *mqlScalewayIamGroup) string { return g.Id.Data })
+}
+
+// ---- SSH keys ----
+
+type mqlScalewayIamSshKeyInternal struct {
+	cacheProjectID string
+}
+
+func (r *mqlScaleway) iamSshKeys() ([]any, error) {
+	orgID := conn(r.MqlRuntime).OrganizationID()
+	resp, err := iamAPI(r.MqlRuntime).ListSSHKeys(&iam.ListSSHKeysRequest{
+		OrganizationID: &orgID,
+	}, scw.WithAllPages())
+	if err != nil {
+		return nil, classifyError(err, permIAMReadOnly)
+	}
+	out := make([]any, 0, len(resp.SSHKeys))
+	for _, k := range resp.SSHKeys {
+		if k == nil {
+			continue
+		}
+		res, err := CreateResource(r.MqlRuntime, "scaleway.iam.sshKey", sshKeyArgs(k))
+		if err != nil {
+			return nil, err
+		}
+		res.(*mqlScalewayIamSshKey).cacheProjectID = k.ProjectID
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// sshKeyArgs maps an SSH key. The algorithm and size are read from the public
+// key itself; both stay empty for a key that cannot be parsed.
+func sshKeyArgs(k *iam.SSHKey) map[string]*llx.RawData {
+	publicKey := strings.TrimSpace(k.PublicKey)
+	algorithm, bits := sshutil.ParsePublicKey(publicKey)
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData("scaleway.iam.sshKey/" + k.ID),
+		"id":          llx.StringData(k.ID),
+		"name":        llx.StringData(k.Name),
+		"publicKey":   llx.StringData(publicKey),
+		"fingerprint": llx.StringData(k.Fingerprint),
+		"algorithm":   llx.StringData(algorithm),
+		"bits":        llx.IntData(bits),
+		"disabled":    llx.BoolData(k.Disabled),
+		"createdAt":   llx.TimeDataPtr(k.CreatedAt),
+		"updatedAt":   llx.TimeDataPtr(k.UpdatedAt),
+	}
+}
+
+func (r *mqlScalewayIamSshKey) organization() (*mqlScalewayOrganization, error) {
+	return organizationResource(r.MqlRuntime)
+}
+
+func (r *mqlScalewayIamSshKey) project() (*mqlScalewayProject, error) {
+	return setProject(r.MqlRuntime, &r.Project, r.cacheProjectID)
 }
 
 // ---- applications ----

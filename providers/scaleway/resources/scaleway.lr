@@ -11,7 +11,7 @@ option root = "scaleway"
 //
 // Root of the Scaleway provider, scoped to the organization the connection
 // authenticates against. Organization-wide resources (projects, IAM users, API
-// keys, applications, groups, and policies) are listed once. Zonal Instance
+// keys, SSH keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
 // its `zone`, as are Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
@@ -28,6 +28,8 @@ scaleway @root {
   iamUsers() []scaleway.iam.user
   // IAM API keys of the organization's users and applications
   iamApiKeys() []scaleway.iam.apiKey
+  // IAM SSH keys of every project in the organization
+  iamSshKeys() []scaleway.iam.sshKey
   // IAM applications (non-human principals)
   iamApplications() []scaleway.iam.application
   // IAM groups
@@ -233,6 +235,52 @@ private scaleway.iam.apiKey @defaults("accessKey description expiresAt") {
   user() scaleway.iam.user
   // Application bearing the API key; null when a user bears it
   application() scaleway.iam.application
+}
+
+// Scaleway IAM SSH key
+//
+// A public SSH key registered in a project. Scaleway adds the enabled keys of
+// a project to every new Instance and Elastic Metal server of that project,
+// where they grant root access. Exposes the public key, its algorithm and
+// size in bits (to find weak or outdated keys), its fingerprint, whether it
+// is disabled, and its project. For example,
+// `scaleway.iamSshKeys.where(disabled == false).all(algorithm != "ssh-dss" && (algorithm != "ssh-rsa" || bits >= 3072))`
+// fails on DSA keys and short RSA keys.
+private scaleway.iam.sshKey @defaults("name algorithm bits disabled") {
+  // SSH key ID
+  id string
+  // Name
+  name string
+  // Public key in OpenSSH format
+  //
+  // The key as registered, for example `ssh-ed25519 AAAAC3...`.
+  publicKey string
+  // Fingerprint of the key as Scaleway reports it
+  fingerprint string
+  // Key algorithm parsed from the public key
+  //
+  // The key type as it appears in the public key, for example ssh-rsa,
+  // ssh-ed25519 or ecdsa-sha2-nistp256. Empty when the public key cannot be
+  // parsed.
+  algorithm string
+  // Key size in bits parsed from the public key
+  //
+  // The modulus size for RSA keys or the curve size for ECDSA keys. Ed25519
+  // keys report 256. 0 when the public key cannot be parsed or the size cannot
+  // be determined.
+  bits int
+  // Whether the key is disabled
+  //
+  // A disabled key is not added to new servers.
+  disabled bool
+  // When the SSH key was created
+  createdAt time
+  // When the SSH key was last updated
+  updatedAt time
+  // Organization the SSH key belongs to
+  organization() scaleway.organization
+  // Project the SSH key is registered in
+  project() scaleway.project
 }
 
 // Scaleway IAM application

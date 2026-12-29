@@ -238,6 +238,18 @@ scaleway.iam.rule.organizationWide 14.2.2
 scaleway.iam.rule.permissionSetNames 14.0.0
 scaleway.iam.rule.permissionSetsScopeType 14.0.0
 scaleway.iam.rule.projects 14.0.0
+scaleway.iam.sshKey 14.2.2
+scaleway.iam.sshKey.algorithm 14.2.2
+scaleway.iam.sshKey.bits 14.2.2
+scaleway.iam.sshKey.createdAt 14.2.2
+scaleway.iam.sshKey.disabled 14.2.2
+scaleway.iam.sshKey.fingerprint 14.2.2
+scaleway.iam.sshKey.id 14.2.2
+scaleway.iam.sshKey.name 14.2.2
+scaleway.iam.sshKey.organization 14.2.2
+scaleway.iam.sshKey.project 14.2.2
+scaleway.iam.sshKey.publicKey 14.2.2
+scaleway.iam.sshKey.updatedAt 14.2.2
 scaleway.iam.user 14.0.0
 scaleway.iam.user.apiKeys 14.0.0
 scaleway.iam.user.createdAt 14.0.0
@@ -263,6 +275,7 @@ scaleway.iamApiKeys 14.0.0
 scaleway.iamApplications 14.0.0
 scaleway.iamGroups 14.0.0
 scaleway.iamPolicies 14.0.0
+scaleway.iamSshKeys 14.2.2
 scaleway.iamUsers 14.0.0
 scaleway.instance.image 14.1.2
 scaleway.instance.image.arch 14.1.2
