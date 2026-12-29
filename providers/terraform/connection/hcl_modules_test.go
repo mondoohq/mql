@@ -172,6 +172,17 @@ func TestRootModules_AddressesMatchPlan(t *testing.T) {
 			roots: []root{{dir: ".", plan: "registry"}},
 		},
 		{
+			// The default rule misses live/staging, which tests/smoke calls,
+			// and takes tests/smoke and the uncalled modules/vpc as roots.
+			// Terraform plans all four directories.
+			name: "roots found by default where the override matters", scan: "pinned-roots", tools: []string{"terraform", "tofu"},
+			roots: []root{
+				{dir: "live/prod", plan: "pinned-roots_live_prod"},
+				{dir: "modules/vpc", plan: "pinned-roots_modules_vpc"},
+				{dir: "tests/smoke", plan: "pinned-roots_tests_smoke"},
+			},
+		},
+		{
 			name: "module repository", scan: "module-repo", tools: []string{"terraform", "tofu"},
 			roots: []root{
 				{dir: "examples/basic", plan: "module-repo_examples_basic"},
@@ -424,6 +435,24 @@ func TestRootModules_Named(t *testing.T) {
 		assert.Equal(t, []string{"live/prod"}, rootDirs(conn))
 		configured, _ := readPlanAddresses(t, "terraform", "two-roots_live_prod")
 		assert.Equal(t, configured, blockAddresses(rootByDir(t, conn, "live/prod")))
+	})
+
+	t.Run("naming the real roots fixes both a missed root and extra ones", func(t *testing.T) {
+		// Measured: plans/{terraform,tofu}/pinned-roots_live_*.json, Terraform
+		// v1.17.3 and OpenTofu v1.13.14.
+		scan := filepath.Join(rootModulesTestdata, "pinned-roots")
+		conn := newRootModulesConnection(t, scan, DialectTerraform)
+		assert.Equal(t, []string{"live/prod", "modules/vpc", "tests/smoke"}, rootDirs(conn))
+
+		for _, tool := range []string{"terraform", "tofu"} {
+			conn, err := newNamedRootsConnection(t, scan, "live/prod,live/staging")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"live/prod", "live/staging"}, rootDirs(conn))
+			for _, dir := range []string{"live/prod", "live/staging"} {
+				configured, _ := readPlanAddresses(t, tool, "pinned-roots_"+strings.ReplaceAll(dir, "/", "_"))
+				assert.Equal(t, configured, blockAddresses(rootByDir(t, conn, dir)), "%s %s", tool, dir)
+			}
+		}
 	})
 
 	t.Run("names are cleaned and duplicates dropped", func(t *testing.T) {

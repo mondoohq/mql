@@ -13,6 +13,7 @@ compared with what Terraform and OpenTofu report for them.
 | `registry-init-terraform` | the same after `terraform init` |
 | `registry-init-tofu` | the same after `tofu init` |
 | `module-repo` | a module repository: the module at the top, an example that calls it, and a module nothing calls |
+| `pinned-roots` | `live/prod` and `live/staging` call `modules/app`; `tests/smoke` applies `live/staging` as a module; `modules/vpc` is called by nothing. The default rule misses `live/staging` and takes `tests/smoke` and `modules/vpc`; `--root-modules live/prod,live/staging` names the real ones. Plans for all four directories |
 
 `plans/terraform/` and `plans/tofu/` hold the `show -json` output of a saved
 plan for each root module, named after its directory (`/` replaced by `_`).

@@ -280,3 +280,30 @@ func TestRootModules_NamedRoots(t *testing.T) {
 	assert.Equal(t, []string{"terraform_data.this"}, keys(appliedAddresses(t, roots["."])))
 	assert.Empty(t, moduleCallsOf(t, roots["."].GetModuleCalls()))
 }
+
+func newRuntimeWithOptions(t *testing.T, options map[string]string) *plugin.Runtime {
+	conn, err := connection.NewHclConnection(1, &inventory.Asset{Connections: []*inventory.Config{{Type: "hcl", Options: options}}})
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// The default rule misses live/staging, which tests/smoke calls as a module,
+// and takes tests/smoke and the uncalled modules/vpc as roots. Naming
+// live/prod and live/staging lists exactly those.
+func TestRootModules_NamedRootsReplaceDetected(t *testing.T) {
+	scan := filepath.Join(rootModulesFixtures, "pinned-roots")
+
+	detected := rootModulesOf(t, newRuntimeWithOptions(t, map[string]string{"path": scan}))
+	assert.ElementsMatch(t, []string{"live/prod", "modules/vpc", "tests/smoke"}, keys(detected))
+
+	named := rootModulesOf(t, newRuntimeWithOptions(t, map[string]string{
+		"path":                       scan,
+		connection.OptionRootModules: "live/prod,live/staging",
+	}))
+	assert.ElementsMatch(t, []string{"live/prod", "live/staging"}, keys(named))
+	// Measured: plans/{terraform,tofu}/pinned-roots_live_*.json list
+	// module.app.terraform_data.app for both roots.
+	for _, dir := range []string{"live/prod", "live/staging"} {
+		assert.Equal(t, []string{"module.app.terraform_data.app"}, keys(appliedAddresses(t, named[dir])), dir)
+	}
+}

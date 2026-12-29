@@ -51,9 +51,12 @@ terraform @root {
   // with the module calls it makes and the resource and data blocks it
   // applies, sorted by directory. By default a directory is a root module when
   // no module call in the scanned directory names it, or when it declares a
-  // backend. The `--root-modules` flag (connection option `root-modules`)
-  // replaces that choice with the directories it names, for example
-  // `--root-modules live/prod,live/staging`. Null for plan and state files.
+  // backend. That choice is wrong when a root module is also called as a
+  // module, for example by a test directory that applies `live/staging`, or
+  // when a module is not called yet. The `--root-modules` flag (connection
+  // option `root-modules`) replaces it with the directories it names, for
+  // example `--root-modules live/prod,live/staging`. Null for plan and state
+  // files.
   rootModules() @maturity("experimental") []terraform.rootModule
   // Provider blocks
   providers() []terraform.block

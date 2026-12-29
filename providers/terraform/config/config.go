@@ -64,9 +64,11 @@ Available commands:
 Root modules (experimental):
   A directory can hold several root modules, the directories Terraform is run
   in. By default a directory is a root module when no module call in the
-  scanned directory names it, or when it declares a backend. Name them with
-  --root-modules to replace that choice, as directories relative to the
-  scanned directory:
+  scanned directory names it, or when it declares a backend. When tests/smoke
+  applies live/staging as a module and modules/vpc is not called yet, that
+  takes tests/smoke and modules/vpc as root modules and misses live/staging.
+  Name the root modules with --root-modules to replace that choice, as
+  directories relative to the scanned directory:
 
     cnspec shell terraform ./infra --root-modules live/prod,live/staging \
       -c "terraform.rootModules { dir blocks { address } }"
@@ -107,9 +109,11 @@ Available commands:
 Root modules (experimental):
   A directory can hold several root modules, the directories OpenTofu is run
   in. By default a directory is a root module when no module call in the
-  scanned directory names it, or when it declares a backend. Name them with
-  --root-modules to replace that choice, as directories relative to the
-  scanned directory:
+  scanned directory names it, or when it declares a backend. When tests/smoke
+  applies live/staging as a module and modules/vpc is not called yet, that
+  takes tests/smoke and modules/vpc as root modules and misses live/staging.
+  Name the root modules with --root-modules to replace that choice, as
+  directories relative to the scanned directory:
 
     cnspec shell opentofu ./infra --root-modules live/prod,live/staging \
       -c "terraform.rootModules { dir blocks { address } }"
