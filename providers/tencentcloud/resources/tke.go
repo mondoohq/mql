@@ -40,6 +40,105 @@ func fetchTkeEndpoints(c *tke.Client, clusterID string) (*tke.DescribeClusterEnd
 	return resp.Response, nil
 }
 
+// fetchTkeLogSwitches reads the log collection switches of one cluster. It
+// returns nil when the answer holds no entry for the cluster.
+func fetchTkeLogSwitches(c *tke.Client, clusterID string) (*tke.Switch, error) {
+	req := tke.NewDescribeLogSwitchesRequest()
+	req.ClusterIds = []*string{common.StringPtr(clusterID)}
+	resp, err := c.DescribeLogSwitches(req)
+	if err != nil || resp.Response == nil {
+		return nil, err
+	}
+	for _, sw := range resp.Response.SwitchSet {
+		if sw != nil && strVal(sw.ClusterId) == clusterID {
+			return sw, nil
+		}
+	}
+	return nil, nil
+}
+
+// fetchTkeEncryptionStatus reads whether Kubernetes secrets are encrypted at
+// rest with KMS. The answer carries the state only, not the key.
+func fetchTkeEncryptionStatus(c *tke.Client, clusterID string) (*tke.DescribeEncryptionStatusResponseParams, error) {
+	req := tke.NewDescribeEncryptionStatusRequest()
+	req.ClusterId = common.StringPtr(clusterID)
+	resp, err := c.DescribeEncryptionStatus(req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
+// fetchTkeAuthenticationOptions reads the service account and OIDC settings
+// of the API server.
+func fetchTkeAuthenticationOptions(c *tke.Client, clusterID string) (*tke.DescribeClusterAuthenticationOptionsResponseParams, error) {
+	req := tke.NewDescribeClusterAuthenticationOptionsRequest()
+	req.ClusterId = common.StringPtr(clusterID)
+	resp, err := c.DescribeClusterAuthenticationOptions(req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Response, nil
+}
+
+// tkeSwitchEnabled reports whether a log switch is on. It is nil when the
+// API gave no switch, no state, or says it could not read the state.
+func tkeSwitchEnabled(sw *tke.SwitchInfo) *bool {
+	if sw == nil || strVal(sw.ErrorMsg) != "" {
+		return nil
+	}
+	return sw.Enable
+}
+
+// tkeSecretsEncryptionEnabled maps the encryption status to a boolean. It is
+// nil for no status and for the Opening and Closing transitions, where
+// neither answer is a fact yet.
+func tkeSecretsEncryptionEnabled(status *string) *bool {
+	switch strVal(status) {
+	case "Opened":
+		return common.BoolPtr(true)
+	case "Closed":
+		return common.BoolPtr(false)
+	}
+	return nil
+}
+
+// tkeDetail holds the answer of one describe call of a cluster, fetched on
+// first use. A failed call is not kept, so the next read asks again.
+type tkeDetail[T any] struct {
+	lock sync.Mutex
+	done bool
+	val  *T
+}
+
+func (d *tkeDetail[T]) get(fetch func() (*T, error)) (*T, error) {
+	d.lock.Lock()
+	defer d.lock.Unlock()
+	if d.done {
+		return d.val, nil
+	}
+	val, err := fetch()
+	if err != nil {
+		return nil, err
+	}
+	if val == nil {
+		val = new(T)
+	}
+	d.val, d.done = val, true
+	return val, nil
+}
+
+// optionalField returns an optional API value, and sets the field null when
+// the API did not report it.
+func optionalField[T any](v *T, field *plugin.TValue[T]) (T, error) {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		var zero T
+		return zero, nil
+	}
+	return *v, nil
+}
+
 func (r *mqlTencentcloudTke) id() (string, error) {
 	return "tencentcloud.tke", nil
 }
@@ -51,6 +150,9 @@ type mqlTencentcloudTkeClusterInternal struct {
 	lock                     sync.Mutex
 	endpoints                *tke.DescribeClusterEndpointsResponseParams
 	epDone                   bool
+	logSwitches              tkeDetail[tke.Switch]
+	encryption               tkeDetail[tke.DescribeEncryptionStatusResponseParams]
+	authentication           tkeDetail[tke.DescribeClusterAuthenticationOptionsResponseParams]
 }
 
 func (r *mqlTencentcloudTke) clusters() ([]any, error) {
@@ -213,6 +315,141 @@ func (r *mqlTencentcloudTkeCluster) clusterIntranetEnabled() (bool, error) {
 		return false, err
 	}
 	return strVal(ep.ClusterIntranetEndpoint) != "" || strVal(ep.ClusterIntranetDomain) != "", nil
+}
+
+func (r *mqlTencentcloudTkeCluster) tkeClient() (*tke.Client, error) {
+	return r.MqlRuntime.Connection.(*connection.TencentcloudConnection).TKE(r.Region.Data)
+}
+
+func (r *mqlTencentcloudTkeCluster) fetchLogSwitches() (*tke.Switch, error) {
+	return r.logSwitches.get(func() (*tke.Switch, error) {
+		client, err := r.tkeClient()
+		if err != nil {
+			return nil, err
+		}
+		sw, err := fetchTkeLogSwitches(client, r.ClusterId.Data)
+		return sw, classifyError(err, "tke:DescribeLogSwitches")
+	})
+}
+
+func (r *mqlTencentcloudTkeCluster) auditLogEnabled() (bool, error) {
+	sw, err := r.fetchLogSwitches()
+	if err != nil {
+		return false, err
+	}
+	return optionalField(tkeSwitchEnabled(sw.Audit), &r.AuditLogEnabled)
+}
+
+func (r *mqlTencentcloudTkeCluster) eventLogEnabled() (bool, error) {
+	sw, err := r.fetchLogSwitches()
+	if err != nil {
+		return false, err
+	}
+	return optionalField(tkeSwitchEnabled(sw.Event), &r.EventLogEnabled)
+}
+
+func (r *mqlTencentcloudTkeCluster) fetchEncryptionStatus() (*tke.DescribeEncryptionStatusResponseParams, error) {
+	return r.encryption.get(func() (*tke.DescribeEncryptionStatusResponseParams, error) {
+		client, err := r.tkeClient()
+		if err != nil {
+			return nil, err
+		}
+		st, err := fetchTkeEncryptionStatus(client, r.ClusterId.Data)
+		return st, classifyError(err, "tke:DescribeEncryptionStatus")
+	})
+}
+
+func (r *mqlTencentcloudTkeCluster) secretsEncryptionEnabled() (bool, error) {
+	st, err := r.fetchEncryptionStatus()
+	if err != nil {
+		return false, err
+	}
+	return optionalField(tkeSecretsEncryptionEnabled(st.Status), &r.SecretsEncryptionEnabled)
+}
+
+func (r *mqlTencentcloudTkeCluster) secretsEncryptionStatus() (string, error) {
+	st, err := r.fetchEncryptionStatus()
+	if err != nil {
+		return "", err
+	}
+	return optionalField(nonEmpty(st.Status), &r.SecretsEncryptionStatus)
+}
+
+func (r *mqlTencentcloudTkeCluster) fetchAuthenticationOptions() (*tke.DescribeClusterAuthenticationOptionsResponseParams, error) {
+	return r.authentication.get(func() (*tke.DescribeClusterAuthenticationOptionsResponseParams, error) {
+		client, err := r.tkeClient()
+		if err != nil {
+			return nil, err
+		}
+		opts, err := fetchTkeAuthenticationOptions(client, r.ClusterId.Data)
+		return opts, classifyError(err, "tke:DescribeClusterAuthenticationOptions")
+	})
+}
+
+// serviceAccountOptions returns the service account settings of the API
+// server, empty when the API reports none.
+func (r *mqlTencentcloudTkeCluster) serviceAccountOptions() (*tke.ServiceAccountAuthenticationOptions, error) {
+	opts, err := r.fetchAuthenticationOptions()
+	if err != nil {
+		return nil, err
+	}
+	if opts.ServiceAccounts == nil {
+		return &tke.ServiceAccountAuthenticationOptions{}, nil
+	}
+	return opts.ServiceAccounts, nil
+}
+
+// oidcOptions returns the OIDC settings of the cluster, empty when the API
+// reports none.
+func (r *mqlTencentcloudTkeCluster) oidcOptions() (*tke.OIDCConfigAuthenticationOptions, error) {
+	opts, err := r.fetchAuthenticationOptions()
+	if err != nil {
+		return nil, err
+	}
+	if opts.OIDCConfig == nil {
+		return &tke.OIDCConfigAuthenticationOptions{}, nil
+	}
+	return opts.OIDCConfig, nil
+}
+
+func (r *mqlTencentcloudTkeCluster) serviceAccountIssuer() (string, error) {
+	sa, err := r.serviceAccountOptions()
+	if err != nil {
+		return "", err
+	}
+	return optionalField(nonEmpty(sa.Issuer), &r.ServiceAccountIssuer)
+}
+
+func (r *mqlTencentcloudTkeCluster) serviceAccountJwksUri() (string, error) {
+	sa, err := r.serviceAccountOptions()
+	if err != nil {
+		return "", err
+	}
+	return optionalField(nonEmpty(sa.JWKSURI), &r.ServiceAccountJwksUri)
+}
+
+func (r *mqlTencentcloudTkeCluster) anonymousDiscoveryEnabled() (bool, error) {
+	sa, err := r.serviceAccountOptions()
+	if err != nil {
+		return false, err
+	}
+	return optionalField(sa.AutoCreateDiscoveryAnonymousAuth, &r.AnonymousDiscoveryEnabled)
+}
+
+func (r *mqlTencentcloudTkeCluster) oidcProviderEnabled() (bool, error) {
+	oidc, err := r.oidcOptions()
+	if err != nil {
+		return false, err
+	}
+	return optionalField(oidc.AutoCreateOIDCConfig, &r.OidcProviderEnabled)
+}
+
+func (r *mqlTencentcloudTkeCluster) oidcClientIds() ([]any, error) {
+	oidc, err := r.oidcOptions()
+	if err != nil {
+		return nil, err
+	}
+	return strSlice(oidc.AutoCreateClientId), nil
 }
 
 func (r *mqlTencentcloudTkeCluster) coreSecurityGroup() (*mqlTencentcloudVpcSecurityGroup, error) {
