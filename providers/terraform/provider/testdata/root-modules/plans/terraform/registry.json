@@ -1,0 +1,174 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.17.3",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "null_resource.local",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "local",
+          "provider_name": "registry.terraform.io/hashicorp/null",
+          "schema_version": 0,
+          "values": {
+            "triggers": null
+          },
+          "sensitive_values": {}
+        }
+      ],
+      "child_modules": [
+        {
+          "resources": [
+            {
+              "address": "module.registry.null_resource.resource",
+              "mode": "managed",
+              "type": "null_resource",
+              "name": "resource",
+              "provider_name": "registry.terraform.io/hashicorp/null",
+              "schema_version": 0,
+              "values": {
+                "triggers": {
+                  "number": "two"
+                }
+              },
+              "sensitive_values": {
+                "triggers": {}
+              }
+            }
+          ],
+          "address": "module.registry"
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "null_resource.local",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "local",
+      "provider_name": "registry.terraform.io/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": null
+        },
+        "after_unknown": {
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.registry.null_resource.resource",
+      "module_address": "module.registry",
+      "mode": "managed",
+      "type": "null_resource",
+      "name": "resource",
+      "provider_name": "registry.terraform.io/hashicorp/null",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "triggers": {
+            "number": "two"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "triggers": {}
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "triggers": {}
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "provider_config": {
+      "null": {
+        "name": "null",
+        "full_name": "registry.terraform.io/hashicorp/null"
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "null_resource.local",
+          "mode": "managed",
+          "type": "null_resource",
+          "name": "local",
+          "provider_config_key": "null",
+          "schema_version": 0
+        }
+      ],
+      "module_calls": {
+        "registry": {
+          "source": "vancluever/module/null",
+          "expressions": {
+            "trigger": {
+              "constant_value": "two"
+            }
+          },
+          "module": {
+            "outputs": {
+              "null_resource_id": {
+                "expression": {
+                  "references": [
+                    "null_resource.resource.id",
+                    "null_resource.resource"
+                  ]
+                },
+                "description": "The `id` of the `null_resource` resource in this module."
+              }
+            },
+            "resources": [
+              {
+                "address": "null_resource.resource",
+                "mode": "managed",
+                "type": "null_resource",
+                "name": "resource",
+                "provider_config_key": "null",
+                "expressions": {
+                  "triggers": {
+                    "references": [
+                      "var.trigger"
+                    ]
+                  }
+                },
+                "schema_version": 0
+              }
+            ],
+            "variables": {
+              "trigger": {
+                "default": "one",
+                "description": "The trigger value for the `null_resource` resource in this module."
+              }
+            }
+          },
+          "version_constraint": "2.0.2"
+        }
+      }
+    }
+  },
+  "relevant_attributes": [
+    {
+      "resource": "module.registry.null_resource.resource",
+      "attribute": [
+        "id"
+      ]
+    }
+  ],
+  "timestamp": "2026-12-29T09:53:18Z",
+  "applyable": true,
+  "complete": true,
+  "errored": false
+}

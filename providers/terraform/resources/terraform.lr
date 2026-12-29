@@ -44,6 +44,20 @@ terraform @root {
   lockFiles() []terraform.lockFile
   // Raw HCL blocks
   blocks() []terraform.block
+  // Root modules in the scanned directory
+  //
+  // Experimental: how root modules are found, and the shape of these
+  // resources, may change. Each directory Terraform or OpenTofu can be run in,
+  // with the module calls it makes and the resource and data blocks it
+  // applies, sorted by directory. By default a directory is a root module when
+  // no module call in the scanned directory names it, or when it declares a
+  // backend. That choice is wrong when a root module is also called as a
+  // module, for example by a test directory that applies `live/staging`, or
+  // when a module is not called yet. The `--root-modules` flag (connection
+  // option `root-modules`) replaces it with the directories it names, for
+  // example `--root-modules live/prod,live/staging`. Null for plan and state
+  // files.
+  rootModules() @maturity("experimental") []terraform.rootModule
   // Provider blocks
   providers() []terraform.block
   // Data sources blocks
@@ -166,6 +180,103 @@ private terraform.block @defaults("type labels") @context("terraform.context") {
   related() []terraform.block
   // Block snippet
   snippet string
+  // Applications of the block by root modules
+  //
+  // Experimental: the shape may change. One entry per root module and address: a block of a module that two root
+  // modules call, or that one root module calls twice, has one entry for each,
+  // with its own address. Empty for a block no root module applies and for
+  // blocks other than `resource` and `data`.
+  applications() @maturity("experimental") []terraform.rootModule.block
+  // Root modules that apply the block
+  //
+  // Experimental: the shape may change.
+  rootModules() @maturity("experimental") []terraform.rootModule
+}
+
+// Terraform root module
+//
+// Experimental: how root modules are found, and the shape of this resource,
+// may change. A directory Terraform or OpenTofu is run in, selected by `dir`, relative to
+// the scanned directory, for example
+// `terraform.rootModules.where(dir == "live/prod")`. `moduleCalls` lists the
+// module calls it makes, each with the calls of the module it calls. `blocks`
+// lists the resource and data blocks it applies, its own and those of every
+// local module it calls to any depth, each with its address in this root
+// module, the address a state or plan of this root module lists it under. The
+// blocks of a module the scanned directory does not hold, such as a registry
+// module, are not listed; their addresses start with the address of the
+// module call that brings them in.
+terraform.rootModule @defaults("dir") @maturity("experimental") {
+  // Directory of the root module, relative to the scanned directory, "." for the scanned directory
+  dir string
+  // Settings of the root module
+  //
+  // The `terraform {}` settings of the root module directory, with the
+  // backend of the root module and the provider requirements of the root
+  // module and of the modules in the scanned directory that it calls.
+  settings() terraform.settings
+  // Module calls of the root module
+  moduleCalls() []terraform.moduleCall
+  // Resource and data blocks the root module applies, its own and those of its local modules, to any depth
+  blocks() []terraform.rootModule.block
+}
+
+// Terraform module call within a root module
+//
+// Experimental: the shape of this resource may change. A `module` block as a root module applies it, selected by `address`, for
+// example `module.network.module.subnets`. `resolution` says whether the
+// directory it calls is known: `local` for a `./` or `../` source, read from
+// the configuration; `installed` for a registry or git source that `init`
+// recorded in `.terraform/modules/modules.json`; `not-installed` for a registry
+// or git source without that record; `outside-scan` for a local source that
+// leaves the scanned directory; `missing` for a directory without
+// configuration files; `unknown-source` for a source that is not a plain
+// string. Only `local` calls list the calls and blocks below them: the files of
+// an installed module are not read, because the repository does not hold them.
+private terraform.moduleCall @defaults("address source") @maturity("experimental") {
+  // Address of the call, e.g. "module.network.module.subnets"
+  address string
+  // Name of the module block
+  name string
+  // Source as written in the module block
+  source string
+  // Version constraint as written in the module block
+  version string
+  // How the source was resolved: local, installed, not-installed, outside-scan, missing, or unknown-source
+  resolution string
+  // Directory the call resolves to, relative to the scanned directory
+  //
+  // The module's directory for a local call, the directory modules.json
+  // records for an installed call, and empty otherwise.
+  dir string
+  // Whether the module block sets count or for_each, so its instances add an instance key to every address below it
+  repeated bool
+  // The module block
+  block() terraform.block
+  // Root module that makes the call
+  rootModule terraform.rootModule
+  // Module calls of the called module; empty unless the call is local
+  moduleCalls() []terraform.moduleCall
+  // Module installed for the call, from modules.json; null when the call is not installed
+  module() terraform.module
+}
+
+// Terraform block as applied by a root module
+//
+// Experimental: the shape of this resource may change. A `resource` or `data` block with its address in one root module, without
+// instance keys: `aws_s3_bucket.logs`, `module.data.aws_s3_bucket.logs`, or
+// `module.a.module.b.data.aws_ami.x`. Under `count` or `for_each`, the state
+// and plan list the same address with an instance key added, such as
+// `aws_instance.web[0]` or `module.a["x"].aws_instance.web`.
+private terraform.rootModule.block @defaults("address") @maturity("experimental") {
+  // Address of the block in the root module, without instance keys
+  address string
+  // The resource or data block
+  block terraform.block
+  // Root module that applies the block
+  rootModule terraform.rootModule
+  // Module call that brings the block in; null for a block of the root module itself
+  moduleCall terraform.moduleCall
 }
 
 // Terraform module reference

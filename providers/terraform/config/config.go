@@ -61,6 +61,18 @@ Available commands:
   plan                       Terraform plan file
   state                      Terraform state file
 
+Root modules (experimental):
+  A directory can hold several root modules, the directories Terraform is run
+  in. By default a directory is a root module when no module call in the
+  scanned directory names it, or when it declares a backend. When tests/smoke
+  applies live/staging as a module and modules/vpc is not called yet, that
+  takes tests/smoke and modules/vpc as root modules and misses live/staging.
+  Name the root modules with --root-modules to replace that choice, as
+  directories relative to the scanned directory:
+
+    cnspec shell terraform ./infra --root-modules live/prod,live/staging \
+      -c "terraform.rootModules { dir blocks { address } }"
+
 Examples:
   cnspec shell terraform <PATH-TO-HCL-DIRECTORY>
   cnspec scan terraform <PATH-TO-HCL-FILE>
@@ -93,6 +105,18 @@ selects the platform the asset is reported under.
 Available commands:
   plan                       OpenTofu plan file
   state                      OpenTofu state file
+
+Root modules (experimental):
+  A directory can hold several root modules, the directories OpenTofu is run
+  in. By default a directory is a root module when no module call in the
+  scanned directory names it, or when it declares a backend. When tests/smoke
+  applies live/staging as a module and modules/vpc is not called yet, that
+  takes tests/smoke and modules/vpc as root modules and misses live/staging.
+  Name the root modules with --root-modules to replace that choice, as
+  directories relative to the scanned directory:
+
+    cnspec shell opentofu ./infra --root-modules live/prod,live/staging \
+      -c "terraform.rootModules { dir blocks { address } }"
 
 Examples:
   cnspec shell opentofu <PATH-TO-HCL-DIRECTORY>
@@ -137,6 +161,14 @@ func iacFlags() []plugin.Flag {
 			// viper under that name but read back under the flag's own name, so
 			// the value the user typed never arrived: this flag was accepted and
 			// then silently ignored, and .terraform was always scanned.
+			ConfigEntry: "-",
+		},
+		{
+			Long: connection.OptionRootModules,
+			Type: plugin.FlagType_List,
+			Desc: "Experimental: root modules of the configuration, as directories relative to the scanned directory, " +
+				"comma-separated (live/prod,live/staging). They replace the root modules found in the configuration. " +
+				"Ignored for plan and state files",
 			ConfigEntry: "-",
 		},
 	}

@@ -73,6 +73,14 @@ type Connection struct {
 	moduleFiles     map[string]*hcl.File
 	moduleFilesOnce sync.Once
 
+	// namedRootModules are the root module directories the user named with
+	// OptionRootModules, sorted; nil when the rule decides.
+	namedRootModules []string
+
+	// rootModules memoizes RootModules. Guarded by rootModulesOnce.
+	rootModules     []*RootModule
+	rootModulesOnce sync.Once
+
 	// lockFileDir is the root module directory whose .terraform.lock.hcl is
 	// read. Empty for state and plan connections, which have no lock file.
 	lockFileDir  string
