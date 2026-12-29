@@ -1476,12 +1476,15 @@ oci.compute.volumeGroups 14.2.3
 oci.containerInstances 13.1.1
 oci.containerInstances.container 13.1.1
 oci.containerInstances.container.addedCapabilities 13.16.4
+oci.containerInstances.container.arguments 14.16.1
 oci.containerInstances.container.availabilityDomain 13.1.1
+oci.containerInstances.container.command 14.16.1
 oci.containerInstances.container.compartment 13.12.2
 oci.containerInstances.container.containerInstanceId 13.1.1
 oci.containerInstances.container.created 13.1.1
 oci.containerInstances.container.definedTags 13.1.1
 oci.containerInstances.container.droppedCapabilities 13.16.4
+oci.containerInstances.container.environmentVariableNames 14.16.1
 oci.containerInstances.container.freeformTags 13.1.1
 oci.containerInstances.container.id 13.1.1
 oci.containerInstances.container.imageUrl 13.1.1
@@ -1496,6 +1499,8 @@ oci.containerInstances.container.runAsUser 13.16.4
 oci.containerInstances.container.state 13.1.1
 oci.containerInstances.container.systemTags 13.12.2
 oci.containerInstances.container.timeUpdated 13.1.1
+oci.containerInstances.container.volumeMounts 14.16.1
+oci.containerInstances.container.workingDirectory 14.16.1
 oci.containerInstances.instance 13.1.1
 oci.containerInstances.instance.availabilityDomain 13.1.1
 oci.containerInstances.instance.compartment 13.12.2
@@ -1516,6 +1521,7 @@ oci.containerInstances.instance.state 13.1.1
 oci.containerInstances.instance.systemTags 13.12.2
 oci.containerInstances.instance.timeUpdated 13.1.1
 oci.containerInstances.instance.volumeCount 13.1.1
+oci.containerInstances.instance.volumes 14.16.1
 oci.containerInstances.instances 13.1.1
 oci.containerInstances.resourceConfig 13.21.1
 oci.containerInstances.resourceConfig.memoryLimitInGBs 13.21.1
@@ -2496,6 +2502,9 @@ oci.identity.domain.identityProvider.created 14.0.2
 oci.identity.domain.identityProvider.description 14.0.2
 oci.identity.domain.identityProvider.enabled 14.0.2
 oci.identity.domain.identityProvider.encryptionCertificate 14.11.1
+oci.identity.domain.identityProvider.groupMapping 14.16.1
+oci.identity.domain.identityProvider.groupMapping.group 14.16.1
+oci.identity.domain.identityProvider.groupMapping.idpGroup 14.16.1
 oci.identity.domain.identityProvider.id 14.0.2
 oci.identity.domain.identityProvider.idpSsoUrl 14.0.2
 oci.identity.domain.identityProvider.includeSigningCertInSignature 14.0.2
@@ -2506,6 +2515,7 @@ oci.identity.domain.identityProvider.jitUserProvEnabled 14.0.2
 oci.identity.domain.identityProvider.jitUserProvGroupAssertionAttributeEnabled 14.0.2
 oci.identity.domain.identityProvider.jitUserProvGroupAssignmentMethod 14.0.2
 oci.identity.domain.identityProvider.jitUserProvGroupMappingMode 14.0.2
+oci.identity.domain.identityProvider.jitUserProvGroupMappings 14.16.1
 oci.identity.domain.identityProvider.jitUserProvGroupSAMLAttributeName 14.0.2
 oci.identity.domain.identityProvider.jitUserProvGroupStaticListEnabled 14.0.2
 oci.identity.domain.identityProvider.logoutEnabled 14.0.2
