@@ -123,8 +123,20 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the storage account scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccount) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccountContainer) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+// roleAssignments lists the role assignments ARM reports for the container scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionStorageServiceAccountContainer) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
 }
 
 type mqlAzureSubscriptionStorageServiceAccountContainerInternal struct {
