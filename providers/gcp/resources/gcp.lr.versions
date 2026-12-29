@@ -5000,6 +5000,8 @@ gcp.project.gkeService.cluster.managedBy 13.27.2
 gcp.project.gkeService.cluster.masterAuth 9.0.0
 gcp.project.gkeService.cluster.masterAuthorizedNetworksAllowed 13.18.1
 gcp.project.gkeService.cluster.masterAuthorizedNetworksCidrs 13.18.1
+gcp.project.gkeService.cluster.masterAuthorizedNetworksGcpPublicCidrsAccessEnabled 14.23.3
+gcp.project.gkeService.cluster.masterAuthorizedNetworksPrivateEndpointEnforcementEnabled 14.23.3
 gcp.project.gkeService.cluster.meshCertificates 13.7.2
 gcp.project.gkeService.cluster.minorTargetVersion 14.11.1
 gcp.project.gkeService.cluster.monitoringConfig 13.16.3
@@ -5046,6 +5048,7 @@ gcp.project.gkeService.cluster.nodeAutoprovisioningConfig.shieldedIntegrityMonit
 gcp.project.gkeService.cluster.nodeAutoprovisioningConfig.shieldedSecureBootEnabled 13.36.1
 gcp.project.gkeService.cluster.nodeIpv4CidrSize 13.1.2
 gcp.project.gkeService.cluster.nodePoolAutoConfig 13.36.1
+gcp.project.gkeService.cluster.nodePoolDefaultsInsecureKubeletReadonlyPortEnabled 14.23.3
 gcp.project.gkeService.cluster.nodePools 9.0.0
 gcp.project.gkeService.cluster.nodepool 9.0.0
 gcp.project.gkeService.cluster.nodepool.autoRepair 13.12.2
@@ -5095,6 +5098,7 @@ gcp.project.gkeService.cluster.nodepool.config.kubeletConfig 9.0.0
 gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.cpuCfsQuotaPeriod 9.0.0
 gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.cpuManagerPolicy 9.0.0
 gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.id 9.0.0
+gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.insecureKubeletReadonlyPortEnabled 14.23.3
 gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.podPidsLimit 9.0.0
 gcp.project.gkeService.cluster.nodepool.config.labels 9.0.0
 gcp.project.gkeService.cluster.nodepool.config.linuxNodeConfig 9.0.0
@@ -5145,6 +5149,7 @@ gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig.id 9.0.0
 gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig.totalEgressBandwidthTier 9.0.0
 gcp.project.gkeService.cluster.nodepool.networkConfig.podIpv4CidrBlock 9.0.0
 gcp.project.gkeService.cluster.nodepool.networkConfig.podRange 9.0.0
+gcp.project.gkeService.cluster.nodepool.networkConfig.privateNodesEnabled 14.23.3
 gcp.project.gkeService.cluster.nodepool.nodeDrainConfig 13.21.2
 gcp.project.gkeService.cluster.nodepool.podIpv4CidrSize 11.6.6
 gcp.project.gkeService.cluster.nodepool.status 9.0.0
@@ -5165,6 +5170,7 @@ gcp.project.gkeService.cluster.notificationConfig.topic 13.7.2
 gcp.project.gkeService.cluster.patchTargetVersion 14.11.1
 gcp.project.gkeService.cluster.podAutoscalingHpaProfile 13.36.1
 gcp.project.gkeService.cluster.privateClusterConfig 9.0.0
+gcp.project.gkeService.cluster.privateNodesEnabled 14.23.3
 gcp.project.gkeService.cluster.project 14.19.4
 gcp.project.gkeService.cluster.projectId 9.0.0
 gcp.project.gkeService.cluster.rbacBindingConfig 13.16.3
