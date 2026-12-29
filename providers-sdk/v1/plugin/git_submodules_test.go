@@ -171,3 +171,29 @@ func TestGitCloneMissingSubmoduleIsAnError(t *testing.T) {
 	assert.Empty(t, dir)
 	assert.Nil(t, closer)
 }
+
+func TestSkipSubmodule(t *testing.T) {
+	const local = "it is a path on the local machine"
+	const other = "it is on another host than the repository"
+	for remote, want := range map[string]struct{ always, ownHost string }{
+		// Synthetic: what go-git makes of a path on Windows, from its code.
+		`file://C:\Users\RUNNER~1\local`: {local, local},
+		// Synthetic: other ways to write a path or an address.
+		"file:///srv/local":             {local, local},
+		"/srv/local":                    {local, local},
+		"https://git.example/org/lib":   {"", ""},
+		"git@GIT.example:org/lib":       {"", ""},
+		"https://other.example/org/lib": {"", other},
+		"ssh://git@other.example/a.git": {"", other},
+	} {
+		for limit, want := range map[bool]string{false: want.always, true: want.ownHost} {
+			f := &submoduleFetcher{host: "git.example", limitHost: limit}
+			reason, _, err := f.skipSubmodule(remote)
+			require.NoError(t, err, remote)
+			assert.Equal(t, want, reason, "%s, own host only: %v", remote, limit)
+		}
+	}
+
+	_, _, err := (&submoduleFetcher{}).skipSubmodule("https://git.example:port/org/lib")
+	assert.Error(t, err)
+}

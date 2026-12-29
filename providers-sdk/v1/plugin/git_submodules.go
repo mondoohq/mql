@@ -61,14 +61,14 @@ func (f *submoduleFetcher) fetch(repo *git.Repository, depth git.SubmoduleRescur
 		if err != nil {
 			return err
 		}
-		endpoint, err := transport.NewEndpoint(remote.Config().URLs[0])
+		reason, host, err := f.skipSubmodule(remote.Config().URLs[0])
 		if err != nil {
 			return errors.New("failed to parse the url of submodule " + submodule.Config().Path)
 		}
-		if reason := f.skipSubmodule(endpoint); reason != "" {
+		if reason != "" {
 			log.Warn().
 				Str("submodule", submodule.Config().Path).
-				Str("host", endpoint.Host).
+				Str("host", host).
 				Msg("skipping git submodule, its files are not scanned: " + reason)
 			continue
 		}
@@ -86,16 +86,25 @@ func (f *submoduleFetcher) fetch(repo *git.Repository, depth git.SubmoduleRescur
 	return nil
 }
 
-// skipSubmodule says why the submodule at endpoint is not fetched, or returns
-// "" if it is.
-func (f *submoduleFetcher) skipSubmodule(endpoint *transport.Endpoint) string {
+// skipSubmodule says why the submodule at remoteUrl is not fetched, or returns
+// "" if it is, and the host it is on.
+func (f *submoduleFetcher) skipSubmodule(remoteUrl string) (reason string, host string, err error) {
 	// The same default as git's own protocol.file.allow: a path in .gitmodules
 	// is one on the machine that clones, not one of the repository.
+	const local = "it is a path on the local machine"
+	// go-git writes a path on Windows as file://C:\dir, which does not parse.
+	if strings.HasPrefix(strings.ToLower(remoteUrl), "file:") {
+		return local, "", nil
+	}
+	endpoint, err := transport.NewEndpoint(remoteUrl)
+	if err != nil {
+		return "", "", err
+	}
 	if endpoint.Protocol == "file" {
-		return "it is a path on the local machine"
+		return local, "", nil
 	}
 	if f.limitHost && !strings.EqualFold(endpoint.Host, f.host) {
-		return "it is on another host than the repository"
+		return "it is on another host than the repository", endpoint.Host, nil
 	}
-	return ""
+	return "", endpoint.Host, nil
 }
