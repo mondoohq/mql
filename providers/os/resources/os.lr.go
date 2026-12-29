@@ -1113,7 +1113,7 @@ func init() {
 			Create: createPowershell,
 		},
 		"file": {
-			// to override args, implement: initFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initFile,
 			Create: createFile,
 		},
 		"file.context": {
