@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/alicloud/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // rdsParseTime parses an RFC3339 timestamp returned by the RDS API, returning
@@ -1679,7 +1680,7 @@ func rdsAccountArgs(instanceID string, acct *rdsAccountRecord) map[string]*llx.R
 		"status":             llx.StringDataPtr(acct.AccountStatus),
 		"description":        llx.StringDataPtr(acct.AccountDescription),
 		"privilegesExceeded": llx.BoolDataPtr(rdsPrivExceeded(acct.PrivExceeded)),
-		"databasePrivileges": llx.ArrayData(rdsAccountDatabasePrivileges(acct), "dict"),
+		"databasePrivileges": llx.ArrayData(rdsAccountDatabasePrivileges(acct), types.Dict),
 	}
 }
 
