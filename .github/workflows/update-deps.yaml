@@ -15,15 +15,10 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # https://github.com/peter-evans/create-pull-request/issues/48
-      # https://github.com/peter-evans/create-pull-request/blob/main/docs/concepts-guidelines.md#push-using-ssh-deploy-keys
-      # tl;dr:
-      # The GITHUB_TOKEN is limited when creating PRs from a workflow
-      # because of that we use a ssh key for which the limitations do not apply
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ssh-key: ${{ secrets.CNQUERY_DEPLOY_KEY_PRIV }}
+          persist-credentials: false
 
       - name: Import environment variables from file
         run: cat ".github/env" >> $GITHUB_ENV
@@ -35,15 +30,25 @@ jobs:
           check-latest: true
           cache: false
 
+      # The tool imports modules of the root go.mod, which it updates. Build it
+      # once, so that every command below runs with the versions on main.
+      - name: Build the version tool
+        run: go build -o "$RUNNER_TEMP/version" ./providers-sdk/v1/util/version
+
       - name: Update deps
         id: update-deps
         run: |
-          shopt -s expand_aliases
-          alias version="go run providers-sdk/v1/util/version/version.go"
-          version mod-update . --latest
-          version mod-update providers/*/ --latest
-          version mod-tidy providers/*/
-          version mod-tidy .
+          version="$RUNNER_TEMP/version"
+          "$version" mod-update . --latest
+          "$version" mod-update providers/*/ --latest
+          "$version" mod-tidy providers/*/
+          "$version" mod-tidy .
+
+      - name: Collect the go.mod and go.sum changes
+        run: |
+          git add -- ':(glob)**/go.mod' ':(glob)**/go.sum'
+          git diff --cached --binary > "$RUNNER_TEMP/deps.patch"
+          git diff --cached --shortstat
 
       - name: Prepare title and branch name
         id: branch
@@ -53,11 +58,32 @@ jobs:
           echo "COMMIT_TITLE=${COMMIT_MSG}" >> $GITHUB_OUTPUT
           echo "BRANCH_NAME=${BRANCH_NAME}" >> $GITHUB_OUTPUT
 
+      # https://github.com/peter-evans/create-pull-request/issues/48
+      # https://github.com/peter-evans/create-pull-request/blob/main/docs/concepts-guidelines.md#push-using-ssh-deploy-keys
+      # tl;dr:
+      # The GITHUB_TOKEN is limited when creating PRs from a workflow
+      # because of that we use a ssh key for which the limitations do not apply
+      #
+      # The key belongs to this second checkout of the same commit, which holds
+      # nothing but the pull request.
+      - name: Checkout code for the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.CNQUERY_DEPLOY_KEY_PRIV }}
+          path: pull-request
+
+      - name: Apply the go.mod and go.sum changes
+        run: |
+          if [ -s "$RUNNER_TEMP/deps.patch" ]; then
+            git -C pull-request apply "$RUNNER_TEMP/deps.patch"
+          fi
+
       # We have to use this extensions, because `gh pr create` does not support the ssh key case
       - name: Create pull request
         id: cpr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
+          path: pull-request
           base: main
           labels: dependencies,go
           committer: "Mondoo Tools <tools@mondoo.com>"
