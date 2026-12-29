@@ -1100,6 +1100,41 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // API keys, and private registry credentials end up. Empty when the instance
   // was launched without user data.
   userData() string
+  // Whether the instance metadata service accepts only requests that carry a session token
+  //
+  // True when metadataHttpTokens is required, false when it is optional. Null
+  // when the instance does not report the setting, so an instance whose
+  // metadata options could not be read never counts as hardened. For example
+  // `alicloud.ecs.instances.all(metadataEndpointEnabled == false || metadataTokensRequired)`
+  // checks that no instance hands out its RAM role credentials to a plain request.
+  metadataTokensRequired bool
+  // Whether the tags of the instance are readable through the instance metadata service
+  //
+  // True when any process on the instance that can reach the metadata service
+  // can read the instance tags, which matters when tags carry sensitive
+  // values. Null when the instance does not report the setting.
+  metadataTagsEnabled bool
+  // Reasons the instance is locked
+  //
+  // For example financial for an overdue payment or an expired subscription,
+  // security for an instance locked after a security incident, Recycling for a
+  // preemptible instance waiting to be released, dedicatedhostfinancial for a
+  // lock inherited from its dedicated host, or refunded. Empty when the
+  // instance is not locked. For example
+  // `alicloud.ecs.instances.where(operationLockReasons.contains("security"))`
+  // lists the instances locked for security reasons.
+  operationLockReasons []string
+  // Number of threads per CPU core
+  //
+  // A value of 1 means hyper-threading is disabled, so no two vCPUs of the
+  // instance share a physical core. Null when the instance reports no CPU
+  // options.
+  cpuThreadsPerCore int
+  // What happens to a preemptible instance when it is interrupted
+  //
+  // Values include Terminate, where the instance is released, and Stop, where
+  // it is stopped in economical mode and its disks are kept.
+  spotInterruptionBehavior string
 }
 
 // Elastic Compute Service automatic snapshot policy

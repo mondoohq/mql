@@ -1965,6 +1965,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.instance.userData": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetUserData()).ToDataRes(types.String)
 	},
+	"alicloud.ecs.instance.metadataTokensRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetMetadataTokensRequired()).ToDataRes(types.Bool)
+	},
+	"alicloud.ecs.instance.metadataTagsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetMetadataTagsEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.ecs.instance.operationLockReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetOperationLockReasons()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.ecs.instance.cpuThreadsPerCore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetCpuThreadsPerCore()).ToDataRes(types.Int)
+	},
+	"alicloud.ecs.instance.spotInterruptionBehavior": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetSpotInterruptionBehavior()).ToDataRes(types.String)
+	},
 	"alicloud.ecs.autoSnapshotPolicy.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsAutoSnapshotPolicy).GetRegionId()).ToDataRes(types.String)
 	},
@@ -12001,6 +12016,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.ecs.instance.userData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsInstance).UserData, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.metadataTokensRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).MetadataTokensRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.metadataTagsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).MetadataTagsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.operationLockReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).OperationLockReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.cpuThreadsPerCore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).CpuThreadsPerCore, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.spotInterruptionBehavior": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).SpotInterruptionBehavior, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"alicloud.ecs.autoSnapshotPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26960,69 +26995,74 @@ type mqlAlicloudEcsInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudEcsInstanceInternal
-	InstanceId              plugin.TValue[string]
-	InstanceName            plugin.TValue[string]
-	Description             plugin.TValue[string]
-	Status                  plugin.TValue[string]
-	InstanceType            plugin.TValue[string]
-	InstanceTypeFamily      plugin.TValue[string]
-	Image                   plugin.TValue[*mqlAlicloudEcsImage]
-	RegionId                plugin.TValue[string]
-	ZoneId                  plugin.TValue[string]
-	Cpu                     plugin.TValue[int64]
-	Memory                  plugin.TValue[int64]
-	OsName                  plugin.TValue[string]
-	OsNameEn                plugin.TValue[string]
-	OsType                  plugin.TValue[string]
-	HostName                plugin.TValue[string]
-	SerialNumber            plugin.TValue[string]
-	InstanceChargeType      plugin.TValue[string]
-	SpotStrategy            plugin.TValue[string]
-	SpotPriceLimit          plugin.TValue[float64]
-	SpotDuration            plugin.TValue[int64]
-	InternetChargeType      plugin.TValue[string]
-	InternetMaxBandwidthIn  plugin.TValue[int64]
-	InternetMaxBandwidthOut plugin.TValue[int64]
-	CreationTime            plugin.TValue[*time.Time]
-	StartTime               plugin.TValue[*time.Time]
-	ExpiredTime             plugin.TValue[*time.Time]
-	AutoReleaseTime         plugin.TValue[*time.Time]
-	StoppedMode             plugin.TValue[string]
-	DeploymentSetId         plugin.TValue[string]
-	KeyPairName             plugin.TValue[string]
-	KeyPair                 plugin.TValue[*mqlAlicloudEcsKeypair]
-	DeletionProtection      plugin.TValue[bool]
-	IoOptimized             plugin.TValue[bool]
-	GpuAmount               plugin.TValue[int64]
-	GpuSpec                 plugin.TValue[string]
-	CreditSpecification     plugin.TValue[string]
-	DeviceAvailable         plugin.TValue[bool]
-	LocalStorageAmount      plugin.TValue[int64]
-	LocalStorageCapacity    plugin.TValue[int64]
-	ResourceGroupId         plugin.TValue[string]
-	ResourceGroup           plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
-	NetworkType             plugin.TValue[string]
-	Vpc                     plugin.TValue[*mqlAlicloudVpcNetwork]
-	Vswitch                 plugin.TValue[*mqlAlicloudVpcVswitch]
-	PrivateIpAddresses      plugin.TValue[[]any]
-	PublicIpAddresses       plugin.TValue[[]any]
-	EipAddress              plugin.TValue[string]
-	Tags                    plugin.TValue[map[string]any]
-	SecurityGroups          plugin.TValue[[]any]
-	InternetExposed         plugin.TValue[bool]
-	PublicNetworkAccess     plugin.TValue[bool]
-	RamRole                 plugin.TValue[*mqlAlicloudRamRole]
-	MetadataEndpointEnabled plugin.TValue[bool]
-	MetadataHttpTokens      plugin.TValue[string]
-	MetadataHopLimit        plugin.TValue[int64]
-	SecureBootEnabled       plugin.TValue[bool]
-	NonRootLoginEnabled     plugin.TValue[bool]
-	DedicatedHostId         plugin.TValue[string]
-	Tenancy                 plugin.TValue[string]
-	Ipv6Addresses           plugin.TValue[[]any]
-	Disks                   plugin.TValue[[]any]
-	AllDisksEncrypted       plugin.TValue[bool]
-	UserData                plugin.TValue[string]
+	InstanceId               plugin.TValue[string]
+	InstanceName             plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	InstanceType             plugin.TValue[string]
+	InstanceTypeFamily       plugin.TValue[string]
+	Image                    plugin.TValue[*mqlAlicloudEcsImage]
+	RegionId                 plugin.TValue[string]
+	ZoneId                   plugin.TValue[string]
+	Cpu                      plugin.TValue[int64]
+	Memory                   plugin.TValue[int64]
+	OsName                   plugin.TValue[string]
+	OsNameEn                 plugin.TValue[string]
+	OsType                   plugin.TValue[string]
+	HostName                 plugin.TValue[string]
+	SerialNumber             plugin.TValue[string]
+	InstanceChargeType       plugin.TValue[string]
+	SpotStrategy             plugin.TValue[string]
+	SpotPriceLimit           plugin.TValue[float64]
+	SpotDuration             plugin.TValue[int64]
+	InternetChargeType       plugin.TValue[string]
+	InternetMaxBandwidthIn   plugin.TValue[int64]
+	InternetMaxBandwidthOut  plugin.TValue[int64]
+	CreationTime             plugin.TValue[*time.Time]
+	StartTime                plugin.TValue[*time.Time]
+	ExpiredTime              plugin.TValue[*time.Time]
+	AutoReleaseTime          plugin.TValue[*time.Time]
+	StoppedMode              plugin.TValue[string]
+	DeploymentSetId          plugin.TValue[string]
+	KeyPairName              plugin.TValue[string]
+	KeyPair                  plugin.TValue[*mqlAlicloudEcsKeypair]
+	DeletionProtection       plugin.TValue[bool]
+	IoOptimized              plugin.TValue[bool]
+	GpuAmount                plugin.TValue[int64]
+	GpuSpec                  plugin.TValue[string]
+	CreditSpecification      plugin.TValue[string]
+	DeviceAvailable          plugin.TValue[bool]
+	LocalStorageAmount       plugin.TValue[int64]
+	LocalStorageCapacity     plugin.TValue[int64]
+	ResourceGroupId          plugin.TValue[string]
+	ResourceGroup            plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
+	NetworkType              plugin.TValue[string]
+	Vpc                      plugin.TValue[*mqlAlicloudVpcNetwork]
+	Vswitch                  plugin.TValue[*mqlAlicloudVpcVswitch]
+	PrivateIpAddresses       plugin.TValue[[]any]
+	PublicIpAddresses        plugin.TValue[[]any]
+	EipAddress               plugin.TValue[string]
+	Tags                     plugin.TValue[map[string]any]
+	SecurityGroups           plugin.TValue[[]any]
+	InternetExposed          plugin.TValue[bool]
+	PublicNetworkAccess      plugin.TValue[bool]
+	RamRole                  plugin.TValue[*mqlAlicloudRamRole]
+	MetadataEndpointEnabled  plugin.TValue[bool]
+	MetadataHttpTokens       plugin.TValue[string]
+	MetadataHopLimit         plugin.TValue[int64]
+	SecureBootEnabled        plugin.TValue[bool]
+	NonRootLoginEnabled      plugin.TValue[bool]
+	DedicatedHostId          plugin.TValue[string]
+	Tenancy                  plugin.TValue[string]
+	Ipv6Addresses            plugin.TValue[[]any]
+	Disks                    plugin.TValue[[]any]
+	AllDisksEncrypted        plugin.TValue[bool]
+	UserData                 plugin.TValue[string]
+	MetadataTokensRequired   plugin.TValue[bool]
+	MetadataTagsEnabled      plugin.TValue[bool]
+	OperationLockReasons     plugin.TValue[[]any]
+	CpuThreadsPerCore        plugin.TValue[int64]
+	SpotInterruptionBehavior plugin.TValue[string]
 }
 
 // createAlicloudEcsInstance creates a new instance of this resource
@@ -27416,6 +27456,26 @@ func (c *mqlAlicloudEcsInstance) GetUserData() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.UserData, func() (string, error) {
 		return c.userData()
 	})
+}
+
+func (c *mqlAlicloudEcsInstance) GetMetadataTokensRequired() *plugin.TValue[bool] {
+	return &c.MetadataTokensRequired
+}
+
+func (c *mqlAlicloudEcsInstance) GetMetadataTagsEnabled() *plugin.TValue[bool] {
+	return &c.MetadataTagsEnabled
+}
+
+func (c *mqlAlicloudEcsInstance) GetOperationLockReasons() *plugin.TValue[[]any] {
+	return &c.OperationLockReasons
+}
+
+func (c *mqlAlicloudEcsInstance) GetCpuThreadsPerCore() *plugin.TValue[int64] {
+	return &c.CpuThreadsPerCore
+}
+
+func (c *mqlAlicloudEcsInstance) GetSpotInterruptionBehavior() *plugin.TValue[string] {
+	return &c.SpotInterruptionBehavior
 }
 
 // mqlAlicloudEcsAutoSnapshotPolicy for the alicloud.ecs.autoSnapshotPolicy resource
