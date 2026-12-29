@@ -2,14 +2,15 @@
 
 The `exoscale` provider connects to an [Exoscale](https://www.exoscale.com/) organization and
 inventories its compute instances, security groups, SKS Kubernetes clusters, network load
-balancers, block storage, DBaaS services, KMS keys, IAM roles, API keys, users, and DNS through
-read-only API calls. Use it to audit network exposure, encryption, and access control across every
+balancers, block storage, Object Storage (SOS) buckets, DBaaS services, KMS keys, IAM roles, API
+keys, users, and DNS through read-only API calls. Use it to audit network exposure, encryption, and access control across every
 zone of the organization.
 
 ## Prerequisites
 
 An Exoscale API key and secret. A key bound to a role with read access to the services you want
-to query is enough. The provider only calls `list-*` and `get-*` operations.
+to query is enough. The provider only calls `list-*` and `get-*` operations, and on Object Storage
+(SOS) it only reads bucket settings (ACL, versioning, object lock, CORS), never objects.
 
 ## Authentication
 
@@ -147,6 +148,17 @@ mql> exoscale.sksClusters.where(allowedNetworks.contains("0.0.0.0/0")) { name zo
 ```shell
 mql> exoscale.dbaasServices.where(ipFilter.contains("0.0.0.0/0")) { name type zone }
 ```
+
+**Object Storage (SOS) buckets open to everyone, or without versioning or object lock**
+
+```shell
+mql> exoscale.sosBuckets.where(aclPubliclyReadable || aclPubliclyWritable || aclGrantsAuthenticatedUsers) { name zone aclGrants }
+mql> exoscale.sosBuckets.where(versioningEnabled == false || objectLockEnabled == false) { name zone versioningStatus objectLockEnabled }
+```
+
+The bucket list comes from the Exoscale API (`list-sos-buckets-usage`). The ACL, versioning,
+object lock and CORS settings are read from the bucket on the zone's Object Storage endpoint,
+so the API key's IAM role must also allow those reads on the `sos` service.
 
 **KMS keys and their rotation**
 
