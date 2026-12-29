@@ -549,8 +549,13 @@ func (c *WordpressConnection) xmlrpc() Field {
 	if isFault && code == http.StatusMethodNotAllowed && (res.status == http.StatusOK || res.status == http.StatusMethodNotAllowed) {
 		return Field{Value: false}
 	}
+	// A wrong user or password is fault 403, sent with HTTP 403 the same way.
+	if isFault && code == http.StatusForbidden && (res.status == http.StatusOK || res.status == http.StatusForbidden) {
+		return Field{Err: llx.Unauthenticated(errors.New("xmlrpc.php refused the user and application password (fault 403)"))}
+	}
 	if res.status != http.StatusOK {
-		return Field{Err: fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)}
+		err := fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)
+		return Field{Err: plugin.ClassifyHTTPStatus(err, res.status, res.header)}
 	}
 	if !isFault {
 		return Field{Value: true}

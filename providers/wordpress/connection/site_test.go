@@ -25,6 +25,7 @@ type fakeSite struct {
 	registration     bool
 	xmlrpcDisabled   bool
 	xmlrpcBlocked    bool
+	xmlrpcStatus     int // a status other than WordPress's own, with no fault
 	apppwAvailable   bool
 	prettyPermalinks bool
 	poweredBy        string
@@ -155,6 +156,20 @@ func (f *fakeSite) serve(t *testing.T) string {
 			t.Errorf("xmlrpc sign-in without the user: %s", body)
 		}
 		w.Header().Set("Content-Type", "text/xml; charset=UTF-8")
+		if f.xmlrpcStatus != 0 {
+			w.WriteHeader(f.xmlrpcStatus)
+			_, _ = io.WriteString(w, "<html>refused</html>")
+			return
+		}
+		if !strings.Contains(string(body), "<string>"+f.password+"</string>") {
+			// login() answers fault 403, and error() sets HTTP 403 to match.
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><methodResponse><fault><value><struct>
+  <member><name>faultCode</name><value><int>403</int></value></member>
+  <member><name>faultString</name><value><string>Incorrect username or password.</string></value></member>
+</struct></value></fault></methodResponse>`)
+			return
+		}
 		if f.xmlrpcBlocked {
 			// A web server rule that refuses the endpoint: 405, and no fault.
 			w.WriteHeader(http.StatusMethodNotAllowed)
