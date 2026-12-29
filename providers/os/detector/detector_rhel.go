@@ -142,3 +142,23 @@ func getActivatedRhelSupportLevels(conn shared.Connection) []string {
 
 	return supportLevels
 }
+
+// isSuseLibertyLinux reports whether a redhat system is SUSE Liberty Linux
+// (formerly SLES Expanded Support). Liberty keeps the RHEL strings so that
+// software stays compatible, and is known to name itself only in a comment.
+// Parsing os-release drops comments, so both files are searched as raw text.
+func isSuseLibertyLinux(conn shared.Connection, redhatRelease string) bool {
+	if namesSuseLiberty(redhatRelease) {
+		return true
+	}
+	// Liberty presents itself as Red Hat, other family members need no read
+	if !strings.Contains(redhatRelease, "Red Hat") {
+		return false
+	}
+	osRelease, err := afero.ReadFile(conn.FileSystem(), "/etc/os-release")
+	return err == nil && namesSuseLiberty(string(osRelease))
+}
+
+func namesSuseLiberty(content string) bool {
+	return strings.Contains(content, "SUSE Liberty Linux") || strings.Contains(content, "SLES Expanded Support")
+}
