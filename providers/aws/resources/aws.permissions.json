@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.33.0",
-  "generated_at": "2026-12-28T22:55:22-05:00",
+  "version": "14.34.0",
+  "generated_at": "2026-12-29T00:00:32-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -28,6 +28,8 @@
     "agent-registry:ListTagsForResource",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
+    "amplify:ListApps",
+    "amplify:ListBranches",
     "aoss:BatchGetCollection",
     "aoss:BatchGetCollectionGroup",
     "aoss:BatchGetLifecyclePolicy",
@@ -786,6 +788,7 @@
     "kafka:ListNodes",
     "kafka:ListReplicators",
     "kafka:ListScramSecrets",
+    "kafkaconnect:ListConnectors",
     "kendra:DescribeAccessControlConfiguration",
     "kendra:DescribeDataSource",
     "kendra:DescribeExperience",
@@ -939,6 +942,8 @@
     "nova-act:ListActs",
     "nova-act:ListWorkflowDefinitions",
     "nova-act:ListWorkflowRuns",
+    "oam:GetSinkPolicy",
+    "oam:ListSinks",
     "organizations:DescribeAccount",
     "organizations:DescribeEffectivePolicy",
     "organizations:DescribeOrganization",
@@ -1266,6 +1271,8 @@
     "scheduler:ListScheduleGroups",
     "scheduler:ListSchedules",
     "scheduler:ListTagsForResource",
+    "schemas:GetResourcePolicy",
+    "schemas:ListRegistries",
     "secretsmanager:DescribeSecret",
     "secretsmanager:GetResourcePolicy",
     "secretsmanager:ListSecretVersionIds",
@@ -1295,6 +1302,8 @@
     "securityhub:ListSecurityControlDefinitions",
     "securityhub:ListTagsForResource",
     "securitylake:ListSubscribers",
+    "servicecatalog:DescribePortfolioShares",
+    "servicecatalog:ListPortfolios",
     "ses:GetAccount",
     "ses:GetConfigurationSet",
     "ses:GetContactList",
@@ -1635,6 +1644,18 @@
       "service": "airflow",
       "action": "ListEnvironments",
       "source_file": "aws_mwaa.go"
+    },
+    {
+      "permission": "amplify:ListApps",
+      "service": "amplify",
+      "action": "ListApps",
+      "source_file": "aws_amplify.go"
+    },
+    {
+      "permission": "amplify:ListBranches",
+      "service": "amplify",
+      "action": "ListBranches",
+      "source_file": "aws_amplify.go"
     },
     {
       "permission": "aoss:BatchGetCollection",
@@ -6347,6 +6368,12 @@
       "source_file": "aws_msk.go"
     },
     {
+      "permission": "kafkaconnect:ListConnectors",
+      "service": "kafkaconnect",
+      "action": "ListConnectors",
+      "source_file": "aws_msk_connector.go"
+    },
+    {
       "permission": "kendra:DescribeAccessControlConfiguration",
       "service": "kendra",
       "action": "DescribeAccessControlConfiguration",
@@ -7281,6 +7308,18 @@
       "service": "nova-act",
       "action": "ListWorkflowRuns",
       "source_file": "aws_novaact.go"
+    },
+    {
+      "permission": "oam:GetSinkPolicy",
+      "service": "oam",
+      "action": "GetSinkPolicy",
+      "source_file": "aws_oam.go"
+    },
+    {
+      "permission": "oam:ListSinks",
+      "service": "oam",
+      "action": "ListSinks",
+      "source_file": "aws_oam.go"
     },
     {
       "permission": "organizations:DescribeAccount",
@@ -9371,6 +9410,18 @@
       "source_file": "aws_eventbridge_scheduler.go"
     },
     {
+      "permission": "schemas:GetResourcePolicy",
+      "service": "schemas",
+      "action": "GetResourcePolicy",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
+      "permission": "schemas:ListRegistries",
+      "service": "schemas",
+      "action": "ListRegistries",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
       "permission": "secretsmanager:DescribeSecret",
       "service": "secretsmanager",
       "action": "DescribeSecret",
@@ -9549,6 +9600,18 @@
       "service": "securitylake",
       "action": "ListSubscribers",
       "source_file": "aws_securitylake.go"
+    },
+    {
+      "permission": "servicecatalog:DescribePortfolioShares",
+      "service": "servicecatalog",
+      "action": "DescribePortfolioShares",
+      "source_file": "aws_servicecatalog.go"
+    },
+    {
+      "permission": "servicecatalog:ListPortfolios",
+      "service": "servicecatalog",
+      "action": "ListPortfolios",
+      "source_file": "aws_servicecatalog.go"
     },
     {
       "permission": "ses:GetAccount",
