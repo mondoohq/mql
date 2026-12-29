@@ -14,8 +14,8 @@ option root = "linode"
 // users with their 2FA state and grants, the personal access tokens of the
 // authenticated user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
-// volumes, managed databases, DNS domains, and a bounded window of recent
-// account events are queryable here.
+// volumes, managed databases, VPCs with their subnets, DNS domains, and a
+// bounded window of recent account events are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -39,6 +39,8 @@ linode @root {
   volumes() []linode.volume
   // Managed database clusters
   databases() []linode.database
+  // Virtual private clouds (VPCs)
+  vpcs() []linode.vpc
   // DNS domains managed by the Linode DNS Manager
   domains() []linode.domain
   // Account events from the last 30 days
@@ -55,8 +57,10 @@ linode @root {
 // Account identity (`euuid`), company, country, billing source, enabled
 // capabilities, and the account-wide defaults: whether backups are enabled
 // for new instances, Linode Managed, Network Helper, the Object Storage
-// subscription state, the interface type for new instances, and the
-// maintenance policy.
+// subscription state, the interface type for new instances, the
+// maintenance policy, and the Cloud Firewalls that new instances, new
+// NodeBalancers and new Linode interfaces get when none is chosen. A null
+// default firewall means such a resource starts without a firewall.
 linode.account @defaults("euuid company") {
   // Unique identifier of the account
   euuid string
@@ -93,6 +97,26 @@ linode.account @defaults("euuid company") {
   interfacesForNewLinodes string
   // Default host maintenance policy for new instances
   maintenancePolicy string
+  // Cloud Firewall attached to new instances with configuration profile interfaces
+  //
+  // Null when the account sets no default, so such an instance is created
+  // without a firewall unless one is chosen.
+  defaultInstanceFirewall() linode.firewall
+  // Cloud Firewall attached to new NodeBalancers
+  //
+  // Null when the account sets no default, so a NodeBalancer is created
+  // without a firewall unless one is chosen.
+  defaultNodeBalancerFirewall() linode.firewall
+  // Cloud Firewall attached to new public Linode interfaces
+  //
+  // Null when the account sets no default, so a public interface is created
+  // without a firewall unless one is chosen.
+  defaultPublicInterfaceFirewall() linode.firewall
+  // Cloud Firewall attached to new VPC Linode interfaces
+  //
+  // Null when the account sets no default, so a VPC interface is created
+  // without a firewall unless one is chosen.
+  defaultVpcInterfaceFirewall() linode.firewall
 }
 
 // Linode account user
@@ -164,6 +188,10 @@ private linode.user.grant @defaults("entityType entityId permissions") {
   volume() linode.volume
   // Domain the grant applies to, null for other entity types
   domain() linode.domain
+  // Database cluster the grant applies to, null for other entity types
+  database() linode.database
+  // VPC the grant applies to, null for other entity types
+  vpc() linode.vpc
 }
 
 // Personal access token of the authenticated user
@@ -330,6 +358,10 @@ private linode.instance.interface @defaults("id purpose") {
   nat1To1Addresses []string
   // IPv4 ranges routed to the VPC interface
   ipRanges []string
+  // VPC the interface is in, null unless `purpose` is `vpc`
+  vpc() linode.vpc
+  // VPC subnet the interface is in, null unless `purpose` is `vpc`
+  subnet() linode.vpc.subnet
   // Cloud Firewalls attached to the interface itself
   //
   // Empty for an interface of a configuration profile: a firewall of such
@@ -492,6 +524,68 @@ private linode.database @defaults("id label engine version status") {
   createdAt time
   // When the cluster was last updated
   updatedAt time
+  // VPC the cluster is attached to, null when it is in no VPC
+  vpc() linode.vpc
+  // VPC subnet the cluster is attached to, null when it is in no VPC
+  subnet() linode.vpc.subnet
+}
+
+// Linode virtual private cloud (VPC)
+//
+// A VPC with its region, description, IPv6 ranges and subnets. Each subnet
+// lists the instances, interfaces, managed databases and NodeBalancers
+// attached to it, so `subnets.all(instances == empty)` finds an unused VPC
+// and a subnet interface with `nat1To1Addresses` is a workload that the VPC
+// still publishes under a public address.
+private linode.vpc @defaults("id label region") {
+  // Unique ID of the VPC
+  id int
+  // Label of the VPC
+  label string
+  // Description of the VPC, null when none is set
+  description string
+  // Region of the VPC, for example `us-east`
+  region string
+  // IPv6 ranges assigned to the VPC in CIDR notation
+  ipv6Ranges []string
+  // When the VPC was created
+  createdAt time
+  // When the VPC was last updated
+  updatedAt time
+  // Subnets of the VPC
+  subnets() []linode.vpc.subnet
+}
+
+// Subnet of a Linode VPC
+//
+// A subnet with its IPv4 and IPv6 ranges and the instances, interfaces,
+// managed databases and NodeBalancers attached to it.
+private linode.vpc.subnet @defaults("id label ipv4Range") {
+  // Unique ID of the subnet
+  id int
+  // Label of the subnet
+  label string
+  // IPv4 range of the subnet in CIDR notation, null for a subnet without one
+  ipv4Range string
+  // IPv6 ranges of the subnet in CIDR notation
+  ipv6Ranges []string
+  // When the subnet was created
+  createdAt time
+  // When the subnet was last updated
+  updatedAt time
+  // VPC the subnet belongs to
+  vpc() linode.vpc
+  // Instances (Linodes) with an interface in the subnet
+  instances() []linode.instance
+  // Interfaces of the attached instances that are in the subnet
+  //
+  // Includes the interfaces of configuration profiles an instance is not
+  // booted with; `active` tells them apart.
+  interfaces() []linode.instance.interface
+  // Managed database clusters attached to the subnet
+  databases() []linode.database
+  // NodeBalancers attached to the subnet
+  nodeBalancers() []linode.nodeBalancer
 }
 
 // Linode Kubernetes Engine (LKE) cluster
