@@ -4,7 +4,7 @@
 
 Proposed. [ADR 060](060-asset-relationship-kinds.md) extends the edge with
 kinds, an anchor on the carrying asset, evidence and attributes. The
-evidence field is superseded (ADR 060, "Evidence is superseded").
+evidence and attributes fields are superseded (ADR 060).
 
 ## Context
 

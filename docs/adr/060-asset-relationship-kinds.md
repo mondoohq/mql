@@ -3,7 +3,8 @@
 ## Status
 
 Proposed. Extends [ADR 030](030-asset-tree-anchored-relationships.md).
-`evidence` is superseded, see "Evidence is superseded" below.
+`evidence` and `attributes` are superseded, see "Evidence is superseded"
+and "Attributes are superseded" below.
 Implemented in `providers-sdk/v1/inventory/inventory.proto`
 (`AssetRelationship`, `RelationshipEvidence`), `asset_relationship.go` and
 `asset_claim.go`.
@@ -138,6 +139,81 @@ them. Rules that weigh the inputs are written per domain by the reader.
 
 Follow-up: remove field 7 and `RelationshipEvidence`, and the two checks
 above, without changing anything else a dataset record carries.
+
+#### Attributes are superseded
+
+Decided 2026-12-29. The field stays on the wire until it is removed; no
+new producer sets it and no reader is built on it.
+
+What is built:
+
+- No producer sets attributes. The records in the tests are written by
+  hand ("no producer sends these yet").
+- Readers: `Validate` checks keys, types and size, and the dataset code
+  reads `line` as a sort key. Nothing else.
+
+Every key is a fact about a resource, so it belongs in the resource and
+not on the relationship:
+
+| Key | What it is | Where it belongs |
+|---|---|---|
+| `line` | where the declaration is in the file | the context of the source resource (`terraform.context`, `file.context`, `cloudformation.context`) |
+| `resource_address` | Terraform's name for the resource: module path, type and name | the block, within a root module. A block in a shared module has one address per root that uses the module |
+| `root_module_dir` | the root module a block is applied from | a root module resource. One Terraform asset can hold several roots |
+| `resolution` | how the target's name was read (`literal`, `tfvars`, `fields`, `placeholder-default`); the values are named and not defined | nowhere. The block has the resolved and the unresolved arguments (`arguments`, `argumentReferences`) |
+
+What replaces it: the relationship's source is the resource that states
+it, and that is all.
+
+- A declaration in Terraform: the source is the `terraform.block`.
+- A statement in a file a provider parses: the source is the parsed
+  resource (a `docker.file.env`).
+- A statement in a file no provider parses, found by another producer
+  such as a code scanner: the producer creates a `file.context` (the file
+  and the range) and names it as the source. `file.context` is private
+  because a query has no reason to create one; a producer does.
+
+The id of a `terraform.block` and of a `file.context` is the position.
+When a line is inserted above, the relationship comes back under a new
+source id. It is stored on the source asset, whose relationships a scan
+replaces as a whole, so this is one swap.
+
+What the Terraform provider needs, so that "this block declares this
+running resource" can be followed exactly from the configuration through
+the state or the plan:
+
+1. A root module resource: its directory, its backend, its module calls
+   and the blocks it applies.
+2. Module calls resolved from the configuration for local sources.
+   `terraform.module` is filled only from `modules.json`, which exists
+   after `init`.
+3. `address` on a block within a root. The instance key under `count` or
+   `for_each` is exact only from state and plan; every state resource of
+   a block shares the block's address before the key.
+4. The tie from a state or plan to its root. The state and plan
+   connections take `--hcl-source`, a path or git URL of the root
+   module, or the MRN of its asset. A path gives the platform id the
+   configuration scan of that path gives
+   (`plugin.GitCheckout.PlatformID`: repository and path). The MRN is
+   for automated callers. When the configuration was scanned at the
+   repository root, the value names a root module inside that asset.
+5. The workspace of a state or plan, as a flag beside `--hcl-source`,
+   default `default`. Nothing in the provider knows a workspace today:
+   there is no flag and no field, and two workspaces of one root written
+   to the same file name in one checkout are one asset.
+6. A reader for the raw `.tfstate` form, and `serial` and `lineage` on
+   `terraform.state`, null for the `terraform show -json` form, which is
+   the only form read today and has neither. The serial orders two
+   states of one root.
+7. The provider's id of a state resource (the ARN for AWS) as a typed
+   field. Today it is a string inside the `values` dict.
+
+The time of a state is its scan time. A plan carries its own
+(`terraform.plan.timestamp`).
+
+Follow-up: remove field 8, the attribute part of `RelationshipKinds` and
+its checks, once the dataset records of ADR 061 name a resource as their
+source.
 
 ### 3. One registry of kinds
 
