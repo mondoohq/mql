@@ -38,6 +38,10 @@ type mqlOvhcloudCloudProjectInternal struct {
 
 	listenersMu       sync.Mutex
 	listenersByRegion map[string][]listenerRecord
+
+	poolsByRegion          regionLists[poolRecord]
+	healthMonitorsByRegion regionLists[healthMonitorRecord]
+	l7PoliciesByRegion     regionLists[l7PolicyRecord]
 }
 
 // volumeRecord is one element of GET /cloud/project/{serviceName}/volume.

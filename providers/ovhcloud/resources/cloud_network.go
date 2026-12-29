@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -137,6 +138,7 @@ type listenerRecord struct {
 	AllowedCidrs       []string `json:"allowedCidrs"`
 	TLSVersions        []string `json:"tlsVersions"`
 	CertificateID      string   `json:"certificateId"`
+	DefaultPoolID      string   `json:"defaultPoolId"`
 	LoadBalancerIDs    []string `json:"loadBalancerIds"`
 	OperatingStatus    string   `json:"operatingStatus"`
 	ProvisioningStatus string   `json:"provisioningStatus"`
@@ -149,24 +151,23 @@ func isPlainHTTPListener(protocol string) bool {
 	return strings.EqualFold(protocol, "http")
 }
 
-// listenersOf returns the listeners of the load balancer's region, read once
-// per region for every load balancer of the project: the listener route lists
-// a whole region, and filtering it per load balancer would cost one call per
-// load balancer.
-func listenersOf(r *mqlOvhcloudCloudProjectLoadBalancer) ([]listenerRecord, error) {
-	p, err := projectByID(r.MqlRuntime, r.projectID)
+// regionListeners returns the listeners of a region, read once per region for
+// every load balancer of the project: the listener route lists a whole
+// region, and filtering it per load balancer would cost one call per load
+// balancer.
+func regionListeners(runtime *plugin.Runtime, projectID, region string) ([]listenerRecord, error) {
+	p, err := projectByID(runtime, projectID)
 	if err != nil {
 		return nil, err
 	}
 	p.listenersMu.Lock()
 	defer p.listenersMu.Unlock()
-	region := r.Region.Data
 	if recs, ok := p.listenersByRegion[region]; ok {
 		return recs, nil
 	}
 	var recs []listenerRecord
 	path := p.basePath() + "/region/" + esc(region) + "/loadbalancing/listener"
-	if err := apiGet(r.MqlRuntime, path, "publicCloudProject:apiovh:region/loadbalancing/listener/get", &recs); err != nil {
+	if err := apiGet(runtime, path, "publicCloudProject:apiovh:region/loadbalancing/listener/get", &recs); err != nil {
 		return nil, err
 	}
 	if p.listenersByRegion == nil {
@@ -190,28 +191,46 @@ func listenersFor(recs []listenerRecord, loadBalancerID string) []listenerRecord
 	return res
 }
 
+type mqlOvhcloudCloudProjectLoadBalancerListenerInternal struct {
+	projectID     string
+	region        string
+	defaultPoolID string
+}
+
+func newListener(runtime *plugin.Runtime, projectID, region string, rec listenerRecord) (*mqlOvhcloudCloudProjectLoadBalancerListener, error) {
+	l, err := newResource[*mqlOvhcloudCloudProjectLoadBalancerListener](runtime, ResourceOvhcloudCloudProjectLoadBalancerListener, map[string]*llx.RawData{
+		"__id":               llx.StringData("loadBalancerListener/" + projectID + "/" + region + "/" + rec.ID),
+		"id":                 llx.StringData(rec.ID),
+		"name":               llx.StringData(rec.Name),
+		"description":        llx.StringData(rec.Description),
+		"protocol":           llx.StringData(rec.Protocol),
+		"port":               llx.IntData(rec.Port),
+		"allowedCidrs":       llx.ArrayData(strSlice(rec.AllowedCidrs), types.String),
+		"tlsVersions":        llx.ArrayData(strSlice(rec.TLSVersions), types.String),
+		"hasCertificate":     llx.BoolData(rec.CertificateID != ""),
+		"isPlainHttp":        llx.BoolData(isPlainHTTPListener(rec.Protocol)),
+		"operatingStatus":    llx.StringData(rec.OperatingStatus),
+		"provisioningStatus": llx.StringData(rec.ProvisioningStatus),
+		"certificateId":      optString(&rec.CertificateID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	l.projectID = projectID
+	l.region = region
+	l.defaultPoolID = rec.DefaultPoolID
+	return l, nil
+}
+
 func (r *mqlOvhcloudCloudProjectLoadBalancer) listeners() ([]any, error) {
-	all, err := listenersOf(r)
+	all, err := regionListeners(r.MqlRuntime, r.projectID, r.Region.Data)
 	if err != nil {
 		return nil, err
 	}
 	mine := listenersFor(all, r.Id.Data)
 	res := make([]any, 0, len(mine))
 	for _, rec := range mine {
-		l, err := CreateResource(r.MqlRuntime, ResourceOvhcloudCloudProjectLoadBalancerListener, map[string]*llx.RawData{
-			"__id":               llx.StringData("loadBalancerListener/" + r.projectID + "/" + r.Region.Data + "/" + rec.ID),
-			"id":                 llx.StringData(rec.ID),
-			"name":               llx.StringData(rec.Name),
-			"description":        llx.StringData(rec.Description),
-			"protocol":           llx.StringData(rec.Protocol),
-			"port":               llx.IntData(rec.Port),
-			"allowedCidrs":       llx.ArrayData(strSlice(rec.AllowedCidrs), types.String),
-			"tlsVersions":        llx.ArrayData(strSlice(rec.TLSVersions), types.String),
-			"hasCertificate":     llx.BoolData(rec.CertificateID != ""),
-			"isPlainHttp":        llx.BoolData(isPlainHTTPListener(rec.Protocol)),
-			"operatingStatus":    llx.StringData(rec.OperatingStatus),
-			"provisioningStatus": llx.StringData(rec.ProvisioningStatus),
-		})
+		l, err := newListener(r.MqlRuntime, r.projectID, r.Region.Data, rec)
 		if err != nil {
 			return nil, err
 		}

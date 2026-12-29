@@ -16,50 +16,54 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOvhcloud                                 string = "ovhcloud"
-	ResourceOvhcloudMe                               string = "ovhcloud.me"
-	ResourceOvhcloudMeTwoFactorMethod                string = "ovhcloud.me.twoFactorMethod"
-	ResourceOvhcloudMeIpRestriction                  string = "ovhcloud.me.ipRestriction"
-	ResourceOvhcloudMeIdentityUser                   string = "ovhcloud.me.identityUser"
-	ResourceOvhcloudMeIdentityUserToken              string = "ovhcloud.me.identityUser.token"
-	ResourceOvhcloudMeSamlIdentityProvider           string = "ovhcloud.me.samlIdentityProvider"
-	ResourceOvhcloudMeIdentityGroup                  string = "ovhcloud.me.identityGroup"
-	ResourceOvhcloudMeApiApplication                 string = "ovhcloud.me.apiApplication"
-	ResourceOvhcloudMeApiCredential                  string = "ovhcloud.me.apiCredential"
-	ResourceOvhcloudMeApiOauth2Client                string = "ovhcloud.me.apiOauth2Client"
-	ResourceOvhcloudIam                              string = "ovhcloud.iam"
-	ResourceOvhcloudIamPolicy                        string = "ovhcloud.iam.policy"
-	ResourceOvhcloudIamResourceGroup                 string = "ovhcloud.iam.resourceGroup"
-	ResourceOvhcloudIamPermissionsGroup              string = "ovhcloud.iam.permissionsGroup"
-	ResourceOvhcloudCloudProject                     string = "ovhcloud.cloud.project"
-	ResourceOvhcloudCloudProjectInstance             string = "ovhcloud.cloud.project.instance"
-	ResourceOvhcloudCloudProjectSecurityGroup        string = "ovhcloud.cloud.project.securityGroup"
-	ResourceOvhcloudCloudProjectSecurityGroupRule    string = "ovhcloud.cloud.project.securityGroup.rule"
-	ResourceOvhcloudCloudProjectUser                 string = "ovhcloud.cloud.project.user"
-	ResourceOvhcloudCloudProjectBucket               string = "ovhcloud.cloud.project.bucket"
-	ResourceOvhcloudCloudProjectSwiftContainer       string = "ovhcloud.cloud.project.swiftContainer"
-	ResourceOvhcloudCloudProjectKube                 string = "ovhcloud.cloud.project.kube"
-	ResourceOvhcloudCloudProjectKubeNodepool         string = "ovhcloud.cloud.project.kube.nodepool"
-	ResourceOvhcloudCloudProjectPrivateNetwork       string = "ovhcloud.cloud.project.privateNetwork"
-	ResourceOvhcloudCloudProjectPrivateNetworkSubnet string = "ovhcloud.cloud.project.privateNetwork.subnet"
-	ResourceOvhcloudCloudProjectDatabase             string = "ovhcloud.cloud.project.database"
-	ResourceOvhcloudCloudProjectDatabaseUser         string = "ovhcloud.cloud.project.database.user"
-	ResourceOvhcloudCloudProjectVolume               string = "ovhcloud.cloud.project.volume"
-	ResourceOvhcloudCloudProjectVolumeSnapshot       string = "ovhcloud.cloud.project.volumeSnapshot"
-	ResourceOvhcloudCloudProjectVolumeBackup         string = "ovhcloud.cloud.project.volumeBackup"
-	ResourceOvhcloudCloudProjectInstanceSnapshot     string = "ovhcloud.cloud.project.instanceSnapshot"
-	ResourceOvhcloudCloudProjectLoadBalancer         string = "ovhcloud.cloud.project.loadBalancer"
-	ResourceOvhcloudCloudProjectLoadBalancerListener string = "ovhcloud.cloud.project.loadBalancer.listener"
-	ResourceOvhcloudCloudProjectGateway              string = "ovhcloud.cloud.project.gateway"
-	ResourceOvhcloudCloudProjectFloatingIp           string = "ovhcloud.cloud.project.floatingIp"
-	ResourceOvhcloudCloudProjectContainerRegistry    string = "ovhcloud.cloud.project.containerRegistry"
-	ResourceOvhcloudCloudProjectFlavor               string = "ovhcloud.cloud.project.flavor"
-	ResourceOvhcloudCloudProjectImage                string = "ovhcloud.cloud.project.image"
-	ResourceOvhcloudCloudProjectSshKey               string = "ovhcloud.cloud.project.sshKey"
-	ResourceOvhcloudDomain                           string = "ovhcloud.domain"
-	ResourceOvhcloudDomainZone                       string = "ovhcloud.domain.zone"
-	ResourceOvhcloudDomainZoneRecord                 string = "ovhcloud.domain.zone.record"
-	ResourceOvhcloudDedicatedServer                  string = "ovhcloud.dedicated.server"
+	ResourceOvhcloud                                      string = "ovhcloud"
+	ResourceOvhcloudMe                                    string = "ovhcloud.me"
+	ResourceOvhcloudMeTwoFactorMethod                     string = "ovhcloud.me.twoFactorMethod"
+	ResourceOvhcloudMeIpRestriction                       string = "ovhcloud.me.ipRestriction"
+	ResourceOvhcloudMeIdentityUser                        string = "ovhcloud.me.identityUser"
+	ResourceOvhcloudMeIdentityUserToken                   string = "ovhcloud.me.identityUser.token"
+	ResourceOvhcloudMeSamlIdentityProvider                string = "ovhcloud.me.samlIdentityProvider"
+	ResourceOvhcloudMeIdentityGroup                       string = "ovhcloud.me.identityGroup"
+	ResourceOvhcloudMeApiApplication                      string = "ovhcloud.me.apiApplication"
+	ResourceOvhcloudMeApiCredential                       string = "ovhcloud.me.apiCredential"
+	ResourceOvhcloudMeApiOauth2Client                     string = "ovhcloud.me.apiOauth2Client"
+	ResourceOvhcloudIam                                   string = "ovhcloud.iam"
+	ResourceOvhcloudIamPolicy                             string = "ovhcloud.iam.policy"
+	ResourceOvhcloudIamResourceGroup                      string = "ovhcloud.iam.resourceGroup"
+	ResourceOvhcloudIamPermissionsGroup                   string = "ovhcloud.iam.permissionsGroup"
+	ResourceOvhcloudCloudProject                          string = "ovhcloud.cloud.project"
+	ResourceOvhcloudCloudProjectInstance                  string = "ovhcloud.cloud.project.instance"
+	ResourceOvhcloudCloudProjectSecurityGroup             string = "ovhcloud.cloud.project.securityGroup"
+	ResourceOvhcloudCloudProjectSecurityGroupRule         string = "ovhcloud.cloud.project.securityGroup.rule"
+	ResourceOvhcloudCloudProjectUser                      string = "ovhcloud.cloud.project.user"
+	ResourceOvhcloudCloudProjectBucket                    string = "ovhcloud.cloud.project.bucket"
+	ResourceOvhcloudCloudProjectSwiftContainer            string = "ovhcloud.cloud.project.swiftContainer"
+	ResourceOvhcloudCloudProjectKube                      string = "ovhcloud.cloud.project.kube"
+	ResourceOvhcloudCloudProjectKubeNodepool              string = "ovhcloud.cloud.project.kube.nodepool"
+	ResourceOvhcloudCloudProjectPrivateNetwork            string = "ovhcloud.cloud.project.privateNetwork"
+	ResourceOvhcloudCloudProjectPrivateNetworkSubnet      string = "ovhcloud.cloud.project.privateNetwork.subnet"
+	ResourceOvhcloudCloudProjectDatabase                  string = "ovhcloud.cloud.project.database"
+	ResourceOvhcloudCloudProjectDatabaseUser              string = "ovhcloud.cloud.project.database.user"
+	ResourceOvhcloudCloudProjectVolume                    string = "ovhcloud.cloud.project.volume"
+	ResourceOvhcloudCloudProjectVolumeSnapshot            string = "ovhcloud.cloud.project.volumeSnapshot"
+	ResourceOvhcloudCloudProjectVolumeBackup              string = "ovhcloud.cloud.project.volumeBackup"
+	ResourceOvhcloudCloudProjectInstanceSnapshot          string = "ovhcloud.cloud.project.instanceSnapshot"
+	ResourceOvhcloudCloudProjectLoadBalancer              string = "ovhcloud.cloud.project.loadBalancer"
+	ResourceOvhcloudCloudProjectLoadBalancerListener      string = "ovhcloud.cloud.project.loadBalancer.listener"
+	ResourceOvhcloudCloudProjectLoadBalancerPool          string = "ovhcloud.cloud.project.loadBalancer.pool"
+	ResourceOvhcloudCloudProjectLoadBalancerPoolMember    string = "ovhcloud.cloud.project.loadBalancer.pool.member"
+	ResourceOvhcloudCloudProjectLoadBalancerHealthMonitor string = "ovhcloud.cloud.project.loadBalancer.healthMonitor"
+	ResourceOvhcloudCloudProjectLoadBalancerL7Policy      string = "ovhcloud.cloud.project.loadBalancer.l7Policy"
+	ResourceOvhcloudCloudProjectGateway                   string = "ovhcloud.cloud.project.gateway"
+	ResourceOvhcloudCloudProjectFloatingIp                string = "ovhcloud.cloud.project.floatingIp"
+	ResourceOvhcloudCloudProjectContainerRegistry         string = "ovhcloud.cloud.project.containerRegistry"
+	ResourceOvhcloudCloudProjectFlavor                    string = "ovhcloud.cloud.project.flavor"
+	ResourceOvhcloudCloudProjectImage                     string = "ovhcloud.cloud.project.image"
+	ResourceOvhcloudCloudProjectSshKey                    string = "ovhcloud.cloud.project.sshKey"
+	ResourceOvhcloudDomain                                string = "ovhcloud.domain"
+	ResourceOvhcloudDomainZone                            string = "ovhcloud.domain.zone"
+	ResourceOvhcloudDomainZoneRecord                      string = "ovhcloud.domain.zone.record"
+	ResourceOvhcloudDedicatedServer                       string = "ovhcloud.dedicated.server"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -201,6 +205,22 @@ func init() {
 		"ovhcloud.cloud.project.loadBalancer.listener": {
 			// to override args, implement: initOvhcloudCloudProjectLoadBalancerListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectLoadBalancerListener,
+		},
+		"ovhcloud.cloud.project.loadBalancer.pool": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancerPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancerPool,
+		},
+		"ovhcloud.cloud.project.loadBalancer.pool.member": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancerPoolMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancerPoolMember,
+		},
+		"ovhcloud.cloud.project.loadBalancer.healthMonitor": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancerHealthMonitor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancerHealthMonitor,
+		},
+		"ovhcloud.cloud.project.loadBalancer.l7Policy": {
+			// to override args, implement: initOvhcloudCloudProjectLoadBalancerL7Policy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectLoadBalancerL7Policy,
 		},
 		"ovhcloud.cloud.project.gateway": {
 			// to override args, implement: initOvhcloudCloudProjectGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1438,6 +1458,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer.listener")))
 	},
+	"ovhcloud.cloud.project.loadBalancer.pools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetPools()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer.pool")))
+	},
 	"ovhcloud.cloud.project.loadBalancer.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectLoadBalancer).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -1476,6 +1499,168 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.loadBalancer.listener.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.certificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetCertificateId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.defaultPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetDefaultPool()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.pool"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.l7Policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerListener).GetL7Policies()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer.l7Policy")))
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetProtocol()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.sessionPersistenceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetSessionPersistenceType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.sessionPersistenceCookieName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetSessionPersistenceCookieName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetLoadBalancer()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.listener": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetListener()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.listener"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.healthMonitor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetHealthMonitor()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.healthMonitor"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPool).GetMembers()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.loadBalancer.pool.member")))
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetAddress()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.protocolPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetProtocolPort()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.weight": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetWeight()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.delaySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetDelaySeconds()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.maxRetries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetMaxRetries()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.maxRetriesDown": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetMaxRetriesDown()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetHttpMethod()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetHttpVersion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpUrlPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetHttpUrlPath()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpExpectedCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetHttpExpectedCodes()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetHttpDomainName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.pool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).GetPool()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.pool"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetDescription()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetAction()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetPosition()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRedirectUrl()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRedirectPrefix()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectHttpCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRedirectHttpCode()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectsToHttps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRedirectsToHttps()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetOperatingStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.listener": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetListener()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.listener"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRedirectPool()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer.pool"))
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).GetRules()).ToDataRes(types.Array(types.Dict))
 	},
 	"ovhcloud.cloud.project.gateway.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectGateway).GetId()).ToDataRes(types.String)
@@ -3472,6 +3657,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.loadBalancer.pools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancer).Pools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.loadBalancer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectLoadBalancer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -3526,6 +3715,238 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.loadBalancer.listener.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.certificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).CertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.defaultPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).DefaultPool, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerPool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.listener.l7Policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerListener).L7Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.sessionPersistenceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).SessionPersistenceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.sessionPersistenceCookieName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).SessionPersistenceCookieName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).LoadBalancer, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.listener": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Listener, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerListener](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.healthMonitor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).HealthMonitor, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPool).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.protocolPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).ProtocolPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.weight": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).Weight, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.pool.member.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerPoolMember).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.delaySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).DelaySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.maxRetries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).MaxRetries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.maxRetriesDown": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).MaxRetriesDown, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).HttpMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).HttpVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpUrlPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).HttpUrlPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpExpectedCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).HttpExpectedCodes, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.httpDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).HttpDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.healthMonitor.pool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor).Pool, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerPool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).RedirectUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).RedirectPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectHttpCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).RedirectHttpCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectsToHttps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).RedirectsToHttps, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.listener": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Listener, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerListener](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.redirectPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).RedirectPool, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancerPool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.loadBalancer.l7Policy.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectLoadBalancerL7Policy).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.gateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7989,6 +8410,7 @@ type mqlOvhcloudCloudProjectLoadBalancer struct {
 	VipSubnetId        plugin.TValue[string]
 	FlavorId           plugin.TValue[string]
 	Listeners          plugin.TValue[[]any]
+	Pools              plugin.TValue[[]any]
 	CreatedAt          plugin.TValue[*time.Time]
 	UpdatedAt          plugin.TValue[*time.Time]
 }
@@ -8097,6 +8519,22 @@ func (c *mqlOvhcloudCloudProjectLoadBalancer) GetListeners() *plugin.TValue[[]an
 	})
 }
 
+func (c *mqlOvhcloudCloudProjectLoadBalancer) GetPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer", c.__id, "pools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pools()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectLoadBalancer) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -8109,7 +8547,7 @@ func (c *mqlOvhcloudCloudProjectLoadBalancer) GetUpdatedAt() *plugin.TValue[*tim
 type mqlOvhcloudCloudProjectLoadBalancerListener struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectLoadBalancerListenerInternal it will be used here
+	mqlOvhcloudCloudProjectLoadBalancerListenerInternal
 	Id                 plugin.TValue[string]
 	Name               plugin.TValue[string]
 	Description        plugin.TValue[string]
@@ -8121,6 +8559,9 @@ type mqlOvhcloudCloudProjectLoadBalancerListener struct {
 	IsPlainHttp        plugin.TValue[bool]
 	OperatingStatus    plugin.TValue[string]
 	ProvisioningStatus plugin.TValue[string]
+	CertificateId      plugin.TValue[string]
+	DefaultPool        plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool]
+	L7Policies         plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProjectLoadBalancerListener creates a new instance of this resource
@@ -8197,6 +8638,539 @@ func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetOperatingStatus() *plug
 
 func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetProvisioningStatus() *plugin.TValue[string] {
 	return &c.ProvisioningStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetCertificateId() *plugin.TValue[string] {
+	return &c.CertificateId
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetDefaultPool() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerPool](&c.DefaultPool, func() (*mqlOvhcloudCloudProjectLoadBalancerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.listener", c.__id, "defaultPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerPool), nil
+			}
+		}
+
+		return c.defaultPool()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerListener) GetL7Policies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.L7Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.listener", c.__id, "l7Policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.l7Policies()
+	})
+}
+
+// mqlOvhcloudCloudProjectLoadBalancerPool for the ovhcloud.cloud.project.loadBalancer.pool resource
+type mqlOvhcloudCloudProjectLoadBalancerPool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectLoadBalancerPoolInternal
+	Id                           plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	Region                       plugin.TValue[string]
+	Protocol                     plugin.TValue[string]
+	Algorithm                    plugin.TValue[string]
+	SessionPersistenceType       plugin.TValue[string]
+	SessionPersistenceCookieName plugin.TValue[string]
+	OperatingStatus              plugin.TValue[string]
+	ProvisioningStatus           plugin.TValue[string]
+	LoadBalancer                 plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancer]
+	Listener                     plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerListener]
+	HealthMonitor                plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor]
+	Members                      plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectLoadBalancerPool creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancerPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancerPool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer.pool"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetSessionPersistenceType() *plugin.TValue[string] {
+	return &c.SessionPersistenceType
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetSessionPersistenceCookieName() *plugin.TValue[string] {
+	return &c.SessionPersistenceCookieName
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetLoadBalancer() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancer] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancer](&c.LoadBalancer, func() (*mqlOvhcloudCloudProjectLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetListener() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerListener] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerListener](&c.Listener, func() (*mqlOvhcloudCloudProjectLoadBalancerListener, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool", c.__id, "listener")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerListener), nil
+			}
+		}
+
+		return c.listener()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetHealthMonitor() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor](&c.HealthMonitor, func() (*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool", c.__id, "healthMonitor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerHealthMonitor), nil
+			}
+		}
+
+		return c.healthMonitor()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPool) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
+}
+
+// mqlOvhcloudCloudProjectLoadBalancerPoolMember for the ovhcloud.cloud.project.loadBalancer.pool.member resource
+type mqlOvhcloudCloudProjectLoadBalancerPoolMember struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectLoadBalancerPoolMemberInternal it will be used here
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Address            plugin.TValue[string]
+	ProtocolPort       plugin.TValue[int64]
+	Weight             plugin.TValue[int64]
+	OperatingStatus    plugin.TValue[string]
+	ProvisioningStatus plugin.TValue[string]
+}
+
+// createOvhcloudCloudProjectLoadBalancerPoolMember creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancerPoolMember(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancerPoolMember{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer.pool.member", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer.pool.member"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetProtocolPort() *plugin.TValue[int64] {
+	return &c.ProtocolPort
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetWeight() *plugin.TValue[int64] {
+	return &c.Weight
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerPoolMember) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+// mqlOvhcloudCloudProjectLoadBalancerHealthMonitor for the ovhcloud.cloud.project.loadBalancer.healthMonitor resource
+type mqlOvhcloudCloudProjectLoadBalancerHealthMonitor struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectLoadBalancerHealthMonitorInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Type               plugin.TValue[string]
+	DelaySeconds       plugin.TValue[int64]
+	TimeoutSeconds     plugin.TValue[int64]
+	MaxRetries         plugin.TValue[int64]
+	MaxRetriesDown     plugin.TValue[int64]
+	HttpMethod         plugin.TValue[string]
+	HttpVersion        plugin.TValue[string]
+	HttpUrlPath        plugin.TValue[string]
+	HttpExpectedCodes  plugin.TValue[string]
+	HttpDomainName     plugin.TValue[string]
+	OperatingStatus    plugin.TValue[string]
+	ProvisioningStatus plugin.TValue[string]
+	Pool               plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool]
+}
+
+// createOvhcloudCloudProjectLoadBalancerHealthMonitor creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancerHealthMonitor(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancerHealthMonitor{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer.healthMonitor", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer.healthMonitor"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetDelaySeconds() *plugin.TValue[int64] {
+	return &c.DelaySeconds
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetMaxRetries() *plugin.TValue[int64] {
+	return &c.MaxRetries
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetMaxRetriesDown() *plugin.TValue[int64] {
+	return &c.MaxRetriesDown
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetHttpMethod() *plugin.TValue[string] {
+	return &c.HttpMethod
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetHttpVersion() *plugin.TValue[string] {
+	return &c.HttpVersion
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetHttpUrlPath() *plugin.TValue[string] {
+	return &c.HttpUrlPath
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetHttpExpectedCodes() *plugin.TValue[string] {
+	return &c.HttpExpectedCodes
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetHttpDomainName() *plugin.TValue[string] {
+	return &c.HttpDomainName
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerHealthMonitor) GetPool() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerPool](&c.Pool, func() (*mqlOvhcloudCloudProjectLoadBalancerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.healthMonitor", c.__id, "pool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerPool), nil
+			}
+		}
+
+		return c.pool()
+	})
+}
+
+// mqlOvhcloudCloudProjectLoadBalancerL7Policy for the ovhcloud.cloud.project.loadBalancer.l7Policy resource
+type mqlOvhcloudCloudProjectLoadBalancerL7Policy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectLoadBalancerL7PolicyInternal
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Action             plugin.TValue[string]
+	Position           plugin.TValue[int64]
+	RedirectUrl        plugin.TValue[string]
+	RedirectPrefix     plugin.TValue[string]
+	RedirectHttpCode   plugin.TValue[int64]
+	RedirectsToHttps   plugin.TValue[bool]
+	OperatingStatus    plugin.TValue[string]
+	ProvisioningStatus plugin.TValue[string]
+	Listener           plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerListener]
+	RedirectPool       plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool]
+	Rules              plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectLoadBalancerL7Policy creates a new instance of this resource
+func createOvhcloudCloudProjectLoadBalancerL7Policy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectLoadBalancerL7Policy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.loadBalancer.l7Policy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) MqlName() string {
+	return "ovhcloud.cloud.project.loadBalancer.l7Policy"
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRedirectUrl() *plugin.TValue[string] {
+	return &c.RedirectUrl
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRedirectPrefix() *plugin.TValue[string] {
+	return &c.RedirectPrefix
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRedirectHttpCode() *plugin.TValue[int64] {
+	return &c.RedirectHttpCode
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRedirectsToHttps() *plugin.TValue[bool] {
+	return &c.RedirectsToHttps
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetListener() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerListener] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerListener](&c.Listener, func() (*mqlOvhcloudCloudProjectLoadBalancerListener, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.l7Policy", c.__id, "listener")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerListener), nil
+			}
+		}
+
+		return c.listener()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRedirectPool() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancerPool] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancerPool](&c.RedirectPool, func() (*mqlOvhcloudCloudProjectLoadBalancerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.loadBalancer.l7Policy", c.__id, "redirectPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancerPool), nil
+			}
+		}
+
+		return c.redirectPool()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectLoadBalancerL7Policy) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		return c.rules()
+	})
 }
 
 // mqlOvhcloudCloudProjectGateway for the ovhcloud.cloud.project.gateway resource
