@@ -182,3 +182,7 @@ func (a *mqlAwsSqsQueue) externalAccessFindings() ([]any, error) {
 	}
 	return externalAccessFindingsForArn(a.MqlRuntime, queueArn.Data, a.Region.Data, true)
 }
+
+func (a *mqlAwsSecretsmanagerSecret) externalAccessFindings() ([]any, error) {
+	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, true)
+}

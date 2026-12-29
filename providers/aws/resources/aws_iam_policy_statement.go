@@ -577,6 +577,17 @@ func (a *mqlAwsSnsTopic) enforceSslOnly() (bool, error) {
 	return resourceDeniesInsecureTransport(a.GetPolicyStatements(), &a.EnforceSslOnly, a.Arn.Data, actionsMatch("sns:publish"))
 }
 
+func (a *mqlAwsKmsKey) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
+// externalAccountPrincipals has no null case of its own making: a refused
+// GetResourcePolicy is an error on resourcePolicy and arrives here as one,
+// and a secret without a policy reads as an empty statement list.
+func (a *mqlAwsSecretsmanagerSecret) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsSqsQueue) externalAccountPrincipals() ([]any, error) {
 	// arn is a computed field here, see policyStatements.
 	queueArn := a.GetArn()

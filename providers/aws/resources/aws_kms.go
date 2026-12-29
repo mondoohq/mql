@@ -1570,6 +1570,78 @@ func (a *mqlAwsKmsKey) encryptedVolumes() ([]any, error) {
 	return res, nil
 }
 
+// granteeAccountId reads the account out of the grantee ARN. ListGrants
+// reports a service principal (dynamodb.us-west-2.amazonaws.com) when the
+// grantee is an AWS service, and that names no account.
+func (a *mqlAwsKmsGrant) granteeAccountId() (string, error) {
+	account := accountIdFromPrincipal(a.GranteePrincipal.Data)
+	if account == "" {
+		a.GranteeAccountId.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return account, nil
+}
+
+// kmsGrantCrossAccount reports whether a grantee belongs to another account
+// than the key. known is false when either side names no account: a service
+// principal as grantee, or a key ARN that could not be read. Answering false
+// there would claim that the grantee is in the key's account.
+func kmsGrantCrossAccount(granteePrincipal, keyArn string) (cross, known bool) {
+	grantee := accountIdFromPrincipal(granteePrincipal)
+	parsed, err := arn.Parse(keyArn)
+	if grantee == "" || err != nil || !isAwsAccountId(parsed.AccountID) {
+		return false, false
+	}
+	return grantee != parsed.AccountID, true
+}
+
+func (a *mqlAwsKmsGrant) crossAccount() (bool, error) {
+	cross, known := kmsGrantCrossAccount(a.GranteePrincipal.Data, a.cacheKeyArn)
+	if !known {
+		a.CrossAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return cross, nil
+}
+
+// kmsGrantRoleArgs returns the init arguments that resolve the IAM role a
+// grantee names, or nil when the grantee is not a role of account. The role
+// lookup goes by name in the scanned account, so a role of another account
+// would resolve to a same-named role here. A role ARN is passed as it is,
+// which lets the init answer from the cache; an assumed-role ARN drops the
+// role's path and can only give the name.
+func kmsGrantRoleArgs(granteePrincipal, account string) map[string]*llx.RawData {
+	p, ok := parseIamPrincipal(granteePrincipal)
+	if !ok || p.kind != "role" || account == "" || p.accountID != account {
+		return nil
+	}
+	if strings.Contains(granteePrincipal, ":assumed-role/") {
+		return map[string]*llx.RawData{"name": llx.StringData(p.name)}
+	}
+	return map[string]*llx.RawData{"arn": llx.StringData(granteePrincipal)}
+}
+
+func (a *mqlAwsKmsGrant) granteeRole() (*mqlAwsIamRole, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	args := kmsGrantRoleArgs(a.GranteePrincipal.Data, conn.AccountId())
+	if args == nil {
+		a.GranteeRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsIamRole, args)
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("iam:GetRole"))
+		}
+		// A grant outlives the role it names.
+		if referencedResourceUnavailable(err) {
+			a.GranteeRole.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
 type mqlAwsKmsGrantInternal struct {
 	cacheKeyArn string
 }

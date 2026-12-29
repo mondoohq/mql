@@ -9061,6 +9061,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.kms.key.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
+	"aws.kms.key.externalAccountPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsKey).GetExternalAccountPrincipals()).ToDataRes(types.Array(types.String))
+	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
 	},
@@ -9141,6 +9144,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.kms.grant.granteePrincipal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsGrant).GetGranteePrincipal()).ToDataRes(types.String)
+	},
+	"aws.kms.grant.granteeAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsGrant).GetGranteeAccountId()).ToDataRes(types.String)
+	},
+	"aws.kms.grant.crossAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsGrant).GetCrossAccount()).ToDataRes(types.Bool)
+	},
+	"aws.kms.grant.granteeRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsGrant).GetGranteeRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
 	"aws.kms.grant.retiringPrincipal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsGrant).GetRetiringPrincipal()).ToDataRes(types.String)
@@ -17733,6 +17745,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.secretsmanager.secret.externalAccountPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecretsmanagerSecret).GetExternalAccountPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"aws.secretsmanager.secret.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecretsmanagerSecret).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
 	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetReplicaRegions()).ToDataRes(types.Array(types.Resource("aws.secretsmanager.secret.replicaRegion")))
@@ -55844,6 +55862,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsKmsKey).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.kms.key.externalAccountPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsKey).ExternalAccountPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKmsKey).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -55954,6 +55976,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.kms.grant.granteePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKmsGrant).GranteePrincipal, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kms.grant.granteeAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsGrant).GranteeAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.kms.grant.crossAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsGrant).CrossAccount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.kms.grant.granteeRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsGrant).GranteeRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
 	},
 	"aws.kms.grant.retiringPrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68430,6 +68464,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSecretsmanagerSecret).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.secretsmanager.secret.externalAccountPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecretsmanagerSecret).ExternalAccountPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.secretsmanager.secret.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecretsmanagerSecret).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -127867,6 +127909,7 @@ type mqlAwsKmsKey struct {
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
 	HasWildcardPolicy         plugin.TValue[bool]
+	ExternalAccountPrincipals plugin.TValue[[]any]
 	ExternalAccessFindings    plugin.TValue[[]any]
 	KeySpec                   plugin.TValue[string]
 	KeyUsage                  plugin.TValue[string]
@@ -128073,6 +128116,12 @@ func (c *mqlAwsKmsKey) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsKmsKey) GetExternalAccountPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountPrincipals, func() ([]any, error) {
+		return c.externalAccountPrincipals()
+	})
+}
+
 func (c *mqlAwsKmsKey) GetExternalAccessFindings() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ExternalAccessFindings, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -128270,6 +128319,9 @@ type mqlAwsKmsGrant struct {
 	Key               plugin.TValue[*mqlAwsKmsKey]
 	Name              plugin.TValue[string]
 	GranteePrincipal  plugin.TValue[string]
+	GranteeAccountId  plugin.TValue[string]
+	CrossAccount      plugin.TValue[bool]
+	GranteeRole       plugin.TValue[*mqlAwsIamRole]
 	RetiringPrincipal plugin.TValue[string]
 	IssuingAccount    plugin.TValue[string]
 	Operations        plugin.TValue[[]any]
@@ -128340,6 +128392,34 @@ func (c *mqlAwsKmsGrant) GetName() *plugin.TValue[string] {
 
 func (c *mqlAwsKmsGrant) GetGranteePrincipal() *plugin.TValue[string] {
 	return &c.GranteePrincipal
+}
+
+func (c *mqlAwsKmsGrant) GetGranteeAccountId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GranteeAccountId, func() (string, error) {
+		return c.granteeAccountId()
+	})
+}
+
+func (c *mqlAwsKmsGrant) GetCrossAccount() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CrossAccount, func() (bool, error) {
+		return c.crossAccount()
+	})
+}
+
+func (c *mqlAwsKmsGrant) GetGranteeRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.GranteeRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.kms.grant", c.__id, "granteeRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.granteeRole()
+	})
 }
 
 func (c *mqlAwsKmsGrant) GetRetiringPrincipal() *plugin.TValue[string] {
@@ -161397,6 +161477,8 @@ type mqlAwsSecretsmanagerSecret struct {
 	PolicyStatements                 plugin.TValue[[]any]
 	IsPublic                         plugin.TValue[bool]
 	HasWildcardPolicy                plugin.TValue[bool]
+	ExternalAccountPrincipals        plugin.TValue[[]any]
+	ExternalAccessFindings           plugin.TValue[[]any]
 	ReplicaRegions                   plugin.TValue[[]any]
 	Type                             plugin.TValue[string]
 	Versions                         plugin.TValue[[]any]
@@ -161589,6 +161671,28 @@ func (c *mqlAwsSecretsmanagerSecret) GetIsPublic() *plugin.TValue[bool] {
 func (c *mqlAwsSecretsmanagerSecret) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
 		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsSecretsmanagerSecret) GetExternalAccountPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountPrincipals, func() ([]any, error) {
+		return c.externalAccountPrincipals()
+	})
+}
+
+func (c *mqlAwsSecretsmanagerSecret) GetExternalAccessFindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccessFindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.secretsmanager.secret", c.__id, "externalAccessFindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalAccessFindings()
 	})
 }
 

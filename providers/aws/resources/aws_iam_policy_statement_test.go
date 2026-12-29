@@ -654,6 +654,114 @@ func TestExternalAccountPrincipals(t *testing.T) {
 	})
 }
 
+const testKeyArn = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+
+func keyWithPolicy(statements string) *mqlAwsKmsKey {
+	return &mqlAwsKmsKey{
+		MqlRuntime: testRuntime(),
+		Arn:        setString(testKeyArn),
+		Policy:     setString(`{"Version":"2012-10-17","Statement":[` + statements + `]}`),
+	}
+}
+
+func secretWithPolicy(doc string) *mqlAwsSecretsmanagerSecret {
+	return &mqlAwsSecretsmanagerSecret{
+		MqlRuntime:     testRuntime(),
+		Arn:            setString(testSecretArn),
+		ResourcePolicy: setString(doc),
+	}
+}
+
+func TestKeyAndSecretExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: policies naming principals of several kinds; no target showed
+	// these. 123456789012 owns the key and the secret. The first case has the
+	// shape of the default key policy, which names the owner's root only.
+	for _, tc := range []struct {
+		name       string
+		statements string
+		want       []any
+	}{
+		{"own account root", `{"Sid":"Enable IAM User Permissions","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Action":"kms:*","Resource":"*"}`, []any{}},
+		{"another account's root", `{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::210987654321:root"},"Action":"*","Resource":"*"}`, []any{"210987654321"}},
+		{"own and foreign roles", `{"Effect":"Allow","Principal":{"AWS":["arn:aws:iam::123456789012:role/own","arn:aws:iam::210987654321:role/partner"]},"Action":"*","Resource":"*"}`, []any{"210987654321"}},
+		{"sorted and listed once", `{"Effect":"Allow","Principal":{"AWS":["333333333333","111111111111"]},"Action":"*","Resource":"*"},{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::111111111111:user/a"},"Action":"*","Resource":"*"}`, []any{"111111111111", "333333333333"}},
+		{"denied account", `{"Effect":"Deny","Principal":{"AWS":"210987654321"},"Action":"*","Resource":"*"}`, []any{}},
+		{"service principal", `{"Effect":"Allow","Principal":{"Service":"cloudtrail.amazonaws.com"},"Action":"*","Resource":"*"}`, []any{}},
+		{"account in a condition only", `{"Effect":"Allow","Principal":{"AWS":"*"},"Action":"*","Resource":"*","Condition":{"StringEquals":{"kms:CallerAccount":"210987654321"}}}`, []any{}},
+	} {
+		t.Run("key/"+tc.name, func(t *testing.T) {
+			key := keyWithPolicy(tc.statements)
+			got, err := key.externalAccountPrincipals()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+			assert.False(t, key.ExternalAccountPrincipals.IsNull(), "a policy that was read gives an answer, not null")
+		})
+		t.Run("secret/"+tc.name, func(t *testing.T) {
+			got, err := secretWithPolicy(`{"Version":"2012-10-17","Statement":[` + tc.statements + `]}`).externalAccountPrincipals()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	// Synthetic: a secret that never had a resource policy. GetResourcePolicy
+	// answers without a document, which was read and names no one.
+	t.Run("secret without a policy", func(t *testing.T) {
+		secret := secretWithPolicy("")
+		got, err := secret.externalAccountPrincipals()
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, got)
+		assert.False(t, secret.ExternalAccountPrincipals.IsNull())
+	})
+
+	// Synthetic: a key policy AWS refused to disclose reads null. An empty
+	// list would claim that the policy names no other account.
+	t.Run("unread key policy is null", func(t *testing.T) {
+		key := &mqlAwsKmsKey{
+			MqlRuntime: testRuntime(),
+			Arn:        setString(testKeyArn),
+			Policy:     plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull},
+		}
+		got, err := key.externalAccountPrincipals()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, key.ExternalAccountPrincipals.IsNull())
+	})
+
+	// Synthetic: a resource policy field left null by a read that never
+	// happened.
+	t.Run("unread secret policy is null", func(t *testing.T) {
+		secret := &mqlAwsSecretsmanagerSecret{
+			MqlRuntime:     testRuntime(),
+			Arn:            setString(testSecretArn),
+			ResourcePolicy: plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull},
+		}
+		got, err := secret.externalAccountPrincipals()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, secret.ExternalAccountPrincipals.IsNull())
+	})
+
+	// Synthetic: the policy read failed, as it does when it is refused.
+	t.Run("failed read is an error", func(t *testing.T) {
+		refused := errors.New("AccessDenied")
+		failed := plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull, Error: refused}
+
+		key := &mqlAwsKmsKey{MqlRuntime: testRuntime(), Arn: setString(testKeyArn), Policy: failed}
+		_, err := key.externalAccountPrincipals()
+		assert.ErrorIs(t, err, refused)
+
+		secret := &mqlAwsSecretsmanagerSecret{MqlRuntime: testRuntime(), Arn: setString(testSecretArn), ResourcePolicy: failed}
+		_, err = secret.externalAccountPrincipals()
+		assert.ErrorIs(t, err, refused)
+	})
+
+	// Synthetic: a policy that is not JSON.
+	t.Run("unparseable policy is an error", func(t *testing.T) {
+		_, err := secretWithPolicy(`{"Statement":`).externalAccountPrincipals()
+		assert.Error(t, err)
+	})
+}
+
 // A policy that could not be read supports no claim about it: false on
 // enforceSslOnly is an answer, and so is an empty account list.
 func TestTopicAndQueuePolicyPredicatesWhenThePolicyIsUnknown(t *testing.T) {
