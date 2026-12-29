@@ -2185,9 +2185,12 @@ alicloud.ram.accessKey.status 13.0.0
 alicloud.ram.accessKey.user 13.3.2
 alicloud.ram.accessKey.userName 13.0.0
 alicloud.ram.allowUserToChangePassword 13.5.1
+alicloud.ram.allowUserToLoginWithPasskey 14.14.1
 alicloud.ram.allowUserToManageAccessKeys 13.5.1
 alicloud.ram.allowUserToManageMfaDevices 13.5.1
+alicloud.ram.allowUserToManagePersonalDingTalk 14.14.1
 alicloud.ram.allowUserToManagePublicKeys 13.5.1
+alicloud.ram.allowUserToManageServiceCredentials 14.14.1
 alicloud.ram.application 14.11.3
 alicloud.ram.application.accessTokenValidity 14.11.3
 alicloud.ram.application.appId 14.11.3
@@ -2224,6 +2227,9 @@ alicloud.ram.group.users 13.0.0
 alicloud.ram.groups 13.0.0
 alicloud.ram.loginNetworkMasks 13.5.1
 alicloud.ram.loginSessionDuration 13.5.1
+alicloud.ram.maxIdleDaysForAccessKeys 14.14.1
+alicloud.ram.maxIdleDaysForUsers 14.14.1
+alicloud.ram.mfaOperationForLogin 14.14.1
 alicloud.ram.oidcProvider 14.1.1
 alicloud.ram.oidcProvider.arn 14.1.1
 alicloud.ram.oidcProvider.clientIds 14.1.1
@@ -2332,6 +2338,7 @@ alicloud.ram.user.updateDate 13.0.0
 alicloud.ram.user.userId 13.0.0
 alicloud.ram.user.userName 13.0.0
 alicloud.ram.users 13.0.0
+alicloud.ram.verificationTypes 14.14.1
 alicloud.rds 13.0.0
 alicloud.rds.instance 13.0.0
 alicloud.rds.instance.account 14.14.1
