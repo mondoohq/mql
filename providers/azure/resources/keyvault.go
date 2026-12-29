@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -1893,7 +1894,7 @@ func keyVaultCertificatePolicyArgs(id string, p azcertificates.CertificatePolicy
 
 	if ip := p.IssuerParameters; ip != nil {
 		issuerArgs = map[string]*llx.RawData{
-			"__id":                    llx.StringData(id + "/policy/issuerParameters"),
+			"__id":                    llx.StringData(id + keyVaultIssuerParametersIDSuffix),
 			"certificateTransparency": llx.BoolDataPtr(ip.CertificateTransparency),
 			"certificateType":         llx.StringDataPtr(ip.CertificateType),
 			"name":                    llx.StringDataPtr(ip.Name),
@@ -2026,36 +2027,59 @@ func newKeyVaultIssuerDetail(issuer azcertificates.Issuer) *keyVaultIssuerDetail
 }
 
 type mqlAzureSubscriptionKeyVaultServiceCertificateIssuerInternal struct {
-	detailOnce sync.Once
+	detailLock sync.Mutex
+	detailDone bool
 	detail     *keyVaultIssuerDetail
 	detailErr  error
 }
 
-// fetchDetail reads the issuer once and shares it between the fields the list
-// call does not return.
+// fetchDetail reads the issuer and shares it between the fields the list call
+// does not return. An answer is kept for the scan: the issuer, a missing
+// issuer, or a refusal. Any other failure (a transport error, a 500) is not
+// kept, so the next field that needs the detail reads it again.
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) fetchDetail() (*keyVaultIssuerDetail, error) {
-	a.detailOnce.Do(func() {
-		vaultUrl, name, err := parseKeyVaultIssuerId(a.Id.Data)
-		if err != nil {
-			a.detailErr = err
-			return
-		}
-		conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
-		client, err := azcertificates.NewClient(vaultUrl, conn.Token(), &azcertificates.ClientOptions{
-			ClientOptions: conn.ClientOptions(),
-		})
-		if err != nil {
-			a.detailErr = err
-			return
-		}
-		resp, err := client.GetIssuer(context.Background(), name, nil)
-		if err != nil {
-			a.detailErr = classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificatecas/read")
-			return
-		}
-		a.detail = newKeyVaultIssuerDetail(resp.Issuer)
+	a.detailLock.Lock()
+	defer a.detailLock.Unlock()
+	if a.detailDone {
+		return a.detail, a.detailErr
+	}
+	detail, err := a.readDetail()
+	if err == nil || keyVaultIssuerErrorIsFinal(err) {
+		a.detail, a.detailErr, a.detailDone = detail, err, true
+	}
+	return detail, err
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) readDetail() (*keyVaultIssuerDetail, error) {
+	vaultUrl, name, err := parseKeyVaultIssuerId(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	client, err := azcertificates.NewClient(vaultUrl, conn.Token(), &azcertificates.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
 	})
-	return a.detail, a.detailErr
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetIssuer(context.Background(), name, nil)
+	if err != nil {
+		return nil, classifyAzureRefusal(err, "Microsoft.KeyVault/vaults/certificatecas/read")
+	}
+	return newKeyVaultIssuerDetail(resp.Issuer), nil
+}
+
+// keyVaultIssuerErrorIsFinal reports whether reading the issuer again within
+// the scan would give the same error: the vault answered with a client error
+// (not found, refused), or the issuer ID itself does not parse. A server error
+// or a transport failure can pass, so it is read again.
+func keyVaultIssuerErrorIsFinal(err error) bool {
+	var respErr *azcore.ResponseError
+	if errors.As(err, &respErr) {
+		return respErr.StatusCode >= 400 && respErr.StatusCode < 500 && respErr.StatusCode != http.StatusTooManyRequests
+	}
+	var urlErr *url.Error
+	return !errors.As(err, &urlErr) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled)
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) id() (string, error) {
@@ -2133,11 +2157,18 @@ func (a *mqlAzureSubscriptionKeyVaultServiceCertificateIssuer) updatedAt() (*tim
 	return detail.updatedAt, nil
 }
 
+// keyVaultIssuerParametersIDSuffix follows the certificate ID in the internal
+// ID of a policy's issuer parameters.
+const keyVaultIssuerParametersIDSuffix = "/policy/issuerParameters"
+
 // issuer resolves the issuer object the policy names. The reserved names and
 // a name the vault holds no issuer for are null: the first name no object, and
 // the second is a reference to an issuer that is not there.
 func (a *mqlAzureSubscriptionKeyVaultServiceCertificatePolicyIssuerParameters) issuer() (*mqlAzureSubscriptionKeyVaultServiceCertificateIssuer, error) {
-	certificateID := strings.TrimSuffix(a.__id, "/policy/issuerParameters")
+	certificateID, ok := strings.CutSuffix(a.__id, keyVaultIssuerParametersIDSuffix)
+	if !ok {
+		return nil, fmt.Errorf("certificate issuer parameters have an unexpected id %q", a.__id)
+	}
 	name := a.Name.Data
 	id := keyVaultCertificateIssuerID(certificateID, name)
 	if id == "" {

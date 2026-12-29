@@ -4,9 +4,14 @@
 package resources
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azcertificates"
@@ -501,4 +506,25 @@ func TestNewKeyVaultIssuerDetail(t *testing.T) {
 		assert.Nil(t, detail.createdAt)
 		assert.Nil(t, detail.updatedAt)
 	})
+}
+
+func TestKeyVaultIssuerErrorIsFinal(t *testing.T) {
+	status := func(code int) error {
+		return &azcore.ResponseError{StatusCode: code}
+	}
+
+	// Synthetic: the vault answered, and asking again gives the same answer;
+	// no target showed this.
+	assert.True(t, keyVaultIssuerErrorIsFinal(status(http.StatusNotFound)))
+	assert.True(t, keyVaultIssuerErrorIsFinal(status(http.StatusForbidden)))
+	assert.True(t, keyVaultIssuerErrorIsFinal(fmt.Errorf("wrapped: %w", status(http.StatusUnauthorized))))
+	assert.True(t, keyVaultIssuerErrorIsFinal(errors.New("invalid issuer id")))
+
+	// Synthetic: failures that can pass within a scan are read again; no
+	// target showed this.
+	assert.False(t, keyVaultIssuerErrorIsFinal(status(http.StatusInternalServerError)))
+	assert.False(t, keyVaultIssuerErrorIsFinal(status(http.StatusServiceUnavailable)))
+	assert.False(t, keyVaultIssuerErrorIsFinal(status(http.StatusTooManyRequests)))
+	assert.False(t, keyVaultIssuerErrorIsFinal(&url.Error{Op: "Get", URL: "https://vault.example", Err: errors.New("connection reset")}))
+	assert.False(t, keyVaultIssuerErrorIsFinal(fmt.Errorf("read issuer: %w", context.DeadlineExceeded)))
 }
