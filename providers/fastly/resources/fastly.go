@@ -27,7 +27,7 @@ func (r *mqlFastly) services() ([]any, error) {
 	// has only Direction and Sort), so it is not wrapped in paginateAll.
 	services, err := conn.Client().ListServices(&fastly.ListServicesInput{})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(services))
@@ -50,7 +50,7 @@ func (r *mqlFastly) tlsSubscriptions() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(subs))
@@ -73,7 +73,7 @@ func (r *mqlFastly) tlsCertificates() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(certs))
@@ -99,7 +99,7 @@ func (r *mqlFastly) tlsActivations() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(activations))
@@ -122,7 +122,7 @@ func (r *mqlFastly) tlsPrivateKeys() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(keys))
@@ -148,7 +148,7 @@ func (r *mqlFastly) tlsConfigurations() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(configs))
@@ -178,7 +178,7 @@ func (r *mqlFastly) users() ([]any, error) {
 		CustomerID: customerID,
 	})
 	if err != nil {
-		return nil, classifyError(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := make([]any, 0, len(users))

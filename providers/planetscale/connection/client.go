@@ -70,13 +70,13 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
-// Classify wraps a refused API call in its error kind (ADR 046) and returns
-// any other error unchanged. permissions name the service token accesses that
-// would grant the call.
+// Classify wraps a refused API call, or one that could not reach the API, in
+// its error kind (ADR 046) and returns any other error unchanged. permissions
+// name the service token accesses that would grant the call.
 func Classify(err error, permissions ...string) error {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
-		return err
+		return plugin.ClassifyTransport(err)
 	}
 	switch {
 	case apiErr.StatusCode == http.StatusUnauthorized:
