@@ -64,8 +64,8 @@ Open an interactive shell:
 mql shell exoscale
 ```
 
-Organization-wide resources (security groups, anti-affinity groups, SSH keys, IAM, DNS) are read
-once. Zonal resources (instances, instance pools, templates, snapshots, private networks, elastic
+Organization-wide resources (security groups, anti-affinity groups, SSH keys, IAM, DNS, audit
+events) are read once. Zonal resources (instances, instance pools, templates, snapshots, private networks, elastic
 IPs, NLBs, SKS clusters, block storage, DBaaS, KMS) are collected from every zone in parallel, and
 each carries its `zone`. A zone that refuses a call (an IAM denial, or a feature not enabled for
 the organization) is skipped and the other zones still answer.
@@ -167,6 +167,12 @@ exoscale.kmsKeys: [
 
 ```shell
 mql> exoscale.iamApiKeys { name key role { name } }
+```
+
+**Changes to security groups and API keys in the last 7 days, and who made them**
+
+```shell
+mql> exoscale.events.where(path == /security-group|api-key/) { createdAt handler statusCode sourceIp user { email } apiKey { name } }
 ```
 
 **Users without two-factor authentication**
