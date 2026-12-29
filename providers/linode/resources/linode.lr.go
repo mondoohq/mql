@@ -43,6 +43,7 @@ const (
 	ResourceLinodeDomain               string = "linode.domain"
 	ResourceLinodeDomainRecord         string = "linode.domain.record"
 	ResourceLinodeEvent                string = "linode.event"
+	ResourceLinodeServiceTransfer      string = "linode.serviceTransfer"
 	ResourceLinodeLogin                string = "linode.login"
 )
 
@@ -157,6 +158,10 @@ func init() {
 		"linode.event": {
 			// to override args, implement: initLinodeEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeEvent,
+		},
+		"linode.serviceTransfer": {
+			// to override args, implement: initLinodeServiceTransfer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeServiceTransfer,
 		},
 		"linode.login": {
 			// to override args, implement: initLinodeLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -283,6 +288,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.logins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetLogins()).ToDataRes(types.Array(types.Resource("linode.login")))
+	},
+	"linode.serviceTransfers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinode).GetServiceTransfers()).ToDataRes(types.Array(types.Resource("linode.serviceTransfer")))
 	},
 	"linode.account.euuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeAccount).GetEuuid()).ToDataRes(types.String)
@@ -911,6 +919,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.lkeCluster.controlPlaneAclIpv6": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeLkeCluster).GetControlPlaneAclIpv6()).ToDataRes(types.Array(types.String))
 	},
+	"linode.lkeCluster.controlPlaneAclUnrestricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLkeCluster).GetControlPlaneAclUnrestricted()).ToDataRes(types.Bool)
+	},
+	"linode.lkeCluster.apiEndpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLkeCluster).GetApiEndpoints()).ToDataRes(types.Array(types.String))
+	},
+	"linode.lkeCluster.k8sVersionSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLkeCluster).GetK8sVersionSupported()).ToDataRes(types.Bool)
+	},
+	"linode.lkeCluster.latestK8sVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLkeCluster).GetLatestK8sVersion()).ToDataRes(types.String)
+	},
 	"linode.lkeCluster.nodePools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeLkeCluster).GetNodePools()).ToDataRes(types.Array(types.Resource("linode.lkeCluster.nodePool")))
 	},
@@ -1292,6 +1312,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.event.secondaryEntity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeEvent).GetSecondaryEntity()).ToDataRes(types.Dict)
 	},
+	"linode.serviceTransfer.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetStatus()).ToDataRes(types.String)
+	},
+	"linode.serviceTransfer.outgoing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetOutgoing()).ToDataRes(types.Bool)
+	},
+	"linode.serviceTransfer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.serviceTransfer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"linode.serviceTransfer.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"linode.serviceTransfer.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetInstances()).ToDataRes(types.Array(types.Resource("linode.instance")))
+	},
+	"linode.serviceTransfer.instanceIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeServiceTransfer).GetInstanceIds()).ToDataRes(types.Array(types.Int))
+	},
 	"linode.login.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeLogin).GetId()).ToDataRes(types.Int)
 	},
@@ -1395,6 +1436,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.logins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinode).Logins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinode).ServiceTransfers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"linode.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2297,6 +2342,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeLkeCluster).ControlPlaneAclIpv6, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"linode.lkeCluster.controlPlaneAclUnrestricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLkeCluster).ControlPlaneAclUnrestricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.lkeCluster.apiEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLkeCluster).ApiEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.lkeCluster.k8sVersionSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLkeCluster).K8sVersionSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.lkeCluster.latestK8sVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLkeCluster).LatestK8sVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"linode.lkeCluster.nodePools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeLkeCluster).NodePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2845,6 +2906,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeEvent).SecondaryEntity, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"linode.serviceTransfer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.serviceTransfer.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.outgoing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).Outgoing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.serviceTransfer.instanceIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeServiceTransfer).InstanceIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"linode.login.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeLogin).__id, ok = v.Value.(string)
 		return
@@ -2923,6 +3016,7 @@ type mqlLinode struct {
 	Domains              plugin.TValue[[]any]
 	Events               plugin.TValue[[]any]
 	Logins               plugin.TValue[[]any]
+	ServiceTransfers     plugin.TValue[[]any]
 }
 
 // createLinode creates a new instance of this resource
@@ -3231,6 +3325,22 @@ func (c *mqlLinode) GetLogins() *plugin.TValue[[]any] {
 		}
 
 		return c.logins()
+	})
+}
+
+func (c *mqlLinode) GetServiceTransfers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceTransfers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode", c.__id, "serviceTransfers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceTransfers()
 	})
 }
 
@@ -5290,22 +5400,26 @@ type mqlLinodeLkeCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlLinodeLkeClusterInternal
-	Id                     plugin.TValue[int64]
-	Label                  plugin.TValue[string]
-	Region                 plugin.TValue[string]
-	Status                 plugin.TValue[string]
-	K8sVersion             plugin.TValue[string]
-	Tier                   plugin.TValue[string]
-	Tags                   plugin.TValue[[]any]
-	CreatedAt              plugin.TValue[*time.Time]
-	UpdatedAt              plugin.TValue[*time.Time]
-	HighAvailability       plugin.TValue[bool]
-	AuditLogsEnabled       plugin.TValue[bool]
-	AplEnabled             plugin.TValue[bool]
-	ControlPlaneAclEnabled plugin.TValue[bool]
-	ControlPlaneAclIpv4    plugin.TValue[[]any]
-	ControlPlaneAclIpv6    plugin.TValue[[]any]
-	NodePools              plugin.TValue[[]any]
+	Id                          plugin.TValue[int64]
+	Label                       plugin.TValue[string]
+	Region                      plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	K8sVersion                  plugin.TValue[string]
+	Tier                        plugin.TValue[string]
+	Tags                        plugin.TValue[[]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	HighAvailability            plugin.TValue[bool]
+	AuditLogsEnabled            plugin.TValue[bool]
+	AplEnabled                  plugin.TValue[bool]
+	ControlPlaneAclEnabled      plugin.TValue[bool]
+	ControlPlaneAclIpv4         plugin.TValue[[]any]
+	ControlPlaneAclIpv6         plugin.TValue[[]any]
+	ControlPlaneAclUnrestricted plugin.TValue[bool]
+	ApiEndpoints                plugin.TValue[[]any]
+	K8sVersionSupported         plugin.TValue[bool]
+	LatestK8sVersion            plugin.TValue[string]
+	NodePools                   plugin.TValue[[]any]
 }
 
 // createLinodeLkeCluster creates a new instance of this resource
@@ -5408,6 +5522,30 @@ func (c *mqlLinodeLkeCluster) GetControlPlaneAclIpv4() *plugin.TValue[[]any] {
 func (c *mqlLinodeLkeCluster) GetControlPlaneAclIpv6() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ControlPlaneAclIpv6, func() ([]any, error) {
 		return c.controlPlaneAclIpv6()
+	})
+}
+
+func (c *mqlLinodeLkeCluster) GetControlPlaneAclUnrestricted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ControlPlaneAclUnrestricted, func() (bool, error) {
+		return c.controlPlaneAclUnrestricted()
+	})
+}
+
+func (c *mqlLinodeLkeCluster) GetApiEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiEndpoints, func() ([]any, error) {
+		return c.apiEndpoints()
+	})
+}
+
+func (c *mqlLinodeLkeCluster) GetK8sVersionSupported() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.K8sVersionSupported, func() (bool, error) {
+		return c.k8sVersionSupported()
+	})
+}
+
+func (c *mqlLinodeLkeCluster) GetLatestK8sVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LatestK8sVersion, func() (string, error) {
+		return c.latestK8sVersion()
 	})
 }
 
@@ -6609,6 +6747,92 @@ func (c *mqlLinodeEvent) GetEntity() *plugin.TValue[any] {
 
 func (c *mqlLinodeEvent) GetSecondaryEntity() *plugin.TValue[any] {
 	return &c.SecondaryEntity
+}
+
+// mqlLinodeServiceTransfer for the linode.serviceTransfer resource
+type mqlLinodeServiceTransfer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLinodeServiceTransferInternal
+	Status      plugin.TValue[string]
+	Outgoing    plugin.TValue[bool]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	ExpiresAt   plugin.TValue[*time.Time]
+	Instances   plugin.TValue[[]any]
+	InstanceIds plugin.TValue[[]any]
+}
+
+// createLinodeServiceTransfer creates a new instance of this resource
+func createLinodeServiceTransfer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeServiceTransfer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.serviceTransfer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeServiceTransfer) MqlName() string {
+	return "linode.serviceTransfer"
+}
+
+func (c *mqlLinodeServiceTransfer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeServiceTransfer) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlLinodeServiceTransfer) GetOutgoing() *plugin.TValue[bool] {
+	return &c.Outgoing
+}
+
+func (c *mqlLinodeServiceTransfer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeServiceTransfer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlLinodeServiceTransfer) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlLinodeServiceTransfer) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.serviceTransfer", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlLinodeServiceTransfer) GetInstanceIds() *plugin.TValue[[]any] {
+	return &c.InstanceIds
 }
 
 // mqlLinodeLogin for the linode.login resource

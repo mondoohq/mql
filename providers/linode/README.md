@@ -6,8 +6,8 @@ calls: account settings, users and their two-factor authentication, the
 profile of the authenticated user (trusted devices, authorized OAuth apps, SSH
 keys, Lish access), personal access tokens, compute instances, Cloud Firewalls, LKE clusters,
 NodeBalancers, Object Storage, Block Storage volumes, StackScripts, managed
-databases, VPCs, DNS domains, recent account events, and the login history
-of the account's users.
+databases, VPCs, DNS domains, recent account events, the login history
+of the account's users, and service transfers.
 
 ## Prerequisites
 
@@ -16,7 +16,7 @@ A Linode personal access token. Read-only scopes are enough. Grant
 
 | Scope                     | Resources                                                     |
 | ------------------------- | ------------------------------------------------------------- |
-| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`, `linode.profile`, `linode.logins` |
+| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`, `linode.profile`, `linode.logins`, `linode.serviceTransfers` |
 | `linodes:read_only`       | `linode.instances`                                            |
 | `firewall:read_only`      | `linode.firewalls`, the default firewalls of `linode.account` |
 | `lke:read_only`           | `linode.lkeClusters`                                          |
@@ -168,6 +168,18 @@ mql> linode.firewalls { label linodes { label region } }
 
 ```shell
 mql> linode.events { action createdAt username user.twoFactorEnabled }
+```
+
+**LKE clusters on a Kubernetes version LKE no longer offers, or with a control plane open to any address**
+
+```shell
+mql> linode.lkeClusters.where(k8sVersionSupported == false || controlPlaneAclUnrestricted) { label k8sVersion latestK8sVersion apiEndpoints }
+```
+
+**Pending service transfers this account sent**
+
+```shell
+mql> linode.serviceTransfers.where(status == "pending" && outgoing) { expiresAt instances { label } }
 ```
 
 **Public Object Storage buckets**
