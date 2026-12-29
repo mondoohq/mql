@@ -287,6 +287,7 @@ type networkPrivateRegion struct {
 }
 
 type mqlOvhcloudCloudProjectPrivateNetworkInternal struct {
+	projectID    string
 	openstackIDs []string
 }
 
@@ -313,6 +314,7 @@ func (r *mqlOvhcloudCloudProject) privateNetworks() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		n.projectID = r.Id.Data
 		n.openstackIDs = n.openstackIDs[:0]
 		for _, reg := range rec.Regions {
 			if reg.OpenstackID != "" {
@@ -320,6 +322,61 @@ func (r *mqlOvhcloudCloudProject) privateNetworks() ([]any, error) {
 			}
 		}
 		res = append(res, n)
+	}
+	return res, nil
+}
+
+// subnetRecord is one element of GET
+// /cloud/project/{serviceName}/network/private/{networkId}/subnet.
+type subnetRecord struct {
+	ID          string         `json:"id"`
+	CIDR        string         `json:"cidr"`
+	DHCPEnabled bool           `json:"dhcpEnabled"`
+	GatewayIP   *string        `json:"gatewayIp"`
+	IPPools     []subnetIPPool `json:"ipPools"`
+}
+
+type subnetIPPool struct {
+	Region  string `json:"region"`
+	Network string `json:"network"`
+	Start   string `json:"start"`
+	End     string `json:"end"`
+	DHCP    bool   `json:"dhcp"`
+}
+
+// gatewayIP is the subnet's gateway address, or null for a subnet without a
+// gateway.
+func (rec subnetRecord) gatewayIP() *llx.RawData {
+	if rec.GatewayIP == nil || *rec.GatewayIP == "" {
+		return llx.NilData
+	}
+	return llx.StringData(*rec.GatewayIP)
+}
+
+func (r *mqlOvhcloudCloudProjectPrivateNetwork) subnets() ([]any, error) {
+	var recs []subnetRecord
+	path := "/cloud/project/" + esc(r.projectID) + "/network/private/" + esc(r.Id.Data) + "/subnet"
+	if err := apiGet(r.MqlRuntime, path, "publicCloudProject:apiovh:network/private/subnet/get", &recs); err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(recs))
+	for _, rec := range recs {
+		pools, err := toDictList(rec.IPPools)
+		if err != nil {
+			return nil, err
+		}
+		x, err := CreateResource(r.MqlRuntime, ResourceOvhcloudCloudProjectPrivateNetworkSubnet, map[string]*llx.RawData{
+			"__id":        llx.StringData("networkSubnet/" + r.projectID + "/" + r.Id.Data + "/" + rec.ID),
+			"id":          llx.StringData(rec.ID),
+			"cidr":        llx.StringData(rec.CIDR),
+			"dhcpEnabled": llx.BoolData(rec.DHCPEnabled),
+			"gatewayIp":   rec.gatewayIP(),
+			"ipPools":     llx.ArrayData(pools, types.Dict),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, x)
 	}
 	return res, nil
 }

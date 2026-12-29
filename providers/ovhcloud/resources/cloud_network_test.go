@@ -175,3 +175,163 @@ func TestGatewaysIgnoredMarker(t *testing.T) {
 	require.NoError(t, gws.Error)
 	assert.Len(t, gws.Data, 2)
 }
+
+// floatingIPRoutes adds floating IPs to networkRoutes. GRA11 has one on the
+// public load balancer (the load balancer names it; the entity id is a port
+// id), one on the instance i-db named by its id, one on the instance i-web
+// named only by the address of its port, and one attached to nothing, whose
+// region the API leaves out. SBG5 has no network service (400) and GRA fails
+// with 500, which is a partial result.
+// Synthetic: from the cloud.json API schema (cloud.project.FloatingIp,
+// cloud.project.floatingIp.AssociatedEntity); no target showed this.
+func floatingIPRoutes() map[string]apiRoute {
+	r := networkRoutes()
+	p := "/cloud/project/" + testProject
+	r[p+"/region/GRA11/floatingip"] = ok(`[
+		{"id":"fip-1","ip":"51.0.0.99","networkId":"ext-net","region":"GRA11","status":"active",
+		 "associatedEntity":{"id":"port-lb","ip":"10.0.0.20","type":"loadbalancer","gatewayId":"gw-1"}},
+		{"id":"fip-2","ip":"51.0.0.100","networkId":"ext-net","region":"GRA11","status":"active",
+		 "associatedEntity":{"id":"i-db","ip":"10.0.0.6","type":"instance","gatewayId":"gw-1"}},
+		{"id":"fip-3","ip":"51.0.0.101","networkId":"ext-net","region":"GRA11","status":"error",
+		 "associatedEntity":{"id":"port-9","ip":"10.0.0.5","type":"instance","gatewayId":"gw-gone"}},
+		{"id":"fip-4","ip":"51.0.0.102","networkId":"ext-net","region":null,"status":"down","associatedEntity":null}]`)
+	r[p+"/region/SBG5/floatingip"] = status(400, `{"class":"Client::BadRequest","message":"Network is not available in region SBG5"}`)
+	r[p+"/region/GRA/floatingip"] = status(500, `{"class":"Server::InternalServerError","message":"Internal server error"}`)
+	return r
+}
+
+func TestFloatingIPs(t *testing.T) {
+	runtime, api := newTestRuntime(t, floatingIPRoutes())
+	p := newProject(t, runtime)
+	fips := p.GetFloatingIps()
+	require.NoError(t, fips.Error, "a region without the network service and a failing region are skipped, not fatal")
+	require.Len(t, fips.Data, 4)
+
+	onLB := fips.Data[0].(*mqlOvhcloudCloudProjectFloatingIp)
+	assert.Equal(t, "fip-1", onLB.Id.Data)
+	assert.Equal(t, "51.0.0.99", onLB.Ip.Data)
+	assert.Equal(t, "GRA11", onLB.Region.Data)
+	assert.Equal(t, "active", onLB.Status.Data)
+	assert.True(t, onLB.Associated.Data)
+	assert.Equal(t, "loadbalancer", onLB.AssociatedType.Data)
+	assert.Equal(t, "10.0.0.20", onLB.AssociatedIp.Data)
+	lb := onLB.GetLoadBalancer()
+	require.NoError(t, lb.Error)
+	require.NotNil(t, lb.Data)
+	assert.Equal(t, "lb-pub", lb.Data.Id.Data)
+	inst := onLB.GetInstance()
+	require.NoError(t, inst.Error)
+	assert.True(t, inst.IsNull(), "a floating IP on a load balancer is on no instance")
+	gw := onLB.GetGateway()
+	require.NoError(t, gw.Error)
+	require.NotNil(t, gw.Data)
+	assert.Equal(t, "edge", gw.Data.Name.Data)
+
+	byID := fips.Data[1].(*mqlOvhcloudCloudProjectFloatingIp)
+	inst = byID.GetInstance()
+	require.NoError(t, inst.Error)
+	require.NotNil(t, inst.Data)
+	assert.Equal(t, "db-1", inst.Data.Name.Data)
+	lb = byID.GetLoadBalancer()
+	require.NoError(t, lb.Error)
+	assert.True(t, lb.IsNull())
+
+	byAddr := fips.Data[2].(*mqlOvhcloudCloudProjectFloatingIp)
+	assert.Equal(t, "error", byAddr.Status.Data)
+	inst = byAddr.GetInstance()
+	require.NoError(t, inst.Error)
+	require.NotNil(t, inst.Data)
+	assert.Equal(t, "web-1", inst.Data.Name.Data)
+	gw = byAddr.GetGateway()
+	require.NoError(t, gw.Error)
+	assert.True(t, gw.IsNull(), "a gateway id that names no listed gateway is null")
+
+	free := fips.Data[3].(*mqlOvhcloudCloudProjectFloatingIp)
+	assert.Equal(t, "GRA11", free.Region.Data, "a record without a region takes the region it was listed in")
+	assert.Equal(t, "down", free.Status.Data)
+	assert.False(t, free.Associated.Data)
+	assert.True(t, free.AssociatedType.IsNull())
+	assert.True(t, free.AssociatedIp.IsNull())
+	inst = free.GetInstance()
+	require.NoError(t, inst.Error)
+	assert.True(t, inst.IsNull())
+	lb = free.GetLoadBalancer()
+	require.NoError(t, lb.Error)
+	assert.True(t, lb.IsNull())
+	gw = free.GetGateway()
+	require.NoError(t, gw.Error)
+	assert.True(t, gw.IsNull())
+
+	// The reverse edge reads the same lists: no second call per instance.
+	instances := p.GetInstances()
+	require.NoError(t, instances.Error)
+	web := instances.Data[0].(*mqlOvhcloudCloudProjectInstance).GetFloatingIps()
+	require.NoError(t, web.Error)
+	require.Len(t, web.Data, 1)
+	assert.Same(t, byAddr, web.Data[0])
+	db := instances.Data[1].(*mqlOvhcloudCloudProjectInstance).GetFloatingIps()
+	require.NoError(t, db.Error)
+	require.Len(t, db.Data, 1)
+	assert.Same(t, byID, db.Data[0])
+	assert.Equal(t, 1, api.hitCount("/cloud/project/"+testProject+"/region/GRA11/floatingip"))
+	assert.Equal(t, 1, api.hitCount("/cloud/project/"+testProject+"/instance"))
+}
+
+func TestInstanceWithoutFloatingIP(t *testing.T) {
+	// Synthetic: a project whose only floating IP is attached to nothing; no
+	// target showed this.
+	routes := floatingIPRoutes()
+	routes["/cloud/project/"+testProject+"/region/GRA11/floatingip"] = ok(`[{"id":"fip-4","ip":"51.0.0.102","region":"GRA11","status":"down","associatedEntity":null}]`)
+	runtime, _ := newTestRuntime(t, routes)
+	instances := newProject(t, runtime).GetInstances()
+	require.NoError(t, instances.Error)
+	fips := instances.Data[0].(*mqlOvhcloudCloudProjectInstance).GetFloatingIps()
+	require.NoError(t, fips.Error)
+	assert.Empty(t, fips.Data)
+}
+
+func TestFloatingIPInstanceIDs(t *testing.T) {
+	// Synthetic: the two readings of associatedEntity.id (instance id in
+	// OVHcloud's CLI, port id in the API model) and their edge cases; no
+	// target showed this.
+	instances := []instanceAddrs{
+		{id: "i-1", region: "GRA11", ips: []string{"10.0.0.5", "51.0.0.10"}},
+		{id: "i-2", region: "GRA11", ips: []string{"10.0.0.6", "10.9.0.1"}},
+		{id: "i-3", region: "GRA11", ips: []string{"10.9.0.1", ""}},
+		{id: "i-4", region: "SBG5", ips: []string{"10.0.0.5"}},
+	}
+	entity := func(id, ip, kind string) *floatingIPEntity {
+		return &floatingIPEntity{ID: id, IP: ip, Type: kind}
+	}
+	fips := []floatingIPRecord{
+		{ID: "by-id", Region: "GRA11", AssociatedEntity: entity("i-2", "10.0.0.5", "instance")},
+		{ID: "by-addr", Region: "GRA11", AssociatedEntity: entity("port-1", "10.0.0.5", "instance")},
+		{ID: "other-region", Region: "SBG5", AssociatedEntity: entity("port-2", "10.0.0.5", "instance")},
+		{ID: "ambiguous", Region: "GRA11", AssociatedEntity: entity("port-3", "10.9.0.1", "instance")},
+		{ID: "no-match", Region: "GRA11", AssociatedEntity: entity("port-4", "10.0.0.99", "instance")},
+		{ID: "wrong-region", Region: "BHS5", AssociatedEntity: entity("port-5", "10.0.0.5", "instance")},
+		{ID: "no-addr", Region: "GRA11", AssociatedEntity: entity("port-6", "", "instance")},
+		{ID: "lb", Region: "GRA11", AssociatedEntity: entity("i-1", "10.0.0.5", "loadbalancer")},
+		{ID: "free", Region: "GRA11"},
+	}
+	assert.Equal(t, map[string]string{
+		"GRA11/by-id":       "i-2", // the id wins over the address, which is i-1's
+		"GRA11/by-addr":     "i-1",
+		"SBG5/other-region": "i-4",
+	}, floatingIPInstanceIDs(fips, instances))
+}
+
+func TestFloatingIPLoadBalancer(t *testing.T) {
+	// Synthetic: the load balancer names the floating IP
+	// (cloud.loadbalancing.LoadBalancer floatingIp.id), or the floating IP
+	// names the load balancer; no target showed this.
+	onLB := &floatingIPEntity{ID: "lb-1", Type: "loadbalancer"}
+	onPort := &floatingIPEntity{ID: "port-1", Type: "loadbalancer"}
+	onInstance := &floatingIPEntity{ID: "lb-1", Type: "instance"}
+	assert.True(t, floatingIPLoadBalancer("fip-1", onPort, "lb-1", "fip-1"))
+	assert.True(t, floatingIPLoadBalancer("fip-1", onLB, "lb-1", ""))
+	assert.False(t, floatingIPLoadBalancer("fip-1", onPort, "lb-1", "fip-2"))
+	assert.False(t, floatingIPLoadBalancer("fip-1", onInstance, "lb-1", ""))
+	assert.False(t, floatingIPLoadBalancer("", onPort, "lb-1", ""), "a load balancer without a floating IP matches no floating IP")
+	assert.False(t, floatingIPLoadBalancer("fip-1", &floatingIPEntity{Type: "loadbalancer"}, "", ""))
+}

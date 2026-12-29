@@ -470,6 +470,8 @@ private ovhcloud.cloud.project @defaults("name id") {
   loadBalancers() []ovhcloud.cloud.project.loadBalancer
   // Gateways (routers) of the project
   gateways() []ovhcloud.cloud.project.gateway
+  // Floating IPs of the project
+  floatingIps() []ovhcloud.cloud.project.floatingIp
   // Managed private container registries of the project
   containerRegistries() []ovhcloud.cloud.project.containerRegistry
   // Instance flavors (instance types) available to the project
@@ -532,6 +534,12 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   ipAddresses []dict
   // Whether the instance has a public IP address
   hasPublicIp() bool
+  // Floating IPs attached to the instance
+  //
+  // A floating IP makes an instance on a private network reachable from the
+  // internet. `ipAddresses` and `hasPublicIp` are read from the instance and
+  // may not show it.
+  floatingIps() []ovhcloud.cloud.project.floatingIp
   // Security groups attached to the ports of the instance
   securityGroups() []ovhcloud.cloud.project.securityGroup
   // Ingress rules of the attached security groups that admit any address
@@ -794,8 +802,8 @@ private ovhcloud.cloud.project.kube.nodepool @defaults("name flavor desiredNodes
 
 // Public Cloud private network
 //
-// A private network (vRack) of a Public Cloud project, with its VLAN and the
-// regions it is deployed in.
+// A private network (vRack) of a Public Cloud project, with its VLAN, the
+// regions it is deployed in and its `subnets`.
 private ovhcloud.cloud.project.privateNetwork @defaults("name vlanId") {
   // Network identifier
   id string
@@ -812,6 +820,30 @@ private ovhcloud.cloud.project.privateNetwork @defaults("name vlanId") {
   // Each entry has the `region`, its `status` and the `openstackId` of the
   // network in that region.
   regions []dict
+  // Subnets of the network
+  subnets() []ovhcloud.cloud.project.privateNetwork.subnet
+}
+
+// Public Cloud private network subnet
+//
+// A subnet of a private network, with its CIDR, DHCP setting, gateway IP and
+// the IP pools addresses are allocated from. A subnet without a `gatewayIp`
+// has no default route.
+private ovhcloud.cloud.project.privateNetwork.subnet @defaults("cidr dhcpEnabled") {
+  // Subnet identifier
+  id string
+  // CIDR block of the subnet, for example `10.0.0.0/24`
+  cidr string
+  // Whether DHCP hands out addresses in the subnet
+  dhcpEnabled bool
+  // IP address of the gateway in the subnet, or null when the subnet has none
+  gatewayIp string
+  // IP pools addresses of the subnet are allocated from
+  //
+  // Each entry has the `region` the pool is in, the `network` CIDR, the
+  // `start` and `end` address of the pool and whether `dhcp` is enabled for
+  // it.
+  ipPools []dict
 }
 
 // Managed database service
@@ -1067,6 +1099,39 @@ private ovhcloud.cloud.project.gateway @defaults("name region model") {
   // Each entry has the interface `id`, its `ip`, the `networkId` and the
   // `subnetId`.
   interfaces []dict
+}
+
+// Public Cloud floating IP
+//
+// A public IP address of a Public Cloud project that can be attached to an
+// instance or a load balancer on a private network, which makes it reachable
+// from the internet. `associated` is false for a floating IP that is reserved
+// but attached to nothing, and `instance`, `loadBalancer` and `gateway` name
+// what it is attached to.
+private ovhcloud.cloud.project.floatingIp @defaults("ip region status") {
+  // Floating IP identifier
+  id string
+  // Public IP address
+  ip string
+  // Region of the floating IP, for example `GRA11`
+  region string
+  // Floating IP status: `active`, `down` or `error`
+  status string
+  // Whether the floating IP is attached to an instance, a load balancer or another port
+  associated bool
+  // Kind of port the floating IP is attached to
+  //
+  // One of `instance`, `loadbalancer`, `routerInterface`, `dhcp` or `unknown`.
+  // Null when the floating IP is attached to nothing.
+  associatedType string
+  // Private IP address the floating IP forwards to, or null when it is attached to nothing
+  associatedIp string
+  // Instance the floating IP is attached to, or null when it is attached to none
+  instance() ovhcloud.cloud.project.instance
+  // Load balancer the floating IP is attached to, or null when it is attached to none
+  loadBalancer() ovhcloud.cloud.project.loadBalancer
+  // Gateway that routes the floating IP, or null when it is attached to nothing
+  gateway() ovhcloud.cloud.project.gateway
 }
 
 // Managed private container registry
