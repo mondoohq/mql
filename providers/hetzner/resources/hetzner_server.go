@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 	"go.mondoo.com/mql/llx"
@@ -69,6 +70,13 @@ type mqlHetznerInternal struct {
 	zoneRecordsOnce sync.Once
 	zoneRecordsList []zoneRecord
 	zoneRecordsErr  error
+
+	// imagesOnce backs hetzner.images and the server backup and snapshot
+	// edges, so `hetzner.servers { backups snapshots lastBackupAt }` costs one
+	// image list rather than one per server.
+	imagesOnce sync.Once
+	imagesList []*hcloud.Image
+	imagesErr  error
 }
 
 type mqlHetznerServerInternal struct {
@@ -241,6 +249,107 @@ func (m *mqlHetznerServer) image() (*mqlHetznerImage, error) {
 	return resolveTypedResource(&m.Image, m.cacheImage, func(img *hcloud.Image) (*mqlHetznerImage, error) {
 		return newMqlHetznerImage(m.MqlRuntime, img)
 	})
+}
+
+// serverBackups selects the backup images bound to the server. A backup
+// belongs to exactly one server and is deleted with it, so the binding is
+// the ownership edge.
+func serverBackups(images []*hcloud.Image, serverID int64) []*hcloud.Image {
+	out := []*hcloud.Image{}
+	for _, img := range images {
+		if img == nil || img.Type != hcloud.ImageTypeBackup {
+			continue
+		}
+		if img.BoundTo != nil && img.BoundTo.ID == serverID {
+			out = append(out, img)
+		}
+	}
+	return out
+}
+
+// serverSnapshots selects the snapshot images taken from the server.
+// Snapshots are bound to no server, so their origin is the only link.
+func serverSnapshots(images []*hcloud.Image, serverID int64) []*hcloud.Image {
+	out := []*hcloud.Image{}
+	for _, img := range images {
+		if img == nil || img.Type != hcloud.ImageTypeSnapshot {
+			continue
+		}
+		if img.CreatedFrom != nil && img.CreatedFrom.ID == serverID {
+			out = append(out, img)
+		}
+	}
+	return out
+}
+
+// latestAvailableImageTime returns the creation time of the newest image that
+// is ready to restore from, or nil when there is none. An image still being
+// created, or one without a creation time, is not a restore point.
+func latestAvailableImageTime(images []*hcloud.Image) *time.Time {
+	var latest *time.Time
+	for _, img := range images {
+		if img == nil || img.Status != hcloud.ImageStatusAvailable {
+			continue
+		}
+		created := timePtr(img.Created)
+		if created == nil {
+			continue
+		}
+		if latest == nil || created.After(*latest) {
+			latest = created
+		}
+	}
+	return latest
+}
+
+// projectImages reads the project image list shared through the hetzner
+// namespace resource.
+func (m *mqlHetznerServer) projectImages() ([]*hcloud.Image, error) {
+	h, err := hetznerNamespace(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return h.allImages()
+}
+
+func (m *mqlHetznerServer) imageResources(images []*hcloud.Image) ([]any, error) {
+	out := make([]any, 0, len(images))
+	for _, img := range images {
+		res, err := newMqlHetznerImage(m.MqlRuntime, img)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (m *mqlHetznerServer) backups() ([]any, error) {
+	images, err := m.projectImages()
+	if err != nil {
+		return nil, err
+	}
+	return m.imageResources(serverBackups(images, m.Id.Data))
+}
+
+func (m *mqlHetznerServer) snapshots() ([]any, error) {
+	images, err := m.projectImages()
+	if err != nil {
+		return nil, err
+	}
+	return m.imageResources(serverSnapshots(images, m.Id.Data))
+}
+
+func (m *mqlHetznerServer) lastBackupAt() (*time.Time, error) {
+	images, err := m.projectImages()
+	if err != nil {
+		return nil, err
+	}
+	latest := latestAvailableImageTime(serverBackups(images, m.Id.Data))
+	if latest == nil {
+		m.LastBackupAt.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return latest, nil
 }
 
 func (m *mqlHetznerServer) volumes() ([]any, error) {
