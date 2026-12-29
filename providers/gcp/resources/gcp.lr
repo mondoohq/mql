@@ -16240,8 +16240,14 @@ private gcp.project.computeService.instanceTemplate @defaults("name description"
 // with and the OAuth scopes granted to them, the Spot and preemptible
 // lifecycle settings (`preemptible`, `provisioningModel`,
 // `instanceTerminationAction`), nested virtualization, and the `labels`
-// applied to the VMs. Auditing the template catches a misconfiguration before
-// a managed instance group multiplies it across a fleet.
+// applied to the VMs. The `nics` list carries the network interfaces with the
+// `network` and `subnetwork` each attaches to and its external IP
+// configurations. The security predicates (`hasPublicIp`,
+// `usesDefaultServiceAccount`, `hasFullCloudPlatformScope`,
+// `blockProjectSshKeysEnabled`, `osLoginEnabled`, `serialPortEnabled`) answer
+// the same posture checks as on a running instance. Auditing the template
+// catches a misconfiguration before a managed instance group multiplies it
+// across a fleet.
 private gcp.project.computeService.instanceTemplate.instanceProperties @defaults("machineType") {
   // Machine type the VMs run on, as a bare name such as n2-standard-4
   machineType string
@@ -16309,6 +16315,62 @@ private gcp.project.computeService.instanceTemplate.instanceProperties @defaults
   networkInterfaces []dict
   // GPUs attached to each VM, with their type and count
   accelerators []gcp.project.computeService.instance.accelerator
+  // Network interfaces the VMs are created with
+  //
+  // One entry per interface of the template, in template order. Each resolves
+  // the `network` and `subnetwork` it attaches to and lists the external IP
+  // configurations in `externalIpConfigs`. The addresses themselves are
+  // usually empty, because Compute Engine assigns them when a VM is created.
+  nics []gcp.project.computeService.instance.networkInterface
+  // VPC networks the VMs are attached to
+  //
+  // Networks resolved from every network interface of the template.
+  networks() []gcp.project.computeService.network
+  // VPC subnetworks the VMs are attached to
+  //
+  // Subnetworks resolved from every network interface of the template. An
+  // interface that names only a network, and leaves the subnetwork to be
+  // chosen when a VM is created, contributes no entry.
+  subnetworks() []gcp.project.computeService.subnetwork
+  // Whether the VMs get at least one external IP address
+  //
+  // True when a network interface carries an external IPv4 configuration (an
+  // access config) or an external IPv6 configuration (an IPv6 access config).
+  // False when the template has interfaces and none of them carries one. Null
+  // when the template defines no network interface.
+  hasPublicIp() bool
+  // Whether the VMs run as the default Compute Engine service account
+  //
+  // True when a service account of the template is
+  // <projectNumber>-compute@developer.gserviceaccount.com or the alias
+  // `default`, which Compute Engine resolves to that account when a VM is
+  // created. False when the template names other accounts or none: VMs created
+  // from a template without a service account run without one.
+  usesDefaultServiceAccount() bool
+  // Whether any service account of the template has the broad cloud-platform OAuth scope
+  //
+  // False when the template has no service account, because the VMs then have
+  // no OAuth scope at all.
+  hasFullCloudPlatformScope() bool
+  // Whether the template metadata 'block-project-ssh-keys' is true
+  //
+  // False when the template does not set the key, which leaves project-wide
+  // SSH keys accepted on the VMs.
+  blockProjectSshKeysEnabled() bool
+  // Whether OS Login is enabled on the VMs
+  //
+  // Reads the template metadata `enable-oslogin`, falling back to the project
+  // `commonInstanceMetadata` value when the template does not set it, which a
+  // VM created from the template inherits. Null when the template does not set
+  // the key and its project cannot be determined.
+  osLoginEnabled() bool
+  // Whether interactive serial console access is enabled on the VMs
+  //
+  // Reads the template metadata `serial-port-enable`, falling back to the
+  // project `commonInstanceMetadata` value when the template does not set it,
+  // which a VM created from the template inherits. Null when the template does
+  // not set the key and its project cannot be determined.
+  serialPortEnabled() bool
 }
 
 // Google Cloud (GCP) Cloud Deploy

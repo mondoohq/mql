@@ -2833,6 +2833,7 @@ gcp.project.computeService.instanceTemplate.description 13.7.2
 gcp.project.computeService.instanceTemplate.id 13.7.2
 gcp.project.computeService.instanceTemplate.instanceProperties 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.accelerators 14.16.3
+gcp.project.computeService.instanceTemplate.instanceProperties.blockProjectSshKeysEnabled 14.23.3
 gcp.project.computeService.instanceTemplate.instanceProperties.canIpForward 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.confidentialInstanceType 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.disks 13.37.1
@@ -2840,6 +2841,8 @@ gcp.project.computeService.instanceTemplate.instanceProperties.enableConfidentia
 gcp.project.computeService.instanceTemplate.instanceProperties.enableIntegrityMonitoring 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.enableSecureBoot 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.enableVtpm 13.37.1
+gcp.project.computeService.instanceTemplate.instanceProperties.hasFullCloudPlatformScope 14.23.3
+gcp.project.computeService.instanceTemplate.instanceProperties.hasPublicIp 14.23.3
 gcp.project.computeService.instanceTemplate.instanceProperties.instanceTerminationAction 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.keyRevocationActionType 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.labels 13.37.1
@@ -2848,10 +2851,16 @@ gcp.project.computeService.instanceTemplate.instanceProperties.metadata 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.minCpuPlatform 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.nestedVirtualizationEnabled 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.networkInterfaces 13.37.1
+gcp.project.computeService.instanceTemplate.instanceProperties.networks 14.23.3
+gcp.project.computeService.instanceTemplate.instanceProperties.nics 14.23.3
+gcp.project.computeService.instanceTemplate.instanceProperties.osLoginEnabled 14.23.3
 gcp.project.computeService.instanceTemplate.instanceProperties.preemptible 13.37.1
 gcp.project.computeService.instanceTemplate.instanceProperties.provisioningModel 13.37.1
+gcp.project.computeService.instanceTemplate.instanceProperties.serialPortEnabled 14.23.3
 gcp.project.computeService.instanceTemplate.instanceProperties.serviceAccounts 13.37.1
+gcp.project.computeService.instanceTemplate.instanceProperties.subnetworks 14.23.3
 gcp.project.computeService.instanceTemplate.instanceProperties.tags 13.37.1
+gcp.project.computeService.instanceTemplate.instanceProperties.usesDefaultServiceAccount 14.23.3
 gcp.project.computeService.instanceTemplate.name 13.7.2
 gcp.project.computeService.instanceTemplate.properties 13.7.2
 gcp.project.computeService.instanceTemplate.selfLink 13.7.2

@@ -4813,7 +4813,13 @@ func (g *mqlGcpProjectComputeServiceInstance) projectMetadataFlag(key string) (b
 	if projectId == "" {
 		return false, nil
 	}
-	projRes, err := NewResource(g.MqlRuntime, "gcp.project", map[string]*llx.RawData{
+	return projectMetadataBoolFlag(g.MqlRuntime, projectId, key)
+}
+
+// projectMetadataBoolFlag reads a boolean key from the commonInstanceMetadata
+// of the given project.
+func projectMetadataBoolFlag(runtime *plugin.Runtime, projectId, key string) (bool, error) {
+	projRes, err := NewResource(runtime, "gcp.project", map[string]*llx.RawData{
 		"id": llx.StringData(projectId),
 	})
 	if err != nil {
