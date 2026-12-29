@@ -3,6 +3,7 @@
 ## Status
 
 Proposed. Extends [ADR 030](030-asset-tree-anchored-relationships.md).
+`evidence` is superseded, see "Evidence is superseded" below.
 Implemented in `providers-sdk/v1/inventory/inventory.proto`
 (`AssetRelationship`, `RelationshipEvidence`), `asset_relationship.go` and
 `asset_claim.go`.
@@ -86,6 +87,57 @@ message AssetRelationship {
 - No producer, generation, confidence or derivation inputs. A scan's producer
   is mql and a dataset's is on its upload; the others belong to edges the
   platform derives in its own store.
+
+#### Evidence is superseded
+
+Decided 2026-12-28. The field stays on the wire until it is removed; no
+new producer sets it and no reader is built on it.
+
+What is built:
+
+- No producer sets a value. The three scan producers leave it
+  `UNSPECIFIED`. Nothing writes `ATTESTED`, `DIGEST_EXACT` or `RECORDED`.
+- The data-inventory dataset (ADR 061) is the only place a value is
+  required, and it is always `DECLARED`. The same record must have a
+  `declares` or `connects-to` kind and a `file` as its source resource, so
+  the value says nothing the record does not already say.
+- Two readers exist, both validators: `AssetRelationship.Validate` checks
+  the value is a known one, and `ValidateStoreRelationship` checks it is
+  `DECLARED`. Nothing ranks, filters or decides by it.
+
+Why it is superseded:
+
+- A value names a class of basis and leaves the basis out. A `DECLARED`
+  record states its basis elsewhere (the source resource, `line`,
+  `resource_address`). The other three have nowhere to state theirs: no
+  field holds the digest that was compared and what it was compared with,
+  the system of record that listed the relationship, or the signature and
+  its signer.
+- `DIGEST_EXACT` is not a basis of the same sort as the others. It says
+  how two ends were recognised as the same thing.
+- Read as a ranking, strongest first, the four values are one order for
+  every domain. The order that holds is specific to a domain. For
+  Terraform it follows from which of the definition, the plan, the state
+  and the running resource are known, and from when each was read. A
+  recent answer from an API can be worth more than an old signed
+  statement.
+- The uncertainty of a declared relationship is whether its target exists
+  as stated: a repository of infrastructure as code declares many things
+  that may not exist, and the definition read may not be the one that was
+  applied. That is a fact about the target, not a class on the
+  relationship.
+
+What replaces it: a relationship is explained by what led to it. For a
+relationship one scan reports, that is the source resource, which the
+record names. For a relationship worked out from several inputs, the
+inputs are named, and each input is data that was reported and stored. A
+producer that reasons across several files (an expression resolved through
+a variable and a variable file, a value followed from a definition to a
+use) reports those steps as resources, so the relationship can point at
+them. Rules that weigh the inputs are written per domain by the reader.
+
+Follow-up: remove field 7 and `RelationshipEvidence`, and the two checks
+above, without changing anything else a dataset record carries.
 
 ### 3. One registry of kinds
 
