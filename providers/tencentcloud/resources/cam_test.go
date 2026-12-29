@@ -48,6 +48,7 @@ func TestParsePolicyDocument(t *testing.T) {
 	// Synthetic: CAM policy syntax version 2.0, as in the GetPolicy example
 	// (https://www.tencentcloud.com/document/api/598/32222).
 	doc, err := parsePolicyDocument(strPtr(`{"version":"2.0","statement":[{"effect":"allow","action":["*"],"resource":["*"]}]}`))
+	require.NoError(t, err)
 	m := doc.(map[string]any)
 	assert.Equal(t, "2.0", m["version"])
 
