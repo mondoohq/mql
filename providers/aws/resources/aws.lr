@@ -16028,6 +16028,42 @@ private aws.cloudtrail.trail @defaults("name region") {
   // events for both reads and writes and leaves out no event source, such as
   // AWS KMS or the RDS Data API.
   capturesAllManagementEvents() bool
+  // Whether the trail logs data events for S3 objects
+  //
+  // True when one event selector, classic or advanced, captures read or write
+  // data events of the resource type AWS::S3::Object. A selector limited to
+  // some buckets, prefixes or event names counts, so true means that some S3
+  // object activity is logged, not that every bucket of the account is covered.
+  capturesS3DataEvents() bool
+  // Whether the trail logs read data events for S3 objects
+  //
+  // True when one event selector captures read events of the resource type
+  // AWS::S3::Object, such as GetObject: a classic selector with the
+  // readWriteType All or ReadOnly, or an advanced selector that does not limit
+  // readOnly to false. A selector limited to some buckets, prefixes or event
+  // names counts, so true does not mean that every bucket is covered.
+  capturesS3ReadDataEvents() bool
+  // Whether the trail logs write data events for S3 objects
+  //
+  // True when one event selector captures write events of the resource type
+  // AWS::S3::Object, such as PutObject and DeleteObject: a classic selector
+  // with the readWriteType All or WriteOnly, or an advanced selector that does
+  // not limit readOnly to true. A selector limited to some buckets, prefixes or
+  // event names counts, so true does not mean that every bucket is covered.
+  capturesS3WriteDataEvents() bool
+  // Whether the trail logs data events for Lambda functions
+  //
+  // True when one event selector, classic or advanced, captures data events of
+  // the resource type AWS::Lambda::Function, reads or writes. A selector
+  // limited to some functions counts, so true does not mean that every
+  // function is covered.
+  capturesLambdaDataEvents() bool
+  // Whether the trail logs data events for DynamoDB tables
+  //
+  // True when one event selector, classic or advanced, captures data events of
+  // the resource type AWS::DynamoDB::Table, reads or writes. A selector limited
+  // to some tables counts, so true does not mean that every table is covered.
+  capturesDynamodbDataEvents() bool
   // Advanced event selectors configured for the trail
   advancedEventSelectors() []aws.cloudtrail.trail.advancedEventSelector
   // Region in which the trail was created (home region)
