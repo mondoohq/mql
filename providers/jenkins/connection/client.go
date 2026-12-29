@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
 )
 
@@ -173,7 +173,7 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, nil, transportError(err)
+		return nil, nil, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
@@ -184,7 +184,7 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return resp.Header, nil, transportError(err)
+		return resp.Header, nil, plugin.ClassifyTransport(err)
 	}
 	if len(body) > maxResponseBytes {
 		return resp.Header, nil, llx.MalformedData(fmt.Errorf("the answer of Jenkins for %s is larger than %d bytes", endpoint, maxResponseBytes))
@@ -210,7 +210,7 @@ func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 	}
 	resp, err := noRedirect.Do(req)
 	if err != nil {
-		return false, transportError(err)
+		return false, plugin.ClassifyTransport(err)
 	}
 	defer resp.Body.Close()
 
@@ -221,7 +221,7 @@ func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 		var root map[string]any
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
-			return false, transportError(err)
+			return false, plugin.ClassifyTransport(err)
 		}
 		return json.Unmarshal(body, &root) == nil && root["_class"] != nil, nil
 	case status == http.StatusUnauthorized, status == http.StatusForbidden,
@@ -254,30 +254,10 @@ func responseError(resp *http.Response, endpoint string) error {
 		}
 		return llx.TooManyRequests(apiErr, opts...)
 	case status >= 500:
-		return llx.Unavailable(apiErr)
+		return plugin.ClassifyHTTPStatus(apiErr, status, resp.Header)
 	default:
 		return apiErr
 	}
-}
-
-// transportError classifies a request that got no answer. A timeout, a
-// refused connection or a failed lookup means the controller is not
-// reachable. A failed TLS handshake is not that: the server answered and its
-// certificate was not accepted, which the caller has to see as it is.
-func transportError(err error) error {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return llx.Unavailable(err)
-	}
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		return llx.Unavailable(err)
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return llx.Unavailable(err)
-	}
-	return err
 }
 
 // IsNotFound reports whether err is a 404 of the Jenkins API.

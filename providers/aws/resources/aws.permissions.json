@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.31.1",
-  "generated_at": "2026-12-22T22:27:34-08:00",
+  "version": "14.33.0",
+  "generated_at": "2026-12-28T10:53:27-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -10,6 +10,7 @@
     "access-analyzer:ValidatePolicy",
     "account:GetAlternateContact",
     "account:GetContactInformation",
+    "account:GetMpaConfiguration",
     "account:ListRegions",
     "acm-pca:ListCertificateAuthorities",
     "acm-pca:ListCertificateAuthorityAssociations",
@@ -309,6 +310,7 @@
     "cognito-idp:GetUserPoolMfaConfig",
     "cognito-idp:GetWebACLForResource",
     "cognito-idp:ListIdentityProviders",
+    "cognito-idp:ListTerms",
     "cognito-idp:ListUserPoolClients",
     "cognito-idp:ListUserPools",
     "comprehend:DescribeFlywheel",
@@ -863,8 +865,10 @@
     "lex:ListTagsForResource",
     "lex:ListTestSets",
     "lightsail:GetBuckets",
+    "lightsail:GetDiskSnapshots",
     "lightsail:GetDisks",
     "lightsail:GetDistributions",
+    "lightsail:GetInstanceSnapshots",
     "lightsail:GetInstances",
     "lightsail:GetLoadBalancers",
     "lightsail:GetRelationalDatabases",
@@ -1275,6 +1279,7 @@
     "securityhub:GetFindings",
     "securityhub:GetInsightResults",
     "securityhub:GetInsights",
+    "securityhub:GetProviderDeployment",
     "securityhub:GetSoftwareResourcesV2",
     "securityhub:GetSoftwareV2",
     "securityhub:ListAutomationRules",
@@ -1283,6 +1288,8 @@
     "securityhub:ListEnabledProductsForImport",
     "securityhub:ListFindingAggregators",
     "securityhub:ListMembers",
+    "securityhub:ListProviderDeployments",
+    "securityhub:ListProviderTenants",
     "securityhub:ListSecurityControlDefinitions",
     "securityhub:ListTagsForResource",
     "securitylake:ListSubscribers",
@@ -1461,6 +1468,7 @@
     "workspaces:DescribeWorkspaceBundles",
     "workspaces:DescribeWorkspaceDirectories",
     "workspaces:DescribeWorkspaceImages",
+    "workspaces:DescribeWorkspaceSnapshots",
     "workspaces:DescribeWorkspaces",
     "workspaces:DescribeWorkspacesConnectionStatus",
     "workspaces:GetAgenticWorkspaceConfiguration",
@@ -1510,6 +1518,12 @@
       "permission": "account:GetContactInformation",
       "service": "account",
       "action": "GetContactInformation",
+      "source_file": "aws_account.go"
+    },
+    {
+      "permission": "account:GetMpaConfiguration",
+      "service": "account",
+      "action": "GetMpaConfiguration",
       "source_file": "aws_account.go"
     },
     {
@@ -3377,6 +3391,12 @@
       "service": "cognito-idp",
       "action": "ListIdentityProviders",
       "source_file": "aws_cognito.go"
+    },
+    {
+      "permission": "cognito-idp:ListTerms",
+      "service": "cognito-idp",
+      "action": "ListTerms",
+      "source_file": "aws_cognito_managed_login.go"
     },
     {
       "permission": "cognito-idp:ListUserPoolClients",
@@ -6811,6 +6831,12 @@
       "source_file": "aws_lightsail.go"
     },
     {
+      "permission": "lightsail:GetDiskSnapshots",
+      "service": "lightsail",
+      "action": "GetDiskSnapshots",
+      "source_file": "aws_lightsail_snapshots.go"
+    },
+    {
       "permission": "lightsail:GetDisks",
       "service": "lightsail",
       "action": "GetDisks",
@@ -6821,6 +6847,12 @@
       "service": "lightsail",
       "action": "GetDistributions",
       "source_file": "aws_lightsail.go"
+    },
+    {
+      "permission": "lightsail:GetInstanceSnapshots",
+      "service": "lightsail",
+      "action": "GetInstanceSnapshots",
+      "source_file": "aws_lightsail_snapshots.go"
     },
     {
       "permission": "lightsail:GetInstances",
@@ -9421,6 +9453,12 @@
       "source_file": "aws_securityhub.go"
     },
     {
+      "permission": "securityhub:GetProviderDeployment",
+      "service": "securityhub",
+      "action": "GetProviderDeployment",
+      "source_file": "aws_securityhub_providers.go"
+    },
+    {
       "permission": "securityhub:GetSoftwareResourcesV2",
       "service": "securityhub",
       "action": "GetSoftwareResourcesV2",
@@ -9467,6 +9505,18 @@
       "service": "securityhub",
       "action": "ListMembers",
       "source_file": "aws_securityhub.go"
+    },
+    {
+      "permission": "securityhub:ListProviderDeployments",
+      "service": "securityhub",
+      "action": "ListProviderDeployments",
+      "source_file": "aws_securityhub_providers.go"
+    },
+    {
+      "permission": "securityhub:ListProviderTenants",
+      "service": "securityhub",
+      "action": "ListProviderTenants",
+      "source_file": "aws_securityhub_providers.go"
     },
     {
       "permission": "securityhub:ListSecurityControlDefinitions",
@@ -10577,6 +10627,12 @@
       "service": "workspaces",
       "action": "DescribeWorkspaceImages",
       "source_file": "aws_workspaces.go"
+    },
+    {
+      "permission": "workspaces:DescribeWorkspaceSnapshots",
+      "service": "workspaces",
+      "action": "DescribeWorkspaceSnapshots",
+      "source_file": "aws_workspaces_snapshots.go"
     },
     {
       "permission": "workspaces:DescribeWorkspaces",

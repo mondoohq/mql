@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"go.mondoo.com/mql/llx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -28,6 +29,31 @@ func TestWrapRefusal(t *testing.T) {
 	}
 	if err := wrap(fmt.Errorf("stream: %w", denied)); !errors.Is(err, ErrNeedsAdmin) {
 		t.Errorf("wrap(wrapped PermissionDenied) = %v, want ErrNeedsAdmin", err)
+	}
+
+	var lerr *llx.Error
+	if err := wrap(denied); !errors.As(err, &lerr) || lerr.Kind != llx.ErrorKind_ERROR_KIND_FORBIDDEN {
+		t.Fatalf("wrap(PermissionDenied) = %v, want Forbidden", err)
+	}
+	if len(lerr.Permissions) != 1 || lerr.Permissions[0] != "os:admin" {
+		t.Errorf("wrap(PermissionDenied) permissions = %v, want [os:admin]", lerr.Permissions)
+	}
+}
+
+// Synthetic: the kinds of the other gRPC codes a node can answer with.
+func TestWrapKinds(t *testing.T) {
+	for code, want := range map[codes.Code]llx.ErrorKind{
+		codes.Unauthenticated: llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED,
+		codes.Unavailable:     llx.ErrorKind_ERROR_KIND_UNAVAILABLE,
+		codes.Unimplemented:   llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE,
+		codes.Internal:        llx.ErrorKind_ERROR_KIND_UNSPECIFIED,
+	} {
+		if got := llx.KindOf(wrap(status.Error(code, "x"))); got != want {
+			t.Errorf("wrap(%s) kind = %s, want %s", code, got, want)
+		}
+	}
+	if err := wrap(status.Error(codes.NotFound, "x")); !IsNotFound(err) {
+		t.Errorf("wrap(NotFound) = %v, want IsNotFound", err)
 	}
 }
 

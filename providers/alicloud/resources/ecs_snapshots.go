@@ -179,6 +179,7 @@ func (r *mqlAlicloudEcs) snapshots() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS snapshot", "ecs:DescribeSnapshots")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -192,10 +193,12 @@ func (r *mqlAlicloudEcs) snapshots() ([]any, error) {
 		for {
 			resp, err := client.DescribeSnapshots(req)
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list ECS snapshots")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Snapshots == nil {
 				break
 			}
@@ -247,7 +250,7 @@ func (r *mqlAlicloudEcs) snapshots() ([]any, error) {
 			req.NextToken = resp.Body.NextToken
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Snapshots)
 }
 
 func (r *mqlAlicloudEcsSnapshot) resourceGroup() (*mqlAlicloudResourceManagerResourceGroup, error) {

@@ -199,13 +199,17 @@ func (c *NewrelicConnection) Memoize(key string, fn func() (any, error)) (any, e
 }
 
 // IsTransient reports whether an error says nothing lasting about the account:
-// a rate limit, an unavailable API, a timeout or a dropped connection.
+// a rate limit, a 5xx, a timeout or a dropped connection.
 func IsTransient(err error) bool {
 	if err == nil {
 		return false
 	}
 	switch llx.KindOf(err) {
 	case llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, llx.ErrorKind_ERROR_KIND_UNAVAILABLE:
+		return true
+	}
+	var statusErr *HTTPStatusError
+	if errors.As(err, &statusErr) && statusErr.StatusCode >= 500 {
 		return true
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

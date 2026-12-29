@@ -484,6 +484,8 @@ tencentcloud.vpc {
   eips() []tencentcloud.vpc.eip
   // Flow logs in the regions in scope
   flowLogs() []tencentcloud.vpc.flowLog
+  // Private Link endpoints in the regions in scope
+  endpoints() []tencentcloud.vpc.endpoint
 }
 
 // VPC
@@ -521,6 +523,8 @@ tencentcloud.vpc.vpc @defaults("vpcId name cidrBlock region") {
   subnets() []tencentcloud.vpc.subnet
   // Flow logs that capture traffic in the VPC
   flowLogs() []tencentcloud.vpc.flowLog
+  // Private Link endpoints placed in the VPC
+  endpoints() []tencentcloud.vpc.endpoint
 }
 
 // VPC subnet
@@ -775,6 +779,55 @@ tencentcloud.vpc.flowLog @defaults("flowLogId name trafficType enabled") {
   subnet() tencentcloud.vpc.subnet
 }
 
+// Private Link endpoint
+//
+// An endpoint through which a VPC reaches a service in another VPC. The
+// `endpointId` field selects the endpoint, for example
+// `tencentcloud.vpc.endpoint(endpointId: "vpce-example1")`. Exposes the
+// service it connects to, whether the connection was accepted, the addresses
+// on both sides, deletion and traffic protection, the VPC and subnet it is
+// placed in, the security groups bound to it, and tags.
+tencentcloud.vpc.endpoint @defaults("endpointId name state region") {
+  // Endpoint ID, for example vpce-example1
+  endpointId string
+  // Endpoint name
+  name string
+  // Region of the endpoint
+  region string
+  // Connection state: ACTIVE, PENDING, ACCEPTING, REJECTED, or FAILED
+  //
+  // PENDING means the owner of the service has not accepted the connection.
+  state string
+  // App ID of the account that owns the endpoint
+  ownerAppId string
+  // Virtual IP address of the endpoint
+  vip string
+  // ID of the endpoint service it connects to, for example vpcsvc-example1
+  serviceId string
+  // Name of the endpoint service it connects to
+  serviceName string
+  // Virtual IP address of the endpoint service
+  serviceVip string
+  // Whether the endpoint is protected against deletion
+  //
+  // Null when the API does not report it.
+  deletionProtectionEnabled bool
+  // Whether traffic protection is enabled on the endpoint
+  //
+  // Null when the API does not report it.
+  trafficProtectionEnabled bool
+  // Time the endpoint was created
+  createdAt time
+  // Tags on the endpoint
+  tags map[string]string
+  // VPC the endpoint is placed in
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the endpoint is placed in
+  subnet() tencentcloud.vpc.subnet
+  // Security groups bound to the endpoint
+  securityGroups() []tencentcloud.vpc.securityGroup
+}
+
 // Tencent Cloud Object Storage
 //
 // Cloud Object Storage (COS) buckets of the account in the regions in scope,
@@ -995,6 +1048,16 @@ tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   clusterInternetSecurityGroup() tencentcloud.vpc.securityGroup
   // Whether the API server has a VPC-internal endpoint
   clusterIntranetEnabled() bool
+  // Core security group of the cluster
+  //
+  // Null when the cluster reports none, or when the group is not in the
+  // regions in scope.
+  coreSecurityGroup() tencentcloud.vpc.securityGroup
+  // Load balancer of the cluster
+  //
+  // Null when the cluster reports none, or when the load balancer is not in
+  // the regions in scope.
+  loadBalancer() tencentcloud.clb.loadBalancer
 }
 
 // TencentDB for MySQL

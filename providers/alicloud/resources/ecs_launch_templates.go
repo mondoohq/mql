@@ -66,6 +66,7 @@ func (r *mqlAlicloudEcs) launchTemplates() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("ECS launch template", "ecs:DescribeLaunchTemplates")
 	for _, region := range regions {
 		client, err := conn.EcsClient(region)
 		if err != nil {
@@ -81,10 +82,12 @@ func (r *mqlAlicloudEcs) launchTemplates() ([]any, error) {
 				PageSize:   tea.Int32(ecsLaunchTemplatePageSize),
 			})
 			if err != nil {
-				log.Debug().Err(err).Str("region", region).
-					Msg("alicloud> could not list ECS launch templates")
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.LaunchTemplateSets == nil {
 				break
 			}
@@ -133,7 +136,7 @@ func (r *mqlAlicloudEcs) launchTemplates() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.LaunchTemplates)
 }
 
 // versions lists the template's versions, each carrying the instance shape it

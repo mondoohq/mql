@@ -119,6 +119,7 @@ func (r *mqlAlicloudVpc) networks() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPC", "vpc:DescribeVpcs")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -135,9 +136,12 @@ func (r *mqlAlicloudVpc) networks() ([]any, error) {
 			}
 			resp, err := client.DescribeVpcs(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.Vpcs == nil {
 				break
 			}
@@ -163,7 +167,7 @@ func (r *mqlAlicloudVpc) networks() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Networks)
 }
 
 // mqlAlicloudVpcNetworkInternal caches the region the network was discovered in
@@ -400,6 +404,7 @@ func (r *mqlAlicloudVpc) vswitches() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("vSwitch", "vpc:DescribeVSwitches")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -416,9 +421,12 @@ func (r *mqlAlicloudVpc) vswitches() ([]any, error) {
 			}
 			resp, err := client.DescribeVSwitches(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.VSwitches == nil {
 				break
 			}
@@ -440,7 +448,7 @@ func (r *mqlAlicloudVpc) vswitches() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.Vswitches)
 }
 
 // mqlAlicloudVpcVswitchInternal caches the region and owning VPC id (for the
@@ -576,6 +584,7 @@ func (r *mqlAlicloudVpc) routeTables() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("VPC route table", "vpc:DescribeRouteTableList")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -592,9 +601,12 @@ func (r *mqlAlicloudVpc) routeTables() ([]any, error) {
 			}
 			resp, err := client.DescribeRouteTableList(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.RouterTableList == nil {
 				break
 			}
@@ -616,7 +628,7 @@ func (r *mqlAlicloudVpc) routeTables() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.RouteTables)
 }
 
 // mqlAlicloudVpcRouteTableInternal caches the region the route table was
@@ -869,6 +881,7 @@ func (r *mqlAlicloudVpc) natGateways() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("NAT gateway", "vpc:DescribeNatGateways")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -885,9 +898,12 @@ func (r *mqlAlicloudVpc) natGateways() ([]any, error) {
 			}
 			resp, err := client.DescribeNatGateways(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.NatGateways == nil {
 				break
 			}
@@ -909,7 +925,7 @@ func (r *mqlAlicloudVpc) natGateways() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.NatGateways)
 }
 
 // natIpv6Enabled reads Ipv6Config.Ipv6Enabled, nil when the service leaves
@@ -1058,6 +1074,7 @@ func (r *mqlAlicloudVpc) eipAddresses() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("elastic IP address", "vpc:DescribeEipAddresses")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -1074,9 +1091,12 @@ func (r *mqlAlicloudVpc) eipAddresses() ([]any, error) {
 			}
 			resp, err := client.DescribeEipAddresses(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.EipAddresses == nil {
 				break
 			}
@@ -1156,7 +1176,7 @@ func (r *mqlAlicloudVpc) eipAddresses() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.EipAddresses)
 }
 
 // mqlAlicloudVpcEipAddressInternal caches the region the EIP was discovered in
@@ -1187,6 +1207,7 @@ func (r *mqlAlicloudVpc) networkAcls() ([]any, error) {
 	}
 
 	res := []any{}
+	sweep := newRegionSweep("network ACL", "vpc:DescribeNetworkAcls")
 	for _, region := range regions {
 		client, err := conn.VpcClient(region)
 		if err != nil {
@@ -1203,9 +1224,12 @@ func (r *mqlAlicloudVpc) networkAcls() ([]any, error) {
 			}
 			resp, err := client.DescribeNetworkAcls(req)
 			if err != nil {
-				// a region may be un-activated or access-denied; skip it rather than failing the whole scan
+				if err := sweep.failed(region, err); err != nil {
+					return nil, err
+				}
 				break
 			}
+			sweep.answered(region)
 			if resp == nil || resp.Body == nil || resp.Body.NetworkAcls == nil {
 				break
 			}
@@ -1228,7 +1252,7 @@ func (r *mqlAlicloudVpc) networkAcls() ([]any, error) {
 			pageNumber++
 		}
 	}
-	return res, nil
+	return sweep.result(res, &r.NetworkAcls)
 }
 
 // newVpcNetworkAcl maps a DescribeNetworkAcls item into an

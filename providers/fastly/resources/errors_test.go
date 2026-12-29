@@ -27,8 +27,9 @@ func TestClassifyError(t *testing.T) {
 		{"not found", 404, llx.ErrorKind_ERROR_KIND_NOT_FOUND},
 		{"gone", 410, llx.ErrorKind_ERROR_KIND_GONE},
 		{"too many requests", 429, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS},
-		{"server error", 500, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
-		{"bad gateway", 502, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
+		{"server error", 500, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"bad gateway", 502, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"unavailable", 503, llx.ErrorKind_ERROR_KIND_UNAVAILABLE},
 		// A 400 is a client-side mistake, not a refusal: it stays unclassified.
 		{"bad request", 400, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
 	}

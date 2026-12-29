@@ -157,6 +157,11 @@ func PagedSearch(conn *ldap.Conn, req *ldap.SearchRequest) ([]*ldap.Entry, error
 	return allEntries, nil
 }
 
+// Search runs a paged search on the connection's LDAP session.
+func (c *ActiveDirectoryConnection) Search(req *ldap.SearchRequest) ([]*ldap.Entry, error) {
+	return PagedSearch(c.ldapConn, req)
+}
+
 // GetStringAttr safely returns the first value of the named attribute,
 // or an empty string if the attribute is absent.
 func GetStringAttr(entry *ldap.Entry, name string) string {

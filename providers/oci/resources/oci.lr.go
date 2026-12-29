@@ -196,6 +196,8 @@ const (
 	ResourceOciNetworkFirewallPolicySecurityRule                               string = "oci.networkFirewall.policy.securityRule"
 	ResourceOciNetworkFirewallPolicyAddressList                                string = "oci.networkFirewall.policy.addressList"
 	ResourceOciNetworkFirewallPolicyUrlList                                    string = "oci.networkFirewall.policy.urlList"
+	ResourceOciNetworkFirewallPolicyUrlFilteringProfile                        string = "oci.networkFirewall.policy.urlFilteringProfile"
+	ResourceOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction          string = "oci.networkFirewall.policy.urlFilteringProfile.categoryAction"
 	ResourceOciNetworkFirewallPolicyService                                    string = "oci.networkFirewall.policy.service"
 	ResourceOciNetworkFirewallPolicyServiceList                                string = "oci.networkFirewall.policy.serviceList"
 	ResourceOciNetworkFirewallPolicyApplication                                string = "oci.networkFirewall.policy.application"
@@ -1108,6 +1110,14 @@ func init() {
 		"oci.networkFirewall.policy.urlList": {
 			// to override args, implement: initOciNetworkFirewallPolicyUrlList(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciNetworkFirewallPolicyUrlList,
+		},
+		"oci.networkFirewall.policy.urlFilteringProfile": {
+			// to override args, implement: initOciNetworkFirewallPolicyUrlFilteringProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkFirewallPolicyUrlFilteringProfile,
+		},
+		"oci.networkFirewall.policy.urlFilteringProfile.categoryAction": {
+			// to override args, implement: initOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction,
 		},
 		"oci.networkFirewall.policy.service": {
 			// to override args, implement: initOciNetworkFirewallPolicyService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -7484,6 +7494,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.queue.queue.deadLetterQueueDeliveryCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciQueueQueue).GetDeadLetterQueueDeliveryCount()).ToDataRes(types.Int)
 	},
+	"oci.queue.queue.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciQueueQueue).GetType()).ToDataRes(types.String)
+	},
+	"oci.queue.queue.contentBasedDeduplicationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciQueueQueue).GetContentBasedDeduplicationEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.queue.queue.deduplicationWindowSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciQueueQueue).GetDeduplicationWindowSeconds()).ToDataRes(types.Int)
+	},
+	"oci.queue.queue.maxInflightPerChannel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciQueueQueue).GetMaxInflightPerChannel()).ToDataRes(types.Int)
+	},
 	"oci.queue.queue.capabilities": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciQueueQueue).GetCapabilities()).ToDataRes(types.Array(types.String))
 	},
@@ -8327,6 +8349,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.networkFirewall.policy.urlLists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicy).GetUrlLists()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.urlList")))
 	},
+	"oci.networkFirewall.policy.urlFilteringProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicy).GetUrlFilteringProfiles()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.urlFilteringProfile")))
+	},
 	"oci.networkFirewall.policy.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicy).GetServices()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.service")))
 	},
@@ -8381,6 +8406,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.networkFirewall.policy.securityRule.urlLists": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicySecurityRule).GetUrlLists()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.urlList")))
 	},
+	"oci.networkFirewall.policy.securityRule.urlFilteringProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicySecurityRule).GetUrlFilteringProfile()).ToDataRes(types.Resource("oci.networkFirewall.policy.urlFilteringProfile"))
+	},
 	"oci.networkFirewall.policy.addressList.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicyAddressList).GetName()).ToDataRes(types.String)
 	},
@@ -8407,6 +8435,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.networkFirewall.policy.urlList.urls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicyUrlList).GetUrls()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetName()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetDescription()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryActions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetCategoryActions()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.urlFilteringProfile.categoryAction")))
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.safeSearchEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetSafeSearchEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.containerPageOnlyLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetContainerPageOnlyLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.loggedHttpHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).GetLoggedHttpHeaders()).ToDataRes(types.Array(types.String))
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).GetType()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).GetName()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).GetAction()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.urlList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).GetUrlList()).ToDataRes(types.Resource("oci.networkFirewall.policy.urlList"))
 	},
 	"oci.networkFirewall.policy.service.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicyService).GetName()).ToDataRes(types.String)
@@ -8521,6 +8579,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.networkFirewall.policy.decryptionRule.secret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicyDecryptionRule).GetSecret()).ToDataRes(types.String)
+	},
+	"oci.networkFirewall.policy.decryptionRule.urlLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyDecryptionRule).GetUrlLists()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.urlList")))
+	},
+	"oci.networkFirewall.policy.decryptionRule.predefinedUrlCategories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyDecryptionRule).GetPredefinedUrlCategories()).ToDataRes(types.Array(types.String))
+	},
+	"oci.networkFirewall.policy.decryptionRule.serviceLists": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciNetworkFirewallPolicyDecryptionRule).GetServiceLists()).ToDataRes(types.Array(types.Resource("oci.networkFirewall.policy.serviceList")))
 	},
 	"oci.networkFirewall.policy.decryptionRule.priorityOrder": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciNetworkFirewallPolicyDecryptionRule).GetPriorityOrder()).ToDataRes(types.Int)
@@ -12202,6 +12269,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.ai.dataScience.notebookSession.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceNotebookSession).GetPrivateEndpoint()).ToDataRes(types.Resource("oci.ai.dataScience.privateEndpoint"))
+	},
+	"oci.ai.dataScience.notebookSession.sshPublicKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceNotebookSession).GetSshPublicKeys()).ToDataRes(types.Array(types.String))
+	},
+	"oci.ai.dataScience.notebookSession.portMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciAiDataScienceNotebookSession).GetPortMappings()).ToDataRes(types.Map(types.String, types.Int))
 	},
 	"oci.ai.dataScience.notebookSession.notebookSessionUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciAiDataScienceNotebookSession).GetNotebookSessionUrl()).ToDataRes(types.String)
@@ -23457,6 +23530,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciQueueQueue).DeadLetterQueueDeliveryCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"oci.queue.queue.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciQueueQueue).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.queue.queue.contentBasedDeduplicationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciQueueQueue).ContentBasedDeduplicationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.queue.queue.deduplicationWindowSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciQueueQueue).DeduplicationWindowSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.queue.queue.maxInflightPerChannel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciQueueQueue).MaxInflightPerChannel, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"oci.queue.queue.capabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciQueueQueue).Capabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -24677,6 +24766,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkFirewallPolicy).UrlLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.networkFirewall.policy.urlFilteringProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicy).UrlFilteringProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.networkFirewall.policy.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkFirewallPolicy).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -24753,6 +24846,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciNetworkFirewallPolicySecurityRule).UrlLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.networkFirewall.policy.securityRule.urlFilteringProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicySecurityRule).UrlFilteringProfile, ok = plugin.RawToTValue[*mqlOciNetworkFirewallPolicyUrlFilteringProfile](v.Value, v.Error)
+		return
+	},
 	"oci.networkFirewall.policy.addressList.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkFirewallPolicyAddressList).__id, ok = v.Value.(string)
 		return
@@ -24795,6 +24892,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.networkFirewall.policy.urlList.urls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkFirewallPolicyUrlList).Urls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).CategoryActions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.safeSearchEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).SafeSearchEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.containerPageOnlyLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).ContainerPageOnlyLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.loggedHttpHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile).LoggedHttpHeaders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.urlFilteringProfile.categoryAction.urlList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction).UrlList, ok = plugin.RawToTValue[*mqlOciNetworkFirewallPolicyUrlList](v.Value, v.Error)
 		return
 	},
 	"oci.networkFirewall.policy.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24979,6 +25124,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.networkFirewall.policy.decryptionRule.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciNetworkFirewallPolicyDecryptionRule).Secret, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.decryptionRule.urlLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyDecryptionRule).UrlLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.decryptionRule.predefinedUrlCategories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyDecryptionRule).PredefinedUrlCategories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.networkFirewall.policy.decryptionRule.serviceLists": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciNetworkFirewallPolicyDecryptionRule).ServiceLists, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.networkFirewall.policy.decryptionRule.priorityOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30251,6 +30408,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.ai.dataScience.notebookSession.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciAiDataScienceNotebookSession).PrivateEndpoint, ok = plugin.RawToTValue[*mqlOciAiDataSciencePrivateEndpoint](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.notebookSession.sshPublicKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceNotebookSession).SshPublicKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.ai.dataScience.notebookSession.portMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciAiDataScienceNotebookSession).PortMappings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"oci.ai.dataScience.notebookSession.notebookSessionUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -55746,23 +55911,27 @@ type mqlOciQueueQueue struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciQueueQueueInternal
-	Id                           plugin.TValue[string]
-	Name                         plugin.TValue[string]
-	Compartment                  plugin.TValue[*mqlOciCompartment]
-	MessagesEndpoint             plugin.TValue[string]
-	EncryptionKey                plugin.TValue[*mqlOciKmsKey]
-	RetentionInSeconds           plugin.TValue[int64]
-	VisibilityInSeconds          plugin.TValue[int64]
-	TimeoutInSeconds             plugin.TValue[int64]
-	DeadLetterQueueDeliveryCount plugin.TValue[int64]
-	Capabilities                 plugin.TValue[[]any]
-	State                        plugin.TValue[string]
-	StateDetails                 plugin.TValue[string]
-	Created                      plugin.TValue[*time.Time]
-	Updated                      plugin.TValue[*time.Time]
-	FreeformTags                 plugin.TValue[map[string]any]
-	DefinedTags                  plugin.TValue[map[string]any]
-	SystemTags                   plugin.TValue[map[string]any]
+	Id                               plugin.TValue[string]
+	Name                             plugin.TValue[string]
+	Compartment                      plugin.TValue[*mqlOciCompartment]
+	MessagesEndpoint                 plugin.TValue[string]
+	EncryptionKey                    plugin.TValue[*mqlOciKmsKey]
+	RetentionInSeconds               plugin.TValue[int64]
+	VisibilityInSeconds              plugin.TValue[int64]
+	TimeoutInSeconds                 plugin.TValue[int64]
+	DeadLetterQueueDeliveryCount     plugin.TValue[int64]
+	Type                             plugin.TValue[string]
+	ContentBasedDeduplicationEnabled plugin.TValue[bool]
+	DeduplicationWindowSeconds       plugin.TValue[int64]
+	MaxInflightPerChannel            plugin.TValue[int64]
+	Capabilities                     plugin.TValue[[]any]
+	State                            plugin.TValue[string]
+	StateDetails                     plugin.TValue[string]
+	Created                          plugin.TValue[*time.Time]
+	Updated                          plugin.TValue[*time.Time]
+	FreeformTags                     plugin.TValue[map[string]any]
+	DefinedTags                      plugin.TValue[map[string]any]
+	SystemTags                       plugin.TValue[map[string]any]
 }
 
 // createOciQueueQueue creates a new instance of this resource
@@ -55868,6 +56037,22 @@ func (c *mqlOciQueueQueue) GetDeadLetterQueueDeliveryCount() *plugin.TValue[int6
 	return plugin.GetOrCompute[int64](&c.DeadLetterQueueDeliveryCount, func() (int64, error) {
 		return c.deadLetterQueueDeliveryCount()
 	})
+}
+
+func (c *mqlOciQueueQueue) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciQueueQueue) GetContentBasedDeduplicationEnabled() *plugin.TValue[bool] {
+	return &c.ContentBasedDeduplicationEnabled
+}
+
+func (c *mqlOciQueueQueue) GetDeduplicationWindowSeconds() *plugin.TValue[int64] {
+	return &c.DeduplicationWindowSeconds
+}
+
+func (c *mqlOciQueueQueue) GetMaxInflightPerChannel() *plugin.TValue[int64] {
+	return &c.MaxInflightPerChannel
 }
 
 func (c *mqlOciQueueQueue) GetCapabilities() *plugin.TValue[[]any] {
@@ -58788,6 +58973,7 @@ type mqlOciNetworkFirewallPolicy struct {
 	DecryptionRules       plugin.TValue[[]any]
 	AddressLists          plugin.TValue[[]any]
 	UrlLists              plugin.TValue[[]any]
+	UrlFilteringProfiles  plugin.TValue[[]any]
 	Services              plugin.TValue[[]any]
 	ServiceLists          plugin.TValue[[]any]
 	Applications          plugin.TValue[[]any]
@@ -58970,6 +59156,22 @@ func (c *mqlOciNetworkFirewallPolicy) GetUrlLists() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOciNetworkFirewallPolicy) GetUrlFilteringProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UrlFilteringProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy", c.__id, "urlFilteringProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.urlFilteringProfiles()
+	})
+}
+
 func (c *mqlOciNetworkFirewallPolicy) GetServices() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -59098,6 +59300,7 @@ type mqlOciNetworkFirewallPolicySecurityRule struct {
 	Applications            plugin.TValue[[]any]
 	Services                plugin.TValue[[]any]
 	UrlLists                plugin.TValue[[]any]
+	UrlFilteringProfile     plugin.TValue[*mqlOciNetworkFirewallPolicyUrlFilteringProfile]
 }
 
 // createOciNetworkFirewallPolicySecurityRule creates a new instance of this resource
@@ -59238,6 +59441,22 @@ func (c *mqlOciNetworkFirewallPolicySecurityRule) GetUrlLists() *plugin.TValue[[
 	})
 }
 
+func (c *mqlOciNetworkFirewallPolicySecurityRule) GetUrlFilteringProfile() *plugin.TValue[*mqlOciNetworkFirewallPolicyUrlFilteringProfile] {
+	return plugin.GetOrCompute[*mqlOciNetworkFirewallPolicyUrlFilteringProfile](&c.UrlFilteringProfile, func() (*mqlOciNetworkFirewallPolicyUrlFilteringProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy.securityRule", c.__id, "urlFilteringProfile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkFirewallPolicyUrlFilteringProfile), nil
+			}
+		}
+
+		return c.urlFilteringProfile()
+	})
+}
+
 // mqlOciNetworkFirewallPolicyAddressList for the oci.networkFirewall.policy.addressList resource
 type mqlOciNetworkFirewallPolicyAddressList struct {
 	MqlRuntime *plugin.Runtime
@@ -59362,6 +59581,164 @@ func (c *mqlOciNetworkFirewallPolicyUrlList) GetTotalUrls() *plugin.TValue[int64
 func (c *mqlOciNetworkFirewallPolicyUrlList) GetUrls() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Urls, func() ([]any, error) {
 		return c.urls()
+	})
+}
+
+// mqlOciNetworkFirewallPolicyUrlFilteringProfile for the oci.networkFirewall.policy.urlFilteringProfile resource
+type mqlOciNetworkFirewallPolicyUrlFilteringProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkFirewallPolicyUrlFilteringProfileInternal
+	Name                            plugin.TValue[string]
+	Description                     plugin.TValue[string]
+	CategoryActions                 plugin.TValue[[]any]
+	SafeSearchEnabled               plugin.TValue[bool]
+	ContainerPageOnlyLoggingEnabled plugin.TValue[bool]
+	LoggedHttpHeaders               plugin.TValue[[]any]
+}
+
+// createOciNetworkFirewallPolicyUrlFilteringProfile creates a new instance of this resource
+func createOciNetworkFirewallPolicyUrlFilteringProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkFirewallPolicyUrlFilteringProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.networkFirewall.policy.urlFilteringProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) MqlName() string {
+	return "oci.networkFirewall.policy.urlFilteringProfile"
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetCategoryActions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CategoryActions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy.urlFilteringProfile", c.__id, "categoryActions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.categoryActions()
+	})
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetSafeSearchEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SafeSearchEnabled, func() (bool, error) {
+		return c.safeSearchEnabled()
+	})
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetContainerPageOnlyLoggingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ContainerPageOnlyLoggingEnabled, func() (bool, error) {
+		return c.containerPageOnlyLoggingEnabled()
+	})
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfile) GetLoggedHttpHeaders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoggedHttpHeaders, func() ([]any, error) {
+		return c.loggedHttpHeaders()
+	})
+}
+
+// mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction for the oci.networkFirewall.policy.urlFilteringProfile.categoryAction resource
+type mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryActionInternal
+	Type    plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Action  plugin.TValue[string]
+	UrlList plugin.TValue[*mqlOciNetworkFirewallPolicyUrlList]
+}
+
+// createOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction creates a new instance of this resource
+func createOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.networkFirewall.policy.urlFilteringProfile.categoryAction", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) MqlName() string {
+	return "oci.networkFirewall.policy.urlFilteringProfile.categoryAction"
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlOciNetworkFirewallPolicyUrlFilteringProfileCategoryAction) GetUrlList() *plugin.TValue[*mqlOciNetworkFirewallPolicyUrlList] {
+	return plugin.GetOrCompute[*mqlOciNetworkFirewallPolicyUrlList](&c.UrlList, func() (*mqlOciNetworkFirewallPolicyUrlList, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy.urlFilteringProfile.categoryAction", c.__id, "urlList")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciNetworkFirewallPolicyUrlList), nil
+			}
+		}
+
+		return c.urlList()
 	})
 }
 
@@ -59832,13 +60209,16 @@ func (c *mqlOciNetworkFirewallPolicyTunnelInspectionRule) GetProfile() *plugin.T
 type mqlOciNetworkFirewallPolicyDecryptionRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOciNetworkFirewallPolicyDecryptionRuleInternal it will be used here
-	Name              plugin.TValue[string]
-	Action            plugin.TValue[string]
-	DecryptionProfile plugin.TValue[string]
-	Secret            plugin.TValue[string]
-	PriorityOrder     plugin.TValue[int64]
-	Description       plugin.TValue[string]
+	mqlOciNetworkFirewallPolicyDecryptionRuleInternal
+	Name                    plugin.TValue[string]
+	Action                  plugin.TValue[string]
+	DecryptionProfile       plugin.TValue[string]
+	Secret                  plugin.TValue[string]
+	UrlLists                plugin.TValue[[]any]
+	PredefinedUrlCategories plugin.TValue[[]any]
+	ServiceLists            plugin.TValue[[]any]
+	PriorityOrder           plugin.TValue[int64]
+	Description             plugin.TValue[string]
 }
 
 // createOciNetworkFirewallPolicyDecryptionRule creates a new instance of this resource
@@ -59887,6 +60267,44 @@ func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetDecryptionProfile() *plug
 
 func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetSecret() *plugin.TValue[string] {
 	return &c.Secret
+}
+
+func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetUrlLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UrlLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy.decryptionRule", c.__id, "urlLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.urlLists()
+	})
+}
+
+func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetPredefinedUrlCategories() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PredefinedUrlCategories, func() ([]any, error) {
+		return c.predefinedUrlCategories()
+	})
+}
+
+func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetServiceLists() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceLists, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.networkFirewall.policy.decryptionRule", c.__id, "serviceLists")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceLists()
+	})
 }
 
 func (c *mqlOciNetworkFirewallPolicyDecryptionRule) GetPriorityOrder() *plugin.TValue[int64] {
@@ -72916,6 +73334,8 @@ type mqlOciAiDataScienceNotebookSession struct {
 	BlockStorageSizeInGBs plugin.TValue[int64]
 	PrivateEndpointID     plugin.TValue[string]
 	PrivateEndpoint       plugin.TValue[*mqlOciAiDataSciencePrivateEndpoint]
+	SshPublicKeys         plugin.TValue[[]any]
+	PortMappings          plugin.TValue[map[string]any]
 	NotebookSessionUrl    plugin.TValue[string]
 	State                 plugin.TValue[string]
 	Created               plugin.TValue[*time.Time]
@@ -73057,6 +73477,18 @@ func (c *mqlOciAiDataScienceNotebookSession) GetPrivateEndpoint() *plugin.TValue
 		}
 
 		return c.privateEndpoint()
+	})
+}
+
+func (c *mqlOciAiDataScienceNotebookSession) GetSshPublicKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshPublicKeys, func() ([]any, error) {
+		return c.sshPublicKeys()
+	})
+}
+
+func (c *mqlOciAiDataScienceNotebookSession) GetPortMappings() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.PortMappings, func() (map[string]any, error) {
+		return c.portMappings()
 	})
 }
 

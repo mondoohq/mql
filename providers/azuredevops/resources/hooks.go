@@ -17,7 +17,7 @@ func (r *mqlAzuredevopsRepository) webhooks() ([]any, error) {
 	// a policy would pass on hooks it cannot see. Ask first and refuse instead.
 	ok, err := client.CanViewSubscriptions(apiContext(), r.ProjectId.Data)
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 	if !ok {
 		// The portal has no page for this permission, so name the CLI call.
@@ -29,7 +29,7 @@ func (r *mqlAzuredevopsRepository) webhooks() ([]any, error) {
 
 	subs, err := client.Subscriptions(apiContext())
 	if err != nil {
-		return nil, classifyForbidden(err)
+		return nil, connection.Classify(err)
 	}
 
 	out := []any{}

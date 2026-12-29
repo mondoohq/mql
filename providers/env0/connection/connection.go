@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -185,12 +186,12 @@ func (c *Env0Connection) OrganizationID(ctx context.Context) (string, error) {
 }
 
 // organizations reads the organizations the API key belongs to, once per
-// connection.
+// connection. A failure is classified, since Connect returns it as is.
 func (c *Env0Connection) organizations(ctx context.Context) ([]organization, error) {
 	v, err := c.Memo("connection/organizations", func() (any, error) {
 		var orgs []organization
 		err := c.Get(ctx, "/organizations", nil, &orgs)
-		return orgs, err
+		return orgs, Classify(err)
 	})
 	if err != nil {
 		return nil, err
@@ -204,7 +205,7 @@ func pickOrganization(orgs []organization) (string, error) {
 		return "", errors.New("the env0 API key does not belong to any organization")
 	case 1:
 		if orgs[0].IPBlocked {
-			return "", fmt.Errorf("env0 organization %q blocks requests from this IP address", orgs[0].Name)
+			return "", llx.Forbidden(fmt.Errorf("env0 organization %q blocks requests from this IP address", orgs[0].Name))
 		}
 		return orgs[0].ID, nil
 	}

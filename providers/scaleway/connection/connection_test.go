@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
@@ -155,7 +157,30 @@ func TestVerify(t *testing.T) {
 			}`),
 		})
 		c := &ScalewayConnection{client: testClient(t, srv, creds), creds: creds}
-		assert.ErrorContains(t, c.Verify(), "invalid Scaleway credentials")
+		err := c.Verify()
+		assert.ErrorContains(t, err, "invalid Scaleway credentials")
+		assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	})
+
+	t.Run("organization the key may not read", func(t *testing.T) {
+		noOrg := creds
+		noOrg.OrganizationID = ""
+		// Synthetic: from https://www.scaleway.com/en/developers/api/#permissions_denied
+		srv := newTestServer(t, map[string]func(http.ResponseWriter){
+			"/iam/v1alpha1/api-keys/" + testAccessKey: jsonAnswer(403, `{"type": "permissions_denied", "message": "insufficient permissions", "details": []}`),
+		})
+		c := &ScalewayConnection{client: testClient(t, srv, noOrg), creds: noOrg}
+		err := c.Verify()
+		assert.ErrorContains(t, err, "could not determine the Scaleway organization")
+		assert.ErrorIs(t, err, llx.ErrForbidden)
+	})
+
+	t.Run("other failures", func(t *testing.T) {
+		// Synthetic: SDK errors by status, and a failure without an answer.
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(verifyError(&scw.ResponseError{StatusCode: 503})))
+		for _, err := range []error{&scw.ResponseError{StatusCode: 500}, errors.New("i/o timeout")} {
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(verifyError(err)), err)
+		}
 	})
 
 	t.Run("organization read from the API key", func(t *testing.T) {

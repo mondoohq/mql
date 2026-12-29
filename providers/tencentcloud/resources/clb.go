@@ -41,6 +41,28 @@ func (r *mqlTencentcloudClb) id() (string, error) {
 	return "tencentcloud.clb", nil
 }
 
+type mqlTencentcloudClbInternal struct {
+	lbIdx idIndex[*mqlTencentcloudClbLoadBalancer]
+}
+
+// loadBalancerByID looks a load balancer up in the cached list. It returns nil
+// for an empty ID and for a load balancer outside the regions in scope.
+func loadBalancerByID(runtime *plugin.Runtime, id string) (*mqlTencentcloudClbLoadBalancer, error) {
+	if id == "" {
+		return nil, nil
+	}
+	res, err := CreateResource(runtime, "tencentcloud.clb", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	root := res.(*mqlTencentcloudClb)
+	idx, err := root.lbIdx.get(root.GetLoadBalancers(), func(l *mqlTencentcloudClbLoadBalancer) string { return l.LoadBalancerId.Data })
+	if err != nil {
+		return nil, err
+	}
+	return idx[id], nil
+}
+
 type mqlTencentcloudClbLoadBalancerInternal struct {
 	cacheVpcID            string
 	cacheSubnetID         string

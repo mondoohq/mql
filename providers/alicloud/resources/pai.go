@@ -32,7 +32,7 @@ func paiPagedList[T any](pageSize int, fetch func(page int) ([]T, int64, error))
 	for page := 1; ; page++ {
 		items, total, err := fetch(page)
 		if err != nil {
-			return nil, err
+			return nil, pageError(page == 1, err)
 		}
 		res = append(res, items...)
 		if len(items) == 0 || len(items) < pageSize || int64(len(res)) >= total {
@@ -46,24 +46,27 @@ func (r *mqlAlicloudPai) id() (string, error) {
 }
 
 // paiRegional collects one PAI listing across every region that offers PAI.
-// A denied or failed region is a partial result: it is logged and skipped, and
-// the other regions' results are kept.
-func paiRegional(runtime *plugin.Runtime, service string, list func(region string) ([]any, error)) ([]any, error) {
+// A region that refuses the call is skipped, as regionSweep describes.
+func paiRegional(runtime *plugin.Runtime, service, permission string, field *plugin.TValue[[]any], list func(region string) ([]any, error)) ([]any, error) {
 	conn := runtime.Connection.(*connection.AlicloudConnection)
 	regions, err := conn.PaiRegions()
 	if err != nil {
 		return nil, err
 	}
 	res := []any{}
+	sweep := newRegionSweep(service, permission)
 	for _, region := range regions {
 		items, err := list(region)
 		if err != nil {
-			logSkippedRegion(err, service, region)
+			if err := sweep.failed(region, err); err != nil {
+				return nil, err
+			}
 			continue
 		}
+		sweep.answered(region)
 		res = append(res, items...)
 	}
-	return res, nil
+	return sweep.result(res, field)
 }
 
 // ---------------------------------------------------------------------------
@@ -71,7 +74,7 @@ func paiRegional(runtime *plugin.Runtime, service string, list func(region strin
 // ---------------------------------------------------------------------------
 
 func (r *mqlAlicloudPai) workspaces() ([]any, error) {
-	return paiRegional(r.MqlRuntime, "PAI workspace", func(region string) ([]any, error) {
+	return paiRegional(r.MqlRuntime, "PAI workspace", "paiworkspace:ListWorkspaces", &r.Workspaces, func(region string) ([]any, error) {
 		return listPaiWorkspaces(r.MqlRuntime, region, "")
 	})
 }
@@ -233,7 +236,7 @@ func (r *mqlAlicloudPaiWorkspace) members() ([]any, error) {
 // ---------------------------------------------------------------------------
 
 func (r *mqlAlicloudPai) easServices() ([]any, error) {
-	return paiRegional(r.MqlRuntime, "PAI-EAS service", func(region string) ([]any, error) {
+	return paiRegional(r.MqlRuntime, "PAI-EAS service", "eas:ListServices", &r.EasServices, func(region string) ([]any, error) {
 		return listEasServices(r.MqlRuntime, region)
 	})
 }
@@ -587,7 +590,7 @@ func (r *mqlAlicloudPaiEasService) securityGroup() (*mqlAlicloudEcsSecuritygroup
 // ---------------------------------------------------------------------------
 
 func (r *mqlAlicloudPai) easGateways() ([]any, error) {
-	return paiRegional(r.MqlRuntime, "PAI-EAS gateway", func(region string) ([]any, error) {
+	return paiRegional(r.MqlRuntime, "PAI-EAS gateway", "eas:ListGateway", &r.EasGateways, func(region string) ([]any, error) {
 		return listEasGateways(r.MqlRuntime, region, "")
 	})
 }

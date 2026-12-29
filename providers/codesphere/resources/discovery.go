@@ -6,6 +6,7 @@ package resources
 import (
 	"strconv"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/codesphere/connection"
@@ -81,6 +82,7 @@ func Discover(runtime *plugin.Runtime) (*inventory.Inventory, error) {
 		if list.Error != nil {
 			// A resource group whose workspaces are refused still yields the
 			// others (ADR 046 §8).
+			log.Warn().Err(list.Error).Int("resourceGroup", rgID).Msg("codesphere> could not discover the workspaces of a resource group")
 			continue
 		}
 		for _, wit := range list.Data {

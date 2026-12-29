@@ -81,11 +81,10 @@ type topic struct {
 }
 
 func newTopic(t slack.Topic) topic {
-	lastSet := t.LastSet.Time()
 	return topic{
 		Value:   t.Value,
 		Creator: t.Creator,
-		LastSet: &lastSet,
+		LastSet: unixTimePtr(int64(t.LastSet)),
 	}
 }
 
@@ -98,11 +97,10 @@ type purpose struct {
 }
 
 func newPurpose(p slack.Purpose) purpose {
-	lastSet := p.LastSet.Time()
 	return purpose{
 		Value:   p.Value,
 		Creator: p.Creator,
-		LastSet: &lastSet,
+		LastSet: unixTimePtr(int64(p.LastSet)),
 	}
 }
 
@@ -117,12 +115,10 @@ func newMqlSlackConversation(runtime *plugin.Runtime, conversation slack.Channel
 		return nil, err
 	}
 
-	created := conversation.Created.Time()
-
 	r, err := CreateResource(runtime, "slack.conversation", map[string]*llx.RawData{
 		"id":                 llx.StringData(conversation.ID),
 		"name":               llx.StringData(conversation.Name),
-		"created":            llx.TimeData(created),
+		"created":            unixTimeData(int64(conversation.Created)),
 		"locale":             llx.StringData(conversation.Locale),
 		"topic":              llx.DictData(topic),
 		"purpose":            llx.DictData(purpose),
@@ -184,6 +180,9 @@ func (s *mqlSlackConversation) members() ([]any, error) {
 	}
 	mqlUsers := users.(*mqlSlackUsers)
 	userEntries := mqlUsers.GetList()
+	if userEntries.Error != nil {
+		return nil, userEntries.Error
+	}
 
 	findUser := func(id string) *mqlSlackUser {
 		for i := range userEntries.Data {
@@ -196,11 +195,11 @@ func (s *mqlSlackConversation) members() ([]any, error) {
 	}
 
 	var list []any
-	isChannel := s.IsChannel.Data
-	if !isChannel {
-		return list, nil
-	}
 
+	// https://docs.slack.dev/reference/methods/conversations.members/
+	// Works for every kind of conversation: public and private channels, group
+	// direct messages and direct messages. scopes: channels:read, groups:read,
+	// im:read, mpim:read, the same as for listing them.
 	opts := &slack.GetUsersInConversationParameters{
 		ChannelID: s.Id.Data,
 		Limit:     999, // must be less than 1000

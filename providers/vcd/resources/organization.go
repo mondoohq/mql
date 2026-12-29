@@ -164,6 +164,7 @@ func newMqlVcdVm(runtime *plugin.Runtime, vm *types.QueryResultVMRecordType) (an
 	}
 
 	return CreateResource(runtime, "vcd.vm", map[string]*llx.RawData{
+		"__id":                     llx.StringData(resourceID("vcd.vm", vm.Name, vm.HREF, vm.ID)),
 		"id":                       llx.StringData(vm.ID),
 		"name":                     llx.StringData(vm.Name),
 		"containerName":            llx.StringData(vm.ContainerName),
@@ -232,6 +233,7 @@ func (v *mqlVcdOrganization) rights() ([]any, error) {
 
 func newMqlVcdRight(runtime *plugin.Runtime, right *types.Right) (any, error) {
 	return CreateResource(runtime, "vcd.right", map[string]*llx.RawData{
+		"__id":             llx.StringData(resourceID("vcd.right", right.Name, right.ID)),
 		"id":               llx.StringData(right.ID),
 		"name":             llx.StringData(right.Name),
 		"description":      llx.StringData(right.Description),
@@ -279,6 +281,7 @@ func (v *mqlVcdOrganization) vdcs() ([]any, error) {
 
 func newMqlVcdVdc(runtime *plugin.Runtime, dataCenter *govcd.Vdc) (*mqlVcdVdc, error) {
 	res, err := CreateResource(runtime, "vcd.vdc", map[string]*llx.RawData{
+		"__id":             llx.StringData(resourceID("vcd.vdc", dataCenter.Vdc.Name, dataCenter.Vdc.ID, dataCenter.Vdc.HREF)),
 		"id":               llx.StringData(dataCenter.Vdc.ID),
 		"name":             llx.StringData(dataCenter.Vdc.Name),
 		"description":      llx.StringData(dataCenter.Vdc.Description),
@@ -339,6 +342,7 @@ func (v *mqlVcdOrganization) vdcGroups() ([]any, error) {
 
 func newMqlVcdVdcGroup(runtime *plugin.Runtime, grp *types.VdcGroup) (any, error) {
 	return CreateResource(runtime, "vcd.vdcGroup", map[string]*llx.RawData{
+		"__id":                       llx.StringData(resourceID("vcd.vdcGroup", grp.Name, grp.Id)),
 		"name":                       llx.StringData(grp.Name),
 		"description":                llx.StringData(grp.Description),
 		"localEgress":                llx.BoolData(grp.LocalEgress),

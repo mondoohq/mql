@@ -52,7 +52,7 @@ func allPages() *linodego.ListOptions {
 // classifyError wraps a failed Linode API read in the error kind the
 // server's answer supports (ADR 046): 401 is Unauthenticated, 403 is
 // Forbidden naming the OAuth scope the call needs, 429 is TooManyRequests and
-// a 5xx is Unavailable. Anything else, including every transport failure, is
+// a 503 is Unavailable. Anything else, including every transport failure, is
 // returned as is.
 func classifyError(err error, scope string) error {
 	if err == nil {
@@ -80,7 +80,7 @@ func classifyError(err error, scope string) error {
 		}
 		return llx.TooManyRequests(err, opts...)
 	case status >= 500 && status < 600:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, status, nil)
 	}
 	return err
 }

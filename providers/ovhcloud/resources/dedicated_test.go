@@ -56,3 +56,31 @@ func TestDedicatedServers(t *testing.T) {
 	require.NoError(t, boot.Error)
 	assert.True(t, s2.BootType.IsNull())
 }
+
+func TestDedicatedServerIPsAndInterfaces(t *testing.T) {
+	// Synthetic: from https://eu.api.ovh.com/1.0/dedicated/server.json
+	// (ipBlock[], dedicated.networkInterfaceController.NetworkInterfaceController);
+	// no target showed this.
+	routes := dedicatedRoutes()
+	s := "/dedicated/server/ns1.ip-1-2-3.eu"
+	routes[s+"/ips"] = ok(`["192.0.2.10/32","2001:db8:1::/64"]`)
+	// The third controller was removed between the list and the detail read
+	// and answers 404.
+	routes[s+"/networkInterfaceController"] = ok(`["aa:bb:cc:00:00:01","aa:bb:cc:00:00:02","aa:bb:cc:00:00:03"]`)
+	routes[s+"/networkInterfaceController/aa:bb:cc:00:00:01"] = ok(`{"mac":"aa:bb:cc:00:00:01","linkType":"public","virtualNetworkInterface":null}`)
+	routes[s+"/networkInterfaceController/aa:bb:cc:00:00:02"] = ok(`{"mac":"aa:bb:cc:00:00:02","linkType":"private","virtualNetworkInterface":"5b1c0e2a-0000-4000-8000-000000000002"}`)
+	runtime, _ := newTestRuntime(t, routes)
+	servers := newRoot(t, runtime).GetDedicatedServers()
+	require.NoError(t, servers.Error)
+	srv := servers.Data[0].(*mqlOvhcloudDedicatedServer)
+
+	ips := srv.GetIps()
+	require.NoError(t, ips.Error)
+	assert.Equal(t, []any{"192.0.2.10/32", "2001:db8:1::/64"}, ips.Data)
+
+	ifaces := srv.GetNetworkInterfaces()
+	require.NoError(t, ifaces.Error)
+	require.Len(t, ifaces.Data, 2)
+	assert.Equal(t, map[string]any{"mac": "aa:bb:cc:00:00:01", "linkType": "public", "virtualNetworkInterface": nil}, ifaces.Data[0])
+	assert.Equal(t, "private", ifaces.Data[1].(map[string]any)["linkType"])
+}

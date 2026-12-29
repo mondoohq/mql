@@ -514,6 +514,8 @@ const (
 	ResourceDotnetPackage                                  string = "dotnet.package"
 	ResourcePhpPackages                                    string = "php.packages"
 	ResourcePhpPackage                                     string = "php.package"
+	ResourcePhpConfigs                                     string = "php.configs"
+	ResourcePhpConfig                                      string = "php.config"
 	ResourceGithubactionsPackages                          string = "githubactions.packages"
 	ResourceGithubactionsPackage                           string = "githubactions.package"
 	ResourceSwiftPackages                                  string = "swift.packages"
@@ -2957,6 +2959,14 @@ func init() {
 		"php.package": {
 			// to override args, implement: initPhpPackage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createPhpPackage,
+		},
+		"php.configs": {
+			// to override args, implement: initPhpConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPhpConfigs,
+		},
+		"php.config": {
+			// to override args, implement: initPhpConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPhpConfig,
 		},
 		"githubactions.packages": {
 			Init:   initGithubactionsPackages,
@@ -17580,6 +17590,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"php.package.files": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPhpPackage).GetFiles()).ToDataRes(types.Array(types.Resource("pkgFileInfo")))
+	},
+	"php.configs.list": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfigs).GetList()).ToDataRes(types.Array(types.Resource("php.config")))
+	},
+	"php.config.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetVersion()).ToDataRes(types.String)
+	},
+	"php.config.sapi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetSapi()).ToDataRes(types.String)
+	},
+	"php.config.pool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetPool()).ToDataRes(types.String)
+	},
+	"php.config.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"php.config.scanDir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetScanDir()).ToDataRes(types.String)
+	},
+	"php.config.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
+	"php.config.params": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"php.config.displayErrorsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetDisplayErrorsEnabled()).ToDataRes(types.Bool)
+	},
+	"php.config.logErrorsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetLogErrorsEnabled()).ToDataRes(types.Bool)
+	},
+	"php.config.exposePhpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetExposePhpEnabled()).ToDataRes(types.Bool)
+	},
+	"php.config.allowUrlIncludeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetAllowUrlIncludeEnabled()).ToDataRes(types.Bool)
+	},
+	"php.config.allowUrlFopenEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetAllowUrlFopenEnabled()).ToDataRes(types.Bool)
+	},
+	"php.config.disabledFunctions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetDisabledFunctions()).ToDataRes(types.Array(types.String))
+	},
+	"php.config.openBasedir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPhpConfig).GetOpenBasedir()).ToDataRes(types.Array(types.String))
 	},
 	"githubactions.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGithubactionsPackages).GetPath()).ToDataRes(types.String)
@@ -47548,6 +47603,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"php.package.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPhpPackage).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"php.configs.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfigs).__id, ok = v.Value.(string)
+		return
+	},
+	"php.configs.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfigs).List, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"php.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"php.config.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"php.config.sapi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).Sapi, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"php.config.pool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).Pool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"php.config.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"php.config.scanDir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).ScanDir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"php.config.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"php.config.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"php.config.displayErrorsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).DisplayErrorsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"php.config.logErrorsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).LogErrorsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"php.config.exposePhpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).ExposePhpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"php.config.allowUrlIncludeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).AllowUrlIncludeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"php.config.allowUrlFopenEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).AllowUrlFopenEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"php.config.disabledFunctions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).DisabledFunctions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"php.config.openBasedir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPhpConfig).OpenBasedir, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"githubactions.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -118512,6 +118635,176 @@ func (c *mqlPhpPackage) GetFiles() *plugin.TValue[[]any] {
 
 		return c.files()
 	})
+}
+
+// mqlPhpConfigs for the php.configs resource
+type mqlPhpConfigs struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPhpConfigsInternal it will be used here
+	List plugin.TValue[[]any]
+}
+
+// createPhpConfigs creates a new instance of this resource
+func createPhpConfigs(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPhpConfigs{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("php.configs", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPhpConfigs) MqlName() string {
+	return "php.configs"
+}
+
+func (c *mqlPhpConfigs) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPhpConfigs) GetList() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.List, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("php.configs", c.__id, "list")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.list()
+	})
+}
+
+// mqlPhpConfig for the php.config resource
+type mqlPhpConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPhpConfigInternal it will be used here
+	Version                plugin.TValue[string]
+	Sapi                   plugin.TValue[string]
+	Pool                   plugin.TValue[string]
+	File                   plugin.TValue[*mqlFile]
+	ScanDir                plugin.TValue[string]
+	Files                  plugin.TValue[[]any]
+	Params                 plugin.TValue[map[string]any]
+	DisplayErrorsEnabled   plugin.TValue[bool]
+	LogErrorsEnabled       plugin.TValue[bool]
+	ExposePhpEnabled       plugin.TValue[bool]
+	AllowUrlIncludeEnabled plugin.TValue[bool]
+	AllowUrlFopenEnabled   plugin.TValue[bool]
+	DisabledFunctions      plugin.TValue[[]any]
+	OpenBasedir            plugin.TValue[[]any]
+}
+
+// createPhpConfig creates a new instance of this resource
+func createPhpConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPhpConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("php.config", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPhpConfig) MqlName() string {
+	return "php.config"
+}
+
+func (c *mqlPhpConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlPhpConfig) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlPhpConfig) GetSapi() *plugin.TValue[string] {
+	return &c.Sapi
+}
+
+func (c *mqlPhpConfig) GetPool() *plugin.TValue[string] {
+	return &c.Pool
+}
+
+func (c *mqlPhpConfig) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+func (c *mqlPhpConfig) GetScanDir() *plugin.TValue[string] {
+	return &c.ScanDir
+}
+
+func (c *mqlPhpConfig) GetFiles() *plugin.TValue[[]any] {
+	return &c.Files
+}
+
+func (c *mqlPhpConfig) GetParams() *plugin.TValue[map[string]any] {
+	return &c.Params
+}
+
+func (c *mqlPhpConfig) GetDisplayErrorsEnabled() *plugin.TValue[bool] {
+	return &c.DisplayErrorsEnabled
+}
+
+func (c *mqlPhpConfig) GetLogErrorsEnabled() *plugin.TValue[bool] {
+	return &c.LogErrorsEnabled
+}
+
+func (c *mqlPhpConfig) GetExposePhpEnabled() *plugin.TValue[bool] {
+	return &c.ExposePhpEnabled
+}
+
+func (c *mqlPhpConfig) GetAllowUrlIncludeEnabled() *plugin.TValue[bool] {
+	return &c.AllowUrlIncludeEnabled
+}
+
+func (c *mqlPhpConfig) GetAllowUrlFopenEnabled() *plugin.TValue[bool] {
+	return &c.AllowUrlFopenEnabled
+}
+
+func (c *mqlPhpConfig) GetDisabledFunctions() *plugin.TValue[[]any] {
+	return &c.DisabledFunctions
+}
+
+func (c *mqlPhpConfig) GetOpenBasedir() *plugin.TValue[[]any] {
+	return &c.OpenBasedir
 }
 
 // mqlGithubactionsPackages for the githubactions.packages resource

@@ -48,6 +48,20 @@ const (
 	ResourceScalewayRdbInstance               string = "scaleway.rdb.instance"
 	ResourceScalewayRedisCluster              string = "scaleway.redis.cluster"
 	ResourceScalewayAuditTrailEvent           string = "scaleway.auditTrail.event"
+	ResourceScalewayAuditTrail                string = "scaleway.auditTrail"
+	ResourceScalewayAuditTrailAlertRule       string = "scaleway.auditTrail.alertRule"
+	ResourceScalewayAuditTrailCustomAlertRule string = "scaleway.auditTrail.customAlertRule"
+	ResourceScalewayAuditTrailExportJob       string = "scaleway.auditTrail.exportJob"
+	ResourceScalewaySecret                    string = "scaleway.secret"
+	ResourceScalewaySecretVersion             string = "scaleway.secret.version"
+	ResourceScalewayKeyManagerKey             string = "scaleway.keyManager.key"
+	ResourceScalewayFunctionNamespace         string = "scaleway.functionNamespace"
+	ResourceScalewayFunction                  string = "scaleway.function"
+	ResourceScalewayContainerNamespace        string = "scaleway.containerNamespace"
+	ResourceScalewayContainer                 string = "scaleway.container"
+	ResourceScalewayDomain                    string = "scaleway.domain"
+	ResourceScalewayDnsZone                   string = "scaleway.dnsZone"
+	ResourceScalewayInstanceImage             string = "scaleway.instance.image"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -182,6 +196,62 @@ func init() {
 			// to override args, implement: initScalewayAuditTrailEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayAuditTrailEvent,
 		},
+		"scaleway.auditTrail": {
+			// to override args, implement: initScalewayAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrail,
+		},
+		"scaleway.auditTrail.alertRule": {
+			// to override args, implement: initScalewayAuditTrailAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailAlertRule,
+		},
+		"scaleway.auditTrail.customAlertRule": {
+			// to override args, implement: initScalewayAuditTrailCustomAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailCustomAlertRule,
+		},
+		"scaleway.auditTrail.exportJob": {
+			// to override args, implement: initScalewayAuditTrailExportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayAuditTrailExportJob,
+		},
+		"scaleway.secret": {
+			// to override args, implement: initScalewaySecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewaySecret,
+		},
+		"scaleway.secret.version": {
+			// to override args, implement: initScalewaySecretVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewaySecretVersion,
+		},
+		"scaleway.keyManager.key": {
+			// to override args, implement: initScalewayKeyManagerKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayKeyManagerKey,
+		},
+		"scaleway.functionNamespace": {
+			// to override args, implement: initScalewayFunctionNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayFunctionNamespace,
+		},
+		"scaleway.function": {
+			// to override args, implement: initScalewayFunction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayFunction,
+		},
+		"scaleway.containerNamespace": {
+			// to override args, implement: initScalewayContainerNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayContainerNamespace,
+		},
+		"scaleway.container": {
+			// to override args, implement: initScalewayContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayContainer,
+		},
+		"scaleway.domain": {
+			// to override args, implement: initScalewayDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayDomain,
+		},
+		"scaleway.dnsZone": {
+			// to override args, implement: initScalewayDnsZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayDnsZone,
+		},
+		"scaleway.instance.image": {
+			// to override args, implement: initScalewayInstanceImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayInstanceImage,
+		},
 	}
 }
 
@@ -289,6 +359,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.instanceSnapshots": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetInstanceSnapshots()).ToDataRes(types.Array(types.Resource("scaleway.instance.snapshot")))
 	},
+	"scaleway.instanceImages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetInstanceImages()).ToDataRes(types.Array(types.Resource("scaleway.instance.image")))
+	},
 	"scaleway.regions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetRegions()).ToDataRes(types.Array(types.String))
 	},
@@ -318,6 +391,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.redisClusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScaleway).GetRedisClusters()).ToDataRes(types.Array(types.Resource("scaleway.redis.cluster")))
+	},
+	"scaleway.auditTrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetAuditTrails()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail")))
+	},
+	"scaleway.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetSecrets()).ToDataRes(types.Array(types.Resource("scaleway.secret")))
+	},
+	"scaleway.keyManagerKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetKeyManagerKeys()).ToDataRes(types.Array(types.Resource("scaleway.keyManager.key")))
+	},
+	"scaleway.functionNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetFunctionNamespaces()).ToDataRes(types.Array(types.Resource("scaleway.functionNamespace")))
+	},
+	"scaleway.functions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetFunctions()).ToDataRes(types.Array(types.Resource("scaleway.function")))
+	},
+	"scaleway.containerNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetContainerNamespaces()).ToDataRes(types.Array(types.Resource("scaleway.containerNamespace")))
+	},
+	"scaleway.containers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetContainers()).ToDataRes(types.Array(types.Resource("scaleway.container")))
+	},
+	"scaleway.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetDomains()).ToDataRes(types.Array(types.Resource("scaleway.domain")))
+	},
+	"scaleway.dnsZones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScaleway).GetDnsZones()).ToDataRes(types.Array(types.Resource("scaleway.dnsZone")))
 	},
 	"scaleway.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayOrganization).GetId()).ToDataRes(types.String)
@@ -657,6 +757,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.instance.server.imageName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetImageName()).ToDataRes(types.String)
+	},
+	"scaleway.instance.server.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceServer).GetImage()).ToDataRes(types.Resource("scaleway.instance.image"))
 	},
 	"scaleway.instance.server.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetTags()).ToDataRes(types.Array(types.String))
@@ -1681,6 +1784,606 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.auditTrail.event.application": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayAuditTrailEvent).GetApplication()).ToDataRes(types.Resource("scaleway.iam.application"))
 	},
+	"scaleway.auditTrail.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.cockpitForwardingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCockpitForwardingEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.cockpitProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCockpitProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.auditTrail.alertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetAlertRules()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.alertRule")))
+	},
+	"scaleway.auditTrail.customAlertRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetCustomAlertRules()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.customAlertRule")))
+	},
+	"scaleway.auditTrail.exportJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrail).GetExportJobs()).ToDataRes(types.Array(types.Resource("scaleway.auditTrail.exportJob")))
+	},
+	"scaleway.auditTrail.alertRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.alertRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.alertRule.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailAlertRule).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.auditTrail.customAlertRule.query": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetQuery()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.evaluationWindowSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetEvaluationWindowSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.auditTrail.customAlertRule.occurrences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetOccurrences()).ToDataRes(types.Int)
+	},
+	"scaleway.auditTrail.customAlertRule.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetSeverity()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.customAlertRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.customAlertRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.customAlertRule.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailCustomAlertRule).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.auditTrail.exportJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.exportJob.lastRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetLastRunAt()).ToDataRes(types.Time)
+	},
+	"scaleway.auditTrail.exportJob.lastStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetLastStatus()).ToDataRes(types.String)
+	},
+	"scaleway.auditTrail.exportJob.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetBucket()).ToDataRes(types.Resource("scaleway.object.bucket"))
+	},
+	"scaleway.auditTrail.exportJob.prefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayAuditTrailExportJob).GetPrefix()).ToDataRes(types.String)
+	},
+	"scaleway.secret.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.secret.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.secret.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetPath()).ToDataRes(types.String)
+	},
+	"scaleway.secret.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.secret.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetType()).ToDataRes(types.String)
+	},
+	"scaleway.secret.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.secret.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.secret.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.secret.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.deletionRequestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetDeletionRequestedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.versionCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetVersionCount()).ToDataRes(types.Int)
+	},
+	"scaleway.secret.managed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetManaged()).ToDataRes(types.Bool)
+	},
+	"scaleway.secret.protected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetProtected()).ToDataRes(types.Bool)
+	},
+	"scaleway.secret.usedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetUsedBy()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.secret.ephemeral": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetEphemeral()).ToDataRes(types.Bool)
+	},
+	"scaleway.secret.versionTimeToLiveSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetVersionTimeToLiveSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.secret.versionExpiresOnceAccessed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetVersionExpiresOnceAccessed()).ToDataRes(types.Bool)
+	},
+	"scaleway.secret.versionExpirationAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetVersionExpirationAction()).ToDataRes(types.String)
+	},
+	"scaleway.secret.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.secret.key": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetKey()).ToDataRes(types.Resource("scaleway.keyManager.key"))
+	},
+	"scaleway.secret.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecret).GetVersions()).ToDataRes(types.Array(types.Resource("scaleway.secret.version")))
+	},
+	"scaleway.secret.version.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetRevision()).ToDataRes(types.Int)
+	},
+	"scaleway.secret.version.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.secret.version.latest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetLatest()).ToDataRes(types.Bool)
+	},
+	"scaleway.secret.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.secret.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.version.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.version.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.secret.version.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewaySecretVersion).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetUsage()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetState()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.origin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetOrigin()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.protectionLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetProtectionLevel()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.protected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetProtected()).ToDataRes(types.Bool)
+	},
+	"scaleway.keyManager.key.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetLocked()).ToDataRes(types.Bool)
+	},
+	"scaleway.keyManager.key.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.keyManager.key.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.keyManager.key.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.deletionRequestedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetDeletionRequestedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.rotationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetRotationEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.keyManager.key.rotationPeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetRotationPeriodSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.keyManager.key.nextRotationAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetNextRotationAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.rotatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetRotatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.keyManager.key.rotationCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetRotationCount()).ToDataRes(types.Int)
+	},
+	"scaleway.keyManager.key.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayKeyManagerKey).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.functionNamespace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.functionNamespace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.functionNamespace.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.functionNamespace.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.functionNamespace.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.functionNamespace.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.functionNamespace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.functionNamespace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.functionNamespace.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.functionNamespace.secretEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetSecretEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.functionNamespace.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.functionNamespace.registryNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetRegistryNamespace()).ToDataRes(types.Resource("scaleway.registry.namespace"))
+	},
+	"scaleway.functionNamespace.functions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunctionNamespace).GetFunctions()).ToDataRes(types.Array(types.Resource("scaleway.function")))
+	},
+	"scaleway.function.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.function.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.function.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.function.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.function.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetRuntime()).ToDataRes(types.String)
+	},
+	"scaleway.function.handler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetHandler()).ToDataRes(types.String)
+	},
+	"scaleway.function.privacy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetPrivacy()).ToDataRes(types.String)
+	},
+	"scaleway.function.httpsOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetHttpsOnly()).ToDataRes(types.Bool)
+	},
+	"scaleway.function.sandbox": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetSandbox()).ToDataRes(types.String)
+	},
+	"scaleway.function.minScale": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetMinScale()).ToDataRes(types.Int)
+	},
+	"scaleway.function.maxScale": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetMaxScale()).ToDataRes(types.Int)
+	},
+	"scaleway.function.memoryLimitMb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetMemoryLimitMb()).ToDataRes(types.Int)
+	},
+	"scaleway.function.cpuLimitMvcpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetCpuLimitMvcpu()).ToDataRes(types.Int)
+	},
+	"scaleway.function.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.function.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetDomainName()).ToDataRes(types.String)
+	},
+	"scaleway.function.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.function.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.function.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.function.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.function.readyAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetReadyAt()).ToDataRes(types.Time)
+	},
+	"scaleway.function.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.function.secretEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetSecretEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.function.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetNamespace()).ToDataRes(types.Resource("scaleway.functionNamespace"))
+	},
+	"scaleway.function.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayFunction).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
+	},
+	"scaleway.containerNamespace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.containerNamespace.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.containerNamespace.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.containerNamespace.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.containerNamespace.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.containerNamespace.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.containerNamespace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.containerNamespace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.containerNamespace.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.containerNamespace.secretEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetSecretEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.containerNamespace.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.containerNamespace.containers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainerNamespace).GetContainers()).ToDataRes(types.Array(types.Resource("scaleway.container")))
+	},
+	"scaleway.container.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.container.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.container.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetDescription()).ToDataRes(types.String)
+	},
+	"scaleway.container.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.container.image": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetImage()).ToDataRes(types.String)
+	},
+	"scaleway.container.privacy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetPrivacy()).ToDataRes(types.String)
+	},
+	"scaleway.container.httpsOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetHttpsOnly()).ToDataRes(types.Bool)
+	},
+	"scaleway.container.sandbox": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetSandbox()).ToDataRes(types.String)
+	},
+	"scaleway.container.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetProtocol()).ToDataRes(types.String)
+	},
+	"scaleway.container.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetPort()).ToDataRes(types.Int)
+	},
+	"scaleway.container.minScale": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetMinScale()).ToDataRes(types.Int)
+	},
+	"scaleway.container.maxScale": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetMaxScale()).ToDataRes(types.Int)
+	},
+	"scaleway.container.memoryLimitBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetMemoryLimitBytes()).ToDataRes(types.Int)
+	},
+	"scaleway.container.cpuLimitMvcpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetCpuLimitMvcpu()).ToDataRes(types.Int)
+	},
+	"scaleway.container.localStorageLimitBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetLocalStorageLimitBytes()).ToDataRes(types.Int)
+	},
+	"scaleway.container.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"scaleway.container.publicEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetPublicEndpoint()).ToDataRes(types.String)
+	},
+	"scaleway.container.defaultPublicEndpointEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetDefaultPublicEndpointEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.container.privateEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetPrivateEndpoint()).ToDataRes(types.String)
+	},
+	"scaleway.container.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.container.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.container.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.container.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.container.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.container.secretEnvironmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetSecretEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.container.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetNamespace()).ToDataRes(types.Resource("scaleway.containerNamespace"))
+	},
+	"scaleway.container.privateNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayContainer).GetPrivateNetwork()).ToDataRes(types.Resource("scaleway.vpc.privateNetwork"))
+	},
+	"scaleway.domain.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.domain.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.domain.registrar": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetRegistrar()).ToDataRes(types.String)
+	},
+	"scaleway.domain.external": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetExternal()).ToDataRes(types.Bool)
+	},
+	"scaleway.domain.dnssecStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetDnssecStatus()).ToDataRes(types.String)
+	},
+	"scaleway.domain.dnssecEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetDnssecEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.domain.autoRenewStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetAutoRenewStatus()).ToDataRes(types.String)
+	},
+	"scaleway.domain.autoRenewEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetAutoRenewEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.domain.eppCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetEppCodes()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.domain.transferLocked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetTransferLocked()).ToDataRes(types.Bool)
+	},
+	"scaleway.domain.pendingTrade": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetPendingTrade()).ToDataRes(types.Bool)
+	},
+	"scaleway.domain.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.domain.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.domain.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"scaleway.domain.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.domain.dnsZones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDomain).GetDnsZones()).ToDataRes(types.Array(types.Resource("scaleway.dnsZone")))
+	},
+	"scaleway.dnsZone.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.dnsZone.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetDomainName()).ToDataRes(types.String)
+	},
+	"scaleway.dnsZone.subdomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetSubdomain()).ToDataRes(types.String)
+	},
+	"scaleway.dnsZone.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.dnsZone.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetMessage()).ToDataRes(types.String)
+	},
+	"scaleway.dnsZone.nameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetNameservers()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.dnsZone.defaultNameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetDefaultNameservers()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.dnsZone.primaryNameservers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetPrimaryNameservers()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.dnsZone.linkedProducts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetLinkedProducts()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.dnsZone.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.dnsZone.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
+	"scaleway.dnsZone.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayDnsZone).GetDomain()).ToDataRes(types.Resource("scaleway.domain"))
+	},
+	"scaleway.instance.image.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.arch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetArch()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetState()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetPublic()).ToDataRes(types.Bool)
+	},
+	"scaleway.instance.image.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetZone()).ToDataRes(types.String)
+	},
+	"scaleway.instance.image.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.instance.image.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.instance.image.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.instance.image.rootVolumeSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetRootVolumeSizeGb()).ToDataRes(types.Int)
+	},
+	"scaleway.instance.image.fromServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetFromServer()).ToDataRes(types.Resource("scaleway.instance.server"))
+	},
+	"scaleway.instance.image.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceImage).GetProject()).ToDataRes(types.Resource("scaleway.project"))
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1745,6 +2448,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScaleway).InstanceSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.instanceImages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).InstanceImages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1783,6 +2490,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.redisClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScaleway).RedisClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).AuditTrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManagerKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).KeyManagerKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).FunctionNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.functions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).Functions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).ContainerNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScaleway).DnsZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2271,6 +3014,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.instance.server.imageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayInstanceServer).ImageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.server.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceServer).Image, ok = plugin.RawToTValue[*mqlScalewayInstanceImage](v.Value, v.Error)
 		return
 	},
 	"scaleway.instance.server.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3725,6 +4472,862 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayAuditTrailEvent).Application, ok = plugin.RawToTValue[*mqlScalewayIamApplication](v.Value, v.Error)
 		return
 	},
+	"scaleway.auditTrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.cockpitForwardingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CockpitForwardingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.cockpitProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CockpitProject, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).AlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).CustomAlertRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrail).ExportJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.alertRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.alertRule.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailAlertRule).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.query": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Query, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.evaluationWindowSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).EvaluationWindowSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.occurrences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Occurrences, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.customAlertRule.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailCustomAlertRule).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.auditTrail.exportJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.lastRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).LastRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.lastStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).LastStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Bucket, ok = plugin.RawToTValue[*mqlScalewayObjectBucket](v.Value, v.Error)
+		return
+	},
+	"scaleway.auditTrail.exportJob.prefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayAuditTrailExportJob).Prefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.secret.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.deletionRequestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).DeletionRequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.versionCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).VersionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.managed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Managed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.protected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Protected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.usedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).UsedBy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.ephemeral": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Ephemeral, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.versionTimeToLiveSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).VersionTimeToLiveSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.versionExpiresOnceAccessed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).VersionExpiresOnceAccessed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.versionExpirationAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).VersionExpirationAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.key": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Key, ok = plugin.RawToTValue[*mqlScalewayKeyManagerKey](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecret).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.secret.version.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).Revision, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.latest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).Latest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.secret.version.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewaySecretVersion).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.keyManager.key.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Usage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.origin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Origin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.protectionLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).ProtectionLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.protected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Protected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Locked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.deletionRequestedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).DeletionRequestedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.rotationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).RotationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.rotationPeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).RotationPeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.nextRotationAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).NextRotationAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.rotatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).RotatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.rotationCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).RotationCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.keyManager.key.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayKeyManagerKey).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.functionNamespace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.secretEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).SecretEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.registryNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).RegistryNamespace, ok = plugin.RawToTValue[*mqlScalewayRegistryNamespace](v.Value, v.Error)
+		return
+	},
+	"scaleway.functionNamespace.functions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunctionNamespace).Functions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.function.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Runtime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.handler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Handler, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.privacy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Privacy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.httpsOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).HttpsOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.sandbox": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Sandbox, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.minScale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).MinScale, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.maxScale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).MaxScale, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.memoryLimitMb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).MemoryLimitMb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.cpuLimitMvcpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).CpuLimitMvcpu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.readyAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).ReadyAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.secretEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).SecretEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).Namespace, ok = plugin.RawToTValue[*mqlScalewayFunctionNamespace](v.Value, v.Error)
+		return
+	},
+	"scaleway.function.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayFunction).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.containerNamespace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.secretEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).SecretEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.containerNamespace.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainerNamespace).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.container.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.image": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Image, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.privacy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Privacy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.httpsOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).HttpsOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.sandbox": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Sandbox, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.minScale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).MinScale, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.maxScale": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).MaxScale, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.memoryLimitBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).MemoryLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.cpuLimitMvcpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).CpuLimitMvcpu, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.localStorageLimitBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).LocalStorageLimitBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.publicEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).PublicEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.defaultPublicEndpointEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).DefaultPublicEndpointEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.privateEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).PrivateEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.secretEnvironmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).SecretEnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).Namespace, ok = plugin.RawToTValue[*mqlScalewayContainerNamespace](v.Value, v.Error)
+		return
+	},
+	"scaleway.container.privateNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayContainer).PrivateNetwork, ok = plugin.RawToTValue[*mqlScalewayVpcPrivateNetwork](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.domain.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.registrar": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).Registrar, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.external": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).External, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.dnssecStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).DnssecStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.dnssecEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).DnssecEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.autoRenewStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).AutoRenewStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.autoRenewEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).AutoRenewEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.eppCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).EppCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.transferLocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).TransferLocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.pendingTrade": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).PendingTrade, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.domain.dnsZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDomain).DnsZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.dnsZone.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.subdomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Subdomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.nameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Nameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.defaultNameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).DefaultNameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.primaryNameservers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).PrimaryNameservers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.linkedProducts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).LinkedProducts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
+	"scaleway.dnsZone.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayDnsZone).Domain, ok = plugin.RawToTValue[*mqlScalewayDomain](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.instance.image.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.arch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Arch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.rootVolumeSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).RootVolumeSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.fromServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).FromServer, ok = plugin.RawToTValue[*mqlScalewayInstanceServer](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.image.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceImage).Project, ok = plugin.RawToTValue[*mqlScalewayProject](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -3766,6 +5369,7 @@ type mqlScaleway struct {
 	InstanceIps            plugin.TValue[[]any]
 	InstanceVolumes        plugin.TValue[[]any]
 	InstanceSnapshots      plugin.TValue[[]any]
+	InstanceImages         plugin.TValue[[]any]
 	Regions                plugin.TValue[[]any]
 	ObjectBuckets          plugin.TValue[[]any]
 	RegistryNamespaces     plugin.TValue[[]any]
@@ -3776,6 +5380,15 @@ type mqlScaleway struct {
 	LoadBalancers          plugin.TValue[[]any]
 	RdbInstances           plugin.TValue[[]any]
 	RedisClusters          plugin.TValue[[]any]
+	AuditTrails            plugin.TValue[[]any]
+	Secrets                plugin.TValue[[]any]
+	KeyManagerKeys         plugin.TValue[[]any]
+	FunctionNamespaces     plugin.TValue[[]any]
+	Functions              plugin.TValue[[]any]
+	ContainerNamespaces    plugin.TValue[[]any]
+	Containers             plugin.TValue[[]any]
+	Domains                plugin.TValue[[]any]
+	DnsZones               plugin.TValue[[]any]
 }
 
 // createScaleway creates a new instance of this resource
@@ -3997,6 +5610,22 @@ func (c *mqlScaleway) GetInstanceSnapshots() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlScaleway) GetInstanceImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceImages, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "instanceImages")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instanceImages()
+	})
+}
+
 func (c *mqlScaleway) GetRegions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Regions, func() ([]any, error) {
 		return c.regions()
@@ -4144,6 +5773,150 @@ func (c *mqlScaleway) GetRedisClusters() *plugin.TValue[[]any] {
 		}
 
 		return c.redisClusters()
+	})
+}
+
+func (c *mqlScaleway) GetAuditTrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuditTrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "auditTrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.auditTrails()
+	})
+}
+
+func (c *mqlScaleway) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlScaleway) GetKeyManagerKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KeyManagerKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "keyManagerKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keyManagerKeys()
+	})
+}
+
+func (c *mqlScaleway) GetFunctionNamespaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FunctionNamespaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "functionNamespaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.functionNamespaces()
+	})
+}
+
+func (c *mqlScaleway) GetFunctions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Functions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "functions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.functions()
+	})
+}
+
+func (c *mqlScaleway) GetContainerNamespaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerNamespaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "containerNamespaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containerNamespaces()
+	})
+}
+
+func (c *mqlScaleway) GetContainers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "containers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containers()
+	})
+}
+
+func (c *mqlScaleway) GetDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Domains, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "domains")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domains()
+	})
+}
+
+func (c *mqlScaleway) GetDnsZones() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnsZones, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway", c.__id, "dnsZones")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dnsZones()
 	})
 }
 
@@ -5305,6 +7078,7 @@ type mqlScalewayInstanceServer struct {
 	EndOfService      plugin.TValue[bool]
 	ImageId           plugin.TValue[string]
 	ImageName         plugin.TValue[string]
+	Image             plugin.TValue[*mqlScalewayInstanceImage]
 	Tags              plugin.TValue[[]any]
 	CreatedAt         plugin.TValue[*time.Time]
 	UpdatedAt         plugin.TValue[*time.Time]
@@ -5401,6 +7175,22 @@ func (c *mqlScalewayInstanceServer) GetImageId() *plugin.TValue[string] {
 
 func (c *mqlScalewayInstanceServer) GetImageName() *plugin.TValue[string] {
 	return &c.ImageName
+}
+
+func (c *mqlScalewayInstanceServer) GetImage() *plugin.TValue[*mqlScalewayInstanceImage] {
+	return plugin.GetOrCompute[*mqlScalewayInstanceImage](&c.Image, func() (*mqlScalewayInstanceImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.server", c.__id, "image")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayInstanceImage), nil
+			}
+		}
+
+		return c.image()
+	})
 }
 
 func (c *mqlScalewayInstanceServer) GetTags() *plugin.TValue[[]any] {
@@ -8665,5 +10455,1839 @@ func (c *mqlScalewayAuditTrailEvent) GetApplication() *plugin.TValue[*mqlScalewa
 		}
 
 		return c.application()
+	})
+}
+
+// mqlScalewayAuditTrail for the scaleway.auditTrail resource
+type mqlScalewayAuditTrail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayAuditTrailInternal
+	Region                   plugin.TValue[string]
+	CockpitForwardingEnabled plugin.TValue[bool]
+	CockpitProject           plugin.TValue[*mqlScalewayProject]
+	AlertRules               plugin.TValue[[]any]
+	CustomAlertRules         plugin.TValue[[]any]
+	ExportJobs               plugin.TValue[[]any]
+}
+
+// createScalewayAuditTrail creates a new instance of this resource
+func createScalewayAuditTrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrail) MqlName() string {
+	return "scaleway.auditTrail"
+}
+
+func (c *mqlScalewayAuditTrail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrail) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayAuditTrail) GetCockpitForwardingEnabled() *plugin.TValue[bool] {
+	return &c.CockpitForwardingEnabled
+}
+
+func (c *mqlScalewayAuditTrail) GetCockpitProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.CockpitProject, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "cockpitProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.cockpitProject()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "alertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.alertRules()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetCustomAlertRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomAlertRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "customAlertRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customAlertRules()
+	})
+}
+
+func (c *mqlScalewayAuditTrail) GetExportJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExportJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail", c.__id, "exportJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.exportJobs()
+	})
+}
+
+// mqlScalewayAuditTrailAlertRule for the scaleway.auditTrail.alertRule resource
+type mqlScalewayAuditTrailAlertRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayAuditTrailAlertRuleInternal it will be used here
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Status      plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Region      plugin.TValue[string]
+}
+
+// createScalewayAuditTrailAlertRule creates a new instance of this resource
+func createScalewayAuditTrailAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailAlertRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.alertRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) MqlName() string {
+	return "scaleway.auditTrail.alertRule"
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlScalewayAuditTrailAlertRule) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+// mqlScalewayAuditTrailCustomAlertRule for the scaleway.auditTrail.customAlertRule resource
+type mqlScalewayAuditTrailCustomAlertRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayAuditTrailCustomAlertRuleInternal it will be used here
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	Enabled                 plugin.TValue[bool]
+	Query                   plugin.TValue[string]
+	EvaluationWindowSeconds plugin.TValue[int64]
+	Occurrences             plugin.TValue[int64]
+	Severity                plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Region                  plugin.TValue[string]
+}
+
+// createScalewayAuditTrailCustomAlertRule creates a new instance of this resource
+func createScalewayAuditTrailCustomAlertRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailCustomAlertRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.customAlertRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) MqlName() string {
+	return "scaleway.auditTrail.customAlertRule"
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetQuery() *plugin.TValue[string] {
+	return &c.Query
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetEvaluationWindowSeconds() *plugin.TValue[int64] {
+	return &c.EvaluationWindowSeconds
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetOccurrences() *plugin.TValue[int64] {
+	return &c.Occurrences
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayAuditTrailCustomAlertRule) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+// mqlScalewayAuditTrailExportJob for the scaleway.auditTrail.exportJob resource
+type mqlScalewayAuditTrailExportJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayAuditTrailExportJobInternal
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Tags       plugin.TValue[[]any]
+	CreatedAt  plugin.TValue[*time.Time]
+	LastRunAt  plugin.TValue[*time.Time]
+	LastStatus plugin.TValue[string]
+	Bucket     plugin.TValue[*mqlScalewayObjectBucket]
+	Prefix     plugin.TValue[string]
+}
+
+// createScalewayAuditTrailExportJob creates a new instance of this resource
+func createScalewayAuditTrailExportJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayAuditTrailExportJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.auditTrail.exportJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayAuditTrailExportJob) MqlName() string {
+	return "scaleway.auditTrail.exportJob"
+}
+
+func (c *mqlScalewayAuditTrailExportJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetLastRunAt() *plugin.TValue[*time.Time] {
+	return &c.LastRunAt
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetLastStatus() *plugin.TValue[string] {
+	return &c.LastStatus
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetBucket() *plugin.TValue[*mqlScalewayObjectBucket] {
+	return plugin.GetOrCompute[*mqlScalewayObjectBucket](&c.Bucket, func() (*mqlScalewayObjectBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.auditTrail.exportJob", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayObjectBucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlScalewayAuditTrailExportJob) GetPrefix() *plugin.TValue[string] {
+	return &c.Prefix
+}
+
+// mqlScalewaySecret for the scaleway.secret resource
+type mqlScalewaySecret struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewaySecretInternal
+	Id                         plugin.TValue[string]
+	Name                       plugin.TValue[string]
+	Path                       plugin.TValue[string]
+	Description                plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	Status                     plugin.TValue[string]
+	Region                     plugin.TValue[string]
+	Tags                       plugin.TValue[[]any]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	DeletionRequestedAt        plugin.TValue[*time.Time]
+	VersionCount               plugin.TValue[int64]
+	Managed                    plugin.TValue[bool]
+	Protected                  plugin.TValue[bool]
+	UsedBy                     plugin.TValue[[]any]
+	Ephemeral                  plugin.TValue[bool]
+	VersionTimeToLiveSeconds   plugin.TValue[int64]
+	VersionExpiresOnceAccessed plugin.TValue[bool]
+	VersionExpirationAction    plugin.TValue[string]
+	Project                    plugin.TValue[*mqlScalewayProject]
+	Key                        plugin.TValue[*mqlScalewayKeyManagerKey]
+	Versions                   plugin.TValue[[]any]
+}
+
+// createScalewaySecret creates a new instance of this resource
+func createScalewaySecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewaySecret{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.secret", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewaySecret) MqlName() string {
+	return "scaleway.secret"
+}
+
+func (c *mqlScalewaySecret) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewaySecret) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewaySecret) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewaySecret) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlScalewaySecret) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewaySecret) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlScalewaySecret) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewaySecret) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewaySecret) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewaySecret) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewaySecret) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewaySecret) GetDeletionRequestedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletionRequestedAt
+}
+
+func (c *mqlScalewaySecret) GetVersionCount() *plugin.TValue[int64] {
+	return &c.VersionCount
+}
+
+func (c *mqlScalewaySecret) GetManaged() *plugin.TValue[bool] {
+	return &c.Managed
+}
+
+func (c *mqlScalewaySecret) GetProtected() *plugin.TValue[bool] {
+	return &c.Protected
+}
+
+func (c *mqlScalewaySecret) GetUsedBy() *plugin.TValue[[]any] {
+	return &c.UsedBy
+}
+
+func (c *mqlScalewaySecret) GetEphemeral() *plugin.TValue[bool] {
+	return &c.Ephemeral
+}
+
+func (c *mqlScalewaySecret) GetVersionTimeToLiveSeconds() *plugin.TValue[int64] {
+	return &c.VersionTimeToLiveSeconds
+}
+
+func (c *mqlScalewaySecret) GetVersionExpiresOnceAccessed() *plugin.TValue[bool] {
+	return &c.VersionExpiresOnceAccessed
+}
+
+func (c *mqlScalewaySecret) GetVersionExpirationAction() *plugin.TValue[string] {
+	return &c.VersionExpirationAction
+}
+
+func (c *mqlScalewaySecret) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.secret", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewaySecret) GetKey() *plugin.TValue[*mqlScalewayKeyManagerKey] {
+	return plugin.GetOrCompute[*mqlScalewayKeyManagerKey](&c.Key, func() (*mqlScalewayKeyManagerKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.secret", c.__id, "key")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayKeyManagerKey), nil
+			}
+		}
+
+		return c.key()
+	})
+}
+
+func (c *mqlScalewaySecret) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.secret", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlScalewaySecretVersion for the scaleway.secret.version resource
+type mqlScalewaySecretVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewaySecretVersionInternal it will be used here
+	Revision    plugin.TValue[int64]
+	Status      plugin.TValue[string]
+	Latest      plugin.TValue[bool]
+	Description plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+	DeletedAt   plugin.TValue[*time.Time]
+	ExpiresAt   plugin.TValue[*time.Time]
+}
+
+// createScalewaySecretVersion creates a new instance of this resource
+func createScalewaySecretVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewaySecretVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.secret.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewaySecretVersion) MqlName() string {
+	return "scaleway.secret.version"
+}
+
+func (c *mqlScalewaySecretVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewaySecretVersion) GetRevision() *plugin.TValue[int64] {
+	return &c.Revision
+}
+
+func (c *mqlScalewaySecretVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewaySecretVersion) GetLatest() *plugin.TValue[bool] {
+	return &c.Latest
+}
+
+func (c *mqlScalewaySecretVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewaySecretVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewaySecretVersion) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewaySecretVersion) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlScalewaySecretVersion) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlScalewayKeyManagerKey for the scaleway.keyManager.key resource
+type mqlScalewayKeyManagerKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayKeyManagerKeyInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Usage                 plugin.TValue[string]
+	Algorithm             plugin.TValue[string]
+	State                 plugin.TValue[string]
+	Origin                plugin.TValue[string]
+	ProtectionLevel       plugin.TValue[string]
+	Protected             plugin.TValue[bool]
+	Locked                plugin.TValue[bool]
+	Region                plugin.TValue[string]
+	Tags                  plugin.TValue[[]any]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	DeletionRequestedAt   plugin.TValue[*time.Time]
+	RotationEnabled       plugin.TValue[bool]
+	RotationPeriodSeconds plugin.TValue[int64]
+	NextRotationAt        plugin.TValue[*time.Time]
+	RotatedAt             plugin.TValue[*time.Time]
+	RotationCount         plugin.TValue[int64]
+	Project               plugin.TValue[*mqlScalewayProject]
+}
+
+// createScalewayKeyManagerKey creates a new instance of this resource
+func createScalewayKeyManagerKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayKeyManagerKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.keyManager.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayKeyManagerKey) MqlName() string {
+	return "scaleway.keyManager.key"
+}
+
+func (c *mqlScalewayKeyManagerKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayKeyManagerKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayKeyManagerKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayKeyManagerKey) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayKeyManagerKey) GetUsage() *plugin.TValue[string] {
+	return &c.Usage
+}
+
+func (c *mqlScalewayKeyManagerKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlScalewayKeyManagerKey) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlScalewayKeyManagerKey) GetOrigin() *plugin.TValue[string] {
+	return &c.Origin
+}
+
+func (c *mqlScalewayKeyManagerKey) GetProtectionLevel() *plugin.TValue[string] {
+	return &c.ProtectionLevel
+}
+
+func (c *mqlScalewayKeyManagerKey) GetProtected() *plugin.TValue[bool] {
+	return &c.Protected
+}
+
+func (c *mqlScalewayKeyManagerKey) GetLocked() *plugin.TValue[bool] {
+	return &c.Locked
+}
+
+func (c *mqlScalewayKeyManagerKey) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayKeyManagerKey) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayKeyManagerKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayKeyManagerKey) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayKeyManagerKey) GetDeletionRequestedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletionRequestedAt
+}
+
+func (c *mqlScalewayKeyManagerKey) GetRotationEnabled() *plugin.TValue[bool] {
+	return &c.RotationEnabled
+}
+
+func (c *mqlScalewayKeyManagerKey) GetRotationPeriodSeconds() *plugin.TValue[int64] {
+	return &c.RotationPeriodSeconds
+}
+
+func (c *mqlScalewayKeyManagerKey) GetNextRotationAt() *plugin.TValue[*time.Time] {
+	return &c.NextRotationAt
+}
+
+func (c *mqlScalewayKeyManagerKey) GetRotatedAt() *plugin.TValue[*time.Time] {
+	return &c.RotatedAt
+}
+
+func (c *mqlScalewayKeyManagerKey) GetRotationCount() *plugin.TValue[int64] {
+	return &c.RotationCount
+}
+
+func (c *mqlScalewayKeyManagerKey) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.keyManager.key", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+// mqlScalewayFunctionNamespace for the scaleway.functionNamespace resource
+type mqlScalewayFunctionNamespace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayFunctionNamespaceInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	EnvironmentVariableNames       plugin.TValue[[]any]
+	SecretEnvironmentVariableNames plugin.TValue[[]any]
+	Project                        plugin.TValue[*mqlScalewayProject]
+	RegistryNamespace              plugin.TValue[*mqlScalewayRegistryNamespace]
+	Functions                      plugin.TValue[[]any]
+}
+
+// createScalewayFunctionNamespace creates a new instance of this resource
+func createScalewayFunctionNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayFunctionNamespace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.functionNamespace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayFunctionNamespace) MqlName() string {
+	return "scaleway.functionNamespace"
+}
+
+func (c *mqlScalewayFunctionNamespace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayFunctionNamespace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayFunctionNamespace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayFunctionNamespace) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayFunctionNamespace) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayFunctionNamespace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayFunctionNamespace) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayFunctionNamespace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayFunctionNamespace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayFunctionNamespace) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlScalewayFunctionNamespace) GetSecretEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.SecretEnvironmentVariableNames
+}
+
+func (c *mqlScalewayFunctionNamespace) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.functionNamespace", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayFunctionNamespace) GetRegistryNamespace() *plugin.TValue[*mqlScalewayRegistryNamespace] {
+	return plugin.GetOrCompute[*mqlScalewayRegistryNamespace](&c.RegistryNamespace, func() (*mqlScalewayRegistryNamespace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.functionNamespace", c.__id, "registryNamespace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayRegistryNamespace), nil
+			}
+		}
+
+		return c.registryNamespace()
+	})
+}
+
+func (c *mqlScalewayFunctionNamespace) GetFunctions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Functions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.functionNamespace", c.__id, "functions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.functions()
+	})
+}
+
+// mqlScalewayFunction for the scaleway.function resource
+type mqlScalewayFunction struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayFunctionInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	Runtime                        plugin.TValue[string]
+	Handler                        plugin.TValue[string]
+	Privacy                        plugin.TValue[string]
+	HttpsOnly                      plugin.TValue[bool]
+	Sandbox                        plugin.TValue[string]
+	MinScale                       plugin.TValue[int64]
+	MaxScale                       plugin.TValue[int64]
+	MemoryLimitMb                  plugin.TValue[int64]
+	CpuLimitMvcpu                  plugin.TValue[int64]
+	TimeoutSeconds                 plugin.TValue[int64]
+	DomainName                     plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	ReadyAt                        plugin.TValue[*time.Time]
+	EnvironmentVariableNames       plugin.TValue[[]any]
+	SecretEnvironmentVariableNames plugin.TValue[[]any]
+	Namespace                      plugin.TValue[*mqlScalewayFunctionNamespace]
+	PrivateNetwork                 plugin.TValue[*mqlScalewayVpcPrivateNetwork]
+}
+
+// createScalewayFunction creates a new instance of this resource
+func createScalewayFunction(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayFunction{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.function", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayFunction) MqlName() string {
+	return "scaleway.function"
+}
+
+func (c *mqlScalewayFunction) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayFunction) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayFunction) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayFunction) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayFunction) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayFunction) GetRuntime() *plugin.TValue[string] {
+	return &c.Runtime
+}
+
+func (c *mqlScalewayFunction) GetHandler() *plugin.TValue[string] {
+	return &c.Handler
+}
+
+func (c *mqlScalewayFunction) GetPrivacy() *plugin.TValue[string] {
+	return &c.Privacy
+}
+
+func (c *mqlScalewayFunction) GetHttpsOnly() *plugin.TValue[bool] {
+	return &c.HttpsOnly
+}
+
+func (c *mqlScalewayFunction) GetSandbox() *plugin.TValue[string] {
+	return &c.Sandbox
+}
+
+func (c *mqlScalewayFunction) GetMinScale() *plugin.TValue[int64] {
+	return &c.MinScale
+}
+
+func (c *mqlScalewayFunction) GetMaxScale() *plugin.TValue[int64] {
+	return &c.MaxScale
+}
+
+func (c *mqlScalewayFunction) GetMemoryLimitMb() *plugin.TValue[int64] {
+	return &c.MemoryLimitMb
+}
+
+func (c *mqlScalewayFunction) GetCpuLimitMvcpu() *plugin.TValue[int64] {
+	return &c.CpuLimitMvcpu
+}
+
+func (c *mqlScalewayFunction) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlScalewayFunction) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlScalewayFunction) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayFunction) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayFunction) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayFunction) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayFunction) GetReadyAt() *plugin.TValue[*time.Time] {
+	return &c.ReadyAt
+}
+
+func (c *mqlScalewayFunction) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlScalewayFunction) GetSecretEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.SecretEnvironmentVariableNames
+}
+
+func (c *mqlScalewayFunction) GetNamespace() *plugin.TValue[*mqlScalewayFunctionNamespace] {
+	return plugin.GetOrCompute[*mqlScalewayFunctionNamespace](&c.Namespace, func() (*mqlScalewayFunctionNamespace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.function", c.__id, "namespace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayFunctionNamespace), nil
+			}
+		}
+
+		return c.namespace()
+	})
+}
+
+func (c *mqlScalewayFunction) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPrivateNetwork](&c.PrivateNetwork, func() (*mqlScalewayVpcPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.function", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
+}
+
+// mqlScalewayContainerNamespace for the scaleway.containerNamespace resource
+type mqlScalewayContainerNamespace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayContainerNamespaceInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	EnvironmentVariableNames       plugin.TValue[[]any]
+	SecretEnvironmentVariableNames plugin.TValue[[]any]
+	Project                        plugin.TValue[*mqlScalewayProject]
+	Containers                     plugin.TValue[[]any]
+}
+
+// createScalewayContainerNamespace creates a new instance of this resource
+func createScalewayContainerNamespace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayContainerNamespace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.containerNamespace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayContainerNamespace) MqlName() string {
+	return "scaleway.containerNamespace"
+}
+
+func (c *mqlScalewayContainerNamespace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayContainerNamespace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayContainerNamespace) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayContainerNamespace) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayContainerNamespace) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayContainerNamespace) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayContainerNamespace) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayContainerNamespace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayContainerNamespace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayContainerNamespace) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlScalewayContainerNamespace) GetSecretEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.SecretEnvironmentVariableNames
+}
+
+func (c *mqlScalewayContainerNamespace) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.containerNamespace", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayContainerNamespace) GetContainers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.containerNamespace", c.__id, "containers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containers()
+	})
+}
+
+// mqlScalewayContainer for the scaleway.container resource
+type mqlScalewayContainer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayContainerInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Description                    plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	Image                          plugin.TValue[string]
+	Privacy                        plugin.TValue[string]
+	HttpsOnly                      plugin.TValue[bool]
+	Sandbox                        plugin.TValue[string]
+	Protocol                       plugin.TValue[string]
+	Port                           plugin.TValue[int64]
+	MinScale                       plugin.TValue[int64]
+	MaxScale                       plugin.TValue[int64]
+	MemoryLimitBytes               plugin.TValue[int64]
+	CpuLimitMvcpu                  plugin.TValue[int64]
+	LocalStorageLimitBytes         plugin.TValue[int64]
+	TimeoutSeconds                 plugin.TValue[int64]
+	PublicEndpoint                 plugin.TValue[string]
+	DefaultPublicEndpointEnabled   plugin.TValue[bool]
+	PrivateEndpoint                plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Tags                           plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	UpdatedAt                      plugin.TValue[*time.Time]
+	EnvironmentVariableNames       plugin.TValue[[]any]
+	SecretEnvironmentVariableNames plugin.TValue[[]any]
+	Namespace                      plugin.TValue[*mqlScalewayContainerNamespace]
+	PrivateNetwork                 plugin.TValue[*mqlScalewayVpcPrivateNetwork]
+}
+
+// createScalewayContainer creates a new instance of this resource
+func createScalewayContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayContainer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.container", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayContainer) MqlName() string {
+	return "scaleway.container"
+}
+
+func (c *mqlScalewayContainer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayContainer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayContainer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayContainer) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlScalewayContainer) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayContainer) GetImage() *plugin.TValue[string] {
+	return &c.Image
+}
+
+func (c *mqlScalewayContainer) GetPrivacy() *plugin.TValue[string] {
+	return &c.Privacy
+}
+
+func (c *mqlScalewayContainer) GetHttpsOnly() *plugin.TValue[bool] {
+	return &c.HttpsOnly
+}
+
+func (c *mqlScalewayContainer) GetSandbox() *plugin.TValue[string] {
+	return &c.Sandbox
+}
+
+func (c *mqlScalewayContainer) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlScalewayContainer) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlScalewayContainer) GetMinScale() *plugin.TValue[int64] {
+	return &c.MinScale
+}
+
+func (c *mqlScalewayContainer) GetMaxScale() *plugin.TValue[int64] {
+	return &c.MaxScale
+}
+
+func (c *mqlScalewayContainer) GetMemoryLimitBytes() *plugin.TValue[int64] {
+	return &c.MemoryLimitBytes
+}
+
+func (c *mqlScalewayContainer) GetCpuLimitMvcpu() *plugin.TValue[int64] {
+	return &c.CpuLimitMvcpu
+}
+
+func (c *mqlScalewayContainer) GetLocalStorageLimitBytes() *plugin.TValue[int64] {
+	return &c.LocalStorageLimitBytes
+}
+
+func (c *mqlScalewayContainer) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlScalewayContainer) GetPublicEndpoint() *plugin.TValue[string] {
+	return &c.PublicEndpoint
+}
+
+func (c *mqlScalewayContainer) GetDefaultPublicEndpointEnabled() *plugin.TValue[bool] {
+	return &c.DefaultPublicEndpointEnabled
+}
+
+func (c *mqlScalewayContainer) GetPrivateEndpoint() *plugin.TValue[string] {
+	return &c.PrivateEndpoint
+}
+
+func (c *mqlScalewayContainer) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayContainer) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayContainer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayContainer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayContainer) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlScalewayContainer) GetSecretEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.SecretEnvironmentVariableNames
+}
+
+func (c *mqlScalewayContainer) GetNamespace() *plugin.TValue[*mqlScalewayContainerNamespace] {
+	return plugin.GetOrCompute[*mqlScalewayContainerNamespace](&c.Namespace, func() (*mqlScalewayContainerNamespace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.container", c.__id, "namespace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayContainerNamespace), nil
+			}
+		}
+
+		return c.namespace()
+	})
+}
+
+func (c *mqlScalewayContainer) GetPrivateNetwork() *plugin.TValue[*mqlScalewayVpcPrivateNetwork] {
+	return plugin.GetOrCompute[*mqlScalewayVpcPrivateNetwork](&c.PrivateNetwork, func() (*mqlScalewayVpcPrivateNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.container", c.__id, "privateNetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayVpcPrivateNetwork), nil
+			}
+		}
+
+		return c.privateNetwork()
+	})
+}
+
+// mqlScalewayDomain for the scaleway.domain resource
+type mqlScalewayDomain struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayDomainInternal
+	Name             plugin.TValue[string]
+	Status           plugin.TValue[string]
+	Registrar        plugin.TValue[string]
+	External         plugin.TValue[bool]
+	DnssecStatus     plugin.TValue[string]
+	DnssecEnabled    plugin.TValue[bool]
+	AutoRenewStatus  plugin.TValue[string]
+	AutoRenewEnabled plugin.TValue[bool]
+	EppCodes         plugin.TValue[[]any]
+	TransferLocked   plugin.TValue[bool]
+	PendingTrade     plugin.TValue[bool]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	ExpiresAt        plugin.TValue[*time.Time]
+	Project          plugin.TValue[*mqlScalewayProject]
+	DnsZones         plugin.TValue[[]any]
+}
+
+// createScalewayDomain creates a new instance of this resource
+func createScalewayDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayDomain{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.domain", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayDomain) MqlName() string {
+	return "scaleway.domain"
+}
+
+func (c *mqlScalewayDomain) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayDomain) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayDomain) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayDomain) GetRegistrar() *plugin.TValue[string] {
+	return &c.Registrar
+}
+
+func (c *mqlScalewayDomain) GetExternal() *plugin.TValue[bool] {
+	return &c.External
+}
+
+func (c *mqlScalewayDomain) GetDnssecStatus() *plugin.TValue[string] {
+	return &c.DnssecStatus
+}
+
+func (c *mqlScalewayDomain) GetDnssecEnabled() *plugin.TValue[bool] {
+	return &c.DnssecEnabled
+}
+
+func (c *mqlScalewayDomain) GetAutoRenewStatus() *plugin.TValue[string] {
+	return &c.AutoRenewStatus
+}
+
+func (c *mqlScalewayDomain) GetAutoRenewEnabled() *plugin.TValue[bool] {
+	return &c.AutoRenewEnabled
+}
+
+func (c *mqlScalewayDomain) GetEppCodes() *plugin.TValue[[]any] {
+	return &c.EppCodes
+}
+
+func (c *mqlScalewayDomain) GetTransferLocked() *plugin.TValue[bool] {
+	return &c.TransferLocked
+}
+
+func (c *mqlScalewayDomain) GetPendingTrade() *plugin.TValue[bool] {
+	return &c.PendingTrade
+}
+
+func (c *mqlScalewayDomain) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayDomain) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayDomain) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlScalewayDomain) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.domain", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayDomain) GetDnsZones() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnsZones, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.domain", c.__id, "dnsZones")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dnsZones()
+	})
+}
+
+// mqlScalewayDnsZone for the scaleway.dnsZone resource
+type mqlScalewayDnsZone struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayDnsZoneInternal
+	Name               plugin.TValue[string]
+	DomainName         plugin.TValue[string]
+	Subdomain          plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Message            plugin.TValue[string]
+	Nameservers        plugin.TValue[[]any]
+	DefaultNameservers plugin.TValue[[]any]
+	PrimaryNameservers plugin.TValue[[]any]
+	LinkedProducts     plugin.TValue[[]any]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Project            plugin.TValue[*mqlScalewayProject]
+	Domain             plugin.TValue[*mqlScalewayDomain]
+}
+
+// createScalewayDnsZone creates a new instance of this resource
+func createScalewayDnsZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayDnsZone{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.dnsZone", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayDnsZone) MqlName() string {
+	return "scaleway.dnsZone"
+}
+
+func (c *mqlScalewayDnsZone) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayDnsZone) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayDnsZone) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlScalewayDnsZone) GetSubdomain() *plugin.TValue[string] {
+	return &c.Subdomain
+}
+
+func (c *mqlScalewayDnsZone) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayDnsZone) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlScalewayDnsZone) GetNameservers() *plugin.TValue[[]any] {
+	return &c.Nameservers
+}
+
+func (c *mqlScalewayDnsZone) GetDefaultNameservers() *plugin.TValue[[]any] {
+	return &c.DefaultNameservers
+}
+
+func (c *mqlScalewayDnsZone) GetPrimaryNameservers() *plugin.TValue[[]any] {
+	return &c.PrimaryNameservers
+}
+
+func (c *mqlScalewayDnsZone) GetLinkedProducts() *plugin.TValue[[]any] {
+	return &c.LinkedProducts
+}
+
+func (c *mqlScalewayDnsZone) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayDnsZone) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.dnsZone", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlScalewayDnsZone) GetDomain() *plugin.TValue[*mqlScalewayDomain] {
+	return plugin.GetOrCompute[*mqlScalewayDomain](&c.Domain, func() (*mqlScalewayDomain, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.dnsZone", c.__id, "domain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayDomain), nil
+			}
+		}
+
+		return c.domain()
+	})
+}
+
+// mqlScalewayInstanceImage for the scaleway.instance.image resource
+type mqlScalewayInstanceImage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayInstanceImageInternal
+	Id               plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Arch             plugin.TValue[string]
+	State            plugin.TValue[string]
+	Public           plugin.TValue[bool]
+	Zone             plugin.TValue[string]
+	Tags             plugin.TValue[[]any]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	RootVolumeSizeGb plugin.TValue[int64]
+	FromServer       plugin.TValue[*mqlScalewayInstanceServer]
+	Project          plugin.TValue[*mqlScalewayProject]
+}
+
+// createScalewayInstanceImage creates a new instance of this resource
+func createScalewayInstanceImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayInstanceImage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.instance.image", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayInstanceImage) MqlName() string {
+	return "scaleway.instance.image"
+}
+
+func (c *mqlScalewayInstanceImage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayInstanceImage) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayInstanceImage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayInstanceImage) GetArch() *plugin.TValue[string] {
+	return &c.Arch
+}
+
+func (c *mqlScalewayInstanceImage) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlScalewayInstanceImage) GetPublic() *plugin.TValue[bool] {
+	return &c.Public
+}
+
+func (c *mqlScalewayInstanceImage) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlScalewayInstanceImage) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlScalewayInstanceImage) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayInstanceImage) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayInstanceImage) GetRootVolumeSizeGb() *plugin.TValue[int64] {
+	return &c.RootVolumeSizeGb
+}
+
+func (c *mqlScalewayInstanceImage) GetFromServer() *plugin.TValue[*mqlScalewayInstanceServer] {
+	return plugin.GetOrCompute[*mqlScalewayInstanceServer](&c.FromServer, func() (*mqlScalewayInstanceServer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.image", c.__id, "fromServer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayInstanceServer), nil
+			}
+		}
+
+		return c.fromServer()
+	})
+}
+
+func (c *mqlScalewayInstanceImage) GetProject() *plugin.TValue[*mqlScalewayProject] {
+	return plugin.GetOrCompute[*mqlScalewayProject](&c.Project, func() (*mqlScalewayProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.instance.image", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayProject), nil
+			}
+		}
+
+		return c.project()
 	})
 }

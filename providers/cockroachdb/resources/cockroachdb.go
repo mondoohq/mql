@@ -5,11 +5,8 @@ package resources
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/cockroachdb/connection"
 )
@@ -28,23 +25,14 @@ func query(runtime *plugin.Runtime, sql string, args ...any) (pgx.Rows, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pool.Query(context.Background(), sql, args...)
+	rows, err := pool.Query(context.Background(), sql, args...)
+	return rows, connection.Classify(err)
 }
 
-// isPermissionDenied reports whether CockroachDB refused a statement for lack
-// of a privilege (SQLSTATE 42501, insufficient_privilege).
-func isPermissionDenied(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "42501"
-}
-
-// refused classifies a privilege refusal as Forbidden, naming the privilege
-// the read needed. Any other error is returned as is.
+// refused classifies a failed read, naming the privilege it needed when the
+// cluster refused it for lack of one.
 func refused(err error, permission string) error {
-	if isPermissionDenied(err) {
-		return llx.Forbidden(err, llx.WithPermissions(permission))
-	}
-	return err
+	return connection.Classify(err, permission)
 }
 
 // toAnySlice converts a string slice to []any for llx.

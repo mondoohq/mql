@@ -12,6 +12,7 @@ import (
 
 	cs "github.com/codesphere-cloud/cs-go/api/openapi_client"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Classify turns a failed API call into an error kind (ADR 046) from the HTTP
@@ -42,7 +43,7 @@ func Classify(resp *http.Response, err error) error {
 		}
 		return llx.TooManyRequests(err, opts...)
 	case code >= 500:
-		return llx.Unavailable(err)
+		return plugin.ClassifyHTTPStatus(err, code, resp.Header)
 	default:
 		return err
 	}

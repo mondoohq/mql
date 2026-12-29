@@ -368,3 +368,17 @@ func TestClassifyOciRefusal(t *testing.T) {
 	transport := errors.New("connection reset")
 	assert.Equal(t, transport, classifyOciRefusal(transport))
 }
+
+func TestNotebookIngress(t *testing.T) {
+	// Synthetic: two SSH keys and an exposed port; no target showed this.
+	ingress := &datascience.NotebookSessionIngressConfigDetails{
+		SshUsers:     []datascience.SshUser{{PubKey: new("ssh-ed25519 AAAA a")}, {}, {PubKey: new("ssh-rsa AAAB b")}},
+		PortMappings: []datascience.PortMapping{{Route: new("/app"), Port: new(9999)}, {Route: new("/broken")}},
+	}
+	assert.Equal(t, []any{"ssh-ed25519 AAAA a", "ssh-rsa AAAB b"}, notebookSshPublicKeys(ingress))
+	assert.Equal(t, map[string]any{"/app": int64(9999)}, notebookPortMappings(ingress))
+
+	// Synthetic: a session without ingress settings has nothing exposed; no target showed this.
+	assert.Equal(t, []any{}, notebookSshPublicKeys(nil))
+	assert.Equal(t, map[string]any{}, notebookPortMappings(nil))
+}

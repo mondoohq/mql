@@ -129,27 +129,32 @@ func TestHasSourceScopingCondition(t *testing.T) {
 	}
 }
 
-// TestIsRestrictingConditionOperator pins which IAM condition operators narrow
+// TestSourceScopingConditionOperators pins which IAM condition operators narrow
 // a grant. Negated forms and Null widen it: StringNotEquals on
 // aws:PrincipalOrgID means "allow everyone OUTSIDE my org" and Null means
 // "allow principals for which the key is absent", both strictly worse than an
 // unconditional public grant.
-func TestIsRestrictingConditionOperator(t *testing.T) {
+func TestSourceScopingConditionOperators(t *testing.T) {
+	restricts := func(op string) bool {
+		return hasSourceScopingCondition(map[string]any{op: map[string]any{"aws:PrincipalOrgID": "o-myorg"}})
+	}
 	restricting := []string{
 		"StringEquals", "stringequals", "StringLike", "StringEqualsIgnoreCase",
 		"ArnEquals", "ArnLike",
-		"StringEqualsIfExists", "ForAnyValue:StringEquals", "ForAllValues:StringLike",
+		"ForAnyValue:StringEquals",
 	}
 	for _, op := range restricting {
-		assert.True(t, isRestrictingConditionOperator(op), "expected %q to restrict", op)
+		assert.True(t, restricts(op), "expected %q to restrict", op)
 	}
 
 	widening := []string{
 		"StringNotEquals", "StringNotLike", "ArnNotEquals", "ArnNotLike",
 		"Null", "NotIpAddress", "DateLessThan", "Bool",
+		// true when the request does not have the key
+		"StringEqualsIfExists", "ArnLikeIfExists", "ForAllValues:StringLike", "ForAnyValue:StringEqualsIfExists",
 	}
 	for _, op := range widening {
-		assert.False(t, isRestrictingConditionOperator(op), "expected %q not to restrict", op)
+		assert.False(t, restricts(op), "expected %q not to restrict", op)
 	}
 }
 
@@ -187,4 +192,84 @@ func TestHasSourceScopingConditionOperators(t *testing.T) {
 		assert.False(t, hasSourceScopingCondition(nil))
 		assert.False(t, hasSourceScopingCondition("not-a-map"))
 	})
+}
+
+// A caller without credentials has no aws:PrincipalOrgID, and a direct call no
+// aws:SourceArn. The IfExists and ForAllValues: forms are true for them, unless
+// a Null condition in the same statement requires the key.
+func TestHasSourceScopingConditionAbsentKey(t *testing.T) {
+	org := map[string]any{"aws:PrincipalOrgID": "o-myorg"}
+	tests := []struct {
+		name       string
+		conditions map[string]any
+		want       bool
+	}{
+		{"IfExists", map[string]any{"StringEqualsIfExists": org}, false},
+		{"ForAllValues", map[string]any{"ForAllValues:StringEquals": org}, false},
+		{"ForAnyValue", map[string]any{"ForAnyValue:StringEquals": org}, true},
+		{"IfExists, key required", map[string]any{
+			"StringEqualsIfExists": org,
+			"Null":                 map[string]any{"AWS:principalorgid": "false"},
+		}, true},
+		{"ForAllValues, key required by a list", map[string]any{
+			"ForAllValues:StringEquals": org,
+			"Null":                      map[string]any{"aws:PrincipalOrgID": []any{"false"}},
+		}, true},
+		{"IfExists, another key required", map[string]any{
+			"StringEqualsIfExists": org,
+			"Null":                 map[string]any{"aws:SourceArn": "false"},
+		}, false},
+		{"IfExists, key must be absent", map[string]any{
+			"StringEqualsIfExists": org,
+			"Null":                 map[string]any{"aws:PrincipalOrgID": "true"},
+		}, false},
+		{"IfExists next to a condition that scopes", map[string]any{
+			"StringEqualsIfExists": org,
+			"StringEquals":         map[string]any{"aws:SourceAccount": "123456789012"},
+		}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, hasSourceScopingCondition(tc.conditions))
+		})
+	}
+}
+
+// aws:ResourceOrgID and its siblings describe the owner of the resource, which
+// is the same for every caller.
+func TestHasSourceScopingConditionResourceOwnerKeys(t *testing.T) {
+	assert.False(t, hasSourceScopingCondition(map[string]any{
+		"StringEquals": map[string]any{"aws:ResourceOrgID": "o-myorg"},
+	}))
+}
+
+func TestHasSourceScopingConditionPatterns(t *testing.T) {
+	tests := []struct {
+		op, key, value string
+		want           bool
+	}{
+		// any account matches
+		{"ArnLike", "aws:PrincipalArn", "arn:aws:iam::*:*", false},
+		{"ArnEquals", "aws:PrincipalArn", "arn:aws:iam::*:role/admin", false},
+		{"StringLike", "aws:PrincipalArn", "arn:aws:iam::*", false},
+		{"StringLike", "aws:PrincipalArn", "arn:*", false},
+		{"ArnLike", "aws:SourceArn", "arn:aws:*:*:*:*", false},
+		{"ArnLike", "aws:SourceArn", "arn:aws:s3:::*", false},
+		{"StringLike", "aws:SourceAccount", "????????????", false},
+		{"StringLike", "aws:PrincipalOrgID", "o-*", false},
+		{"ForAnyValue:StringLike", "aws:PrincipalOrgPaths", "o-*/*", false},
+		{"StringLike", "aws:SourceVpce", "vpce-*", false},
+		// one account, bucket or organization
+		{"ArnLike", "aws:PrincipalArn", "arn:aws:iam::123456789012:*", true},
+		{"ArnLike", "aws:SourceArn", "arn:aws:sns:*:123456789012:*", true},
+		{"ArnLike", "aws:SourceArn", "arn:aws:s3:::my-bucket", true},
+		{"StringLike", "aws:PrincipalArn", "arn:aws:iam::123456789012*", true},
+		{"ForAnyValue:StringLike", "aws:PrincipalOrgPaths", "o-myorg/*", true},
+		{"StringLike", "aws:PrincipalOrgID", "o-myorg", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.op+" "+tc.key+" "+tc.value, func(t *testing.T) {
+			assert.Equal(t, tc.want, hasSourceScopingCondition(map[string]any{tc.op: map[string]any{tc.key: tc.value}}))
+		})
+	}
 }

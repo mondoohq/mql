@@ -852,6 +852,10 @@ private gitlab.user.personalAccessToken @defaults("name active expiresAt") {
   expiresAt time
   // When the token was last used
   lastUsedAt time
+  // IP addresses the token was last used from
+  //
+  // Null when the GitLab instance does not report them.
+  lastUsedIps []string
   // Permissions of a fine-grained token, one entry per scope
   //
   // Null for a token created with scopes rather than granular scopes.
@@ -1557,6 +1561,36 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // One of disabled, private, or enabled; empty on instances that do not report
   // it.
   modelRegistryAccessLevel string
+  // Whether commits created in the GitLab web interface are signed
+  //
+  // Reads false when the GitLab instance does not report the setting.
+  webBasedCommitSigningEnabled bool
+  // Whether GitLab warns about potentially unwanted characters
+  //
+  // The warning marks invisible and bidirectional Unicode characters, which
+  // can make code look different from what it does. Reads false when the
+  // GitLab instance does not report the setting.
+  unwantedCharactersWarningEnabled bool
+  // Whether GitLab Duo flows can run in the project
+  //
+  // Reads false when the project's license does not include GitLab Duo
+  // features, or when the GitLab instance does not report the setting.
+  duoRemoteFlowsEnabled bool
+  // Whether pipelines of other projects can read the security policies here
+  //
+  // Applies to a security policy project: when enabled, users and tokens get
+  // read-only access to its policy configuration, which the projects it
+  // governs need to enforce the policies. Reads false when the GitLab
+  // instance does not report the setting.
+  securityPolicyPipelineAccessEnabled bool
+  // Hash algorithm of the Git repository
+  //
+  // Either sha1 or sha256. Empty on instances that do not report it.
+  repositoryObjectFormat string
+  // Maximum number of pipelines that run in parallel per merge train
+  //
+  // Null on instances that do not report it.
+  maxPipelinesPerMergeTrain int
   // Approval rules for the project
   //
   // Null when the edition does not include merge request approvals.
@@ -3716,6 +3750,10 @@ private gitlab.group.enterpriseAccessToken @defaults("name active expiresAt last
   //
   // Null when the token has never been used.
   lastUsedAt time
+  // IP addresses the token was last used from
+  //
+  // Null when the GitLab instance does not report them.
+  lastUsedIps []string
   // User the token authenticates as
   user() gitlab.user
   // Permissions of a fine-grained token, one entry per scope
@@ -4483,6 +4521,10 @@ private gitlab.user.impersonationToken @defaults("name active expiresAt") {
   expiresAt time
   // Time the token was last used
   lastUsedAt time
+  // IP addresses the token was last used from
+  //
+  // Null when the GitLab instance does not report them.
+  lastUsedIps []string
 }
 
 // GitLab attestation signing certificate

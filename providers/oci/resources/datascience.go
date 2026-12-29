@@ -164,6 +164,68 @@ type mqlOciAiDataScienceNotebookSessionInternal struct {
 	cacheProjectID         string
 	cacheSubnetID          string
 	cachePrivateEndpointID string
+	ingress                ociRetryLazy[*datascience.NotebookSessionIngressConfigDetails]
+}
+
+// getIngress reads what can connect to the session, which the listing leaves
+// out. It is nil for a session without ingress settings.
+func (o *mqlOciAiDataScienceNotebookSession) getIngress() (*datascience.NotebookSessionIngressConfigDetails, error) {
+	return o.ingress.get(func() (*datascience.NotebookSessionIngressConfigDetails, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		svc, err := conn.DataScienceClient(ociRegionFromOCID(o.Id.Data))
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetNotebookSession(context.Background(), datascience.GetNotebookSessionRequest{
+			NotebookSessionId: new(o.Id.Data),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return resp.NotebookSessionIngressConfigDetails, nil
+	})
+}
+
+func (o *mqlOciAiDataScienceNotebookSession) sshPublicKeys() ([]any, error) {
+	ingress, err := o.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return notebookSshPublicKeys(ingress), nil
+}
+
+func (o *mqlOciAiDataScienceNotebookSession) portMappings() (map[string]any, error) {
+	ingress, err := o.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return notebookPortMappings(ingress), nil
+}
+
+func notebookSshPublicKeys(ingress *datascience.NotebookSessionIngressConfigDetails) []any {
+	res := []any{}
+	if ingress == nil {
+		return res
+	}
+	for _, u := range ingress.SshUsers {
+		if key := stringValue(u.PubKey); key != "" {
+			res = append(res, key)
+		}
+	}
+	return res
+}
+
+func notebookPortMappings(ingress *datascience.NotebookSessionIngressConfigDetails) map[string]any {
+	res := map[string]any{}
+	if ingress == nil {
+		return res
+	}
+	for _, m := range ingress.PortMappings {
+		if m.Route != nil && m.Port != nil {
+			res[*m.Route] = int64(*m.Port)
+		}
+	}
+	return res
 }
 
 func initOciAiDataScienceNotebookSession(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
