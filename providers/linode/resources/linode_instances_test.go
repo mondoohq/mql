@@ -152,15 +152,15 @@ func TestInstanceInternetReachable(t *testing.T) {
 	r, calls := testRoot(t, apiRoutes{
 		"/linode/instances": page(
 			inst(1, `"172.105.44.9","192.168.139.21"`, `"2600:3c01::1/128"`), // public, no firewall
-			inst(2, `"172.105.44.10"`, `null`),                                                 // public, closed firewall
-			inst(3, `"172.105.44.11"`, `null`),                                                 // public, firewall open on SSH
-			inst(4, `"172.105.44.12"`, `null`),                                                 // public, only a disabled firewall
-			inst(5, `"192.168.139.22"`, `null`),                                                // private only, no firewall
-			inst(6, `"172.105.44.13"`, `null`),                                                 // public, firewall with ACCEPT policy
-			inst(7, `"172.105.44.14"`, `null`),                                                 // public, a closed and an open firewall
-			inst(8, `"10.0.0.8"`, `"2600:3c01::8/128"`),                                        // public IPv6 only, no firewall
-			inst(9, `"172.105.44.15"`, `null`),                                                 // public, closed firewall on its interface
-			inst(10, `"172.105.44.16"`, `null`),                                                // public, a disabled open and an enabled closed firewall
+			inst(2, `"172.105.44.10"`, `null`),                               // public, closed firewall
+			inst(3, `"172.105.44.11"`, `null`),                               // public, firewall open on SSH
+			inst(4, `"172.105.44.12"`, `null`),                               // public, only a disabled firewall
+			inst(5, `"192.168.139.22"`, `null`),                              // private only, no firewall
+			inst(6, `"172.105.44.13"`, `null`),                               // public, firewall with ACCEPT policy
+			inst(7, `"172.105.44.14"`, `null`),                               // public, a closed and an open firewall
+			inst(8, `"10.0.0.8"`, `"2600:3c01::8/128"`),                      // public IPv6 only, no firewall
+			inst(9, `"172.105.44.15"`, `null`),                               // public, closed firewall on its interface
+			inst(10, `"172.105.44.16"`, `null`),                              // public, a disabled open and an enabled closed firewall
 		),
 		"/networking/firewalls": page(
 			fw(20, "enabled", "DROP", officeSSH, linode(2)+","+linode(7)),
