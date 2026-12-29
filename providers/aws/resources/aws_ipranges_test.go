@@ -76,23 +76,27 @@ func TestAddressesInPrefixes(t *testing.T) {
 	// Measured: an AWS account, 2026-12-25. A records to an address inside
 	// 52.47.0.0/16, to 8.8.8.8 and to a 10.0.0.0/8 address: awsAddresses
 	// returned only the first.
-	// Synthetic: the IPv6 values, the neighbouring /16, the host name and the
-	// empty value; no AAAA record was measured.
+	// Measured: an AWS account, 2026-12-28. An AAAA record in expanded
+	// upper-case spelling comes back from Route 53 as it was typed, while EC2
+	// returns the same address compressed and in lower case.
+	// Synthetic: the other IPv6 values, the neighbouring /16, the host name and
+	// the empty value.
 	prefixes := []netip.Prefix{
 		netip.MustParsePrefix("52.47.0.0/16"),
 		netip.MustParsePrefix("2a05:d000::/25"),
 	}
 	got := addressesInPrefixes([]string{
-		"52.47.1.1",       // inside
-		"52.48.0.1",       // next /16
-		"10.0.0.1",        // private
-		"8.8.8.8",         // public, not AWS
-		"2a05:d012::1",    // inside the IPv6 prefix
+		"52.47.1.1",    // inside
+		"52.48.0.1",    // next /16
+		"10.0.0.1",     // private
+		"8.8.8.8",      // public, not AWS
+		"2a05:d012::1", // inside the IPv6 prefix
+		"2A05:D012:0B1B:8200:24B0:70AD:FD01:E4AE",
 		"2001:db8::1",     // outside
 		"www.example.com", // not an address
 		"",
 	}, prefixes)
-	assert.Equal(t, []string{"52.47.1.1", "2a05:d012::1"}, got)
+	assert.Equal(t, []string{"52.47.1.1", "2a05:d012::1", "2a05:d012:b1b:8200:24b0:70ad:fd01:e4ae"}, got)
 	assert.Empty(t, addressesInPrefixes(nil, prefixes))
 	assert.Empty(t, addressesInPrefixes([]string{"52.47.1.1"}, nil))
 }

@@ -92,7 +92,9 @@ func fetchAwsIpRanges(ctx context.Context, client *http.Client, endpoint string)
 }
 
 // addressesInPrefixes returns the values that parse as an IP address and lie
-// inside one of the prefixes, in their original order and spelling.
+// inside one of the prefixes, in their original order. Route 53 keeps an IPv6
+// value as it was typed, and every other AWS API returns the compressed
+// lower-case form, so the result uses that form and compares equal to them.
 func addressesInPrefixes(values []string, prefixes []netip.Prefix) []string {
 	res := []string{}
 	for _, v := range values {
@@ -103,7 +105,7 @@ func addressesInPrefixes(values []string, prefixes []netip.Prefix) []string {
 		addr = addr.Unmap()
 		for _, p := range prefixes {
 			if p.Contains(addr) {
-				res = append(res, v)
+				res = append(res, addr.String())
 				break
 			}
 		}
