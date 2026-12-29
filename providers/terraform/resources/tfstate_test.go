@@ -548,3 +548,76 @@ func TestTerraformState_NullModulesAndResourcesDoNotPanic(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, modules, 2)
 }
+
+// newRuntimeForStateFile builds a runtime over a real state connection reading
+// a fixture file.
+func newRuntimeForStateFile(t *testing.T, path string) *plugin.Runtime {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return newRuntimeForStateJSON(t, string(data))
+}
+
+// Measured: the raw state files Terraform v1.17.3 and OpenTofu v1.13.14 wrote
+// for connection/testdata/rawstate/config, and the `show -json` output of the
+// same state (see connection/rawstate_test.go).
+func TestTerraformState_SerialAndLineage(t *testing.T) {
+	dir := filepath.Join("..", "connection", "testdata", "rawstate")
+	tests := []struct {
+		file    string
+		serial  any
+		lineage any
+		format  string
+	}{
+		{"terraform/apply2.tfstate", int64(17), "3653b7d4-eff9-4139-fa15-ae1f58804a13", "4"},
+		{"opentofu/apply2.tfstate", int64(3), "e6ee966f-5edb-618f-0227-1c7e82936506", "4"},
+		{"terraform/apply2.show.json", nil, nil, "1.0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file, func(t *testing.T) {
+			rt := newRuntimeForStateFile(t, filepath.Join(dir, tc.file))
+			obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			state := obj.(*mqlTerraformState)
+			assert.Equal(t, tc.format, state.GetFormatVersion().Data)
+
+			serial := state.GetSerial()
+			require.NoError(t, serial.Error)
+			lineage := state.GetLineage()
+			require.NoError(t, lineage.Error)
+			if tc.serial == nil {
+				assert.True(t, serial.IsNull(), "serial must be null for the show form")
+				assert.True(t, lineage.IsNull(), "lineage must be null for the show form")
+				return
+			}
+			assert.Equal(t, tc.serial, serial.Data)
+			assert.Equal(t, tc.lineage, lineage.Data)
+		})
+	}
+}
+
+// Measured: aws.tfstate from `terraform apply` (Terraform v1.17.3, hashicorp/aws
+// v6.75.0) against a local AWS emulator (see connection/rawstate_test.go).
+func TestTerraformStateResource_ObjectIdAndArn(t *testing.T) {
+	rt := newRuntimeForStateFile(t, filepath.Join("..", "connection", "testdata", "rawstate", "aws", "aws.tfstate"))
+	obj, err := NewResource(rt, "terraform.state", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	list, err := obj.(*mqlTerraformState).resources()
+	require.NoError(t, err)
+
+	byAddress := map[string]*mqlTerraformStateResource{}
+	for _, r := range list {
+		res := r.(*mqlTerraformStateResource)
+		byAddress[res.Address.Data] = res
+	}
+
+	role := byAddress["aws_iam_role.app"]
+	require.NotNil(t, role)
+	assert.Equal(t, "fixture-app", role.GetObjectId().Data)
+	assert.Equal(t, "arn:aws:iam::123456789012:role/fixture-app", role.GetArn().Data)
+
+	attachment := byAddress["aws_iam_role_policy_attachment.app"]
+	require.NotNil(t, attachment)
+	assert.Equal(t, "fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs", attachment.GetObjectId().Data)
+	assert.True(t, attachment.GetArn().IsNull(), "a resource with no arn attribute has a null arn")
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -17,11 +18,21 @@ import (
 
 // This is designed around https://developer.hashicorp.com/terraform/internals/json-format
 // NOTE: it is very similar to the plan file format, but not exactly the same.
+// A raw state file is read into the same structure (rawstate.go).
 
 type State struct {
 	FormatVersion    string       `json:"format_version,omitempty"`
 	TerraformVersion string       `json:"terraform_version,omitempty"`
 	Values           *StateValues `json:"values,omitempty"`
+
+	// Serial and Lineage are recorded only in a raw state file; the
+	// `terraform show -json` form has neither, and they stay nil.
+	//
+	// Serial counts the writes of one state. Lineage is set when the state is
+	// created and kept by every write, so two files with the same lineage are
+	// versions of the same state, and the higher serial is the later one.
+	Serial  *int64  `json:"-"`
+	Lineage *string `json:"-"`
 }
 
 // StateValues is the representation of resolved values
@@ -99,14 +110,23 @@ func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) 
 	if err != nil {
 		return nil, err
 	}
-	// Reject encrypted and raw state files up front. Both decode cleanly into an
-	// empty State, which would scan as a state file holding zero resources.
-	if err := validateStateDocument(data); err != nil {
+	// Reject encrypted and unknown documents up front. Both decode cleanly into
+	// an empty State, which would scan as a state file holding zero resources.
+	kind, err := validateStateDocument(data)
+	if err != nil {
 		return nil, err
 	}
-	err = json.Unmarshal(data, &tfState)
-	if err != nil {
-		return nil, classifyDecodeError(err)
+	if kind == documentNativeState {
+		raw, err := parseRawState(data)
+		if err != nil {
+			return nil, err
+		}
+		tfState = *raw
+	} else {
+		err = json.Unmarshal(data, &tfState)
+		if err != nil {
+			return nil, classifyDecodeError(err)
+		}
 	}
 	tfState.dropNullEntries()
 
@@ -182,4 +202,43 @@ func (s *State) providerAddresses() []string {
 	collect(s.Values.RootModule)
 	s.Values.RootModule.WalkChildModules(collect)
 	return res
+}
+
+// ObjectID is the provider's id of the object a state resource stands for: its
+// `id` attribute. It is nil when the resource has no `id` attribute or the
+// attribute is not a string.
+func (r *Resource) ObjectID() *string {
+	return stringAttribute(r.AttributeValues, "id")
+}
+
+// ARN is the Amazon Resource Name of the object a resource of the AWS provider
+// stands for: its `arn` attribute. It is nil for a resource of another
+// provider, and for an AWS resource that has no `arn` attribute (such as
+// `aws_iam_role_policy_attachment`) or whose `arn` is not an ARN.
+func (r *Resource) ARN() *string {
+	if providerType(r.ProviderName) != "aws" {
+		return nil
+	}
+	arn := stringAttribute(r.AttributeValues, "arn")
+	if arn == nil || !strings.HasPrefix(*arn, "arn:") {
+		return nil
+	}
+	return arn
+}
+
+// providerType is the type of a provider in a source address:
+// `registry.terraform.io/hashicorp/aws` gives `aws`.
+func providerType(source string) string {
+	if i := strings.LastIndexByte(source, '/'); i >= 0 {
+		return source[i+1:]
+	}
+	return source
+}
+
+func stringAttribute(values map[string]any, name string) *string {
+	s, ok := values[name].(string)
+	if !ok || s == "" {
+		return nil
+	}
+	return &s
 }
