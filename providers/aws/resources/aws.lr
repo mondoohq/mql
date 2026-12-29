@@ -33205,9 +33205,9 @@ private aws.glue.mlTransform @defaults("name status region") {
   glueVersion string
   // IAM role that the transform runs with
   iamRole() aws.iam.role
-  // Encryption mode of the user data: DISABLED or SSE-KMS
+  // Encryption mode of the user data: DISABLED or SSEKMS
   //
-  // Null when the transform has no encryption settings.
+  // Null when the transform has no encryption settings. The AWS documentation writes the second value as SSE-KMS.
   userDataEncryptionMode string
   // KMS key that encrypts the user data
   kmsKey() aws.kms.key

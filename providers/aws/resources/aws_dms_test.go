@@ -20,12 +20,13 @@ func TestDmsEndpointSecuritySettings(t *testing.T) {
 		neptune  any
 		redis    any
 	}{
-		// Synthetic: a MongoDB endpoint without authentication; no target showed this.
+		// Measured: MongoDB, Neptune and Redis endpoints before and after the setting was changed, eu-west-3, 2026-12-29.
 		{"mongodb", dmstypes.Endpoint{MongoDbSettings: &dmstypes.MongoDbSettings{AuthType: dmstypes.AuthTypeValueNo}}, "no", nil, nil},
-		// Synthetic: a Neptune endpoint with IAM authorization off; no target showed this.
+		{"mongodb with password", dmstypes.Endpoint{MongoDbSettings: &dmstypes.MongoDbSettings{AuthType: dmstypes.AuthTypeValuePassword}}, "password", nil, nil},
 		{"neptune", dmstypes.Endpoint{NeptuneSettings: &dmstypes.NeptuneSettings{IamAuthEnabled: aws.Bool(false)}}, nil, false, nil},
-		// Synthetic: a Redis endpoint in plain text; no target showed this.
+		{"neptune with iam", dmstypes.Endpoint{NeptuneSettings: &dmstypes.NeptuneSettings{IamAuthEnabled: aws.Bool(true)}}, nil, true, nil},
 		{"redis", dmstypes.Endpoint{RedisSettings: &dmstypes.RedisSettings{SslSecurityProtocol: dmstypes.SslSecurityProtocolValuePlaintext}}, nil, nil, "plaintext"},
+		{"redis with tls", dmstypes.Endpoint{RedisSettings: &dmstypes.RedisSettings{SslSecurityProtocol: dmstypes.SslSecurityProtocolValueSslEncryption}}, nil, nil, "ssl-encryption"},
 		// Synthetic: settings that leave the value out, and an engine without any; no target showed this.
 		{"unset", dmstypes.Endpoint{MongoDbSettings: &dmstypes.MongoDbSettings{}, NeptuneSettings: &dmstypes.NeptuneSettings{}, RedisSettings: &dmstypes.RedisSettings{}}, nil, nil, nil},
 		{"other engine", dmstypes.Endpoint{}, nil, nil, nil},

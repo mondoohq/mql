@@ -13,24 +13,26 @@ import (
 )
 
 func TestGlueMlTransform(t *testing.T) {
-	// Synthetic: a transform with encrypted user data, and one without encryption settings; no target showed this.
+	// Measured: `aws glue get-ml-transforms` returns the mode as SSEKMS for a transform created with SSE-KMS, eu-west-3, 2026-12-29.
+	// Synthetic: the other values.
 	encrypted, err := newMqlAwsGlueMlTransform(testRuntime(), "us-gov-west-1", "123456789012", glue_types.MLTransform{
 		TransformId: aws.String("tfm-1"), Name: aws.String("match"), Role: aws.String("glue-role"), Status: glue_types.TransformStatusTypeReady,
 		TransformEncryption: &glue_types.TransformEncryption{
 			TaskRunSecurityConfigurationName: aws.String("sec"),
 			MlUserDataEncryption: &glue_types.MLUserDataEncryption{
-				MlUserDataEncryptionMode: glue_types.MLUserDataEncryptionModeStringSsekms, KmsKeyId: aws.String("alias/glue"),
+				MlUserDataEncryptionMode: "SSEKMS", KmsKeyId: aws.String("alias/glue"),
 			},
 		},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "arn:aws-us-gov:glue:us-gov-west-1:123456789012:mlTransform/tfm-1", encrypted.Arn.Data)
 	assert.Equal(t, encrypted.Arn.Data, encrypted.MqlID())
-	assert.Equal(t, "SSE-KMS", encrypted.UserDataEncryptionMode.Data)
+	assert.Equal(t, "SSEKMS", encrypted.UserDataEncryptionMode.Data)
 	assert.Equal(t, "alias/glue", encrypted.cacheKmsKeyId)
 	assert.Equal(t, "sec", encrypted.cacheSecurityConfigurationName)
 	assert.Equal(t, "glue-role", encrypted.cacheRole)
 
+	// Measured: a transform created without encryption settings has none, eu-west-3, 2026-12-29.
 	plain, err := newMqlAwsGlueMlTransform(testRuntime(), "us-east-1", "123456789012", glue_types.MLTransform{TransformId: aws.String("tfm-2")})
 	require.NoError(t, err)
 	assert.True(t, plain.UserDataEncryptionMode.IsNull(), "no settings is not the same as DISABLED")

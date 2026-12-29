@@ -454,7 +454,8 @@ func TestLoadbalancerDesyncMitigationMode(t *testing.T) {
 		answer any
 		want   string
 	}{
-		// Synthetic: the documented attribute of each family, and an answer without it; no target showed this.
+		// Measured: a Classic and an Application Load Balancer, eu-west-3, 2026-12-29. A Network Load Balancer has no such attribute.
+		// Synthetic: a classic answer without the attribute; no target showed this.
 		{"classic", classic, v1Output(elbv1types.AdditionalAttribute{Key: aws.String("elb.http.desyncmitigationmode"), Value: aws.String("monitor")}), "monitor"},
 		{"application", v2, v2Output(elbtypes.LoadBalancerAttribute{Key: aws.String("routing.http.desync_mitigation_mode"), Value: aws.String("strictest")}), "strictest"},
 		{"classic without the attribute", classic, v1Output(), ""},

@@ -39,7 +39,8 @@ func TestLightsailSnapshotArgs(t *testing.T) {
 }
 
 func TestLightsailStaticIps(t *testing.T) {
-	// Synthetic: two pages, an attached and a free address; no target showed this.
+	// Measured: one address that was free, then attached to an instance, eu-west-3, 2026-12-29.
+	// Synthetic: two pages, and the names.
 	rt := testRuntime()
 	rt.Connection = stubAwsConn(t, func(params any) (any, error) {
 		switch in := params.(type) {

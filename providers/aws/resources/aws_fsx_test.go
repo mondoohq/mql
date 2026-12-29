@@ -32,6 +32,10 @@ func TestFsxDeployment(t *testing.T) {
 		{"openzfs", fsxtypes.FileSystem{OpenZFSConfiguration: &fsxtypes.OpenZFSFileSystemConfiguration{
 			DeploymentType: fsxtypes.OpenZFSDeploymentTypeSingleAz2, CopyTagsToBackups: aws.Bool(true), CopyTagsToVolumes: aws.Bool(false),
 		}}, "SINGLE_AZ_2", true, false},
+		// Measured: an OpenZFS file system with copied tags, eu-west-3, 2026-12-29.
+		{"openzfs in one zone", fsxtypes.FileSystem{OpenZFSConfiguration: &fsxtypes.OpenZFSFileSystemConfiguration{
+			DeploymentType: fsxtypes.OpenZFSDeploymentTypeSingleAz1, CopyTagsToBackups: aws.Bool(true), CopyTagsToVolumes: aws.Bool(true),
+		}}, "SINGLE_AZ_1", true, true},
 		{"no configuration", fsxtypes.FileSystem{}, nil, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

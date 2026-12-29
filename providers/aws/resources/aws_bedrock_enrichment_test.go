@@ -185,7 +185,7 @@ func TestBedrockPromptCustomerEncryptionKey(t *testing.T) {
 		})
 		return (&mqlAwsBedrockPrompt{MqlRuntime: rt, Region: setString("us-east-1"), Id: setString("PROMPT1")}).GetCustomerEncryptionKey()
 	}
-	// Synthetic: a prompt with the AWS owned key; no target showed this.
+	// Measured: a prompt without a customer key, eu-west-3, 2026-12-29.
 	got := read(t, &bedrockagent.GetPromptOutput{})
 	require.NoError(t, got.Error)
 	assert.True(t, got.IsNull())

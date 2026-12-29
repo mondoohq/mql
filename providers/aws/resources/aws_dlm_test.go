@@ -16,7 +16,8 @@ import (
 )
 
 func TestDlmResourceTypes(t *testing.T) {
-	// Synthetic: a custom policy, a default policy, and none; no target showed this.
+	// Measured: a custom policy for volumes, eu-west-3, 2026-12-29.
+	// Synthetic: a default policy, and none; no target showed this.
 	assert.Equal(t, []any{"VOLUME"}, dlmResourceTypes(&dlmtypes.PolicyDetails{ResourceTypes: []dlmtypes.ResourceTypeValues{dlmtypes.ResourceTypeValuesVolume}}))
 	assert.Equal(t, []any{"INSTANCE"}, dlmResourceTypes(&dlmtypes.PolicyDetails{ResourceType: dlmtypes.ResourceTypeValuesInstance}))
 	assert.Equal(t, []any{}, dlmResourceTypes(nil))

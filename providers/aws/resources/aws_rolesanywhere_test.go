@@ -50,7 +50,8 @@ func TestRolesanywhereTrustAnchorSource(t *testing.T) {
 }
 
 func TestRolesanywhereProfile(t *testing.T) {
-	// Synthetic: a profile with an inline session policy, and one without; no target showed this.
+	// Measured: a profile of 3600 seconds without a session policy, then with one statement, eu-west-3, 2026-12-29.
+	// Synthetic: the ARNs and the action.
 	profile, err := newMqlAwsRolesanywhereProfile(testRuntime(), "us-east-1", ratypes.ProfileDetail{
 		ProfileArn: aws.String("arn:aws:rolesanywhere:us-east-1:123456789012:profile/1"), DurationSeconds: aws.Int32(3600), Enabled: aws.Bool(true),
 		SessionPolicy: aws.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}]}`),

@@ -104,7 +104,7 @@ func TestCloudfrontOriginGroups(t *testing.T) {
 	require.Len(t, group.Origins.Data, 2)
 	assert.Same(t, origins[1], group.Origins.Data[0], "the primary origin is first")
 
-	// Synthetic: a distribution without origin groups; no target showed this.
+	// Measured: a distribution without origin groups, eu-west-3, 2026-12-29.
 	none, err := cloudfrontOriginGroups(rt, distribution, nil, origins)
 	require.NoError(t, err)
 	assert.Equal(t, []any{}, none)

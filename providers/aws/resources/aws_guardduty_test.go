@@ -258,7 +258,8 @@ func TestGuarddutyDetectorAdministrator(t *testing.T) {
 		assert.Equal(t, 1, calls)
 	})
 
-	// Synthetic: a standalone account, answered with and without an empty record; no target showed this.
+	// Measured: an account without an administrator reads as null, eu-west-3, 2026-12-29.
+	// Synthetic: the answer with an empty record.
 	for name, admin := range map[string]*types.Administrator{"absent": nil, "empty": {}} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
