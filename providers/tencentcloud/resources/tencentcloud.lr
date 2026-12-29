@@ -972,7 +972,8 @@ tencentcloud.cos {
 // `tencentcloud.cos.bucket(name: "logs-1250000000")`. Exposes the ACL grants
 // and the canned ACL they amount to, the bucket policy and whether it grants
 // anonymous access, versioning, default server-side encryption and its KMS key,
-// and access logging.
+// access logging, CORS rules, static website hosting, hotlink protection,
+// replication, and lifecycle rules.
 tencentcloud.cos.bucket @defaults("name region") {
   // Bucket name, including the appId suffix
   name string
@@ -1018,6 +1019,57 @@ tencentcloud.cos.bucket @defaults("name region") {
   logTargetBucket() tencentcloud.cos.bucket
   // Object key prefix of the access logs
   logPrefix() string
+  // Cross-origin resource sharing (CORS) rules, empty when the bucket has none
+  //
+  // Each rule is a dict with id, allowedOrigins, allowedMethods,
+  // allowedHeaders, exposeHeaders, and maxAgeSeconds. maxAgeSeconds is null
+  // when the rule sets none or sets zero.
+  corsRules() []dict
+  // Whether a CORS rule allows every origin
+  //
+  // True when a rule lists `*` as an allowed origin. A wildcard inside a
+  // host name, such as `https://*.example.com`, does not count.
+  corsAllowsAnyOrigin() bool
+  // Whether static website hosting is enabled
+  websiteEnabled() bool
+  // Whether hotlink protection, which checks the Referer header of requests, is enabled
+  refererEnabled() bool
+  // Type of the hotlink protection list, empty when none is configured
+  //
+  // Values include White-List (only the listed domains may link) and
+  // Black-List (the listed domains may not link).
+  refererType() string
+  // Domains on the hotlink protection list
+  refererDomains() []string
+  // Whether requests without a Referer header are served
+  //
+  // True when hotlink protection is off, since no request is checked then.
+  // With hotlink protection on, true only when the configuration allows an
+  // empty referer.
+  emptyRefererAllowed() bool
+  // Whether a replication rule is enabled
+  replicationEnabled() bool
+  // Replication rules, empty when the bucket has none
+  //
+  // Each rule is a dict with id, status (Enabled or Disabled), priority,
+  // prefix, destinationBucketName, destinationRegion, and
+  // destinationStorageClass. destinationBucketName names the destination
+  // even when it belongs to another account.
+  replicationRules() []dict
+  // Buckets of this account that the replication rules name as destination
+  //
+  // A destination in another account, or in a region outside the regions
+  // option, is not listed here. The destinationBucketName of
+  // replicationRules still names it.
+  replicationDestinationBuckets() []tencentcloud.cos.bucket
+  // Lifecycle rules, empty when the bucket has none
+  //
+  // Each rule is a dict with id, status (Enabled or Disabled), prefix,
+  // expirationDays, expirationDate, transitions,
+  // noncurrentVersionExpirationDays, and abortIncompleteMultipartUploadDays.
+  // An age that the rule does not set is null. transitions is a list of
+  // dicts with days, date, and storageClass.
+  lifecycleRules() []dict
 }
 
 // Tencent Cloud Load Balancer
