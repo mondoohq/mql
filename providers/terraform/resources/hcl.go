@@ -484,13 +484,13 @@ func blockEnd(block *hcl.Block) hcl.Pos {
 	return block.DefRange.End
 }
 
-// sourceFile returns the parsed file at path, as read from disk: a scanned
-// configuration file, or a file of an installed module a root module applies.
+// sourceFile returns the parsed file at path, as read from disk.
 func sourceFile(conn *connection.Connection, path string) *hcl.File {
-	if conn.Parser() == nil {
+	parser := conn.Parser()
+	if parser == nil {
 		return nil
 	}
-	return conn.SourceFile(path)
+	return parser.Files()[path]
 }
 
 func newMqlHclBlock(runtime *plugin.Runtime, block *hcl.Block, file *hcl.File) (plugin.Resource, error) {
@@ -583,7 +583,11 @@ func (r *mqlTerraformContext) content(path string, rnge llx.Range) (string, erro
 	if parser == nil {
 		return "", errors.New("terraform.context content is not available for plan/state assets")
 	}
-	file := conn.SourceFile(conn.SourcePath(path))
+	files := parser.Files()
+	if files == nil {
+		return "", errors.New("missing terraform files in cache")
+	}
+	file := files[conn.SourcePath(path)]
 	if file == nil {
 		return "", errors.New("failed to get contents for terraform file '" + path + "'")
 	}
@@ -605,9 +609,13 @@ func (g *mqlTerraformBlock) context() (*mqlTerraformContext, error) {
 	if parser == nil {
 		return nil, errors.New("terraform block context is not available for plan/state assets")
 	}
-	// The files are keyed by their path on disk; only the reported path is the
-	// one in the repository.
-	file := conn.SourceFile(block.DefRange.Filename)
+	files := parser.Files()
+	if files == nil {
+		return nil, errors.New("missing terraform files in cache")
+	}
+	// The parser's files are keyed by their path on disk; only the reported
+	// path is the one in the repository.
+	file := files[block.DefRange.Filename]
 	if file == nil {
 		return nil, errors.New("failed to get contents for terraform file '" + block.DefRange.Filename + "'")
 	}

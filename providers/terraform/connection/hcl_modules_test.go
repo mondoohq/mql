@@ -110,6 +110,21 @@ func blockAddresses(r *RootModule) []string {
 	return res
 }
 
+// callAddresses returns the addresses of the module calls of a root module,
+// to any depth, such as module.a and module.a.module.b.
+func callAddresses(r *RootModule) []string {
+	var res []string
+	var walk func([]*ModuleCall)
+	walk = func(calls []*ModuleCall) {
+		for _, call := range calls {
+			res = append(res, "module."+strings.Join(call.Path, ".module."))
+			walk(call.Calls)
+		}
+	}
+	walk(r.Calls)
+	return res
+}
+
 func withoutPrefix(addresses []string, prefix string) []string {
 	return slices.DeleteFunc(slices.Clone(addresses), func(a string) bool {
 		return strings.HasPrefix(a, prefix)
@@ -126,9 +141,11 @@ func TestRootModules_AddressesMatchPlan(t *testing.T) {
 	type root struct {
 		dir  string
 		plan string
-		// notComputable is the address prefix of a module the configuration
-		// cannot resolve, whose blocks the plan lists and the scan cannot.
-		notComputable string
+		// notRead is the address prefix of a module call whose module the
+		// scan does not read, because it is outside the scanned directory or
+		// not part of the repository (a registry module, installed or not).
+		// The plan lists its blocks; the root module lists only the call.
+		notRead string
 	}
 	tests := []struct {
 		name  string
@@ -149,7 +166,7 @@ func TestRootModules_AddressesMatchPlan(t *testing.T) {
 		},
 		{
 			name: "one root of two scanned alone, its module outside the scan", scan: "two-roots/live/prod", tools: []string{"terraform", "tofu"},
-			roots: []root{{dir: ".", plan: "two-roots_live_prod", notComputable: "module.app."}},
+			roots: []root{{dir: ".", plan: "two-roots_live_prod", notRead: "module.app."}},
 		},
 		{
 			name: "nested module", scan: "nested", tools: []string{"terraform", "tofu"},
@@ -161,15 +178,15 @@ func TestRootModules_AddressesMatchPlan(t *testing.T) {
 		},
 		{
 			name: "registry module without modules.json", scan: "registry", tools: []string{"terraform", "tofu"},
-			roots: []root{{dir: ".", plan: "registry", notComputable: "module.registry."}},
+			roots: []root{{dir: ".", plan: "registry", notRead: "module.registry."}},
 		},
 		{
 			name: "registry module installed by terraform init", scan: "registry-init-terraform", tools: []string{"terraform"},
-			roots: []root{{dir: ".", plan: "registry"}},
+			roots: []root{{dir: ".", plan: "registry", notRead: "module.registry."}},
 		},
 		{
 			name: "registry module installed by tofu init", scan: "registry-init-tofu", tools: []string{"tofu"},
-			roots: []root{{dir: ".", plan: "registry"}},
+			roots: []root{{dir: ".", plan: "registry", notRead: "module.registry."}},
 		},
 		{
 			// The default rule misses live/staging, which tests/smoke calls,
@@ -204,12 +221,24 @@ func TestRootModules_AddressesMatchPlan(t *testing.T) {
 				for _, r := range tc.roots {
 					configured, changed := readPlanAddresses(t, tool, r.plan)
 					want := configured
-					if r.notComputable != "" {
-						want = withoutPrefix(configured, r.notComputable)
-						require.NotEqual(t, configured, want, "the plan lists blocks of the unresolved module")
+					if r.notRead != "" {
+						want = withoutPrefix(configured, r.notRead)
+						require.NotEqual(t, configured, want, "the plan lists blocks of the module that is not read")
 					}
-					got := blockAddresses(rootByDir(t, conn, r.dir))
+					rm := rootByDir(t, conn, r.dir)
+					got := blockAddresses(rm)
 					assert.Equal(t, want, got, "root %s", r.dir)
+					// A plan address the root module does not list lies below
+					// one of its module calls.
+					calls := callAddresses(rm)
+					for _, a := range configured {
+						if slices.Contains(got, a) {
+							continue
+						}
+						assert.True(t, slices.ContainsFunc(calls, func(c string) bool {
+							return strings.HasPrefix(a, c+".")
+						}), "root %s: %s is below none of the module calls %v", r.dir, a, calls)
+					}
 					// Every change of the plan is an instance of a configured
 					// block. The changes are not the full list: a data source
 					// read while planning and a module with count = 0 have none.
@@ -273,7 +302,7 @@ func TestRootModules_ModuleCalls(t *testing.T) {
 		assert.Equal(t, "vancluever/module/null", call.Source)
 		assert.Equal(t, "2.0.2", call.Version)
 		assert.Empty(t, call.Dir)
-		assert.False(t, call.Resolved())
+		assert.Empty(t, call.Calls)
 	})
 
 	for _, scan := range []string{"registry-init-terraform", "registry-init-tofu"} {
@@ -283,8 +312,25 @@ func TestRootModules_ModuleCalls(t *testing.T) {
 			require.NotNil(t, call)
 			assert.Equal(t, ModuleCallInstalled, call.Resolution)
 			assert.Equal(t, filepath.Join(conn.RootDir(), ".terraform", "modules", "registry"), call.Dir)
-			// The installed module's files are read for the root module and
-			// stay out of the scanned configuration.
+			require.NotNil(t, call.Record)
+			assert.True(t, strings.HasSuffix(call.Record.SourceAddr, "/vancluever/module/null"), call.Record.SourceAddr)
+		})
+	}
+
+	// The fixtures keep the module init installed, with its examples/basic.
+	// Like the rest of the scan, the root module walk does not read them: one
+	// root module, its installed call with no calls below it, and only the
+	// root's own block.
+	for _, scan := range []string{"registry-init-terraform", "registry-init-tofu"} {
+		t.Run("an installed module is not read: "+scan, func(t *testing.T) {
+			conn := newRootModulesConnection(t, filepath.Join(rootModulesTestdata, scan), "")
+			require.Equal(t, []string{"."}, rootDirs(conn))
+			root := rootByDir(t, conn, ".")
+			call := findCall(root.Calls, "registry")
+			require.NotNil(t, call)
+			assert.Equal(t, ModuleCallInstalled, call.Resolution)
+			assert.Empty(t, call.Calls)
+			assert.Equal(t, []string{"null_resource.local"}, blockAddresses(root))
 			for path := range conn.Parser().Files() {
 				assert.NotContains(t, filepath.ToSlash(path), ".terraform/")
 			}

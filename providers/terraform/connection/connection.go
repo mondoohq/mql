@@ -81,15 +81,6 @@ type Connection struct {
 	rootModules     []*RootModule
 	rootModulesOnce sync.Once
 
-	// installedModules holds the parsed files of module directories that the
-	// scan does not parse itself, the modules `init` installed under
-	// .terraform/modules, by directory, with override files merged in.
-	// installedFiles holds the same files as read from disk, by path. Guarded
-	// by installedLock.
-	installedModules map[string]map[string]*hcl.File
-	installedFiles   map[string]*hcl.File
-	installedLock    sync.Mutex
-
 	// lockFileDir is the root module directory whose .terraform.lock.hcl is
 	// read. Empty for state and plan connections, which have no lock file.
 	lockFileDir  string

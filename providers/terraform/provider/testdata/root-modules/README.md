@@ -41,8 +41,9 @@ terraform show -json plan.bin | python3 -m json.tool --indent 2 > plans/terrafor
 and the same with `tofu` into `plans/tofu/`. The `registry` plans were made in
 the initialized copies.
 
-`registry-init-terraform` and `registry-init-tofu` keep what `init` wrote that
-the scan reads: `.terraform.lock.hcl`, `.terraform/modules/modules.json` and the
-module's `.tf` files under `.terraform/modules/registry`. The module's `.git`
-directory, `README.md` and `CHANGELOG.md`, and `.terraform/providers`, were
-removed.
+`registry-init-terraform` and `registry-init-tofu` keep `.terraform.lock.hcl`
+and `.terraform/modules/modules.json`, which the scan reads, and the module's
+`.tf` files under `.terraform/modules/registry` (including its
+`examples/basic`), which the scan must not read: the tests check that they add
+no root module and no block. The module's `.git` directory, `README.md` and
+`CHANGELOG.md`, and `.terraform/providers`, were removed.

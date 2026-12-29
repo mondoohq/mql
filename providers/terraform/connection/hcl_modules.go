@@ -6,7 +6,6 @@ package connection
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,14 +26,15 @@ const (
 	ModuleCallLocal ModuleCallResolution = "local"
 	// ModuleCallInstalled is a registry, git or other remote source that `init`
 	// installed: the root module's .terraform/modules/modules.json names its
-	// directory.
+	// directory. The installed files are not read: the repository does not
+	// hold them, and the scan does not parse .terraform.
 	ModuleCallInstalled ModuleCallResolution = "installed"
 	// ModuleCallNotInstalled is a remote source with no modules.json record,
 	// because `init` did not run or the record is missing. Its directory is
 	// unknown and is not guessed.
 	ModuleCallNotInstalled ModuleCallResolution = "not-installed"
-	// ModuleCallOutsideScan is a local source that names a directory outside the
-	// scanned directory. It is not read.
+	// ModuleCallOutsideScan names a directory outside the scanned directory, by
+	// a local source or a modules.json record. It is not read.
 	ModuleCallOutsideScan ModuleCallResolution = "outside-scan"
 	// ModuleCallMissing names a directory inside the scan that holds no
 	// configuration file.
@@ -64,18 +64,15 @@ type ModuleCall struct {
 	// CallerDir is the directory of the module that holds the block.
 	CallerDir string
 	// Dir is the directory the call resolves to; empty unless Resolution is
-	// ModuleCallLocal or ModuleCallInstalled.
+	// ModuleCallLocal or ModuleCallInstalled. For an installed call it is the
+	// directory modules.json records.
 	Dir        string
 	Resolution ModuleCallResolution
 	// Record is the modules.json record of an installed call; nil otherwise.
 	Record *Record
-	// Calls are the module calls of the called module.
+	// Calls are the module calls of the called module; set for local calls
+	// only.
 	Calls []*ModuleCall
-}
-
-// Resolved reports whether the directory of the call is known and was read.
-func (m *ModuleCall) Resolved() bool {
-	return m.Resolution == ModuleCallLocal || m.Resolution == ModuleCallInstalled
 }
 
 // AppliedBlock is a resource or data block as applied by one root module.
@@ -230,7 +227,8 @@ func (c *Connection) buildRootModule(dir string) *RootModule {
 			}
 			call := c.resolveModuleCall(dir, moduleDir, b, append(slices.Clone(path), b.Labels[0]), records)
 			calls = append(calls, call)
-			if !call.Resolved() {
+			// Only local modules are part of the scanned configuration.
+			if call.Resolution != ModuleCallLocal {
 				continue
 			}
 			// Terraform refuses a configuration whose modules call each other in
@@ -291,12 +289,9 @@ func (c *Connection) resolveModuleCall(rootDir, moduleDir string, b *hcl.Block, 
 		target = filepath.Join(rootDir, target)
 	}
 	target = filepath.Clean(target)
-	switch {
-	case !c.insideScan(target):
+	if !c.insideScan(target) {
 		call.Resolution = ModuleCallOutsideScan
-	case len(c.moduleDirFiles(target)) == 0:
-		call.Resolution = ModuleCallMissing
-	default:
+	} else {
 		call.Resolution = ModuleCallInstalled
 		call.Dir = target
 		call.Record = &record
@@ -348,11 +343,8 @@ func (c *Connection) insideScan(dir string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// moduleDirFiles returns the configuration files of the module in dir, with
-// override files merged in. A directory of the scanned configuration comes from
-// the parsed files. A directory the scan does not parse, a module `init`
-// installed under .terraform/modules, is read on first use and kept; its files
-// are not part of the scanned configuration.
+// moduleDirFiles returns the scanned configuration files of the module in dir,
+// with override files merged in.
 func (c *Connection) moduleDirFiles(dir string) map[string]*hcl.File {
 	dir = filepath.Clean(dir)
 	res := map[string]*hcl.File{}
@@ -361,52 +353,17 @@ func (c *Connection) moduleDirFiles(dir string) map[string]*hcl.File {
 			res[path] = f
 		}
 	}
-	if len(res) > 0 {
-		return res
-	}
-	if _, installed := dotTerraformSubdir(filepath.ToSlash(dir)); !installed {
-		return res
-	}
-
-	c.installedLock.Lock()
-	defer c.installedLock.Unlock()
-	if files, ok := c.installedModules[dir]; ok {
-		return files
-	}
-	if c.installedModules == nil {
-		c.installedModules = map[string]map[string]*hcl.File{}
-	}
-	files, raw := readModuleDir(dir, c.Dialect())
-	c.installedModules[dir] = files
-	if c.installedFiles == nil {
-		c.installedFiles = map[string]*hcl.File{}
-	}
-	maps.Copy(c.installedFiles, raw)
-	return files
+	return res
 }
 
-// SourceFile returns the file at path as read from disk: a scanned
-// configuration file, or a file of an installed module that a root module
-// applies. It returns nil for any other path.
-func (c *Connection) SourceFile(path string) *hcl.File {
-	if c.parsed != nil {
-		if f := c.parsed.Files()[path]; f != nil {
-			return f
-		}
-	}
-	c.installedLock.Lock()
-	defer c.installedLock.Unlock()
-	return c.installedFiles[path]
-}
-
-// ModuleDirs returns the directories of the module calls a root module
-// resolved, to any depth.
+// ModuleDirs returns the directories of the local module calls of a root
+// module, to any depth.
 func (r *RootModule) ModuleDirs() []string {
 	var res []string
 	var walk func([]*ModuleCall)
 	walk = func(calls []*ModuleCall) {
 		for _, call := range calls {
-			if call.Resolved() {
+			if call.Resolution == ModuleCallLocal {
 				res = append(res, call.Dir)
 			}
 			walk(call.Calls)
@@ -414,36 +371,6 @@ func (r *RootModule) ModuleDirs() []string {
 	}
 	walk(r.Calls)
 	return res
-}
-
-// readModuleDir parses the configuration files of one module directory, the
-// files the dialect reads. It returns them with override files merged in, and
-// as read from disk.
-func readModuleDir(dir string, dialect Dialect) (merged, raw map[string]*hcl.File) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		log.Debug().Err(err).Str("dir", dir).Msg("cannot read terraform module directory")
-		return map[string]*hcl.File{}, map[string]*hcl.File{}
-	}
-	var paths []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			paths = append(paths, filepath.Join(dir, e.Name()))
-		}
-	}
-	loader := NewHCLFileLoader()
-	for _, path := range resolveConfigFiles(paths, dialect).Configs {
-		if err := loader.ParseHclFile(path); err != nil {
-			log.Warn().Err(err).Str("path", path).Msg("could not parse file of an installed terraform module; skipping")
-		}
-	}
-	files := map[string]*hcl.File{}
-	for path, f := range loader.GetParser().Files() {
-		if f != nil {
-			files[path] = f
-		}
-	}
-	return mergeOverrideFiles(files), files
 }
 
 // fileBlocks returns the top-level blocks of a configuration file in either

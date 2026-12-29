@@ -168,19 +168,11 @@ func TestRootModules_RegistryModule(t *testing.T) {
 		require.NotNil(t, module.Data)
 		assert.Equal(t, "registry.terraform.io/vancluever/module/null", module.Data.Source.Data)
 
-		applied := appliedAddresses(t, root)
-		installed := applied["module.registry.null_resource.resource"]
-		require.NotNil(t, installed)
-		// The installed module's block has its source text, though its file
-		// is not part of the scanned configuration.
-		ctx := installed.Block.Data.GetContext()
-		require.NoError(t, ctx.Error)
-		assert.Contains(t, ctx.Data.Content.Data, `resource "null_resource" "resource"`)
-		blocks := terraformResource(t, rt).GetBlocks()
-		require.NoError(t, blocks.Error)
-		for _, b := range blocks.Data {
-			assert.NotEqual(t, installed.Block.Data.__id, b.(*mqlTerraformBlock).__id)
-		}
+		assert.Empty(t, moduleCallsOf(t, call.GetModuleCalls()))
+		// The blocks of the installed module are not listed: the scan reads
+		// only the configuration in the repository.
+		assert.Equal(t, []string{"null_resource.local"}, keys(appliedAddresses(t, root)))
+		assert.Equal(t, []string{"."}, keys(rootModulesOf(t, rt)))
 	})
 }
 

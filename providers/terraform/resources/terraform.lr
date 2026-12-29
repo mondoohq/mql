@@ -201,8 +201,11 @@ private terraform.block @defaults("type labels") @context("terraform.context") {
 // `terraform.rootModules.where(dir == "live/prod")`. `moduleCalls` lists the
 // module calls it makes, each with the calls of the module it calls. `blocks`
 // lists the resource and data blocks it applies, its own and those of every
-// module it calls to any depth, each with its address in this root module, the
-// address a state or plan of this root module lists it under.
+// local module it calls to any depth, each with its address in this root
+// module, the address a state or plan of this root module lists it under. The
+// blocks of a module the scanned directory does not hold, such as a registry
+// module, are not listed; their addresses start with the address of the
+// module call that brings them in.
 terraform.rootModule @defaults("dir") @maturity("experimental") {
   // Directory of the root module, relative to the scanned directory, "." for the scanned directory
   dir string
@@ -214,7 +217,7 @@ terraform.rootModule @defaults("dir") @maturity("experimental") {
   settings() terraform.settings
   // Module calls of the root module
   moduleCalls() []terraform.moduleCall
-  // Resource and data blocks the root module applies, to any depth
+  // Resource and data blocks the root module applies, its own and those of its local modules, to any depth
   blocks() []terraform.rootModule.block
 }
 
@@ -228,8 +231,8 @@ terraform.rootModule @defaults("dir") @maturity("experimental") {
 // or git source without that record; `outside-scan` for a local source that
 // leaves the scanned directory; `missing` for a directory without
 // configuration files; `unknown-source` for a source that is not a plain
-// string. Only `local` and `installed` calls list the calls and blocks below
-// them.
+// string. Only `local` calls list the calls and blocks below them: the files of
+// an installed module are not read, because the repository does not hold them.
 private terraform.moduleCall @defaults("address source") @maturity("experimental") {
   // Address of the call, e.g. "module.network.module.subnets"
   address string
@@ -241,7 +244,10 @@ private terraform.moduleCall @defaults("address source") @maturity("experimental
   version string
   // How the source was resolved: local, installed, not-installed, outside-scan, missing, or unknown-source
   resolution string
-  // Directory the call resolves to, relative to the scanned directory; empty when not resolved
+  // Directory the call resolves to, relative to the scanned directory
+  //
+  // The module's directory for a local call, the directory modules.json
+  // records for an installed call, and empty otherwise.
   dir string
   // Whether the module block sets count or for_each, so its instances add an instance key to every address below it
   repeated bool
@@ -249,7 +255,7 @@ private terraform.moduleCall @defaults("address source") @maturity("experimental
   block() terraform.block
   // Root module that makes the call
   rootModule terraform.rootModule
-  // Module calls of the called module
+  // Module calls of the called module; empty unless the call is local
   moduleCalls() []terraform.moduleCall
   // Module installed for the call, from modules.json; null when the call is not installed
   module() terraform.module
