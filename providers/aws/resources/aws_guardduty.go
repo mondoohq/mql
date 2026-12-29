@@ -109,6 +109,11 @@ func (a *mqlAwsGuardduty) getDetectors(conn *connection.AwsConnection) []*jobpoo
 
 type mqlAwsGuarddutyDetectorInternal struct {
 	cachedDetector *guardduty.GetDetectorOutput
+
+	administratorLock    sync.Mutex
+	administratorFetched bool
+	administrator        *types.Administrator
+	administratorErr     error
 }
 
 func (a *mqlAwsGuarddutyDetector) populateData() error {
@@ -930,4 +935,55 @@ func parseGuardDutyTimestamp(s *string) *time.Time {
 		return &t
 	}
 	return nil
+}
+
+// fetchAdministrator reads the administrator account once for the fields it
+// backs. The answer is nil when the detector has none.
+func (a *mqlAwsGuarddutyDetector) fetchAdministrator() (*types.Administrator, error) {
+	a.administratorLock.Lock()
+	defer a.administratorLock.Unlock()
+	if a.administratorFetched {
+		return a.administrator, a.administratorErr
+	}
+	a.administratorFetched = true
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Guardduty(a.Region.Data).GetAdministratorAccount(context.Background(), &guardduty.GetAdministratorAccountInput{
+		DetectorId: &a.Id.Data,
+	})
+	if err != nil {
+		a.administratorErr = err
+		return nil, err
+	}
+	if resp.Administrator != nil && convert.ToValue(resp.Administrator.AccountId) != "" {
+		a.administrator = resp.Administrator
+	}
+	return a.administrator, nil
+}
+
+func (a *mqlAwsGuarddutyDetector) administratorAccount() (*mqlAwsAccount, error) {
+	admin, err := a.fetchAdministrator()
+	if err != nil {
+		return readError(err, "guardduty:GetAdministratorAccount", &a.AdministratorAccount)
+	}
+	if admin == nil {
+		a.AdministratorAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsAccount, map[string]*llx.RawData{"id": llx.StringDataPtr(admin.AccountId)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsAccount), nil
+}
+
+func (a *mqlAwsGuarddutyDetector) administratorRelationshipStatus() (string, error) {
+	admin, err := a.fetchAdministrator()
+	if err != nil {
+		return readError(err, "guardduty:GetAdministratorAccount", &a.AdministratorRelationshipStatus)
+	}
+	if admin == nil || admin.RelationshipStatus == nil {
+		a.AdministratorRelationshipStatus.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *admin.RelationshipStatus, nil
 }

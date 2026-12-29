@@ -323,3 +323,60 @@ func TestDirectoryServiceRefusedReads(t *testing.T) {
 		})
 	})
 }
+
+func TestDirectoryServiceEventTopics(t *testing.T) {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// Synthetic: a topic that was deleted in SNS; no target showed this.
+	calls := 0
+	rt := directoryServiceStub(t, &calls, &directoryservice.DescribeEventTopicsOutput{EventTopics: []dstypes.EventTopic{{
+		TopicName: aws.String("alerts"), TopicArn: aws.String("arn:aws:sns:us-east-1:123456789012:alerts"),
+		Status: dstypes.TopicStatusTopicNotFound, CreatedDateTime: &created,
+	}}})
+	got := testDirectory(rt, dstypes.DirectoryTypeMicrosoftAd).GetEventTopics()
+	require.NoError(t, got.Error)
+	require.Len(t, got.Data, 1)
+	topic := got.Data[0].(*mqlAwsDirectoryserviceDirectoryEventTopic)
+	assert.Equal(t, "aws.directoryservice.directory.eventTopic/us-east-1/d-1234567890/alerts", topic.MqlID())
+	assert.Equal(t, "Topic not found", topic.Status.Data)
+	assert.Equal(t, "arn:aws:sns:us-east-1:123456789012:alerts", aws.ToString(topic.cacheTopicArn))
+
+	// Synthetic: the refusal of a role without ds:DescribeEventTopics.
+	enableStructuredErrors(t)
+	calls = 0
+	rt = directoryServiceStub(t, &calls, awsAPIErr(400, "AccessDeniedException", "User is not authorized to perform: ds:DescribeEventTopics"))
+	requireForbidden(t, testDirectory(rt, dstypes.DirectoryTypeMicrosoftAd).GetEventTopics().Error, "ds:DescribeEventTopics")
+}
+
+func TestDirectoryServiceSnapshotLimits(t *testing.T) {
+	// Synthetic: a directory at its limit; no target showed this.
+	t.Run("one call for three fields", func(t *testing.T) {
+		calls := 0
+		rt := directoryServiceStub(t, &calls, &directoryservice.GetSnapshotLimitsOutput{SnapshotLimits: &dstypes.SnapshotLimits{
+			ManualSnapshotsCurrentCount: aws.Int32(5), ManualSnapshotsLimit: aws.Int32(5), ManualSnapshotsLimitReached: true,
+		}})
+		dir := testDirectory(rt, dstypes.DirectoryTypeMicrosoftAd)
+		assert.Equal(t, int64(5), dir.GetManualSnapshotCount().Data)
+		assert.Equal(t, int64(5), dir.GetManualSnapshotLimit().Data)
+		assert.True(t, dir.GetManualSnapshotLimitReached().Data)
+		assert.Equal(t, 1, calls)
+	})
+
+	// Synthetic: AD Connector has no snapshots; no target showed this.
+	t.Run("unsupported", func(t *testing.T) {
+		calls := 0
+		rt := directoryServiceStub(t, &calls, &dstypes.UnsupportedOperationException{})
+		dir := testDirectory(rt, dstypes.DirectoryTypeAdConnector)
+		reached := dir.GetManualSnapshotLimitReached()
+		require.NoError(t, reached.Error)
+		assert.True(t, reached.IsNull(), "a directory without snapshots is not one below its limit")
+		assert.True(t, dir.GetManualSnapshotLimit().IsNull())
+	})
+
+	// Synthetic: the refusal of a role without ds:GetSnapshotLimits.
+	t.Run("refused", func(t *testing.T) {
+		enableStructuredErrors(t)
+		calls := 0
+		rt := directoryServiceStub(t, &calls, awsAPIErr(400, "AccessDeniedException", "User is not authorized to perform: ds:GetSnapshotLimits"))
+		requireForbidden(t, testDirectory(rt, dstypes.DirectoryTypeMicrosoftAd).GetManualSnapshotLimitReached().Error, "ds:GetSnapshotLimits")
+	})
+}

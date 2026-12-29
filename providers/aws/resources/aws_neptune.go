@@ -6,7 +6,9 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/neptune"
@@ -695,4 +697,66 @@ func (a *mqlAwsNeptuneInstance) cluster() (*mqlAwsNeptuneCluster, error) {
 	}
 	a.Cluster.State = plugin.StateIsNull | plugin.StateIsSet
 	return nil, nil
+}
+
+type mqlAwsNeptuneInternal struct {
+	// subnetGroups holds one neptuneSubnetGroup per region and group name.
+	subnetGroups sync.Map
+}
+
+type neptuneSubnetGroup struct {
+	once      sync.Once
+	subnetIds []string
+	err       error
+}
+
+// subnetIdsOf reads the subnets of a subnet group once for all of its clusters.
+func (a *mqlAwsNeptune) subnetIdsOf(region, name string) ([]string, error) {
+	entry, _ := a.subnetGroups.LoadOrStore(region+"/"+name, &neptuneSubnetGroup{})
+	group := entry.(*neptuneSubnetGroup)
+	group.once.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		resp, err := conn.Neptune(region).DescribeDBSubnetGroups(context.Background(), &neptune.DescribeDBSubnetGroupsInput{
+			DBSubnetGroupName: &name,
+		})
+		if err != nil {
+			group.err = err
+			return
+		}
+		for _, g := range resp.DBSubnetGroups {
+			for _, subnet := range g.Subnets {
+				if id := convert.ToValue(subnet.SubnetIdentifier); id != "" {
+					group.subnetIds = append(group.subnetIds, id)
+				}
+			}
+		}
+	})
+	return group.subnetIds, group.err
+}
+
+func (a *mqlAwsNeptuneCluster) subnets() ([]any, error) {
+	if a.SubnetGroup.Data == "" {
+		a.Subnets.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := CreateResource(a.MqlRuntime, ResourceAwsNeptune, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	ids, err := root.(*mqlAwsNeptune).subnetIdsOf(a.Region.Data, a.SubnetGroup.Data)
+	if err != nil {
+		return readError(err, "rds:DescribeDBSubnetGroups", &a.Subnets)
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res := make([]any, 0, len(ids))
+	for _, id := range ids {
+		subnet, err := NewResource(a.MqlRuntime, ResourceAwsVpcSubnet, map[string]*llx.RawData{
+			"arn": llx.StringData(fmt.Sprintf(subnetArnPattern, a.Region.Data, conn.AccountId(), id)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, subnet)
+	}
+	return res, nil
 }

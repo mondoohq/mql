@@ -2478,6 +2478,16 @@ private aws.fsx.filesystem @defaults("id type region") {
   storageCapacity int
   // Storage type (SSD, HDD, INTELLIGENT_TIERING)
   storageType string
+  // Deployment type, for example SINGLE_AZ_2, MULTI_AZ_1, or PERSISTENT_2
+  deploymentType string
+  // Whether the tags of the file system are copied to its backups
+  //
+  // Null for ONTAP, which has no such setting.
+  copyTagsToBackups bool
+  // Whether the tags of the file system are copied to its volumes
+  //
+  // Null for every type other than OpenZFS.
+  copyTagsToVolumes bool
   // Whether file system is encrypted at rest (true if kmsKeyId is set)
   encrypted() bool
   // KMS key used for encryption
@@ -8037,6 +8047,10 @@ private aws.opensearch.domain @defaults("name engineVersion") {
   cognitoIdentityPool() aws.cognito.identityPool
   // IAM role that grants OpenSearch Service access to the Cognito pools (null when Cognito authentication is off)
   cognitoRole() aws.iam.role
+  // Whether IAM Identity Center authentication is enabled
+  //
+  // False when the domain has no Identity Center settings.
+  identityCenterEnabled bool
   // Domain processing status
   processing bool
   // Domain upgrade processing status
@@ -9189,6 +9203,10 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
   // balancers, which cannot turn it off. Reported for classic, application,
   // network, and gateway load balancers alike.
   crossZoneLoadBalancing() bool
+  // HTTP desync mitigation mode: monitor, defensive, or strictest
+  //
+  // Reported for classic and application load balancers, null for the others.
+  desyncMitigationMode() string
   // Classic load balancer health check
   //
   // Health check configuration for a Classic Load Balancer, null for
@@ -9555,6 +9573,10 @@ private aws.codebuild.project @defaults("arn name") {
   createdAt time
   // Date the project was last modified
   modifiedAt time
+  // Time the most recent build started
+  //
+  // Null when the project has no builds.
+  lastBuildStartedAt() time
   // Whether the build environment has Docker privileged mode enabled
   privilegedMode bool
   // Visibility of the project's builds (PUBLIC_READ or PRIVATE)
@@ -10082,6 +10104,14 @@ private aws.guardduty.detector @defaults("id region") {
   filters() []aws.guardduty.detector.filter
   // Member accounts associated with this detector
   members() []aws.guardduty.detector.member
+  // Account that administers the detector
+  //
+  // Null when the detector has no administrator account.
+  administratorAccount() aws.account
+  // Status of the relationship with the administrator account, for example Enabled or Invited
+  //
+  // Null when the detector has no administrator account.
+  administratorRelationshipStatus() string
 }
 
 // Amazon GuardDuty detector feature configuration
@@ -15228,6 +15258,8 @@ private aws.cloudfront.distribution @defaults("domainName status") {
   domainName string
   // Details on the origins of this distribution
   origins []aws.cloudfront.distribution.origin
+  // Origin groups for failover between two origins
+  originGroups []aws.cloudfront.distribution.originGroup
   // Default cache behavior for the distribution
   //
   // Notable keys: `{TargetOriginId, ViewerProtocolPolicy, AllowedMethods, Compress, CachePolicyId, OriginRequestPolicyId, ResponseHeadersPolicyId, FieldLevelEncryptionId, RealtimeLogConfigArn, FunctionAssociations, LambdaFunctionAssociations, TrustedKeyGroups, TrustedSigners, SmoothStreaming}`. Keys use the CloudFront API's PascalCase. The `viewerProtocolPolicy` field lifts that value to a top-level scalar.
@@ -15379,6 +15411,18 @@ private aws.cloudfront.distribution.origin @defaults("id originPath") {
   //
   // Empty when OAI is not configured. Modern setups should prefer originAccessControlId.
   originAccessIdentity string
+}
+
+// Origin group of an Amazon CloudFront distribution
+private aws.cloudfront.distribution.originGroup @defaults("id failoverStatusCodes") {
+  // ID of the origin group
+  id string
+  // Origins of the group, the primary origin first
+  origins []aws.cloudfront.distribution.origin
+  // HTTP status codes of the primary origin that trigger a failover
+  failoverStatusCodes []int
+  // Rule that selects the origin: default or media-quality-based
+  selectionCriteria string
 }
 
 // Amazon CloudFront function
@@ -17123,6 +17167,40 @@ aws.backup @defaults("vaults") {
   legalHolds() []aws.backup.legalHold
   // Resources that AWS Backup has backed up, across all enabled regions
   protectedResources() []aws.backup.protectedResource
+  // Report plans across all regions
+  reportPlans() []aws.backup.reportPlan
+}
+
+// AWS Backup Audit Manager report plan
+private aws.backup.reportPlan @defaults("name reportTemplate region") {
+  // ARN of the report plan
+  arn string
+  // Name of the report plan
+  name string
+  // Description of the report plan
+  description string
+  // Region of the report plan
+  region string
+  // Deployment status: CREATE_IN_PROGRESS, UPDATE_IN_PROGRESS, DELETE_IN_PROGRESS, or COMPLETED
+  deploymentStatus string
+  // Report template, for example BACKUP_JOB_REPORT or CONTROL_COMPLIANCE_REPORT
+  reportTemplate string
+  // Regions that the report covers
+  regions []string
+  // S3 bucket that receives the reports
+  s3Bucket() aws.s3.bucket
+  // Key prefix of the reports in the bucket
+  s3KeyPrefix string
+  // Formats of the reports: CSV or JSON
+  formats []string
+  // Tags for the report plan
+  tags() map[string]string
+  // Time the report plan was created
+  createdAt time
+  // Time a report job last ran
+  lastAttemptedExecutionAt time
+  // Time a report job last succeeded
+  lastSuccessfulExecutionAt time
 }
 
 // AWS Backup global settings
@@ -17623,6 +17701,8 @@ private aws.dynamodb.dax.cluster @defaults("arn clusterName") {
   totalNodes int
   // Number of active nodes in the cluster
   activeNodes int
+  // Availability zones of the nodes
+  availabilityZones []string
   // Region where the cluster exists
   region string
   // Server-side encryption (SSE) status
@@ -21361,6 +21441,18 @@ private aws.dms.endpoint @defaults("arn endpointIdentifier endpointType engineNa
   status string
   // SSL mode used to connect to the endpoint (one of `none`, `require`, `verify-ca`, `verify-full`)
   sslMode string
+  // Authentication type of a MongoDB endpoint: no or password
+  //
+  // Null for the other engines.
+  mongoDbAuthType string
+  // Whether a Neptune endpoint uses IAM authorization
+  //
+  // Null for the other engines.
+  neptuneIamAuthEnabled bool
+  // Security protocol of a Redis endpoint: plaintext or ssl-encryption
+  //
+  // Null for the other engines.
+  redisSslSecurityProtocol string
   // Whether the endpoint is read-only (managed by DMS as part of a zero-ETL integration)
   isReadOnly bool
   // Extra connection attribute string passed to the engine driver
@@ -21403,6 +21495,14 @@ private aws.dms.replicationTask @defaults("arn replicationTaskIdentifier migrati
   recoveryCheckpoint string
   // Region the task was created in
   region string
+  // Whether the task writes logs to CloudWatch Logs
+  //
+  // Null when the task settings do not say.
+  loggingEnabled bool
+  // Log severity per component, for example SOURCE_CAPTURE to LOGGER_SEVERITY_DEFAULT
+  //
+  // Null when the task settings list no log components.
+  logComponentSeverities map[string]string
   // Percent complete for the full-load phase of the task
   fullLoadProgressPercent int
   // Elapsed time of the task, in milliseconds
@@ -27370,6 +27470,8 @@ private aws.neptune.cluster @defaults("arn name status") {
   clusterParameterGroup @maturity("deprecated") @replaced_by("aws.neptune.cluster.parameterGroup") string
   // Subnet group associated with the DB cluster
   subnetGroup string
+  // Subnets of the subnet group
+  subnets() []aws.vpc.subnet
   // Amazon Region-unique, immutable identifier for the DB cluster
   clusterResourceId string
   // Whether the DB cluster has deletion protection enabled
@@ -30177,6 +30279,20 @@ private aws.directoryservice.directory @defaults("directoryId name type stage re
   trusts() []aws.directoryservice.directory.trust
   // Subscriptions that forward the directory's security event logs to CloudWatch Logs
   logSubscriptions() []aws.directoryservice.directory.logSubscription
+  // SNS topics that receive the status notifications of the directory
+  eventTopics() []aws.directoryservice.directory.eventTopic
+  // Number of manual snapshots
+  //
+  // Null when the directory type does not support snapshots.
+  manualSnapshotCount() int
+  // Maximum number of manual snapshots
+  //
+  // Null when the directory type does not support snapshots.
+  manualSnapshotLimit() int
+  // Whether the maximum number of manual snapshots is reached
+  //
+  // Null when the directory type does not support snapshots.
+  manualSnapshotLimitReached() bool
   // Status of LDAPS for connections from AWS applications to the self-managed Active Directory
   //
   // One of Enabling, Enabled, EnableFailed, or Disabled. Null when the
@@ -30294,6 +30410,18 @@ private aws.directoryservice.directory.logSubscription @defaults("logGroup.name 
   // CloudWatch Logs log group receiving the logs
   logGroup() aws.cloudwatch.loggroup
   // Time the subscription was created
+  createdAt time
+}
+
+// SNS topic receiving the status notifications of an AWS Directory Service directory
+private aws.directoryservice.directory.eventTopic @defaults("name status") {
+  // Name of the topic
+  name string
+  // SNS topic that receives the notifications
+  topic() aws.sns.topic
+  // Status of the topic: Registered, Topic not found, Failed, or Deleted
+  status string
+  // Time the topic was associated with the directory
   createdAt time
 }
 
@@ -32943,6 +33071,8 @@ aws.glue @defaults("crawlers") {
   schemas() []aws.glue.schema
   // List of Glue Data Catalog resource policies (account-level and resource-scoped)
   resourcePolicies() []aws.glue.resourcePolicy
+  // Machine learning transforms across all regions
+  mlTransforms() []aws.glue.mlTransform
 }
 
 // AWS Glue crawler
@@ -33104,6 +33234,40 @@ private aws.glue.job @defaults("name region") {
   //
   // Null when the job does not use glueVersion auto.
   autoUpgradeAnalysisId string
+}
+
+// AWS Glue machine learning transform
+private aws.glue.mlTransform @defaults("name status region") {
+  // ARN of the transform
+  arn string
+  // ID of the transform
+  id string
+  // Name of the transform
+  name string
+  // Description of the transform
+  description string
+  // Region of the transform
+  region string
+  // Status of the transform: NOT_READY, READY, or DELETING
+  status string
+  // Glue version of the transform
+  glueVersion string
+  // IAM role that the transform runs with
+  iamRole() aws.iam.role
+  // Encryption mode of the user data: DISABLED or SSEKMS
+  //
+  // Null when the transform has no encryption settings. The AWS documentation writes the second value as SSE-KMS.
+  userDataEncryptionMode string
+  // KMS key that encrypts the user data
+  kmsKey() aws.kms.key
+  // Security configuration of the task runs
+  glueSecurityConfiguration() aws.glue.securityConfiguration
+  // Tags for the transform
+  tags() map[string]string
+  // Time the transform was created
+  createdAt time
+  // Time the transform was last updated
+  updatedAt time
 }
 
 // AWS Glue security configuration
@@ -33846,6 +34010,18 @@ aws.msk @defaults("clusters replicators") {
   replicators() []aws.msk.replicator
   // List of MSK Connect connectors
   connectors() []aws.msk.connector
+  // Apache Kafka versions that MSK offers
+  kafkaVersions() []aws.msk.kafkaVersion
+}
+
+// Apache Kafka version that Amazon MSK offers in a region
+private aws.msk.kafkaVersion @defaults("version status region") {
+  // Version number
+  version string
+  // Status of the version: ACTIVE or DEPRECATED
+  status string
+  // Region that offers the version
+  region string
 }
 
 // Amazon MSK Connect connector
@@ -33894,6 +34070,10 @@ private aws.msk.cluster @defaults("name state clusterType region") {
   currentVersion string
   // Kafka version running on the cluster
   kafkaVersion() string
+  // Status of the Apache Kafka version of the cluster: ACTIVE or DEPRECATED
+  //
+  // Null for a serverless cluster and for a version that MSK does not list.
+  kafkaVersionStatus() string
   // Number of broker nodes
   numberOfBrokerNodes() int
   // Broker instance type
@@ -35157,6 +35337,8 @@ aws.lightsail @defaults("instances") {
   instanceSnapshots() []aws.lightsail.instanceSnapshot
   // List of Lightsail content delivery network (CDN) distributions
   distributions() []aws.lightsail.distribution
+  // Static IP addresses across all regions
+  staticIps() []aws.lightsail.staticIp
 }
 
 // Amazon Lightsail content delivery network (CDN) distribution
@@ -35522,6 +35704,24 @@ private aws.lightsail.disk @defaults("name arn state sizeInGb isAttached") {
   createdAt time
   // Tags for the disk
   tags map[string]string
+}
+
+// Static IP address in Amazon Lightsail
+private aws.lightsail.staticIp @defaults("name ipAddress isAttached region") {
+  // Name of the static IP
+  name string
+  // ARN of the static IP
+  arn string
+  // Region of the static IP
+  region string
+  // IP address
+  ipAddress string
+  // Whether the static IP is attached to an instance
+  isAttached bool
+  // Instance that the static IP is attached to
+  attachedTo() aws.lightsail.instance
+  // Time the static IP was created
+  createdAt time
 }
 
 // Lightsail disk snapshot
@@ -41923,6 +42123,13 @@ private aws.bedrock.flow.node @defaults("name type") {
   guardrail() aws.bedrock.guardrail
   // Version of the guardrail that the node applies (empty when it has none)
   guardrailVersion string
+  // Model that generates the response of the node
+  //
+  // A model ID or the ARN of an inference profile. Null for a KnowledgeBase
+  // node that returns the retrieved results without a generated response, for
+  // a Prompt node that takes its prompt from Prompt management, and for the
+  // other node types.
+  modelId string
 }
 
 // Amazon Bedrock model-evaluation job
@@ -43187,6 +43394,10 @@ private aws.bedrock.prompt @defaults("name version") {
   updatedAt time
   // Tags assigned to the prompt
   tags() map[string]string
+  // KMS key that encrypts the prompt
+  //
+  // Null when the prompt is encrypted with an AWS owned key.
+  customerEncryptionKey() aws.kms.key
 }
 
 // AWS Step Functions
@@ -48326,5 +48537,155 @@ private aws.amplify.branch @defaults("name stage region") {
   // Time the branch was created
   createdAt time
   // Time the branch was last updated
+  updatedAt time
+}
+
+// Amazon Data Lifecycle Manager
+//
+// Lifecycle policies that create, copy, and delete EBS snapshots and EBS-backed
+// AMIs on a schedule, with their state, target resource types, and IAM role.
+// Useful to audit whether volumes are backed up automatically and whether a
+// policy is disabled or failing.
+aws.dlm @defaults("lifecyclePolicies") {
+  // Lifecycle policies across all regions
+  lifecyclePolicies() []aws.dlm.lifecyclePolicy
+}
+
+// Amazon Data Lifecycle Manager policy for EBS snapshots and EBS-backed AMIs
+private aws.dlm.lifecyclePolicy @defaults("id policyType state region") {
+  // ARN of the policy
+  arn string
+  // ID of the policy
+  id string
+  // Description of the policy
+  description string
+  // Region of the policy
+  region string
+  // State of the policy: ENABLED, DISABLED, or ERROR
+  state string
+  // Details about the state
+  statusMessage() string
+  // Type of the policy: EBS_SNAPSHOT_MANAGEMENT, IMAGE_MANAGEMENT, or EVENT_BASED_POLICY
+  policyType string
+  // Whether the policy is a default policy for all volumes or instances of the region
+  isDefaultPolicy bool
+  // Types of the resources that the policy targets: VOLUME or INSTANCE
+  resourceTypes() []string
+  // IAM role that runs the operations of the policy
+  iamRole() aws.iam.role
+  // Tags for the policy
+  tags map[string]string
+  // Time the policy was created
+  createdAt() time
+  // Time the policy was last updated
+  updatedAt() time
+}
+
+// AWS IAM Roles Anywhere
+//
+// Trust anchors and profiles that let workloads outside AWS exchange an X.509
+// certificate for temporary credentials. Useful to audit which certificate
+// authorities the account trusts, which IAM roles are reachable with a
+// certificate, and whether session policies limit the permissions.
+aws.rolesanywhere @defaults("trustAnchors profiles") {
+  // Trust anchors across all regions
+  trustAnchors() []aws.rolesanywhere.trustAnchor
+  // Profiles across all regions
+  profiles() []aws.rolesanywhere.profile
+}
+
+// AWS IAM Roles Anywhere trust anchor
+private aws.rolesanywhere.trustAnchor @defaults("name enabled sourceType region") {
+  // ARN of the trust anchor
+  arn string
+  // ID of the trust anchor
+  id string
+  // Name of the trust anchor
+  name string
+  // Region of the trust anchor
+  region string
+  // Whether the trust anchor is enabled
+  enabled bool
+  // Source of the trust: AWS_ACM_PCA, CERTIFICATE_BUNDLE, or SELF_SIGNED_REPOSITORY
+  sourceType string
+  // Private CA that the trust anchor trusts
+  //
+  // Null when the source is not AWS Private CA.
+  certificateAuthority() aws.privateca.certificateAuthority
+  // Certificates that the trust anchor trusts (PEM)
+  //
+  // Null when the source is not a certificate bundle.
+  certificateBundle string
+  // Tags for the trust anchor
+  tags() map[string]string
+  // Time the trust anchor was created
+  createdAt time
+  // Time the trust anchor was last updated
+  updatedAt time
+}
+
+// AWS IAM Roles Anywhere profile
+private aws.rolesanywhere.profile @defaults("name enabled region") {
+  // ARN of the profile
+  arn string
+  // ID of the profile
+  id string
+  // Name of the profile
+  name string
+  // Region of the profile
+  region string
+  // Whether the profile is enabled
+  enabled bool
+  // IAM roles that a workload can assume with the profile
+  iamRoles() []aws.iam.role
+  // Managed policies that limit the permissions of the sessions
+  managedPolicies() []aws.iam.policy
+  // Inline policy that limits the permissions of the sessions (JSON); empty if none is set
+  sessionPolicy string
+  // Parsed statements of the inline session policy
+  sessionPolicyStatements() []aws.iam.policyStatement
+  // Duration of the sessions in seconds
+  sessionDurationSeconds int
+  // Whether a workload can choose the name of its role session
+  acceptsRoleSessionName bool
+  // Tags for the profile
+  tags() map[string]string
+  // Time the profile was created
+  createdAt time
+  // Time the profile was last updated
+  updatedAt time
+}
+
+// AWS Well-Architected Tool
+//
+// Workloads reviewed against the Well-Architected lenses, with the number of
+// high and medium risks and the improvement status. Useful to audit whether
+// identified risks are still open.
+aws.wellarchitected @defaults("workloads") {
+  // Workloads across all regions, including the workloads shared with the account
+  workloads() []aws.wellarchitected.workload
+}
+
+// AWS Well-Architected Tool workload
+private aws.wellarchitected.workload @defaults("name riskCounts region") {
+  // ARN of the workload
+  arn string
+  // ID of the workload
+  id string
+  // Name of the workload
+  name string
+  // Region of the workload
+  region string
+  // Account that owns the workload
+  owner() aws.account
+  // Improvement status: NOT_APPLICABLE, NOT_STARTED, IN_PROGRESS, COMPLETE, or RISK_ACKNOWLEDGED
+  improvementStatus string
+  // Lenses that the workload is reviewed with
+  lenses []string
+  // Number of questions per risk: HIGH, MEDIUM, NONE, UNANSWERED, and NOT_APPLICABLE
+  riskCounts map[string]int
+  // Tags for the workload
+  tags() map[string]string
+  // Time the workload was last updated
   updatedAt time
 }

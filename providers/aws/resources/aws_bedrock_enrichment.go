@@ -542,6 +542,17 @@ type mqlAwsBedrockPromptInternal struct {
 	lazyTags
 }
 
+func (a *mqlAwsBedrockPrompt) customerEncryptionKey() (*mqlAwsKmsKey, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.BedrockAgent(a.Region.Data).GetPrompt(context.Background(), &bedrockagent.GetPromptInput{
+		PromptIdentifier: &a.Id.Data,
+	})
+	if err != nil {
+		return readError(err, "bedrock:GetPrompt", &a.CustomerEncryptionKey)
+	}
+	return kmsKeyFromRef(a.MqlRuntime, a.Region.Data, convert.ToValue(resp.CustomerEncryptionKeyArn), &a.CustomerEncryptionKey.State)
+}
+
 type mqlAwsBedrockAgentAliasInternal struct {
 	lazyTags
 }

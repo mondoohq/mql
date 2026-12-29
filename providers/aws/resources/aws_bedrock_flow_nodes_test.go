@@ -51,6 +51,29 @@ func TestBedrockFlowNodes(t *testing.T) {
 	assert.Equal(t, "Repeat", nodes[2].loopName)
 	assert.Equal(t, "kb", aws.ToString(nodes[3].guardrail.GuardrailIdentifier))
 	assert.Empty(t, nodes[3].loopName)
+	assert.Nil(t, nodes[3].modelId, "a knowledge base without a model only retrieves")
 
 	assert.Empty(t, bedrockFlowNodes(nil, ""))
+}
+
+func TestBedrockFlowNodeModels(t *testing.T) {
+	// Synthetic: a knowledge base that generates a response, an inline prompt,
+	// and a prompt from Prompt management; no target showed this.
+	nodes := bedrockFlowNodes(&bedrockagenttypes.FlowDefinition{Nodes: []bedrockagenttypes.FlowNode{
+		{Configuration: &bedrockagenttypes.FlowNodeConfigurationMemberKnowledgeBase{
+			Value: bedrockagenttypes.KnowledgeBaseFlowNodeConfiguration{ModelId: aws.String("kb-model")},
+		}},
+		{Configuration: &bedrockagenttypes.FlowNodeConfigurationMemberPrompt{Value: bedrockagenttypes.PromptFlowNodeConfiguration{
+			SourceConfiguration: &bedrockagenttypes.PromptFlowNodeSourceConfigurationMemberInline{
+				Value: bedrockagenttypes.PromptFlowNodeInlineConfiguration{ModelId: aws.String("prompt-model")},
+			},
+		}}},
+		{Configuration: &bedrockagenttypes.FlowNodeConfigurationMemberPrompt{Value: bedrockagenttypes.PromptFlowNodeConfiguration{
+			SourceConfiguration: &bedrockagenttypes.PromptFlowNodeSourceConfigurationMemberResource{},
+		}}},
+	}}, "")
+	require.Len(t, nodes, 3)
+	assert.Equal(t, "kb-model", aws.ToString(nodes[0].modelId))
+	assert.Equal(t, "prompt-model", aws.ToString(nodes[1].modelId))
+	assert.Nil(t, nodes[2].modelId)
 }

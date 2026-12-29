@@ -5,6 +5,7 @@ package resources
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/backup"
@@ -86,4 +87,26 @@ func TestBackupVaultApplianceArn(t *testing.T) {
 	_, err = plain.applianceArn()
 	require.NoError(t, err)
 	assert.True(t, plain.ApplianceArn.IsNull())
+}
+
+func TestBackupReportPlanArgs(t *testing.T) {
+	succeeded := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	// Synthetic: a plan that ran, and one that never did; no target showed this.
+	args := backupReportPlanArgs("us-east-1", backuptypes.ReportPlan{
+		ReportPlanArn:               aws.String("arn:aws:backup:us-east-1:123456789012:report-plan:jobs"),
+		LastSuccessfulExecutionTime: &succeeded,
+		ReportSetting:               &backuptypes.ReportSetting{ReportTemplate: aws.String("BACKUP_JOB_REPORT"), Regions: []string{"us-east-1"}},
+		ReportDeliveryChannel:       &backuptypes.ReportDeliveryChannel{S3BucketName: aws.String("reports"), Formats: []string{"CSV", "JSON"}},
+	})
+	assert.Equal(t, "arn:aws:backup:us-east-1:123456789012:report-plan:jobs", args["__id"].Value)
+	assert.Equal(t, "BACKUP_JOB_REPORT", args["reportTemplate"].Value)
+	assert.Equal(t, []any{"us-east-1"}, args["regions"].Value)
+	assert.Equal(t, []any{"CSV", "JSON"}, args["formats"].Value)
+	assert.Equal(t, &succeeded, args["lastSuccessfulExecutionAt"].Value)
+	assert.Nil(t, args["s3KeyPrefix"].Value)
+
+	args = backupReportPlanArgs("us-east-1", backuptypes.ReportPlan{})
+	assert.Nil(t, args["reportTemplate"].Value)
+	assert.Nil(t, args["formats"].Value)
+	assert.Nil(t, args["lastSuccessfulExecutionAt"].Value)
 }
