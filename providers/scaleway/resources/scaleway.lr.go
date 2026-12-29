@@ -527,6 +527,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.iam.user.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamUser).GetPolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
 	},
+	"scaleway.iam.user.effectivePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamUser).GetEffectivePolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
+	},
 	"scaleway.iam.user.lastActivity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamUser).GetLastActivity()).ToDataRes(types.Resource("scaleway.auditTrail.event"))
 	},
@@ -607,6 +610,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.iam.application.policies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApplication).GetPolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
+	},
+	"scaleway.iam.application.effectivePolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamApplication).GetEffectivePolicies()).ToDataRes(types.Array(types.Resource("scaleway.iam.policy")))
 	},
 	"scaleway.iam.application.lastActivity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamApplication).GetLastActivity()).ToDataRes(types.Resource("scaleway.auditTrail.event"))
@@ -709,6 +715,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.iam.rule.effect": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamRule).GetEffect()).ToDataRes(types.String)
+	},
+	"scaleway.iam.rule.organizationWide": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayIamRule).GetOrganizationWide()).ToDataRes(types.Bool)
 	},
 	"scaleway.iam.rule.organization": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayIamRule).GetOrganization()).ToDataRes(types.Resource("scaleway.organization"))
@@ -991,6 +1000,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.object.bucket.objectLockEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayObjectBucket).GetObjectLockEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.object.bucket.objectLockDefaultMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayObjectBucket).GetObjectLockDefaultMode()).ToDataRes(types.String)
+	},
+	"scaleway.object.bucket.objectLockDefaultRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayObjectBucket).GetObjectLockDefaultRetentionDays()).ToDataRes(types.Int)
+	},
+	"scaleway.object.bucket.objectLockDefaultRetentionYears": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayObjectBucket).GetObjectLockDefaultRetentionYears()).ToDataRes(types.Int)
+	},
+	"scaleway.object.bucket.defaultEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayObjectBucket).GetDefaultEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.object.bucket.defaultEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayObjectBucket).GetDefaultEncryptionAlgorithm()).ToDataRes(types.String)
 	},
 	"scaleway.object.bucket.aclOwner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayObjectBucket).GetAclOwner()).ToDataRes(types.Dict)
@@ -2696,6 +2720,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlScalewayIamUser).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"scaleway.iam.user.effectivePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamUser).EffectivePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"scaleway.iam.user.lastActivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamUser).LastActivity, ok = plugin.RawToTValue[*mqlScalewayAuditTrailEvent](v.Value, v.Error)
 		return
@@ -2810,6 +2838,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.iam.application.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamApplication).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.application.effectivePolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamApplication).EffectivePolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"scaleway.iam.application.lastActivity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2958,6 +2990,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.iam.rule.effect": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayIamRule).Effect, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.iam.rule.organizationWide": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayIamRule).OrganizationWide, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"scaleway.iam.rule.organization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3362,6 +3398,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.object.bucket.objectLockEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayObjectBucket).ObjectLockEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.object.bucket.objectLockDefaultMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayObjectBucket).ObjectLockDefaultMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.object.bucket.objectLockDefaultRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayObjectBucket).ObjectLockDefaultRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.object.bucket.objectLockDefaultRetentionYears": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayObjectBucket).ObjectLockDefaultRetentionYears, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.object.bucket.defaultEncryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayObjectBucket).DefaultEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.object.bucket.defaultEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayObjectBucket).DefaultEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"scaleway.object.bucket.aclOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6160,25 +6216,26 @@ type mqlScalewayIamUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlScalewayIamUserInternal it will be used here
-	Id           plugin.TValue[string]
-	Email        plugin.TValue[string]
-	Username     plugin.TValue[string]
-	FirstName    plugin.TValue[string]
-	LastName     plugin.TValue[string]
-	Type         plugin.TValue[string]
-	MfaEnabled   plugin.TValue[bool]
-	Locked       plugin.TValue[bool]
-	Deletable    plugin.TValue[bool]
-	Locale       plugin.TValue[string]
-	Tags         plugin.TValue[[]any]
-	CreatedAt    plugin.TValue[*time.Time]
-	UpdatedAt    plugin.TValue[*time.Time]
-	LastLoginAt  plugin.TValue[*time.Time]
-	Organization plugin.TValue[*mqlScalewayOrganization]
-	ApiKeys      plugin.TValue[[]any]
-	Groups       plugin.TValue[[]any]
-	Policies     plugin.TValue[[]any]
-	LastActivity plugin.TValue[*mqlScalewayAuditTrailEvent]
+	Id                plugin.TValue[string]
+	Email             plugin.TValue[string]
+	Username          plugin.TValue[string]
+	FirstName         plugin.TValue[string]
+	LastName          plugin.TValue[string]
+	Type              plugin.TValue[string]
+	MfaEnabled        plugin.TValue[bool]
+	Locked            plugin.TValue[bool]
+	Deletable         plugin.TValue[bool]
+	Locale            plugin.TValue[string]
+	Tags              plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	LastLoginAt       plugin.TValue[*time.Time]
+	Organization      plugin.TValue[*mqlScalewayOrganization]
+	ApiKeys           plugin.TValue[[]any]
+	Groups            plugin.TValue[[]any]
+	Policies          plugin.TValue[[]any]
+	EffectivePolicies plugin.TValue[[]any]
+	LastActivity      plugin.TValue[*mqlScalewayAuditTrailEvent]
 }
 
 // createScalewayIamUser creates a new instance of this resource
@@ -6330,6 +6387,22 @@ func (c *mqlScalewayIamUser) GetPolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.policies()
+	})
+}
+
+func (c *mqlScalewayIamUser) GetEffectivePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectivePolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.user", c.__id, "effectivePolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.effectivePolicies()
 	})
 }
 
@@ -6499,20 +6572,21 @@ type mqlScalewayIamApplication struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlScalewayIamApplicationInternal it will be used here
-	Id           plugin.TValue[string]
-	Name         plugin.TValue[string]
-	Description  plugin.TValue[string]
-	Tags         plugin.TValue[[]any]
-	Editable     plugin.TValue[bool]
-	Deletable    plugin.TValue[bool]
-	Managed      plugin.TValue[bool]
-	CreatedAt    plugin.TValue[*time.Time]
-	UpdatedAt    plugin.TValue[*time.Time]
-	Organization plugin.TValue[*mqlScalewayOrganization]
-	ApiKeys      plugin.TValue[[]any]
-	Groups       plugin.TValue[[]any]
-	Policies     plugin.TValue[[]any]
-	LastActivity plugin.TValue[*mqlScalewayAuditTrailEvent]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	Tags              plugin.TValue[[]any]
+	Editable          plugin.TValue[bool]
+	Deletable         plugin.TValue[bool]
+	Managed           plugin.TValue[bool]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	Organization      plugin.TValue[*mqlScalewayOrganization]
+	ApiKeys           plugin.TValue[[]any]
+	Groups            plugin.TValue[[]any]
+	Policies          plugin.TValue[[]any]
+	EffectivePolicies plugin.TValue[[]any]
+	LastActivity      plugin.TValue[*mqlScalewayAuditTrailEvent]
 }
 
 // createScalewayIamApplication creates a new instance of this resource
@@ -6644,6 +6718,22 @@ func (c *mqlScalewayIamApplication) GetPolicies() *plugin.TValue[[]any] {
 		}
 
 		return c.policies()
+	})
+}
+
+func (c *mqlScalewayIamApplication) GetEffectivePolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectivePolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.iam.application", c.__id, "effectivePolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.effectivePolicies()
 	})
 }
 
@@ -6999,6 +7089,7 @@ type mqlScalewayIamRule struct {
 	PermissionSetsScopeType plugin.TValue[string]
 	Condition               plugin.TValue[string]
 	Effect                  plugin.TValue[string]
+	OrganizationWide        plugin.TValue[bool]
 	Organization            plugin.TValue[*mqlScalewayOrganization]
 	Projects                plugin.TValue[[]any]
 }
@@ -7053,6 +7144,10 @@ func (c *mqlScalewayIamRule) GetCondition() *plugin.TValue[string] {
 
 func (c *mqlScalewayIamRule) GetEffect() *plugin.TValue[string] {
 	return &c.Effect
+}
+
+func (c *mqlScalewayIamRule) GetOrganizationWide() *plugin.TValue[bool] {
+	return &c.OrganizationWide
 }
 
 func (c *mqlScalewayIamRule) GetOrganization() *plugin.TValue[*mqlScalewayOrganization] {
@@ -7923,22 +8018,27 @@ type mqlScalewayObjectBucket struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlScalewayObjectBucketInternal
-	Name              plugin.TValue[string]
-	Region            plugin.TValue[string]
-	Endpoint          plugin.TValue[string]
-	ApiEndpoint       plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	Project           plugin.TValue[*mqlScalewayProject]
-	Tags              plugin.TValue[map[string]any]
-	VersioningEnabled plugin.TValue[bool]
-	ObjectLockEnabled plugin.TValue[bool]
-	AclOwner          plugin.TValue[any]
-	AclGrants         plugin.TValue[[]any]
-	Policy            plugin.TValue[any]
-	CorsRules         plugin.TValue[[]any]
-	LifecycleRules    plugin.TValue[[]any]
-	WebsiteEnabled    plugin.TValue[bool]
-	IsPublic          plugin.TValue[bool]
+	Name                            plugin.TValue[string]
+	Region                          plugin.TValue[string]
+	Endpoint                        plugin.TValue[string]
+	ApiEndpoint                     plugin.TValue[string]
+	CreatedAt                       plugin.TValue[*time.Time]
+	Project                         plugin.TValue[*mqlScalewayProject]
+	Tags                            plugin.TValue[map[string]any]
+	VersioningEnabled               plugin.TValue[bool]
+	ObjectLockEnabled               plugin.TValue[bool]
+	ObjectLockDefaultMode           plugin.TValue[string]
+	ObjectLockDefaultRetentionDays  plugin.TValue[int64]
+	ObjectLockDefaultRetentionYears plugin.TValue[int64]
+	DefaultEncryptionEnabled        plugin.TValue[bool]
+	DefaultEncryptionAlgorithm      plugin.TValue[string]
+	AclOwner                        plugin.TValue[any]
+	AclGrants                       plugin.TValue[[]any]
+	Policy                          plugin.TValue[any]
+	CorsRules                       plugin.TValue[[]any]
+	LifecycleRules                  plugin.TValue[[]any]
+	WebsiteEnabled                  plugin.TValue[bool]
+	IsPublic                        plugin.TValue[bool]
 }
 
 // createScalewayObjectBucket creates a new instance of this resource
@@ -8024,6 +8124,36 @@ func (c *mqlScalewayObjectBucket) GetVersioningEnabled() *plugin.TValue[bool] {
 func (c *mqlScalewayObjectBucket) GetObjectLockEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ObjectLockEnabled, func() (bool, error) {
 		return c.objectLockEnabled()
+	})
+}
+
+func (c *mqlScalewayObjectBucket) GetObjectLockDefaultMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ObjectLockDefaultMode, func() (string, error) {
+		return c.objectLockDefaultMode()
+	})
+}
+
+func (c *mqlScalewayObjectBucket) GetObjectLockDefaultRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ObjectLockDefaultRetentionDays, func() (int64, error) {
+		return c.objectLockDefaultRetentionDays()
+	})
+}
+
+func (c *mqlScalewayObjectBucket) GetObjectLockDefaultRetentionYears() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ObjectLockDefaultRetentionYears, func() (int64, error) {
+		return c.objectLockDefaultRetentionYears()
+	})
+}
+
+func (c *mqlScalewayObjectBucket) GetDefaultEncryptionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DefaultEncryptionEnabled, func() (bool, error) {
+		return c.defaultEncryptionEnabled()
+	})
+}
+
+func (c *mqlScalewayObjectBucket) GetDefaultEncryptionAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultEncryptionAlgorithm, func() (string, error) {
+		return c.defaultEncryptionAlgorithm()
 	})
 }
 

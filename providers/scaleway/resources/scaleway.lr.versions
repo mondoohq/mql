@@ -189,6 +189,7 @@ scaleway.iam.application.createdAt 14.0.0
 scaleway.iam.application.deletable 14.0.0
 scaleway.iam.application.description 14.0.0
 scaleway.iam.application.editable 14.0.0
+scaleway.iam.application.effectivePolicies 14.2.2
 scaleway.iam.application.groups 14.0.0
 scaleway.iam.application.id 14.0.0
 scaleway.iam.application.lastActivity 14.1.1
@@ -233,6 +234,7 @@ scaleway.iam.rule.condition 14.0.0
 scaleway.iam.rule.effect 14.0.0
 scaleway.iam.rule.id 14.0.0
 scaleway.iam.rule.organization 14.0.0
+scaleway.iam.rule.organizationWide 14.2.2
 scaleway.iam.rule.permissionSetNames 14.0.0
 scaleway.iam.rule.permissionSetsScopeType 14.0.0
 scaleway.iam.rule.projects 14.0.0
@@ -240,6 +242,7 @@ scaleway.iam.user 14.0.0
 scaleway.iam.user.apiKeys 14.0.0
 scaleway.iam.user.createdAt 14.0.0
 scaleway.iam.user.deletable 14.0.0
+scaleway.iam.user.effectivePolicies 14.2.2
 scaleway.iam.user.email 14.0.0
 scaleway.iam.user.firstName 14.0.0
 scaleway.iam.user.groups 14.0.0
@@ -517,10 +520,15 @@ scaleway.object.bucket.aclOwner 14.0.0
 scaleway.object.bucket.apiEndpoint 14.0.0
 scaleway.object.bucket.corsRules 14.0.0
 scaleway.object.bucket.createdAt 14.0.0
+scaleway.object.bucket.defaultEncryptionAlgorithm 14.2.2
+scaleway.object.bucket.defaultEncryptionEnabled 14.2.2
 scaleway.object.bucket.endpoint 14.0.0
 scaleway.object.bucket.isPublic 14.0.0
 scaleway.object.bucket.lifecycleRules 14.0.0
 scaleway.object.bucket.name 14.0.0
+scaleway.object.bucket.objectLockDefaultMode 14.2.2
+scaleway.object.bucket.objectLockDefaultRetentionDays 14.2.2
+scaleway.object.bucket.objectLockDefaultRetentionYears 14.2.2
 scaleway.object.bucket.objectLockEnabled 14.0.0
 scaleway.object.bucket.policy 14.0.0
 scaleway.object.bucket.project 14.0.0

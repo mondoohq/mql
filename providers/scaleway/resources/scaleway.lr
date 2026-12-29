@@ -184,6 +184,14 @@ private scaleway.iam.user @defaults("email type mfaEnabled") {
   groups() []scaleway.iam.group
   // Policies attached directly to the user
   policies() []scaleway.iam.policy
+  // Policies that apply to the user
+  //
+  // The policies attached directly to the user and the policies attached to
+  // a group the user is a member of. A user of type owner holds every
+  // permission without a policy, so an empty list does not mean an owner has
+  // no access. Deny rules and rule conditions are not evaluated: read them
+  // from the rules of each policy.
+  effectivePolicies() []scaleway.iam.policy
   // Most recent API call the user made
   //
   // The newest Audit Trail event whose principal is the user, from the last
@@ -258,6 +266,12 @@ private scaleway.iam.application @defaults("name") {
   groups() []scaleway.iam.group
   // Policies attached directly to the application
   policies() []scaleway.iam.policy
+  // Policies that apply to the application
+  //
+  // The policies attached directly to the application and the policies
+  // attached to a group the application is a member of. Deny rules and rule
+  // conditions are not evaluated: read them from the rules of each policy.
+  effectivePolicies() []scaleway.iam.policy
   // Most recent API call the application made
   //
   // The newest Audit Trail event whose principal is the application, from the
@@ -356,6 +370,14 @@ private scaleway.iam.rule @defaults("permissionSetNames") {
   condition string
   // Effect of the rule: allow grants the permission sets, deny refuses them
   effect string
+  // Whether the rule is scoped to the whole organization
+  //
+  // True when the rule names the organization as its scope: its permission
+  // sets then apply at organization level, or to every project of the
+  // organization, including projects created later. False when the rule is
+  // scoped to a list of projects or to the account root user. Null when the
+  // API returned no scope for the rule.
+  organizationWide bool
   // Organization the rule is scoped to; null when it is scoped to projects
   organization() scaleway.organization
   // Projects the rule is scoped to; empty when it is scoped to the organization
@@ -609,6 +631,32 @@ private scaleway.object.bucket @defaults("name region") {
   versioningEnabled() bool
   // Whether object lock is enabled
   objectLockEnabled() bool
+  // Retention mode that object lock applies to new objects by default
+  //
+  // Either GOVERNANCE or COMPLIANCE. Null when object lock is not enabled or
+  // has no default retention rule: objects are then locked only when the
+  // upload itself sets a retention.
+  objectLockDefaultMode() string
+  // Default object lock retention period, in days
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in years (see objectLockDefaultRetentionYears).
+  objectLockDefaultRetentionDays() int
+  // Default object lock retention period, in years
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in days (see objectLockDefaultRetentionDays).
+  objectLockDefaultRetentionYears() int
+  // Whether new objects are encrypted at rest by default
+  //
+  // True when the bucket has a default encryption rule that names an
+  // algorithm. Objects stored before the rule was set, and uploads that ask
+  // for another encryption, are not covered.
+  defaultEncryptionEnabled() bool
+  // Algorithm of the bucket's default encryption, for example AES256
+  //
+  // Null when the bucket has no default encryption rule.
+  defaultEncryptionAlgorithm() string
   // Owner of the bucket's ACL, with its id and display name
   aclOwner() dict
   // ACL grants
