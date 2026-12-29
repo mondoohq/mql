@@ -1119,7 +1119,9 @@ tencentcloud.tke {
 // cluster, for example `tencentcloud.tke.cluster(clusterId: "cls-example1")`.
 // Exposes the Kubernetes version and runtime, network ranges, the VPC, deletion
 // protection, and whether the API server endpoint is exposed to the internet,
-// to which CIDR blocks, and behind which security group.
+// to which CIDR blocks, and behind which security group. Also exposes whether
+// audit logs and events are collected, whether secrets are encrypted at rest,
+// and the service account issuer and OIDC settings of the API server.
 tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   // Cluster ID, for example cls-example1
   clusterId string
@@ -1185,6 +1187,41 @@ tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   // Null when the cluster reports none, or when the load balancer is not in
   // the regions in scope.
   loadBalancer() tencentcloud.clb.loadBalancer
+  // Whether Kubernetes API audit logs are collected
+  //
+  // Null when the log service does not report the state of the audit log.
+  auditLogEnabled() bool
+  // Whether Kubernetes events are collected
+  //
+  // Null when the log service does not report the state of the event log.
+  eventLogEnabled() bool
+  // Whether Kubernetes secrets are encrypted at rest with a KMS key
+  //
+  // True when `secretsEncryptionStatus` is Opened and false when it is Closed.
+  // Null while encryption is being turned on or off, and when the cluster
+  // reports no status.
+  secretsEncryptionEnabled() bool
+  // State of the encryption of Kubernetes secrets at rest
+  //
+  // Values include Opening, Opened, Closing, and Closed.
+  secretsEncryptionStatus() string
+  // Issuer of the service account tokens of the API server
+  serviceAccountIssuer() string
+  // URL of the JSON Web Key Set that verifies service account tokens
+  serviceAccountJwksUri() string
+  // Whether anonymous users can read the OpenID discovery documents
+  //
+  // When true, the cluster holds an RBAC rule that lets unauthenticated
+  // clients read `/.well-known/openid-configuration` and `/openid/v1/jwks`
+  // on the API server.
+  anonymousDiscoveryEnabled() bool
+  // Whether a CAM OIDC identity provider is created for the cluster
+  //
+  // The identity provider lets workloads assume CAM roles with their service
+  // account tokens. `oidcClientIds` lists the client IDs it accepts.
+  oidcProviderEnabled() bool
+  // Client IDs of the CAM OIDC identity provider of the cluster
+  oidcClientIds() []string
 }
 
 // TencentDB for MySQL

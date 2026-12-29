@@ -1459,6 +1459,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.tke.cluster.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudTkeCluster).GetLoadBalancer()).ToDataRes(types.Resource("tencentcloud.clb.loadBalancer"))
 	},
+	"tencentcloud.tke.cluster.auditLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetAuditLogEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.eventLogEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetEventLogEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.secretsEncryptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetSecretsEncryptionEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.secretsEncryptionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetSecretsEncryptionStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.serviceAccountIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetServiceAccountIssuer()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.serviceAccountJwksUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetServiceAccountJwksUri()).ToDataRes(types.String)
+	},
+	"tencentcloud.tke.cluster.anonymousDiscoveryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetAnonymousDiscoveryEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.oidcProviderEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetOidcProviderEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.tke.cluster.oidcClientIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudTkeCluster).GetOidcClientIds()).ToDataRes(types.Array(types.String))
+	},
 	"tencentcloud.mysql.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudMysql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.mysql.instance")))
 	},
@@ -3501,6 +3528,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.tke.cluster.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudTkeCluster).LoadBalancer, ok = plugin.RawToTValue[*mqlTencentcloudClbLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.auditLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).AuditLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.eventLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).EventLogEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.secretsEncryptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).SecretsEncryptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.secretsEncryptionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).SecretsEncryptionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.serviceAccountIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ServiceAccountIssuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.serviceAccountJwksUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).ServiceAccountJwksUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.anonymousDiscoveryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).AnonymousDiscoveryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.oidcProviderEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).OidcProviderEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.tke.cluster.oidcClientIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudTkeCluster).OidcClientIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.mysql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8041,6 +8104,15 @@ type mqlTencentcloudTkeCluster struct {
 	ClusterIntranetEnabled         plugin.TValue[bool]
 	CoreSecurityGroup              plugin.TValue[*mqlTencentcloudVpcSecurityGroup]
 	LoadBalancer                   plugin.TValue[*mqlTencentcloudClbLoadBalancer]
+	AuditLogEnabled                plugin.TValue[bool]
+	EventLogEnabled                plugin.TValue[bool]
+	SecretsEncryptionEnabled       plugin.TValue[bool]
+	SecretsEncryptionStatus        plugin.TValue[string]
+	ServiceAccountIssuer           plugin.TValue[string]
+	ServiceAccountJwksUri          plugin.TValue[string]
+	AnonymousDiscoveryEnabled      plugin.TValue[bool]
+	OidcProviderEnabled            plugin.TValue[bool]
+	OidcClientIds                  plugin.TValue[[]any]
 }
 
 // createTencentcloudTkeCluster creates a new instance of this resource
@@ -8240,6 +8312,60 @@ func (c *mqlTencentcloudTkeCluster) GetLoadBalancer() *plugin.TValue[*mqlTencent
 		}
 
 		return c.loadBalancer()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetAuditLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AuditLogEnabled, func() (bool, error) {
+		return c.auditLogEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetEventLogEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EventLogEnabled, func() (bool, error) {
+		return c.eventLogEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetSecretsEncryptionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SecretsEncryptionEnabled, func() (bool, error) {
+		return c.secretsEncryptionEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetSecretsEncryptionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SecretsEncryptionStatus, func() (string, error) {
+		return c.secretsEncryptionStatus()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetServiceAccountIssuer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServiceAccountIssuer, func() (string, error) {
+		return c.serviceAccountIssuer()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetServiceAccountJwksUri() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServiceAccountJwksUri, func() (string, error) {
+		return c.serviceAccountJwksUri()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetAnonymousDiscoveryEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AnonymousDiscoveryEnabled, func() (bool, error) {
+		return c.anonymousDiscoveryEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetOidcProviderEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OidcProviderEnabled, func() (bool, error) {
+		return c.oidcProviderEnabled()
+	})
+}
+
+func (c *mqlTencentcloudTkeCluster) GetOidcClientIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OidcClientIds, func() ([]any, error) {
+		return c.oidcClientIds()
 	})
 }
 
