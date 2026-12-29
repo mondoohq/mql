@@ -8,6 +8,7 @@ import (
 
 	"github.com/oracle/oci-go-sdk/v65/identitydomains"
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestOciScimNextIndex(t *testing.T) {
@@ -183,4 +184,127 @@ func TestOciAppCertificateValues(t *testing.T) {
 	})
 	assert.Equal(t, []string{"MIIB"}, got)
 	assert.Empty(t, ociAppCertificateValues(nil))
+}
+
+func TestOciGroupUserMemberKeys(t *testing.T) {
+	t.Run("no members", func(t *testing.T) {
+		// Synthetic: a group listed without members; no target showed this.
+		assert.Empty(t, ociGroupUserMemberKeys(nil))
+	})
+
+	t.Run("keeps both ids of each user, in the order returned", func(t *testing.T) {
+		// Synthetic: a member list shaped after the SDK's GroupMembers; no
+		// target showed this.
+		keys := ociGroupUserMemberKeys([]identitydomains.GroupMembers{
+			{Value: new("scim-bob"), Ocid: new("ocid1.user.oc1..bob"), Type: identitydomains.GroupMembersTypeUser},
+			{Value: new("scim-alice"), Type: identitydomains.GroupMembersTypeUser},
+		})
+		assert.Equal(t, []ociGroupMemberKey{
+			{id: "scim-bob", ocid: "ocid1.user.oc1..bob"},
+			{id: "scim-alice"},
+		}, keys)
+	})
+
+	t.Run("a member of another type is not a user", func(t *testing.T) {
+		// Synthetic: the SDK enum names only User, but the field is a free
+		// string on the wire; no target showed another type.
+		keys := ociGroupUserMemberKeys([]identitydomains.GroupMembers{
+			{Value: new("scim-app"), Type: identitydomains.GroupMembersTypeEnum("App")},
+			{Value: new("scim-alice"), Type: identitydomains.GroupMembersTypeUser},
+		})
+		assert.Equal(t, []ociGroupMemberKey{{id: "scim-alice"}}, keys)
+	})
+
+	t.Run("a member with no type is a user, and the type is matched without case", func(t *testing.T) {
+		// Synthetic: the schema declares User as the default type; no target
+		// showed an absent or differently cased type.
+		keys := ociGroupUserMemberKeys([]identitydomains.GroupMembers{
+			{Value: new("scim-untyped")},
+			{Value: new("scim-lower"), Type: identitydomains.GroupMembersTypeEnum("user")},
+		})
+		assert.Equal(t, []ociGroupMemberKey{{id: "scim-untyped"}, {id: "scim-lower"}}, keys)
+	})
+
+	t.Run("a member with neither id is dropped and a repeat is kept once", func(t *testing.T) {
+		// Synthetic: nil pointers and a duplicated entry; no target showed
+		// this.
+		keys := ociGroupUserMemberKeys([]identitydomains.GroupMembers{
+			{Type: identitydomains.GroupMembersTypeUser},
+			{Value: new(""), Ocid: new(""), Type: identitydomains.GroupMembersTypeUser},
+			{Value: new("scim-alice"), Type: identitydomains.GroupMembersTypeUser},
+			{Value: new("scim-alice"), Type: identitydomains.GroupMembersTypeUser},
+		})
+		assert.Equal(t, []ociGroupMemberKey{{id: "scim-alice"}}, keys)
+	})
+}
+
+func TestOciUsersFromList(t *testing.T) {
+	user := func(id, ocid string) *mqlOciIdentityDomainUser {
+		return &mqlOciIdentityDomainUser{
+			Id:   plugin.TValue[string]{Data: id, State: plugin.StateIsSet},
+			Ocid: plugin.TValue[string]{Data: ocid, State: plugin.StateIsSet},
+		}
+	}
+
+	alice := user("scim-alice", "ocid1.user.oc1..alice")
+	bob := user("scim-bob", "ocid1.user.oc1..bob")
+	// A domain predating user OCIDs on memberships reports the SCIM id alone.
+	legacy := user("scim-legacy", "")
+	users := []any{alice, bob, legacy}
+
+	t.Run("resolves members in member order, not list order", func(t *testing.T) {
+		// Synthetic: no target showed this.
+		got := ociUsersFromList(users, []ociGroupMemberKey{
+			{id: "scim-bob", ocid: "ocid1.user.oc1..bob"},
+			{id: "scim-alice", ocid: "ocid1.user.oc1..alice"},
+		})
+		assert.Equal(t, []any{bob, alice}, got)
+	})
+
+	t.Run("the OCID wins over a SCIM id naming another user", func(t *testing.T) {
+		// Synthetic: contradictory ids on one member; no target showed this.
+		got := ociUsersFromList(users, []ociGroupMemberKey{{id: "scim-alice", ocid: "ocid1.user.oc1..bob"}})
+		assert.Equal(t, []any{bob}, got)
+	})
+
+	t.Run("falls back to the SCIM id", func(t *testing.T) {
+		// Synthetic: a member without an OCID, and one whose OCID the user
+		// list does not carry; no target showed this.
+		got := ociUsersFromList(users, []ociGroupMemberKey{
+			{id: "scim-legacy"},
+			{id: "scim-alice", ocid: "ocid1.user.oc1..unknown"},
+		})
+		assert.Equal(t, []any{legacy, alice}, got)
+	})
+
+	t.Run("an empty OCID never matches a user that reports none", func(t *testing.T) {
+		// Synthetic: without the guard every member lacking an OCID would
+		// resolve to the legacy user; no target showed this.
+		assert.Empty(t, ociUsersFromList(users, []ociGroupMemberKey{{id: "scim-missing"}}))
+	})
+
+	t.Run("a member the user list does not return is left out", func(t *testing.T) {
+		// Synthetic: no target showed this.
+		got := ociUsersFromList(users, []ociGroupMemberKey{
+			{id: "scim-hidden", ocid: "ocid1.user.oc1..hidden"},
+			{id: "scim-alice"},
+		})
+		assert.Equal(t, []any{alice}, got)
+	})
+
+	t.Run("a user named by two members is returned once", func(t *testing.T) {
+		// Synthetic: one member by OCID and one by SCIM id; no target showed
+		// this.
+		got := ociUsersFromList(users, []ociGroupMemberKey{
+			{ocid: "ocid1.user.oc1..alice"},
+			{id: "scim-alice"},
+		})
+		assert.Equal(t, []any{alice}, got)
+	})
+
+	t.Run("entries of another type are skipped", func(t *testing.T) {
+		// Synthetic: no target showed this.
+		got := ociUsersFromList([]any{"garbage", alice}, []ociGroupMemberKey{{id: "scim-alice"}})
+		assert.Equal(t, []any{alice}, got)
+	})
 }

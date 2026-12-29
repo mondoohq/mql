@@ -569,6 +569,19 @@ private oci.identity.domain.group @defaults("displayName") {
   description string
   // Number of members in the group
   memberCount int
+  // Users that are members of the group
+  //
+  // The domain users the group lists as members, so that the holders of a
+  // privileged group such as Administrators can be audited, for example
+  // `groups.where(displayName == "Administrators") { members { userName mfaStatus } }`.
+  // Only direct members of type User are listed. A member of any other type,
+  // and a member whose user the domain's user list does not return, is left
+  // out, so `memberCount` exceeds the length of this list when that happens.
+  // Applications are granted to a group rather than added as members and are
+  // not part of this list. The service refuses to return a group's members
+  // when a group has more than 10,000 of them, and reading the domain's
+  // groups then fails rather than reporting a shortened list.
+  members() []oci.identity.domain.user
   // Whether the group can be requested through an access-request workflow
   isRequestable bool
   // When the group was created

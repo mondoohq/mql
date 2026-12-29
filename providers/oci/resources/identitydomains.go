@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -490,10 +491,118 @@ func (o *mqlOciIdentityDomain) groups() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlGroup.(*mqlOciIdentityDomainGroup).cacheDomain = o
+		mqlGroup.(*mqlOciIdentityDomainGroup).cacheMembers = group.Members
 		res = append(res, mqlGroup)
 	}
 
 	return res, nil
+}
+
+type mqlOciIdentityDomainGroupInternal struct {
+	cacheDomain  *mqlOciIdentityDomain
+	cacheMembers []identitydomains.GroupMembers
+}
+
+// members resolves the group's user members against the domain's already
+// fetched user list. NewResource would re-run the user lookup per member, since
+// init runs before the runtime cache is consulted.
+func (o *mqlOciIdentityDomainGroup) members() ([]any, error) {
+	if o.cacheDomain == nil {
+		// Not created by the domain's group listing, so the member list was
+		// never read. Null, not an empty list that would read as "no members".
+		o.Members.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	keys := ociGroupUserMemberKeys(o.cacheMembers)
+	if len(keys) == 0 {
+		return []any{}, nil
+	}
+
+	users := o.cacheDomain.GetUsers()
+	if users.Error != nil {
+		return nil, users.Error
+	}
+	return ociUsersFromList(users.Data, keys), nil
+}
+
+// ociGroupMemberKey identifies one member of a group by the two ids the
+// service reports for it.
+type ociGroupMemberKey struct {
+	id   string // SCIM id
+	ocid string
+}
+
+// ociGroupUserMemberKeys picks the members of type User out of a group's member
+// list, in the order the service returned them and without repeats.
+//
+// A member with no type is a user: the schema declares User as the default. A
+// member of any other type is not a user and is left out, as is one carrying
+// neither id, which could not be matched to anything.
+func ociGroupUserMemberKeys(members []identitydomains.GroupMembers) []ociGroupMemberKey {
+	keys := make([]ociGroupMemberKey, 0, len(members))
+	seen := make(map[ociGroupMemberKey]struct{}, len(members))
+	for i := range members {
+		m := members[i]
+		if m.Type != "" && !strings.EqualFold(string(m.Type), string(identitydomains.GroupMembersTypeUser)) {
+			continue
+		}
+		key := ociGroupMemberKey{id: stringValue(m.Value), ocid: stringValue(m.Ocid)}
+		if key.id == "" && key.ocid == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// ociUsersFromList picks the users named by keys out of the domain's user list.
+//
+// Like a membership's group, a member carries both an OCID and a SCIM id and
+// which of them is populated varies with the age of the domain. The OCID is the
+// stronger key and is tried first; an empty one never matches. A member whose
+// user is not in the list (one the caller cannot read) resolves to nothing, and
+// a user named twice is returned once.
+func ociUsersFromList(users []any, keys []ociGroupMemberKey) []any {
+	byOcid := make(map[string]*mqlOciIdentityDomainUser, len(users))
+	byID := make(map[string]*mqlOciIdentityDomainUser, len(users))
+	for _, raw := range users {
+		u, ok := raw.(*mqlOciIdentityDomainUser)
+		if !ok {
+			continue
+		}
+		if u.Ocid.Data != "" {
+			byOcid[u.Ocid.Data] = u
+		}
+		if u.Id.Data != "" {
+			byID[u.Id.Data] = u
+		}
+	}
+
+	res := make([]any, 0, len(keys))
+	seen := make(map[*mqlOciIdentityDomainUser]struct{}, len(keys))
+	for _, key := range keys {
+		var u *mqlOciIdentityDomainUser
+		if key.ocid != "" {
+			u = byOcid[key.ocid]
+		}
+		if u == nil && key.id != "" {
+			u = byID[key.id]
+		}
+		if u == nil {
+			continue
+		}
+		if _, ok := seen[u]; ok {
+			continue
+		}
+		seen[u] = struct{}{}
+		res = append(res, u)
+	}
+	return res
 }
 
 func (o *mqlOciIdentityDomain) passwordPolicies() ([]any, error) {
