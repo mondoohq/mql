@@ -6436,6 +6436,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.cs.nodePool.keyPair": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetKeyPair()).ToDataRes(types.String)
 	},
+	"alicloud.cs.nodePool.sshKeyPair": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsNodePool).GetSshKeyPair()).ToDataRes(types.Resource("alicloud.ecs.keypair"))
+	},
+	"alicloud.cs.nodePool.nonRootLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsNodePool).GetNonRootLoginEnabled()).ToDataRes(types.Bool)
+	},
 	"alicloud.cs.nodePool.imageType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetImageType()).ToDataRes(types.String)
 	},
@@ -6469,6 +6475,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.cs.nodePool.internetMaxBandwidthOut": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetInternetMaxBandwidthOut()).ToDataRes(types.Int)
 	},
+	"alicloud.cs.nodePool.publicIpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsNodePool).GetPublicIpEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.cs.nodePool.rdsInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsNodePool).GetRdsInstances()).ToDataRes(types.Array(types.Resource("alicloud.rds.instance")))
+	},
 	"alicloud.cs.nodePool.dataDisks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetDataDisks()).ToDataRes(types.Array(types.Dict))
 	},
@@ -6483,6 +6495,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.cs.nodePool.cpuPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetCpuPolicy()).ToDataRes(types.String)
+	},
+	"alicloud.cs.nodePool.kubeletConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsNodePool).GetKubeletConfiguration()).ToDataRes(types.Dict)
 	},
 	"alicloud.cs.nodePool.unschedulable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsNodePool).GetUnschedulable()).ToDataRes(types.Bool)
@@ -18235,6 +18250,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudCsNodePool).KeyPair, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"alicloud.cs.nodePool.sshKeyPair": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsNodePool).SshKeyPair, ok = plugin.RawToTValue[*mqlAlicloudEcsKeypair](v.Value, v.Error)
+		return
+	},
+	"alicloud.cs.nodePool.nonRootLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsNodePool).NonRootLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.cs.nodePool.imageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudCsNodePool).ImageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -18279,6 +18302,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudCsNodePool).InternetMaxBandwidthOut, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"alicloud.cs.nodePool.publicIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsNodePool).PublicIpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.cs.nodePool.rdsInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsNodePool).RdsInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.cs.nodePool.dataDisks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudCsNodePool).DataDisks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -18297,6 +18328,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.cs.nodePool.cpuPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudCsNodePool).CpuPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.cs.nodePool.kubeletConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsNodePool).KubeletConfiguration, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"alicloud.cs.nodePool.unschedulable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -41520,6 +41555,8 @@ type mqlAlicloudCsNodePool struct {
 	SystemDiskEncrypted        plugin.TValue[bool]
 	SystemDiskEncryptAlgorithm plugin.TValue[string]
 	KeyPair                    plugin.TValue[string]
+	SshKeyPair                 plugin.TValue[*mqlAlicloudEcsKeypair]
+	NonRootLoginEnabled        plugin.TValue[bool]
 	ImageType                  plugin.TValue[string]
 	ImageId                    plugin.TValue[string]
 	Image                      plugin.TValue[*mqlAlicloudEcsImage]
@@ -41531,11 +41568,14 @@ type mqlAlicloudCsNodePool struct {
 	SocEnabled                 plugin.TValue[bool]
 	CisEnabled                 plugin.TValue[bool]
 	InternetMaxBandwidthOut    plugin.TValue[int64]
+	PublicIpEnabled            plugin.TValue[bool]
+	RdsInstances               plugin.TValue[[]any]
 	DataDisks                  plugin.TValue[[]any]
 	Runtime                    plugin.TValue[string]
 	RuntimeVersion             plugin.TValue[string]
 	CmsEnabled                 plugin.TValue[bool]
 	CpuPolicy                  plugin.TValue[string]
+	KubeletConfiguration       plugin.TValue[any]
 	Unschedulable              plugin.TValue[bool]
 	Labels                     plugin.TValue[map[string]any]
 	Taints                     plugin.TValue[[]any]
@@ -41688,6 +41728,26 @@ func (c *mqlAlicloudCsNodePool) GetKeyPair() *plugin.TValue[string] {
 	return &c.KeyPair
 }
 
+func (c *mqlAlicloudCsNodePool) GetSshKeyPair() *plugin.TValue[*mqlAlicloudEcsKeypair] {
+	return plugin.GetOrCompute[*mqlAlicloudEcsKeypair](&c.SshKeyPair, func() (*mqlAlicloudEcsKeypair, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.cs.nodePool", c.__id, "sshKeyPair")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudEcsKeypair), nil
+			}
+		}
+
+		return c.sshKeyPair()
+	})
+}
+
+func (c *mqlAlicloudCsNodePool) GetNonRootLoginEnabled() *plugin.TValue[bool] {
+	return &c.NonRootLoginEnabled
+}
+
 func (c *mqlAlicloudCsNodePool) GetImageType() *plugin.TValue[string] {
 	return &c.ImageType
 }
@@ -41744,6 +41804,26 @@ func (c *mqlAlicloudCsNodePool) GetInternetMaxBandwidthOut() *plugin.TValue[int6
 	return &c.InternetMaxBandwidthOut
 }
 
+func (c *mqlAlicloudCsNodePool) GetPublicIpEnabled() *plugin.TValue[bool] {
+	return &c.PublicIpEnabled
+}
+
+func (c *mqlAlicloudCsNodePool) GetRdsInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RdsInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.cs.nodePool", c.__id, "rdsInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rdsInstances()
+	})
+}
+
 func (c *mqlAlicloudCsNodePool) GetDataDisks() *plugin.TValue[[]any] {
 	return &c.DataDisks
 }
@@ -41762,6 +41842,10 @@ func (c *mqlAlicloudCsNodePool) GetCmsEnabled() *plugin.TValue[bool] {
 
 func (c *mqlAlicloudCsNodePool) GetCpuPolicy() *plugin.TValue[string] {
 	return &c.CpuPolicy
+}
+
+func (c *mqlAlicloudCsNodePool) GetKubeletConfiguration() *plugin.TValue[any] {
+	return &c.KubeletConfiguration
 }
 
 func (c *mqlAlicloudCsNodePool) GetUnschedulable() *plugin.TValue[bool] {

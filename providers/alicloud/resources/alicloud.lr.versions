@@ -820,6 +820,7 @@ alicloud.cs.nodePool.instanceTypes 13.0.1
 alicloud.cs.nodePool.internetMaxBandwidthOut 13.0.1
 alicloud.cs.nodePool.isDefault 13.0.1
 alicloud.cs.nodePool.keyPair 13.0.1
+alicloud.cs.nodePool.kubeletConfiguration 14.13.1
 alicloud.cs.nodePool.labels 13.0.1
 alicloud.cs.nodePool.managed 13.0.1
 alicloud.cs.nodePool.maxInstances 13.0.1
@@ -828,7 +829,10 @@ alicloud.cs.nodePool.multiAzPolicy 13.0.1
 alicloud.cs.nodePool.name 13.0.1
 alicloud.cs.nodePool.nodePoolId 13.0.1
 alicloud.cs.nodePool.nodePoolState 13.0.1
+alicloud.cs.nodePool.nonRootLoginEnabled 14.13.1
+alicloud.cs.nodePool.publicIpEnabled 14.13.1
 alicloud.cs.nodePool.ramRole 13.0.1
+alicloud.cs.nodePool.rdsInstances 14.13.1
 alicloud.cs.nodePool.regionId 13.0.1
 alicloud.cs.nodePool.resourceGroup 13.3.2
 alicloud.cs.nodePool.resourceGroupId 13.0.1
@@ -839,6 +843,7 @@ alicloud.cs.nodePool.securityHardeningOs 13.0.1
 alicloud.cs.nodePool.servingNodes 13.0.1
 alicloud.cs.nodePool.socEnabled 13.0.1
 alicloud.cs.nodePool.spotStrategy 13.0.1
+alicloud.cs.nodePool.sshKeyPair 14.13.1
 alicloud.cs.nodePool.systemDiskCategory 13.0.1
 alicloud.cs.nodePool.systemDiskEncryptAlgorithm 13.0.1
 alicloud.cs.nodePool.systemDiskEncrypted 13.0.1
