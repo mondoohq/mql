@@ -212,10 +212,11 @@ func TestDatabaseRootUnanswered(t *testing.T) {
 	// (trove/common/wsgi.py): 401 and 403 for a refused caller, 404 for a
 	// missing instance, 422 for an instance that is not running, and 501 for a
 	// datastore without root support. No target showed these.
-	for _, status := range []int{401, 403, 404, 422, 501} {
+	for _, status := range []int{404, 422, 501} {
 		assert.True(t, databaseRootUnanswered(gophercloud.ErrUnexpectedResponseCode{Actual: status}), "status %d", status)
 	}
-	for _, status := range []int{400, 429, 500, 503} {
+	// A refused call (401, 403) is an error, never a null.
+	for _, status := range []int{400, 401, 403, 429, 500, 503} {
 		assert.False(t, databaseRootUnanswered(gophercloud.ErrUnexpectedResponseCode{Actual: status}), "status %d", status)
 	}
 	assert.False(t, databaseRootUnanswered(errors.New("dial tcp: connection refused")))

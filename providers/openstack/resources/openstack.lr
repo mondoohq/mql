@@ -3496,7 +3496,7 @@ private openstack.db.instance @defaults("id name status datastoreType datastoreV
   // Database user accounts on the instance ([{name, databases: [string]}]); passwords are not included
   //
   // Deprecated in favor of userAccounts, which also reports the host each account connects from.
-  users() @maturity("deprecated") []dict
+  users() @maturity("deprecated") @replaced_by("openstack.db.instance.userAccounts") []dict
   // Database user accounts on the instance
   //
   // Accounts that Trove manages on the instance. The root user and the

@@ -454,18 +454,17 @@ func databaseRootEnabled(res instances.IsRootEnabledResult) (*bool, error) {
 	return body.RootEnabled, nil
 }
 
-// databaseRootUnanswered reports whether Trove declined to say if root is
-// enabled: the credentials may not read it (401, 403), the instance is gone
-// (404) or not running (422), or the datastore has no root support (501). Any
-// other failure is an error.
+// databaseRootUnanswered reports whether Trove has no answer to give on
+// whether root is enabled: the instance is gone (404) or not running (422), or
+// the datastore has no root support (501). A refused call (401, 403) is not
+// one of them, it is an error.
 func databaseRootUnanswered(err error) bool {
 	resp, ok := errors.AsType[gophercloud.ErrUnexpectedResponseCode](err)
 	if !ok {
 		return false
 	}
 	switch resp.Actual {
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
-		http.StatusUnprocessableEntity, http.StatusNotImplemented:
+	case http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusNotImplemented:
 		return true
 	}
 	return false
@@ -479,7 +478,7 @@ func (r *mqlOpenstackDbInstance) rootEnabled() (bool, error) {
 	enabled, err := databaseRootEnabled(instances.IsRootEnabled(ctx(), client, r.Id.Data))
 	if err != nil {
 		if !databaseRootUnanswered(err) {
-			return false, err
+			return false, classifyDatabaseError(err)
 		}
 		log.Warn().Err(err).Str("instance", r.Id.Data).Msg("openstack> Trove did not report whether root is enabled")
 		enabled = nil
