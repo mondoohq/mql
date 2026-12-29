@@ -5,7 +5,6 @@ package resources
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"maps"
 	"regexp"
@@ -4773,6 +4772,7 @@ type mqlAwsEc2LaunchtemplateInternal struct {
 	ltDataOnce       sync.Once
 	ltData           *ec2types.ResponseLaunchTemplateData
 	ltDataErr        error
+	ltDataDenied     error
 }
 
 func buildLaunchTemplateResource(runtime *plugin.Runtime, region, accountID string, lt ec2types.LaunchTemplate) (*mqlAwsEc2Launchtemplate, error) {
@@ -4856,6 +4856,7 @@ func (a *mqlAwsEc2Launchtemplate) fetchLaunchTemplateData() (*ec2types.ResponseL
 		})
 		if err != nil {
 			if Is400AccessDeniedError(err) {
+				a.ltDataDenied = err
 				return
 			}
 			a.ltDataErr = err
@@ -4873,14 +4874,10 @@ func (a *mqlAwsEc2Launchtemplate) userData() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if data == nil || data.UserData == nil || *data.UserData == "" {
+	if data == nil {
 		return "", nil
 	}
-	decoded, err := base64.StdEncoding.DecodeString(*data.UserData)
-	if err != nil {
-		return "", err
-	}
-	return string(decoded), nil
+	return decodeUserData(data.UserData)
 }
 
 func (a *mqlAwsEc2Launchtemplate) metadataOptions() (any, error) {
@@ -4903,12 +4900,19 @@ func (a *mqlAwsEc2Launchtemplate) instanceMetadata() (*mqlAwsEc2LaunchtemplateIn
 		a.InstanceMetadata.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	return newMqlLaunchTemplateMetadataOptions(a.MqlRuntime, a.Arn.Data, opts)
+}
+
+// newMqlLaunchTemplateMetadataOptions builds the metadata options of a launch
+// template version. ownerID is the ARN of the template for its default version
+// and the id of the version otherwise.
+func newMqlLaunchTemplateMetadataOptions(runtime *plugin.Runtime, ownerID string, opts *ec2types.LaunchTemplateInstanceMetadataOptions) (*mqlAwsEc2LaunchtemplateInstanceMetadataOptions, error) {
 	hopLimit := llx.NilData
 	if opts.HttpPutResponseHopLimit != nil {
 		hopLimit = llx.IntData(int64(*opts.HttpPutResponseHopLimit))
 	}
-	res, err := CreateResource(a.MqlRuntime, "aws.ec2.launchtemplate.instanceMetadataOptions", map[string]*llx.RawData{
-		"__id":                    llx.StringData(a.Arn.Data + "/metadataOptions"),
+	res, err := CreateResource(runtime, "aws.ec2.launchtemplate.instanceMetadataOptions", map[string]*llx.RawData{
+		"__id":                    llx.StringData(ownerID + "/metadataOptions"),
 		"httpTokens":              llx.StringData(string(opts.HttpTokens)),
 		"httpEndpoint":            llx.StringData(string(opts.HttpEndpoint)),
 		"httpPutResponseHopLimit": hopLimit,

@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.33.0",
-  "generated_at": "2026-12-28T22:55:22-05:00",
+  "version": "14.34.0",
+  "generated_at": "2026-12-29T00:00:32-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -280,6 +280,8 @@
     "codeartifact:GetRepositoryEndpoint",
     "codeartifact:GetRepositoryPermissionsPolicy",
     "codeartifact:ListDomains",
+    "codeartifact:ListPackageVersions",
+    "codeartifact:ListPackages",
     "codeartifact:ListRepositories",
     "codeartifact:ListTagsForResource",
     "codebuild:BatchGetProjects",
@@ -767,6 +769,7 @@
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
     "inspector2:ListFindings",
+    "inspector2:SearchVulnerabilities",
     "iot:DescribeCACertificate",
     "iot:DescribeCertificate",
     "iot:DescribeDomainConfiguration",
@@ -1054,6 +1057,7 @@
     "rds:DescribeDBClusterSnapshotAttributes",
     "rds:DescribeDBClusterSnapshots",
     "rds:DescribeDBClusters",
+    "rds:DescribeDBEngineVersions",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
     "rds:DescribeDBMajorEngineVersions",
@@ -1149,6 +1153,7 @@
     "s3:GetReplicationConfiguration",
     "s3:ListAccessPoints",
     "s3:ListAllMyBuckets",
+    "s3:ListMultiRegionAccessPoints",
     "s3:ListTagsForResource",
     "s3vectors:GetIndex",
     "s3vectors:GetVectorBucket",
@@ -3215,6 +3220,18 @@
       "source_file": "aws_codeartifact.go"
     },
     {
+      "permission": "codeartifact:ListPackageVersions",
+      "service": "codeartifact",
+      "action": "ListPackageVersions",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
+      "permission": "codeartifact:ListPackages",
+      "service": "codeartifact",
+      "action": "ListPackages",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
       "permission": "codeartifact:ListRepositories",
       "service": "codeartifact",
       "action": "ListRepositories",
@@ -4311,6 +4328,12 @@
       "service": "ec2",
       "action": "DescribeLaunchTemplateVersions",
       "source_file": "aws_ec2.go"
+    },
+    {
+      "permission": "ec2:DescribeLaunchTemplateVersions",
+      "service": "ec2",
+      "action": "DescribeLaunchTemplateVersions",
+      "source_file": "aws_ec2_launchtemplate_version.go"
     },
     {
       "permission": "ec2:DescribeLaunchTemplates",
@@ -6233,6 +6256,12 @@
       "source_file": "aws_inspector.go"
     },
     {
+      "permission": "inspector2:SearchVulnerabilities",
+      "service": "inspector2",
+      "action": "SearchVulnerabilities",
+      "source_file": "aws_inspector_vulnerability.go"
+    },
+    {
       "permission": "iot:DescribeCACertificate",
       "service": "iot",
       "action": "DescribeCACertificate",
@@ -8006,6 +8035,12 @@
       "permission": "rds:DescribeDBClusterSnapshotAttributes",
       "service": "rds",
       "action": "DescribeDBClusterSnapshotAttributes",
+      "source_file": "aws_neptune.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterSnapshotAttributes",
+      "service": "rds",
+      "action": "DescribeDBClusterSnapshotAttributes",
       "source_file": "aws_rds.go"
     },
     {
@@ -8043,6 +8078,12 @@
       "service": "rds",
       "action": "DescribeDBClusters",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
     },
     {
       "permission": "rds:DescribeDBInstanceAutomatedBackups",
@@ -8661,6 +8702,12 @@
       "service": "s3",
       "action": "ListBuckets",
       "source_file": "aws_s3.go"
+    },
+    {
+      "permission": "s3:ListMultiRegionAccessPoints",
+      "service": "s3",
+      "action": "ListMultiRegionAccessPoints",
+      "source_file": "aws_s3_multiregion_accesspoint.go"
     },
     {
       "permission": "s3:ListTagsForResource",

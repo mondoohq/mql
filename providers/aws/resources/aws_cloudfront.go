@@ -327,6 +327,18 @@ func (a *mqlAwsCloudfrontDistribution) fetchDistributionDetail() (*cloudfront.Ge
 	return resp, nil
 }
 
+func (a *mqlAwsCloudfrontDistribution) defaultRootObject() (string, error) {
+	resp, err := a.fetchDistributionDetail()
+	if err != nil {
+		return readError(err, "cloudfront:GetDistribution", &a.DefaultRootObject)
+	}
+	if resp.Distribution == nil || resp.Distribution.DistributionConfig == nil {
+		a.DefaultRootObject.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return convert.ToValue(resp.Distribution.DistributionConfig.DefaultRootObject), nil
+}
+
 func (a *mqlAwsCloudfrontDistribution) continuousDeploymentPolicyId() (string, error) {
 	resp, err := a.fetchDistributionDetail()
 	if err != nil {

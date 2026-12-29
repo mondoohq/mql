@@ -628,7 +628,9 @@ func (a *mqlAwsInspectorFinding) packageVulnerability() (*mqlAwsInspectorFinding
 	if err != nil {
 		return nil, err
 	}
-	return mqlPvd.(*mqlAwsInspectorFindingPackageVulnerability), nil
+	mqlVulnerability := mqlPvd.(*mqlAwsInspectorFindingPackageVulnerability)
+	mqlVulnerability.cacheRegion = a.Region.Data
+	return mqlVulnerability, nil
 }
 
 func (a *mqlAwsInspectorFindingPackageVulnerability) id() (string, error) {

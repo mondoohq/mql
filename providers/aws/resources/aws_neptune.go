@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/neptune"
@@ -452,6 +453,70 @@ func (a *mqlAwsNeptuneCluster) snapshots() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+func (a *mqlAwsNeptune) snapshots() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegion(conn, "neptune", func(ctx context.Context, region string) ([]any, error) {
+		res := []any{}
+		paginator := neptune.NewDescribeDBClusterSnapshotsPaginator(conn.Neptune(region), &neptune.DescribeDBClusterSnapshotsInput{})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, snapshot := range page.DBClusterSnapshots {
+				// The Neptune client shares the RDS API, which returns the
+				// cluster snapshots of every engine.
+				if aws.ToString(snapshot.Engine) != "neptune" {
+					continue
+				}
+				mqlSnapshot, err := newMqlAwsNeptuneSnapshot(a.MqlRuntime, region, snapshot)
+				if err != nil {
+					return nil, err
+				}
+				res = append(res, mqlSnapshot)
+			}
+		}
+		return res, nil
+	})
+}
+
+// neptuneSnapshotSharedWith returns the accounts that the "restore" attribute
+// of a snapshot names. The value "all" stands for every AWS account.
+func neptuneSnapshotSharedWith(attrs []neptune_types.DBClusterSnapshotAttribute) []any {
+	for _, attr := range attrs {
+		if aws.ToString(attr.AttributeName) == "restore" {
+			return stringsToAnyArray(attr.AttributeValues)
+		}
+	}
+	return []any{}
+}
+
+func (a *mqlAwsNeptuneSnapshot) sharedWith() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Neptune(a.Region.Data).DescribeDBClusterSnapshotAttributes(context.Background(), &neptune.DescribeDBClusterSnapshotAttributesInput{
+		DBClusterSnapshotIdentifier: aws.String(a.Id.Data),
+	})
+	if err != nil {
+		return readError(err, "rds:DescribeDBClusterSnapshotAttributes", &a.SharedWith)
+	}
+	if resp.DBClusterSnapshotAttributesResult == nil {
+		return []any{}, nil
+	}
+	return neptuneSnapshotSharedWith(resp.DBClusterSnapshotAttributesResult.DBClusterSnapshotAttributes), nil
+}
+
+func (a *mqlAwsNeptuneSnapshot) isPublic() (bool, error) {
+	shared := a.GetSharedWith()
+	if shared.Error != nil {
+		return false, shared.Error
+	}
+	if shared.State&plugin.StateIsNull != 0 {
+		a.IsPublic.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return slices.Contains(shared.Data, any("all")), nil
 }
 
 func newMqlAwsNeptuneSnapshot(runtime *plugin.Runtime, region string, snapshot neptune_types.DBClusterSnapshot) (*mqlAwsNeptuneSnapshot, error) {

@@ -10000,8 +10000,33 @@ private aws.codeartifact.repository @defaults("arn name domainName region") {
   //
   // Keys are package format names (`npm`, `pypi`, `maven`, `nuget`, `generic`, `ruby`, `swift`, `cargo`); values are the corresponding repository endpoint URLs.
   endpoints() map[string]string
+  // Packages in the repository
+  packages() []aws.codeartifact.package
   // Tags for the repository
   tags map[string]string
+}
+
+// Package in a CodeArtifact repository
+private aws.codeartifact.package @defaults("format namespace name") {
+  // Name of the package
+  name string
+  // Namespace of the package, for example the npm scope or the Maven group ID
+  namespace string
+  // Format of the package, for example npm, pypi, maven, nuget, generic, ruby, swift, or cargo
+  format string
+  // Whether new versions can be published directly to the repository
+  publishAllowed bool
+  // Whether new versions can come from an external connection or an upstream repository
+  upstreamAllowed bool
+  // Version that was published last (empty when the package has no version)
+  latestVersion() string
+  // Origin of the version that was published last
+  //
+  // INTERNAL for a version that was published directly to a repository,
+  // EXTERNAL for one that came from an external connection, or UNKNOWN.
+  // An INTERNAL package that also has upstreamAllowed set can receive a
+  // version with the same name from a public registry.
+  latestVersionOriginType() string
 }
 
 // Amazon GuardDuty
@@ -15091,6 +15116,11 @@ private aws.cloudfront.distribution @defaults("domainName status") {
   enforcesHttps() bool
   // ID of the continuous deployment policy associated with the distribution (empty string when none)
   continuousDeploymentPolicyId() string
+  // Object that CloudFront returns for a request to the root URL
+  //
+  // For example index.html. Empty when none is set, in which case a request to
+  // the root URL reaches the origin and can return a listing of its contents.
+  defaultRootObject() string
   // Type of geographic restriction applied to the distribution (none, whitelist, or blacklist)
   geoRestrictionType string
   // Countries the geographic restriction allows or blocks
@@ -15903,6 +15933,27 @@ aws.s3control @defaults("accountBlockPublicAccess") {
   // all, which reads the same way as all four settings being off: the
   // protection is not in effect either way.
   accountBlockPublicAccess() aws.s3.publicAccessBlock
+  // Multi-Region Access Points of the account
+  multiRegionAccessPoints() []aws.s3control.multiRegionAccessPoint
+}
+
+// S3 Multi-Region Access Point
+private aws.s3control.multiRegionAccessPoint @defaults("name status") {
+  // Name of the Multi-Region Access Point
+  name string
+  // Alias of the Multi-Region Access Point, which is part of its host name
+  alias string
+  // Status of the Multi-Region Access Point, for example READY or CREATING
+  status string
+  // Time the Multi-Region Access Point was created
+  createdAt time
+  // Block Public Access configuration of the Multi-Region Access Point
+  //
+  // Set at creation and not changeable afterwards. Null when there is none,
+  // which reads the same way as all four settings being off.
+  blockPublicAccess() aws.s3.publicAccessBlock
+  // Buckets behind the Multi-Region Access Point that belong to this account
+  buckets() []aws.s3.bucket
 }
 
 // Block Public Access configuration of an S3 account, bucket, or access point
@@ -18018,6 +18069,12 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
   // paid Extended Support. Null when AWS publishes no date for the version.
   engineStandardSupportEndsAt() time
+  // Status of the engine version in the RDS version catalog
+  //
+  // Either available or deprecated, and further values for custom engine
+  // versions. RDS creates no new databases on a deprecated version. Null when
+  // the catalog of the region does not list the version.
+  engineVersionStatus() string
   // Whether the cluster is publicly accessible. Note: This will only return a value for non-Aurora Multi-AZ DB clusters
   publiclyAccessible bool
   // Whether the cluster is a Multi-AZ deployment
@@ -18320,6 +18377,12 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   // Aurora PostgreSQL. After this date, MySQL and PostgreSQL versions move to
   // paid Extended Support. Null when AWS publishes no date for the version.
   engineStandardSupportEndsAt() time
+  // Status of the engine version in the RDS version catalog
+  //
+  // Either available or deprecated, and further values for custom engine
+  // versions. RDS creates no new databases on a deprecated version. Null when
+  // the catalog of the region does not list the version.
+  engineVersionStatus() string
   // List of VPC security group elements that the database instance belongs to
   securityGroups() []aws.ec2.securitygroup
   // Current state of this database
@@ -19836,7 +19899,9 @@ private aws.route53.record @defaults("name type") {
   // Values of this record that are addresses in the address ranges AWS publishes
   //
   // Lists the IPv4 and IPv6 values of a non-alias A or AAAA record that lie
-  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. Empty
+  // inside a prefix of https://ip-ranges.amazonaws.com/ip-ranges.json. IPv6
+  // values are in the compressed lower-case form that other AWS resources
+  // use, however the record spells them. Empty
   // for other record types, for alias records and for addresses outside AWS.
   // An AWS address that the account no longer holds can be allocated by
   // someone else, who then receives the traffic for this name. Returns an
@@ -24498,12 +24563,12 @@ private aws.ec2.vpcEndpointServiceConfiguration @defaults("id name state") {
 // the instance's own tags are readable through it. These decide how much an
 // SSRF against a workload on the instance can reach.
 private aws.ec2.launchtemplate.instanceMetadataOptions @defaults("httpTokens httpEndpoint httpPutResponseHopLimit") {
-  // Whether IMDSv2 is required on instances launched from the default version
+  // Whether IMDSv2 is required on instances launched from the version
   //
   // Either optional (IMDSv1 credentials are still available without a session
   // token) or required (every metadata request must carry a session token).
   httpTokens string
-  // Whether the HTTP metadata endpoint is enabled on instances launched from the default version
+  // Whether the HTTP metadata endpoint is enabled on instances launched from the version
   //
   // Either enabled or disabled. A disabled endpoint makes instance metadata,
   // including any IAM role credentials, unreachable from the instance.
@@ -24575,6 +24640,46 @@ private aws.ec2.launchtemplate @defaults("name region") {
   instanceType() string
   // AMI image ID from the default version
   imageId() string
+  // Whether the default version assigns a public IPv4 address to a network interface
+  //
+  // True when at least one network interface assigns one. Null when no network
+  // interface has the setting, in which case the subnet decides.
+  associatePublicIpAddress() bool
+  // All versions of the launch template
+  //
+  // An instance or an Auto Scaling group can use any version, so a version
+  // that is not the default can still be in use.
+  versions() []aws.ec2.launchtemplate.version
+}
+
+// Version of an EC2 launch template
+private aws.ec2.launchtemplate.version @defaults("version isDefault createdAt") {
+  // Version number
+  version int
+  // Whether this is the default version of the launch template
+  isDefault bool
+  // Description of the version
+  description string
+  // Time the version was created
+  createdAt time
+  // Principal that created the version
+  createdBy string
+  // User data that instances run at launch (base64-decoded)
+  //
+  // Empty when the version has none.
+  userData() string
+  // Instance metadata service options
+  //
+  // Null when the version sets no metadata options, in which case instances
+  // launch with the account-level defaults.
+  instanceMetadata() aws.ec2.launchtemplate.instanceMetadataOptions
+  // Whether the version assigns a public IPv4 address to a network interface
+  //
+  // True when at least one network interface assigns one. Null when no network
+  // interface has the setting, in which case the subnet decides.
+  associatePublicIpAddress bool
+  // Instance type
+  instanceType string
 }
 
 // Amazon EC2 launch configuration (legacy, used by Auto Scaling)
@@ -25173,6 +25278,16 @@ private aws.inspector.finding.packageVulnerability @defaults("vulnerabilityId so
   referenceUrls []string
   // Related vulnerability IDs
   relatedVulnerabilities []string
+  // Whether CISA lists the vulnerability in its Known Exploited Vulnerabilities catalog
+  //
+  // Null when Amazon Inspector has no record of the vulnerability.
+  knownExploited() bool
+  // Date CISA added the vulnerability to the catalog (null when it is not listed)
+  knownExploitedAddedAt() time
+  // Date by which CISA requires US federal agencies to remediate the vulnerability (null when it is not listed)
+  knownExploitedDueAt() time
+  // Action that CISA requires for the vulnerability (empty when it is not listed)
+  knownExploitedRequiredAction() string
   // Affected packages
   vulnerablePackages []aws.inspector.finding.vulnerablePackage
 }
@@ -27044,6 +27159,10 @@ aws.neptune @defaults("clusters") {
   instances() []aws.neptune.instance
   // Cluster parameter groups across all enabled regions, including the default groups
   clusterParameterGroups() []aws.neptune.clusterParameterGroup
+  // Cluster snapshots across all enabled regions
+  //
+  // Includes the snapshots of clusters that are deleted.
+  snapshots() []aws.neptune.snapshot
 }
 
 // Amazon Neptune cluster
@@ -27330,6 +27449,10 @@ private aws.neptune.snapshot @defaults("arn status createdAt") {
   kmsKey() aws.kms.key
   // ARN of the cluster snapshot this snapshot was copied from
   sourceSnapshot string
+  // AWS account IDs the snapshot is shared with ("all" indicates the snapshot is public)
+  sharedWith() []string
+  // Whether the snapshot is shared publicly (sharedWith contains "all")
+  isPublic() bool
   // Availability zones for the snapshot
   availabilityZones []string
   // Time the snapshot was taken
@@ -41575,12 +41698,31 @@ private aws.bedrock.flow @defaults("name status version") {
   executionRoleArn() string
   // Customer-managed KMS key used to encrypt the flow
   customerEncryptionKey() aws.kms.key
+  // Nodes of the working draft, including the nodes inside loops
+  nodes() []aws.bedrock.flow.node
   // Time the flow was created
   createdAt time
   // Time the flow was last updated
   updatedAt time
   // Tags assigned to the flow
   tags() map[string]string
+}
+
+// Node of a Bedrock flow
+private aws.bedrock.flow.node @defaults("name type") {
+  // Name of the node
+  name string
+  // Type of the node, for example Prompt, KnowledgeBase, Agent, LambdaFunction, or Loop
+  type string
+  // Name of the loop node that contains this node (empty for a node outside of a loop)
+  loopName string
+  // Guardrail that the node applies
+  //
+  // Prompt and KnowledgeBase nodes can have one. Null when none is set and for
+  // the other node types.
+  guardrail() aws.bedrock.guardrail
+  // Version of the guardrail that the node applies (empty when it has none)
+  guardrailVersion string
 }
 
 // Amazon Bedrock model-evaluation job
