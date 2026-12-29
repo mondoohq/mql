@@ -111,7 +111,6 @@ ovhcloud.cloud.project.instance.image 14.0.3
 ovhcloud.cloud.project.instance.imageId 14.0.0
 ovhcloud.cloud.project.instance.imageName 14.0.0
 ovhcloud.cloud.project.instance.internetIngressRules 14.1.1
-ovhcloud.cloud.project.instance.internetReachable 14.1.1
 ovhcloud.cloud.project.instance.ipAddresses 14.0.0
 ovhcloud.cloud.project.instance.monthlyBillingEnabled 14.0.0
 ovhcloud.cloud.project.instance.name 14.0.0

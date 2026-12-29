@@ -765,9 +765,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.instance.internetIngressRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetInternetIngressRules()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.securityGroup.rule")))
 	},
-	"ovhcloud.cloud.project.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlOvhcloudCloudProjectInstance).GetInternetReachable()).ToDataRes(types.Bool)
-	},
 	"ovhcloud.cloud.project.instance.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -2289,10 +2286,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.instance.internetIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).InternetIngressRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
-		return
-	},
-	"ovhcloud.cloud.project.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlOvhcloudCloudProjectInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.instance.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5251,7 +5244,6 @@ type mqlOvhcloudCloudProjectInstance struct {
 	HasPublicIp           plugin.TValue[bool]
 	SecurityGroups        plugin.TValue[[]any]
 	InternetIngressRules  plugin.TValue[[]any]
-	InternetReachable     plugin.TValue[bool]
 	CreatedAt             plugin.TValue[*time.Time]
 }
 
@@ -5438,12 +5430,6 @@ func (c *mqlOvhcloudCloudProjectInstance) GetInternetIngressRules() *plugin.TVal
 		}
 
 		return c.internetIngressRules()
-	})
-}
-
-func (c *mqlOvhcloudCloudProjectInstance) GetInternetReachable() *plugin.TValue[bool] {
-	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
-		return c.internetReachable()
 	})
 }
 

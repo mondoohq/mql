@@ -5,7 +5,6 @@ package resources
 
 import (
 	"fmt"
-	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
@@ -190,39 +189,22 @@ func isOpenToInternet(direction, remoteIPPrefix, remoteGroupID string) bool {
 // instanceBindingRecord is one element of GET
 // /v2/publicCloud/project/{projectId}/compute/instance
 // (publicCloud.instance.Instance). Only what binds an instance to its
-// security groups and to its public addresses is decoded: the v1 instance
-// list names neither the groups nor a floating IP.
+// security groups is decoded: the v1 instance list does not name them.
 type instanceBindingRecord struct {
-	ID           string                `json:"id"`
-	CurrentState *instanceCurrentState `json:"currentState"`
-	TargetSpec   *instanceTargetSpec   `json:"targetSpec"`
+	ID           string             `json:"id"`
+	CurrentState *instanceGroupRefs `json:"currentState"`
+	TargetSpec   *instanceGroupRefs `json:"targetSpec"`
 }
 
-type instanceCurrentState struct {
-	SecurityGroups []securityRef     `json:"securityGroups"`
-	Networks       []instanceNetwork `json:"networks"`
-}
-
-type instanceTargetSpec struct {
+// instanceGroupRefs is the part of the current state and of the target
+// specification that names the attached security groups.
+type instanceGroupRefs struct {
 	SecurityGroups []securityRef `json:"securityGroups"`
-}
-
-// instanceNetwork is one observed network interface of an instance. The
-// public (Ext-Net) interface is the one entry without a network id.
-type instanceNetwork struct {
-	ID        *string                  `json:"id"`
-	Addresses []instanceNetworkAddress `json:"addresses"`
-}
-
-type instanceNetworkAddress struct {
-	IP   string `json:"ip"`
-	Type string `json:"type"`
 }
 
 // instanceBinding is what the v2 instance list says about one instance.
 type instanceBinding struct {
 	securityGroupIDs []string
-	hasPublicAddress bool
 }
 
 // binding prefers the state OpenStack reports over the requested
@@ -233,7 +215,6 @@ func (r instanceBindingRecord) binding() instanceBinding {
 	switch {
 	case r.CurrentState != nil:
 		refs = r.CurrentState.SecurityGroups
-		b.hasPublicAddress = hasPublicAddress(r.CurrentState.Networks)
 	case r.TargetSpec != nil:
 		refs = r.TargetSpec.SecurityGroups
 	}
@@ -243,20 +224,6 @@ func (r instanceBindingRecord) binding() instanceBinding {
 		}
 	}
 	return b
-}
-
-// hasPublicAddress reports whether an interface carries an address the
-// internet can route to: any address of the public interface, or a floating
-// or additional IP on any interface.
-func hasPublicAddress(networks []instanceNetwork) bool {
-	for _, n := range networks {
-		for _, a := range n.Addresses {
-			if n.ID == nil || strings.EqualFold(a.Type, "FLOATING") || strings.EqualFold(a.Type, "ADDITIONAL") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // bindings reads the v2 instance list once per project and keys it by
@@ -339,21 +306,6 @@ func (r *mqlOvhcloudCloudProjectInstance) internetIngressRules() ([]any, error) 
 		}
 	}
 	return res, nil
-}
-
-func (r *mqlOvhcloudCloudProjectInstance) internetReachable() (bool, error) {
-	_, b, err := r.binding()
-	if err != nil {
-		return false, err
-	}
-	if !hasPublicIP(r.addrs) && !b.hasPublicAddress {
-		return false, nil
-	}
-	rules := r.GetInternetIngressRules()
-	if rules.Error != nil {
-		return false, rules.Error
-	}
-	return len(rules.Data) > 0, nil
 }
 
 func (r *mqlOvhcloudCloudProjectSecurityGroup) instances() ([]any, error) {

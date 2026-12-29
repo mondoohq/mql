@@ -417,7 +417,7 @@ private ovhcloud.cloud.project @defaults("name id") {
 //
 // A compute instance with its region, flavor, image, status, IP addresses and
 // security groups. Use `hasPublicIp` to find instances attached to the public
-// network and `internetReachable` to find those a security group rule opens to
+// network and `internetIngressRules` for the security group rules that admit
 // any address.
 private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Instance identifier
@@ -470,14 +470,10 @@ private ovhcloud.cloud.project.instance @defaults("name region status") {
   // Ingress rules of the attached security groups that admit any address
   //
   // The rules of `securityGroups` whose `isOpenToInternet` is true. Each rule
-  // names the protocol and the port range it opens.
+  // names the protocol and the port range it opens. A public port can be
+  // reachable without any security group when port security is off, which the
+  // API does not report, so an empty list is not proof the instance is closed.
   internetIngressRules() []ovhcloud.cloud.project.securityGroup.rule
-  // Whether the instance has a public address and a security group rule admits any address
-  //
-  // True when the instance has a public IP address (`hasPublicIp`, or a
-  // floating or additional IP routed to it) and `internetIngressRules` is not
-  // empty. Read `internetIngressRules` for the ports that are open.
-  internetReachable() bool
   // Time the instance was created
   createdAt time
 }

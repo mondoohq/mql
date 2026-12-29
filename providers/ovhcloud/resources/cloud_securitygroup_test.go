@@ -119,11 +119,10 @@ func TestIsOpenToInternet(t *testing.T) {
 const v2InstancePath = "/v2/publicCloud/project/" + testProject + "/compute/instance"
 
 // bindingRoutes adds the v2 instance list to securityGroupRoutes. The v1 list
-// of cloudRoutes has "i-web" with a public address and "i-db" with a private
-// one only.
+// of cloudRoutes has the instances "i-web" and "i-db".
 // Synthetic: from https://eu.api.ovh.com/v2/publicCloud.json
-// (publicCloud.instance.Instance, InstanceCurrentState, InstanceNetwork,
-// InstanceNetworkAddress, securityGroup.SecurityGroupRef), as shipped in
+// (publicCloud.instance.Instance, InstanceCurrentState,
+// securityGroup.SecurityGroupRef), as shipped in
 // ovhcloud-cli v0.17.2; no target showed this.
 func bindingRoutes(instances string) map[string]apiRoute {
 	r := securityGroupRoutes()
@@ -169,8 +168,8 @@ func ruleIDs(t *testing.T, list []any) []string {
 }
 
 func TestInstanceSecurityGroups(t *testing.T) {
-	// Synthetic: "i-web" is public behind "web" (SSH and any IPv6 open) and
-	// "lb"; "i-db" is private behind "web"; no target showed this.
+	// Synthetic: "i-web" is behind "web" (SSH and any IPv6 open) and "lb";
+	// "i-db" is behind "web"; no target showed this.
 	web, db, api := testInstances(t, bindingRoutes(`[`+
 		v2Instance("i-web", `[{"id":"sg-web"},{"id":"sg-lb"},{"id":"sg-web"},{"id":"sg-deleted"}]`, `[`+v2PublicNetwork+`,`+v2PrivateNetwork+`]`)+`,`+
 		v2Instance("i-db", `[{"id":"sg-web"}]`, `[`+v2PrivateNetwork+`]`)+`]`))
@@ -183,51 +182,11 @@ func TestInstanceSecurityGroups(t *testing.T) {
 	require.NoError(t, rules.Error)
 	assert.Equal(t, []string{"r-ssh", "r-any6"}, ruleIDs(t, rules.Data), "the rule from a remote group and the egress rule of lb are not open ingress")
 
-	reachable := web.GetInternetReachable()
-	require.NoError(t, reachable.Error)
-	assert.True(t, reachable.Data)
-
 	rules = db.GetInternetIngressRules()
 	require.NoError(t, rules.Error)
-	assert.Len(t, rules.Data, 2)
-	reachable = db.GetInternetReachable()
-	require.NoError(t, reachable.Error)
-	assert.False(t, reachable.Data, "open rules without a public address reach nobody")
+	assert.Equal(t, []string{"r-ssh", "r-any6"}, ruleIDs(t, rules.Data))
 
 	assert.Equal(t, 1, api.hitCount(v2InstancePath), "both instances resolve through one read of the list")
-}
-
-func TestInstanceInternetReachable(t *testing.T) {
-	cases := []struct {
-		name      string
-		instances string
-		web, db   bool
-	}{
-		// Synthetic: a public address behind a group with no open ingress rule; no target showed this.
-		{"public without an open rule", `[` +
-			v2Instance("i-web", `[{"id":"sg-lb"}]`, `[`+v2PublicNetwork+`]`) + `,` +
-			v2Instance("i-db", `[]`, `[`+v2PrivateNetwork+`]`) + `]`, false, false},
-		// Synthetic: securityGroups is nullable in InstanceCurrentState; no target showed this.
-		{"no group attached", `[` +
-			v2Instance("i-web", `null`, `[`+v2PublicNetwork+`]`) + `,` +
-			v2Instance("i-db", `null`, `null`) + `]`, false, false},
-		// Synthetic: a floating IP on a private interface, which the v1
-		// ipAddresses of "i-db" does not name; no target showed this.
-		{"floating ip", `[` +
-			v2Instance("i-web", `[{"id":"sg-web"}]`, `[`+v2PublicNetwork+`]`) + `,` +
-			v2Instance("i-db", `[{"id":"sg-web"}]`, `[{"id":"net-os-gra11","addresses":[{"ip":"10.0.0.6","type":"FIXED","version":4},{"ip":"57.0.0.9","type":"FLOATING","version":4}]}]`) + `]`, true, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			web, db, _ := testInstances(t, bindingRoutes(tc.instances))
-			got := web.GetInternetReachable()
-			require.NoError(t, got.Error)
-			assert.Equal(t, tc.web, got.Data)
-			got = db.GetInternetReachable()
-			require.NoError(t, got.Error)
-			assert.Equal(t, tc.db, got.Data)
-		})
-	}
 }
 
 func TestInstanceMissingFromBindingList(t *testing.T) {
@@ -241,8 +200,8 @@ func TestInstanceMissingFromBindingList(t *testing.T) {
 
 	groups = db.GetSecurityGroups()
 	assert.ErrorIs(t, groups.Error, llx.ErrNotFound)
-	reachable := db.GetInternetReachable()
-	assert.ErrorIs(t, reachable.Error, llx.ErrNotFound)
+	rules := db.GetInternetIngressRules()
+	assert.ErrorIs(t, rules.Error, llx.ErrNotFound)
 }
 
 func TestInstanceBindingRefused(t *testing.T) {
@@ -287,32 +246,13 @@ func TestInstanceBindingDecode(t *testing.T) {
 	b := decode(`{"id":"i-1","currentState":{"securityGroups":[{"id":"sg-a"},{"id":"sg-b"}],"networks":[` + v2PublicNetwork + `]},
 		"targetSpec":{"securityGroups":[{"id":"sg-c"}]}}`)
 	assert.Equal(t, []string{"sg-a", "sg-b"}, b.securityGroupIDs)
-	assert.True(t, b.hasPublicAddress)
 
-	// Synthetic: an instance being created has no observed state yet, and
-	// its requested networks carry no address; no target showed this.
+	// Synthetic: an instance being created has no observed state yet; no target showed this.
 	b = decode(`{"id":"i-2","currentState":null,"targetSpec":{"securityGroups":[{"id":"sg-c"}],"networks":[{"autoAssignPublicIp":true}]}}`)
 	assert.Equal(t, []string{"sg-c"}, b.securityGroupIDs)
-	assert.False(t, b.hasPublicAddress)
 
 	// Synthetic: an observed state without groups is not replaced by the
 	// requested groups; no target showed this.
 	b = decode(`{"id":"i-3","currentState":{"securityGroups":null,"networks":null},"targetSpec":{"securityGroups":[{"id":"sg-c"}]}}`)
 	assert.Empty(t, b.securityGroupIDs)
-	assert.False(t, b.hasPublicAddress)
-}
-
-func TestHasPublicAddress(t *testing.T) {
-	net := func(body string) []instanceNetwork {
-		var n []instanceNetwork
-		require.NoError(t, json.Unmarshal([]byte(body), &n))
-		return n
-	}
-	// Synthetic: InstanceNetwork and InstanceNetworkAddressTypeEnum values; no target showed this.
-	assert.True(t, hasPublicAddress(net(`[`+v2PublicNetwork+`]`)), "the interface without a network id is the public one")
-	assert.False(t, hasPublicAddress(net(`[`+v2PrivateNetwork+`]`)))
-	assert.True(t, hasPublicAddress(net(`[{"id":"n1","addresses":[{"ip":"10.0.0.6","type":"FIXED"},{"ip":"57.0.0.9","type":"FLOATING"}]}]`)))
-	assert.True(t, hasPublicAddress(net(`[{"id":"n1","addresses":[{"ip":"57.0.0.10","type":"ADDITIONAL"}]}]`)))
-	assert.False(t, hasPublicAddress(net(`[{"id":null,"addresses":null}]`)), "a public interface without an address yet")
-	assert.False(t, hasPublicAddress(nil))
 }
