@@ -51,9 +51,17 @@ func (rec loadBalancerRecord) floatingIP() string {
 	return rec.FloatingIP.IP
 }
 
+func (rec loadBalancerRecord) floatingIPID() string {
+	if rec.FloatingIP == nil {
+		return ""
+	}
+	return rec.FloatingIP.ID
+}
+
 type mqlOvhcloudCloudProjectLoadBalancerInternal struct {
 	projectID    string
 	vipNetworkID string
+	floatingIPID string
 }
 
 func (r *mqlOvhcloudCloudProject) loadBalancers() ([]any, error) {
@@ -100,6 +108,7 @@ func (r *mqlOvhcloudCloudProject) loadBalancers() ([]any, error) {
 			}
 			lb.projectID = r.Id.Data
 			lb.vipNetworkID = rec.VIPNetworkID
+			lb.floatingIPID = rec.floatingIPID()
 			res = append(res, lb)
 		}
 	}
@@ -359,4 +368,287 @@ func (r *mqlOvhcloudCloudProjectGateway) privateNetworks() ([]any, error) {
 		res = append(res, n)
 	}
 	return res, nil
+}
+
+// floatingIPRecord is one element of GET
+// /cloud/project/{serviceName}/region/{regionName}/floatingip.
+type floatingIPRecord struct {
+	ID               string            `json:"id"`
+	IP               string            `json:"ip"`
+	Region           string            `json:"region"`
+	Status           string            `json:"status"`
+	AssociatedEntity *floatingIPEntity `json:"associatedEntity"`
+}
+
+// floatingIPEntity is what a floating IP is attached to. The API model calls
+// ID the id of the port; OVHcloud's own CLI reads it as the id of the instance
+// or of the load balancer. Both readings are resolved, see
+// floatingIPInstanceIDs and loadBalancer.
+type floatingIPEntity struct {
+	ID        string `json:"id"`
+	IP        string `json:"ip"`
+	Type      string `json:"type"`
+	GatewayID string `json:"gatewayId"`
+}
+
+func (e *floatingIPEntity) kind() *llx.RawData {
+	if e == nil || e.Type == "" {
+		return llx.NilData
+	}
+	return llx.StringData(e.Type)
+}
+
+func (e *floatingIPEntity) ip() *llx.RawData {
+	if e == nil || e.IP == "" {
+		return llx.NilData
+	}
+	return llx.StringData(e.IP)
+}
+
+func (e *floatingIPEntity) isKind(kind string) bool {
+	return e != nil && strings.EqualFold(e.Type, kind)
+}
+
+type mqlOvhcloudCloudProjectFloatingIpInternal struct {
+	projectID string
+	entity    *floatingIPEntity
+}
+
+func (r *mqlOvhcloudCloudProject) floatingIps() ([]any, error) {
+	names, err := r.regionNames()
+	if err != nil {
+		return nil, err
+	}
+	perRegion := forEachConcurrent(names, regionFetchConcurrency, func(region string) ([]floatingIPRecord, error) {
+		var recs []floatingIPRecord
+		err := apiGet(r.MqlRuntime, r.basePath()+"/region/"+esc(region)+"/floatingip", "publicCloudProject:apiovh:region/floatingip/get", &recs)
+		return recs, err
+	})
+
+	res := []any{}
+	for i, region := range names {
+		if err := perRegion[i].err; err != nil {
+			// A region without the network service answers 400 or 404; any
+			// other failure in one region is a partial result (ADR 046 §8).
+			logSkippedPartition("floating IP region", r.Id.Data, region, err)
+			continue
+		}
+		for _, rec := range perRegion[i].value {
+			if rec.Region == "" {
+				rec.Region = region
+			}
+			fip, err := newResource[*mqlOvhcloudCloudProjectFloatingIp](r.MqlRuntime, ResourceOvhcloudCloudProjectFloatingIp, map[string]*llx.RawData{
+				"__id":           llx.StringData("floatingIp/" + r.Id.Data + "/" + rec.Region + "/" + rec.ID),
+				"id":             llx.StringData(rec.ID),
+				"ip":             llx.StringData(rec.IP),
+				"region":         llx.StringData(rec.Region),
+				"status":         llx.StringData(rec.Status),
+				"associated":     llx.BoolData(rec.AssociatedEntity != nil),
+				"associatedType": rec.AssociatedEntity.kind(),
+				"associatedIp":   rec.AssociatedEntity.ip(),
+			})
+			if err != nil {
+				return nil, err
+			}
+			fip.projectID = r.Id.Data
+			fip.entity = rec.AssociatedEntity
+			res = append(res, fip)
+		}
+	}
+	return res, nil
+}
+
+// instanceAddrs is what resolving a floating IP needs to know of an instance.
+type instanceAddrs struct {
+	id     string
+	region string
+	ips    []string
+}
+
+// floatingIPInstanceIDs maps each floating IP attached to an instance, keyed
+// by regionalKey, to the id of that instance. The entity id is tried as the
+// instance id first. When it names no instance it is a port id, and the
+// instance is the one of the floating IP's region that holds the port's
+// address; private networks can reuse a range, so an address two instances of
+// the region hold names neither.
+func floatingIPInstanceIDs(fips []floatingIPRecord, instances []instanceAddrs) map[string]string {
+	byID := make(map[string]bool, len(instances))
+	byAddr := map[string][]string{}
+	for _, inst := range instances {
+		byID[inst.id] = true
+		for _, ip := range inst.ips {
+			if ip != "" {
+				k := regionalKey(inst.region, ip)
+				byAddr[k] = append(byAddr[k], inst.id)
+			}
+		}
+	}
+	res := map[string]string{}
+	for _, fip := range fips {
+		e := fip.AssociatedEntity
+		if !e.isKind("instance") {
+			continue
+		}
+		key := regionalKey(fip.Region, fip.ID)
+		if e.ID != "" && byID[e.ID] {
+			res[key] = e.ID
+			continue
+		}
+		if e.IP == "" {
+			continue
+		}
+		if ids := byAddr[regionalKey(fip.Region, e.IP)]; len(ids) == 1 {
+			res[key] = ids[0]
+		}
+	}
+	return res
+}
+
+// floatingIPInstanceIndex resolves the project's floating IPs to instance ids
+// once, from the cached floating IP and instance lists.
+func (r *mqlOvhcloudCloudProject) floatingIPInstanceIndex() (map[string]string, error) {
+	return r.floatingIPInstances.get(func() (map[string]string, error) {
+		fips := r.GetFloatingIps()
+		if fips.Error != nil {
+			return nil, fips.Error
+		}
+		instances := r.GetInstances()
+		if instances.Error != nil {
+			return nil, instances.Error
+		}
+		recs := make([]floatingIPRecord, 0, len(fips.Data))
+		for _, x := range fips.Data {
+			f := x.(*mqlOvhcloudCloudProjectFloatingIp)
+			recs = append(recs, floatingIPRecord{ID: f.Id.Data, Region: f.Region.Data, AssociatedEntity: f.entity})
+		}
+		addrs := make([]instanceAddrs, 0, len(instances.Data))
+		for _, x := range instances.Data {
+			inst := x.(*mqlOvhcloudCloudProjectInstance)
+			a := instanceAddrs{id: inst.Id.Data, region: inst.Region.Data}
+			for _, addr := range inst.addrs {
+				a.ips = append(a.ips, addr.IP)
+			}
+			addrs = append(addrs, a)
+		}
+		return floatingIPInstanceIDs(recs, addrs), nil
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectFloatingIp) instance() (*mqlOvhcloudCloudProjectInstance, error) {
+	if !r.entity.isKind("instance") {
+		setNull(&r.Instance)
+		return nil, nil
+	}
+	p, err := projectByID(r.MqlRuntime, r.projectID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := p.floatingIPInstanceIndex()
+	if err != nil {
+		return nil, err
+	}
+	index, err := p.instanceIndex.get(func() (map[string]any, error) {
+		list := p.GetInstances()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		return indexBy(list.Data, func(x any) string { return x.(*mqlOvhcloudCloudProjectInstance).Id.Data }), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if inst, ok := index[ids[regionalKey(r.Region.Data, r.Id.Data)]]; ok {
+		return inst.(*mqlOvhcloudCloudProjectInstance), nil
+	}
+	setNull(&r.Instance)
+	return nil, nil
+}
+
+func (r *mqlOvhcloudCloudProjectInstance) floatingIps() ([]any, error) {
+	p, err := r.project()
+	if err != nil {
+		return nil, err
+	}
+	byInstance, err := p.floatingIPsByInst.get(func() (map[string][]any, error) {
+		ids, err := p.floatingIPInstanceIndex()
+		if err != nil {
+			return nil, err
+		}
+		// The index is built from this list, which is cached by now.
+		fips := p.GetFloatingIps()
+		if fips.Error != nil {
+			return nil, fips.Error
+		}
+		m := map[string][]any{}
+		for _, x := range fips.Data {
+			f := x.(*mqlOvhcloudCloudProjectFloatingIp)
+			if id, ok := ids[regionalKey(f.Region.Data, f.Id.Data)]; ok {
+				m[id] = append(m[id], f)
+			}
+		}
+		return m, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if fips := byInstance[r.Id.Data]; fips != nil {
+		return fips, nil
+	}
+	return []any{}, nil
+}
+
+// floatingIPLoadBalancer reports whether the load balancer lb of a region is
+// the one a floating IP of that region is attached to: the load balancer names
+// the floating IP, or the floating IP names the load balancer.
+func floatingIPLoadBalancer(fipID string, e *floatingIPEntity, lbID, lbFloatingIPID string) bool {
+	if fipID != "" && lbFloatingIPID == fipID {
+		return true
+	}
+	return e.isKind("loadbalancer") && e.ID != "" && e.ID == lbID
+}
+
+func (r *mqlOvhcloudCloudProjectFloatingIp) loadBalancer() (*mqlOvhcloudCloudProjectLoadBalancer, error) {
+	if r.entity == nil {
+		setNull(&r.LoadBalancer)
+		return nil, nil
+	}
+	p, err := projectByID(r.MqlRuntime, r.projectID)
+	if err != nil {
+		return nil, err
+	}
+	lbs := p.GetLoadBalancers()
+	if lbs.Error != nil {
+		return nil, lbs.Error
+	}
+	for _, x := range lbs.Data {
+		lb := x.(*mqlOvhcloudCloudProjectLoadBalancer)
+		if lb.Region.Data == r.Region.Data && floatingIPLoadBalancer(r.Id.Data, r.entity, lb.Id.Data, lb.floatingIPID) {
+			return lb, nil
+		}
+	}
+	setNull(&r.LoadBalancer)
+	return nil, nil
+}
+
+func (r *mqlOvhcloudCloudProjectFloatingIp) gateway() (*mqlOvhcloudCloudProjectGateway, error) {
+	if r.entity == nil || r.entity.GatewayID == "" {
+		setNull(&r.Gateway)
+		return nil, nil
+	}
+	p, err := projectByID(r.MqlRuntime, r.projectID)
+	if err != nil {
+		return nil, err
+	}
+	gws := p.GetGateways()
+	if gws.Error != nil {
+		return nil, gws.Error
+	}
+	for _, x := range gws.Data {
+		g := x.(*mqlOvhcloudCloudProjectGateway)
+		if g.Region.Data == r.Region.Data && g.Id.Data == r.entity.GatewayID {
+			return g, nil
+		}
+	}
+	setNull(&r.Gateway)
+	return nil, nil
 }

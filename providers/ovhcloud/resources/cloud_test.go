@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -174,6 +175,55 @@ func TestPrivateNetworkLookupByOpenstackID(t *testing.T) {
 	got, err := privateNetworkByID(runtime, testProject, "net-unknown")
 	require.NoError(t, err)
 	assert.Nil(t, got)
+}
+
+func TestPrivateNetworkSubnets(t *testing.T) {
+	// Synthetic: from the cloud.json API schema (cloud.network.Subnet,
+	// cloud.network.IPPool); no target showed this. The second subnet has no
+	// gateway and DHCP off.
+	routes := cloudRoutes()
+	path := "/cloud/project/" + testProject + "/network/private/pn-123456_10/subnet"
+	routes[path] = ok(`[
+		{"id":"sub-gra","cidr":"10.0.0.0/24","dhcpEnabled":true,"gatewayIp":"10.0.0.1",
+		 "ipPools":[{"dhcp":true,"start":"10.0.0.10","end":"10.0.0.200","network":"10.0.0.0/24","region":"GRA11"}]},
+		{"id":"sub-sbg","cidr":"10.0.1.0/24","dhcpEnabled":false,"gatewayIp":null,"ipPools":[]}]`)
+	runtime, api := newTestRuntime(t, routes)
+	nets := newProject(t, runtime).GetPrivateNetworks()
+	require.NoError(t, nets.Error)
+	subnets := nets.Data[0].(*mqlOvhcloudCloudProjectPrivateNetwork).GetSubnets()
+	require.NoError(t, subnets.Error)
+	require.Len(t, subnets.Data, 2)
+
+	gra := subnets.Data[0].(*mqlOvhcloudCloudProjectPrivateNetworkSubnet)
+	assert.Equal(t, "sub-gra", gra.Id.Data)
+	assert.Equal(t, "10.0.0.0/24", gra.Cidr.Data)
+	assert.True(t, gra.DhcpEnabled.Data)
+	assert.Equal(t, "10.0.0.1", gra.GatewayIp.Data)
+	assert.Equal(t, []any{map[string]any{
+		"region": "GRA11", "network": "10.0.0.0/24", "start": "10.0.0.10", "end": "10.0.0.200", "dhcp": true,
+	}}, gra.IpPools.Data)
+
+	sbg := subnets.Data[1].(*mqlOvhcloudCloudProjectPrivateNetworkSubnet)
+	assert.Equal(t, "10.0.1.0/24", sbg.Cidr.Data)
+	assert.False(t, sbg.DhcpEnabled.Data)
+	assert.True(t, sbg.GatewayIp.IsNull(), "a subnet without a gateway reads null, not an empty address")
+	assert.Empty(t, sbg.IpPools.Data)
+	assert.Equal(t, 1, api.hitCount(path))
+}
+
+func TestPrivateNetworkSubnetsRefused(t *testing.T) {
+	// Synthetic: a 403 without IAM details; no target showed this. A refusal
+	// is an error naming the action, never an empty subnet list.
+	routes := cloudRoutes()
+	routes["/cloud/project/"+testProject+"/network/private/pn-123456_10/subnet"] = status(403, `{"class":"Client::Forbidden","message":"This call has not been granted"}`)
+	runtime, _ := newTestRuntime(t, routes)
+	nets := newProject(t, runtime).GetPrivateNetworks()
+	require.NoError(t, nets.Error)
+	subnets := nets.Data[0].(*mqlOvhcloudCloudProjectPrivateNetwork).GetSubnets()
+	require.ErrorIs(t, subnets.Error, llx.ErrForbidden)
+	var lerr *llx.Error
+	require.True(t, errors.As(subnets.Error, &lerr))
+	assert.Equal(t, []string{"publicCloudProject:apiovh:network/private/subnet/get"}, lerr.Permissions)
 }
 
 func TestSkippedPartitionLevel(t *testing.T) {

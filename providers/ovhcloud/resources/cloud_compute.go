@@ -25,6 +25,9 @@ type mqlOvhcloudCloudProjectInternal struct {
 	instanceBindings   lazyIndex[instanceBinding]
 	instancesByGroup   lazyIndex[[]any]
 
+	floatingIPInstances lazyIndex[string]
+	floatingIPsByInst   lazyIndex[[]any]
+
 	listenersMu       sync.Mutex
 	listenersByRegion map[string][]listenerRecord
 }

@@ -41,12 +41,14 @@ const (
 	ResourceOvhcloudCloudProjectKube                 string = "ovhcloud.cloud.project.kube"
 	ResourceOvhcloudCloudProjectKubeNodepool         string = "ovhcloud.cloud.project.kube.nodepool"
 	ResourceOvhcloudCloudProjectPrivateNetwork       string = "ovhcloud.cloud.project.privateNetwork"
+	ResourceOvhcloudCloudProjectPrivateNetworkSubnet string = "ovhcloud.cloud.project.privateNetwork.subnet"
 	ResourceOvhcloudCloudProjectDatabase             string = "ovhcloud.cloud.project.database"
 	ResourceOvhcloudCloudProjectDatabaseUser         string = "ovhcloud.cloud.project.database.user"
 	ResourceOvhcloudCloudProjectVolume               string = "ovhcloud.cloud.project.volume"
 	ResourceOvhcloudCloudProjectLoadBalancer         string = "ovhcloud.cloud.project.loadBalancer"
 	ResourceOvhcloudCloudProjectLoadBalancerListener string = "ovhcloud.cloud.project.loadBalancer.listener"
 	ResourceOvhcloudCloudProjectGateway              string = "ovhcloud.cloud.project.gateway"
+	ResourceOvhcloudCloudProjectFloatingIp           string = "ovhcloud.cloud.project.floatingIp"
 	ResourceOvhcloudCloudProjectContainerRegistry    string = "ovhcloud.cloud.project.containerRegistry"
 	ResourceOvhcloudCloudProjectFlavor               string = "ovhcloud.cloud.project.flavor"
 	ResourceOvhcloudCloudProjectImage                string = "ovhcloud.cloud.project.image"
@@ -161,6 +163,10 @@ func init() {
 			// to override args, implement: initOvhcloudCloudProjectPrivateNetwork(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectPrivateNetwork,
 		},
+		"ovhcloud.cloud.project.privateNetwork.subnet": {
+			// to override args, implement: initOvhcloudCloudProjectPrivateNetworkSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectPrivateNetworkSubnet,
+		},
 		"ovhcloud.cloud.project.database": {
 			// to override args, implement: initOvhcloudCloudProjectDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectDatabase,
@@ -184,6 +190,10 @@ func init() {
 		"ovhcloud.cloud.project.gateway": {
 			// to override args, implement: initOvhcloudCloudProjectGateway(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectGateway,
+		},
+		"ovhcloud.cloud.project.floatingIp": {
+			// to override args, implement: initOvhcloudCloudProjectFloatingIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectFloatingIp,
 		},
 		"ovhcloud.cloud.project.containerRegistry": {
 			// to override args, implement: initOvhcloudCloudProjectContainerRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -759,6 +769,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.gateways": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProject).GetGateways()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.gateway")))
 	},
+	"ovhcloud.cloud.project.floatingIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProject).GetFloatingIps()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.floatingIp")))
+	},
 	"ovhcloud.cloud.project.containerRegistries": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProject).GetContainerRegistries()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.containerRegistry")))
 	},
@@ -824,6 +837,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.instance.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.instance.floatingIps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectInstance).GetFloatingIps()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.floatingIp")))
 	},
 	"ovhcloud.cloud.project.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.securityGroup")))
@@ -1125,6 +1141,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.privateNetwork.regions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectPrivateNetwork).GetRegions()).ToDataRes(types.Array(types.Dict))
 	},
+	"ovhcloud.cloud.project.privateNetwork.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetwork).GetSubnets()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.privateNetwork.subnet")))
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.cidr": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GetCidr()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.dhcpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GetDhcpEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.gatewayIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GetGatewayIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.ipPools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GetIpPools()).ToDataRes(types.Array(types.Dict))
+	},
 	"ovhcloud.cloud.project.database.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabase).GetId()).ToDataRes(types.String)
 	},
@@ -1370,6 +1404,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.gateway.interfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectGateway).GetInterfaces()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.cloud.project.floatingIp.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetRegion()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetStatus()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.associated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetAssociated()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.floatingIp.associatedType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetAssociatedType()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.associatedIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetAssociatedIp()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.floatingIp.instance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetInstance()).ToDataRes(types.Resource("ovhcloud.cloud.project.instance"))
+	},
+	"ovhcloud.cloud.project.floatingIp.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetLoadBalancer()).ToDataRes(types.Resource("ovhcloud.cloud.project.loadBalancer"))
+	},
+	"ovhcloud.cloud.project.floatingIp.gateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectFloatingIp).GetGateway()).ToDataRes(types.Resource("ovhcloud.cloud.project.gateway"))
 	},
 	"ovhcloud.cloud.project.containerRegistry.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectContainerRegistry).GetId()).ToDataRes(types.String)
@@ -2369,6 +2433,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProject).Gateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.floatingIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProject).FloatingIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.containerRegistries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProject).ContainerRegistries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2459,6 +2527,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.instance.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectInstance).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.instance.floatingIps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectInstance).FloatingIps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2893,6 +2965,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectPrivateNetwork).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.privateNetwork.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetwork).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.cidr": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).Cidr, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.dhcpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).DhcpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.gatewayIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).GatewayIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.privateNetwork.subnet.ipPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectPrivateNetworkSubnet).IpPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabase).__id, ok = v.Value.(string)
 		return
@@ -3243,6 +3343,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.gateway.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectGateway).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.associated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Associated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.associatedType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).AssociatedType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.associatedIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).AssociatedIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.instance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Instance, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectInstance](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).LoadBalancer, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.floatingIp.gateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectFloatingIp).Gateway, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectGateway](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.containerRegistry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5311,6 +5455,7 @@ type mqlOvhcloudCloudProject struct {
 	Volumes             plugin.TValue[[]any]
 	LoadBalancers       plugin.TValue[[]any]
 	Gateways            plugin.TValue[[]any]
+	FloatingIps         plugin.TValue[[]any]
 	ContainerRegistries plugin.TValue[[]any]
 	Flavors             plugin.TValue[[]any]
 	Images              plugin.TValue[[]any]
@@ -5579,6 +5724,22 @@ func (c *mqlOvhcloudCloudProject) GetGateways() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOvhcloudCloudProject) GetFloatingIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FloatingIps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project", c.__id, "floatingIps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.floatingIps()
+	})
+}
+
 func (c *mqlOvhcloudCloudProject) GetContainerRegistries() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ContainerRegistries, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5666,6 +5827,7 @@ type mqlOvhcloudCloudProjectInstance struct {
 	MonthlyBillingEnabled plugin.TValue[bool]
 	IpAddresses           plugin.TValue[[]any]
 	HasPublicIp           plugin.TValue[bool]
+	FloatingIps           plugin.TValue[[]any]
 	SecurityGroups        plugin.TValue[[]any]
 	InternetIngressRules  plugin.TValue[[]any]
 	CreatedAt             plugin.TValue[*time.Time]
@@ -5822,6 +5984,22 @@ func (c *mqlOvhcloudCloudProjectInstance) GetIpAddresses() *plugin.TValue[[]any]
 func (c *mqlOvhcloudCloudProjectInstance) GetHasPublicIp() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasPublicIp, func() (bool, error) {
 		return c.hasPublicIp()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectInstance) GetFloatingIps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FloatingIps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.instance", c.__id, "floatingIps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.floatingIps()
 	})
 }
 
@@ -6694,6 +6872,7 @@ type mqlOvhcloudCloudProjectPrivateNetwork struct {
 	Status  plugin.TValue[string]
 	Type    plugin.TValue[string]
 	Regions plugin.TValue[[]any]
+	Subnets plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProjectPrivateNetwork creates a new instance of this resource
@@ -6750,6 +6929,86 @@ func (c *mqlOvhcloudCloudProjectPrivateNetwork) GetType() *plugin.TValue[string]
 
 func (c *mqlOvhcloudCloudProjectPrivateNetwork) GetRegions() *plugin.TValue[[]any] {
 	return &c.Regions
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetwork) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.privateNetwork", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+// mqlOvhcloudCloudProjectPrivateNetworkSubnet for the ovhcloud.cloud.project.privateNetwork.subnet resource
+type mqlOvhcloudCloudProjectPrivateNetworkSubnet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectPrivateNetworkSubnetInternal it will be used here
+	Id          plugin.TValue[string]
+	Cidr        plugin.TValue[string]
+	DhcpEnabled plugin.TValue[bool]
+	GatewayIp   plugin.TValue[string]
+	IpPools     plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectPrivateNetworkSubnet creates a new instance of this resource
+func createOvhcloudCloudProjectPrivateNetworkSubnet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectPrivateNetworkSubnet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.privateNetwork.subnet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) MqlName() string {
+	return "ovhcloud.cloud.project.privateNetwork.subnet"
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) GetCidr() *plugin.TValue[string] {
+	return &c.Cidr
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) GetDhcpEnabled() *plugin.TValue[bool] {
+	return &c.DhcpEnabled
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) GetGatewayIp() *plugin.TValue[string] {
+	return &c.GatewayIp
+}
+
+func (c *mqlOvhcloudCloudProjectPrivateNetworkSubnet) GetIpPools() *plugin.TValue[[]any] {
+	return &c.IpPools
 }
 
 // mqlOvhcloudCloudProjectDatabase for the ovhcloud.cloud.project.database resource
@@ -7470,6 +7729,131 @@ func (c *mqlOvhcloudCloudProjectGateway) GetPrivateNetworks() *plugin.TValue[[]a
 
 func (c *mqlOvhcloudCloudProjectGateway) GetInterfaces() *plugin.TValue[[]any] {
 	return &c.Interfaces
+}
+
+// mqlOvhcloudCloudProjectFloatingIp for the ovhcloud.cloud.project.floatingIp resource
+type mqlOvhcloudCloudProjectFloatingIp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectFloatingIpInternal
+	Id             plugin.TValue[string]
+	Ip             plugin.TValue[string]
+	Region         plugin.TValue[string]
+	Status         plugin.TValue[string]
+	Associated     plugin.TValue[bool]
+	AssociatedType plugin.TValue[string]
+	AssociatedIp   plugin.TValue[string]
+	Instance       plugin.TValue[*mqlOvhcloudCloudProjectInstance]
+	LoadBalancer   plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancer]
+	Gateway        plugin.TValue[*mqlOvhcloudCloudProjectGateway]
+}
+
+// createOvhcloudCloudProjectFloatingIp creates a new instance of this resource
+func createOvhcloudCloudProjectFloatingIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectFloatingIp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.floatingIp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) MqlName() string {
+	return "ovhcloud.cloud.project.floatingIp"
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetAssociated() *plugin.TValue[bool] {
+	return &c.Associated
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetAssociatedType() *plugin.TValue[string] {
+	return &c.AssociatedType
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetAssociatedIp() *plugin.TValue[string] {
+	return &c.AssociatedIp
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetInstance() *plugin.TValue[*mqlOvhcloudCloudProjectInstance] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectInstance](&c.Instance, func() (*mqlOvhcloudCloudProjectInstance, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.floatingIp", c.__id, "instance")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectInstance), nil
+			}
+		}
+
+		return c.instance()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetLoadBalancer() *plugin.TValue[*mqlOvhcloudCloudProjectLoadBalancer] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectLoadBalancer](&c.LoadBalancer, func() (*mqlOvhcloudCloudProjectLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.floatingIp", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectFloatingIp) GetGateway() *plugin.TValue[*mqlOvhcloudCloudProjectGateway] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectGateway](&c.Gateway, func() (*mqlOvhcloudCloudProjectGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.floatingIp", c.__id, "gateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectGateway), nil
+			}
+		}
+
+		return c.gateway()
+	})
 }
 
 // mqlOvhcloudCloudProjectContainerRegistry for the ovhcloud.cloud.project.containerRegistry resource
