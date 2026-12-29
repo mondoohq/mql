@@ -10091,6 +10091,77 @@ private oci.database.autonomousDatabase @defaults("name") {
   // public internet. Non-null is itself the exposure signal: it means those
   // consoles answer from outside the tenancy's network.
   publicManagementUrls() oci.database.autonomousDatabase.consoleUrls
+  // Private endpoint host name
+  //
+  // The fully qualified domain name clients inside the virtual cloud network
+  // connect to. Null when the database has no private endpoint.
+  privateEndpointFqdn string
+  // Connection string profiles the database offers
+  //
+  // Each entry describes one way a client can connect: {name, protocol,
+  // tlsAuthentication, consumerGroup, hostFormat, sessionMode, syntaxFormat,
+  // isRegional, value}. `protocol` is TCP or TCPS. `tlsAuthentication` is
+  // MUTUAL when the client must present a certificate from the database
+  // wallet, and SERVER when one-way TLS without a wallet is accepted, so an
+  // entry with SERVER means the database can be reached with a user name and
+  // password alone. `consumerGroup` is the service level, such as HIGH,
+  // MEDIUM, LOW, TP, or TPURGENT. `value` is the connect descriptor, which
+  // names the host, port and service and carries no credentials. A key is
+  // null when OCI does not report it. Null when OCI reports no profiles,
+  // which says nothing about which connections are accepted.
+  connectionProfiles []dict
+  // Built-in database tools and whether each is enabled
+  //
+  // Each entry: {name, isEnabled, computeCount, maxIdleTimeInMinutes}. `name`
+  // identifies the tool, for example APEX, DATABASE_ACTIONS, GRAPH_STUDIO,
+  // OML, DATA_TRANSFORMS, ORDS, MONGODB_API, or SPATIAL_STUDIO. Read it with
+  // publicManagementUrls to see which enabled tools have an interface on the
+  // public endpoint. `isEnabled` is null when OCI does not report it, which
+  // is not the same as disabled. Null when OCI reports no tool list.
+  databaseTools []dict
+  // Email addresses Oracle notifies about this database
+  //
+  // The customer contacts that receive Oracle's operational notices, such as
+  // maintenance announcements and security bulletins. An empty list means no
+  // one is notified. Null when OCI does not report the contacts.
+  customerContacts []string
+  // Maintenance schedule the database follows
+  //
+  // EARLY applies patches ahead of the regular cycle, REGULAR follows it.
+  // Applies to serverless databases. Null when OCI does not report a
+  // schedule type.
+  maintenanceScheduleType string
+  // Status of Operations Insights for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  operationsInsightsStatus string
+  // Status of Database Management for the database
+  //
+  // One of ENABLING, ENABLED, DISABLING, NOT_ENABLED, FAILED_ENABLING, or
+  // FAILED_DISABLING. Null when OCI does not report a status.
+  databaseManagementStatus string
+  // Whether storage auto-scaling is enabled
+  //
+  // When true the database grows its allocated storage on its own. Null
+  // when OCI does not report the setting.
+  storageAutoScalingEnabled bool
+  // Local disaster recovery type
+  //
+  // ADG keeps an Autonomous Data Guard standby in the same region for fast
+  // failover, BACKUP_BASED recovers from backups with a longer recovery time.
+  // Null when OCI does not report a type.
+  localDisasterRecoveryType string
+  // Whether the database runs a preview version
+  //
+  // Preview versions are released for evaluation ahead of general
+  // availability. Null when OCI does not report it.
+  previewVersion bool
+  // Security attributes applied to this resource, resolved
+  //
+  // Each labelling as a row carrying its namespace, its definition and whether
+  // that namespace enforces or only audits.
+  appliedSecurityAttributes() []oci.securityAttributes.applied
   // Lifecycle state
   //
   // For example: PROVISIONING, AVAILABLE, STOPPING, STOPPED, STARTING, TERMINATING, TERMINATED, UNAVAILABLE, RESTORE_IN_PROGRESS, RESTORE_FAILED, BACKUP_IN_PROGRESS, SCALE_IN_PROGRESS, AVAILABLE_NEEDS_ATTENTION, UPDATING, MAINTENANCE_IN_PROGRESS, RESTARTING, RECREATING, ROLE_CHANGE_IN_PROGRESS, UPGRADING, INACCESSIBLE, STANDBY.

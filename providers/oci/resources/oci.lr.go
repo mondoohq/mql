@@ -10181,6 +10181,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.autonomousDatabase.publicManagementUrls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetPublicManagementUrls()).ToDataRes(types.Resource("oci.database.autonomousDatabase.consoleUrls"))
 	},
+	"oci.database.autonomousDatabase.privateEndpointFqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetPrivateEndpointFqdn()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.connectionProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetConnectionProfiles()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.database.autonomousDatabase.databaseTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetDatabaseTools()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.database.autonomousDatabase.customerContacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetCustomerContacts()).ToDataRes(types.Array(types.String))
+	},
+	"oci.database.autonomousDatabase.maintenanceScheduleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetMaintenanceScheduleType()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.operationsInsightsStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetOperationsInsightsStatus()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.databaseManagementStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetDatabaseManagementStatus()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.storageAutoScalingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetStorageAutoScalingEnabled()).ToDataRes(types.Bool)
+	},
+	"oci.database.autonomousDatabase.localDisasterRecoveryType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetLocalDisasterRecoveryType()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.previewVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetPreviewVersion()).ToDataRes(types.Bool)
+	},
+	"oci.database.autonomousDatabase.appliedSecurityAttributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetAppliedSecurityAttributes()).ToDataRes(types.Array(types.Resource("oci.securityAttributes.applied")))
+	},
 	"oci.database.autonomousDatabase.state": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetState()).ToDataRes(types.String)
 	},
@@ -27500,6 +27533,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.database.autonomousDatabase.publicManagementUrls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabase).PublicManagementUrls, ok = plugin.RawToTValue[*mqlOciDatabaseAutonomousDatabaseConsoleUrls](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.privateEndpointFqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).PrivateEndpointFqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.connectionProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).ConnectionProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.databaseTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).DatabaseTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.customerContacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).CustomerContacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.maintenanceScheduleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).MaintenanceScheduleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.operationsInsightsStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).OperationsInsightsStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.databaseManagementStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).DatabaseManagementStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.storageAutoScalingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).StorageAutoScalingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.localDisasterRecoveryType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).LocalDisasterRecoveryType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.previewVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).PreviewVersion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.appliedSecurityAttributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).AppliedSecurityAttributes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.database.autonomousDatabase.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -65716,6 +65793,17 @@ type mqlOciDatabaseAutonomousDatabase struct {
 	PublicConnectionUrls                 plugin.TValue[any]
 	ManagementUrls                       plugin.TValue[*mqlOciDatabaseAutonomousDatabaseConsoleUrls]
 	PublicManagementUrls                 plugin.TValue[*mqlOciDatabaseAutonomousDatabaseConsoleUrls]
+	PrivateEndpointFqdn                  plugin.TValue[string]
+	ConnectionProfiles                   plugin.TValue[[]any]
+	DatabaseTools                        plugin.TValue[[]any]
+	CustomerContacts                     plugin.TValue[[]any]
+	MaintenanceScheduleType              plugin.TValue[string]
+	OperationsInsightsStatus             plugin.TValue[string]
+	DatabaseManagementStatus             plugin.TValue[string]
+	StorageAutoScalingEnabled            plugin.TValue[bool]
+	LocalDisasterRecoveryType            plugin.TValue[string]
+	PreviewVersion                       plugin.TValue[bool]
+	AppliedSecurityAttributes            plugin.TValue[[]any]
 	State                                plugin.TValue[string]
 	Created                              plugin.TValue[*time.Time]
 	FreeformTags                         plugin.TValue[map[string]any]
@@ -66088,6 +66176,62 @@ func (c *mqlOciDatabaseAutonomousDatabase) GetPublicManagementUrls() *plugin.TVa
 		}
 
 		return c.publicManagementUrls()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetPrivateEndpointFqdn() *plugin.TValue[string] {
+	return &c.PrivateEndpointFqdn
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetConnectionProfiles() *plugin.TValue[[]any] {
+	return &c.ConnectionProfiles
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetDatabaseTools() *plugin.TValue[[]any] {
+	return &c.DatabaseTools
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetCustomerContacts() *plugin.TValue[[]any] {
+	return &c.CustomerContacts
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetMaintenanceScheduleType() *plugin.TValue[string] {
+	return &c.MaintenanceScheduleType
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetOperationsInsightsStatus() *plugin.TValue[string] {
+	return &c.OperationsInsightsStatus
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetDatabaseManagementStatus() *plugin.TValue[string] {
+	return &c.DatabaseManagementStatus
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetStorageAutoScalingEnabled() *plugin.TValue[bool] {
+	return &c.StorageAutoScalingEnabled
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetLocalDisasterRecoveryType() *plugin.TValue[string] {
+	return &c.LocalDisasterRecoveryType
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetPreviewVersion() *plugin.TValue[bool] {
+	return &c.PreviewVersion
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetAppliedSecurityAttributes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AppliedSecurityAttributes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase", c.__id, "appliedSecurityAttributes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.appliedSecurityAttributes()
 	})
 }
 
