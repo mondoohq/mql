@@ -1358,6 +1358,11 @@ func (a *mqlAwsS3Bucket) versioning() (map[string]any, error) {
 		Bucket: &bucketname,
 	})
 	if err != nil {
+		// A refusal was an error before structured errors too, so it has no
+		// null to keep while they are off.
+		if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("s3:GetBucketVersioning"))
+		}
 		return nil, err
 	}
 
@@ -1369,6 +1374,74 @@ func (a *mqlAwsS3Bucket) versioning() (map[string]any, error) {
 	}
 
 	return res, nil
+}
+
+// s3VersioningFlag answers a field that reads one value of the versioning
+// state. It reads versioning, so the state is fetched once for the map and for
+// both flags. The answer is null, not false, when the state was not read.
+func (a *mqlAwsS3Bucket) s3VersioningFlag(field *plugin.TValue[bool], key string) (bool, error) {
+	versioning := a.GetVersioning()
+	if versioning.Error != nil {
+		return false, versioning.Error
+	}
+	if versioning.Data == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	value, _ := versioning.Data[key].(string)
+	return value == "Enabled", nil
+}
+
+func (a *mqlAwsS3Bucket) versioningEnabled() (bool, error) {
+	return a.s3VersioningFlag(&a.VersioningEnabled, "Status")
+}
+
+func (a *mqlAwsS3Bucket) mfaDeleteEnabled() (bool, error) {
+	return a.s3VersioningFlag(&a.MfaDeleteEnabled, "MFADelete")
+}
+
+// loggingTarget is the name of the bucket that receives the access logs, read
+// from logging so the configuration is fetched once. It is empty when logging
+// is off, and read is false when the configuration was not read.
+func (a *mqlAwsS3Bucket) loggingTarget() (target string, read bool, err error) {
+	logging := a.GetLogging()
+	if logging.Error != nil {
+		return "", false, logging.Error
+	}
+	if logging.Data == nil {
+		return "", false, nil
+	}
+	target, _ = logging.Data["TargetBucket"].(string)
+	return target, true, nil
+}
+
+func (a *mqlAwsS3Bucket) loggingEnabled() (bool, error) {
+	target, read, err := a.loggingTarget()
+	if err != nil {
+		return false, err
+	}
+	if !read {
+		a.LoggingEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return target != "", nil
+}
+
+func (a *mqlAwsS3Bucket) loggingTargetBucket() (*mqlAwsS3Bucket, error) {
+	target, _, err := a.loggingTarget()
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		a.LoggingTargetBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket,
+		map[string]*llx.RawData{"name": llx.StringData(target)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
 }
 
 type mqlAwsS3BucketInternal struct {
@@ -1422,6 +1495,11 @@ func (a *mqlAwsS3Bucket) fetchReplicationConfig() (*s3types.ReplicationConfigura
 		if err != nil {
 			if isNotFoundForS3(err) {
 				return
+			}
+			// A refusal was an error before structured errors too, so it has
+			// no null to keep while they are off.
+			if plugin.StructuredErrors() && Is400AccessDeniedError(err) {
+				err = llx.Forbidden(err, llx.WithPermissions("s3:GetReplicationConfiguration"))
 			}
 			a.replicationErr = err
 			return
@@ -1479,8 +1557,106 @@ func (a *mqlAwsS3Bucket) replication() (any, error) {
 	return convert.JsonToDict(config)
 }
 
+func (a *mqlAwsS3Bucket) replicationIamRole() (*mqlAwsIamRole, error) {
+	config, err := a.fetchReplicationConfig()
+	if err != nil {
+		return nil, err
+	}
+	if config == nil || config.Role == nil || *config.Role == "" {
+		a.ReplicationIamRole.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsIamRole,
+		map[string]*llx.RawData{"arn": llx.StringData(*config.Role)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
+}
+
+type mqlAwsS3BucketReplicationRuleInternal struct {
+	cacheReplicaBucketArn string
+	cacheReplicaKmsKeyId  string
+}
+
 func (a *mqlAwsS3BucketReplicationRule) id() (string, error) {
 	return a.ResourceId.Data, nil
+}
+
+func (a *mqlAwsS3BucketReplicationRule) replicaBucket() (*mqlAwsS3Bucket, error) {
+	if a.cacheReplicaBucketArn == "" {
+		a.ReplicaBucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket,
+		map[string]*llx.RawData{"arn": llx.StringData(a.cacheReplicaBucketArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
+}
+
+func (a *mqlAwsS3BucketReplicationRule) replicaKmsKey() (*mqlAwsKmsKey, error) {
+	keyRef := a.cacheReplicaKmsKeyId
+	if keyRef == "" {
+		a.ReplicaKmsKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	args := map[string]*llx.RawData{"arn": llx.StringData(keyRef)}
+	// The key lives in the region of the destination bucket. An ARN names that
+	// region itself; a bare key ID or alias does not.
+	if !strings.HasPrefix(keyRef, "arn:") {
+		replica := a.GetReplicaBucket()
+		if replica.Error != nil {
+			return nil, replica.Error
+		}
+		if replica.Data != nil {
+			region, ok, err := replica.Data.bucketRegion()
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				args["region"] = llx.StringData(region)
+			}
+		}
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsKmsKey, args)
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsKmsKey), nil
+}
+
+// s3ReplicationRuleSettings are the settings of a replication rule that S3
+// reports as nested, optional structures.
+type s3ReplicationRuleSettings struct {
+	replicaKmsKeyId               string
+	sseKmsEncryptedObjects        bool
+	ownerOverride                 bool
+	replicationTimeControlEnabled bool
+}
+
+// readS3ReplicationRuleSettings flattens them. A structure S3 left out means
+// the setting is off.
+func readS3ReplicationRuleSettings(rule s3types.ReplicationRule) s3ReplicationRuleSettings {
+	var res s3ReplicationRuleSettings
+	if c := rule.SourceSelectionCriteria; c != nil && c.SseKmsEncryptedObjects != nil {
+		res.sseKmsEncryptedObjects = c.SseKmsEncryptedObjects.Status == s3types.SseKmsEncryptedObjectsStatusEnabled
+	}
+	dest := rule.Destination
+	if dest == nil {
+		return res
+	}
+	if dest.EncryptionConfiguration != nil && dest.EncryptionConfiguration.ReplicaKmsKeyID != nil {
+		res.replicaKmsKeyId = *dest.EncryptionConfiguration.ReplicaKmsKeyID
+	}
+	if dest.AccessControlTranslation != nil {
+		res.ownerOverride = dest.AccessControlTranslation.Owner == s3types.OwnerOverrideDestination
+	}
+	if dest.ReplicationTime != nil {
+		res.replicationTimeControlEnabled = dest.ReplicationTime.Status == s3types.ReplicationTimeStatusEnabled
+	}
+	return res
 }
 
 func (a *mqlAwsS3Bucket) replicationRules() ([]any, error) {
@@ -1524,6 +1700,8 @@ func (a *mqlAwsS3Bucket) replicationRules() ([]any, error) {
 			deleteMarkerEnabled = rule.DeleteMarkerReplication.Status == s3types.DeleteMarkerReplicationStatusEnabled
 		}
 
+		settings := readS3ReplicationRuleSettings(rule)
+
 		priority := int64(0)
 		if rule.Priority != nil {
 			priority = int64(*rule.Priority)
@@ -1538,12 +1716,19 @@ func (a *mqlAwsS3Bucket) replicationRules() ([]any, error) {
 			"destinationAccount":             llx.StringData(destAccount),
 			"destinationStorageClass":        llx.StringData(destStorageClass),
 			"deleteMarkerReplicationEnabled": llx.BoolData(deleteMarkerEnabled),
+
+			"sseKmsEncryptedObjectsReplicated": llx.BoolData(settings.sseKmsEncryptedObjects),
+			"ownerOverrideEnabled":             llx.BoolData(settings.ownerOverride),
+			"replicationTimeControlEnabled":    llx.BoolData(settings.replicationTimeControlEnabled),
 		}
 
 		mqlRule, err := CreateResource(a.MqlRuntime, "aws.s3.bucket.replicationRule", args)
 		if err != nil {
 			return nil, err
 		}
+		replicationRule := mqlRule.(*mqlAwsS3BucketReplicationRule)
+		replicationRule.cacheReplicaBucketArn = destBucket
+		replicationRule.cacheReplicaKmsKeyId = settings.replicaKmsKeyId
 		res = append(res, mqlRule)
 	}
 	return res, nil
