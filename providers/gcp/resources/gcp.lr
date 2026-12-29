@@ -14997,6 +14997,39 @@ private gcp.project.appEngineService.version @defaults("id servingStatus") {
   createTime time
   // The version of the API in the given runtime environment
   runtimeApiVersion string
+  // Release channel of the runtime
+  //
+  // Null when the version uses the runtime's default channel.
+  runtimeChannel string
+  // Email of the service account the version runs as
+  //
+  // Null when the API reports no identity for the version. An address of the
+  // form `PROJECT_ID@appspot.gserviceaccount.com` is the App Engine default
+  // service account.
+  serviceAccountEmail string
+  // Service account the version runs as
+  //
+  // Null when the account belongs to another project or the API reports no
+  // identity for the version; `serviceAccountEmail` still names it.
+  serviceAccount() gcp.project.iamService.serviceAccount
+  // Names of the environment variables set for the application
+  //
+  // Sorted variable names only. The values are never read because they often
+  // hold credentials.
+  environmentVariableNames []string
+  // Names of the environment variables set for the build
+  //
+  // Sorted variable names only. The values are never read because they often
+  // hold credentials.
+  buildEnvironmentVariableNames []string
+  // Whether every URL handler redirects HTTP requests to HTTPS
+  //
+  // True when the version has at least one handler and the `securityLevel`
+  // of every handler is SECURE_ALWAYS. False when any handler has another
+  // security level or none at all, since such a handler does not redirect
+  // HTTP. Null when the version has no handlers, as in the flexible
+  // environment, because the handlers then say nothing about HTTPS.
+  httpsOnly bool
   // VPC access connector configuration
   //
   // Keys: `name` (full resource name of the Serverless VPC Access connector
