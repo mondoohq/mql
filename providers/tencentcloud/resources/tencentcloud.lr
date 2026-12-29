@@ -225,6 +225,51 @@ tencentcloud.cam.role @defaults("name type") {
   attachedPolicies() []tencentcloud.cam.policy
   // Policy that sets the maximum permissions the role can have
   permissionBoundary() tencentcloud.cam.policy
+  // Statements of the trust policy
+  //
+  // One entry per statement of the trust policy, with every value in one
+  // shape. Each entry has `effect` (allow or deny), `actions`,
+  // `qcsPrincipals`, `servicePrincipals`, and `federatedPrincipals` (lists of
+  // strings, empty when the statement has none), and `condition` (a dict, or
+  // null without a condition). A statement that names `*` as its whole
+  // principal lists `*` in `qcsPrincipals`. Null for a role without a trust
+  // policy. An error when the trust policy does not have this structure.
+  trustStatements() []dict
+  // Accounts, users, and roles that the trust policy allows to assume the role
+  //
+  // The qcs principals of every allow statement, for example
+  // `qcs::cam::uin/100000000001:root`. Conditions and deny statements are not
+  // applied, so a principal listed here may still be restricted by them. Null
+  // for a role without a trust policy.
+  trustedPrincipals() []string
+  // Tencent Cloud services that the trust policy allows to assume the role
+  //
+  // The service principals of every allow statement, for example
+  // `cvm.qcloud.com`. Conditions and deny statements are not applied. Null for
+  // a role without a trust policy.
+  trustedServices() []string
+  // Identity providers that the trust policy allows to assume the role
+  //
+  // The federated principals of every allow statement, which name SAML or
+  // OIDC identity providers. Conditions and deny statements are not applied.
+  // Null for a role without a trust policy.
+  trustedFederatedPrincipals() []string
+  // Trusted principals that are not in the account of the role
+  //
+  // The entries of trustedPrincipals that do not name the account of the
+  // role, which is read from arn: principals of another account, the
+  // principal that stands for every caller (`*` or
+  // `qcs::cam::anyone:anyone`), and every principal whose account cannot be
+  // read from its name. An empty list therefore means that every trusted qcs
+  // principal belongs to the account of the role. Service and federated
+  // principals are not included. Null for a role without a trust policy.
+  trustedExternalPrincipals() []string
+  // Whether the trust policy allows every caller to assume the role
+  //
+  // True when an allow statement names `*` or `qcs::cam::anyone:anyone` as a
+  // principal, also when the statement has a condition, because conditions
+  // are not evaluated. Null for a role without a trust policy.
+  trustsAnyPrincipal() bool
 }
 
 // CAM policy

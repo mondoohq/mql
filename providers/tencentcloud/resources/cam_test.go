@@ -54,7 +54,21 @@ func TestParsePolicyDocument(t *testing.T) {
 
 	_, err = parsePolicyDocument(strPtr("not json"))
 	assert.ErrorIs(t, err, llx.ErrMalformedData, "a malformed document is not an absent one")
-	for _, absent := range []*string{strPtr(""), nil} {
+	// Synthetic: the same document URL-encoded, with %20 and with + for a
+	// space; no target showed this.
+	for _, encoded := range []string{
+		"%7B%22version%22%3A%222.0%22%2C%22statement%22%3A%5B%7B%22effect%22%3A%20%22allow%22%7D%5D%7D",
+		"%7b%22version%22%3A%222.0%22%2C%22statement%22%3A%5B%7B%22effect%22%3A+%22allow%22%7D%5D%7D",
+	} {
+		doc, err = parsePolicyDocument(&encoded)
+		require.NoError(t, err)
+		assert.Equal(t, "2.0", doc.(map[string]any)["version"])
+		assert.Equal(t, []any{map[string]any{"effect": "allow"}}, doc.(map[string]any)["statement"])
+	}
+	_, err = parsePolicyDocument(strPtr("%7Bnot json"))
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+
+	for _, absent := range []*string{strPtr(""), strPtr(" \n"), nil} {
 		doc, err = parsePolicyDocument(absent)
 		require.NoError(t, err)
 		assert.Nil(t, doc)
