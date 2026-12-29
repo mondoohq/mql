@@ -82,6 +82,8 @@ scaleway @root {
   functionNamespaces() []scaleway.functionNamespace
   // Serverless Functions in all regions
   functions() []scaleway.function
+  // Authentication tokens of Serverless Functions and their namespaces, in all regions
+  functionTokens() []scaleway.functionToken
   // Serverless Containers namespaces in all regions
   containerNamespaces() []scaleway.containerNamespace
   // Serverless Containers in all regions
@@ -1914,8 +1916,9 @@ private scaleway.keyManager.key @defaults("name algorithm state rotationEnabled"
 // Scaleway Serverless Functions namespace
 //
 // A group of functions sharing environment variables: its status, the names
-// of its plain and secret environment variables, its project, and its
-// functions. Variable values are never read.
+// of its plain and secret environment variables, its project, its functions,
+// and the authentication tokens that may call every private function in it.
+// Variable values and token values are never read.
 private scaleway.functionNamespace @defaults("name region status") {
   // Namespace ID
   id string
@@ -1943,14 +1946,17 @@ private scaleway.functionNamespace @defaults("name region status") {
   registryNamespace() scaleway.registry.namespace
   // Functions in the namespace
   functions() []scaleway.function
+  // Authentication tokens issued for the whole namespace
+  tokens() []scaleway.functionToken
 }
 
 // Scaleway Serverless Function
 //
-// A function: runtime, privacy (whether a call needs a token), whether HTTP
-// is redirected to HTTPS, sandbox, scaling and resource limits, the names of
-// its plain and secret environment variables, its Private Network, and its
-// namespace. Variable values and code are never read.
+// A function: runtime and whether that runtime is still supported, privacy
+// (whether a call needs a token), whether HTTP is redirected to HTTPS,
+// sandbox, scaling and resource limits, the names of its plain and secret
+// environment variables, its Private Network, its authentication tokens, and
+// its namespace. Variable values, token values and code are never read.
 private scaleway.function @defaults("name runtime privacy httpsOnly") {
   // Function ID
   id string
@@ -2002,6 +2008,47 @@ private scaleway.function @defaults("name runtime privacy httpsOnly") {
   namespace() scaleway.functionNamespace
   // Private Network the function is attached to; null when it is not attached
   privateNetwork() scaleway.vpc.privateNetwork
+  // Support status of the function's runtime
+  //
+  // Read from the runtime catalog of the function's region. Values include
+  // available, beta, deprecated, end_of_support and end_of_life. Null if the
+  // catalog does not list the runtime or gives no status for it.
+  runtimeStatus() string
+  // Message the runtime catalog gives with the status of the function's runtime
+  //
+  // Null if the catalog does not list the runtime.
+  runtimeStatusMessage() string
+  // Whether the function's runtime has reached end of life
+  //
+  // Null if the catalog does not list the runtime or gives no status for it.
+  runtimeEndOfLife() bool
+  // Authentication tokens issued for this function
+  //
+  // Tokens issued for the whole namespace are on the namespace.
+  tokens() []scaleway.functionToken
+}
+
+// Scaleway Serverless Functions authentication token
+//
+// A token that may call a private function, or every private function of a
+// namespace: its description, status, when it expires and whether it never
+// does, and the function or namespace it was issued for. The token value is
+// never read.
+private scaleway.functionToken @defaults("id description status expiresAt") {
+  // Token ID
+  id string
+  // Description
+  description string
+  // Status, for example ready or error
+  status string
+  // When the token expires; null if it never expires
+  expiresAt time
+  // Whether the token has no expiry
+  neverExpires bool
+  // Function the token was issued for; null for a namespace token
+  function() scaleway.function
+  // Namespace the token was issued for; null for a function token
+  namespace() scaleway.functionNamespace
 }
 
 // Scaleway Serverless Containers namespace

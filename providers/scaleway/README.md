@@ -142,6 +142,15 @@ mql> scaleway.containers.where(privacy == "public" || httpsOnly == false) { name
 
 Only the names of environment variables are read, never their values.
 
+**Functions on a runtime that reached end of life, and function tokens that never expire**
+
+```shell
+mql> scaleway.functions.where(runtimeEndOfLife == true) { name region runtime runtimeStatus runtimeStatusMessage }
+mql> scaleway.functionTokens.where(neverExpires == true) { id description status function { name } namespace { name } }
+```
+
+Only the metadata of a token is read, never its value.
+
 **Domains without DNSSEC, transfer lock or automatic renewal**
 
 ```shell
@@ -245,7 +254,7 @@ The root `scaleway` resource lists everything else. Organization-wide resources
 are collected from every zone and carry their `zone`; regional resources
 (`objectBuckets`, `registryNamespaces`, `vpcs`, `privateNetworks`,
 `k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,
-`functionNamespaces`, `functions`, `containerNamespaces`, `containers`) are
+`functionNamespaces`, `functions`, `functionTokens`, `containerNamespaces`, `containers`) are
 collected from every region and carry their `region`; `domains` and `dnsZones`
 are global; `blockVolumes`, `blockSnapshots`, `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
