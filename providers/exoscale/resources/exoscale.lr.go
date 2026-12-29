@@ -427,6 +427,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.compute.instance.applicationConsistentSnapshotEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstance).GetApplicationConsistentSnapshotEnabled()).ToDataRes(types.Bool)
 	},
+	"exoscale.compute.instance.hasUserData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstance).GetHasUserData()).ToDataRes(types.Bool)
+	},
 	"exoscale.compute.instance.vpcSubnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstance).GetVpcSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
 	},
@@ -609,6 +612,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.compute.instancePool.vpcSubnets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstancePool).GetVpcSubnets()).ToDataRes(types.Array(types.Resource("exoscale.vpc.subnet")))
+	},
+	"exoscale.compute.instancePool.hasUserData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstancePool).GetHasUserData()).ToDataRes(types.Bool)
 	},
 	"exoscale.compute.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeSnapshot).GetId()).ToDataRes(types.String)
@@ -1447,11 +1453,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.iam.role.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamRole).GetPolicy()).ToDataRes(types.Resource("exoscale.iam.policy"))
 	},
+	"exoscale.iam.role.assumeRolePolicyRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamRole).GetAssumeRolePolicyRules()).ToDataRes(types.Array(types.Resource("exoscale.iam.policy.rule")))
+	},
+	"exoscale.iam.role.apiKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamRole).GetApiKeys()).ToDataRes(types.Array(types.Resource("exoscale.iam.apiKey")))
+	},
+	"exoscale.iam.role.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamRole).GetUsers()).ToDataRes(types.Array(types.Resource("exoscale.iam.user")))
+	},
 	"exoscale.iam.policy.defaultServiceStrategy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamPolicy).GetDefaultServiceStrategy()).ToDataRes(types.String)
 	},
 	"exoscale.iam.policy.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamPolicy).GetServices()).ToDataRes(types.Array(types.Resource("exoscale.iam.policy.service")))
+	},
+	"exoscale.iam.policy.allowsAllServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamPolicy).GetAllowsAllServices()).ToDataRes(types.Bool)
+	},
+	"exoscale.iam.policy.allowsIam": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamPolicy).GetAllowsIam()).ToDataRes(types.Bool)
 	},
 	"exoscale.iam.policy.service.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamPolicyService).GetName()).ToDataRes(types.String)
@@ -1467,6 +1488,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.iam.policy.rule.expression": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamPolicyRule).GetExpression()).ToDataRes(types.String)
+	},
+	"exoscale.iam.policy.rule.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleIamPolicyRule).GetResources()).ToDataRes(types.Array(types.String))
 	},
 	"exoscale.iam.apiKey.key": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamApiKey).GetKey()).ToDataRes(types.String)
@@ -1777,6 +1801,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleComputeInstance).ApplicationConsistentSnapshotEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"exoscale.compute.instance.hasUserData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstance).HasUserData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.compute.instance.vpcSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstance).VpcSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2031,6 +2059,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.compute.instancePool.vpcSubnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstancePool).VpcSubnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.compute.instancePool.hasUserData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstancePool).HasUserData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"exoscale.compute.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3233,6 +3265,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleIamRole).Policy, ok = plugin.RawToTValue[*mqlExoscaleIamPolicy](v.Value, v.Error)
 		return
 	},
+	"exoscale.iam.role.assumeRolePolicyRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamRole).AssumeRolePolicyRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.iam.role.apiKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamRole).ApiKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.iam.role.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamRole).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"exoscale.iam.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleIamPolicy).__id, ok = v.Value.(string)
 		return
@@ -3243,6 +3287,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.iam.policy.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleIamPolicy).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.iam.policy.allowsAllServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamPolicy).AllowsAllServices, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.iam.policy.allowsIam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamPolicy).AllowsIam, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"exoscale.iam.policy.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3271,6 +3323,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.iam.policy.rule.expression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleIamPolicyRule).Expression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.iam.policy.rule.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleIamPolicyRule).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.iam.apiKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4002,6 +4058,7 @@ type mqlExoscaleComputeInstance struct {
 	TpmEnabled                           plugin.TValue[bool]
 	IpForwarding                         plugin.TValue[bool]
 	ApplicationConsistentSnapshotEnabled plugin.TValue[bool]
+	HasUserData                          plugin.TValue[bool]
 	VpcSubnets                           plugin.TValue[[]any]
 	VpcRoutes                            plugin.TValue[[]any]
 	ElasticIps                           plugin.TValue[[]any]
@@ -4224,6 +4281,12 @@ func (c *mqlExoscaleComputeInstance) GetIpForwarding() *plugin.TValue[bool] {
 func (c *mqlExoscaleComputeInstance) GetApplicationConsistentSnapshotEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.ApplicationConsistentSnapshotEnabled, func() (bool, error) {
 		return c.applicationConsistentSnapshotEnabled()
+	})
+}
+
+func (c *mqlExoscaleComputeInstance) GetHasUserData() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasUserData, func() (bool, error) {
+		return c.hasUserData()
 	})
 }
 
@@ -4634,6 +4697,7 @@ type mqlExoscaleComputeInstancePool struct {
 	ElasticIps         plugin.TValue[[]any]
 	SshKeys            plugin.TValue[[]any]
 	VpcSubnets         plugin.TValue[[]any]
+	HasUserData        plugin.TValue[bool]
 }
 
 // createExoscaleComputeInstancePool creates a new instance of this resource
@@ -4861,6 +4925,12 @@ func (c *mqlExoscaleComputeInstancePool) GetVpcSubnets() *plugin.TValue[[]any] {
 		}
 
 		return c.vpcSubnets()
+	})
+}
+
+func (c *mqlExoscaleComputeInstancePool) GetHasUserData() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasUserData, func() (bool, error) {
+		return c.hasUserData()
 	})
 }
 
@@ -7536,14 +7606,17 @@ type mqlExoscaleIamRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleIamRoleInternal
-	Id            plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Description   plugin.TValue[string]
-	Editable      plugin.TValue[bool]
-	Labels        plugin.TValue[map[string]any]
-	Permissions   plugin.TValue[[]any]
-	MaxSessionTtl plugin.TValue[int64]
-	Policy        plugin.TValue[*mqlExoscaleIamPolicy]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Editable              plugin.TValue[bool]
+	Labels                plugin.TValue[map[string]any]
+	Permissions           plugin.TValue[[]any]
+	MaxSessionTtl         plugin.TValue[int64]
+	Policy                plugin.TValue[*mqlExoscaleIamPolicy]
+	AssumeRolePolicyRules plugin.TValue[[]any]
+	ApiKeys               plugin.TValue[[]any]
+	Users                 plugin.TValue[[]any]
 }
 
 // createExoscaleIamRole creates a new instance of this resource
@@ -7622,6 +7695,54 @@ func (c *mqlExoscaleIamRole) GetPolicy() *plugin.TValue[*mqlExoscaleIamPolicy] {
 	})
 }
 
+func (c *mqlExoscaleIamRole) GetAssumeRolePolicyRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssumeRolePolicyRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.iam.role", c.__id, "assumeRolePolicyRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assumeRolePolicyRules()
+	})
+}
+
+func (c *mqlExoscaleIamRole) GetApiKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ApiKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.iam.role", c.__id, "apiKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apiKeys()
+	})
+}
+
+func (c *mqlExoscaleIamRole) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.iam.role", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
 // mqlExoscaleIamPolicy for the exoscale.iam.policy resource
 type mqlExoscaleIamPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -7629,6 +7750,8 @@ type mqlExoscaleIamPolicy struct {
 	mqlExoscaleIamPolicyInternal
 	DefaultServiceStrategy plugin.TValue[string]
 	Services               plugin.TValue[[]any]
+	AllowsAllServices      plugin.TValue[bool]
+	AllowsIam              plugin.TValue[bool]
 }
 
 // createExoscaleIamPolicy creates a new instance of this resource
@@ -7680,6 +7803,18 @@ func (c *mqlExoscaleIamPolicy) GetServices() *plugin.TValue[[]any] {
 		}
 
 		return c.services()
+	})
+}
+
+func (c *mqlExoscaleIamPolicy) GetAllowsAllServices() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsAllServices, func() (bool, error) {
+		return c.allowsAllServices()
+	})
+}
+
+func (c *mqlExoscaleIamPolicy) GetAllowsIam() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsIam, func() (bool, error) {
+		return c.allowsIam()
 	})
 }
 
@@ -7756,6 +7891,7 @@ type mqlExoscaleIamPolicyRule struct {
 	// optional: if you define mqlExoscaleIamPolicyRuleInternal it will be used here
 	Action     plugin.TValue[string]
 	Expression plugin.TValue[string]
+	Resources  plugin.TValue[[]any]
 }
 
 // createExoscaleIamPolicyRule creates a new instance of this resource
@@ -7796,6 +7932,10 @@ func (c *mqlExoscaleIamPolicyRule) GetAction() *plugin.TValue[string] {
 
 func (c *mqlExoscaleIamPolicyRule) GetExpression() *plugin.TValue[string] {
 	return &c.Expression
+}
+
+func (c *mqlExoscaleIamPolicyRule) GetResources() *plugin.TValue[[]any] {
+	return &c.Resources
 }
 
 // mqlExoscaleIamApiKey for the exoscale.iam.apiKey resource
