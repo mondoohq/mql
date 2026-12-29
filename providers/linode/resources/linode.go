@@ -298,6 +298,10 @@ type mqlLinodeInternal struct {
 	volumesByInstance       map[int64][]any
 	vpcsByID                map[int64]*mqlLinodeVpc
 	subnetsByID             map[int64]*mqlLinodeVpcSubnet
+
+	// Kubernetes versions LKE offers, by tier; see lkeVersions.
+	lkeVersionsLock   sync.Mutex
+	lkeVersionsByTier map[string]*lkeVersionCatalog
 }
 
 // buildIndex reads a root list and builds its index once, under the root's

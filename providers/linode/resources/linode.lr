@@ -16,8 +16,9 @@ option root = "linode"
 // personal access tokens of that user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
 // volumes, the account's own StackScripts, managed databases, VPCs with
-// their subnets, DNS domains, a bounded window of recent account events, and
-// the login history of the account's users are queryable here.
+// their subnets, DNS domains, a bounded window of recent account events,
+// the login history of the account's users, and the service transfers the
+// account sent or received are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -65,6 +66,12 @@ linode @root {
   // the source IP address and whether the attempt succeeded. The API decides
   // how far back the history goes.
   logins() []linode.login
+  // Service transfers the account sent or received
+  //
+  // Requests to move services, such as instances, to or from another
+  // account. A transfer whose `status` is `pending` moves the services once
+  // the receiving account accepts it.
+  serviceTransfers() []linode.serviceTransfer
 }
 
 // Linode account and its account-wide settings
@@ -771,6 +778,30 @@ private linode.lkeCluster @defaults("id label k8sVersion region") {
   controlPlaneAclIpv4() []string
   // IPv6 addresses and networks allowed to reach the control plane
   controlPlaneAclIpv6() []string
+  // Whether the control plane accepts connections from any address
+  //
+  // True when the access control list is disabled, or when it allows a
+  // network with a `/0` prefix such as `0.0.0.0/0` or `::/0`. False when the
+  // list is enabled and holds no such network, including an empty list,
+  // which allows no address.
+  controlPlaneAclUnrestricted() bool
+  // API server endpoints of the cluster
+  //
+  // The URLs the Kubernetes API server is reachable at, for example
+  // `https://192.0.2.1:6443`.
+  apiEndpoints() []string
+  // Whether LKE still offers the cluster's Kubernetes version
+  //
+  // True when the list of Kubernetes versions LKE offers for the cluster's
+  // tier holds `k8sVersion`, false when it does not. Null when that list is
+  // empty, when the cluster reports no version, or when `tier` is neither
+  // `standard` nor `enterprise`.
+  k8sVersionSupported() bool
+  // Highest Kubernetes version LKE offers for the cluster's tier
+  //
+  // Null when LKE lists no version that can be compared, or when `tier` is
+  // neither `standard` nor `enterprise`.
+  latestK8sVersion() string
   // Node pools of the cluster
   nodePools() []linode.lkeCluster.nodePool
 }
@@ -1159,6 +1190,43 @@ private linode.event @defaults("action username createdAt") {
   //
   // A dict with `id`, `label`, `type` and `url`, null when there is none.
   secondaryEntity dict
+}
+
+// Linode service transfer
+//
+// A request to move services from one account to another, with its status,
+// whether this account sent it, when it was created, last updated and when
+// it expires, and the instances it moves. A pending transfer that nobody
+// expects hands the instances to whoever accepts it. The token that accepts
+// a transfer is not exposed.
+private linode.serviceTransfer @defaults("status outgoing expiresAt") {
+  // Status of the transfer
+  //
+  // Values include `pending`, `accepted`, `completed`, `canceled`, `failed`
+  // and `stale`.
+  status string
+  // Whether this account sent the transfer
+  //
+  // False for a transfer this account received.
+  outgoing bool
+  // When the transfer was created
+  createdAt time
+  // When the transfer was last updated
+  updatedAt time
+  // When the transfer expires
+  expiresAt time
+  // Instances of this account that the transfer moves
+  //
+  // Only the instances the account holds. An instance of a received
+  // transfer that was not accepted belongs to the sending account, and an
+  // instance of a completed sent transfer has left the account; `instanceIds`
+  // names those.
+  instances() []linode.instance
+  // IDs of the instances that the transfer moves
+  //
+  // Kept beside `instances` because an ID can name an instance of another
+  // account, which `instances` cannot resolve.
+  instanceIds []int
 }
 
 // Linode account login

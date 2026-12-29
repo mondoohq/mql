@@ -5,6 +5,9 @@ package resources
 
 import (
 	"fmt"
+	"net/netip"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/linode/linodego"
@@ -100,6 +103,217 @@ func (r *mqlLinodeLkeCluster) controlPlaneAclIpv6() ([]any, error) {
 		return []any{}, nil
 	}
 	return strSlice(acl.Addresses.IPv6), nil
+}
+
+// aclUnrestricted reports whether a control plane ACL lets any address reach
+// the API server: the ACL is off, or it allows a network with a /0 prefix.
+// An enabled ACL with no addresses allows nobody. A nil ACL is null: nothing
+// was read.
+func aclUnrestricted(acl *linodego.LKEClusterControlPlaneACL) *llx.RawData {
+	if acl == nil {
+		return llx.NilData
+	}
+	if !acl.Enabled {
+		return llx.BoolData(true)
+	}
+	if acl.Addresses == nil {
+		return llx.BoolData(false)
+	}
+	for _, list := range [][]string{acl.Addresses.IPv4, acl.Addresses.IPv6} {
+		for _, addr := range list {
+			if p, err := netip.ParsePrefix(strings.TrimSpace(addr)); err == nil && p.Bits() == 0 {
+				return llx.BoolData(true)
+			}
+		}
+	}
+	return llx.BoolData(false)
+}
+
+func (r *mqlLinodeLkeCluster) controlPlaneAclUnrestricted() (bool, error) {
+	acl, err := r.fetchACL()
+	if err != nil {
+		return false, err
+	}
+	v := aclUnrestricted(acl)
+	if v.Value == nil {
+		r.ControlPlaneAclUnrestricted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v.Value.(bool), nil
+}
+
+func (r *mqlLinodeLkeCluster) apiEndpoints() ([]any, error) {
+	endpoints, err := conn(r.MqlRuntime).Client().ListLKEClusterAPIEndpoints(ctx(), int(r.Id.Data), allPages())
+	if err != nil {
+		return nil, classifyError(err, scopeLKE)
+	}
+	out := make([]any, 0, len(endpoints))
+	for _, e := range endpoints {
+		out = append(out, e.Endpoint)
+	}
+	return out, nil
+}
+
+// LKE tiers, each with its own list of Kubernetes versions.
+const (
+	lkeTierStandard   = "standard"
+	lkeTierEnterprise = "enterprise"
+)
+
+// lkeVersionCatalog is the answer to one read of a tier's Kubernetes
+// versions: the version ids, or the error of the read.
+type lkeVersionCatalog struct {
+	ids []string
+	err error
+}
+
+// lkeVersions returns the Kubernetes versions LKE offers for a tier. Each
+// tier is read once per connection and shared by every cluster. A failed
+// read is kept too, so a refused call is made once and not once per cluster.
+// ok is false for a tier that has no version list to ask for, which includes
+// a cluster that reports no tier: it is not judged against another tier's
+// versions.
+func (r *mqlLinode) lkeVersions(tier string) (ids []string, ok bool, err error) {
+	if tier != lkeTierStandard && tier != lkeTierEnterprise {
+		return nil, false, nil
+	}
+	r.lkeVersionsLock.Lock()
+	defer r.lkeVersionsLock.Unlock()
+	if cat, found := r.lkeVersionsByTier[tier]; found {
+		return cat.ids, true, cat.err
+	}
+	cat := &lkeVersionCatalog{}
+	client := conn(r.MqlRuntime).Client()
+	if tier == lkeTierStandard {
+		versions, lerr := client.ListLKEVersions(ctx(), allPages())
+		cat.err = classifyError(lerr, scopeLKE)
+		for _, v := range versions {
+			cat.ids = append(cat.ids, v.ID)
+		}
+	} else {
+		versions, lerr := client.ListLKETierVersions(ctx(), tier, allPages())
+		cat.err = classifyError(lerr, scopeLKE)
+		for _, v := range versions {
+			cat.ids = append(cat.ids, v.ID)
+		}
+	}
+	if cat.err != nil {
+		cat.ids = nil
+	}
+	if r.lkeVersionsByTier == nil {
+		r.lkeVersionsByTier = map[string]*lkeVersionCatalog{}
+	}
+	r.lkeVersionsByTier[tier] = cat
+	return cat.ids, true, cat.err
+}
+
+// k8sVersionOffered reports whether a list of offered versions holds the
+// cluster's version. Null when the list is empty or the cluster has no
+// version: neither says the version was withdrawn.
+func k8sVersionOffered(version string, offered []string) *llx.RawData {
+	if version == "" || len(offered) == 0 {
+		return llx.NilData
+	}
+	for _, id := range offered {
+		if id == version {
+			return llx.BoolData(true)
+		}
+	}
+	return llx.BoolData(false)
+}
+
+// parseK8sVersion reads the numbers of a version id such as `1.31`,
+// `1.31.8` or `v1.31.8+lke5`: major, minor, patch and the number that ends
+// the build suffix. Absent parts are 0. ok is false when the id has no
+// numeric major and minor.
+func parseK8sVersion(id string) (v [4]int, ok bool) {
+	core, build, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(id), "v"), "+")
+	parts := strings.Split(core, ".")
+	if len(parts) < 2 || len(parts) > 3 {
+		return v, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return [4]int{}, false
+		}
+		v[i] = n
+	}
+	digits := len(build)
+	for digits > 0 && build[digits-1] >= '0' && build[digits-1] <= '9' {
+		digits--
+	}
+	if n, err := strconv.Atoi(build[digits:]); err == nil {
+		v[3] = n
+	}
+	return v, true
+}
+
+// latestK8sVersion returns the highest version id of a list, comparing the
+// numbers and not the text, so 1.10 is above 1.9. Ids that do not parse are
+// skipped. Empty when the list holds no id that parses.
+func latestK8sVersion(offered []string) string {
+	best, bestID := [4]int{}, ""
+	for _, id := range offered {
+		v, ok := parseK8sVersion(id)
+		if !ok {
+			continue
+		}
+		if bestID == "" || compareVersions(v, best) > 0 {
+			best, bestID = v, id
+		}
+	}
+	return bestID
+}
+
+func compareVersions(a, b [4]int) int {
+	for i := range a {
+		if a[i] != b[i] {
+			if a[i] > b[i] {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+// offeredVersions returns the versions LKE offers for the cluster's tier.
+// ok is false when the tier has no list to compare against.
+func (r *mqlLinodeLkeCluster) offeredVersions() ([]string, bool, error) {
+	rt, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, false, err
+	}
+	return rt.lkeVersions(r.Tier.Data)
+}
+
+func (r *mqlLinodeLkeCluster) k8sVersionSupported() (bool, error) {
+	offered, ok, err := r.offeredVersions()
+	if err != nil {
+		return false, err
+	}
+	v := llx.NilData
+	if ok {
+		v = k8sVersionOffered(r.K8sVersion.Data, offered)
+	}
+	if v.Value == nil {
+		r.K8sVersionSupported.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return v.Value.(bool), nil
+}
+
+func (r *mqlLinodeLkeCluster) latestK8sVersion() (string, error) {
+	offered, _, err := r.offeredVersions()
+	if err != nil {
+		return "", err
+	}
+	latest := latestK8sVersion(offered)
+	if latest == "" {
+		r.LatestK8sVersion.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return latest, nil
 }
 
 type mqlLinodeLkeClusterNodePoolInternal struct {
