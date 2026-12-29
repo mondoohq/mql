@@ -64,10 +64,18 @@ func (o *mqlOpenstack) databaseInstances() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	access := map[string]databaseInstanceAccess{}
+	if page, ok := pages.(instances.InstancePage); ok {
+		access, err = databaseInstanceAccessByID(page)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	out := make([]any, 0, len(items))
 	for i := range items {
 		inst := &items[i]
+		acc := access[inst.ID]
 		addresses := make([]any, 0, len(inst.Addresses))
 		for _, a := range inst.Addresses {
 			addresses = append(addresses, map[string]any{
@@ -86,6 +94,9 @@ func (o *mqlOpenstack) databaseInstances() ([]any, error) {
 			"volumeSize":       llx.IntData(int64(inst.Volume.Size)),
 			"created":          llx.TimeDataPtr(timePtr(inst.Created)),
 			"addresses":        dictSliceData(addresses),
+			// Null when Trove does not report the setting.
+			"publiclyAccessible": llx.BoolDataPtr(acc.IsPublic),
+			"allowedCidrs":       acc.allowedCidrsData(),
 		})
 		if err != nil {
 			return nil, err
@@ -93,6 +104,45 @@ func (o *mqlOpenstack) databaseInstances() ([]any, error) {
 		mqlInstance := res.(*mqlOpenstackDbInstance)
 		mqlInstance.cacheFlavorID = inst.Flavor.ID
 		out = append(out, mqlInstance)
+	}
+	return out, nil
+}
+
+// databaseInstanceAccess is the `access` object of a Trove instance, which
+// gophercloud's Instance does not decode. Both members are pointers: Trove
+// before Victoria has no `access` object, and later releases report an empty
+// one, or one without `allowed_cidrs`, for an instance created without the
+// setting.
+type databaseInstanceAccess struct {
+	IsPublic     *bool     `json:"is_public"`
+	AllowedCIDRs *[]string `json:"allowed_cidrs"`
+}
+
+// allowedCidrsData returns the allowed CIDRs as a string list, or null when
+// Trove did not report one. A reported empty list stays an empty list.
+func (a databaseInstanceAccess) allowedCidrsData() *llx.RawData {
+	if a.AllowedCIDRs == nil {
+		return llx.NilData
+	}
+	return stringSliceData(*a.AllowedCIDRs)
+}
+
+// databaseInstanceAccessByID reads the `access` object of every instance in a
+// Trove instance list, keyed by instance id. An instance without the object
+// maps to the zero value, whose members are nil.
+func databaseInstanceAccessByID(page instances.InstancePage) (map[string]databaseInstanceAccess, error) {
+	var body struct {
+		Instances []struct {
+			ID     string                 `json:"id"`
+			Access databaseInstanceAccess `json:"access"`
+		} `json:"instances"`
+	}
+	if err := page.ExtractInto(&body); err != nil {
+		return nil, err
+	}
+	out := make(map[string]databaseInstanceAccess, len(body.Instances))
+	for _, inst := range body.Instances {
+		out[inst.ID] = inst.Access
 	}
 	return out, nil
 }

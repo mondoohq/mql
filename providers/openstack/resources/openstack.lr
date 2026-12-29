@@ -3270,9 +3270,12 @@ private openstack.containerinfra.clusterTemplate @defaults("id name coe tlsDisab
 // an instance by its `id`, for example `openstack.db.instance(id: "...")`. The
 // `addresses` and `hostname` fields show how the database is reachable, and
 // `datastoreType`/`datastoreVersion` identify the engine and version so you can
-// flag outdated database software. The `databases` and `users` fields enumerate
-// the logical databases and accounts on the instance; user passwords are
-// intentionally not exposed.
+// flag outdated database software. The `publiclyAccessible` and `allowedCidrs`
+// fields report the instance's network access setting, so you can find
+// databases that are exposed to the public and how far their clients are
+// restricted. The `databases` and `users` fields enumerate the logical
+// databases and accounts on the instance; user passwords are intentionally not
+// exposed.
 private openstack.db.instance @defaults("id name status datastoreType datastoreVersion") {
   init(id? string)
   // Instance ID (UUID)
@@ -3293,6 +3296,23 @@ private openstack.db.instance @defaults("id name status datastoreType datastoreV
   created time
   // Network addresses assigned to the instance ([{type, address}]); `type` is for example `public` or `private`
   addresses []dict
+  // Whether the database service is exposed to the public
+  //
+  // Trove's `is_public` access setting. A public instance gets an address that
+  // is reachable from outside the project's networks (a floating IP, or a port
+  // on the public network), and allowedCidrs then limits which clients can
+  // connect. Null when Trove does not report the setting (releases before
+  // Victoria, or an instance created without it that has no visible address).
+  publiclyAccessible bool
+  // CIDRs allowed to connect to the database service
+  //
+  // Trove's `allowed_cidrs` access setting. Null when Trove does not report a
+  // list: an instance created without one accepts clients from the service
+  // default, which is `0.0.0.0/0` unless the operator changed
+  // `trove_security_group_rule_cidr`. An empty list is ambiguous. Set at
+  // creation it also means the service default, set by a later access update
+  // it means that no client is allowed.
+  allowedCidrs []string
   // Flavor (compute size) the instance runs on
   flavor() openstack.compute.flavor
   // Logical databases hosted on the instance ([{name, charset, collate}])
