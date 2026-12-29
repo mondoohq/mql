@@ -181,3 +181,112 @@ func TestCsMaintenanceWindowExclusionsDecode(t *testing.T) {
 	assert.Equal(t, 14*24*time.Hour, end.Sub(*start))
 	assert.Equal(t, "2026-10-31T16:00:00Z", start.UTC().Format(time.RFC3339))
 }
+
+// TestCsKubeletConfigurationDict checks that the node pool's kubelet
+// configuration decodes from the DescribeClusterNodePools body into a dict
+// that keeps the kubelet parameter names, keeps a reported zero, and leaves
+// out what the API did not return.
+func TestCsKubeletConfigurationDict(t *testing.T) {
+	// Synthetic: field names and example values from the SDK model docs; no
+	// live cluster was available.
+	body := `{"nodepool_info":{"nodepool_id":"np1"},"node_config":{"kubelet_configuration":{"readOnlyPort":0,"serverTLSBootstrap":true,"serializeImagePulls":false,"eventRecordQPS":5,"podPidsLimit":-1,"allowedUnsafeSysctls":["net.ipv4.route.min_pmtu"],"featureGates":{"NodeSwap":false},"evictionHard":{"memory.available":"230Mi"}}}}`
+	var np csclient.DescribeClusterNodePoolsResponseBodyNodepools
+	require.NoError(t, json.Unmarshal([]byte(body), &np))
+	require.NotNil(t, np.NodeConfig)
+
+	dict, err := csKubeletConfigurationDict(np.NodeConfig.KubeletConfiguration)
+	require.NoError(t, err)
+	require.NotNil(t, dict)
+	// a read-only port of 0 is the hardened setting and must not be dropped
+	// as an empty value
+	port, ok := dict["readOnlyPort"]
+	require.True(t, ok)
+	assert.Equal(t, float64(0), port)
+	assert.Equal(t, true, dict["serverTLSBootstrap"])
+	serialize, ok := dict["serializeImagePulls"]
+	require.True(t, ok)
+	assert.Equal(t, false, serialize)
+	assert.Equal(t, float64(5), dict["eventRecordQPS"])
+	assert.Equal(t, float64(-1), dict["podPidsLimit"])
+	assert.Equal(t, []any{"net.ipv4.route.min_pmtu"}, dict["allowedUnsafeSysctls"])
+	assert.Equal(t, map[string]any{"NodeSwap": false}, dict["featureGates"])
+	assert.Equal(t, map[string]any{"memory.available": "230Mi"}, dict["evictionHard"])
+	// parameters the node pool does not set are absent, not zero
+	assert.NotContains(t, dict, "maxPods")
+	assert.NotContains(t, dict, "cpuCFSQuota")
+	assert.NotContains(t, dict, "tracing")
+
+	// Synthetic: a node pool with a kubelet configuration block that sets
+	// nothing yields an empty dict, not null.
+	empty, err := csKubeletConfigurationDict(&csclient.KubeletConfig{})
+	require.NoError(t, err)
+	assert.NotNil(t, empty)
+	assert.Empty(t, empty)
+
+	// Synthetic: a node pool without a kubelet configuration yields null.
+	absent, err := csKubeletConfigurationDict(nil)
+	require.NoError(t, err)
+	assert.Nil(t, absent)
+}
+
+// TestCsNodePoolLoginAndNetworkDecode checks the struct tags behind
+// nonRootLoginEnabled, rdsInstances, and publicIpEnabled, and that an absent
+// login setting stays a nil pointer rather than false.
+func TestCsNodePoolLoginAndNetworkDecode(t *testing.T) {
+	// Synthetic: field names and example values from the SDK model docs; no
+	// live cluster was available.
+	body := `{"scaling_group":{"login_as_non_root":true,"internet_max_bandwidth_out":10,"rds_instances":["rm-bp1a2b3c4d5e6f7g8"],"key_pair":"pro-nodepool"},"auto_scaling":{"is_bond_eip":false}}`
+	var np csclient.DescribeClusterNodePoolsResponseBodyNodepools
+	require.NoError(t, json.Unmarshal([]byte(body), &np))
+	require.NotNil(t, np.ScalingGroup)
+	require.NotNil(t, np.AutoScaling)
+	require.NotNil(t, np.ScalingGroup.LoginAsNonRoot)
+	assert.True(t, *np.ScalingGroup.LoginAsNonRoot)
+	assert.Equal(t, []string{"rm-bp1a2b3c4d5e6f7g8"}, strPtrsToStrings(np.ScalingGroup.RdsInstances))
+	enabled := csNodePoolPublicIpEnabled(np.ScalingGroup.InternetMaxBandwidthOut, np.AutoScaling.IsBondEip)
+	require.NotNil(t, enabled)
+	assert.True(t, *enabled)
+
+	// Synthetic: a scaling group that reports no login or network settings.
+	var bare csclient.DescribeClusterNodePoolsResponseBodyNodepools
+	require.NoError(t, json.Unmarshal([]byte(`{"scaling_group":{"key_pair":"pro-nodepool"}}`), &bare))
+	require.NotNil(t, bare.ScalingGroup)
+	assert.Nil(t, bare.ScalingGroup.LoginAsNonRoot)
+	assert.Empty(t, strPtrsToStrings(bare.ScalingGroup.RdsInstances))
+	assert.Nil(t, csNodePoolPublicIpEnabled(bare.ScalingGroup.InternetMaxBandwidthOut, nil))
+}
+
+func TestCsNodePoolPublicIpEnabled(t *testing.T) {
+	tests := []struct {
+		name      string
+		bandwidth *int64
+		bondEip   *bool
+		want      *bool
+	}{
+		// Synthetic: the API reported neither setting, so the answer is unknown.
+		{"neither reported", nil, nil, nil},
+		// Synthetic: outbound bandwidth gives each node a public IPv4 address.
+		{"bandwidth", new(int64(5)), nil, new(true)},
+		{"bandwidth without eip", new(int64(5)), new(false), new(true)},
+		// Synthetic: zero bandwidth, no elastic IP.
+		{"zero bandwidth", new(int64(0)), nil, new(false)},
+		{"zero bandwidth without eip", new(int64(0)), new(false), new(false)},
+		// Synthetic: scaled-out nodes get an elastic IP despite zero bandwidth.
+		{"eip only", new(int64(0)), new(true), new(true)},
+		{"eip, bandwidth not reported", nil, new(true), new(true)},
+		// Synthetic: only the elastic IP setting is reported, and it is off.
+		// The bandwidth is unknown, so the answer is too.
+		{"no eip, bandwidth not reported", nil, new(false), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := csNodePoolPublicIpEnabled(tt.bandwidth, tt.bondEip)
+			if tt.want == nil {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, *tt.want, *got)
+		})
+	}
+}

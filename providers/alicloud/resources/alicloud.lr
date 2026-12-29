@@ -6642,6 +6642,16 @@ alicloud.cs.nodePool {
   systemDiskEncryptAlgorithm string
   // Key pair name used for node SSH access, empty when password or managed login is used
   keyPair string
+  // SSH key pair used for node access
+  //
+  // Null on a node pool that logs in with a password or managed login, and on
+  // one whose key pair has since been deleted.
+  sshKeyPair() alicloud.ecs.keypair
+  // Whether nodes log in as a non-root user
+  //
+  // True when nodes use the ecs-user account for logon instead of root. Null
+  // when the node pool reports no login user setting.
+  nonRootLoginEnabled bool
   // Image type used for nodes, for example AliyunLinux or ContainerOS
   imageType string
   // ID of the image used for nodes
@@ -6671,6 +6681,19 @@ alicloud.cs.nodePool {
   cisEnabled bool
   // Maximum outbound internet bandwidth in Mbps assigned to nodes, 0 when nodes have no public bandwidth
   internetMaxBandwidthOut int
+  // Whether nodes are given a public IP address
+  //
+  // True when the node pool assigns its nodes outbound internet bandwidth, which
+  // gives each node a public IPv4 address, or binds an elastic IP address to
+  // nodes it scales out. False when it reports zero bandwidth and no elastic IP
+  // binding. Null when the node pool does not report its bandwidth and binds no
+  // elastic IP.
+  publicIpEnabled bool
+  // RDS instances whose IP allowlists the nodes are added to
+  //
+  // Nodes of the pool are automatically admitted by the allowlist of each
+  // listed instance. Empty when the node pool names no RDS instance.
+  rdsInstances() []alicloud.rds.instance
   // Data disks attached to nodes
   //
   // Each entry lists the category, size, encrypted, kmsKeyId, performanceLevel,
@@ -6684,6 +6707,16 @@ alicloud.cs.nodePool {
   cmsEnabled bool
   // CPU management policy, either none or static
   cpuPolicy string
+  // Custom kubelet configuration of the nodes
+  //
+  // The kubelet parameters set on the node pool, keyed by their
+  // KubeletConfiguration names, for example readOnlyPort, serverTLSBootstrap,
+  // eventRecordQPS, serializeImagePulls, podPidsLimit, maxPods,
+  // allowedUnsafeSysctls, featureGates, and evictionHard. A parameter the node
+  // pool does not set is absent and reads as null, in which case the kubelet
+  // runs with the default of the cluster version. Null when the node pool
+  // reports no custom kubelet configuration.
+  kubeletConfiguration dict
   // Whether nodes are marked unschedulable
   unschedulable bool
   // Kubernetes labels applied to nodes
