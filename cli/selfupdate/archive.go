@@ -10,11 +10,53 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
 )
+
+// writeExtracted writes r to destFile by way of a temporary file in the same
+// directory and a rename, so destFile is always either the old file or the
+// complete new one.
+//
+// Writing in place does not work for a process that already runs from the bin
+// path, such as a service on its second update: Linux refuses to open a running
+// executable for writing (ETXTBSY). An interrupted write would also leave a
+// truncated binary for the next start to run.
+func writeExtracted(destFile string, r io.Reader) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(destFile), ".extract-*")
+	if err != nil {
+		return errors.Wrap(err, "failed to create destination file")
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(f.Name())
+		}
+	}()
+
+	if _, err = io.Copy(f, r); err != nil {
+		return errors.Wrap(err, "failed to extract file contents")
+	}
+	// CreateTemp makes the file private; the binaries are for every user.
+	if err = f.Chmod(0o755); err != nil && runtime.GOOS != "windows" {
+		return errors.Wrap(err, "failed to set executable permissions")
+	}
+	// On disk before the rename, so a power loss cannot leave the new name with
+	// no content behind it.
+	if err = f.Sync(); err != nil {
+		return errors.Wrap(err, "failed to write destination file")
+	}
+	if err = f.Close(); err != nil {
+		return errors.Wrap(err, "failed to write destination file")
+	}
+	if err = os.Rename(f.Name(), destFile); err != nil {
+		return errors.Wrap(err, "failed to replace destination file")
+	}
+	return nil
+}
 
 // extractTarGz extracts a tar.gz archive and returns the name of the target binary.
 // The targetBinary parameter is the base name without extension (e.g., "cnspec", "mql").
@@ -59,18 +101,9 @@ func extractTarGz(reader io.Reader, destPath string, targetBinary string) (strin
 		destFile := filepath.Join(destPath, baseName)
 		log.Debug().Str("name", baseName).Str("dest", destFile).Msg("self-update: extracting file")
 
-		// Create the file
-		f, err := os.Create(destFile)
-		if err != nil {
-			return "", errors.Wrap(err, "failed to create destination file")
+		if err := writeExtracted(destFile, tarReader); err != nil {
+			return "", err
 		}
-
-		// Copy contents
-		if _, err := io.Copy(f, tarReader); err != nil {
-			f.Close()
-			return "", errors.Wrap(err, "failed to extract file contents")
-		}
-		f.Close()
 
 		// Track the binary name (without .exe for consistency)
 		if baseName == targetBinary || baseName == targetBinary+".exe" {
@@ -127,21 +160,11 @@ func extractZip(reader io.Reader, destPath string, archivePath string, targetBin
 			return "", errors.Wrap(err, "failed to open file in archive")
 		}
 
-		// Create the destination file
-		f, err := os.Create(destFile)
-		if err != nil {
-			rc.Close()
-			return "", errors.Wrap(err, "failed to create destination file")
-		}
-
-		// Copy contents
-		if _, err := io.Copy(f, rc); err != nil {
-			f.Close()
-			rc.Close()
-			return "", errors.Wrap(err, "failed to extract file contents")
-		}
-		f.Close()
+		err = writeExtracted(destFile, rc)
 		rc.Close()
+		if err != nil {
+			return "", err
+		}
 
 		// Track the binary name
 		if baseName == targetBinary || baseName == targetBinary+".exe" {

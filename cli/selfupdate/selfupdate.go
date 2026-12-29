@@ -706,6 +706,13 @@ func downloadAndInstall(ctx context.Context, release *Release, destPath string, 
 			runtime.GOOS, runtime.GOARCH, downloadURL)
 	}
 
+	// The checksum is what ties the archive to the manifest. Without one there is
+	// nothing to verify, so the update is refused instead of installed unchecked.
+	if file.Hash == "" {
+		return "", errors.Newf("release manifest has no checksum for %s_%s, refusing to install %s",
+			runtime.GOOS, runtime.GOARCH, downloadURL)
+	}
+
 	log.Debug().Str("url", downloadURL).Msg("self-update: downloading")
 
 	// Download the file using a client without total-request timeout,
@@ -756,7 +763,7 @@ func downloadAndInstall(ctx context.Context, release *Release, destPath string, 
 
 	// Verify checksum
 	computedHash := hex.EncodeToString(hash.Sum(nil))
-	if file.Hash != "" && computedHash != file.Hash {
+	if !strings.EqualFold(computedHash, file.Hash) {
 		return "", errors.Newf("checksum mismatch: expected %s, got %s", file.Hash, computedHash)
 	}
 

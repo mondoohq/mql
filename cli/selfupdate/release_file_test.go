@@ -5,7 +5,14 @@ package selfupdate
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -123,4 +130,58 @@ func TestSelectionDoesNotConstrainTheDownloadUrl(t *testing.T) {
 	require.NotNil(t, got, "a url that does not end in the artifact name must not break selection")
 	assert.Equal(t, name, got.Filename)
 	assert.Equal(t, serviceURL, got.downloadTarget())
+}
+
+// TestDownloadVerifiesTheChecksum covers the only integrity check an update has
+// beyond TLS. A manifest entry without a hash is refused, not installed
+// unchecked.
+func TestDownloadVerifiesTheChecksum(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the archive served here is a tar.gz")
+	}
+	archive := tarGz(t, map[string][]byte{"mql": []byte("new")})
+	sum := sha256.Sum256(archive)
+	good := hex.EncodeToString(sum[:])
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write(archive)
+	}))
+	defer srv.Close()
+
+	name := "mql_13.38.1_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+	install := func(t *testing.T, hash string) (string, error) {
+		dest := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dest, "mql"), []byte("old"), 0o755))
+		_, err := downloadAndInstall(context.Background(), &Release{
+			Version: "13.38.1",
+			Files:   []ReleaseFile{{Filename: name, Url: srv.URL + "/" + name, Hash: hash}},
+		}, dest, "mql")
+		content, readErr := os.ReadFile(filepath.Join(dest, "mql"))
+		require.NoError(t, readErr)
+		return string(content), err
+	}
+
+	t.Run("matching", func(t *testing.T) {
+		content, err := install(t, good)
+		require.NoError(t, err)
+		assert.Equal(t, "new", content)
+	})
+	t.Run("matching, upper case", func(t *testing.T) {
+		content, err := install(t, strings.ToUpper(good))
+		require.NoError(t, err)
+		assert.Equal(t, "new", content)
+	})
+	t.Run("different", func(t *testing.T) {
+		content, err := install(t, strings.Repeat("0", 64))
+		require.ErrorContains(t, err, "checksum mismatch")
+		assert.Equal(t, "old", content)
+	})
+	t.Run("missing, refused before the download", func(t *testing.T) {
+		before := requests
+		content, err := install(t, "")
+		require.ErrorContains(t, err, "no checksum")
+		assert.Equal(t, "old", content)
+		assert.Equal(t, before, requests)
+	})
 }
