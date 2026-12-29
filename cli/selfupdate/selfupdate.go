@@ -86,7 +86,8 @@ type Config struct {
 	// StrictInstall changes how CheckAndUpdate installs a release: an archive
 	// without a checksum in the manifest is refused, each file is replaced
 	// atomically and limited in size, and the 60 second limit covers the
-	// manifest only, not the download. Off by default while it is being tested;
+	// manifest only, not the download. Off by default while it is being tested: a
+	// missing checksum is then logged as a warning and the release is installed.
 	// EnvAutoUpdateStrict turns it on too. Stage always installs this way.
 	StrictInstall bool
 }
@@ -707,10 +708,17 @@ func downloadAndInstall(ctx context.Context, release *Release, destPath string, 
 	}
 
 	// The checksum is what ties the archive to the manifest. Without one there is
-	// nothing to verify, so the update is refused instead of installed unchecked.
-	if strict && file.Hash == "" {
-		return "", errors.Newf("release manifest has no checksum for %s_%s, refusing to install %s",
-			runtime.GOOS, runtime.GOARCH, downloadURL)
+	// nothing to verify, so a strict install refuses it. The others only report it
+	// for now, which shows what enforcing the checksum for everyone would break.
+	if file.Hash == "" {
+		if strict {
+			return "", errors.Newf("release manifest has no checksum for %s_%s, refusing to install %s",
+				runtime.GOOS, runtime.GOARCH, downloadURL)
+		}
+		log.Warn().
+			Str("version", release.Version).
+			Str("url", downloadURL).
+			Msg("self-update: release manifest has no checksum, installing unverified; a future version will refuse this update")
 	}
 
 	log.Debug().Str("url", downloadURL).Msg("self-update: downloading")

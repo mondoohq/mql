@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/mitchellh/go-homedir"
@@ -137,4 +138,24 @@ func TestStageKeepsThePreviousUpdate(t *testing.T) {
 			assert.Equal(t, []string{"tool"}, dirNames(t, filepath.Dir(previous)))
 		})
 	}
+}
+
+// Stage enforces the checksum whatever the caller or the environment says.
+func TestStageRefusesAReleaseWithoutAChecksum(t *testing.T) {
+	cfg, downloads := stageServer(t, "1.1.0", script("1.1.0"))
+	t.Setenv(EnvAutoUpdateStrict, "false")
+	name := "tool_1.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Release{Name: "tool", Version: "1.1.0", Files: []ReleaseFile{
+			{Filename: name, Url: strings.TrimSuffix(cfg.ReleaseURL, "latest.json") + name},
+		}})
+	}))
+	defer srv.Close()
+	unchecked := cfg
+	unchecked.ReleaseURL = srv.URL
+
+	staged, err := Stage(context.Background(), unchecked, nil)
+	require.ErrorContains(t, err, "no checksum")
+	assert.Nil(t, staged)
+	assert.Zero(t, *downloads)
 }

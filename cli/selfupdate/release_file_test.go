@@ -4,6 +4,7 @@
 package selfupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -179,10 +182,22 @@ func TestDownloadVerifiesTheChecksum(t *testing.T) {
 			assert.Equal(t, "old", content)
 		}
 	})
-	t.Run("missing, installed by default", func(t *testing.T) {
-		content, err := install(t, "", false)
+	t.Run("missing, installed with a warning by default", func(t *testing.T) {
+		var logged bytes.Buffer
+		logger := log.Logger
+		log.Logger = zerolog.New(&logged)
+		t.Cleanup(func() { log.Logger = logger })
+
+		content, err := install(t, good, false)
 		require.NoError(t, err)
 		assert.Equal(t, "new", content)
+		assert.NotContains(t, logged.String(), "no checksum")
+
+		content, err = install(t, "", false)
+		require.NoError(t, err)
+		assert.Equal(t, "new", content)
+		assert.Contains(t, logged.String(), `"level":"warn"`)
+		assert.Contains(t, logged.String(), "no checksum")
 	})
 	t.Run("missing, refused before the download", func(t *testing.T) {
 		before := requests
