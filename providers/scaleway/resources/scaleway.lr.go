@@ -47,6 +47,11 @@ const (
 	ResourceScalewayLbBackend                 string = "scaleway.lb.backend"
 	ResourceScalewayLbCertificate             string = "scaleway.lb.certificate"
 	ResourceScalewayRdbInstance               string = "scaleway.rdb.instance"
+	ResourceScalewayRdbUser                   string = "scaleway.rdb.user"
+	ResourceScalewayRdbDatabase               string = "scaleway.rdb.database"
+	ResourceScalewayRdbPrivilege              string = "scaleway.rdb.privilege"
+	ResourceScalewayRdbBackup                 string = "scaleway.rdb.backup"
+	ResourceScalewayRdbSnapshot               string = "scaleway.rdb.snapshot"
 	ResourceScalewayRedisCluster              string = "scaleway.redis.cluster"
 	ResourceScalewayAuditTrailEvent           string = "scaleway.auditTrail.event"
 	ResourceScalewayAuditTrail                string = "scaleway.auditTrail"
@@ -192,6 +197,26 @@ func init() {
 		"scaleway.rdb.instance": {
 			// to override args, implement: initScalewayRdbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createScalewayRdbInstance,
+		},
+		"scaleway.rdb.user": {
+			// to override args, implement: initScalewayRdbUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbUser,
+		},
+		"scaleway.rdb.database": {
+			// to override args, implement: initScalewayRdbDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbDatabase,
+		},
+		"scaleway.rdb.privilege": {
+			// to override args, implement: initScalewayRdbPrivilege(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbPrivilege,
+		},
+		"scaleway.rdb.backup": {
+			// to override args, implement: initScalewayRdbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbBackup,
+		},
+		"scaleway.rdb.snapshot": {
+			// to override args, implement: initScalewayRdbSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createScalewayRdbSnapshot,
 		},
 		"scaleway.redis.cluster": {
 			// to override args, implement: initScalewayRedisCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1767,6 +1792,135 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"scaleway.rdb.instance.certificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayRdbInstance).GetCertificateExpiresAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.instance.logsRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetLogsRetentionDays()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.instance.upgradableVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetUpgradableVersions()).ToDataRes(types.Array(types.Dict))
+	},
+	"scaleway.rdb.instance.engineEndOfLifeAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetEngineEndOfLifeAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.instance.engineDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetEngineDisabled()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.instance.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetUsers()).ToDataRes(types.Array(types.Resource("scaleway.rdb.user")))
+	},
+	"scaleway.rdb.instance.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetDatabases()).ToDataRes(types.Array(types.Resource("scaleway.rdb.database")))
+	},
+	"scaleway.rdb.instance.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetPrivileges()).ToDataRes(types.Array(types.Resource("scaleway.rdb.privilege")))
+	},
+	"scaleway.rdb.instance.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetBackups()).ToDataRes(types.Array(types.Resource("scaleway.rdb.backup")))
+	},
+	"scaleway.rdb.instance.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetLastBackupAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.instance.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbInstance).GetSnapshots()).ToDataRes(types.Array(types.Resource("scaleway.rdb.snapshot")))
+	},
+	"scaleway.rdb.user.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbUser).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.user.admin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbUser).GetAdmin()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.user.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbUser).GetPrivileges()).ToDataRes(types.Array(types.Resource("scaleway.rdb.privilege")))
+	},
+	"scaleway.rdb.database.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.database.ownerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetOwnerName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.database.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetOwner()).ToDataRes(types.Resource("scaleway.rdb.user"))
+	},
+	"scaleway.rdb.database.managed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetManaged()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.database.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.database.privileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbDatabase).GetPrivileges()).ToDataRes(types.Array(types.Resource("scaleway.rdb.privilege")))
+	},
+	"scaleway.rdb.privilege.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbPrivilege).GetPermission()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.privilege.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbPrivilege).GetUser()).ToDataRes(types.Resource("scaleway.rdb.user"))
+	},
+	"scaleway.rdb.privilege.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbPrivilege).GetDatabase()).ToDataRes(types.Resource("scaleway.rdb.database"))
+	},
+	"scaleway.rdb.backup.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.backup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.backup.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.backup.databaseName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetDatabaseName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.backup.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetDatabase()).ToDataRes(types.Resource("scaleway.rdb.database"))
+	},
+	"scaleway.rdb.backup.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.backup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.backup.sameRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetSameRegion()).ToDataRes(types.Bool)
+	},
+	"scaleway.rdb.backup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.backup.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.backup.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbBackup).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"scaleway.rdb.snapshot.nodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetNodeType()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.volumeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetVolumeType()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetRegion()).ToDataRes(types.String)
+	},
+	"scaleway.rdb.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.snapshot.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"scaleway.rdb.snapshot.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayRdbSnapshot).GetExpiresAt()).ToDataRes(types.Time)
 	},
 	"scaleway.redis.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayRedisCluster).GetId()).ToDataRes(types.String)
@@ -4515,6 +4669,198 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.rdb.instance.certificateExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayRdbInstance).CertificateExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.logsRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).LogsRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.upgradableVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).UpgradableVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.engineEndOfLifeAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).EngineEndOfLifeAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.engineDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).EngineDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.instance.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbInstance).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbUser).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.user.admin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbUser).Admin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.user.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbUser).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.database.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.ownerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).OwnerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).Owner, ok = plugin.RawToTValue[*mqlScalewayRdbUser](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.managed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).Managed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.database.privileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbDatabase).Privileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.privilege.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbPrivilege).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.privilege.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbPrivilege).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.privilege.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbPrivilege).User, ok = plugin.RawToTValue[*mqlScalewayRdbUser](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.privilege.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbPrivilege).Database, ok = plugin.RawToTValue[*mqlScalewayRdbDatabase](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.backup.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.databaseName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).DatabaseName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).Database, ok = plugin.RawToTValue[*mqlScalewayRdbDatabase](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.sameRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).SameRegion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.backup.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbBackup).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"scaleway.rdb.snapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.nodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).NodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.volumeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).VolumeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"scaleway.rdb.snapshot.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayRdbSnapshot).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"scaleway.redis.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10415,6 +10761,16 @@ type mqlScalewayRdbInstance struct {
 	AclRules             plugin.TValue[[]any]
 	AclOpenToInternet    plugin.TValue[bool]
 	CertificateExpiresAt plugin.TValue[*time.Time]
+	LogsRetentionDays    plugin.TValue[int64]
+	UpgradableVersions   plugin.TValue[[]any]
+	EngineEndOfLifeAt    plugin.TValue[*time.Time]
+	EngineDisabled       plugin.TValue[bool]
+	Users                plugin.TValue[[]any]
+	Databases            plugin.TValue[[]any]
+	Privileges           plugin.TValue[[]any]
+	Backups              plugin.TValue[[]any]
+	LastBackupAt         plugin.TValue[*time.Time]
+	Snapshots            plugin.TValue[[]any]
 }
 
 // createScalewayRdbInstance creates a new instance of this resource
@@ -10577,6 +10933,544 @@ func (c *mqlScalewayRdbInstance) GetCertificateExpiresAt() *plugin.TValue[*time.
 	return plugin.GetOrCompute[*time.Time](&c.CertificateExpiresAt, func() (*time.Time, error) {
 		return c.certificateExpiresAt()
 	})
+}
+
+func (c *mqlScalewayRdbInstance) GetLogsRetentionDays() *plugin.TValue[int64] {
+	return &c.LogsRetentionDays
+}
+
+func (c *mqlScalewayRdbInstance) GetUpgradableVersions() *plugin.TValue[[]any] {
+	return &c.UpgradableVersions
+}
+
+func (c *mqlScalewayRdbInstance) GetEngineEndOfLifeAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EngineEndOfLifeAt, func() (*time.Time, error) {
+		return c.engineEndOfLifeAt()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetEngineDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EngineDisabled, func() (bool, error) {
+		return c.engineDisabled()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Privileges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "privileges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privileges()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetLastBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastBackupAt, func() (*time.Time, error) {
+		return c.lastBackupAt()
+	})
+}
+
+func (c *mqlScalewayRdbInstance) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.instance", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+// mqlScalewayRdbUser for the scaleway.rdb.user resource
+type mqlScalewayRdbUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRdbUserInternal
+	Name       plugin.TValue[string]
+	Admin      plugin.TValue[bool]
+	Privileges plugin.TValue[[]any]
+}
+
+// createScalewayRdbUser creates a new instance of this resource
+func createScalewayRdbUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbUser) MqlName() string {
+	return "scaleway.rdb.user"
+}
+
+func (c *mqlScalewayRdbUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRdbUser) GetAdmin() *plugin.TValue[bool] {
+	return &c.Admin
+}
+
+func (c *mqlScalewayRdbUser) GetPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Privileges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.user", c.__id, "privileges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privileges()
+	})
+}
+
+// mqlScalewayRdbDatabase for the scaleway.rdb.database resource
+type mqlScalewayRdbDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRdbDatabaseInternal
+	Name       plugin.TValue[string]
+	OwnerName  plugin.TValue[string]
+	Owner      plugin.TValue[*mqlScalewayRdbUser]
+	Managed    plugin.TValue[bool]
+	SizeBytes  plugin.TValue[int64]
+	Privileges plugin.TValue[[]any]
+}
+
+// createScalewayRdbDatabase creates a new instance of this resource
+func createScalewayRdbDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbDatabase) MqlName() string {
+	return "scaleway.rdb.database"
+}
+
+func (c *mqlScalewayRdbDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRdbDatabase) GetOwnerName() *plugin.TValue[string] {
+	return &c.OwnerName
+}
+
+func (c *mqlScalewayRdbDatabase) GetOwner() *plugin.TValue[*mqlScalewayRdbUser] {
+	return plugin.GetOrCompute[*mqlScalewayRdbUser](&c.Owner, func() (*mqlScalewayRdbUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.database", c.__id, "owner")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayRdbUser), nil
+			}
+		}
+
+		return c.owner()
+	})
+}
+
+func (c *mqlScalewayRdbDatabase) GetManaged() *plugin.TValue[bool] {
+	return &c.Managed
+}
+
+func (c *mqlScalewayRdbDatabase) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlScalewayRdbDatabase) GetPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Privileges, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.database", c.__id, "privileges")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.privileges()
+	})
+}
+
+// mqlScalewayRdbPrivilege for the scaleway.rdb.privilege resource
+type mqlScalewayRdbPrivilege struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRdbPrivilegeInternal
+	Permission plugin.TValue[string]
+	User       plugin.TValue[*mqlScalewayRdbUser]
+	Database   plugin.TValue[*mqlScalewayRdbDatabase]
+}
+
+// createScalewayRdbPrivilege creates a new instance of this resource
+func createScalewayRdbPrivilege(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbPrivilege{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.privilege", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbPrivilege) MqlName() string {
+	return "scaleway.rdb.privilege"
+}
+
+func (c *mqlScalewayRdbPrivilege) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbPrivilege) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+func (c *mqlScalewayRdbPrivilege) GetUser() *plugin.TValue[*mqlScalewayRdbUser] {
+	return plugin.GetOrCompute[*mqlScalewayRdbUser](&c.User, func() (*mqlScalewayRdbUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.privilege", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayRdbUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlScalewayRdbPrivilege) GetDatabase() *plugin.TValue[*mqlScalewayRdbDatabase] {
+	return plugin.GetOrCompute[*mqlScalewayRdbDatabase](&c.Database, func() (*mqlScalewayRdbDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.privilege", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayRdbDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+// mqlScalewayRdbBackup for the scaleway.rdb.backup resource
+type mqlScalewayRdbBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlScalewayRdbBackupInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Status       plugin.TValue[string]
+	DatabaseName plugin.TValue[string]
+	Database     plugin.TValue[*mqlScalewayRdbDatabase]
+	SizeBytes    plugin.TValue[int64]
+	Region       plugin.TValue[string]
+	SameRegion   plugin.TValue[bool]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	ExpiresAt    plugin.TValue[*time.Time]
+}
+
+// createScalewayRdbBackup creates a new instance of this resource
+func createScalewayRdbBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbBackup) MqlName() string {
+	return "scaleway.rdb.backup"
+}
+
+func (c *mqlScalewayRdbBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbBackup) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayRdbBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRdbBackup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayRdbBackup) GetDatabaseName() *plugin.TValue[string] {
+	return &c.DatabaseName
+}
+
+func (c *mqlScalewayRdbBackup) GetDatabase() *plugin.TValue[*mqlScalewayRdbDatabase] {
+	return plugin.GetOrCompute[*mqlScalewayRdbDatabase](&c.Database, func() (*mqlScalewayRdbDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("scaleway.rdb.backup", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlScalewayRdbDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlScalewayRdbBackup) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlScalewayRdbBackup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayRdbBackup) GetSameRegion() *plugin.TValue[bool] {
+	return &c.SameRegion
+}
+
+func (c *mqlScalewayRdbBackup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayRdbBackup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayRdbBackup) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlScalewayRdbSnapshot for the scaleway.rdb.snapshot resource
+type mqlScalewayRdbSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlScalewayRdbSnapshotInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Status     plugin.TValue[string]
+	SizeBytes  plugin.TValue[int64]
+	NodeType   plugin.TValue[string]
+	VolumeType plugin.TValue[string]
+	Region     plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	UpdatedAt  plugin.TValue[*time.Time]
+	ExpiresAt  plugin.TValue[*time.Time]
+}
+
+// createScalewayRdbSnapshot creates a new instance of this resource
+func createScalewayRdbSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlScalewayRdbSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("scaleway.rdb.snapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlScalewayRdbSnapshot) MqlName() string {
+	return "scaleway.rdb.snapshot"
+}
+
+func (c *mqlScalewayRdbSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlScalewayRdbSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlScalewayRdbSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlScalewayRdbSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlScalewayRdbSnapshot) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlScalewayRdbSnapshot) GetNodeType() *plugin.TValue[string] {
+	return &c.NodeType
+}
+
+func (c *mqlScalewayRdbSnapshot) GetVolumeType() *plugin.TValue[string] {
+	return &c.VolumeType
+}
+
+func (c *mqlScalewayRdbSnapshot) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlScalewayRdbSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlScalewayRdbSnapshot) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlScalewayRdbSnapshot) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
 }
 
 // mqlScalewayRedisCluster for the scaleway.redis.cluster resource

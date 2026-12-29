@@ -1277,10 +1277,12 @@ private scaleway.lb.certificate @defaults("name commonName notAfter") {
 
 // Scaleway Managed Database instance (PostgreSQL or MySQL)
 //
-// A managed database instance: engine and version, high availability, backup
-// schedule, encryption at rest, the endpoints of the instance and its read
-// replicas (load balancer and direct access endpoints are public), ACL rules,
-// engine settings, and the expiry of its TLS certificate.
+// A managed database instance: engine and version with its end of life, high
+// availability, backup schedule, the backups and snapshots that exist,
+// encryption at rest, the endpoints of the instance and its read replicas
+// (load balancer and direct access endpoints are public), ACL rules, engine
+// settings, the expiry of its TLS certificate, and its database users with
+// their privileges on each database. User passwords are never read.
 private scaleway.rdb.instance @defaults("name engine region status") {
   // Instance ID
   id string
@@ -1343,6 +1345,143 @@ private scaleway.rdb.instance @defaults("name engine region status") {
   aclOpenToInternet() bool
   // Expiry of the TLS certificate the instance serves; null if it cannot be read
   certificateExpiresAt() time
+  // Days the instance keeps its logs; null if the instance reports no logs policy
+  logsRetentionDays int
+  // Engine versions the instance can be upgraded to, each with id, name, version, and minorVersion
+  upgradableVersions []dict
+  // Date the instance's engine version reaches its end of life
+  //
+  // Read from the engine catalog of the instance's region. Null if the catalog
+  // does not list the version or gives no date for it.
+  engineEndOfLifeAt() time
+  // Whether new instances can no longer be created on the instance's engine version
+  //
+  // Read from the engine catalog of the instance's region. Null if the catalog
+  // does not list the version.
+  engineDisabled() bool
+  // Database users of the instance
+  users() []scaleway.rdb.user
+  // Databases of the instance
+  databases() []scaleway.rdb.database
+  // Privileges of the instance's users on its databases
+  privileges() []scaleway.rdb.privilege
+  // Logical backups of the instance's databases
+  backups() []scaleway.rdb.backup
+  // When the newest usable backup was created
+  //
+  // The newest backup in the ready, restoring, or exporting state. Null if
+  // the instance has no such backup.
+  lastBackupAt() time
+  // Snapshots of the instance
+  snapshots() []scaleway.rdb.snapshot
+}
+
+// Scaleway Managed Database user
+//
+// A database user of a Database Instance: its name, whether it has
+// administrative privileges on the instance, and its privileges on each
+// database. The password is never read.
+private scaleway.rdb.user @defaults("name admin") {
+  // User name
+  name string
+  // Whether the user has administrative privileges on the Database Instance
+  admin bool
+  // Privileges of the user on the instance's databases
+  privileges() []scaleway.rdb.privilege
+}
+
+// Scaleway Managed Database database
+//
+// A database of a Database Instance: its name, owner, size, whether Scaleway
+// manages it, and the privileges users hold on it.
+private scaleway.rdb.database @defaults("name ownerName") {
+  // Database name
+  name string
+  // Name of the database owner
+  ownerName string
+  // User that owns the database; null if the owner is not a user of the instance
+  owner() scaleway.rdb.user
+  // Whether the database is managed by Scaleway
+  managed bool
+  // Size of the database in bytes; null if the size was not retrieved
+  sizeBytes int
+  // Privileges users hold on the database
+  privileges() []scaleway.rdb.privilege
+}
+
+// Scaleway Managed Database privilege
+//
+// The permission one user holds on one database of a Database Instance.
+private scaleway.rdb.privilege @defaults("permission") {
+  // Permission, one of readonly, readwrite, all, custom, or none
+  permission string
+  // User the privilege is granted to; null if the user is not listed on the instance
+  user() scaleway.rdb.user
+  // Database the privilege applies to; null if the database is not listed on the instance
+  database() scaleway.rdb.database
+}
+
+// Scaleway Managed Database backup
+//
+// A logical backup of one database of a Database Instance: its status, size,
+// when it was created and when it expires, and whether it is stored in the
+// instance's own region. The download link of a backup is never read.
+private scaleway.rdb.backup @defaults("name databaseName status createdAt") {
+  // Backup ID
+  id string
+  // Backup name
+  name string
+  // Backup status
+  //
+  // One of creating, ready, restoring, deleting, error, exporting, or locked.
+  // Empty if unknown.
+  status string
+  // Name of the database that was backed up
+  databaseName string
+  // Database that was backed up; null if the instance no longer has it
+  database() scaleway.rdb.database
+  // Size of the backup in bytes; null if not reported
+  sizeBytes int
+  // Region the backup is stored in, for example fr-par
+  region string
+  // Whether the backup is stored in the same region as the Database Instance
+  sameRegion bool
+  // When the backup was created
+  createdAt time
+  // When the backup was last updated
+  updatedAt time
+  // When the backup expires; null if it does not expire
+  expiresAt time
+}
+
+// Scaleway Managed Database snapshot
+//
+// A snapshot of the volume of a Database Instance: its status, size, the node
+// and volume type it was taken from, when it was created and when it expires.
+private scaleway.rdb.snapshot @defaults("name status createdAt") {
+  // Snapshot ID
+  id string
+  // Snapshot name
+  name string
+  // Snapshot status
+  //
+  // One of creating, ready, restoring, deleting, error, or locked. Empty if
+  // unknown.
+  status string
+  // Size of the snapshot in bytes; null if not reported
+  sizeBytes int
+  // Node type of the instance the snapshot was taken from, for example DB-DEV-S
+  nodeType string
+  // Volume type of the instance the snapshot was taken from; empty if not reported
+  volumeType string
+  // Region of the snapshot, for example fr-par
+  region string
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot was last updated
+  updatedAt time
+  // When the snapshot expires; null if it does not expire
+  expiresAt time
 }
 
 // Scaleway Managed Database for Redis cluster
