@@ -126,8 +126,8 @@ func TestSplitIPv4(t *testing.T) {
 // Synthetic: the forms the API can give the SLAAC address in, and the
 // address kinds that are not routable; no target showed these.
 func TestIsPublicIPv6(t *testing.T) {
-	assert.True(t, isPublicIPv6("2600:3c01::f03c:91ff:fe24:3a2f/128"))
-	assert.True(t, isPublicIPv6("2600:3c01::f03c:91ff:fe24:3a2f"), "without a prefix length")
+	assert.True(t, isPublicIPv6("2600:3c01::1/128"))
+	assert.True(t, isPublicIPv6("2600:3c01::1"), "without a prefix length")
 	assert.False(t, isPublicIPv6("fe80::f03c:91ff:fe24:3a2f/64"), "link-local")
 	assert.False(t, isPublicIPv6("fd00::1/64"), "unique local")
 	assert.False(t, isPublicIPv6("::1/128"), "loopback")
@@ -151,7 +151,7 @@ func TestInstanceInternetReachable(t *testing.T) {
 
 	r, calls := testRoot(t, apiRoutes{
 		"/linode/instances": page(
-			inst(1, `"172.105.44.9","192.168.139.21"`, `"2600:3c01::f03c:91ff:fe24:3a2f/128"`), // public, no firewall
+			inst(1, `"172.105.44.9","192.168.139.21"`, `"2600:3c01::1/128"`), // public, no firewall
 			inst(2, `"172.105.44.10"`, `null`),                                                 // public, closed firewall
 			inst(3, `"172.105.44.11"`, `null`),                                                 // public, firewall open on SSH
 			inst(4, `"172.105.44.12"`, `null`),                                                 // public, only a disabled firewall

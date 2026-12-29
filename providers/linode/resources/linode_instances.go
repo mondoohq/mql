@@ -59,7 +59,7 @@ func splitIPv4(addrs []string) (public, private []string) {
 }
 
 // isPublicIPv6 reports whether the instance's SLAAC address, which the API
-// renders with its prefix length (`2600:3c01::f03c:91ff:fe24:3a2f/128`), is
+// renders with its prefix length (`2600:3c01::1/128`), is
 // routable on the internet.
 func isPublicIPv6(s string) bool {
 	if p, err := netip.ParsePrefix(s); err == nil {
