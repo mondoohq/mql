@@ -4683,12 +4683,12 @@ private stackit.serviceAccount @defaults("email projectId") {
   internal bool
   // Long-lived access tokens issued for this service account
   //
-  // Deprecated in favor of keys. STACKIT retired long-lived service
+  // Deprecated in favor of accessKeys. STACKIT retired long-lived service
   // account access tokens on 17 December 2025 and removed the
   // access-token endpoints from the service account API, so this
   // field always reports an empty list. Audit credential age and
-  // active status through `keys` and `federatedIdentityProviders`.
-  accessTokens() @maturity("deprecated") @replaced_by("stackit.serviceAccount.keys") []dict
+  // active status through `accessKeys` and `federatedIdentityProviders`.
+  accessTokens() @maturity("deprecated") @replaced_by("stackit.serviceAccount.accessKeys") []dict
   // Long-lived keys associated with this service account
   //
   // Deprecated in favor of accessKeys. Each entry has `id`, `keyType`,
