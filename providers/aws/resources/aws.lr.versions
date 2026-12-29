@@ -9192,8 +9192,11 @@ aws.kms.customKeyStores 13.26.3
 aws.kms.grant 11.15.2
 aws.kms.grant.constraints 13.26.3
 aws.kms.grant.createdAt 11.15.2
+aws.kms.grant.crossAccount 14.35.1
 aws.kms.grant.grantId 11.15.2
+aws.kms.grant.granteeAccountId 14.35.1
 aws.kms.grant.granteePrincipal 11.15.2
+aws.kms.grant.granteeRole 14.35.1
 aws.kms.grant.issuingAccount 11.15.2
 aws.kms.grant.key 13.12.1
 aws.kms.grant.name 13.26.3
@@ -9216,6 +9219,7 @@ aws.kms.key.encryptedVolumes 13.37.1
 aws.kms.key.encryptionAlgorithms 13.12.1
 aws.kms.key.expirationModel 13.12.1
 aws.kms.key.externalAccessFindings 13.37.1
+aws.kms.key.externalAccountPrincipals 14.35.1
 aws.kms.key.grants 11.15.2
 aws.kms.key.hasWildcardPolicy 14.17.1
 aws.kms.key.id 11.15.2
@@ -14391,6 +14395,8 @@ aws.secretsmanager.secret.crossAccountReplica.statusMessage 14.8.1
 aws.secretsmanager.secret.crossAccountReplicas 14.8.1
 aws.secretsmanager.secret.deletedAt 13.12.1
 aws.secretsmanager.secret.description 11.15.2
+aws.secretsmanager.secret.externalAccessFindings 14.35.1
+aws.secretsmanager.secret.externalAccountPrincipals 14.35.1
 aws.secretsmanager.secret.externalRotationRole 13.38.2
 aws.secretsmanager.secret.hasWildcardPolicy 14.17.1
 aws.secretsmanager.secret.isPublic 13.37.1

@@ -2716,6 +2716,15 @@ private aws.kms.key @defaults("id region aliases description") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the key's account that the key policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted.
+  // Conditions are not evaluated, so an account admitted only through a
+  // condition key such as kms:CallerAccount is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Grants are a second path
+  // to the key and are listed by `grants`. Null when the key policy could
+  // not be read.
+  externalAccountPrincipals() []string
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
@@ -2801,6 +2810,23 @@ private aws.kms.grant @defaults("grantId name granteePrincipal") {
   name string
   // Principal that receives the grant's permissions
   granteePrincipal string
+  // AWS account ID of the principal that receives the grant's permissions
+  //
+  // Read from the ARN in `granteePrincipal`. Null when the grantee is an AWS
+  // service principal, which names no account.
+  granteeAccountId() string
+  // Whether the grantee belongs to another account than the key
+  //
+  // True when `granteeAccountId` differs from the account that owns the key.
+  // Null when the grantee is an AWS service principal, which names no
+  // account, and null when the owning account of the key is not known.
+  crossAccount() bool
+  // IAM role that receives the grant's permissions
+  //
+  // Set when the grantee is an IAM role, or a session of one, in the scanned
+  // account. Null for a user, a service principal or a principal of another
+  // account, and null when the role no longer exists.
+  granteeRole() aws.iam.role
   // Principal that can retire the grant
   retiringPrincipal string
   // AWS account under which the grant was issued
@@ -11889,6 +11915,19 @@ aws.secretsmanager.secret @defaults("arn name") {
   // not scoped by a source-restricting condition. Null when the policy could
   // not be read.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the secret's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted.
+  // Conditions are not evaluated, so an account admitted only through a
+  // condition key such as aws:PrincipalAccount is not listed, and a wildcard
+  // principal is reported by `hasWildcardPolicy`. Empty when the secret has
+  // no resource policy.
+  externalAccountPrincipals() []string
+  // IAM Access Analyzer findings reporting external or public access to this resource
+  //
+  // Only external-access findings. Errors when no external-access analyzer is
+  // active in the resource's region.
+  externalAccessFindings() []aws.iam.accessAnalyzer.finding
   // Regions where the secret is replicated
   replicaRegions() []aws.secretsmanager.secret.replicaRegion
   // Secret type: USER (user-created) or MANAGED_EXTERNAL (managed by another service)

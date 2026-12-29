@@ -616,3 +616,90 @@ func TestKmsCustomKeyStoreLookupArgs(t *testing.T) {
 	assert.Equal(t, testKmsStoreID, args["customKeyStoreId"].Value)
 	assert.Equal(t, testKmsRegion, args["region"].Value)
 }
+
+func grantFor(grantee, keyArn string) *mqlAwsKmsGrant {
+	g := &mqlAwsKmsGrant{GranteePrincipal: setString(grantee)}
+	g.cacheKeyArn = keyArn
+	return g
+}
+
+func TestKmsGrantGranteeAccount(t *testing.T) {
+	const keyArn = "arn:aws:kms:us-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+	// Synthetic: grantee values in the forms the ListGrants reference gives
+	// for GranteePrincipal (an IAM user or role, an assumed-role session, a
+	// service principal); no target showed these.
+	for _, tc := range []struct {
+		name        string
+		grantee     string
+		wantAccount string
+		wantCross   bool
+		wantNull    bool
+	}{
+		{"role of the key's account", "arn:aws:iam::111122223333:role/keyUserRole", "111122223333", false, false},
+		{"user of the key's account", "arn:aws:iam::111122223333:user/alice", "111122223333", false, false},
+		{"role of another account", "arn:aws:iam::444455556666:role/partner", "444455556666", true, false},
+		{"root of another account", "arn:aws:iam::444455556666:root", "444455556666", true, false},
+		{"session of a role of another account", "arn:aws:sts::444455556666:assumed-role/partner/session", "444455556666", true, false},
+		{"role in another partition", "arn:aws-us-gov:iam::444455556666:role/partner", "444455556666", true, false},
+		{"service principal", "dynamodb.us-west-2.amazonaws.com", "", false, true},
+		{"no grantee", "", "", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := grantFor(tc.grantee, keyArn)
+			account, err := g.granteeAccountId()
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantAccount, account)
+			assert.Equal(t, tc.wantNull, g.GranteeAccountId.IsNull())
+
+			cross, err := g.crossAccount()
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCross, cross)
+			assert.Equal(t, tc.wantNull, g.CrossAccount.IsNull())
+		})
+	}
+
+	// Synthetic: a grant whose key is not known. The grantee's account has
+	// nothing to be compared with, so the answer is null and not false.
+	for _, keyArn := range []string{"", "not-an-arn", "arn:aws:kms:us-west-2::key/k"} {
+		t.Run("key "+keyArn, func(t *testing.T) {
+			g := grantFor("arn:aws:iam::444455556666:role/partner", keyArn)
+			cross, err := g.crossAccount()
+			require.NoError(t, err)
+			assert.False(t, cross)
+			assert.True(t, g.CrossAccount.IsNull())
+		})
+	}
+}
+
+func TestKmsGrantRoleArgs(t *testing.T) {
+	const account = "111122223333"
+	// Synthetic: grantee values of each kind; no target showed these.
+	for _, tc := range []struct {
+		name    string
+		grantee string
+		account string
+		wantKey string
+		wantVal string
+	}{
+		{"role", "arn:aws:iam::111122223333:role/keyUserRole", account, "arn", "arn:aws:iam::111122223333:role/keyUserRole"},
+		{"role with a path", "arn:aws:iam::111122223333:role/service-role/keyUserRole", account, "arn", "arn:aws:iam::111122223333:role/service-role/keyUserRole"},
+		{"session of a role", "arn:aws:sts::111122223333:assumed-role/keyUserRole/i-0123456789abcdef0", account, "name", "keyUserRole"},
+		{"role of another account", "arn:aws:iam::444455556666:role/keyUserRole", account, "", ""},
+		{"session of a role of another account", "arn:aws:sts::444455556666:assumed-role/keyUserRole/s", account, "", ""},
+		{"user", "arn:aws:iam::111122223333:user/alice", account, "", ""},
+		{"root", "arn:aws:iam::111122223333:root", account, "", ""},
+		{"service principal", "dynamodb.us-west-2.amazonaws.com", account, "", ""},
+		{"scanned account unknown", "arn:aws:iam::111122223333:role/keyUserRole", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := kmsGrantRoleArgs(tc.grantee, tc.account)
+			if tc.wantKey == "" {
+				assert.Nil(t, args)
+				return
+			}
+			require.Len(t, args, 1)
+			require.Contains(t, args, tc.wantKey)
+			assert.Equal(t, tc.wantVal, args[tc.wantKey].Value)
+		})
+	}
+}
