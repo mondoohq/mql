@@ -466,6 +466,15 @@ private ovhcloud.cloud.project @defaults("name id") {
   databases() []ovhcloud.cloud.project.database
   // Block storage volumes of the project
   volumes() []ovhcloud.cloud.project.volume
+  // Snapshots of block storage volumes of the project
+  volumeSnapshots() []ovhcloud.cloud.project.volumeSnapshot
+  // Backups of block storage volumes of the project
+  //
+  // Read region by region. A region that refuses the read is left out, so the
+  // list can be short of that region's backups.
+  volumeBackups() []ovhcloud.cloud.project.volumeBackup
+  // Snapshots of instances of the project
+  instanceSnapshots() []ovhcloud.cloud.project.instanceSnapshot
   // Load balancers of the project
   loadBalancers() []ovhcloud.cloud.project.loadBalancer
   // Gateways (routers) of the project
@@ -1001,9 +1010,89 @@ private ovhcloud.cloud.project.volume @defaults("name region type") {
   encrypted bool
   // Instances the volume is attached to
   instances() []ovhcloud.cloud.project.instance
+  // Snapshots taken of the volume
+  snapshots() []ovhcloud.cloud.project.volumeSnapshot
+  // Backups taken of the volume
+  backups() []ovhcloud.cloud.project.volumeBackup
   // Plan code the volume is billed with
   planCode string
   // Time the volume was created
+  createdAt time
+}
+
+// Public Cloud block storage volume snapshot
+//
+// A point-in-time snapshot of a block storage volume with its size, status
+// and the `volume` it was taken from. Use `snapshots` on a volume to find
+// volumes that have none.
+private ovhcloud.cloud.project.volumeSnapshot @defaults("name region status") {
+  // Snapshot identifier
+  id string
+  // Snapshot name
+  name string
+  // Snapshot description
+  description string
+  // Region of the snapshot, for example `GRA11`
+  region string
+  // Snapshot status
+  //
+  // Values include `available`, `creating`, `deleting`, `error` and
+  // `error_deleting`.
+  status string
+  // Size of the snapshot in GB
+  sizeGb int
+  // Volume the snapshot was taken from, or null when the volume no longer exists
+  volume() ovhcloud.cloud.project.volume
+  // Time the snapshot was created
+  createdAt time
+}
+
+// Public Cloud block storage volume backup
+//
+// A backup of a block storage volume with its size, status and the `volume`
+// it was taken from. Use `backups` on a volume to find volumes that have
+// none.
+private ovhcloud.cloud.project.volumeBackup @defaults("name region status") {
+  // Backup identifier
+  id string
+  // Backup name
+  name string
+  // Region of the backup, for example `GRA11`
+  region string
+  // Backup status
+  //
+  // Values include `ok`, `creating`, `restoring`, `deleting` and `error`.
+  status string
+  // Size of the backup in GB
+  sizeGb int
+  // Volume the backup was taken from, or null when the volume no longer exists
+  volume() ovhcloud.cloud.project.volume
+  // Time the backup was created
+  createdAt time
+}
+
+// Public Cloud instance snapshot
+//
+// A snapshot of an instance, stored as a private image of the project that
+// new instances can be built from, with its size, status and visibility.
+private ovhcloud.cloud.project.instanceSnapshot @defaults("name region status") {
+  // Snapshot identifier, unique per region
+  id string
+  // Snapshot name
+  name string
+  // Region of the snapshot, for example `GRA11`
+  region string
+  // Visibility of the snapshot image
+  //
+  // Values include `private` and `public`.
+  visibility string
+  // Snapshot status, for example `active`
+  status string
+  // Size of the snapshot in GB
+  sizeGb float
+  // Minimum disk size in GB an instance built from the snapshot needs
+  minDiskGb int
+  // Time the snapshot was created
   createdAt time
 }
 
