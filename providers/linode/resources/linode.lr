@@ -11,8 +11,9 @@ option root = "linode"
 //
 // Root of the Linode (Akamai Cloud Computing) provider, scoped to the account
 // that the personal access token belongs to. The account and its settings,
-// users with their 2FA state and grants, the personal access tokens of the
-// authenticated user, compute instances, Cloud Firewalls, LKE clusters,
+// users with their 2FA state and grants, the profile of the authenticated
+// user with its trusted devices, authorized OAuth apps and SSH keys, the
+// personal access tokens of that user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
 // volumes, managed databases, VPCs with their subnets, DNS domains, and a
 // bounded window of recent account events are queryable here.
@@ -23,6 +24,8 @@ linode @root {
   users() []linode.user
   // Personal access tokens of the authenticated user
   tokens() []linode.token
+  // Profile of the authenticated user, with its login security settings
+  profile() linode.profile
   // Compute instances (Linodes)
   instances() []linode.instance
   // Cloud Firewalls
@@ -192,6 +195,133 @@ private linode.user.grant @defaults("entityType entityId permissions") {
   database() linode.database
   // VPC the grant applies to, null for other entity types
   vpc() linode.vpc
+}
+
+// Linode profile of the authenticated user
+//
+// Login security of the user that owns the scanning token: whether
+// two-factor authentication is enabled, how the user signs in
+// (`authenticationType`), whether Lish console access accepts a password
+// (`lishAuthMethod`), and the SSH keys authorized for Lish. The trusted
+// devices that skip the second factor, the third-party OAuth apps the user
+// authorized with their scopes, and the SSH keys of the profile are listed
+// as well. Linode shows a profile only to its own user, so the profiles of
+// other users of the account are not queryable.
+linode.profile @defaults("username twoFactorEnabled lishAuthMethod") {
+  // Username, unique across Linode
+  username string
+  // Email address of the user
+  email string
+  // Whether the user is restricted to the grants an administrator assigned
+  restricted bool
+  // Whether two-factor authentication (TFA) is enabled for the user
+  twoFactorEnabled bool
+  // How the user signs in
+  //
+  // `password` for a Linode password, otherwise the third-party identity
+  // provider, for example `github`.
+  authenticationType string
+  // Whether the user has a verified phone number
+  hasVerifiedPhoneNumber bool
+  // Authentication methods accepted for Lish console access
+  //
+  // One of `password_keys` (password or SSH key), `keys_only` (SSH key only)
+  // or `disabled`.
+  lishAuthMethod string
+  // SSH public keys authorized for Lish console access
+  //
+  // One dict per key with `algorithm` (for example `ssh-ed25519` or
+  // `ssh-rsa`), `bits`, `fingerprint` (SHA-256, as `ssh-keygen -l` prints it)
+  // and `comment`. A key that cannot be parsed has a null `algorithm`,
+  // `bits` and `fingerprint`. Linode ignores these keys when lishAuthMethod
+  // is `disabled`.
+  lishAuthorizedKeys []dict
+  // Account user this profile belongs to
+  //
+  // Carries the grants of a restricted user. Listing users needs an
+  // unrestricted user.
+  user() linode.user
+  // Devices trusted to skip two-factor authentication
+  trustedDevices() []linode.profile.trustedDevice
+  // Third-party OAuth apps the user authorized
+  authorizedApps() []linode.profile.authorizedApp
+  // SSH keys of the profile
+  sshKeys() []linode.profile.sshKey
+}
+
+// Device trusted to skip two-factor authentication for a Linode user
+//
+// A browser session the user marked as trusted at login. Until `expiresAt`
+// a login from this device does not ask for the second factor. The user
+// agent, the last address that authenticated with the device and the time
+// of that login are queryable.
+private linode.profile.trustedDevice @defaults("id userAgent expiresAt") {
+  // Unique ID of the trusted device
+  id int
+  // User agent of the browser that created the trusted session
+  userAgent string
+  // Last IP address that authenticated with this device
+  lastRemoteAddress string
+  // When the device was trusted
+  createdAt time
+  // When the device was last used to log in
+  lastAuthenticatedAt time
+  // When the trust expires
+  expiresAt time
+}
+
+// Third-party OAuth app authorized by a Linode user
+//
+// An authorization the user gave a third-party application to act on the
+// account, with the OAuth scopes it holds and its expiry. The access token
+// of the authorization is never read. A scope of `*` grants full read/write
+// access to every API area.
+private linode.profile.authorizedApp @defaults("label scopes expiresAt") {
+  // Unique ID of the authorization
+  id int
+  // Name of the authorized application
+  label string
+  // OAuth scopes the application was authorized with
+  //
+  // For example `*` for full access, or `linodes:read_only` and
+  // `domains:read_write` for scoped access.
+  scopes []string
+  // Whether the application has full read/write access (scope `*`)
+  hasFullAccess bool
+  // Website of the application
+  website string
+  // When the application was authorized
+  createdAt time
+  // When the access of the application expires
+  expiresAt time
+}
+
+// SSH key of a Linode user profile
+//
+// A public key the user stored in the profile, which Linode can install on
+// new instances for root login. The algorithm and key size are read from
+// the public key, for example to find short RSA keys or `ssh-dss` keys.
+private linode.profile.sshKey @defaults("label algorithm bits") {
+  // Unique ID of the SSH key
+  id int
+  // Label of the SSH key
+  label string
+  // Key algorithm, null when the public key cannot be parsed
+  //
+  // The key type as it appears in the public key, for example `ssh-ed25519`,
+  // `ssh-rsa`, `ecdsa-sha2-nistp256` or `ssh-dss`.
+  algorithm string
+  // Key size in bits, null when the public key cannot be parsed
+  //
+  // The modulus size for RSA and DSA keys, the curve size for ECDSA keys,
+  // and 256 for Ed25519 keys.
+  bits int
+  // SHA-256 fingerprint of the public key, null when it cannot be parsed
+  //
+  // In the form `ssh-keygen -l` prints, `SHA256:` followed by base64.
+  fingerprint string
+  // When the SSH key was added
+  createdAt time
 }
 
 // Personal access token of the authenticated user

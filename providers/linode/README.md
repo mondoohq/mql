@@ -2,8 +2,9 @@
 
 The `linode` provider connects to a Linode (Akamai Cloud Computing) account
 and inventories its security posture and configuration through read-only API
-calls: account settings, users and their two-factor authentication, personal
-access tokens, compute instances, Cloud Firewalls, LKE clusters,
+calls: account settings, users and their two-factor authentication, the
+profile of the authenticated user (trusted devices, authorized OAuth apps, SSH
+keys, Lish access), personal access tokens, compute instances, Cloud Firewalls, LKE clusters,
 NodeBalancers, Object Storage, Block Storage volumes, managed databases, VPCs,
 DNS domains, and recent account events.
 
@@ -14,7 +15,7 @@ A Linode personal access token. Read-only scopes are enough. Grant
 
 | Scope                     | Resources                                                     |
 | ------------------------- | ------------------------------------------------------------- |
-| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`              |
+| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`, `linode.profile` |
 | `linodes:read_only`       | `linode.instances`                                            |
 | `firewall:read_only`      | `linode.firewalls`, the default firewalls of `linode.account` |
 | `lke:read_only`           | `linode.lkeClusters`                                          |
@@ -121,6 +122,20 @@ mql> linode.users.where(twoFactorEnabled == false) { username restricted }
 
 ```shell
 mql> linode.tokens.where(hasFullAccess || expiresAt == null) { label scopes expiresAt }
+```
+
+**Third-party apps with full access, and trusted devices that skip two-factor authentication**
+
+```shell
+mql> linode.profile.authorizedApps.where(hasFullAccess) { label website expiresAt }
+mql> linode.profile.trustedDevices { userAgent lastRemoteAddress expiresAt }
+```
+
+**Lish console access that accepts a password, and weak SSH keys**
+
+```shell
+mql> linode.profile { lishAuthMethod != "password_keys" }
+mql> linode.profile.sshKeys.where(algorithm == "ssh-dss" || algorithm == "ssh-rsa" && bits < 3072) { label algorithm bits }
 ```
 
 **Instances with backups disabled**
