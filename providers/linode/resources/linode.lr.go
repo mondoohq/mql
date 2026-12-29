@@ -39,6 +39,7 @@ const (
 	ResourceLinodeObjectStorageBucket  string = "linode.objectStorageBucket"
 	ResourceLinodeObjectStorageKey     string = "linode.objectStorageKey"
 	ResourceLinodeVolume               string = "linode.volume"
+	ResourceLinodeStackScript          string = "linode.stackScript"
 	ResourceLinodeDomain               string = "linode.domain"
 	ResourceLinodeDomainRecord         string = "linode.domain.record"
 	ResourceLinodeEvent                string = "linode.event"
@@ -139,6 +140,10 @@ func init() {
 		"linode.volume": {
 			// to override args, implement: initLinodeVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeVolume,
+		},
+		"linode.stackScript": {
+			// to override args, implement: initLinodeStackScript(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeStackScript,
 		},
 		"linode.domain": {
 			// to override args, implement: initLinodeDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -255,6 +260,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetVolumes()).ToDataRes(types.Array(types.Resource("linode.volume")))
+	},
+	"linode.stackScripts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinode).GetStackScripts()).ToDataRes(types.Array(types.Resource("linode.stackScript")))
 	},
 	"linode.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetDatabases()).ToDataRes(types.Array(types.Resource("linode.database")))
@@ -1120,6 +1128,45 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.volume.instance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeVolume).GetInstance()).ToDataRes(types.Resource("linode.instance"))
 	},
+	"linode.stackScript.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetId()).ToDataRes(types.Int)
+	},
+	"linode.stackScript.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetLabel()).ToDataRes(types.String)
+	},
+	"linode.stackScript.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetDescription()).ToDataRes(types.String)
+	},
+	"linode.stackScript.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetPublic()).ToDataRes(types.Bool)
+	},
+	"linode.stackScript.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetImages()).ToDataRes(types.Array(types.String))
+	},
+	"linode.stackScript.deploymentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetDeploymentCount()).ToDataRes(types.Int)
+	},
+	"linode.stackScript.activeDeploymentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetActiveDeploymentCount()).ToDataRes(types.Int)
+	},
+	"linode.stackScript.revisionNote": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetRevisionNote()).ToDataRes(types.String)
+	},
+	"linode.stackScript.userDefinedFieldNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetUserDefinedFieldNames()).ToDataRes(types.Array(types.String))
+	},
+	"linode.stackScript.createdByName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetCreatedByName()).ToDataRes(types.String)
+	},
+	"linode.stackScript.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetCreatedBy()).ToDataRes(types.Resource("linode.user"))
+	},
+	"linode.stackScript.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.stackScript.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeStackScript).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"linode.domain.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeDomain).GetId()).ToDataRes(types.Int)
 	},
@@ -1295,6 +1342,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinode).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.stackScripts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinode).StackScripts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"linode.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2537,6 +2588,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeVolume).Instance, ok = plugin.RawToTValue[*mqlLinodeInstance](v.Value, v.Error)
 		return
 	},
+	"linode.stackScript.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.stackScript.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.deploymentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).DeploymentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.activeDeploymentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).ActiveDeploymentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.revisionNote": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).RevisionNote, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.userDefinedFieldNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).UserDefinedFieldNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.createdByName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).CreatedByName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).CreatedBy, ok = plugin.RawToTValue[*mqlLinodeUser](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.stackScript.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeStackScript).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"linode.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeDomain).__id, ok = v.Value.(string)
 		return
@@ -2745,6 +2852,7 @@ type mqlLinode struct {
 	ObjectStorageBuckets plugin.TValue[[]any]
 	ObjectStorageKeys    plugin.TValue[[]any]
 	Volumes              plugin.TValue[[]any]
+	StackScripts         plugin.TValue[[]any]
 	Databases            plugin.TValue[[]any]
 	Vpcs                 plugin.TValue[[]any]
 	Domains              plugin.TValue[[]any]
@@ -2961,6 +3069,22 @@ func (c *mqlLinode) GetVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.volumes()
+	})
+}
+
+func (c *mqlLinode) GetStackScripts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.StackScripts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode", c.__id, "stackScripts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.stackScripts()
 	})
 }
 
@@ -5931,6 +6055,127 @@ func (c *mqlLinodeVolume) GetInstance() *plugin.TValue[*mqlLinodeInstance] {
 
 		return c.instance()
 	})
+}
+
+// mqlLinodeStackScript for the linode.stackScript resource
+type mqlLinodeStackScript struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeStackScriptInternal it will be used here
+	Id                    plugin.TValue[int64]
+	Label                 plugin.TValue[string]
+	Description           plugin.TValue[string]
+	Public                plugin.TValue[bool]
+	Images                plugin.TValue[[]any]
+	DeploymentCount       plugin.TValue[int64]
+	ActiveDeploymentCount plugin.TValue[int64]
+	RevisionNote          plugin.TValue[string]
+	UserDefinedFieldNames plugin.TValue[[]any]
+	CreatedByName         plugin.TValue[string]
+	CreatedBy             plugin.TValue[*mqlLinodeUser]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+}
+
+// createLinodeStackScript creates a new instance of this resource
+func createLinodeStackScript(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeStackScript{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.stackScript", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeStackScript) MqlName() string {
+	return "linode.stackScript"
+}
+
+func (c *mqlLinodeStackScript) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeStackScript) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeStackScript) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlLinodeStackScript) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlLinodeStackScript) GetPublic() *plugin.TValue[bool] {
+	return &c.Public
+}
+
+func (c *mqlLinodeStackScript) GetImages() *plugin.TValue[[]any] {
+	return &c.Images
+}
+
+func (c *mqlLinodeStackScript) GetDeploymentCount() *plugin.TValue[int64] {
+	return &c.DeploymentCount
+}
+
+func (c *mqlLinodeStackScript) GetActiveDeploymentCount() *plugin.TValue[int64] {
+	return &c.ActiveDeploymentCount
+}
+
+func (c *mqlLinodeStackScript) GetRevisionNote() *plugin.TValue[string] {
+	return &c.RevisionNote
+}
+
+func (c *mqlLinodeStackScript) GetUserDefinedFieldNames() *plugin.TValue[[]any] {
+	return &c.UserDefinedFieldNames
+}
+
+func (c *mqlLinodeStackScript) GetCreatedByName() *plugin.TValue[string] {
+	return &c.CreatedByName
+}
+
+func (c *mqlLinodeStackScript) GetCreatedBy() *plugin.TValue[*mqlLinodeUser] {
+	return plugin.GetOrCompute[*mqlLinodeUser](&c.CreatedBy, func() (*mqlLinodeUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.stackScript", c.__id, "createdBy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLinodeUser), nil
+			}
+		}
+
+		return c.createdBy()
+	})
+}
+
+func (c *mqlLinodeStackScript) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeStackScript) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlLinodeDomain for the linode.domain resource
