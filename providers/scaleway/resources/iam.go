@@ -95,6 +95,17 @@ func (r *mqlScalewayIamUser) policies() ([]any, error) {
 	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool { return p.cacheUserID == r.Id.Data })
 }
 
+func (r *mqlScalewayIamUser) effectivePolicies() ([]any, error) {
+	groups := r.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	memberOf := groupIDs(groups.Data)
+	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool {
+		return policyApplies(p.cacheUserID, p.cacheGroupID, r.Id.Data, memberOf)
+	})
+}
+
 // ---- API keys ----
 
 type mqlScalewayIamApiKeyInternal struct {
@@ -299,6 +310,17 @@ func (r *mqlScalewayIamApplication) policies() ([]any, error) {
 	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool { return p.cacheApplicationID == r.Id.Data })
 }
 
+func (r *mqlScalewayIamApplication) effectivePolicies() ([]any, error) {
+	groups := r.GetGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	memberOf := groupIDs(groups.Data)
+	return policiesWhere(r.MqlRuntime, func(p *mqlScalewayIamPolicy) bool {
+		return policyApplies(p.cacheApplicationID, p.cacheGroupID, r.Id.Data, memberOf)
+	})
+}
+
 // ---- groups ----
 
 type mqlScalewayIamGroupInternal struct {
@@ -430,6 +452,29 @@ func policiesWhere(runtime *plugin.Runtime, keep func(*mqlScalewayIamPolicy) boo
 	return filterList(policies.Data, keep), nil
 }
 
+// groupIDs returns the IDs of a list of group resources.
+func groupIDs(groups []any) []string {
+	ids := make([]string, 0, len(groups))
+	for _, g := range groups {
+		if grp, ok := g.(*mqlScalewayIamGroup); ok && grp.Id.Data != "" {
+			ids = append(ids, grp.Id.Data)
+		}
+	}
+	return ids
+}
+
+// policyApplies reports whether a policy applies to a principal: it is
+// attached to the principal itself (policyPrincipalID is the policy's user or
+// application ID, whichever kind the principal is), or to a group the
+// principal is a member of. An empty ID never matches, so a policy attached
+// to another kind of principal is not picked up by a principal without an ID.
+func policyApplies(policyPrincipalID, policyGroupID, principalID string, memberOf []string) bool {
+	if principalID != "" && policyPrincipalID == principalID {
+		return true
+	}
+	return policyGroupID != "" && slices.Contains(memberOf, policyGroupID)
+}
+
 func (r *mqlScalewayIamPolicy) organization() (*mqlScalewayOrganization, error) {
 	return organizationResource(r.MqlRuntime)
 }
@@ -500,6 +545,7 @@ func (r *mqlScalewayIamPolicy) rules() ([]any, error) {
 			"permissionSetsScopeType": llx.StringData(enumString(rule.PermissionSetsScopeType)),
 			"condition":               llx.StringData(rule.Condition),
 			"effect":                  llx.StringData(ruleEffect(rule.Deny)),
+			"organizationWide":        llx.BoolDataPtr(ruleOrganizationWide(rule)),
 		})
 		if err != nil {
 			return nil, err
@@ -546,6 +592,22 @@ func enumString[T ~string](v T) string {
 		return ""
 	}
 	return s
+}
+
+// ruleOrganizationWide reports whether a rule is scoped to the whole
+// organization. A rule has exactly one scope: the organization, a list of
+// projects, or the account root user. It is nil when the API returned none of
+// them, since the scope is then unknown.
+func ruleOrganizationWide(rule *iam.Rule) *bool {
+	wide := false
+	switch {
+	case strPtr(rule.OrganizationID) != "":
+		wide = true
+	case rule.ProjectIDs != nil, strPtr(rule.AccountRootUserID) != "":
+	default:
+		return nil
+	}
+	return &wide
 }
 
 // ruleEffect names what a policy rule does with its permission sets.
