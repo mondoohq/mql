@@ -420,6 +420,13 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   jitUserProvGroupSAMLAttributeName string
   // Groups every provisioned user is added to
   jitUserProvAssignedGroups() []oci.identity.domain.group
+  // Mappings from groups asserted by the provider to domain groups
+  //
+  // One entry per explicit mapping: a user whose assertion names `idpGroup` is
+  // added to `group` when just-in-time provisioning runs. A mapping to an
+  // administrative group grants that access to whoever controls membership of
+  // the external group. Empty when the provider declares no mappings.
+  jitUserProvGroupMappings() []oci.identity.domain.identityProvider.groupMapping
   // Signing certificate of the provider, parsed
   //
   // The certificate the domain verifies the provider's signed assertions
@@ -432,6 +439,20 @@ private oci.identity.domain.identityProvider @defaults("name type enabled") {
   encryptionCertificate() network.certificate
   // When the provider was created
   created time
+}
+
+// Group mapping of an Oracle Cloud Infrastructure (OCI) identity domain identity provider
+//
+// Mapping from one group asserted by a federated identity provider to a group
+// of the identity domain. `idpGroup` is the group name as the provider sends
+// it, and `group` is the domain group its members are added to.
+private oci.identity.domain.identityProvider.groupMapping @defaults("idpGroup") {
+  // Group name as the identity provider asserts it
+  idpGroup string
+  // Domain group that members of the asserted group are added to
+  //
+  // Null when the mapped group is no longer in the domain.
+  group() oci.identity.domain.group
 }
 
 // Oracle Cloud Infrastructure (OCI) identity domain user
@@ -9012,6 +9033,15 @@ private oci.containerInstances.instance @defaults("name") {
   // `orcl-cloud.free-tier-retained`. The `Oracle-Tags` creator and creation
   // time are tag defaults and so appear in definedTags, not here.
   systemTags map[string]dict
+  // Volumes the instance offers to its containers
+  //
+  // Each entry has `name` and `type` (EMPTYDIR, CONFIGFILE or
+  // OCI_FSS_FILE_SYSTEM). An EMPTYDIR volume adds `backingStore`
+  // (EPHEMERAL_STORAGE or MEMORY). A CONFIGFILE volume adds `configFiles`, a
+  // list of `fileName` and `path` for each file it holds. The file contents
+  // are never read, since configuration files often hold secrets. An
+  // OCI_FSS_FILE_SYSTEM volume adds `isEncryptedInTransit`.
+  volumes() []dict
   // Containers running on this instance
   containers() []oci.containerInstances.container
 }
@@ -9090,6 +9120,29 @@ private oci.containerInstances.container @defaults("name") {
   addedCapabilities []string
   // Linux capabilities dropped from the container's default set
   droppedCapabilities []string
+  // Names of the environment variables set on the container
+  //
+  // Variable names only, sorted. The values often hold secrets such as
+  // passwords and API keys, so they are never read into a query result. A
+  // name such as `DB_PASSWORD` shows that a credential is passed in plain
+  // text instead of through a vault secret.
+  environmentVariableNames() []string
+  // Command that replaces the image's ENTRYPOINT
+  //
+  // Empty when the container runs the ENTRYPOINT its image defines.
+  command() []string
+  // Arguments passed to the container's ENTRYPOINT process
+  arguments() []string
+  // Working directory of the container process
+  //
+  // Null when the container uses the working directory its image defines.
+  workingDirectory() string
+  // Volumes mounted into the container
+  //
+  // Each entry has `mountPath`, `volumeName` (a volume of the container
+  // instance), `subPath`, `isReadOnly` and `partition`. An `isReadOnly` that
+  // is null or false means the volume is mounted with write access.
+  volumeMounts() []dict
   // Creation time
   created time
   // Last update time

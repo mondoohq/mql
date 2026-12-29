@@ -23,6 +23,7 @@ const (
 	ResourceOciIdentity                                                        string = "oci.identity"
 	ResourceOciIdentityDomain                                                  string = "oci.identity.domain"
 	ResourceOciIdentityDomainIdentityProvider                                  string = "oci.identity.domain.identityProvider"
+	ResourceOciIdentityDomainIdentityProviderGroupMapping                      string = "oci.identity.domain.identityProvider.groupMapping"
 	ResourceOciIdentityDomainUser                                              string = "oci.identity.domain.user"
 	ResourceOciIdentityDomainUserGroupMembership                               string = "oci.identity.domain.user.groupMembership"
 	ResourceOciIdentityDomainGroup                                             string = "oci.identity.domain.group"
@@ -418,6 +419,10 @@ func init() {
 		"oci.identity.domain.identityProvider": {
 			// to override args, implement: initOciIdentityDomainIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciIdentityDomainIdentityProvider,
+		},
+		"oci.identity.domain.identityProvider.groupMapping": {
+			// to override args, implement: initOciIdentityDomainIdentityProviderGroupMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciIdentityDomainIdentityProviderGroupMapping,
 		},
 		"oci.identity.domain.user": {
 			// to override args, implement: initOciIdentityDomainUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2286,6 +2291,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.identityProvider.jitUserProvAssignedGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvAssignedGroups()).ToDataRes(types.Array(types.Resource("oci.identity.domain.group")))
 	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProvider).GetJitUserProvGroupMappings()).ToDataRes(types.Array(types.Resource("oci.identity.domain.identityProvider.groupMapping")))
+	},
 	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainIdentityProvider).GetSigningCertificate()).ToDataRes(types.Resource("certificate"))
 	},
@@ -2294,6 +2302,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.identity.domain.identityProvider.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainIdentityProvider).GetCreated()).ToDataRes(types.Time)
+	},
+	"oci.identity.domain.identityProvider.groupMapping.idpGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProviderGroupMapping).GetIdpGroup()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.identityProvider.groupMapping.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainIdentityProviderGroupMapping).GetGroup()).ToDataRes(types.Resource("oci.identity.domain.group"))
 	},
 	"oci.identity.domain.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainUser).GetId()).ToDataRes(types.String)
@@ -9276,6 +9290,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.containerInstances.instance.systemTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciContainerInstancesInstance).GetSystemTags()).ToDataRes(types.Map(types.String, types.Dict))
 	},
+	"oci.containerInstances.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesInstance).GetVolumes()).ToDataRes(types.Array(types.Dict))
+	},
 	"oci.containerInstances.instance.containers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciContainerInstancesInstance).GetContainers()).ToDataRes(types.Array(types.Resource("oci.containerInstances.container")))
 	},
@@ -9338,6 +9355,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.containerInstances.container.droppedCapabilities": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciContainerInstancesContainer).GetDroppedCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"oci.containerInstances.container.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesContainer).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"oci.containerInstances.container.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesContainer).GetCommand()).ToDataRes(types.Array(types.String))
+	},
+	"oci.containerInstances.container.arguments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesContainer).GetArguments()).ToDataRes(types.Array(types.String))
+	},
+	"oci.containerInstances.container.workingDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesContainer).GetWorkingDirectory()).ToDataRes(types.String)
+	},
+	"oci.containerInstances.container.volumeMounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciContainerInstancesContainer).GetVolumeMounts()).ToDataRes(types.Array(types.Dict))
 	},
 	"oci.containerInstances.container.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciContainerInstancesContainer).GetCreated()).ToDataRes(types.Time)
@@ -16005,6 +16037,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvAssignedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.identity.domain.identityProvider.jitUserProvGroupMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProvider).JitUserProvGroupMappings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.identity.domain.identityProvider.signingCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainIdentityProvider).SigningCertificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
@@ -16015,6 +16051,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.identityProvider.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainIdentityProvider).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.groupMapping.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProviderGroupMapping).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.identity.domain.identityProvider.groupMapping.idpGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProviderGroupMapping).IdpGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.identityProvider.groupMapping.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainIdentityProviderGroupMapping).Group, ok = plugin.RawToTValue[*mqlOciIdentityDomainGroup](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26141,6 +26189,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciContainerInstancesInstance).SystemTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"oci.containerInstances.instance.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesInstance).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"oci.containerInstances.instance.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciContainerInstancesInstance).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -26231,6 +26283,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.containerInstances.container.droppedCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciContainerInstancesContainer).DroppedCapabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.containerInstances.container.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesContainer).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.containerInstances.container.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesContainer).Command, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.containerInstances.container.arguments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesContainer).Arguments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.containerInstances.container.workingDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesContainer).WorkingDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.containerInstances.container.volumeMounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciContainerInstancesContainer).VolumeMounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.containerInstances.container.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36254,6 +36326,7 @@ type mqlOciIdentityDomainIdentityProvider struct {
 	JitUserProvGroupMappingMode               plugin.TValue[string]
 	JitUserProvGroupSAMLAttributeName         plugin.TValue[string]
 	JitUserProvAssignedGroups                 plugin.TValue[[]any]
+	JitUserProvGroupMappings                  plugin.TValue[[]any]
 	SigningCertificate                        plugin.TValue[plugin.Resource]
 	EncryptionCertificate                     plugin.TValue[plugin.Resource]
 	Created                                   plugin.TValue[*time.Time]
@@ -36427,6 +36500,22 @@ func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvAssignedGroups() *p
 	})
 }
 
+func (c *mqlOciIdentityDomainIdentityProvider) GetJitUserProvGroupMappings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JitUserProvGroupMappings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider", c.__id, "jitUserProvGroupMappings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jitUserProvGroupMappings()
+	})
+}
+
 func (c *mqlOciIdentityDomainIdentityProvider) GetSigningCertificate() *plugin.TValue[plugin.Resource] {
 	return plugin.GetOrCompute[plugin.Resource](&c.SigningCertificate, func() (plugin.Resource, error) {
 		if c.MqlRuntime.HasRecording {
@@ -36461,6 +36550,67 @@ func (c *mqlOciIdentityDomainIdentityProvider) GetEncryptionCertificate() *plugi
 
 func (c *mqlOciIdentityDomainIdentityProvider) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+// mqlOciIdentityDomainIdentityProviderGroupMapping for the oci.identity.domain.identityProvider.groupMapping resource
+type mqlOciIdentityDomainIdentityProviderGroupMapping struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciIdentityDomainIdentityProviderGroupMappingInternal
+	IdpGroup plugin.TValue[string]
+	Group    plugin.TValue[*mqlOciIdentityDomainGroup]
+}
+
+// createOciIdentityDomainIdentityProviderGroupMapping creates a new instance of this resource
+func createOciIdentityDomainIdentityProviderGroupMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciIdentityDomainIdentityProviderGroupMapping{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.identity.domain.identityProvider.groupMapping", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciIdentityDomainIdentityProviderGroupMapping) MqlName() string {
+	return "oci.identity.domain.identityProvider.groupMapping"
+}
+
+func (c *mqlOciIdentityDomainIdentityProviderGroupMapping) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciIdentityDomainIdentityProviderGroupMapping) GetIdpGroup() *plugin.TValue[string] {
+	return &c.IdpGroup
+}
+
+func (c *mqlOciIdentityDomainIdentityProviderGroupMapping) GetGroup() *plugin.TValue[*mqlOciIdentityDomainGroup] {
+	return plugin.GetOrCompute[*mqlOciIdentityDomainGroup](&c.Group, func() (*mqlOciIdentityDomainGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.identityProvider.groupMapping", c.__id, "group")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciIdentityDomainGroup), nil
+			}
+		}
+
+		return c.group()
+	})
 }
 
 // mqlOciIdentityDomainUser for the oci.identity.domain.user resource
@@ -62877,6 +63027,7 @@ type mqlOciContainerInstancesInstance struct {
 	FreeformTags                     plugin.TValue[map[string]any]
 	DefinedTags                      plugin.TValue[map[string]any]
 	SystemTags                       plugin.TValue[map[string]any]
+	Volumes                          plugin.TValue[[]any]
 	Containers                       plugin.TValue[[]any]
 }
 
@@ -63013,6 +63164,12 @@ func (c *mqlOciContainerInstancesInstance) GetSystemTags() *plugin.TValue[map[st
 	return &c.SystemTags
 }
 
+func (c *mqlOciContainerInstancesInstance) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		return c.volumes()
+	})
+}
+
 func (c *mqlOciContainerInstancesInstance) GetContainers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -63109,6 +63266,11 @@ type mqlOciContainerInstancesContainer struct {
 	IsRootFileSystemReadonly    plugin.TValue[bool]
 	AddedCapabilities           plugin.TValue[[]any]
 	DroppedCapabilities         plugin.TValue[[]any]
+	EnvironmentVariableNames    plugin.TValue[[]any]
+	Command                     plugin.TValue[[]any]
+	Arguments                   plugin.TValue[[]any]
+	WorkingDirectory            plugin.TValue[string]
+	VolumeMounts                plugin.TValue[[]any]
 	Created                     plugin.TValue[*time.Time]
 	TimeUpdated                 plugin.TValue[*time.Time]
 	FreeformTags                plugin.TValue[map[string]any]
@@ -63239,6 +63401,36 @@ func (c *mqlOciContainerInstancesContainer) GetAddedCapabilities() *plugin.TValu
 
 func (c *mqlOciContainerInstancesContainer) GetDroppedCapabilities() *plugin.TValue[[]any] {
 	return &c.DroppedCapabilities
+}
+
+func (c *mqlOciContainerInstancesContainer) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnvironmentVariableNames, func() ([]any, error) {
+		return c.environmentVariableNames()
+	})
+}
+
+func (c *mqlOciContainerInstancesContainer) GetCommand() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Command, func() ([]any, error) {
+		return c.command()
+	})
+}
+
+func (c *mqlOciContainerInstancesContainer) GetArguments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Arguments, func() ([]any, error) {
+		return c.arguments()
+	})
+}
+
+func (c *mqlOciContainerInstancesContainer) GetWorkingDirectory() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WorkingDirectory, func() (string, error) {
+		return c.workingDirectory()
+	})
+}
+
+func (c *mqlOciContainerInstancesContainer) GetVolumeMounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeMounts, func() ([]any, error) {
+		return c.volumeMounts()
+	})
 }
 
 func (c *mqlOciContainerInstancesContainer) GetCreated() *plugin.TValue[*time.Time] {
