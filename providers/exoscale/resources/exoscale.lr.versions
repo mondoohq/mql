@@ -41,6 +41,7 @@ exoscale.compute.instance.deployTarget 14.1.3
 exoscale.compute.instance.diskEncrypted 14.0.0
 exoscale.compute.instance.diskSize 14.0.0
 exoscale.compute.instance.elasticIps 14.0.0
+exoscale.compute.instance.hasUserData 14.3.3
 exoscale.compute.instance.id 14.0.0
 exoscale.compute.instance.instancePool 14.0.0
 exoscale.compute.instance.instanceType 14.0.0
@@ -72,6 +73,7 @@ exoscale.compute.instancePool.antiAffinityGroups 14.0.0
 exoscale.compute.instancePool.description 14.0.0
 exoscale.compute.instancePool.diskSize 14.0.0
 exoscale.compute.instancePool.elasticIps 14.0.0
+exoscale.compute.instancePool.hasUserData 14.3.3
 exoscale.compute.instancePool.id 14.0.0
 exoscale.compute.instancePool.instancePrefix 14.0.0
 exoscale.compute.instancePool.instanceType 14.0.0
@@ -220,16 +222,21 @@ exoscale.iam.apiKey.key 14.0.0
 exoscale.iam.apiKey.name 14.0.0
 exoscale.iam.apiKey.role 14.0.0
 exoscale.iam.policy 14.0.0
+exoscale.iam.policy.allowsAllServices 14.3.3
+exoscale.iam.policy.allowsIam 14.3.3
 exoscale.iam.policy.defaultServiceStrategy 14.0.0
 exoscale.iam.policy.rule 14.0.0
 exoscale.iam.policy.rule.action 14.0.0
 exoscale.iam.policy.rule.expression 14.0.0
+exoscale.iam.policy.rule.resources 14.3.3
 exoscale.iam.policy.service 14.0.0
 exoscale.iam.policy.service.name 14.0.0
 exoscale.iam.policy.service.rules 14.0.0
 exoscale.iam.policy.service.type 14.0.0
 exoscale.iam.policy.services 14.0.0
 exoscale.iam.role 14.0.0
+exoscale.iam.role.apiKeys 14.3.3
+exoscale.iam.role.assumeRolePolicyRules 14.3.3
 exoscale.iam.role.description 14.0.0
 exoscale.iam.role.editable 14.0.0
 exoscale.iam.role.id 14.0.0
@@ -238,6 +245,7 @@ exoscale.iam.role.maxSessionTtl 14.0.0
 exoscale.iam.role.name 14.0.0
 exoscale.iam.role.permissions 14.0.0
 exoscale.iam.role.policy 14.0.0
+exoscale.iam.role.users 14.3.3
 exoscale.iam.user 14.0.0
 exoscale.iam.user.email 14.0.0
 exoscale.iam.user.id 14.0.0
