@@ -13416,6 +13416,13 @@ private aws.eventbridge.eventBus @defaults("arn name") {
   rules() []aws.eventbridge.rule
   // Resource policy document attached to the event bus (JSON); empty if no policy is attached
   policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
   // AWS service principal that created the event bus on behalf of the account
   //
   // Set when an AWS service created and manages the event bus, for example
@@ -16286,6 +16293,13 @@ private aws.s3.bucket.accessPoint @defaults("name networkOrigin") {
   blockPublicAccess() aws.s3.publicAccessBlock
   // Resource policy attached to the access point
   policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
   // Tags assigned to the access point
   tags() map[string]string
 }
@@ -33680,6 +33694,13 @@ private aws.glue.resourcePolicy @defaults("region createdAt") {
   region string
   // IAM policy document attached to the Data Catalog resource (JSON-encoded)
   policyInJson string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
   // Date and time the policy was created
   createdAt time
   // Date and time the policy was last updated

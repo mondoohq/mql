@@ -129,6 +129,69 @@ func TestHasWildcardPolicyMatchesIsPublic(t *testing.T) {
 	}
 }
 
+// TestHasWildcardPolicyOnPolicyOnlyResources covers the resources that have
+// hasWildcardPolicy and no deprecated isPublic beside it.
+func TestHasWildcardPolicyOnPolicyOnlyResources(t *testing.T) {
+	type predicate struct {
+		hasWildcardPolicy func() (bool, error)
+		field             *plugin.TValue[bool]
+	}
+	resources := map[string]func(plugin.TValue[[]any]) predicate{
+		"aws.eventbridge.eventBus": func(st plugin.TValue[[]any]) predicate {
+			r := &mqlAwsEventbridgeEventBus{PolicyStatements: st}
+			return predicate{r.hasWildcardPolicy, &r.HasWildcardPolicy}
+		},
+		"aws.s3.bucket.accessPoint": func(st plugin.TValue[[]any]) predicate {
+			r := &mqlAwsS3BucketAccessPoint{PolicyStatements: st}
+			return predicate{r.hasWildcardPolicy, &r.HasWildcardPolicy}
+		},
+		"aws.glue.resourcePolicy": func(st plugin.TValue[[]any]) predicate {
+			r := &mqlAwsGlueResourcePolicy{PolicyStatements: st}
+			return predicate{r.hasWildcardPolicy, &r.HasWildcardPolicy}
+		},
+	}
+
+	// Synthetic: policy statement shapes; no target showed these.
+	wildcard := &mqlAwsIamPolicyStatement{
+		Effect:     setString("Allow"),
+		Principals: setMap(map[string]any{"AWS": []any{"*"}}),
+	}
+	// Synthetic: the grant EventBridge writes for PutPermission with an
+	// organization condition, a wildcard principal scoped by aws:PrincipalOrgID.
+	orgScoped := &mqlAwsIamPolicyStatement{
+		Effect:     setString("Allow"),
+		Principals: setMap(map[string]any{"AWS": []any{"*"}}),
+		Conditions: setDict(map[string]any{"StringEquals": map[string]any{"aws:PrincipalOrgID": "o-123"}}),
+	}
+	account := &mqlAwsIamPolicyStatement{
+		Effect:     setString("Allow"),
+		Principals: setMap(map[string]any{"AWS": []any{"arn:aws:iam::123456789012:root"}}),
+	}
+	tests := []struct {
+		name     string
+		st       plugin.TValue[[]any]
+		want     bool
+		wantNull bool
+	}{
+		{"wildcard", plugin.TValue[[]any]{Data: []any{account, wildcard}, State: plugin.StateIsSet}, true, false},
+		{"wildcard scoped to an organization", plugin.TValue[[]any]{Data: []any{orgScoped}, State: plugin.StateIsSet}, false, false},
+		{"another account", plugin.TValue[[]any]{Data: []any{account}, State: plugin.StateIsSet}, false, false},
+		{"no policy", plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}, false, false},
+		{"policy not read", plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}, false, true},
+	}
+	for resource, build := range resources {
+		for _, tt := range tests {
+			t.Run(resource+"/"+tt.name, func(t *testing.T) {
+				p := build(tt.st)
+				got, err := p.hasWildcardPolicy()
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+				assert.Equal(t, tt.wantNull, p.field.IsNull())
+			})
+		}
+	}
+}
+
 func TestPolicyUnread(t *testing.T) {
 	// Synthetic: the three states a policy field can be in.
 	assert.True(t, policyUnread(&plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}),

@@ -267,6 +267,10 @@ type mqlAwsS3BucketAccessPointInternal struct {
 	cacheBucketName string
 	cacheVpcId      string
 
+	policyOnce sync.Once
+	policyDoc  string
+	policyErr  error
+
 	publicAccessOnce   sync.Once
 	publicAccessConfig *s3controltypes.PublicAccessBlockConfiguration
 	publicAccessErr    error
@@ -420,29 +424,59 @@ func (a *mqlAwsS3BucketAccessPoint) publicAccessBlock() (any, error) {
 	return convert.JsonToDict(config)
 }
 
-func (a *mqlAwsS3BucketAccessPoint) policy() (string, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	svc := conn.S3Control(a.region)
-	ctx := context.Background()
-
-	name := a.Name.Data
-	resp, err := svc.GetAccessPointPolicy(ctx, &s3control.GetAccessPointPolicyInput{
-		AccountId: aws.String(a.accountID),
-		Name:      aws.String(name),
-	})
-	if err != nil {
-		// access points without a resource policy return NoSuchAccessPointPolicy
-		var apiErr smithy.APIError
-		if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchAccessPointPolicy" {
-			return "", nil
+// fetchPolicy reads the access point policy once; policy and policyStatements
+// both read it. An access point without a policy answers "".
+func (a *mqlAwsS3BucketAccessPoint) fetchPolicy() (string, error) {
+	a.policyOnce.Do(func() {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		svc := conn.S3Control(a.region)
+		resp, err := svc.GetAccessPointPolicy(context.Background(), &s3control.GetAccessPointPolicyInput{
+			AccountId: aws.String(a.accountID),
+			Name:      aws.String(a.Name.Data),
+		})
+		if err != nil {
+			// access points without a resource policy return NoSuchAccessPointPolicy
+			var apiErr smithy.APIError
+			if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchAccessPointPolicy" {
+				return
+			}
+			a.policyErr = err
+			return
 		}
+		a.policyDoc = convert.ToValue(resp.Policy)
+	})
+	return a.policyDoc, a.policyErr
+}
+
+func (a *mqlAwsS3BucketAccessPoint) policy() (string, error) {
+	doc, err := a.fetchPolicy()
+	if err != nil {
 		if Is400AccessDeniedError(err) {
-			log.Debug().Str("accessPoint", a.Arn.Data).Err(err).Msg("access denied reading s3 access point policy")
-			return "", nil
+			if !plugin.StructuredErrors() {
+				log.Debug().Str("accessPoint", a.Arn.Data).Err(err).Msg("access denied reading s3 access point policy")
+				return "", nil
+			}
+			return "", llx.Forbidden(err, llx.WithPermissions("s3:GetAccessPointPolicy"))
 		}
 		return "", err
 	}
-	return convert.ToValue(resp.Policy), nil
+	return doc, nil
+}
+
+// policyStatements parses the access point policy. A refused
+// GetAccessPointPolicy is null, never an empty list: policy answers "" for it
+// while structured errors are off, which would read as no policy attached.
+func (a *mqlAwsS3BucketAccessPoint) policyStatements() ([]any, error) {
+	if _, err := a.fetchPolicy(); err != nil {
+		return readError(err, "s3:GetAccessPointPolicy", &a.PolicyStatements)
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetPolicy())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access that no source condition scopes.
+func (a *mqlAwsS3BucketAccessPoint) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsS3Bucket) policy() (*mqlAwsS3BucketPolicy, error) {
