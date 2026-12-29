@@ -24,6 +24,7 @@ type fakeSite struct {
 	multisite        bool
 	registration     bool
 	xmlrpcDisabled   bool
+	xmlrpcBlocked    bool
 	apppwAvailable   bool
 	prettyPermalinks bool
 	poweredBy        string
@@ -154,7 +155,17 @@ func (f *fakeSite) serve(t *testing.T) string {
 			t.Errorf("xmlrpc sign-in without the user: %s", body)
 		}
 		w.Header().Set("Content-Type", "text/xml; charset=UTF-8")
+		if f.xmlrpcBlocked {
+			// A web server rule that refuses the endpoint: 405, and no fault.
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			_, _ = io.WriteString(w, "<html>Method Not Allowed</html>")
+			return
+		}
 		if f.xmlrpcDisabled {
+			// WordPress sets the HTTP status to the fault code when the
+			// xmlrpc_enabled filter turns XML-RPC off
+			// (wp_xmlrpc_server::error calls status_header( $error->code )).
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><methodResponse><fault><value><struct>
   <member><name>faultCode</name><value><int>405</int></value></member>
   <member><name>faultString</name><value><string>XML-RPC services are disabled on this site.</string></value></member>
@@ -315,6 +326,16 @@ func TestLiveSiteMultisiteAndXMLRPCOff(t *testing.T) {
 	// A network's registration and its super admins are not in the API.
 	assert.ErrorIs(t, fieldErr(t, conn, "registrationEnabled"), errMultisite)
 	assert.Contains(t, fieldErr(t, conn, "administratorCount").Error(), "super admins")
+}
+
+// Synthetic: a web server rule that refuses xmlrpc.php answers 405 without
+// WordPress's fault, which says nothing about whether WordPress accepts
+// XML-RPC logins.
+func TestLiveSiteXMLRPCBlockedByTheWebServer(t *testing.T) {
+	f := &fakeSite{prettyPermalinks: true, xmlrpcBlocked: true, user: "alice", password: "pw"}
+	conn := connect(t, f, f.user, f.password)
+
+	assert.Contains(t, fieldErr(t, conn, "xmlrpcEnabled").Error(), "HTTP 405")
 }
 
 func TestNotWordPress(t *testing.T) {

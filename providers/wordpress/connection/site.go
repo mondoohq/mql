@@ -541,15 +541,19 @@ func (c *WordpressConnection) xmlrpc() Field {
 	if err != nil {
 		return Field{Err: fmt.Errorf("cannot reach xmlrpc.php: %w", err)}
 	}
+	code, isFault := xmlrpcFault(res.body)
+	// WordPress answers fault 405 with HTTP 405 when XML-RPC is off: it sets
+	// the status to the fault code (wp_xmlrpc_server::error). A 405 without
+	// that fault is a web server refusing the endpoint, which says nothing
+	// about WordPress's own setting.
+	if isFault && code == http.StatusMethodNotAllowed && (res.status == http.StatusOK || res.status == http.StatusMethodNotAllowed) {
+		return Field{Value: false}
+	}
 	if res.status != http.StatusOK {
 		return Field{Err: fmt.Errorf("xmlrpc.php answered HTTP %d, so whether it accepts logins is unknown", res.status)}
 	}
-	code, isFault := xmlrpcFault(res.body)
-	switch {
-	case !isFault:
+	if !isFault {
 		return Field{Value: true}
-	case code == 405:
-		return Field{Value: false}
 	}
 	return Field{Err: fmt.Errorf("xmlrpc.php refused the sign-in with fault %d", code)}
 }
