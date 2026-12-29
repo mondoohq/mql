@@ -62,7 +62,7 @@ func testOssBucket(t *testing.T, answers map[string]ossAnswer) (*mqlAlicloudOssB
 	calls := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := ossRefusal(404, "NoSuchConfiguration")
-		for _, name := range []string{"acl", "policyStatus", "policy", "versioning", "encryption", "logging", "tagging", "publicAccessBlock", "bucketInfo"} {
+		for _, name := range []string{"acl", "policyStatus", "policy", "versioning", "encryption", "logging", "tagging", "publicAccessBlock", "bucketInfo", "lifecycle"} {
 			if r.URL.Query().Has(name) {
 				calls[name]++
 				if a, ok := answers[name]; ok {

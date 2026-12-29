@@ -64,6 +64,7 @@ const (
 	ResourceAlicloudVpcNetworkAclEntry            string = "alicloud.vpc.networkAcl.entry"
 	ResourceAlicloudOss                           string = "alicloud.oss"
 	ResourceAlicloudOssBucket                     string = "alicloud.oss.bucket"
+	ResourceAlicloudOssBucketLifecycleRule        string = "alicloud.oss.bucket.lifecycleRule"
 	ResourceAlicloudOssBucketCorsRule             string = "alicloud.oss.bucket.corsRule"
 	ResourceAlicloudOssBucketReplicationRule      string = "alicloud.oss.bucket.replicationRule"
 	ResourceAlicloudSlb                           string = "alicloud.slb"
@@ -419,6 +420,10 @@ func init() {
 		"alicloud.oss.bucket": {
 			Init:   initAlicloudOssBucket,
 			Create: createAlicloudOssBucket,
+		},
+		"alicloud.oss.bucket.lifecycleRule": {
+			// to override args, implement: initAlicloudOssBucketLifecycleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudOssBucketLifecycleRule,
 		},
 		"alicloud.oss.bucket.corsRule": {
 			// to override args, implement: initAlicloudOssBucketCorsRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3672,6 +3677,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.oss.bucket.replicationRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOssBucket).GetReplicationRules()).ToDataRes(types.Array(types.Resource("alicloud.oss.bucket.replicationRule")))
+	},
+	"alicloud.oss.bucket.lifecycleRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucket).GetLifecycleRules()).ToDataRes(types.Array(types.Resource("alicloud.oss.bucket.lifecycleRule")))
+	},
+	"alicloud.oss.bucket.lifecycleRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetId()).ToDataRes(types.String)
+	},
+	"alicloud.oss.bucket.lifecycleRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.oss.bucket.lifecycleRule.prefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetPrefix()).ToDataRes(types.String)
+	},
+	"alicloud.oss.bucket.lifecycleRule.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"alicloud.oss.bucket.lifecycleRule.objectSizeGreaterThanBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetObjectSizeGreaterThanBytes()).ToDataRes(types.Int)
+	},
+	"alicloud.oss.bucket.lifecycleRule.objectSizeLessThanBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetObjectSizeLessThanBytes()).ToDataRes(types.Int)
+	},
+	"alicloud.oss.bucket.lifecycleRule.exclusions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetExclusions()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.oss.bucket.lifecycleRule.expirationDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetExpirationDays()).ToDataRes(types.Int)
+	},
+	"alicloud.oss.bucket.lifecycleRule.expirationCreatedBeforeAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetExpirationCreatedBeforeAt()).ToDataRes(types.Time)
+	},
+	"alicloud.oss.bucket.lifecycleRule.expiredDeleteMarkerRemovalEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetExpiredDeleteMarkerRemovalEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.oss.bucket.lifecycleRule.transitions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetTransitions()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.oss.bucket.lifecycleRule.noncurrentVersionExpirationDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetNoncurrentVersionExpirationDays()).ToDataRes(types.Int)
+	},
+	"alicloud.oss.bucket.lifecycleRule.noncurrentVersionTransitions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetNoncurrentVersionTransitions()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.oss.bucket.lifecycleRule.abortMultipartUploadDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetAbortMultipartUploadDays()).ToDataRes(types.Int)
+	},
+	"alicloud.oss.bucket.lifecycleRule.abortMultipartUploadCreatedBeforeAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucketLifecycleRule).GetAbortMultipartUploadCreatedBeforeAt()).ToDataRes(types.Time)
 	},
 	"alicloud.oss.bucket.corsRule.allowedOrigins": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOssBucketCorsRule).GetAllowedOrigins()).ToDataRes(types.Array(types.String))
@@ -14352,6 +14405,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.oss.bucket.replicationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudOssBucket).ReplicationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucket).LifecycleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.prefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Prefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.objectSizeGreaterThanBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).ObjectSizeGreaterThanBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.objectSizeLessThanBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).ObjectSizeLessThanBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.exclusions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Exclusions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.expirationDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).ExpirationDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.expirationCreatedBeforeAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).ExpirationCreatedBeforeAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.expiredDeleteMarkerRemovalEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).ExpiredDeleteMarkerRemovalEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.transitions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).Transitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.noncurrentVersionExpirationDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).NoncurrentVersionExpirationDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.noncurrentVersionTransitions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).NoncurrentVersionTransitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.abortMultipartUploadDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).AbortMultipartUploadDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.lifecycleRule.abortMultipartUploadCreatedBeforeAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucketLifecycleRule).AbortMultipartUploadCreatedBeforeAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"alicloud.oss.bucket.corsRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -32220,6 +32341,7 @@ type mqlAlicloudOssBucket struct {
 	WebsiteErrorDocument     plugin.TValue[string]
 	CorsRules                plugin.TValue[[]any]
 	ReplicationRules         plugin.TValue[[]any]
+	LifecycleRules           plugin.TValue[[]any]
 }
 
 // createAlicloudOssBucket creates a new instance of this resource
@@ -32515,6 +32637,136 @@ func (c *mqlAlicloudOssBucket) GetReplicationRules() *plugin.TValue[[]any] {
 
 		return c.replicationRules()
 	})
+}
+
+func (c *mqlAlicloudOssBucket) GetLifecycleRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecycleRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.oss.bucket", c.__id, "lifecycleRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lifecycleRules()
+	})
+}
+
+// mqlAlicloudOssBucketLifecycleRule for the alicloud.oss.bucket.lifecycleRule resource
+type mqlAlicloudOssBucketLifecycleRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudOssBucketLifecycleRuleInternal it will be used here
+	Id                                  plugin.TValue[string]
+	Enabled                             plugin.TValue[bool]
+	Prefix                              plugin.TValue[string]
+	Tags                                plugin.TValue[map[string]any]
+	ObjectSizeGreaterThanBytes          plugin.TValue[int64]
+	ObjectSizeLessThanBytes             plugin.TValue[int64]
+	Exclusions                          plugin.TValue[[]any]
+	ExpirationDays                      plugin.TValue[int64]
+	ExpirationCreatedBeforeAt           plugin.TValue[*time.Time]
+	ExpiredDeleteMarkerRemovalEnabled   plugin.TValue[bool]
+	Transitions                         plugin.TValue[[]any]
+	NoncurrentVersionExpirationDays     plugin.TValue[int64]
+	NoncurrentVersionTransitions        plugin.TValue[[]any]
+	AbortMultipartUploadDays            plugin.TValue[int64]
+	AbortMultipartUploadCreatedBeforeAt plugin.TValue[*time.Time]
+}
+
+// createAlicloudOssBucketLifecycleRule creates a new instance of this resource
+func createAlicloudOssBucketLifecycleRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudOssBucketLifecycleRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.oss.bucket.lifecycleRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) MqlName() string {
+	return "alicloud.oss.bucket.lifecycleRule"
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetPrefix() *plugin.TValue[string] {
+	return &c.Prefix
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetObjectSizeGreaterThanBytes() *plugin.TValue[int64] {
+	return &c.ObjectSizeGreaterThanBytes
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetObjectSizeLessThanBytes() *plugin.TValue[int64] {
+	return &c.ObjectSizeLessThanBytes
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetExclusions() *plugin.TValue[[]any] {
+	return &c.Exclusions
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetExpirationDays() *plugin.TValue[int64] {
+	return &c.ExpirationDays
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetExpirationCreatedBeforeAt() *plugin.TValue[*time.Time] {
+	return &c.ExpirationCreatedBeforeAt
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetExpiredDeleteMarkerRemovalEnabled() *plugin.TValue[bool] {
+	return &c.ExpiredDeleteMarkerRemovalEnabled
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetTransitions() *plugin.TValue[[]any] {
+	return &c.Transitions
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetNoncurrentVersionExpirationDays() *plugin.TValue[int64] {
+	return &c.NoncurrentVersionExpirationDays
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetNoncurrentVersionTransitions() *plugin.TValue[[]any] {
+	return &c.NoncurrentVersionTransitions
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetAbortMultipartUploadDays() *plugin.TValue[int64] {
+	return &c.AbortMultipartUploadDays
+}
+
+func (c *mqlAlicloudOssBucketLifecycleRule) GetAbortMultipartUploadCreatedBeforeAt() *plugin.TValue[*time.Time] {
+	return &c.AbortMultipartUploadCreatedBeforeAt
 }
 
 // mqlAlicloudOssBucketCorsRule for the alicloud.oss.bucket.corsRule resource
