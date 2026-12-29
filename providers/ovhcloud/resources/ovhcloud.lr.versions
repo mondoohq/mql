@@ -110,11 +110,14 @@ ovhcloud.cloud.project.instance.id 14.0.0
 ovhcloud.cloud.project.instance.image 14.0.3
 ovhcloud.cloud.project.instance.imageId 14.0.0
 ovhcloud.cloud.project.instance.imageName 14.0.0
+ovhcloud.cloud.project.instance.internetIngressRules 14.1.1
+ovhcloud.cloud.project.instance.internetReachable 14.1.1
 ovhcloud.cloud.project.instance.ipAddresses 14.0.0
 ovhcloud.cloud.project.instance.monthlyBillingEnabled 14.0.0
 ovhcloud.cloud.project.instance.name 14.0.0
 ovhcloud.cloud.project.instance.planCode 14.0.0
 ovhcloud.cloud.project.instance.region 14.0.0
+ovhcloud.cloud.project.instance.securityGroups 14.1.1
 ovhcloud.cloud.project.instance.sshKey 14.0.3
 ovhcloud.cloud.project.instance.sshKeyId 14.0.0
 ovhcloud.cloud.project.instance.status 14.0.0
@@ -210,6 +213,7 @@ ovhcloud.cloud.project.securityGroup.createdAt 14.0.0
 ovhcloud.cloud.project.securityGroup.defaultRules 14.0.0
 ovhcloud.cloud.project.securityGroup.description 14.0.0
 ovhcloud.cloud.project.securityGroup.id 14.0.0
+ovhcloud.cloud.project.securityGroup.instances 14.1.1
 ovhcloud.cloud.project.securityGroup.name 14.0.0
 ovhcloud.cloud.project.securityGroup.region 14.0.0
 ovhcloud.cloud.project.securityGroup.resourceStatus 14.0.0

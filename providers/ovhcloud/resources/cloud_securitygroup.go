@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"fmt"
+	"strings"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
 )
@@ -182,4 +185,215 @@ func isOpenToInternet(direction, remoteIPPrefix, remoteGroupID string) bool {
 		return false
 	}
 	return remoteIPPrefix == "" || isAnyAddress(remoteIPPrefix)
+}
+
+// instanceBindingRecord is one element of GET
+// /v2/publicCloud/project/{projectId}/compute/instance
+// (publicCloud.instance.Instance). Only what binds an instance to its
+// security groups and to its public addresses is decoded: the v1 instance
+// list names neither the groups nor a floating IP.
+type instanceBindingRecord struct {
+	ID           string                `json:"id"`
+	CurrentState *instanceCurrentState `json:"currentState"`
+	TargetSpec   *instanceTargetSpec   `json:"targetSpec"`
+}
+
+type instanceCurrentState struct {
+	SecurityGroups []securityRef     `json:"securityGroups"`
+	Networks       []instanceNetwork `json:"networks"`
+}
+
+type instanceTargetSpec struct {
+	SecurityGroups []securityRef `json:"securityGroups"`
+}
+
+// instanceNetwork is one observed network interface of an instance. The
+// public (Ext-Net) interface is the one entry without a network id.
+type instanceNetwork struct {
+	ID        *string                  `json:"id"`
+	Addresses []instanceNetworkAddress `json:"addresses"`
+}
+
+type instanceNetworkAddress struct {
+	IP   string `json:"ip"`
+	Type string `json:"type"`
+}
+
+// instanceBinding is what the v2 instance list says about one instance.
+type instanceBinding struct {
+	securityGroupIDs []string
+	hasPublicAddress bool
+}
+
+// binding prefers the state OpenStack reports over the requested
+// specification, which says what will be attached once the instance exists.
+func (r instanceBindingRecord) binding() instanceBinding {
+	var refs []securityRef
+	var b instanceBinding
+	switch {
+	case r.CurrentState != nil:
+		refs = r.CurrentState.SecurityGroups
+		b.hasPublicAddress = hasPublicAddress(r.CurrentState.Networks)
+	case r.TargetSpec != nil:
+		refs = r.TargetSpec.SecurityGroups
+	}
+	for _, ref := range refs {
+		if ref.ID != "" {
+			b.securityGroupIDs = append(b.securityGroupIDs, ref.ID)
+		}
+	}
+	return b
+}
+
+// hasPublicAddress reports whether an interface carries an address the
+// internet can route to: any address of the public interface, or a floating
+// or additional IP on any interface.
+func hasPublicAddress(networks []instanceNetwork) bool {
+	for _, n := range networks {
+		for _, a := range n.Addresses {
+			if n.ID == nil || strings.EqualFold(a.Type, "FLOATING") || strings.EqualFold(a.Type, "ADDITIONAL") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// bindings reads the v2 instance list once per project and keys it by
+// instance id, so N instances cost one list call, not N lookups.
+func (r *mqlOvhcloudCloudProject) bindings() (map[string]instanceBinding, error) {
+	return r.instanceBindings.get(func() (map[string]instanceBinding, error) {
+		recs, err := apiGetV2List[instanceBindingRecord](r.MqlRuntime, "/v2/publicCloud/project/"+esc(r.Id.Data)+"/compute/instance", "publicCloudProject:apiovh:instance/get")
+		if err != nil {
+			return nil, err
+		}
+		m := make(map[string]instanceBinding, len(recs))
+		for _, rec := range recs {
+			if rec.ID != "" {
+				m[rec.ID] = rec.binding()
+			}
+		}
+		return m, nil
+	})
+}
+
+// binding is the instance's entry of the v2 instance list. An instance the
+// list does not name has unknown security groups: that is an error, never an
+// instance without groups.
+func (r *mqlOvhcloudCloudProjectInstance) binding() (*mqlOvhcloudCloudProject, instanceBinding, error) {
+	p, err := r.project()
+	if err != nil {
+		return nil, instanceBinding{}, err
+	}
+	bindings, err := p.bindings()
+	if err != nil {
+		return nil, instanceBinding{}, err
+	}
+	b, ok := bindings[r.Id.Data]
+	if !ok {
+		return nil, instanceBinding{}, llx.NotFound(fmt.Errorf("ovhcloud.cloud.project.instance %q is missing from the instance list that names security groups", r.Id.Data))
+	}
+	return p, b, nil
+}
+
+func (r *mqlOvhcloudCloudProjectInstance) securityGroups() ([]any, error) {
+	p, b, err := r.binding()
+	if err != nil {
+		return nil, err
+	}
+	if len(b.securityGroupIDs) == 0 {
+		return []any{}, nil
+	}
+	index, err := p.securityGroupIndex.get(func() (map[string]any, error) {
+		list := p.GetSecurityGroups()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		return indexBy(list.Data, func(x any) string { return x.(*mqlOvhcloudCloudProjectSecurityGroup).Id.Data }), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pick(index, b.securityGroupIDs), nil
+}
+
+func (r *mqlOvhcloudCloudProjectInstance) internetIngressRules() ([]any, error) {
+	groups := r.GetSecurityGroups()
+	if groups.Error != nil {
+		return nil, groups.Error
+	}
+	res := []any{}
+	for _, x := range groups.Data {
+		rules := x.(*mqlOvhcloudCloudProjectSecurityGroup).GetRules()
+		if rules.Error != nil {
+			return nil, rules.Error
+		}
+		for _, y := range rules.Data {
+			open := y.(*mqlOvhcloudCloudProjectSecurityGroupRule).GetIsOpenToInternet()
+			if open.Error != nil {
+				return nil, open.Error
+			}
+			if open.Data {
+				res = append(res, y)
+			}
+		}
+	}
+	return res, nil
+}
+
+func (r *mqlOvhcloudCloudProjectInstance) internetReachable() (bool, error) {
+	_, b, err := r.binding()
+	if err != nil {
+		return false, err
+	}
+	if !hasPublicIP(r.addrs) && !b.hasPublicAddress {
+		return false, nil
+	}
+	rules := r.GetInternetIngressRules()
+	if rules.Error != nil {
+		return false, rules.Error
+	}
+	return len(rules.Data) > 0, nil
+}
+
+func (r *mqlOvhcloudCloudProjectSecurityGroup) instances() ([]any, error) {
+	p, err := projectByID(r.MqlRuntime, r.projectID)
+	if err != nil {
+		return nil, err
+	}
+	byGroup, err := p.instancesByGroup.get(func() (map[string][]any, error) {
+		bindings, err := p.bindings()
+		if err != nil {
+			return nil, err
+		}
+		list := p.GetInstances()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		return instancesBySecurityGroup(list.Data, bindings), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if insts, ok := byGroup[r.Id.Data]; ok {
+		return insts, nil
+	}
+	return []any{}, nil
+}
+
+// instancesBySecurityGroup inverts the instances' security group lists:
+// group id to the instances it is attached to, in the order of the instance
+// list.
+func instancesBySecurityGroup(instances []any, bindings map[string]instanceBinding) map[string][]any {
+	m := map[string][]any{}
+	for _, x := range instances {
+		seen := map[string]bool{}
+		for _, id := range bindings[x.(*mqlOvhcloudCloudProjectInstance).Id.Data].securityGroupIDs {
+			if !seen[id] {
+				seen[id] = true
+				m[id] = append(m[id], x)
+			}
+		}
+	}
+	return m
 }

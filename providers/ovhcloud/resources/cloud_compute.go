@@ -21,6 +21,10 @@ type mqlOvhcloudCloudProjectInternal struct {
 	instanceIndex lazyIndex[any]
 	volumesByInst lazyIndex[[]string]
 
+	securityGroupIndex lazyIndex[any]
+	instanceBindings   lazyIndex[instanceBinding]
+	instancesByGroup   lazyIndex[[]any]
+
 	listenersMu       sync.Mutex
 	listenersByRegion map[string][]listenerRecord
 }
