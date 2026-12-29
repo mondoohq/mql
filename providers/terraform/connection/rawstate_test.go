@@ -327,7 +327,7 @@ func TestRawStateMalformed(t *testing.T) {
 	for name, doc := range map[string]string{
 		"version is not a number": `{"version":"four","resources":[]}`,
 		"index key is a list":     `{"version":4,"resources":[{"mode":"managed","type":"a","name":"b","instances":[{"index_key":[1]}]}]}`,
-		"module address":          `{"version":4,"resources":[{"module":"modul.x","mode":"managed","type":"a","name":"b","instances":[{}]}]}`,
+		"module address":          `{"version":4,"resources":[{"module":"mod.x","mode":"managed","type":"a","name":"b","instances":[{}]}]}`,
 		"resources is an object":  `{"version":4,"resources":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
