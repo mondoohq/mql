@@ -93,6 +93,61 @@ func TestAPIKeyExpired(t *testing.T) {
 	assert.False(t, apiKeyExpired(&future, now))
 }
 
+func TestSSHKeyArgs(t *testing.T) {
+	// Synthetic: the record shape is from
+	// https://www.scaleway.com/en/developers/api/iam/#path-ssh-keys-list-ssh-keys
+	// and the public key is the weak RSA key of the sshutil package tests, for
+	// which ssh-keygen -l reports 1024 bits. The key has a trailing newline,
+	// as a pasted .pub file does. No Scaleway organization was read.
+	const publicKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCoLD6eZsS1yipKcW0K/hNtCHoMwz6F6F1s0D/SVyukaruGeHX6QJgmEBfk9HPONBd0kWec1IRhgV8QoqfCswf7M2XhzocBnaxJI+7PjbemY4IwUNtUVsmqkdVz41xFJX8C2toXToI+W1VrUDXe3p4fx/peKvCMQJZR7t6nuZw2YQ== weak-rsa"
+	var k iam.SSHKey
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "7a1f2c7e-9d0b-4c0e-8a55-2f1d7b3c4e90",
+		"name": "legacy-deploy",
+		"public_key": "`+publicKey+`\n",
+		"fingerprint": "1024 MD5:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99 weak-rsa (ssh-rsa)",
+		"created_at": "2021-05-04T08:30:00Z",
+		"updated_at": null,
+		"organization_id": "d6b8c9a2-3f44-4c3f-9a33-3c0e1f6a7b21",
+		"project_id": "b4bd99e0-b389-11ed-afa1-0242ac120002",
+		"disabled": true,
+		"srn": "srn:iam::d6b8c9a2-3f44-4c3f-9a33-3c0e1f6a7b21:ssh-key/7a1f2c7e-9d0b-4c0e-8a55-2f1d7b3c4e90"
+	}`), &k))
+	require.Equal(t, "b4bd99e0-b389-11ed-afa1-0242ac120002", k.ProjectID)
+
+	args := sshKeyArgs(&k)
+	assert.Equal(t, "scaleway.iam.sshKey/7a1f2c7e-9d0b-4c0e-8a55-2f1d7b3c4e90", args["__id"].Value)
+	assert.Equal(t, "7a1f2c7e-9d0b-4c0e-8a55-2f1d7b3c4e90", args["id"].Value)
+	assert.Equal(t, "legacy-deploy", args["name"].Value)
+	assert.Equal(t, publicKey, args["publicKey"].Value)
+	assert.Equal(t, "1024 MD5:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99 weak-rsa (ssh-rsa)", args["fingerprint"].Value)
+	assert.Equal(t, "ssh-rsa", args["algorithm"].Value)
+	assert.Equal(t, int64(1024), args["bits"].Value)
+	assert.Equal(t, true, args["disabled"].Value)
+	assert.Equal(t, time.Date(2021, 5, 4, 8, 30, 0, 0, time.UTC), *args["createdAt"].Value.(*time.Time))
+	// A key that was never updated has a null update time, not year 1.
+	assert.Nil(t, args["updatedAt"].Value)
+}
+
+func TestSSHKeyArgsAlgorithm(t *testing.T) {
+	// Synthetic: key types other than RSA and a key that does not parse; no
+	// target showed this. The Ed25519 key is from the sshutil package tests.
+	ed := sshKeyArgs(&iam.SSHKey{
+		ID:        "1",
+		PublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml+XjvGXHP8q/YANM+h0rFAeiq8A4eZnk0PBib root@f42c73bfde5f",
+	})
+	assert.Equal(t, "ssh-ed25519", ed["algorithm"].Value)
+	assert.Equal(t, int64(256), ed["bits"].Value)
+	assert.Equal(t, false, ed["disabled"].Value)
+
+	// A truncated key reports no algorithm and no size, and the text is kept
+	// as registered so it can still be inspected.
+	broken := sshKeyArgs(&iam.SSHKey{ID: "2", PublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml"})
+	assert.Equal(t, "", broken["algorithm"].Value)
+	assert.Equal(t, int64(0), broken["bits"].Value)
+	assert.Equal(t, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml", broken["publicKey"].Value)
+}
+
 func TestRuleDecode(t *testing.T) {
 	// Synthetic: from https://www.scaleway.com/en/developers/api/iam/#path-rules-list-rules-of-a-given-policy
 	var resp iam.ListRulesResponse
