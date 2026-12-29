@@ -279,6 +279,93 @@ func TestEcsInstanceHardeningDecode(t *testing.T) {
 	})
 }
 
+// TestEcsInstanceMetadataAndLockDecode decodes the metadata options, operation
+// locks and CPU options of a DescribeInstances record through the SDK's JSON
+// tags.
+func TestEcsInstanceMetadataAndLockDecode(t *testing.T) {
+	decode := func(t *testing.T, raw string) *ecsclient.DescribeInstancesResponseBodyInstancesInstance {
+		var inst ecsclient.DescribeInstancesResponseBodyInstancesInstance
+		require.NoError(t, json.Unmarshal([]byte(raw), &inst))
+		return &inst
+	}
+
+	// Synthetic: shape from the SDK response model; no live instance was
+	// available. HttpEndpoint and InstanceMetadataTags are set to opposite
+	// values so that reading the wrong one of the three fails.
+	t.Run("tokens required, tags off", func(t *testing.T) {
+		opts := decode(t, `{"MetadataOptions": {"HttpEndpoint": "enabled", "HttpTokens": "required", "InstanceMetadataTags": "disabled"}}`).MetadataOptions
+		required := ecsMetadataTokensRequired(opts)
+		require.NotNil(t, required)
+		assert.True(t, *required)
+		tags := ecsMetadataTagsEnabled(opts)
+		require.NotNil(t, tags)
+		assert.False(t, *tags)
+	})
+
+	// Synthetic: an explicit optional is a fact and must read false, not null.
+	t.Run("tokens optional, tags on", func(t *testing.T) {
+		opts := decode(t, `{"MetadataOptions": {"HttpEndpoint": "disabled", "HttpTokens": "optional", "InstanceMetadataTags": "enabled"}}`).MetadataOptions
+		required := ecsMetadataTokensRequired(opts)
+		require.NotNil(t, required)
+		assert.False(t, *required)
+		tags := ecsMetadataTagsEnabled(opts)
+		require.NotNil(t, tags)
+		assert.True(t, *tags)
+	})
+
+	// Synthetic: an instance without the block, with the values left out, or
+	// with a value outside the documented set must read null rather than
+	// claim plain requests are accepted; no target showed this.
+	t.Run("absent or unrecognized metadata options stay null", func(t *testing.T) {
+		for _, raw := range []string{
+			`{"InstanceId": "i-1"}`,
+			`{"MetadataOptions": {}}`,
+			`{"MetadataOptions": {"HttpEndpoint": "enabled"}}`,
+			`{"MetadataOptions": {"HttpTokens": "", "InstanceMetadataTags": ""}}`,
+			`{"MetadataOptions": {"HttpTokens": "Required", "InstanceMetadataTags": "on"}}`,
+		} {
+			opts := decode(t, raw).MetadataOptions
+			assert.Nil(t, ecsMetadataTokensRequired(opts), raw)
+			assert.Nil(t, ecsMetadataTagsEnabled(opts), raw)
+		}
+	})
+
+	// Synthetic: two locks, one reason listed twice, one entry without a
+	// reason and one nil entry; no target showed this.
+	t.Run("operation lock reasons", func(t *testing.T) {
+		inst := decode(t, `{"OperationLocks": {"LockReason": [
+			{"LockReason": "security", "LockMsg": "locked"},
+			{"LockMsg": "no reason given"},
+			null,
+			{"LockReason": "financial"},
+			{"LockReason": "security"}
+		]}}`)
+		assert.Equal(t, []string{"security", "financial"}, ecsOperationLockReasons(inst.OperationLocks))
+	})
+
+	// Synthetic: an unlocked instance lists no reason, with or without the
+	// block.
+	t.Run("no operation locks", func(t *testing.T) {
+		assert.Empty(t, ecsOperationLockReasons(decode(t, `{"InstanceId": "i-1"}`).OperationLocks))
+		assert.Empty(t, ecsOperationLockReasons(decode(t, `{"OperationLocks": {"LockReason": []}}`).OperationLocks))
+	})
+
+	// Synthetic: CoreCount differs from ThreadsPerCore so that reading the
+	// wrong one fails.
+	t.Run("threads per core", func(t *testing.T) {
+		got := ecsCpuThreadsPerCore(decode(t, `{"CpuOptions": {"CoreCount": 4, "ThreadsPerCore": 1}}`).CpuOptions)
+		require.NotNil(t, got)
+		assert.Equal(t, int32(1), *got)
+	})
+
+	// Synthetic: an instance without CPU options must read null, not zero
+	// threads; no target showed this.
+	t.Run("absent cpu options stay null", func(t *testing.T) {
+		assert.Nil(t, ecsCpuThreadsPerCore(decode(t, `{"InstanceId": "i-1"}`).CpuOptions))
+		assert.Nil(t, ecsCpuThreadsPerCore(decode(t, `{"CpuOptions": {"CoreCount": 4}}`).CpuOptions))
+	})
+}
+
 // TestEcsDiskAttachedInstanceIDs decodes the attachment data of a
 // DescribeDisks record through the SDK's JSON tags.
 func TestEcsDiskAttachedInstanceIDs(t *testing.T) {

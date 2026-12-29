@@ -935,6 +935,7 @@ alicloud.ecs.instance 13.0.0
 alicloud.ecs.instance.allDisksEncrypted 14.13.1
 alicloud.ecs.instance.autoReleaseTime 13.0.0
 alicloud.ecs.instance.cpu 13.0.0
+alicloud.ecs.instance.cpuThreadsPerCore 14.14.1
 alicloud.ecs.instance.creationTime 13.0.0
 alicloud.ecs.instance.creditSpecification 13.0.0
 alicloud.ecs.instance.dedicatedHostId 14.13.1
@@ -968,8 +969,11 @@ alicloud.ecs.instance.memory 13.0.0
 alicloud.ecs.instance.metadataEndpointEnabled 13.2.5
 alicloud.ecs.instance.metadataHopLimit 13.2.5
 alicloud.ecs.instance.metadataHttpTokens 13.2.5
+alicloud.ecs.instance.metadataTagsEnabled 14.14.1
+alicloud.ecs.instance.metadataTokensRequired 14.14.1
 alicloud.ecs.instance.networkType 13.0.0
 alicloud.ecs.instance.nonRootLoginEnabled 14.13.1
+alicloud.ecs.instance.operationLockReasons 14.14.1
 alicloud.ecs.instance.osName 13.0.0
 alicloud.ecs.instance.osNameEn 13.0.0
 alicloud.ecs.instance.osType 13.0.0
@@ -984,6 +988,7 @@ alicloud.ecs.instance.secureBootEnabled 14.9.1
 alicloud.ecs.instance.securityGroups 13.0.0
 alicloud.ecs.instance.serialNumber 13.0.0
 alicloud.ecs.instance.spotDuration 13.0.0
+alicloud.ecs.instance.spotInterruptionBehavior 14.14.1
 alicloud.ecs.instance.spotPriceLimit 13.0.0
 alicloud.ecs.instance.spotStrategy 13.0.0
 alicloud.ecs.instance.startTime 13.0.0

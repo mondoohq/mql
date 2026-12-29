@@ -362,6 +362,61 @@ func ecsNonRootLoginEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstanc
 	return opts.LoginAsNonRoot
 }
 
+// ecsMetadataTokensRequired maps the optional/required HttpTokens string to a
+// bool. Nil when the instance reports no metadata options, leaves the value
+// out, or returns a value that is neither, so the field reads null rather than
+// claiming that plain requests are accepted.
+func ecsMetadataTokensRequired(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceMetadataOptions) *bool {
+	if opts == nil || opts.HttpTokens == nil {
+		return nil
+	}
+	switch *opts.HttpTokens {
+	case "required":
+		return new(true)
+	case "optional":
+		return new(false)
+	default:
+		return nil
+	}
+}
+
+// ecsMetadataTagsEnabled reads InstanceMetadataTags, which uses the same
+// enabled/disabled strings as HttpEndpoint. Nil when the instance reports no
+// metadata options or leaves the value out.
+func ecsMetadataTagsEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceMetadataOptions) *bool {
+	if opts == nil {
+		return nil
+	}
+	return ecsMetadataEndpointEnabled(opts.InstanceMetadataTags)
+}
+
+// ecsOperationLockReasons collects the reasons an instance is locked, in the
+// order the API lists them and without repeats or empty entries.
+func ecsOperationLockReasons(locks *ecsclient.DescribeInstancesResponseBodyInstancesInstanceOperationLocks) []string {
+	res := []string{}
+	if locks == nil {
+		return res
+	}
+	for _, lock := range locks.LockReason {
+		if lock == nil || lock.LockReason == nil || *lock.LockReason == "" {
+			continue
+		}
+		if !slices.Contains(res, *lock.LockReason) {
+			res = append(res, *lock.LockReason)
+		}
+	}
+	return res
+}
+
+// ecsCpuThreadsPerCore reads ThreadsPerCore from an instance's CPU options.
+// Nil when the instance reports no CPU options or leaves the value out.
+func ecsCpuThreadsPerCore(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceCpuOptions) *int32 {
+	if opts == nil {
+		return nil
+	}
+	return opts.ThreadsPerCore
+}
+
 // ecsInstanceIpv6Addresses collects the IPv6 addresses assigned to the
 // instance's network interfaces, in the order the API lists them and without
 // repeats.
@@ -450,58 +505,63 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 	}
 
 	args := map[string]*llx.RawData{
-		"__id":                    llx.StringData(region + "/" + instanceId),
-		"instanceId":              llx.StringDataPtr(inst.InstanceId),
-		"instanceName":            llx.StringDataPtr(inst.InstanceName),
-		"description":             llx.StringDataPtr(inst.Description),
-		"status":                  llx.StringDataPtr(inst.Status),
-		"instanceType":            llx.StringDataPtr(inst.InstanceType),
-		"instanceTypeFamily":      llx.StringDataPtr(inst.InstanceTypeFamily),
-		"regionId":                llx.StringData(region),
-		"zoneId":                  llx.StringDataPtr(inst.ZoneId),
-		"cpu":                     llx.IntDataPtr(inst.Cpu),
-		"memory":                  llx.IntDataPtr(inst.Memory),
-		"osName":                  llx.StringDataPtr(inst.OSName),
-		"osNameEn":                llx.StringDataPtr(inst.OSNameEn),
-		"osType":                  llx.StringDataPtr(inst.OSType),
-		"hostName":                llx.StringDataPtr(inst.HostName),
-		"serialNumber":            llx.StringDataPtr(inst.SerialNumber),
-		"instanceChargeType":      llx.StringDataPtr(inst.InstanceChargeType),
-		"spotStrategy":            llx.StringDataPtr(inst.SpotStrategy),
-		"spotPriceLimit":          spotPriceLimit,
-		"spotDuration":            llx.IntDataPtr(inst.SpotDuration),
-		"internetChargeType":      llx.StringDataPtr(inst.InternetChargeType),
-		"internetMaxBandwidthIn":  llx.IntDataPtr(inst.InternetMaxBandwidthIn),
-		"internetMaxBandwidthOut": llx.IntDataPtr(inst.InternetMaxBandwidthOut),
-		"creationTime":            llx.TimeDataPtr(parseEcsTime(inst.CreationTime)),
-		"startTime":               llx.TimeDataPtr(parseEcsTime(inst.StartTime)),
-		"expiredTime":             llx.TimeDataPtr(parseEcsTime(inst.ExpiredTime)),
-		"autoReleaseTime":         llx.TimeDataPtr(parseEcsTime(inst.AutoReleaseTime)),
-		"stoppedMode":             llx.StringDataPtr(inst.StoppedMode),
-		"deploymentSetId":         llx.StringDataPtr(inst.DeploymentSetId),
-		"keyPairName":             llx.StringDataPtr(inst.KeyPairName),
-		"deletionProtection":      llx.BoolDataPtr(inst.DeletionProtection),
-		"ioOptimized":             llx.BoolDataPtr(inst.IoOptimized),
-		"gpuAmount":               llx.IntDataPtr(inst.GPUAmount),
-		"gpuSpec":                 llx.StringDataPtr(inst.GPUSpec),
-		"creditSpecification":     llx.StringDataPtr(inst.CreditSpecification),
-		"deviceAvailable":         llx.BoolDataPtr(inst.DeviceAvailable),
-		"localStorageAmount":      llx.IntDataPtr(inst.LocalStorageAmount),
-		"localStorageCapacity":    llx.IntDataPtr(inst.LocalStorageCapacity),
-		"resourceGroupId":         llx.StringDataPtr(inst.ResourceGroupId),
-		"networkType":             llx.StringDataPtr(inst.InstanceNetworkType),
-		"privateIpAddresses":      llx.ArrayData(llx.TArr2Raw(privateIps), types.String),
-		"publicIpAddresses":       llx.ArrayData(llx.TArr2Raw(publicIps), types.String),
-		"eipAddress":              llx.StringDataPtr(eip),
-		"tags":                    llx.MapData(ecsTagsToMap(tags), types.String),
-		"metadataEndpointEnabled": llx.BoolDataPtr(metadataEndpointEnabled),
-		"metadataHttpTokens":      llx.StringDataPtr(metadataHttpTokens),
-		"metadataHopLimit":        llx.IntDataPtr(metadataHopLimit),
-		"secureBootEnabled":       llx.BoolDataPtr(secureBootEnabled),
-		"nonRootLoginEnabled":     llx.BoolDataPtr(ecsNonRootLoginEnabled(inst.ImageOptions)),
-		"dedicatedHostId":         llx.StringDataPtr(dedicatedHostId),
-		"tenancy":                 llx.StringDataPtr(tenancy),
-		"ipv6Addresses":           llx.ArrayData(llx.TArr2Raw(ecsInstanceIpv6Addresses(inst.NetworkInterfaces)), types.String),
+		"__id":                     llx.StringData(region + "/" + instanceId),
+		"instanceId":               llx.StringDataPtr(inst.InstanceId),
+		"instanceName":             llx.StringDataPtr(inst.InstanceName),
+		"description":              llx.StringDataPtr(inst.Description),
+		"status":                   llx.StringDataPtr(inst.Status),
+		"instanceType":             llx.StringDataPtr(inst.InstanceType),
+		"instanceTypeFamily":       llx.StringDataPtr(inst.InstanceTypeFamily),
+		"regionId":                 llx.StringData(region),
+		"zoneId":                   llx.StringDataPtr(inst.ZoneId),
+		"cpu":                      llx.IntDataPtr(inst.Cpu),
+		"memory":                   llx.IntDataPtr(inst.Memory),
+		"osName":                   llx.StringDataPtr(inst.OSName),
+		"osNameEn":                 llx.StringDataPtr(inst.OSNameEn),
+		"osType":                   llx.StringDataPtr(inst.OSType),
+		"hostName":                 llx.StringDataPtr(inst.HostName),
+		"serialNumber":             llx.StringDataPtr(inst.SerialNumber),
+		"instanceChargeType":       llx.StringDataPtr(inst.InstanceChargeType),
+		"spotStrategy":             llx.StringDataPtr(inst.SpotStrategy),
+		"spotPriceLimit":           spotPriceLimit,
+		"spotDuration":             llx.IntDataPtr(inst.SpotDuration),
+		"internetChargeType":       llx.StringDataPtr(inst.InternetChargeType),
+		"internetMaxBandwidthIn":   llx.IntDataPtr(inst.InternetMaxBandwidthIn),
+		"internetMaxBandwidthOut":  llx.IntDataPtr(inst.InternetMaxBandwidthOut),
+		"creationTime":             llx.TimeDataPtr(parseEcsTime(inst.CreationTime)),
+		"startTime":                llx.TimeDataPtr(parseEcsTime(inst.StartTime)),
+		"expiredTime":              llx.TimeDataPtr(parseEcsTime(inst.ExpiredTime)),
+		"autoReleaseTime":          llx.TimeDataPtr(parseEcsTime(inst.AutoReleaseTime)),
+		"stoppedMode":              llx.StringDataPtr(inst.StoppedMode),
+		"deploymentSetId":          llx.StringDataPtr(inst.DeploymentSetId),
+		"keyPairName":              llx.StringDataPtr(inst.KeyPairName),
+		"deletionProtection":       llx.BoolDataPtr(inst.DeletionProtection),
+		"ioOptimized":              llx.BoolDataPtr(inst.IoOptimized),
+		"gpuAmount":                llx.IntDataPtr(inst.GPUAmount),
+		"gpuSpec":                  llx.StringDataPtr(inst.GPUSpec),
+		"creditSpecification":      llx.StringDataPtr(inst.CreditSpecification),
+		"deviceAvailable":          llx.BoolDataPtr(inst.DeviceAvailable),
+		"localStorageAmount":       llx.IntDataPtr(inst.LocalStorageAmount),
+		"localStorageCapacity":     llx.IntDataPtr(inst.LocalStorageCapacity),
+		"resourceGroupId":          llx.StringDataPtr(inst.ResourceGroupId),
+		"networkType":              llx.StringDataPtr(inst.InstanceNetworkType),
+		"privateIpAddresses":       llx.ArrayData(llx.TArr2Raw(privateIps), types.String),
+		"publicIpAddresses":        llx.ArrayData(llx.TArr2Raw(publicIps), types.String),
+		"eipAddress":               llx.StringDataPtr(eip),
+		"tags":                     llx.MapData(ecsTagsToMap(tags), types.String),
+		"metadataEndpointEnabled":  llx.BoolDataPtr(metadataEndpointEnabled),
+		"metadataHttpTokens":       llx.StringDataPtr(metadataHttpTokens),
+		"metadataHopLimit":         llx.IntDataPtr(metadataHopLimit),
+		"secureBootEnabled":        llx.BoolDataPtr(secureBootEnabled),
+		"nonRootLoginEnabled":      llx.BoolDataPtr(ecsNonRootLoginEnabled(inst.ImageOptions)),
+		"dedicatedHostId":          llx.StringDataPtr(dedicatedHostId),
+		"tenancy":                  llx.StringDataPtr(tenancy),
+		"ipv6Addresses":            llx.ArrayData(llx.TArr2Raw(ecsInstanceIpv6Addresses(inst.NetworkInterfaces)), types.String),
+		"metadataTokensRequired":   llx.BoolDataPtr(ecsMetadataTokensRequired(inst.MetadataOptions)),
+		"metadataTagsEnabled":      llx.BoolDataPtr(ecsMetadataTagsEnabled(inst.MetadataOptions)),
+		"operationLockReasons":     llx.ArrayData(llx.TArr2Raw(ecsOperationLockReasons(inst.OperationLocks)), types.String),
+		"cpuThreadsPerCore":        llx.IntDataPtr(ecsCpuThreadsPerCore(inst.CpuOptions)),
+		"spotInterruptionBehavior": llx.StringDataPtr(inst.SpotInterruptionBehavior),
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.ecs.instance", args)
