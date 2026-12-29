@@ -78,6 +78,7 @@ const (
 	ResourceAlicloudSlbBackendServer              string = "alicloud.slb.backendServer"
 	ResourceAlicloudRds                           string = "alicloud.rds"
 	ResourceAlicloudRdsInstance                   string = "alicloud.rds.instance"
+	ResourceAlicloudRdsInstanceAccount            string = "alicloud.rds.instance.account"
 	ResourceAlicloudRedis                         string = "alicloud.redis"
 	ResourceAlicloudRedisAiGateway                string = "alicloud.redis.aiGateway"
 	ResourceAlicloudRedisInstance                 string = "alicloud.redis.instance"
@@ -476,6 +477,10 @@ func init() {
 		"alicloud.rds.instance": {
 			Init:   initAlicloudRdsInstance,
 			Create: createAlicloudRdsInstance,
+		},
+		"alicloud.rds.instance.account": {
+			// to override args, implement: initAlicloudRdsInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudRdsInstanceAccount,
 		},
 		"alicloud.redis": {
 			// to override args, implement: initAlicloudRedis(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4394,6 +4399,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.rds.instance.readOnlyInstances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetReadOnlyInstances()).ToDataRes(types.Array(types.Resource("alicloud.rds.instance")))
+	},
+	"alicloud.rds.instance.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetAccounts()).ToDataRes(types.Array(types.Resource("alicloud.rds.instance.account")))
+	},
+	"alicloud.rds.instance.storageEncrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetStorageEncrypted()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.storageEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetStorageEncryptionKey()).ToDataRes(types.Resource("alicloud.kms.key"))
+	},
+	"alicloud.rds.instance.account.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetName()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.account.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetType()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.account.privileged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetPrivileged()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.account.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.account.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetDescription()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.account.privilegesExceeded": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetPrivilegesExceeded()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.account.databasePrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstanceAccount).GetDatabasePrivileges()).ToDataRes(types.Array(types.Dict))
 	},
 	"alicloud.redis.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRedis).GetInstances()).ToDataRes(types.Array(types.Resource("alicloud.redis.instance")))
@@ -15432,6 +15467,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.rds.instance.readOnlyInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRdsInstance).ReadOnlyInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.storageEncrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).StorageEncrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.storageEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).StorageEncryptionKey, ok = plugin.RawToTValue[*mqlAlicloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.rds.instance.account.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.privileged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).Privileged, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.privilegesExceeded": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).PrivilegesExceeded, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.account.databasePrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstanceAccount).DatabasePrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.redis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34403,6 +34482,9 @@ type mqlAlicloudRdsInstance struct {
 	MinorVersionAutoUpgradeEnabled   plugin.TValue[bool]
 	MaintenanceWindow                plugin.TValue[string]
 	ReadOnlyInstances                plugin.TValue[[]any]
+	Accounts                         plugin.TValue[[]any]
+	StorageEncrypted                 plugin.TValue[bool]
+	StorageEncryptionKey             plugin.TValue[*mqlAlicloudKmsKey]
 }
 
 // createAlicloudRdsInstance creates a new instance of this resource
@@ -35028,6 +35110,118 @@ func (c *mqlAlicloudRdsInstance) GetReadOnlyInstances() *plugin.TValue[[]any] {
 
 		return c.readOnlyInstances()
 	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.rds.instance", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetStorageEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.StorageEncrypted, func() (bool, error) {
+		return c.storageEncrypted()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetStorageEncryptionKey() *plugin.TValue[*mqlAlicloudKmsKey] {
+	return plugin.GetOrCompute[*mqlAlicloudKmsKey](&c.StorageEncryptionKey, func() (*mqlAlicloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.rds.instance", c.__id, "storageEncryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudKmsKey), nil
+			}
+		}
+
+		return c.storageEncryptionKey()
+	})
+}
+
+// mqlAlicloudRdsInstanceAccount for the alicloud.rds.instance.account resource
+type mqlAlicloudRdsInstanceAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAlicloudRdsInstanceAccountInternal it will be used here
+	Name               plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Privileged         plugin.TValue[bool]
+	Status             plugin.TValue[string]
+	Description        plugin.TValue[string]
+	PrivilegesExceeded plugin.TValue[bool]
+	DatabasePrivileges plugin.TValue[[]any]
+}
+
+// createAlicloudRdsInstanceAccount creates a new instance of this resource
+func createAlicloudRdsInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudRdsInstanceAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.rds.instance.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) MqlName() string {
+	return "alicloud.rds.instance.account"
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetPrivileged() *plugin.TValue[bool] {
+	return &c.Privileged
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetPrivilegesExceeded() *plugin.TValue[bool] {
+	return &c.PrivilegesExceeded
+}
+
+func (c *mqlAlicloudRdsInstanceAccount) GetDatabasePrivileges() *plugin.TValue[[]any] {
+	return &c.DatabasePrivileges
 }
 
 // mqlAlicloudRedis for the alicloud.redis resource
