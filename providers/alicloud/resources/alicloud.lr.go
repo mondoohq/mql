@@ -1939,6 +1939,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.instance.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetSecureBootEnabled()).ToDataRes(types.Bool)
 	},
+	"alicloud.ecs.instance.nonRootLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetNonRootLoginEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.ecs.instance.dedicatedHostId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetDedicatedHostId()).ToDataRes(types.String)
+	},
+	"alicloud.ecs.instance.tenancy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetTenancy()).ToDataRes(types.String)
+	},
+	"alicloud.ecs.instance.ipv6Addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetIpv6Addresses()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.ecs.instance.disks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetDisks()).ToDataRes(types.Array(types.Resource("alicloud.ecs.disk")))
+	},
+	"alicloud.ecs.instance.allDisksEncrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetAllDisksEncrypted()).ToDataRes(types.Bool)
+	},
 	"alicloud.ecs.instance.userData": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetUserData()).ToDataRes(types.String)
 	},
@@ -11863,6 +11881,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.ecs.instance.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsInstance).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.nonRootLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).NonRootLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.dedicatedHostId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).DedicatedHostId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.tenancy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).Tenancy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.ipv6Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).Ipv6Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ecs.instance.allDisksEncrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).AllDisksEncrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.ecs.instance.userData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26762,6 +26804,12 @@ type mqlAlicloudEcsInstance struct {
 	MetadataHttpTokens      plugin.TValue[string]
 	MetadataHopLimit        plugin.TValue[int64]
 	SecureBootEnabled       plugin.TValue[bool]
+	NonRootLoginEnabled     plugin.TValue[bool]
+	DedicatedHostId         plugin.TValue[string]
+	Tenancy                 plugin.TValue[string]
+	Ipv6Addresses           plugin.TValue[[]any]
+	Disks                   plugin.TValue[[]any]
+	AllDisksEncrypted       plugin.TValue[bool]
 	UserData                plugin.TValue[string]
 }
 
@@ -27112,6 +27160,44 @@ func (c *mqlAlicloudEcsInstance) GetMetadataHopLimit() *plugin.TValue[int64] {
 
 func (c *mqlAlicloudEcsInstance) GetSecureBootEnabled() *plugin.TValue[bool] {
 	return &c.SecureBootEnabled
+}
+
+func (c *mqlAlicloudEcsInstance) GetNonRootLoginEnabled() *plugin.TValue[bool] {
+	return &c.NonRootLoginEnabled
+}
+
+func (c *mqlAlicloudEcsInstance) GetDedicatedHostId() *plugin.TValue[string] {
+	return &c.DedicatedHostId
+}
+
+func (c *mqlAlicloudEcsInstance) GetTenancy() *plugin.TValue[string] {
+	return &c.Tenancy
+}
+
+func (c *mqlAlicloudEcsInstance) GetIpv6Addresses() *plugin.TValue[[]any] {
+	return &c.Ipv6Addresses
+}
+
+func (c *mqlAlicloudEcsInstance) GetDisks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Disks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.ecs.instance", c.__id, "disks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.disks()
+	})
+}
+
+func (c *mqlAlicloudEcsInstance) GetAllDisksEncrypted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllDisksEncrypted, func() (bool, error) {
+		return c.allDisksEncrypted()
+	})
 }
 
 func (c *mqlAlicloudEcsInstance) GetUserData() *plugin.TValue[string] {

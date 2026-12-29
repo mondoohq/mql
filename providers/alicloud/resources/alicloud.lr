@@ -1060,6 +1060,38 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // True when the instance boots only firmware and boot loaders signed by a
   // trusted key. Null when the instance reports no security options.
   secureBootEnabled bool
+  // Whether the instance logs in as a non-root user
+  //
+  // True when the instance uses the ecs-user account for logon instead of
+  // root, as set by the image it runs. Null when the instance reports no image
+  // options.
+  nonRootLoginEnabled bool
+  // ID of the dedicated host the instance runs on, for example dh-bp1234567890abcdef
+  //
+  // Empty or null when the instance runs on shared hardware.
+  dedicatedHostId string
+  // Dedicated host tenancy of the instance
+  //
+  // Either default, where the instance may run on shared hardware, or host,
+  // where it runs only on a dedicated host. Null when the instance reports no
+  // dedicated instance attributes.
+  tenancy string
+  // IPv6 addresses assigned to the network interfaces of the instance
+  ipv6Addresses []string
+  // Disks attached to the instance
+  //
+  // The system disk and every data disk, including a disk shared with other
+  // instances through multi-attach. For example
+  // `alicloud.ecs.instances.where(disks.any(encrypted == false))` lists the
+  // instances that keep data on an unencrypted disk.
+  disks() []alicloud.ecs.disk
+  // Whether every disk attached to the instance is encrypted
+  //
+  // False when at least one attached disk is not encrypted. Null when no
+  // attached disk is visible, or when a disk does not report its encryption
+  // state, so an instance whose disks could not be read never counts as
+  // encrypted.
+  allDisksEncrypted() bool
   // Startup script and cloud-init data supplied to the instance
   //
   // The user data as plain text, decoded from the base64 form the API returns.
