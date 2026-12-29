@@ -19,9 +19,12 @@ type mqlLinodeInstanceInternal struct {
 }
 
 // mqlLinodeInstanceInterfaceInternal marks a Linode interface, the only kind
-// a firewall attaches to directly.
+// a firewall attaches to directly, and keeps the ids of the VPC and subnet a
+// VPC interface is in, zero for any other interface.
 type mqlLinodeInstanceInterfaceInternal struct {
 	cacheLinodeInterface bool
+	cacheVpcId           int
+	cacheSubnetId        int
 }
 
 // cgnat is the shared address space of RFC 6598, which is not routable on
@@ -227,9 +230,13 @@ func (r *mqlLinodeInstance) interfaces() ([]any, error) {
 			return nil, classifyError(err, scopeLinodes)
 		}
 		for i := range ifaces {
-			res, err := r.newInterface(linodeInterfaceArgs(linodeID, &ifaces[i]), true)
+			in := &ifaces[i]
+			res, err := r.newInterface(linodeInterfaceArgs(linodeID, in), true)
 			if err != nil {
 				return nil, err
+			}
+			if in.VPC != nil {
+				res.cacheVpcId, res.cacheSubnetId = in.VPC.VPCID, in.VPC.SubnetID
 			}
 			out = append(out, res)
 		}
@@ -241,10 +248,12 @@ func (r *mqlLinodeInstance) interfaces() ([]any, error) {
 	}
 	for i := range configs {
 		for j := range configs[i].Interfaces {
-			res, err := r.newInterface(configInterfaceArgs(linodeID, configs[i].ID, &configs[i].Interfaces[j]), false)
+			in := &configs[i].Interfaces[j]
+			res, err := r.newInterface(configInterfaceArgs(linodeID, configs[i].ID, in), false)
 			if err != nil {
 				return nil, err
 			}
+			res.cacheVpcId, res.cacheSubnetId = derefInt(in.VPCID), derefInt(in.SubnetID)
 			out = append(out, res)
 		}
 	}
@@ -258,15 +267,17 @@ const maxInterfacePages = 100
 // listLinodeInterfaces reads the Linode interfaces of an instance. The API
 // reference documents the list under an `interfaces` key without paging,
 // while linodego v1.69.1 decodes the paged `data` envelope of every other
-// list and would read the documented answer as an empty list. Both shapes
-// are read here, and every page of a paged answer.
+// list and would read the documented answer as an empty list. An answer
+// with the `interfaces` key is the whole list; otherwise every page of the
+// `data` envelope is read.
 func listLinodeInterfaces(client *linodego.Client, linodeID int) ([]linodego.LinodeInterface, error) {
 	var out []linodego.LinodeInterface
 	for page := 1; page <= maxInterfacePages; page++ {
+		// Interfaces is a pointer to tell an absent key from an empty list.
 		var body struct {
-			Interfaces []linodego.LinodeInterface `json:"interfaces"`
-			Data       []linodego.LinodeInterface `json:"data"`
-			Pages      int                        `json:"pages"`
+			Interfaces *[]linodego.LinodeInterface `json:"interfaces"`
+			Data       []linodego.LinodeInterface  `json:"data"`
+			Pages      int                         `json:"pages"`
 		}
 		resp, err := client.R(ctx()).
 			SetResult(&body).
@@ -279,9 +290,14 @@ func listLinodeInterfaces(client *linodego.Client, linodeID int) ([]linodego.Lin
 		if resp.IsError() {
 			return nil, linodego.NewError(resp)
 		}
-		out = append(out, body.Interfaces...)
+		// The documented shape holds the whole list in one answer.
+		if page == 1 && body.Interfaces != nil {
+			return *body.Interfaces, nil
+		}
 		out = append(out, body.Data...)
-		if page >= body.Pages {
+		// A paged answer ends at its last page, or, when it does not say how
+		// many pages there are, at the first page without items.
+		if len(body.Data) == 0 || (body.Pages > 0 && page >= body.Pages) {
 			break
 		}
 	}
@@ -298,25 +314,23 @@ func (r *mqlLinodeInstance) newInterface(args map[string]*llx.RawData, linodeInt
 	return m, nil
 }
 
-// optID reports an absent or zero id as null.
-func optID(id *int) *llx.RawData {
-	if id == nil || *id == 0 {
-		return llx.NilData
+// derefInt reads an optional id, zero when it is absent.
+func derefInt(p *int) int {
+	if p == nil {
+		return 0
 	}
-	return llx.IntData(*id)
+	return *p
 }
 
 // linodeInterfaceArgs maps a Linode interface, whose purpose is the one of
 // `public`, `vpc` and `vlan` that is set.
 func linodeInterfaceArgs(linodeID int, in *linodego.LinodeInterface) map[string]*llx.RawData {
 	purpose := ""
-	vpcID, subnetID := llx.NilData, llx.NilData
 	vlanLabel, ipam := llx.NilData, llx.NilData
 	addrs, nat, ranges := []string{}, []string{}, []string{}
 	switch {
 	case in.VPC != nil:
 		purpose = string(linodego.InterfacePurposeVPC)
-		vpcID, subnetID = optID(&in.VPC.VPCID), optID(&in.VPC.SubnetID)
 		for _, a := range in.VPC.IPv4.Addresses {
 			addrs = append(addrs, a.Address)
 			if a.NAT1To1Address != nil && *a.NAT1To1Address != "" {
@@ -353,8 +367,6 @@ func linodeInterfaceArgs(linodeID int, in *linodego.LinodeInterface) map[string]
 		"active":           llx.BoolData(true),
 		"primary":          llx.BoolData(primary),
 		"macAddress":       optString(in.MACAddress),
-		"vpcId":            vpcID,
-		"subnetId":         subnetID,
 		"vlanLabel":        vlanLabel,
 		"ipamAddress":      ipam,
 		"ipv4Addresses":    strArrayData(addrs),
@@ -392,8 +404,6 @@ func configInterfaceArgs(linodeID, configID int, in *linodego.InstanceConfigInte
 		"active":           llx.BoolData(in.Active),
 		"primary":          llx.BoolData(in.Primary),
 		"macAddress":       llx.NilData,
-		"vpcId":            optID(in.VPCID),
-		"subnetId":         optID(in.SubnetID),
 		"vlanLabel":        vlanLabel,
 		"ipamAddress":      optString(in.IPAMAddress),
 		"ipv4Addresses":    strArrayData(addrs),

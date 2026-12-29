@@ -13,8 +13,12 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+// mqlLinodeDatabaseInternal keeps the ids of the fork source and of the VPC
+// and subnet the cluster is attached to, zero when it has none.
 type mqlLinodeDatabaseInternal struct {
 	cacheForkSourceID int
+	cacheVpcId        int
+	cacheSubnetId     int
 }
 
 // databases lists the managed database clusters of every engine. The list
@@ -34,6 +38,9 @@ func (r *mqlLinode) databases() ([]any, error) {
 		m := res.(*mqlLinodeDatabase)
 		if f := dbs[i].Fork; f != nil {
 			m.cacheForkSourceID = f.Source
+		}
+		if pn := dbs[i].PrivateNetwork; pn != nil {
+			m.cacheVpcId, m.cacheSubnetId = pn.VPCID, pn.SubnetID
 		}
 		out = append(out, m)
 	}
@@ -77,10 +84,6 @@ func databaseArgs(db *linodego.Database) map[string]*llx.RawData {
 	if allowList == nil {
 		allowList = []string{}
 	}
-	vpcID, subnetID := llx.NilData, llx.NilData
-	if pn := db.PrivateNetwork; pn != nil {
-		vpcID, subnetID = optID(&pn.VPCID), optID(&pn.SubnetID)
-	}
 	forkRestoredAt := llx.NilData
 	if db.Fork != nil {
 		forkRestoredAt = llx.TimeDataPtr(db.Fork.RestoreTime)
@@ -105,8 +108,6 @@ func databaseArgs(db *linodego.Database) map[string]*llx.RawData {
 		"members":                  llx.MapData(members, types.String),
 		"allowList":                strArrayData(allowList),
 		"allowsAnyAddress":         llx.BoolData(open),
-		"vpcId":                    vpcID,
-		"subnetId":                 subnetID,
 		"publicNetworkAccess":      llx.BoolData(public),
 		"internetReachable":        llx.BoolData(public && open),
 		"maintenanceFrequency":     optString(string(db.Updates.Frequency)),

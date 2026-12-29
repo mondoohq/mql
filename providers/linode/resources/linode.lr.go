@@ -466,12 +466,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.instance.interface.macAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeInstanceInterface).GetMacAddress()).ToDataRes(types.String)
 	},
-	"linode.instance.interface.vpcId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlLinodeInstanceInterface).GetVpcId()).ToDataRes(types.Int)
-	},
-	"linode.instance.interface.subnetId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlLinodeInstanceInterface).GetSubnetId()).ToDataRes(types.Int)
-	},
 	"linode.instance.interface.vlanLabel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeInstanceInterface).GetVlanLabel()).ToDataRes(types.String)
 	},
@@ -603,12 +597,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.database.allowsAnyAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeDatabase).GetAllowsAnyAddress()).ToDataRes(types.Bool)
-	},
-	"linode.database.vpcId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlLinodeDatabase).GetVpcId()).ToDataRes(types.Int)
-	},
-	"linode.database.subnetId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlLinodeDatabase).GetSubnetId()).ToDataRes(types.Int)
 	},
 	"linode.database.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeDatabase).GetPublicNetworkAccess()).ToDataRes(types.Bool)
@@ -1437,14 +1425,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeInstanceInterface).MacAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"linode.instance.interface.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlLinodeInstanceInterface).VpcId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
-	"linode.instance.interface.subnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlLinodeInstanceInterface).SubnetId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
 	"linode.instance.interface.vlanLabel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeInstanceInterface).VlanLabel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1631,14 +1611,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.database.allowsAnyAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeDatabase).AllowsAnyAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
-		return
-	},
-	"linode.database.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlLinodeDatabase).VpcId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
-		return
-	},
-	"linode.database.subnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlLinodeDatabase).SubnetId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"linode.database.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3240,8 +3212,6 @@ type mqlLinodeInstanceInterface struct {
 	Active           plugin.TValue[bool]
 	Primary          plugin.TValue[bool]
 	MacAddress       plugin.TValue[string]
-	VpcId            plugin.TValue[int64]
-	SubnetId         plugin.TValue[int64]
 	VlanLabel        plugin.TValue[string]
 	IpamAddress      plugin.TValue[string]
 	Ipv4Addresses    plugin.TValue[[]any]
@@ -3308,14 +3278,6 @@ func (c *mqlLinodeInstanceInterface) GetPrimary() *plugin.TValue[bool] {
 
 func (c *mqlLinodeInstanceInterface) GetMacAddress() *plugin.TValue[string] {
 	return &c.MacAddress
-}
-
-func (c *mqlLinodeInstanceInterface) GetVpcId() *plugin.TValue[int64] {
-	return &c.VpcId
-}
-
-func (c *mqlLinodeInstanceInterface) GetSubnetId() *plugin.TValue[int64] {
-	return &c.SubnetId
 }
 
 func (c *mqlLinodeInstanceInterface) GetVlanLabel() *plugin.TValue[string] {
@@ -3616,8 +3578,6 @@ type mqlLinodeDatabase struct {
 	Members                  plugin.TValue[map[string]any]
 	AllowList                plugin.TValue[[]any]
 	AllowsAnyAddress         plugin.TValue[bool]
-	VpcId                    plugin.TValue[int64]
-	SubnetId                 plugin.TValue[int64]
 	PublicNetworkAccess      plugin.TValue[bool]
 	InternetReachable        plugin.TValue[bool]
 	MaintenanceFrequency     plugin.TValue[string]
@@ -3731,14 +3691,6 @@ func (c *mqlLinodeDatabase) GetAllowList() *plugin.TValue[[]any] {
 
 func (c *mqlLinodeDatabase) GetAllowsAnyAddress() *plugin.TValue[bool] {
 	return &c.AllowsAnyAddress
-}
-
-func (c *mqlLinodeDatabase) GetVpcId() *plugin.TValue[int64] {
-	return &c.VpcId
-}
-
-func (c *mqlLinodeDatabase) GetSubnetId() *plugin.TValue[int64] {
-	return &c.SubnetId
 }
 
 func (c *mqlLinodeDatabase) GetPublicNetworkAccess() *plugin.TValue[bool] {

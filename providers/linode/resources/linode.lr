@@ -287,9 +287,9 @@ private linode.instance @defaults("id label region status") {
 
 // Network interface of a Linode compute instance
 //
-// A public, VPC or VLAN interface with its addresses, the VPC and subnet it
-// is in, the public addresses mapped 1:1 onto its VPC addresses, the ranges
-// routed to it, and the Cloud Firewalls attached to it.
+// A public, VPC or VLAN interface with its addresses, the public addresses
+// mapped 1:1 onto its VPC addresses, the ranges routed to it, and the Cloud
+// Firewalls attached to it.
 private linode.instance.interface @defaults("id purpose") {
   // Unique ID of the interface
   id int
@@ -313,10 +313,6 @@ private linode.instance.interface @defaults("id purpose") {
   primary bool
   // MAC address of the interface, null for an interface of a configuration profile
   macAddress string
-  // ID of the VPC the interface is in, null unless `purpose` is `vpc`
-  vpcId int
-  // ID of the VPC subnet the interface is in, null unless `purpose` is `vpc`
-  subnetId int
   // Label of the VLAN the interface is in, null unless `purpose` is `vlan`
   vlanLabel string
   // Address of the interface in the VLAN in CIDR notation, null when none is set
@@ -421,8 +417,8 @@ private linode.firewall.rule @defaults("direction action protocol ports") {
 //
 // A managed MySQL, PostgreSQL or Valkey cluster with its engine, version, region,
 // plan type, node count, status, hosts and port, disk encryption, the
-// addresses its access control list admits, the VPC it is attached to, the
-// maintenance window with pending updates, and the backup restore horizon.
+// addresses its access control list admits, whether it has an endpoint on
+// the public network, the maintenance window with pending updates, and the backup restore horizon.
 // `internetReachable` tells whether any address on the internet can connect.
 // Credentials are never read.
 private linode.database @defaults("id label engine version status") {
@@ -464,10 +460,6 @@ private linode.database @defaults("id label engine version status") {
   allowList []string
   // Whether the allow list admits every address, `0.0.0.0/0` or `::/0`
   allowsAnyAddress bool
-  // ID of the VPC the cluster is attached to, null when it is in no VPC
-  vpcId int
-  // ID of the VPC subnet the cluster is attached to, null when it is in no VPC
-  subnetId int
   // Whether the cluster has an endpoint on the public network
   //
   // True for a cluster in no VPC, and for a cluster in a VPC that keeps

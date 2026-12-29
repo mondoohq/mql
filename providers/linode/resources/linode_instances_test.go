@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linode/linodego"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -242,7 +243,7 @@ func checkLinodeInterfaces(t *testing.T, data []any) {
 	assert.Equal(t, "22:00:AB:CD:EF:01", pub.MacAddress.Data)
 	assert.Equal(t, []any{"172.30.0.50"}, pub.Ipv4Addresses.Data)
 	assert.Empty(t, pub.Nat1To1Addresses.Data)
-	assert.True(t, pub.VpcId.IsNull())
+	assert.Zero(t, pub.cacheVpcId, "a public interface keeps no VPC id")
 	assert.True(t, pub.VlanLabel.IsNull())
 
 	vlan := data[1].(*mqlLinodeInstanceInterface)
@@ -255,8 +256,8 @@ func checkLinodeInterfaces(t *testing.T, data []any) {
 	vpc := data[2].(*mqlLinodeInstanceInterface)
 	assert.Equal(t, "vpc", vpc.Purpose.Data)
 	assert.False(t, vpc.Primary.Data, "a default route that is set to false")
-	assert.Equal(t, int64(8765), vpc.VpcId.Data)
-	assert.Equal(t, int64(4321), vpc.SubnetId.Data)
+	assert.Equal(t, 8765, vpc.cacheVpcId)
+	assert.Equal(t, 4321, vpc.cacheSubnetId)
 	assert.Equal(t, []any{"192.168.22.3", "192.168.22.4"}, vpc.Ipv4Addresses.Data)
 	assert.Equal(t, []any{"172.30.0.60"}, vpc.Nat1To1Addresses.Data, "a null mapping is left out")
 	assert.Equal(t, []any{"192.168.22.16/28", "192.168.22.32/28"}, vpc.IpRanges.Data)
@@ -365,6 +366,69 @@ func TestListLinodeInterfacesStuckPaging(t *testing.T) {
 	assert.Equal(t, maxInterfacePages, n, "the walk stops at the page limit")
 }
 
+// interfaceListServer answers every request with what answer gives for the
+// requested page, and counts the requests.
+func interfaceListServer(t *testing.T, answer func(page int) string) (*linodego.Client, *int) {
+	t.Helper()
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		n++
+		page, _ := strconv.Atoi(req.URL.Query().Get("page"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answer(page)))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := connection.NewLinodeConnection(0, &inventory.Asset{}, &inventory.Config{
+		Options: map[string]string{connection.OPTION_TOKEN: "t", connection.OPTION_API_URL: srv.URL},
+	})
+	require.NoError(t, err)
+	return c.Client(), &n
+}
+
+func interfaceIDs(ifaces []linodego.LinodeInterface) []int {
+	out := []int{}
+	for _, i := range ifaces {
+		out = append(out, i.ID)
+	}
+	return out
+}
+
+// Synthetic: an answer that carries the list under both keys and announces
+// a second page; no target showed this.
+func TestListLinodeInterfacesBothKeys(t *testing.T) {
+	client, n := interfaceListServer(t, func(int) string {
+		return `{"interfaces":[{"id":1},{"id":2}],"data":[{"id":1},{"id":2}],"page":1,"pages":2}`
+	})
+	ifaces, err := listLinodeInterfaces(client, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2}, interfaceIDs(ifaces), "the list is not read twice from one answer")
+	assert.Equal(t, 1, *n, "an answer with the interfaces key is the whole list")
+}
+
+// Synthetic: an empty list under the interfaces key; no target showed this.
+func TestListLinodeInterfacesEmpty(t *testing.T) {
+	client, n := interfaceListServer(t, func(int) string { return `{"interfaces":[]}` })
+	ifaces, err := listLinodeInterfaces(client, 1)
+	require.NoError(t, err)
+	assert.Empty(t, ifaces)
+	assert.Equal(t, 1, *n)
+}
+
+// Synthetic: a paged answer that does not say how many pages there are; no
+// target showed this.
+func TestListLinodeInterfacesNoPageCount(t *testing.T) {
+	client, n := interfaceListServer(t, func(page int) string {
+		if page == 1 {
+			return `{"data":[{"id":1},{"id":2}],"page":1}`
+		}
+		return `{"data":[],"page":` + strconv.Itoa(page) + `}`
+	})
+	ifaces, err := listLinodeInterfaces(client, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 2}, interfaceIDs(ifaces))
+	assert.Equal(t, 2, *n, "the walk ends at the first page without items")
+}
+
 // Synthetic: a token without linodes:read_only on the interface list.
 func TestInstanceInterfacesRefused(t *testing.T) {
 	r, _ := testRoot(t, apiRoutes{
@@ -416,12 +480,13 @@ func TestInstanceConfigInterfaces(t *testing.T) {
 	assert.True(t, pub.MacAddress.IsNull())
 	assert.Empty(t, pub.Ipv4Addresses.Data)
 	assert.Empty(t, pub.IpRanges.Data, "a null range list is an empty list")
-	assert.True(t, pub.VpcId.IsNull())
+	assert.Zero(t, pub.cacheVpcId, "a null VPC id is kept as zero")
+	assert.Zero(t, pub.cacheSubnetId)
 
 	vpc := ifaces.Data[1].(*mqlLinodeInstanceInterface)
 	assert.Equal(t, "vpc", vpc.Purpose.Data)
-	assert.Equal(t, int64(111), vpc.VpcId.Data)
-	assert.Equal(t, int64(101), vpc.SubnetId.Data)
+	assert.Equal(t, 111, vpc.cacheVpcId)
+	assert.Equal(t, 101, vpc.cacheSubnetId)
 	assert.Equal(t, []any{"10.0.0.2"}, vpc.Ipv4Addresses.Data)
 	assert.Equal(t, []any{"203.0.113.2"}, vpc.Nat1To1Addresses.Data)
 	assert.Equal(t, []any{"10.0.0.64/26"}, vpc.IpRanges.Data)
