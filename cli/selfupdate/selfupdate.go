@@ -246,6 +246,16 @@ func updatePreflight(cfg Config) (binPath, binName, currentVersion string, ok bo
 	}
 
 	binName = platformBinaryName(cfg.BinaryName)
+
+	// The staged binary is run, so nobody but root and the current user may be
+	// able to change it. This covers the download as well: it goes to the same
+	// place. The callers show the error only for an explicit update, so it is
+	// logged too.
+	if err := checkPermissions(binPath, filepath.Join(binPath, binName)); err != nil {
+		log.Warn().Err(err).Msgf("self-update: skipping, %s stays at %s", cfg.BinaryName, currentVersion)
+		return "", "", "", false, err
+	}
+
 	return binPath, binName, currentVersion, true, nil
 }
 
