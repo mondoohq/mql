@@ -1132,8 +1132,8 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   cpuThreadsPerCore int
   // What happens to a preemptible instance when it is interrupted
   //
-  // One of Terminate, where the instance is released, or Stop, where it is
-  // stopped in economical mode and its disks are kept.
+  // Values include Terminate, where the instance is released, and Stop, where
+  // it is stopped in economical mode and its disks are kept.
   spotInterruptionBehavior string
 }
 
