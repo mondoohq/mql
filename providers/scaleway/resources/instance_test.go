@@ -6,6 +6,9 @@ package resources
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
 	instance "github.com/scaleway/scaleway-sdk-go/api/instance/v1"
@@ -245,4 +248,86 @@ func TestServerImage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, img)
 	assert.True(t, srv.Image.State&plugin.StateIsNull != 0)
+}
+
+// userDataClient is a client against an API that answers every request with
+// the given status and body, and records the paths it was asked for.
+func userDataClient(t *testing.T, status int, body string) (*scw.Client, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	paths := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	client, err := scw.NewClient(
+		scw.WithAuth("SCWXXXXXXXXXXXXXXXXX", "11111111-1111-1111-1111-111111111111"),
+		scw.WithAPIURL(srv.URL),
+		scw.WithHTTPClient(srv.Client()),
+	)
+	require.NoError(t, err)
+	return client, &paths
+}
+
+func TestListServerUserDataKeys(t *testing.T) {
+	// Synthetic: the answer shape of
+	// https://www.scaleway.com/en/developers/api/instance/ (user data of a server)
+	// with the keys out of order; no target showed this.
+	client, paths := userDataClient(t, http.StatusOK, `{"user_data": ["ssh-host-fingerprints", "cloud-init", "bootstrap"]}`)
+	keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "f6ed4b3a-ff8a-4a41-a0fe-9e8f3c9d2f10")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bootstrap", "cloud-init", "ssh-host-fingerprints"}, keys)
+	assert.True(t, hasCloudInitKey(keys))
+	// One call, for the key names only: the content of a key (a request
+	// below user_data/) is never asked for.
+	assert.Equal(t, []string{"GET /instance/v1/zones/fr-par-1/servers/f6ed4b3a-ff8a-4a41-a0fe-9e8f3c9d2f10/user_data"}, *paths)
+}
+
+func TestListServerUserDataKeysWithoutUserData(t *testing.T) {
+	// Synthetic: a server with no user data, answered as an empty list, as
+	// null and as an absent field; no target showed which one the API uses.
+	for _, body := range []string{`{"user_data": []}`, `{"user_data": null}`, `{}`} {
+		client, _ := userDataClient(t, http.StatusOK, body)
+		keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "srv-1")
+		require.NoError(t, err, body)
+		// An empty list, not nil: the field reads [] and not null.
+		assert.Equal(t, []string{}, keys, body)
+		assert.False(t, hasCloudInitKey(keys), body)
+	}
+}
+
+func TestListServerUserDataKeysRefused(t *testing.T) {
+	// Synthetic: the API refuses the listing. The error is classified and
+	// no key list comes back, so the presence predicate cannot be read as
+	// false from it; no target showed this.
+	client, _ := userDataClient(t, http.StatusForbidden, `{"type": "permissions_denied", "message": "insufficient permissions"}`)
+	keys, err := listServerUserDataKeys(instance.NewAPI(client), scw.ZoneFrPar1, "srv-1")
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.Nil(t, keys)
+}
+
+func TestUserDataKeyNames(t *testing.T) {
+	// Synthetic: a nil answer; no target showed this.
+	assert.Equal(t, []string{}, userDataKeyNames(nil))
+	// Synthetic: a repeated and an empty key name are dropped, the rest is
+	// sorted; no target showed this.
+	assert.Equal(t, []string{"a", "cloud-init"},
+		userDataKeyNames(&instance.ListServerUserDataResponse{UserData: []string{"cloud-init", "", "a", "cloud-init"}}))
+}
+
+func TestHasCloudInitKey(t *testing.T) {
+	// Synthetic: the key is present among others.
+	assert.True(t, hasCloudInitKey([]string{"bootstrap", "cloud-init"}))
+	// Synthetic: no keys at all, and a nil list.
+	assert.False(t, hasCloudInitKey([]string{}))
+	assert.False(t, hasCloudInitKey(nil))
+	// Synthetic: names that only resemble the key do not count; no target
+	// showed this.
+	assert.False(t, hasCloudInitKey([]string{"cloud-init-backup", "Cloud-Init", "cloud_init"}))
 }

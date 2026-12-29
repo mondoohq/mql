@@ -887,6 +887,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"scaleway.instance.server.privateNetworks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceServer).GetPrivateNetworks()).ToDataRes(types.Array(types.Resource("scaleway.vpc.privateNetwork")))
 	},
+	"scaleway.instance.server.userDataKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceServer).GetUserDataKeys()).ToDataRes(types.Array(types.String))
+	},
+	"scaleway.instance.server.hasCloudInitUserData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlScalewayInstanceServer).GetHasCloudInitUserData()).ToDataRes(types.Bool)
+	},
 	"scaleway.instance.securityGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlScalewayInstanceSecurityGroup).GetId()).ToDataRes(types.String)
 	},
@@ -3523,6 +3529,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"scaleway.instance.server.privateNetworks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlScalewayInstanceServer).PrivateNetworks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.server.userDataKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceServer).UserDataKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"scaleway.instance.server.hasCloudInitUserData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlScalewayInstanceServer).HasCloudInitUserData, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"scaleway.instance.securityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8182,30 +8196,32 @@ type mqlScalewayInstanceServer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlScalewayInstanceServerInternal
-	Id                plugin.TValue[string]
-	Name              plugin.TValue[string]
-	Zone              plugin.TValue[string]
-	Type              plugin.TValue[string]
-	State             plugin.TValue[string]
-	StateDetail       plugin.TValue[string]
-	Hostname          plugin.TValue[string]
-	Arch              plugin.TValue[string]
-	BootType          plugin.TValue[string]
-	Protected         plugin.TValue[bool]
-	DynamicIpRequired plugin.TValue[bool]
-	EndOfService      plugin.TValue[bool]
-	ImageId           plugin.TValue[string]
-	ImageName         plugin.TValue[string]
-	Image             plugin.TValue[*mqlScalewayInstanceImage]
-	Tags              plugin.TValue[[]any]
-	CreatedAt         plugin.TValue[*time.Time]
-	UpdatedAt         plugin.TValue[*time.Time]
-	Project           plugin.TValue[*mqlScalewayProject]
-	SecurityGroup     plugin.TValue[*mqlScalewayInstanceSecurityGroup]
-	PublicIps         plugin.TValue[[]any]
-	Volumes           plugin.TValue[[]any]
-	BlockVolumes      plugin.TValue[[]any]
-	PrivateNetworks   plugin.TValue[[]any]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Zone                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	State                plugin.TValue[string]
+	StateDetail          plugin.TValue[string]
+	Hostname             plugin.TValue[string]
+	Arch                 plugin.TValue[string]
+	BootType             plugin.TValue[string]
+	Protected            plugin.TValue[bool]
+	DynamicIpRequired    plugin.TValue[bool]
+	EndOfService         plugin.TValue[bool]
+	ImageId              plugin.TValue[string]
+	ImageName            plugin.TValue[string]
+	Image                plugin.TValue[*mqlScalewayInstanceImage]
+	Tags                 plugin.TValue[[]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Project              plugin.TValue[*mqlScalewayProject]
+	SecurityGroup        plugin.TValue[*mqlScalewayInstanceSecurityGroup]
+	PublicIps            plugin.TValue[[]any]
+	Volumes              plugin.TValue[[]any]
+	BlockVolumes         plugin.TValue[[]any]
+	PrivateNetworks      plugin.TValue[[]any]
+	UserDataKeys         plugin.TValue[[]any]
+	HasCloudInitUserData plugin.TValue[bool]
 }
 
 // createScalewayInstanceServer creates a new instance of this resource
@@ -8417,6 +8433,18 @@ func (c *mqlScalewayInstanceServer) GetPrivateNetworks() *plugin.TValue[[]any] {
 		}
 
 		return c.privateNetworks()
+	})
+}
+
+func (c *mqlScalewayInstanceServer) GetUserDataKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserDataKeys, func() ([]any, error) {
+		return c.userDataKeys()
+	})
+}
+
+func (c *mqlScalewayInstanceServer) GetHasCloudInitUserData() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCloudInitUserData, func() (bool, error) {
+		return c.hasCloudInitUserData()
 	})
 }
 
