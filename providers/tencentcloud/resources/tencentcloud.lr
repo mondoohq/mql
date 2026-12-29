@@ -1203,7 +1203,7 @@ tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   secretsEncryptionEnabled() bool
   // State of the encryption of Kubernetes secrets at rest
   //
-  // One of Opening, Opened, Closing, or Closed.
+  // Values include Opening, Opened, Closing, and Closed.
   secretsEncryptionStatus() string
   // Issuer of the service account tokens of the API server
   serviceAccountIssuer() string
