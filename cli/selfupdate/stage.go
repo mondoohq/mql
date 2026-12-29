@@ -80,7 +80,7 @@ func newerLocalBinary(binPath, binName, currentVersion string) (*Staged, error) 
 // The download is unpacked and started once with "version" in a directory of
 // its own. Only a binary that runs and reports the version the manifest named
 // replaces the one in the bin path, so a broken release leaves the previous
-// update in place.
+// update in place. It always installs as with Config.StrictInstall.
 func Stage(ctx context.Context, cfg Config, skip func(version string) bool) (*Staged, error) {
 	binPath, binName, currentVersion, ok, err := updatePreflight(cfg)
 	if err != nil || !ok {
@@ -122,7 +122,7 @@ func Stage(ctx context.Context, cfg Config, skip func(version string) bool) (*St
 		Str("current", currentVersion).
 		Str("latest", release.Version).
 		Msgf("new version of %s available, downloading", cfg.BinaryName)
-	downloaded, err := downloadAndInstall(ctx, release, tmpDir, cfg.BinaryName)
+	downloaded, err := downloadAndInstall(ctx, release, tmpDir, cfg.BinaryName, true)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to download update")
 	}

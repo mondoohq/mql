@@ -69,9 +69,32 @@ func writeExtracted(destFile string, r io.Reader) (err error) {
 	return nil
 }
 
+// writeInPlace writes r over destFile. It is how CheckAndUpdate installs unless
+// strict installs are on.
+func writeInPlace(destFile string, r io.Reader) error {
+	f, err := os.Create(destFile)
+	if err != nil {
+		return errors.Wrap(err, "failed to create destination file")
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		f.Close()
+		return errors.Wrap(err, "failed to extract file contents")
+	}
+	f.Close()
+	return nil
+}
+
+// extractWriter returns the function that writes an extracted file.
+func extractWriter(strict bool) func(destFile string, r io.Reader) error {
+	if strict {
+		return writeExtracted
+	}
+	return writeInPlace
+}
+
 // extractTarGz extracts a tar.gz archive and returns the name of the target binary.
 // The targetBinary parameter is the base name without extension (e.g., "cnspec", "mql").
-func extractTarGz(reader io.Reader, destPath string, targetBinary string) (string, error) {
+func extractTarGz(reader io.Reader, destPath string, targetBinary string, strict bool) (string, error) {
 	gzReader, err := gzip.NewReader(reader)
 	if err != nil {
 		return "", errors.Wrap(err, "failed to create gzip reader")
@@ -112,7 +135,7 @@ func extractTarGz(reader io.Reader, destPath string, targetBinary string) (strin
 		destFile := filepath.Join(destPath, baseName)
 		log.Debug().Str("name", baseName).Str("dest", destFile).Msg("self-update: extracting file")
 
-		if err := writeExtracted(destFile, tarReader); err != nil {
+		if err := extractWriter(strict)(destFile, tarReader); err != nil {
 			return "", err
 		}
 
@@ -132,7 +155,7 @@ func extractTarGz(reader io.Reader, destPath string, targetBinary string) (strin
 // extractZip extracts a zip archive and returns the name of the target binary.
 // The targetBinary parameter is the base name without extension (e.g., "cnspec", "mql").
 // Note: zip requires random access, so we need the file path, not just a reader.
-func extractZip(reader io.Reader, destPath string, archivePath string, targetBinary string) (string, error) {
+func extractZip(reader io.Reader, destPath string, archivePath string, targetBinary string, strict bool) (string, error) {
 	// For zip, we need to use the file path because zip requires random access
 	zipReader, err := zip.OpenReader(archivePath)
 	if err != nil {
@@ -171,7 +194,7 @@ func extractZip(reader io.Reader, destPath string, archivePath string, targetBin
 			return "", errors.Wrap(err, "failed to open file in archive")
 		}
 
-		err = writeExtracted(destFile, rc)
+		err = extractWriter(strict)(destFile, rc)
 		rc.Close()
 		if err != nil {
 			return "", err

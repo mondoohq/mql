@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -101,7 +102,7 @@ func TestDownloadRejectsNonUrlTarget(t *testing.T) {
 	// the guard has to be at the download, not at selection.
 	require.NotNil(t, getPlatformFile(rel, "cnspec"))
 
-	_, err := downloadAndInstall(context.Background(), rel, t.TempDir(), "cnspec")
+	_, err := downloadAndInstall(context.Background(), rel, t.TempDir(), "cnspec", false)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no download url")
 	assert.Contains(t, err.Error(), name)
@@ -133,8 +134,7 @@ func TestSelectionDoesNotConstrainTheDownloadUrl(t *testing.T) {
 }
 
 // TestDownloadVerifiesTheChecksum covers the only integrity check an update has
-// beyond TLS. A manifest entry without a hash is refused, not installed
-// unchecked.
+// beyond TLS. A strict install refuses a manifest entry without a hash.
 func TestDownloadVerifiesTheChecksum(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the archive served here is a tar.gz")
@@ -150,38 +150,83 @@ func TestDownloadVerifiesTheChecksum(t *testing.T) {
 	defer srv.Close()
 
 	name := "mql_13.38.1_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
-	install := func(t *testing.T, hash string) (string, error) {
+	install := func(t *testing.T, hash string, strict bool) (string, error) {
 		dest := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dest, "mql"), []byte("old"), 0o755))
 		_, err := downloadAndInstall(context.Background(), &Release{
 			Version: "13.38.1",
 			Files:   []ReleaseFile{{Filename: name, Url: srv.URL + "/" + name, Hash: hash}},
-		}, dest, "mql")
+		}, dest, "mql", strict)
 		content, readErr := os.ReadFile(filepath.Join(dest, "mql"))
 		require.NoError(t, readErr)
 		return string(content), err
 	}
 
 	t.Run("matching", func(t *testing.T) {
-		content, err := install(t, good)
+		content, err := install(t, good, true)
 		require.NoError(t, err)
 		assert.Equal(t, "new", content)
 	})
 	t.Run("matching, upper case", func(t *testing.T) {
-		content, err := install(t, strings.ToUpper(good))
+		content, err := install(t, strings.ToUpper(good), true)
 		require.NoError(t, err)
 		assert.Equal(t, "new", content)
 	})
 	t.Run("different", func(t *testing.T) {
-		content, err := install(t, strings.Repeat("0", 64))
-		require.ErrorContains(t, err, "checksum mismatch")
-		assert.Equal(t, "old", content)
+		for _, strict := range []bool{false, true} {
+			content, err := install(t, strings.Repeat("0", 64), strict)
+			require.ErrorContains(t, err, "checksum mismatch")
+			assert.Equal(t, "old", content)
+		}
+	})
+	t.Run("missing, installed by default", func(t *testing.T) {
+		content, err := install(t, "", false)
+		require.NoError(t, err)
+		assert.Equal(t, "new", content)
 	})
 	t.Run("missing, refused before the download", func(t *testing.T) {
 		before := requests
-		content, err := install(t, "")
+		content, err := install(t, "", true)
 		require.ErrorContains(t, err, "no checksum")
 		assert.Equal(t, "old", content)
 		assert.Equal(t, before, requests)
 	})
+}
+
+// Strict installs are opt-in: without the option or the variable, CheckAndUpdate
+// goes on to download a release that has no checksum. The download fails here, so
+// nothing is installed or started.
+func TestCheckAndUpdateStrictInstallIsOptIn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		option bool
+		env    string
+		want   string
+	}{
+		"default":          {false, "", "download failed with status"},
+		"variable off":     {false, "false", "download failed with status"},
+		"on by variable":   {false, "true", "no checksum"},
+		"on by the option": {true, "", "no checksum"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, _ := stageServer(t, "1.1.0", script("1.1.0"))
+			t.Setenv(EnvAutoUpdateStrict, tc.env)
+			file := "tool_1.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+			var srv *httptest.Server
+			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/latest.json" {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(Release{Name: "tool", Version: "1.1.0", Files: []ReleaseFile{
+					{Filename: file, Url: srv.URL + "/" + file},
+				}})
+			}))
+			defer srv.Close()
+			cfg.ReleaseURL, cfg.StrictInstall = srv.URL+"/latest.json", tc.option
+
+			updated, err := CheckAndUpdate(cfg)
+			require.ErrorContains(t, err, tc.want)
+			assert.False(t, updated)
+		})
+	}
 }

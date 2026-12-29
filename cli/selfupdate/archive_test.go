@@ -96,9 +96,9 @@ func TestExtractRefusesAnOversizedFile(t *testing.T) {
 	installed := filepath.Join(dest, "mql")
 	require.NoError(t, os.WriteFile(installed, []byte("old"), 0o755))
 
-	_, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("9 bytes!!")})), dest, "mql")
+	_, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("9 bytes!!")})), dest, "mql", true)
 	require.ErrorContains(t, err, "larger than 8 bytes")
-	_, err = extractZip(nil, dest, zipFile(t, map[string][]byte{"mql": []byte("9 bytes!!")}), "mql")
+	_, err = extractZip(nil, dest, zipFile(t, map[string][]byte{"mql": []byte("9 bytes!!")}), "mql", true)
 	require.ErrorContains(t, err, "larger than 8 bytes")
 
 	got, err := os.ReadFile(installed)
@@ -106,7 +106,7 @@ func TestExtractRefusesAnOversizedFile(t *testing.T) {
 	assert.Equal(t, "old", string(got))
 	assert.Equal(t, []string{"mql"}, dirNames(t, dest), "no temporary file is left behind")
 
-	_, err = extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("8 bytes!")})), dest, "mql")
+	_, err = extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"mql": []byte("8 bytes!")})), dest, "mql", true)
 	require.NoError(t, err, "a file of exactly the limit is extracted")
 }
 
@@ -114,7 +114,7 @@ func TestExtractZipReplacesTheInstalledBinary(t *testing.T) {
 	dest := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dest, "mql.exe"), []byte("old"), 0o755))
 
-	name, err := extractZip(nil, dest, zipFile(t, map[string][]byte{"mql.exe": []byte("new"), "README.md": []byte("x")}), "mql")
+	name, err := extractZip(nil, dest, zipFile(t, map[string][]byte{"mql.exe": []byte("new"), "README.md": []byte("x")}), "mql", true)
 	require.NoError(t, err)
 	assert.Equal(t, "mql.exe", name)
 

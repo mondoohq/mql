@@ -36,7 +36,7 @@ func TestExtractReplacesARunningBinary(t *testing.T) {
 		_ = cmd.Wait()
 	})
 
-	name, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"sleep": []byte("new")})), dest, "sleep")
+	name, err := extractTarGz(bytes.NewReader(tarGz(t, map[string][]byte{"sleep": []byte("new")})), dest, "sleep", true)
 	require.NoError(t, err)
 	assert.Equal(t, "sleep", name)
 
