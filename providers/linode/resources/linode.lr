@@ -16,8 +16,8 @@ option root = "linode"
 // personal access tokens of that user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
 // volumes, the account's own StackScripts, managed databases, VPCs with
-// their subnets, DNS domains, and a bounded window of recent account events
-// are queryable here.
+// their subnets, DNS domains, a bounded window of recent account events, and
+// the login history of the account's users are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -59,6 +59,12 @@ linode @root {
   // whole history on every scan. When the window holds more than 500
   // events, the oldest are left out and the scan logs a warning.
   events() []linode.event
+  // Logins to the account by any of its users
+  //
+  // The login history the Linode API keeps for the account, with the user,
+  // the source IP address and whether the attempt succeeded. The API decides
+  // how far back the history goes.
+  logins() []linode.login
 }
 
 // Linode account and its account-wide settings
@@ -1153,4 +1159,34 @@ private linode.event @defaults("action username createdAt") {
   //
   // A dict with `id`, `label`, `type` and `url`, null when there is none.
   secondaryEntity dict
+}
+
+// Linode account login
+//
+// A login attempt by a user of the account, with the user, the source IP
+// address, when it happened, whether it succeeded, and whether the user was
+// restricted at that time. A login from an unexpected address or a run of
+// failed attempts for one user can be found here.
+private linode.login @defaults("username ip successful createdAt") {
+  // Unique ID of the login
+  id int
+  // Username of the user who attempted the login
+  //
+  // Kept for users that were deleted since; `user` resolves a current user.
+  username string
+  // User who attempted the login
+  //
+  // Null for users no longer on the account.
+  user() linode.user
+  // IP address the login came from
+  ip string
+  // When the login was attempted
+  createdAt time
+  // Whether the login succeeded
+  //
+  // True for the API status `successful`, false for `failed`, null for any
+  // other status.
+  successful bool
+  // Whether the user was a restricted user when attempting the login
+  restricted bool
 }
