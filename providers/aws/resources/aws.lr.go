@@ -3626,7 +3626,7 @@ func init() {
 			Create: createAwsRoute53KeySigningKey,
 		},
 		"aws.route53.domain": {
-			// to override args, implement: initAwsRoute53Domain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsRoute53Domain,
 			Create: createAwsRoute53Domain,
 		},
 		"aws.route53.domain.dnssecKey": {
@@ -5002,7 +5002,7 @@ func init() {
 			Create: createAwsGlueCrawler,
 		},
 		"aws.glue.job": {
-			// to override args, implement: initAwsGlueJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsGlueJob,
 			Create: createAwsGlueJob,
 		},
 		"aws.glue.catalogExportEncryption": {
@@ -5042,7 +5042,7 @@ func init() {
 			Create: createAwsElasticbeanstalkApplicationVersion,
 		},
 		"aws.elasticbeanstalk.environment": {
-			// to override args, implement: initAwsElasticbeanstalkEnvironment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initAwsElasticbeanstalkEnvironment,
 			Create: createAwsElasticbeanstalkEnvironment,
 		},
 		"aws.rds.proxy": {
@@ -25278,6 +25278,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetAbuseContactEmail()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53Domain).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.route53.domain.dnssecKey.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53DomainDnssecKey).GetId()).ToDataRes(types.String)
@@ -78626,6 +78629,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Domain).AbuseContactEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53Domain).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.route53.domain.dnssecKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -188478,6 +188485,7 @@ type mqlAwsRoute53Domain struct {
 	Nameservers       plugin.TValue[[]any]
 	RegistrarName     plugin.TValue[string]
 	AbuseContactEmail plugin.TValue[string]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createAwsRoute53Domain creates a new instance of this resource
@@ -188606,6 +188614,12 @@ func (c *mqlAwsRoute53Domain) GetRegistrarName() *plugin.TValue[string] {
 func (c *mqlAwsRoute53Domain) GetAbuseContactEmail() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AbuseContactEmail, func() (string, error) {
 		return c.abuseContactEmail()
+	})
+}
+
+func (c *mqlAwsRoute53Domain) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
 	})
 }
 
