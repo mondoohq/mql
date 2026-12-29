@@ -377,6 +377,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
 	},
+	"openai.archivedProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetArchivedProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
+	},
 	"openai.users": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetUsers()).ToDataRes(types.Array(types.Resource("openai.organizationUser")))
 	},
@@ -2394,6 +2397,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.archivedProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ArchivedProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5265,6 +5272,7 @@ type mqlOpenai struct {
 	FineTuningJobs                            plugin.TValue[[]any]
 	VectorStores                              plugin.TValue[[]any]
 	Projects                                  plugin.TValue[[]any]
+	ArchivedProjects                          plugin.TValue[[]any]
 	Users                                     plugin.TValue[[]any]
 	Invites                                   plugin.TValue[[]any]
 	AuditLogs                                 plugin.TValue[[]any]
@@ -5452,6 +5460,22 @@ func (c *mqlOpenai) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlOpenai) GetArchivedProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ArchivedProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "archivedProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.archivedProjects()
 	})
 }
 

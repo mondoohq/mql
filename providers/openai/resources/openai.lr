@@ -36,7 +36,15 @@ openai @defaults("organization") @maturity("preview") @root {
   // Vector stores
   vectorStores() []openai.vectorStore
   // Projects in the organization
+  //
+  // Leaves out archived projects, which archivedProjects lists.
   projects() []openai.project
+  // Archived projects in the organization (requires admin API key)
+  //
+  // Projects that have been archived, which the projects field leaves out.
+  // Query their apiKeys and serviceAccounts to find credentials that
+  // outlived the project.
+  archivedProjects() []openai.project
   // Organization users (requires admin API key)
   users() []openai.organizationUser
   // Pending invites (requires admin API key)
