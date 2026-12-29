@@ -729,6 +729,27 @@ private scaleway.vpc @defaults("name region isDefault") {
   project() scaleway.project
   // Private Networks in the VPC
   privateNetworks() []scaleway.vpc.privateNetwork
+  // IPv4 Network ACL rules, in evaluation order
+  //
+  // The stateless rules that filter IPv4 traffic routed between the VPC's Private Networks. Each rule has
+  // protocol (ANY, TCP, UDP, or ICMP), source and destination (CIDR ranges), sourcePortLow, sourcePortHigh,
+  // destinationPortLow and destinationPortHigh (inclusive port ranges), action (accept or drop), and
+  // description. Traffic that no rule matches gets aclIpv4DefaultPolicy. The values are reported as the API
+  // returns them; whether a rule set leaves traffic unrestricted is not evaluated.
+  aclIpv4Rules() []dict
+  // Policy for IPv4 traffic that no Network ACL rule matches
+  //
+  // Either accept or drop. Empty when the API does not report a policy.
+  aclIpv4DefaultPolicy() string
+  // IPv6 Network ACL rules, in evaluation order
+  //
+  // The stateless rules that filter IPv6 traffic routed between the VPC's Private Networks, with the same
+  // keys as aclIpv4Rules. Traffic that no rule matches gets aclIpv6DefaultPolicy.
+  aclIpv6Rules() []dict
+  // Policy for IPv6 traffic that no Network ACL rule matches
+  //
+  // Either accept or drop. Empty when the API does not report a policy.
+  aclIpv6DefaultPolicy() string
 }
 
 // Scaleway Private Network

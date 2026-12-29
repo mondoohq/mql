@@ -6,7 +6,7 @@ login and security settings, its projects, IAM users (with MFA status), API key
 metadata, applications, groups and policies, the Instance servers, security
 groups, flexible IPs, volumes and snapshots, the Public Gateways and the load
 balancers (frontends, backends, certificates) and Redis clusters of every zone,
-and the Object Storage buckets, Container Registry namespaces and images, VPCs,
+and the Object Storage buckets, Container Registry namespaces and images, VPCs and their Network ACLs,
 Private Networks, Kubernetes Kapsule clusters and pools, and managed PostgreSQL
 and MySQL instances of every region.
 
