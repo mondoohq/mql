@@ -16,28 +16,32 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceLinode                    string = "linode"
-	ResourceLinodeAccount             string = "linode.account"
-	ResourceLinodeUser                string = "linode.user"
-	ResourceLinodeUserGrant           string = "linode.user.grant"
-	ResourceLinodeToken               string = "linode.token"
-	ResourceLinodeInstance            string = "linode.instance"
-	ResourceLinodeInstanceInterface   string = "linode.instance.interface"
-	ResourceLinodeFirewall            string = "linode.firewall"
-	ResourceLinodeFirewallRule        string = "linode.firewall.rule"
-	ResourceLinodeDatabase            string = "linode.database"
-	ResourceLinodeVpc                 string = "linode.vpc"
-	ResourceLinodeVpcSubnet           string = "linode.vpc.subnet"
-	ResourceLinodeLkeCluster          string = "linode.lkeCluster"
-	ResourceLinodeLkeClusterNodePool  string = "linode.lkeCluster.nodePool"
-	ResourceLinodeNodeBalancer        string = "linode.nodeBalancer"
-	ResourceLinodeNodeBalancerConfig  string = "linode.nodeBalancer.config"
-	ResourceLinodeObjectStorageBucket string = "linode.objectStorageBucket"
-	ResourceLinodeObjectStorageKey    string = "linode.objectStorageKey"
-	ResourceLinodeVolume              string = "linode.volume"
-	ResourceLinodeDomain              string = "linode.domain"
-	ResourceLinodeDomainRecord        string = "linode.domain.record"
-	ResourceLinodeEvent               string = "linode.event"
+	ResourceLinode                     string = "linode"
+	ResourceLinodeAccount              string = "linode.account"
+	ResourceLinodeUser                 string = "linode.user"
+	ResourceLinodeUserGrant            string = "linode.user.grant"
+	ResourceLinodeProfile              string = "linode.profile"
+	ResourceLinodeProfileTrustedDevice string = "linode.profile.trustedDevice"
+	ResourceLinodeProfileAuthorizedApp string = "linode.profile.authorizedApp"
+	ResourceLinodeProfileSshKey        string = "linode.profile.sshKey"
+	ResourceLinodeToken                string = "linode.token"
+	ResourceLinodeInstance             string = "linode.instance"
+	ResourceLinodeInstanceInterface    string = "linode.instance.interface"
+	ResourceLinodeFirewall             string = "linode.firewall"
+	ResourceLinodeFirewallRule         string = "linode.firewall.rule"
+	ResourceLinodeDatabase             string = "linode.database"
+	ResourceLinodeVpc                  string = "linode.vpc"
+	ResourceLinodeVpcSubnet            string = "linode.vpc.subnet"
+	ResourceLinodeLkeCluster           string = "linode.lkeCluster"
+	ResourceLinodeLkeClusterNodePool   string = "linode.lkeCluster.nodePool"
+	ResourceLinodeNodeBalancer         string = "linode.nodeBalancer"
+	ResourceLinodeNodeBalancerConfig   string = "linode.nodeBalancer.config"
+	ResourceLinodeObjectStorageBucket  string = "linode.objectStorageBucket"
+	ResourceLinodeObjectStorageKey     string = "linode.objectStorageKey"
+	ResourceLinodeVolume               string = "linode.volume"
+	ResourceLinodeDomain               string = "linode.domain"
+	ResourceLinodeDomainRecord         string = "linode.domain.record"
+	ResourceLinodeEvent                string = "linode.event"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -59,6 +63,22 @@ func init() {
 		"linode.user.grant": {
 			// to override args, implement: initLinodeUserGrant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeUserGrant,
+		},
+		"linode.profile": {
+			Init:   initLinodeProfile,
+			Create: createLinodeProfile,
+		},
+		"linode.profile.trustedDevice": {
+			// to override args, implement: initLinodeProfileTrustedDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeProfileTrustedDevice,
+		},
+		"linode.profile.authorizedApp": {
+			// to override args, implement: initLinodeProfileAuthorizedApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeProfileAuthorizedApp,
+		},
+		"linode.profile.sshKey": {
+			// to override args, implement: initLinodeProfileSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeProfileSshKey,
 		},
 		"linode.token": {
 			// to override args, implement: initLinodeToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -211,6 +231,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.tokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetTokens()).ToDataRes(types.Array(types.Resource("linode.token")))
+	},
+	"linode.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinode).GetProfile()).ToDataRes(types.Resource("linode.profile"))
 	},
 	"linode.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetInstances()).ToDataRes(types.Array(types.Resource("linode.instance")))
@@ -367,6 +390,99 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.user.grant.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeUserGrant).GetVpc()).ToDataRes(types.Resource("linode.vpc"))
+	},
+	"linode.profile.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetUsername()).ToDataRes(types.String)
+	},
+	"linode.profile.email": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetEmail()).ToDataRes(types.String)
+	},
+	"linode.profile.restricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetRestricted()).ToDataRes(types.Bool)
+	},
+	"linode.profile.twoFactorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetTwoFactorEnabled()).ToDataRes(types.Bool)
+	},
+	"linode.profile.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"linode.profile.hasVerifiedPhoneNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetHasVerifiedPhoneNumber()).ToDataRes(types.Bool)
+	},
+	"linode.profile.lishAuthMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetLishAuthMethod()).ToDataRes(types.String)
+	},
+	"linode.profile.lishAuthorizedKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetLishAuthorizedKeys()).ToDataRes(types.Array(types.Dict))
+	},
+	"linode.profile.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetUser()).ToDataRes(types.Resource("linode.user"))
+	},
+	"linode.profile.trustedDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetTrustedDevices()).ToDataRes(types.Array(types.Resource("linode.profile.trustedDevice")))
+	},
+	"linode.profile.authorizedApps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetAuthorizedApps()).ToDataRes(types.Array(types.Resource("linode.profile.authorizedApp")))
+	},
+	"linode.profile.sshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfile).GetSshKeys()).ToDataRes(types.Array(types.Resource("linode.profile.sshKey")))
+	},
+	"linode.profile.trustedDevice.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetId()).ToDataRes(types.Int)
+	},
+	"linode.profile.trustedDevice.userAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetUserAgent()).ToDataRes(types.String)
+	},
+	"linode.profile.trustedDevice.lastRemoteAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetLastRemoteAddress()).ToDataRes(types.String)
+	},
+	"linode.profile.trustedDevice.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.profile.trustedDevice.lastAuthenticatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetLastAuthenticatedAt()).ToDataRes(types.Time)
+	},
+	"linode.profile.trustedDevice.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileTrustedDevice).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"linode.profile.authorizedApp.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetId()).ToDataRes(types.Int)
+	},
+	"linode.profile.authorizedApp.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetLabel()).ToDataRes(types.String)
+	},
+	"linode.profile.authorizedApp.scopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetScopes()).ToDataRes(types.Array(types.String))
+	},
+	"linode.profile.authorizedApp.hasFullAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetHasFullAccess()).ToDataRes(types.Bool)
+	},
+	"linode.profile.authorizedApp.website": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetWebsite()).ToDataRes(types.String)
+	},
+	"linode.profile.authorizedApp.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.profile.authorizedApp.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileAuthorizedApp).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"linode.profile.sshKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetId()).ToDataRes(types.Int)
+	},
+	"linode.profile.sshKey.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetLabel()).ToDataRes(types.String)
+	},
+	"linode.profile.sshKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetAlgorithm()).ToDataRes(types.String)
+	},
+	"linode.profile.sshKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetBits()).ToDataRes(types.Int)
+	},
+	"linode.profile.sshKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"linode.profile.sshKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeProfileSshKey).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"linode.token.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeToken).GetId()).ToDataRes(types.Int)
@@ -1149,6 +1265,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinode).Tokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"linode.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinode).Profile, ok = plugin.RawToTValue[*mqlLinodeProfile](v.Value, v.Error)
+		return
+	},
 	"linode.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinode).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1367,6 +1487,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.user.grant.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeUserGrant).Vpc, ok = plugin.RawToTValue[*mqlLinodeVpc](v.Value, v.Error)
+		return
+	},
+	"linode.profile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.profile.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.email": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).Email, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.restricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).Restricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.profile.twoFactorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).TwoFactorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.hasVerifiedPhoneNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).HasVerifiedPhoneNumber, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.profile.lishAuthMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).LishAuthMethod, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.lishAuthorizedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).LishAuthorizedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.profile.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).User, ok = plugin.RawToTValue[*mqlLinodeUser](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).TrustedDevices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).AuthorizedApps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfile).SshKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.profile.trustedDevice.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.userAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).UserAgent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.lastRemoteAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).LastRemoteAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.lastAuthenticatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).LastAuthenticatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.profile.trustedDevice.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileTrustedDevice).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.profile.authorizedApp.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.scopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).Scopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.hasFullAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).HasFullAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.website": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).Website, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.profile.authorizedApp.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileAuthorizedApp).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.profile.sshKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).Algorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.profile.sshKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeProfileSshKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"linode.token.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2477,6 +2737,7 @@ type mqlLinode struct {
 	Account              plugin.TValue[*mqlLinodeAccount]
 	Users                plugin.TValue[[]any]
 	Tokens               plugin.TValue[[]any]
+	Profile              plugin.TValue[*mqlLinodeProfile]
 	Instances            plugin.TValue[[]any]
 	Firewalls            plugin.TValue[[]any]
 	LkeClusters          plugin.TValue[[]any]
@@ -2572,6 +2833,22 @@ func (c *mqlLinode) GetTokens() *plugin.TValue[[]any] {
 		}
 
 		return c.tokens()
+	})
+}
+
+func (c *mqlLinode) GetProfile() *plugin.TValue[*mqlLinodeProfile] {
+	return plugin.GetOrCompute[*mqlLinodeProfile](&c.Profile, func() (*mqlLinodeProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode", c.__id, "profile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLinodeProfile), nil
+			}
+		}
+
+		return c.profile()
 	})
 }
 
@@ -3227,6 +3504,385 @@ func (c *mqlLinodeUserGrant) GetVpc() *plugin.TValue[*mqlLinodeVpc] {
 
 		return c.vpc()
 	})
+}
+
+// mqlLinodeProfile for the linode.profile resource
+type mqlLinodeProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeProfileInternal it will be used here
+	Username               plugin.TValue[string]
+	Email                  plugin.TValue[string]
+	Restricted             plugin.TValue[bool]
+	TwoFactorEnabled       plugin.TValue[bool]
+	AuthenticationType     plugin.TValue[string]
+	HasVerifiedPhoneNumber plugin.TValue[bool]
+	LishAuthMethod         plugin.TValue[string]
+	LishAuthorizedKeys     plugin.TValue[[]any]
+	User                   plugin.TValue[*mqlLinodeUser]
+	TrustedDevices         plugin.TValue[[]any]
+	AuthorizedApps         plugin.TValue[[]any]
+	SshKeys                plugin.TValue[[]any]
+}
+
+// createLinodeProfile creates a new instance of this resource
+func createLinodeProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.profile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeProfile) MqlName() string {
+	return "linode.profile"
+}
+
+func (c *mqlLinodeProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeProfile) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlLinodeProfile) GetEmail() *plugin.TValue[string] {
+	return &c.Email
+}
+
+func (c *mqlLinodeProfile) GetRestricted() *plugin.TValue[bool] {
+	return &c.Restricted
+}
+
+func (c *mqlLinodeProfile) GetTwoFactorEnabled() *plugin.TValue[bool] {
+	return &c.TwoFactorEnabled
+}
+
+func (c *mqlLinodeProfile) GetAuthenticationType() *plugin.TValue[string] {
+	return &c.AuthenticationType
+}
+
+func (c *mqlLinodeProfile) GetHasVerifiedPhoneNumber() *plugin.TValue[bool] {
+	return &c.HasVerifiedPhoneNumber
+}
+
+func (c *mqlLinodeProfile) GetLishAuthMethod() *plugin.TValue[string] {
+	return &c.LishAuthMethod
+}
+
+func (c *mqlLinodeProfile) GetLishAuthorizedKeys() *plugin.TValue[[]any] {
+	return &c.LishAuthorizedKeys
+}
+
+func (c *mqlLinodeProfile) GetUser() *plugin.TValue[*mqlLinodeUser] {
+	return plugin.GetOrCompute[*mqlLinodeUser](&c.User, func() (*mqlLinodeUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.profile", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLinodeUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlLinodeProfile) GetTrustedDevices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedDevices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.profile", c.__id, "trustedDevices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedDevices()
+	})
+}
+
+func (c *mqlLinodeProfile) GetAuthorizedApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthorizedApps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.profile", c.__id, "authorizedApps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authorizedApps()
+	})
+}
+
+func (c *mqlLinodeProfile) GetSshKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.profile", c.__id, "sshKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sshKeys()
+	})
+}
+
+// mqlLinodeProfileTrustedDevice for the linode.profile.trustedDevice resource
+type mqlLinodeProfileTrustedDevice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeProfileTrustedDeviceInternal it will be used here
+	Id                  plugin.TValue[int64]
+	UserAgent           plugin.TValue[string]
+	LastRemoteAddress   plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	LastAuthenticatedAt plugin.TValue[*time.Time]
+	ExpiresAt           plugin.TValue[*time.Time]
+}
+
+// createLinodeProfileTrustedDevice creates a new instance of this resource
+func createLinodeProfileTrustedDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeProfileTrustedDevice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.profile.trustedDevice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeProfileTrustedDevice) MqlName() string {
+	return "linode.profile.trustedDevice"
+}
+
+func (c *mqlLinodeProfileTrustedDevice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetUserAgent() *plugin.TValue[string] {
+	return &c.UserAgent
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetLastRemoteAddress() *plugin.TValue[string] {
+	return &c.LastRemoteAddress
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetLastAuthenticatedAt() *plugin.TValue[*time.Time] {
+	return &c.LastAuthenticatedAt
+}
+
+func (c *mqlLinodeProfileTrustedDevice) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlLinodeProfileAuthorizedApp for the linode.profile.authorizedApp resource
+type mqlLinodeProfileAuthorizedApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeProfileAuthorizedAppInternal it will be used here
+	Id            plugin.TValue[int64]
+	Label         plugin.TValue[string]
+	Scopes        plugin.TValue[[]any]
+	HasFullAccess plugin.TValue[bool]
+	Website       plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	ExpiresAt     plugin.TValue[*time.Time]
+}
+
+// createLinodeProfileAuthorizedApp creates a new instance of this resource
+func createLinodeProfileAuthorizedApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeProfileAuthorizedApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.profile.authorizedApp", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) MqlName() string {
+	return "linode.profile.authorizedApp"
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetScopes() *plugin.TValue[[]any] {
+	return &c.Scopes
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetHasFullAccess() *plugin.TValue[bool] {
+	return &c.HasFullAccess
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetWebsite() *plugin.TValue[string] {
+	return &c.Website
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeProfileAuthorizedApp) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+// mqlLinodeProfileSshKey for the linode.profile.sshKey resource
+type mqlLinodeProfileSshKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeProfileSshKeyInternal it will be used here
+	Id          plugin.TValue[int64]
+	Label       plugin.TValue[string]
+	Algorithm   plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+}
+
+// createLinodeProfileSshKey creates a new instance of this resource
+func createLinodeProfileSshKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeProfileSshKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.profile.sshKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeProfileSshKey) MqlName() string {
+	return "linode.profile.sshKey"
+}
+
+func (c *mqlLinodeProfileSshKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeProfileSshKey) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeProfileSshKey) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlLinodeProfileSshKey) GetAlgorithm() *plugin.TValue[string] {
+	return &c.Algorithm
+}
+
+func (c *mqlLinodeProfileSshKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlLinodeProfileSshKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlLinodeProfileSshKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlLinodeToken for the linode.token resource
