@@ -2931,6 +2931,11 @@ aws.cloudtrail.trail.advancedEventSelector.name 13.12.1
 aws.cloudtrail.trail.advancedEventSelectors 13.12.1
 aws.cloudtrail.trail.arn 11.15.2
 aws.cloudtrail.trail.capturesAllManagementEvents 13.34.1
+aws.cloudtrail.trail.capturesDynamodbDataEvents 14.36.1
+aws.cloudtrail.trail.capturesLambdaDataEvents 14.36.1
+aws.cloudtrail.trail.capturesS3DataEvents 14.36.1
+aws.cloudtrail.trail.capturesS3ReadDataEvents 14.36.1
+aws.cloudtrail.trail.capturesS3WriteDataEvents 14.36.1
 aws.cloudtrail.trail.cloudWatchLogsRole 13.12.1
 aws.cloudtrail.trail.cloudformationStack 13.39.2
 aws.cloudtrail.trail.eventSelector 13.12.1

@@ -21562,6 +21562,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudtrail.trail.capturesAllManagementEvents": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudtrailTrail).GetCapturesAllManagementEvents()).ToDataRes(types.Bool)
 	},
+	"aws.cloudtrail.trail.capturesS3DataEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudtrailTrail).GetCapturesS3DataEvents()).ToDataRes(types.Bool)
+	},
+	"aws.cloudtrail.trail.capturesS3ReadDataEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudtrailTrail).GetCapturesS3ReadDataEvents()).ToDataRes(types.Bool)
+	},
+	"aws.cloudtrail.trail.capturesS3WriteDataEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudtrailTrail).GetCapturesS3WriteDataEvents()).ToDataRes(types.Bool)
+	},
+	"aws.cloudtrail.trail.capturesLambdaDataEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudtrailTrail).GetCapturesLambdaDataEvents()).ToDataRes(types.Bool)
+	},
+	"aws.cloudtrail.trail.capturesDynamodbDataEvents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudtrailTrail).GetCapturesDynamodbDataEvents()).ToDataRes(types.Bool)
+	},
 	"aws.cloudtrail.trail.advancedEventSelectors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudtrailTrail).GetAdvancedEventSelectors()).ToDataRes(types.Array(types.Resource("aws.cloudtrail.trail.advancedEventSelector")))
 	},
@@ -74138,6 +74153,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudtrail.trail.capturesAllManagementEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudtrailTrail).CapturesAllManagementEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudtrail.trail.capturesS3DataEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudtrailTrail).CapturesS3DataEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudtrail.trail.capturesS3ReadDataEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudtrailTrail).CapturesS3ReadDataEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudtrail.trail.capturesS3WriteDataEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudtrailTrail).CapturesS3WriteDataEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudtrail.trail.capturesLambdaDataEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudtrailTrail).CapturesLambdaDataEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudtrail.trail.capturesDynamodbDataEvents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudtrailTrail).CapturesDynamodbDataEvents, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.cloudtrail.trail.advancedEventSelectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -177296,6 +177331,11 @@ type mqlAwsCloudtrailTrail struct {
 	CloudWatchLogsRole                   plugin.TValue[*mqlAwsIamRole]
 	EventSelectorEntries                 plugin.TValue[[]any]
 	CapturesAllManagementEvents          plugin.TValue[bool]
+	CapturesS3DataEvents                 plugin.TValue[bool]
+	CapturesS3ReadDataEvents             plugin.TValue[bool]
+	CapturesS3WriteDataEvents            plugin.TValue[bool]
+	CapturesLambdaDataEvents             plugin.TValue[bool]
+	CapturesDynamodbDataEvents           plugin.TValue[bool]
 	AdvancedEventSelectors               plugin.TValue[[]any]
 	Region                               plugin.TValue[string]
 	HasInsightSelectors                  plugin.TValue[bool]
@@ -177482,6 +177522,36 @@ func (c *mqlAwsCloudtrailTrail) GetEventSelectorEntries() *plugin.TValue[[]any] 
 func (c *mqlAwsCloudtrailTrail) GetCapturesAllManagementEvents() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.CapturesAllManagementEvents, func() (bool, error) {
 		return c.capturesAllManagementEvents()
+	})
+}
+
+func (c *mqlAwsCloudtrailTrail) GetCapturesS3DataEvents() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CapturesS3DataEvents, func() (bool, error) {
+		return c.capturesS3DataEvents()
+	})
+}
+
+func (c *mqlAwsCloudtrailTrail) GetCapturesS3ReadDataEvents() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CapturesS3ReadDataEvents, func() (bool, error) {
+		return c.capturesS3ReadDataEvents()
+	})
+}
+
+func (c *mqlAwsCloudtrailTrail) GetCapturesS3WriteDataEvents() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CapturesS3WriteDataEvents, func() (bool, error) {
+		return c.capturesS3WriteDataEvents()
+	})
+}
+
+func (c *mqlAwsCloudtrailTrail) GetCapturesLambdaDataEvents() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CapturesLambdaDataEvents, func() (bool, error) {
+		return c.capturesLambdaDataEvents()
+	})
+}
+
+func (c *mqlAwsCloudtrailTrail) GetCapturesDynamodbDataEvents() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CapturesDynamodbDataEvents, func() (bool, error) {
+		return c.capturesDynamodbDataEvents()
 	})
 }
 
