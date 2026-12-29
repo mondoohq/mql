@@ -11,6 +11,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	v3 "github.com/exoscale/egoscale/v3"
 	"go.mondoo.com/mql/llx"
@@ -25,6 +26,11 @@ type mqlExoscaleDbaasServiceInternal struct {
 	// Routes of the service's components (public, dynamic, private,
 	// privatelink); nil when the engine detail reported none.
 	cacheRoutes []string
+	// Users and backups of the engine detail; engineKnown is false for a
+	// service type this provider does not read, which leaves both lists null.
+	engineKnown  bool
+	cacheUsers   []dbaasUser
+	cacheBackups []v3.DBAASServiceBackup
 }
 
 func dbaasMqlID(zone, name string) string {
@@ -123,11 +129,46 @@ type dbaasDetail struct {
 	// Engine settings; kafka is set only for Kafka and mysql only for MySQL.
 	kafka *kafkaEngineSettings
 	mysql *mysqlEngineSettings
+	users []dbaasUser
+	// backupSchedule is set only by engines with a configurable schedule
+	// (PostgreSQL and MySQL).
+	backupSchedule *dbaasBackupSchedule
+	backups        []v3.DBAASServiceBackup
 }
 
 type kafkaEngineSettings struct {
 	broker         *v3.JSONSchemaKafka
 	schemaRegistry *v3.JSONSchemaSchemaRegistry
+	authentication *v3.DBAASServiceKafkaAuthenticationMethods
+}
+
+// dbaasUser is one account of a service. Every engine has its own user type;
+// the password and the access key they carry are never copied.
+type dbaasUser struct {
+	name     string
+	userType string
+	// replicationAllowed is set only by PostgreSQL.
+	replicationAllowed *bool
+	// authenticationPlugin is set only by MySQL.
+	authenticationPlugin string
+	// accessCertExpiry is set only by Kafka.
+	accessCertExpiry time.Time
+	// accessControl is set only by Valkey.
+	accessControl *v3.DBAASServiceValkeyUsersAccessControl
+}
+
+type dbaasBackupSchedule struct {
+	hour   int64
+	minute int64
+}
+
+// mapUsers converts an engine's user list. No users is an empty list.
+func mapUsers[U any](users []U, conv func(U) dbaasUser) []dbaasUser {
+	out := make([]dbaasUser, 0, len(users))
+	for _, u := range users {
+		out = append(out, conv(u))
+	}
+	return out
 }
 
 type mysqlEngineSettings struct {
@@ -204,9 +245,17 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		if err != nil {
 			return nil, "get-dbaas-service-pg", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServicePGComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServicePGComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		if b := s.BackupSchedule; b != nil {
+			d.backupSchedule = &dbaasBackupSchedule{hour: b.BackupHour, minute: b.BackupMinute}
+		}
+		d.users = mapUsers(s.Users, func(u v3.DBAASServicePGUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type, replicationAllowed: u.AllowReplication}
+		})
+		return d, "", nil
 	case "mysql":
 		s, err := c.GetDBAASServiceMysql(ctx(), name)
 		if err != nil {
@@ -216,15 +265,27 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
 		}))
 		d.mysql = &mysqlEngineSettings{settings: s.MysqlSettings}
+		d.backups = s.Backups
+		if b := s.BackupSchedule; b != nil {
+			d.backupSchedule = &dbaasBackupSchedule{hour: b.BackupHour, minute: b.BackupMinute}
+		}
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceMysqlUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type, authenticationPlugin: u.Authentication}
+		})
 		return d, "", nil
 	case "valkey":
 		s, err := c.GetDBAASServiceValkey(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-valkey", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceValkeyComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceValkeyComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceValkeyUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type, accessControl: u.AccessControl}
+		})
+		return d, "", nil
 	case "kafka":
 		s, err := c.GetDBAASServiceKafka(ctx(), name)
 		if err != nil {
@@ -233,40 +294,64 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceKafkaComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), kafkaAuth: string(c.KafkaAuthenticationMethod)}
 		}))
-		d.kafka = &kafkaEngineSettings{broker: s.KafkaSettings, schemaRegistry: s.SchemaRegistrySettings}
+		d.kafka = &kafkaEngineSettings{broker: s.KafkaSettings, schemaRegistry: s.SchemaRegistrySettings, authentication: s.AuthenticationMethods}
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceKafkaUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type, accessCertExpiry: u.AccessCertExpiry}
+		})
 		return d, "", nil
 	case "opensearch":
 		s, err := c.GetDBAASServiceOpensearch(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-opensearch", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceOpensearchComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceOpensearchComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceOpensearchUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type}
+		})
+		return d, "", nil
 	case "grafana":
 		s, err := c.GetDBAASServiceGrafana(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-grafana", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceGrafanaComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceGrafanaComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage)}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceGrafanaUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type}
+		})
+		return d, "", nil
 	case "clickhouse":
 		s, err := c.GetDBAASServiceClickhouse(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-clickhouse", err
 		}
-		return newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceClickhouseComponents) dbaasComponent {
+		d := newDbaasDetail(str(s.Version), s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceClickhouseComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASClickhouseUser) dbaasUser {
+			return dbaasUser{name: string(u.Username)}
+		})
+		return d, "", nil
 	case "thanos":
 		s, err := c.GetDBAASServiceThanos(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-thanos", err
 		}
-		return newDbaasDetail(nil, s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceThanosComponents) dbaasComponent {
+		d := newDbaasDetail(nil, s.IPFilter, s.Maintenance, mapComponents(s.Components, func(c v3.DBAASServiceThanosComponents) dbaasComponent {
 			return dbaasComponent{component: c.Component, host: c.Host, port: c.Port, route: string(c.Route), usage: string(c.Usage), ssl: c.SSL}
-		})), "", nil
+		}))
+		d.backups = s.Backups
+		d.users = mapUsers(s.Users, func(u v3.DBAASServiceThanosUsers) dbaasUser {
+			return dbaasUser{name: u.Username, userType: u.Type}
+		})
+		return d, "", nil
 	}
 	return nil, "", nil
 }
@@ -316,9 +401,16 @@ func (r *mqlExoscaleDbaasService) applyDetail(d *dbaasDetail) {
 	setFromRaw(&r.MysqlMaxConnections, s["mysqlMaxConnections"])
 	setFromRaw(&r.MysqlMaxUserConnections, s["mysqlMaxUserConnections"])
 	setFromRaw(&r.MysqlEventSchedulerEnabled, s["mysqlEventSchedulerEnabled"])
+	setFromRaw(&r.KafkaCertificateAuthenticationEnabled, s["kafkaCertificateAuthenticationEnabled"])
+	setFromRaw(&r.KafkaSaslAuthenticationEnabled, s["kafkaSaslAuthenticationEnabled"])
+	b := backupFields(d)
+	setFromRaw(&r.BackupScheduleHour, b["backupScheduleHour"])
+	setFromRaw(&r.BackupScheduleMinute, b["backupScheduleMinute"])
+	setFromRaw(&r.LastBackupAt, b["lastBackupAt"])
 	if d == nil {
 		return
 	}
+	r.engineKnown, r.cacheUsers, r.cacheBackups = true, d.users, d.backups
 	if len(d.components) > 0 {
 		r.Endpoints.Data, r.Endpoints.State = endpointDicts(d.components), set
 	}
@@ -370,6 +462,10 @@ func engineSettingFields(d *dbaasDetail) map[string]*llx.RawData {
 		out["schemaRegistryOauthbearerAuthenticationEnabled"] = llx.BoolData(ptrOr(sr.SaslOauthbearerAuthenticationEnabled, false))
 		out["schemaRegistryOauthbearerAuthorizationEnabled"] = llx.BoolData(ptrOr(sr.SaslOauthbearerAuthorizationEnabled, false))
 		out["kafkaAuditLog"] = kafkaAuditLogData(broker.AuditLog)
+		if a := k.authentication; a != nil {
+			out["kafkaCertificateAuthenticationEnabled"] = llx.BoolDataPtr(a.Certificate)
+			out["kafkaSaslAuthenticationEnabled"] = llx.BoolDataPtr(a.Sasl)
+		}
 		out["kafkaSettings"] = kafkaSettingsData(broker)
 	}
 	if m := d.mysql; m != nil {
@@ -392,6 +488,141 @@ func engineSettingFields(d *dbaasDetail) map[string]*llx.RawData {
 		}
 	}
 	return out
+}
+
+// backupFields computes the backup schedule and the time of the most recent
+// backup from the detail, keyed by field name. An absent key reads as null.
+func backupFields(d *dbaasDetail) map[string]*llx.RawData {
+	out := map[string]*llx.RawData{}
+	if d == nil {
+		return out
+	}
+	if s := d.backupSchedule; s != nil {
+		out["backupScheduleHour"] = llx.IntData(s.hour)
+		out["backupScheduleMinute"] = llx.IntData(s.minute)
+	}
+	var last time.Time
+	for _, b := range d.backups {
+		if b.BackupTime.After(last) {
+			last = b.BackupTime
+		}
+	}
+	out["lastBackupAt"] = timeData(last)
+	return out
+}
+
+// dbaasUserArgs renders a user as the fields of exoscale.dbaas.service.user.
+// A value the engine does not report is null.
+func dbaasUserArgs(serviceID string, u dbaasUser) map[string]*llx.RawData {
+	accessControl := llx.NilData
+	if a := u.accessControl; a != nil {
+		accessControl = llx.DictData(map[string]any{
+			"categories": stringArrayData(a.Categories).Value,
+			"commands":   stringArrayData(a.Commands).Value,
+			"keys":       stringArrayData(a.Keys).Value,
+			"channels":   stringArrayData(a.Channels).Value,
+		})
+	}
+	return map[string]*llx.RawData{
+		"__id":                       llx.StringData(serviceID + "/user/" + u.name),
+		"name":                       llx.StringData(u.name),
+		"type":                       stringOrNil(u.userType),
+		"replicationAllowed":         llx.BoolDataPtr(u.replicationAllowed),
+		"authenticationPlugin":       stringOrNil(u.authenticationPlugin),
+		"accessCertificateExpiresAt": timeData(u.accessCertExpiry),
+		"accessControl":              accessControl,
+	}
+}
+
+func dbaasBackupArgs(serviceID string, b v3.DBAASServiceBackup) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(serviceID + "/backup/" + b.BackupName),
+		"name":          llx.StringData(b.BackupName),
+		"createdAt":     timeData(b.BackupTime),
+		"dataSizeBytes": llx.IntData(b.DataSize),
+	}
+}
+
+func stringOrNil(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
+}
+
+func (r *mqlExoscaleDbaasService) users() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	if !r.engineKnown {
+		r.Users.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	id := dbaasMqlID(r.Zone.Data, r.Name.Data)
+	out := make([]any, 0, len(r.cacheUsers))
+	for _, u := range r.cacheUsers {
+		res, err := CreateResource(r.MqlRuntime, "exoscale.dbaas.service.user", dbaasUserArgs(id, u))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlExoscaleDbaasService) backups() ([]any, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	if !r.engineKnown {
+		r.Backups.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	id := dbaasMqlID(r.Zone.Data, r.Name.Data)
+	out := make([]any, 0, len(r.cacheBackups))
+	for _, b := range r.cacheBackups {
+		res, err := CreateResource(r.MqlRuntime, "exoscale.dbaas.service.backup", dbaasBackupArgs(id, b))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaCertificateAuthenticationEnabled() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.KafkaCertificateAuthenticationEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) kafkaSaslAuthenticationEnabled() (bool, error) {
+	if err := r.loadDetail(); err != nil {
+		return false, err
+	}
+	return r.KafkaSaslAuthenticationEnabled.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) backupScheduleHour() (int64, error) {
+	if err := r.loadDetail(); err != nil {
+		return 0, err
+	}
+	return r.BackupScheduleHour.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) backupScheduleMinute() (int64, error) {
+	if err := r.loadDetail(); err != nil {
+		return 0, err
+	}
+	return r.BackupScheduleMinute.Data, nil
+}
+
+func (r *mqlExoscaleDbaasService) lastBackupAt() (*time.Time, error) {
+	if err := r.loadDetail(); err != nil {
+		return nil, err
+	}
+	return r.LastBackupAt.Data, nil
 }
 
 func ptrOr[T any](p *T, def T) T {
