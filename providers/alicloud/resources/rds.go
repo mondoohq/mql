@@ -1813,9 +1813,9 @@ func (r *mqlAlicloudRdsInstance) storageEncrypted() (bool, error) {
 }
 
 // storageEncryptionKey resolves the KMS key that encrypts the instance's
-// cloud disks. It is null when the disks are not encrypted, and, like the
-// kmsKey of an ECS disk, when the key cannot be resolved as a key of the
-// account (a service-managed key); storageEncrypted stays true for that one.
+// cloud disks. It is null when the disks are not encrypted, and when KMS does
+// not find the key as a key of the account (a service-managed key);
+// storageEncrypted stays true for that one. A refused lookup is an error.
 func (r *mqlAlicloudRdsInstance) storageEncryptionKey() (*mqlAlicloudKmsKey, error) {
 	enc, err := r.fetchStorageEncryption()
 	if err != nil {
@@ -1826,9 +1826,27 @@ func (r *mqlAlicloudRdsInstance) storageEncryptionKey() (*mqlAlicloudKmsKey, err
 		return nil, nil
 	}
 	key, err := resolveKmsKey(r.MqlRuntime, r.cacheRegion, enc.keyID)
+	if refused := rdsKmsKeyLookupRefused(err); refused != nil {
+		return nil, refused
+	}
 	if err != nil || key == nil {
 		r.StorageEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 	return key, nil
+}
+
+// rdsKmsKeyLookupRefused returns the classified error when KMS refused or
+// could not serve the key lookup (no credential, no permission, throttled,
+// unavailable). It returns nil for every other outcome, among them a key
+// that KMS does not find, which the caller reports as null.
+func rdsKmsKeyLookupRefused(err error) error {
+	if err == nil {
+		return nil
+	}
+	classified := classifyAlicloudError(err, "kms:DescribeKey")
+	if llx.KindOf(classified) == llx.ErrorKind_ERROR_KIND_UNSPECIFIED {
+		return nil
+	}
+	return classified
 }

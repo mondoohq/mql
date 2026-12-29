@@ -13,6 +13,7 @@ import (
 	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // TestRdsStatusEnabled covers the on/off classifier shared by the TDE and SQL
@@ -918,4 +919,18 @@ func TestRdsStorageEncryptionFromDecode(t *testing.T) {
 		var none *rdsStorageEncryption
 		assert.Nil(t, none.encrypted())
 	})
+}
+
+func TestRdsKmsKeyLookupRefused(t *testing.T) {
+	// Synthetic: KMS refuses DescribeKey for lack of permission; the accessor
+	// must return the error and not report "no key".
+	assert.ErrorIs(t, rdsKmsKeyLookupRefused(teaErr(403, "Forbidden.NoPermission")), llx.ErrForbidden)
+	// Synthetic: throttled and unavailable lookups are errors too.
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_TOO_MANY_REQUESTS, llx.KindOf(rdsKmsKeyLookupRefused(teaErr(429, "Throttling"))))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNAVAILABLE, llx.KindOf(rdsKmsKeyLookupRefused(teaErr(503, "ServiceUnavailable"))))
+	// Synthetic: a key KMS does not find is not a refusal, so the field is null.
+	assert.NoError(t, rdsKmsKeyLookupRefused(teaErr(404, "Forbidden.KeyNotFound")))
+	// Synthetic: the not-found error the key init returns, and no error at all.
+	assert.NoError(t, rdsKmsKeyLookupRefused(errors.New(`alicloud.kms.key "k" not found in region "r"`)))
+	assert.NoError(t, rdsKmsKeyLookupRefused(nil))
 }
