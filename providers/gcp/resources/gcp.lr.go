@@ -8794,6 +8794,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.masterAuthorizedNetworksAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksAllowed()).ToDataRes(types.Bool)
 	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksGcpPublicCidrsAccessEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksGcpPublicCidrsAccessEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksPrivateEndpointEnforcementEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetMasterAuthorizedNetworksPrivateEndpointEnforcementEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.privateNodesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetPrivateNodesEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.gkeService.cluster.nodePoolDefaultsInsecureKubeletReadonlyPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetNodePoolDefaultsInsecureKubeletReadonlyPortEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.gkeService.cluster.controlPlaneInternetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetControlPlaneInternetReachable()).ToDataRes(types.Bool)
 	},
@@ -9454,6 +9466,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.podIpv4CidrBlock": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPodIpv4CidrBlock()).ToDataRes(types.String)
 	},
+	"gcp.project.gkeService.cluster.nodepool.networkConfig.privateNodesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPrivateNodesEnabled()).ToDataRes(types.Bool)
+	},
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).GetPerformanceConfig()).ToDataRes(types.Resource("gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig"))
 	},
@@ -9654,6 +9669,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.podPidsLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).GetPodPidsLimit()).ToDataRes(types.Int)
+	},
+	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.insecureKubeletReadonlyPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).GetInsecureKubeletReadonlyPortEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.gcfsConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigGcfsConfig).GetId()).ToDataRes(types.String)
@@ -33420,6 +33438,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksGcpPublicCidrsAccessEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.masterAuthorizedNetworksPrivateEndpointEnforcementEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.privateNodesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).PrivateNodesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.nodePoolDefaultsInsecureKubeletReadonlyPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).NodePoolDefaultsInsecureKubeletReadonlyPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.controlPlaneInternetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceCluster).ControlPlaneInternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -34404,6 +34438,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PodIpv4CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.gkeService.cluster.nodepool.networkConfig.privateNodesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PrivateNodesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig).PerformanceConfig, ok = plugin.RawToTValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig](v.Value, v.Error)
 		return
@@ -34714,6 +34752,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.podPidsLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).PodPidsLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.nodepool.config.kubeletConfig.insecureKubeletReadonlyPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig).InsecureKubeletReadonlyPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.nodepool.config.gcfsConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -76615,121 +76657,125 @@ type mqlGcpProjectGkeServiceCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectGkeServiceClusterInternal
-	ProjectId                                plugin.TValue[string]
-	Project                                  plugin.TValue[*mqlGcpProject]
-	Id                                       plugin.TValue[string]
-	Name                                     plugin.TValue[string]
-	Description                              plugin.TValue[string]
-	LoggingEnabled                           plugin.TValue[bool]
-	MonitoringEnabled                        plugin.TValue[bool]
-	Network                                  plugin.TValue[string]
-	ClusterIpv4Cidr                          plugin.TValue[string]
-	Subnetwork                               plugin.TValue[string]
-	NodePools                                plugin.TValue[[]any]
-	Locations                                plugin.TValue[[]any]
-	EnableKubernetesAlpha                    plugin.TValue[bool]
-	AutopilotEnabled                         plugin.TValue[bool]
-	AutopilotWorkloadPolicyAllowNetAdmin     plugin.TValue[bool]
-	VerticalPodAutoscalingEnabled            plugin.TValue[bool]
-	IntraNodeVisibilityEnabled               plugin.TValue[bool]
-	DefaultMaxPodsPerNode                    plugin.TValue[int64]
-	ResourceUsageExportConfig                plugin.TValue[any]
-	Location                                 plugin.TValue[string]
-	Endpoint                                 plugin.TValue[string]
-	InitialClusterVersion                    plugin.TValue[string]
-	CurrentMasterVersion                     plugin.TValue[string]
-	Status                                   plugin.TValue[string]
-	ResourceLabels                           plugin.TValue[map[string]any]
-	Created                                  plugin.TValue[*time.Time]
-	ExpirationTime                           plugin.TValue[*time.Time]
-	AddonsConfig                             plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfig]
-	WorkloadIdentityConfig                   plugin.TValue[any]
-	WorkloadIdentityEnabled                  plugin.TValue[bool]
-	IpAllocationPolicy                       plugin.TValue[*mqlGcpProjectGkeServiceClusterIpAllocationPolicy]
-	NetworkConfig                            plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkConfig]
-	BinaryAuthorizationEvaluationMode        plugin.TValue[string]
-	LegacyAbac                               plugin.TValue[any]
-	LegacyAbacEnabled                        plugin.TValue[bool]
-	MasterAuth                               plugin.TValue[any]
-	ClientCertificateEnabled                 plugin.TValue[bool]
-	BasicAuthEnabled                         plugin.TValue[bool]
-	PrivateClusterConfig                     plugin.TValue[any]
-	ControlPlaneEndpointsConfig              plugin.TValue[any]
-	ControlPlaneEndpoints                    plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]
-	ControlPlanePublicEndpointEnabled        plugin.TValue[bool]
-	MasterAuthorizedNetworksCidrs            plugin.TValue[[]any]
-	MasterAuthorizedNetworksAllowed          plugin.TValue[bool]
-	ControlPlaneInternetReachable            plugin.TValue[bool]
-	ControlPlaneLoggingComponents            plugin.TValue[[]any]
-	ControlPlaneMonitoringComponents         plugin.TValue[[]any]
-	LoggingConfig                            plugin.TValue[any]
-	MonitoringConfig                         plugin.TValue[any]
-	SecretManagerConfig                      plugin.TValue[any]
-	UserManagedKeysConfig                    plugin.TValue[any]
-	ClusterCaCertificate                     plugin.TValue[plugin.Resource]
-	ClusterCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	EtcdApiCaPool                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	EtcdPeerCaPool                           plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	AggregationCaPool                        plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
-	ServiceAccountSigningKeyVersions         plugin.TValue[[]any]
-	ServiceAccountVerificationKeyVersions    plugin.TValue[[]any]
-	ControlPlaneDiskEncryptionKey            plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	EtcdBackupEncryptionKey                  plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	AnonymousAuthenticationConfig            plugin.TValue[any]
-	Fleet                                    plugin.TValue[any]
-	RbacBindingConfig                        plugin.TValue[any]
-	RbacBindingInsecureSystemUnauthenticated plugin.TValue[bool]
-	RbacBindingInsecureSystemAuthenticated   plugin.TValue[bool]
-	Conditions                               plugin.TValue[[]any]
-	SatisfiesPzi                             plugin.TValue[bool]
-	SatisfiesPzs                             plugin.TValue[bool]
-	DatabaseEncryption                       plugin.TValue[any]
-	DatabaseEncryptionState                  plugin.TValue[string]
-	DatabaseEncryptionCurrentState           plugin.TValue[string]
-	DatabaseEncryptionKey                    plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	ManagedBy                                plugin.TValue[string]
-	ShieldedNodesConfig                      plugin.TValue[any]
-	ShieldedNodesEnabled                     plugin.TValue[bool]
-	CostManagementConfig                     plugin.TValue[any]
-	ConfidentialNodesConfig                  plugin.TValue[any]
-	ConfidentialNodesEnabled                 plugin.TValue[bool]
-	IdentityServiceConfig                    plugin.TValue[any]
-	NetworkPolicy                            plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkPolicy]
-	ReleaseChannel                           plugin.TValue[string]
-	ReleaseChannelManaged                    plugin.TValue[bool]
-	EnableTpu                                plugin.TValue[bool]
-	CurrentNodeCount                         plugin.TValue[int64]
-	SecurityPostureConfig                    plugin.TValue[*mqlGcpProjectGkeServiceClusterSecurityPostureConfig]
-	AuthenticatorGroupsEnabled               plugin.TValue[bool]
-	AuthenticatorGroupsSecurityGroup         plugin.TValue[string]
-	CompliancePostureMode                    plugin.TValue[string]
-	ComplianceStandards                      plugin.TValue[[]any]
-	MaintenancePolicy                        plugin.TValue[*mqlGcpProjectGkeServiceClusterMaintenancePolicy]
-	MeshCertificates                         plugin.TValue[any]
-	NotificationConfig                       plugin.TValue[*mqlGcpProjectGkeServiceClusterNotificationConfig]
-	Etag                                     plugin.TValue[string]
-	InitialNodeCount                         plugin.TValue[int64]
-	ServicesIpv4Cidr                         plugin.TValue[string]
-	NodeIpv4CidrSize                         plugin.TValue[int64]
-	TpuIpv4CidrBlock                         plugin.TValue[string]
-	EnabledK8sBetaApis                       plugin.TValue[[]any]
-	EnterpriseClusterTier                    plugin.TValue[string]
-	EnterpriseDesiredTier                    plugin.TValue[string]
-	AutoUpgradePatchMode                     plugin.TValue[string]
-	SecretSyncEnabled                        plugin.TValue[bool]
-	SecretSyncRotationEnabled                plugin.TValue[bool]
-	SecretSyncRotationIntervalSeconds        plugin.TValue[int64]
-	PodAutoscalingHpaProfile                 plugin.TValue[string]
-	CurrentNodeVersion                       plugin.TValue[string]
-	StatusMessage                            plugin.TValue[string]
-	NodePoolAutoConfig                       plugin.TValue[any]
-	NodeAutoprovisioning                     plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig]
-	EndOfStandardSupport                     plugin.TValue[*time.Time]
-	EndOfExtendedSupport                     plugin.TValue[*time.Time]
-	AutoUpgradeStatus                        plugin.TValue[[]any]
-	AutoUpgradePausedReasons                 plugin.TValue[[]any]
-	MinorTargetVersion                       plugin.TValue[string]
-	PatchTargetVersion                       plugin.TValue[string]
+	ProjectId                                                 plugin.TValue[string]
+	Project                                                   plugin.TValue[*mqlGcpProject]
+	Id                                                        plugin.TValue[string]
+	Name                                                      plugin.TValue[string]
+	Description                                               plugin.TValue[string]
+	LoggingEnabled                                            plugin.TValue[bool]
+	MonitoringEnabled                                         plugin.TValue[bool]
+	Network                                                   plugin.TValue[string]
+	ClusterIpv4Cidr                                           plugin.TValue[string]
+	Subnetwork                                                plugin.TValue[string]
+	NodePools                                                 plugin.TValue[[]any]
+	Locations                                                 plugin.TValue[[]any]
+	EnableKubernetesAlpha                                     plugin.TValue[bool]
+	AutopilotEnabled                                          plugin.TValue[bool]
+	AutopilotWorkloadPolicyAllowNetAdmin                      plugin.TValue[bool]
+	VerticalPodAutoscalingEnabled                             plugin.TValue[bool]
+	IntraNodeVisibilityEnabled                                plugin.TValue[bool]
+	DefaultMaxPodsPerNode                                     plugin.TValue[int64]
+	ResourceUsageExportConfig                                 plugin.TValue[any]
+	Location                                                  plugin.TValue[string]
+	Endpoint                                                  plugin.TValue[string]
+	InitialClusterVersion                                     plugin.TValue[string]
+	CurrentMasterVersion                                      plugin.TValue[string]
+	Status                                                    plugin.TValue[string]
+	ResourceLabels                                            plugin.TValue[map[string]any]
+	Created                                                   plugin.TValue[*time.Time]
+	ExpirationTime                                            plugin.TValue[*time.Time]
+	AddonsConfig                                              plugin.TValue[*mqlGcpProjectGkeServiceClusterAddonsConfig]
+	WorkloadIdentityConfig                                    plugin.TValue[any]
+	WorkloadIdentityEnabled                                   plugin.TValue[bool]
+	IpAllocationPolicy                                        plugin.TValue[*mqlGcpProjectGkeServiceClusterIpAllocationPolicy]
+	NetworkConfig                                             plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkConfig]
+	BinaryAuthorizationEvaluationMode                         plugin.TValue[string]
+	LegacyAbac                                                plugin.TValue[any]
+	LegacyAbacEnabled                                         plugin.TValue[bool]
+	MasterAuth                                                plugin.TValue[any]
+	ClientCertificateEnabled                                  plugin.TValue[bool]
+	BasicAuthEnabled                                          plugin.TValue[bool]
+	PrivateClusterConfig                                      plugin.TValue[any]
+	ControlPlaneEndpointsConfig                               plugin.TValue[any]
+	ControlPlaneEndpoints                                     plugin.TValue[*mqlGcpProjectGkeServiceClusterControlPlaneEndpoints]
+	ControlPlanePublicEndpointEnabled                         plugin.TValue[bool]
+	MasterAuthorizedNetworksCidrs                             plugin.TValue[[]any]
+	MasterAuthorizedNetworksAllowed                           plugin.TValue[bool]
+	MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled       plugin.TValue[bool]
+	MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled plugin.TValue[bool]
+	PrivateNodesEnabled                                       plugin.TValue[bool]
+	NodePoolDefaultsInsecureKubeletReadonlyPortEnabled        plugin.TValue[bool]
+	ControlPlaneInternetReachable                             plugin.TValue[bool]
+	ControlPlaneLoggingComponents                             plugin.TValue[[]any]
+	ControlPlaneMonitoringComponents                          plugin.TValue[[]any]
+	LoggingConfig                                             plugin.TValue[any]
+	MonitoringConfig                                          plugin.TValue[any]
+	SecretManagerConfig                                       plugin.TValue[any]
+	UserManagedKeysConfig                                     plugin.TValue[any]
+	ClusterCaCertificate                                      plugin.TValue[plugin.Resource]
+	ClusterCaPool                                             plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdApiCaPool                                             plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	EtcdPeerCaPool                                            plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	AggregationCaPool                                         plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	ServiceAccountSigningKeyVersions                          plugin.TValue[[]any]
+	ServiceAccountVerificationKeyVersions                     plugin.TValue[[]any]
+	ControlPlaneDiskEncryptionKey                             plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	EtcdBackupEncryptionKey                                   plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	AnonymousAuthenticationConfig                             plugin.TValue[any]
+	Fleet                                                     plugin.TValue[any]
+	RbacBindingConfig                                         plugin.TValue[any]
+	RbacBindingInsecureSystemUnauthenticated                  plugin.TValue[bool]
+	RbacBindingInsecureSystemAuthenticated                    plugin.TValue[bool]
+	Conditions                                                plugin.TValue[[]any]
+	SatisfiesPzi                                              plugin.TValue[bool]
+	SatisfiesPzs                                              plugin.TValue[bool]
+	DatabaseEncryption                                        plugin.TValue[any]
+	DatabaseEncryptionState                                   plugin.TValue[string]
+	DatabaseEncryptionCurrentState                            plugin.TValue[string]
+	DatabaseEncryptionKey                                     plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	ManagedBy                                                 plugin.TValue[string]
+	ShieldedNodesConfig                                       plugin.TValue[any]
+	ShieldedNodesEnabled                                      plugin.TValue[bool]
+	CostManagementConfig                                      plugin.TValue[any]
+	ConfidentialNodesConfig                                   plugin.TValue[any]
+	ConfidentialNodesEnabled                                  plugin.TValue[bool]
+	IdentityServiceConfig                                     plugin.TValue[any]
+	NetworkPolicy                                             plugin.TValue[*mqlGcpProjectGkeServiceClusterNetworkPolicy]
+	ReleaseChannel                                            plugin.TValue[string]
+	ReleaseChannelManaged                                     plugin.TValue[bool]
+	EnableTpu                                                 plugin.TValue[bool]
+	CurrentNodeCount                                          plugin.TValue[int64]
+	SecurityPostureConfig                                     plugin.TValue[*mqlGcpProjectGkeServiceClusterSecurityPostureConfig]
+	AuthenticatorGroupsEnabled                                plugin.TValue[bool]
+	AuthenticatorGroupsSecurityGroup                          plugin.TValue[string]
+	CompliancePostureMode                                     plugin.TValue[string]
+	ComplianceStandards                                       plugin.TValue[[]any]
+	MaintenancePolicy                                         plugin.TValue[*mqlGcpProjectGkeServiceClusterMaintenancePolicy]
+	MeshCertificates                                          plugin.TValue[any]
+	NotificationConfig                                        plugin.TValue[*mqlGcpProjectGkeServiceClusterNotificationConfig]
+	Etag                                                      plugin.TValue[string]
+	InitialNodeCount                                          plugin.TValue[int64]
+	ServicesIpv4Cidr                                          plugin.TValue[string]
+	NodeIpv4CidrSize                                          plugin.TValue[int64]
+	TpuIpv4CidrBlock                                          plugin.TValue[string]
+	EnabledK8sBetaApis                                        plugin.TValue[[]any]
+	EnterpriseClusterTier                                     plugin.TValue[string]
+	EnterpriseDesiredTier                                     plugin.TValue[string]
+	AutoUpgradePatchMode                                      plugin.TValue[string]
+	SecretSyncEnabled                                         plugin.TValue[bool]
+	SecretSyncRotationEnabled                                 plugin.TValue[bool]
+	SecretSyncRotationIntervalSeconds                         plugin.TValue[int64]
+	PodAutoscalingHpaProfile                                  plugin.TValue[string]
+	CurrentNodeVersion                                        plugin.TValue[string]
+	StatusMessage                                             plugin.TValue[string]
+	NodePoolAutoConfig                                        plugin.TValue[any]
+	NodeAutoprovisioning                                      plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig]
+	EndOfStandardSupport                                      plugin.TValue[*time.Time]
+	EndOfExtendedSupport                                      plugin.TValue[*time.Time]
+	AutoUpgradeStatus                                         plugin.TValue[[]any]
+	AutoUpgradePausedReasons                                  plugin.TValue[[]any]
+	MinorTargetVersion                                        plugin.TValue[string]
+	PatchTargetVersion                                        plugin.TValue[string]
 }
 
 // createGcpProjectGkeServiceCluster creates a new instance of this resource
@@ -76959,6 +77005,22 @@ func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksCidrs() *plu
 
 func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksAllowed() *plugin.TValue[bool] {
 	return &c.MasterAuthorizedNetworksAllowed
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksGcpPublicCidrsAccessEnabled() *plugin.TValue[bool] {
+	return &c.MasterAuthorizedNetworksGcpPublicCidrsAccessEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetMasterAuthorizedNetworksPrivateEndpointEnforcementEnabled() *plugin.TValue[bool] {
+	return &c.MasterAuthorizedNetworksPrivateEndpointEnforcementEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetPrivateNodesEnabled() *plugin.TValue[bool] {
+	return &c.PrivateNodesEnabled
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetNodePoolDefaultsInsecureKubeletReadonlyPortEnabled() *plugin.TValue[bool] {
+	return &c.NodePoolDefaultsInsecureKubeletReadonlyPortEnabled
 }
 
 func (c *mqlGcpProjectGkeServiceCluster) GetControlPlaneInternetReachable() *plugin.TValue[bool] {
@@ -79221,10 +79283,11 @@ type mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigInternal it will be used here
-	Id                plugin.TValue[string]
-	PodRange          plugin.TValue[string]
-	PodIpv4CidrBlock  plugin.TValue[string]
-	PerformanceConfig plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig]
+	Id                  plugin.TValue[string]
+	PodRange            plugin.TValue[string]
+	PodIpv4CidrBlock    plugin.TValue[string]
+	PrivateNodesEnabled plugin.TValue[bool]
+	PerformanceConfig   plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig]
 }
 
 // createGcpProjectGkeServiceClusterNodepoolNetworkConfig creates a new instance of this resource
@@ -79274,6 +79337,10 @@ func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPodRange() *plu
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPodIpv4CidrBlock() *plugin.TValue[string] {
 	return &c.PodIpv4CidrBlock
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPrivateNodesEnabled() *plugin.TValue[bool] {
+	return &c.PrivateNodesEnabled
 }
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolNetworkConfig) GetPerformanceConfig() *plugin.TValue[*mqlGcpProjectGkeServiceClusterNodepoolNetworkConfigPerformanceConfig] {
@@ -80053,10 +80120,11 @@ type mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfigInternal it will be used here
-	Id                plugin.TValue[string]
-	CpuManagerPolicy  plugin.TValue[string]
-	CpuCfsQuotaPeriod plugin.TValue[string]
-	PodPidsLimit      plugin.TValue[int64]
+	Id                                 plugin.TValue[string]
+	CpuManagerPolicy                   plugin.TValue[string]
+	CpuCfsQuotaPeriod                  plugin.TValue[string]
+	PodPidsLimit                       plugin.TValue[int64]
+	InsecureKubeletReadonlyPortEnabled plugin.TValue[bool]
 }
 
 // createGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig creates a new instance of this resource
@@ -80110,6 +80178,10 @@ func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetCpuCfsQuo
 
 func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetPodPidsLimit() *plugin.TValue[int64] {
 	return &c.PodPidsLimit
+}
+
+func (c *mqlGcpProjectGkeServiceClusterNodepoolConfigKubeletConfig) GetInsecureKubeletReadonlyPortEnabled() *plugin.TValue[bool] {
+	return &c.InsecureKubeletReadonlyPortEnabled
 }
 
 // mqlGcpProjectGkeServiceClusterNodepoolConfigGcfsConfig for the gcp.project.gkeService.cluster.nodepool.config.gcfsConfig resource

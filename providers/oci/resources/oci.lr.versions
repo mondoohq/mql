@@ -2484,6 +2484,7 @@ oci.identity.domain.group.displayName 13.17.2
 oci.identity.domain.group.id 13.17.2
 oci.identity.domain.group.isRequestable 13.17.2
 oci.identity.domain.group.memberCount 13.17.2
+oci.identity.domain.group.members 14.16.1
 oci.identity.domain.group.ocid 13.17.2
 oci.identity.domain.groups 13.17.2
 oci.identity.domain.homeRegion 13.17.2

@@ -164,7 +164,10 @@ func (a *mqlAwsEventbridgeEventBus) policy() (string, error) {
 	resp, err := a.fetchDescribe()
 	if err != nil {
 		if Is400AccessDeniedError(err) {
-			return "", nil
+			if !plugin.StructuredErrors() {
+				return "", nil
+			}
+			return "", llx.Forbidden(err, llx.WithPermissions("events:DescribeEventBus"))
 		}
 		return "", err
 	}
@@ -172,6 +175,22 @@ func (a *mqlAwsEventbridgeEventBus) policy() (string, error) {
 		return "", nil
 	}
 	return *resp.Policy, nil
+}
+
+// policyStatements parses the bus policy. A refused DescribeEventBus is null,
+// never an empty list: policy answers "" for it while structured errors are
+// off, which would read as a bus without a policy.
+func (a *mqlAwsEventbridgeEventBus) policyStatements() ([]any, error) {
+	if _, err := a.fetchDescribe(); err != nil {
+		return readError(err, "events:DescribeEventBus", &a.PolicyStatements)
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetPolicy())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access that no source condition scopes.
+func (a *mqlAwsEventbridgeEventBus) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsEventbridgeEventBus) kmsKey() (*mqlAwsKmsKey, error) {

@@ -6206,6 +6206,38 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // or legacy). When false, the control plane is reachable from any source
   // permitted by the endpoint configuration.
   masterAuthorizedNetworksAllowed bool
+  // Whether Google Cloud public IP addresses can reach the control plane
+  //
+  // When true, the master authorized networks allowlist also admits every
+  // Google Cloud public IP address, so a Compute Engine VM or Cloud Run
+  // service in any project can reach the API server even when
+  // `masterAuthorizedNetworksCidrs` is narrow. Read from the same
+  // authorized-networks config as `masterAuthorizedNetworksCidrs`. Null when
+  // the API does not report the setting.
+  masterAuthorizedNetworksGcpPublicCidrsAccessEnabled bool
+  // Whether master authorized networks is also enforced on the private endpoint
+  //
+  // When true, the allowlist in `masterAuthorizedNetworksCidrs` applies to
+  // clients that reach the control plane through its private endpoint, not
+  // only to the public endpoint. Null when the API does not report the
+  // setting.
+  masterAuthorizedNetworksPrivateEndpointEnforcementEnabled bool
+  // Whether nodes get internal IP addresses only by default
+  //
+  // The cluster default for node pools that do not set their own value. A node
+  // pool can override it (`networkConfig.privateNodesEnabled` on each entry of
+  // `nodePools`), so a cluster with private nodes can still hold a pool whose
+  // nodes have public IP addresses. Null when the API does not report the
+  // setting.
+  privateNodesEnabled bool
+  // Whether the unauthenticated kubelet read-only port is open by default on new node pools
+  //
+  // The cluster default for the kubelet read-only port (10255), which serves
+  // pod and node metadata without authentication. It applies to node pools
+  // that do not set their own value
+  // (`config.kubeletConfig.insecureKubeletReadonlyPortEnabled` on each entry
+  // of `nodePools`). Null when the cluster sets no default.
+  nodePoolDefaultsInsecureKubeletReadonlyPortEnabled bool
   // Whether the control plane (Kubernetes API server) is reachable from the public internet
   //
   // True when the control plane has a public IP endpoint enabled AND either
@@ -7126,6 +7158,12 @@ private gcp.project.gkeService.cluster.nodepool.networkConfig @defaults("podRang
   podRange string
   // The IP address range for pod IPs in this node pool
   podIpv4CidrBlock string
+  // Whether the nodes of this pool get internal IP addresses only
+  //
+  // Overrides the cluster-wide default. False means the nodes of this pool
+  // have public IP addresses. Null when the pool sets no value and follows the
+  // cluster default.
+  privateNodesEnabled bool
   // Network performance tier configuration
   performanceConfig gcp.project.gkeService.cluster.nodepool.networkConfig.performanceConfig
 }
@@ -7354,6 +7392,12 @@ private gcp.project.gkeService.cluster.nodepool.config.kubeletConfig @defaults("
   cpuCfsQuotaPeriod string
   // Set the Pod PID limits
   podPidsLimit int
+  // Whether the unauthenticated kubelet read-only port is open on the nodes of this pool
+  //
+  // The kubelet read-only port (10255) serves pod and node metadata without
+  // authentication. Null when the pool sets no value and follows the cluster
+  // default.
+  insecureKubeletReadonlyPortEnabled bool
 }
 
 // Google Kubernetes Engine (GKE) node pool GCFS configuration
