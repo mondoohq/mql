@@ -388,6 +388,7 @@ scaleway.instance.server.bootType 14.0.0
 scaleway.instance.server.createdAt 14.0.0
 scaleway.instance.server.dynamicIpRequired 14.0.0
 scaleway.instance.server.endOfService 14.0.0
+scaleway.instance.server.hasCloudInitUserData 14.3.1
 scaleway.instance.server.hostname 14.0.0
 scaleway.instance.server.id 14.0.0
 scaleway.instance.server.image 14.1.2
@@ -404,6 +405,7 @@ scaleway.instance.server.stateDetail 14.0.0
 scaleway.instance.server.tags 14.0.0
 scaleway.instance.server.type 14.0.0
 scaleway.instance.server.updatedAt 14.0.0
+scaleway.instance.server.userDataKeys 14.3.1
 scaleway.instance.server.volumes 14.0.0
 scaleway.instance.server.zone 14.0.0
 scaleway.instance.snapshot 14.0.0

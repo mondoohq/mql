@@ -499,6 +499,20 @@ private scaleway.instance.server @defaults("name zone state") {
   blockVolumes() []scaleway.block.volume
   // Private Networks the server is attached to
   privateNetworks() []scaleway.vpc.privateNetwork
+  // Names of the user data keys set on the server
+  //
+  // User data is stored per server as named keys: `cloud-init` holds the
+  // script or cloud-config that runs at first boot, and any other key is
+  // free-form data that the server can read from the metadata service. The
+  // names are sorted. Only the names are reported, never the content, because
+  // user data often carries passwords, tokens, and join keys.
+  userDataKeys() []string
+  // Whether the server has cloud-init user data
+  //
+  // True when a `cloud-init` key is among userDataKeys, false when the
+  // server has no such key. The content is not exposed, because user data
+  // often carries passwords, tokens, and join keys.
+  hasCloudInitUserData() bool
 }
 
 // Scaleway Instance security group
