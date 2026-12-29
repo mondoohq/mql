@@ -277,6 +277,15 @@ private stackit.project @defaults("id name lifecycleState") {
   //
   // Empty when the project is not part of a VPC.
   vpcId() string
+  // Network area the project's networks are placed in
+  //
+  // The organization-wide routing domain the project is attached to. Projects
+  // in the same area can route to each other, so this is where to look when
+  // assessing which other projects can reach this one. Null when the project
+  // sits in one of the platform's shared areas instead of an area of its
+  // organization, when the IaaS API has no record of the project, and when
+  // the project record names no organization.
+  networkArea() stackit.networkArea
   // Compute, storage, and network quotas of the project in the connection's region
   //
   // One entry per quota (vcpu, ram, gigabytes, volumes, snapshots, backups,
@@ -867,6 +876,77 @@ private stackit.network @defaults("id name routed") {
   routingTable() stackit.routingTable
   // Network interfaces attached to this network
   nics() []stackit.nic
+}
+
+// STACKIT network area
+//
+// Organization-wide routing domain that a project's networks are placed in,
+// keyed by its UUID `id`. Every project attached to the same area shares its
+// address space and can route to the others, and the area's static routes
+// decide which destinations outside the platform are reachable. `projectIds`
+// lists the attached projects and `projectCount` counts them. The regional
+// fields (`state`, `networkRanges`, `transferNetwork`, `defaultNameservers`,
+// the prefix lengths, and `routes`) describe the area in the connection's
+// region. Use it to audit lateral reachability between projects: an area
+// holding more projects than expected, or a route whose next hop leads off
+// the platform.
+private stackit.networkArea @defaults("id name projectCount") {
+  // Network area UUID
+  id string
+  // Network area name
+  name string
+  // Number of projects attached to the area
+  projectCount int
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // User-defined labels
+  labels map[string]string
+  // UUIDs of the projects attached to the area
+  //
+  // Every project listed here shares the area's address space with the
+  // connected project and can route to it. The list includes the connected
+  // project itself.
+  projectIds() []string
+  // State of the area in the connection's region
+  //
+  // One of CREATING, CREATED, DELETING, DELETED, FAILED, UPDATED, or UPDATING.
+  // Null when the area is not configured in the region.
+  state() string
+  // CIDRs the area's networks are allocated from in the connection's region
+  //
+  // The address space shared by every project attached to the area. Null
+  // when the area is not configured in the region.
+  networkRanges() []string
+  // CIDR of the transfer network in the connection's region
+  //
+  // The network that carries traffic between the area and destinations
+  // outside it. Null when the area is not configured in the region.
+  transferNetwork() string
+  // Nameservers that networks in the area use by default in the connection's region
+  //
+  // Applied to a network that names none of its own. Null when the area is
+  // not configured in the region.
+  defaultNameservers() []string
+  // Prefix length given to a network in the area that requests none
+  //
+  // Null when the area is not configured in the region.
+  defaultPrefixLength() int
+  // Smallest prefix length a network in the area can have
+  //
+  // Null when the area is not configured in the region.
+  minPrefixLength() int
+  // Largest prefix length a network in the area can have
+  //
+  // Null when the area is not configured in the region.
+  maxPrefixLength() int
+  // Static routes of the area in the connection's region
+  //
+  // Each route names a destination CIDR and the next hop traffic to it is
+  // forwarded to, and applies to every project attached to the area. Empty
+  // when the area is not configured in the region.
+  routes() []stackit.routingTable.route
 }
 
 // STACKIT network area routing table
