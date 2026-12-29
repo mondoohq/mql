@@ -31,9 +31,13 @@ func TestFlagTrueOnAll(t *testing.T) {
 	}
 }
 
-// Synthetic: absent lists become empty lists, not nulls.
+// Synthetic: absent lists become empty lists, but leaderless tablets a release
+// does not report are null.
 func TestHealthDict(t *testing.T) {
-	d := healthDict(connection.Health{DeadNodes: []string{"a"}, MostRecentUptime: 5})
+	if d := healthDict(connection.Health{}); d["leaderlessTablets"] != nil {
+		t.Errorf("tablets nobody reported read as %v", d["leaderlessTablets"])
+	}
+	d := healthDict(connection.Health{DeadNodes: []string{"a"}, LeaderlessTablets: []string{}, MostRecentUptime: 5})
 	if len(d["deadNodes"].([]any)) != 1 || len(d["leaderlessTablets"].([]any)) != 0 || d["mostRecentUptime"].(int64) != 5 {
 		t.Errorf("got %v", d)
 	}

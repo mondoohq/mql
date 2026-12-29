@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // Synthetic: SCIM ListResponse (RFC 7644 section 3.4.2) of core Users
@@ -82,8 +83,9 @@ func TestScimEmptyPageStops(t *testing.T) {
 	defer srv.Close()
 	conn := testConn(t, srv, Options{ScimURL: srv.URL, ScimToken: "t"})
 	groups, err := conn.ListScimGroups(context.Background())
-	require.NoError(t, err)
-	assert.Empty(t, groups)
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
+	assert.ErrorContains(t, err, "0 of 50 results")
+	assert.Nil(t, groups, "a cut-short list is not returned")
 	assert.Equal(t, 1, calls)
 }
 

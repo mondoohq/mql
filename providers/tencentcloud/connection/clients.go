@@ -5,8 +5,10 @@ package connection
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	cam "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cam/v20190116"
 	cbs "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cbs/v20170312"
@@ -21,6 +23,8 @@ import (
 	tke "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/tke/v20180525"
 	vpc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc/v20170312"
 	"github.com/tencentyun/cos-go-sdk-v5"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // CAM returns the Cloud Access Management client. CAM is a global service, so
@@ -274,7 +278,9 @@ func identityFromResponse(resp *cam.GetUserAppIdResponse) (*Identity, error) {
 const regionStateAvailable = "AVAILABLE"
 
 // Regions returns the regions in scope: the CVM regions available to the
-// account, narrowed by the region filter. The list is cached.
+// account, narrowed by the region filter. The list is cached. Having no region
+// in scope is an error: every regional list would be empty without a single
+// request.
 func (c *TencentcloudConnection) Regions() ([]string, error) {
 	c.regionsLock.Lock()
 	defer c.regionsLock.Unlock()
@@ -289,8 +295,24 @@ func (c *TencentcloudConnection) Regions() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.regions = FilterRegions(availableRegions(resp), c.regionFilter)
+	regions, err := regionsInScope(availableRegions(resp), c.regionFilter)
+	if err != nil {
+		return nil, err
+	}
+	c.regions = regions
 	return c.regions, nil
+}
+
+// regionsInScope applies the region filter and fails when it leaves no region.
+func regionsInScope(available, filter []string) ([]string, error) {
+	if len(available) == 0 {
+		return nil, llx.NotFound(errors.New("Tencent Cloud reports no region available to this account"))
+	}
+	regions := FilterRegions(available, filter)
+	if len(regions) == 0 {
+		return nil, llx.NotFound(fmt.Errorf("none of the requested regions (%s) is available to this Tencent Cloud account", strings.Join(filter, ", ")))
+	}
+	return regions, nil
 }
 
 func availableRegions(resp *cvm.DescribeRegionsResponse) []string {

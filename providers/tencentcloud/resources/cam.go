@@ -5,6 +5,7 @@ package resources
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -145,6 +146,13 @@ func (r *mqlTencentcloudCam) roles() ([]any, error) {
 }
 
 func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
+	// One undecodable document fails its own field, not the role list.
+	document := llx.NilData
+	if doc, err := parsePolicyDocument(role.PolicyDocument); err != nil {
+		document = &llx.RawData{Type: types.Dict, Error: err}
+	} else if doc != nil {
+		document = llx.DictData(doc)
+	}
 	tags := map[string]any{}
 	for _, t := range role.Tags {
 		if t != nil && t.Key != nil {
@@ -156,7 +164,7 @@ func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
 		"roleId":                 llx.StringDataPtr(role.RoleId),
 		"name":                   llx.StringDataPtr(role.RoleName),
 		"arn":                    llx.StringDataPtr(role.RoleArn),
-		"document":               llx.DictData(parsePolicyDocument(role.PolicyDocument)),
+		"document":               document,
 		"description":            llx.StringDataPtr(role.Description),
 		"consoleLoginEnabled":    llx.BoolData(u64Val(role.ConsoleLogin) == 1),
 		"type":                   llx.StringDataPtr(role.RoleType),
@@ -167,18 +175,17 @@ func camRoleArgs(role *cam.RoleInfo) map[string]*llx.RawData {
 	}
 }
 
-// parsePolicyDocument decodes a JSON policy document. A missing or malformed
-// document decodes to nil, which the field reports as null.
-func parsePolicyDocument(doc *string) any {
+// parsePolicyDocument decodes a JSON policy document. A missing document
+// decodes to nil, which the field reports as null. A malformed one is an error.
+func parsePolicyDocument(doc *string) (any, error) {
 	if doc == nil || *doc == "" {
-		return nil
+		return nil, nil
 	}
 	var res any
 	if err := json.Unmarshal([]byte(*doc), &res); err != nil {
-		log.Debug().Err(err).Msg("tencentcloud> cannot decode policy document")
-		return nil
+		return nil, llx.MalformedData(fmt.Errorf("cannot decode the policy document: %w", err))
 	}
-	return res
+	return res, nil
 }
 
 func (r *mqlTencentcloudCam) policies() ([]any, error) {
