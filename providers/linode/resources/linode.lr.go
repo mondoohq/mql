@@ -43,6 +43,7 @@ const (
 	ResourceLinodeDomain               string = "linode.domain"
 	ResourceLinodeDomainRecord         string = "linode.domain.record"
 	ResourceLinodeEvent                string = "linode.event"
+	ResourceLinodeLogin                string = "linode.login"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -156,6 +157,10 @@ func init() {
 		"linode.event": {
 			// to override args, implement: initLinodeEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeEvent,
+		},
+		"linode.login": {
+			// to override args, implement: initLinodeLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeLogin,
 		},
 	}
 }
@@ -275,6 +280,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.events": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetEvents()).ToDataRes(types.Array(types.Resource("linode.event")))
+	},
+	"linode.logins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinode).GetLogins()).ToDataRes(types.Array(types.Resource("linode.login")))
 	},
 	"linode.account.euuid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeAccount).GetEuuid()).ToDataRes(types.String)
@@ -1284,6 +1292,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.event.secondaryEntity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeEvent).GetSecondaryEntity()).ToDataRes(types.Dict)
 	},
+	"linode.login.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetId()).ToDataRes(types.Int)
+	},
+	"linode.login.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetUsername()).ToDataRes(types.String)
+	},
+	"linode.login.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetUser()).ToDataRes(types.Resource("linode.user"))
+	},
+	"linode.login.ip": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetIp()).ToDataRes(types.String)
+	},
+	"linode.login.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.login.successful": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetSuccessful()).ToDataRes(types.Bool)
+	},
+	"linode.login.restricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeLogin).GetRestricted()).ToDataRes(types.Bool)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1362,6 +1391,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinode).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.logins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinode).Logins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"linode.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2812,6 +2845,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeEvent).SecondaryEntity, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"linode.login.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.login.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.login.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.login.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).User, ok = plugin.RawToTValue[*mqlLinodeUser](v.Value, v.Error)
+		return
+	},
+	"linode.login.ip": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).Ip, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.login.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.login.successful": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).Successful, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.login.restricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeLogin).Restricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2857,6 +2922,7 @@ type mqlLinode struct {
 	Vpcs                 plugin.TValue[[]any]
 	Domains              plugin.TValue[[]any]
 	Events               plugin.TValue[[]any]
+	Logins               plugin.TValue[[]any]
 }
 
 // createLinode creates a new instance of this resource
@@ -3149,6 +3215,22 @@ func (c *mqlLinode) GetEvents() *plugin.TValue[[]any] {
 		}
 
 		return c.events()
+	})
+}
+
+func (c *mqlLinode) GetLogins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Logins, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode", c.__id, "logins")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logins()
 	})
 }
 
@@ -6527,4 +6609,95 @@ func (c *mqlLinodeEvent) GetEntity() *plugin.TValue[any] {
 
 func (c *mqlLinodeEvent) GetSecondaryEntity() *plugin.TValue[any] {
 	return &c.SecondaryEntity
+}
+
+// mqlLinodeLogin for the linode.login resource
+type mqlLinodeLogin struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLinodeLoginInternal it will be used here
+	Id         plugin.TValue[int64]
+	Username   plugin.TValue[string]
+	User       plugin.TValue[*mqlLinodeUser]
+	Ip         plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	Successful plugin.TValue[bool]
+	Restricted plugin.TValue[bool]
+}
+
+// createLinodeLogin creates a new instance of this resource
+func createLinodeLogin(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeLogin{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.login", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeLogin) MqlName() string {
+	return "linode.login"
+}
+
+func (c *mqlLinodeLogin) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeLogin) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeLogin) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlLinodeLogin) GetUser() *plugin.TValue[*mqlLinodeUser] {
+	return plugin.GetOrCompute[*mqlLinodeUser](&c.User, func() (*mqlLinodeUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.login", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLinodeUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlLinodeLogin) GetIp() *plugin.TValue[string] {
+	return &c.Ip
+}
+
+func (c *mqlLinodeLogin) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeLogin) GetSuccessful() *plugin.TValue[bool] {
+	return &c.Successful
+}
+
+func (c *mqlLinodeLogin) GetRestricted() *plugin.TValue[bool] {
+	return &c.Restricted
 }

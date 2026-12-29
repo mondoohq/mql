@@ -204,6 +204,15 @@ linode.lkeCluster.tags 14.0.0
 linode.lkeCluster.tier 14.0.0
 linode.lkeCluster.updatedAt 14.0.0
 linode.lkeClusters 14.0.0
+linode.login 14.2.1
+linode.login.createdAt 14.2.1
+linode.login.id 14.2.1
+linode.login.ip 14.2.1
+linode.login.restricted 14.2.1
+linode.login.successful 14.2.1
+linode.login.user 14.2.1
+linode.login.username 14.2.1
+linode.logins 14.2.1
 linode.nodeBalancer 14.0.0
 linode.nodeBalancer.clientConnThrottle 14.0.0
 linode.nodeBalancer.config 14.0.0

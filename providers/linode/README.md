@@ -6,7 +6,8 @@ calls: account settings, users and their two-factor authentication, the
 profile of the authenticated user (trusted devices, authorized OAuth apps, SSH
 keys, Lish access), personal access tokens, compute instances, Cloud Firewalls, LKE clusters,
 NodeBalancers, Object Storage, Block Storage volumes, StackScripts, managed
-databases, VPCs, DNS domains, and recent account events.
+databases, VPCs, DNS domains, recent account events, and the login history
+of the account's users.
 
 ## Prerequisites
 
@@ -15,7 +16,7 @@ A Linode personal access token. Read-only scopes are enough. Grant
 
 | Scope                     | Resources                                                     |
 | ------------------------- | ------------------------------------------------------------- |
-| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`, `linode.profile` |
+| `account:read_only`       | `linode.account`, `linode.users`, `linode.tokens`, `linode.profile`, `linode.logins` |
 | `linodes:read_only`       | `linode.instances`                                            |
 | `firewall:read_only`      | `linode.firewalls`, the default firewalls of `linode.account` |
 | `lke:read_only`           | `linode.lkeClusters`                                          |
