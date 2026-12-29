@@ -543,3 +543,100 @@ func TestRdsBackupPolicySparseRetentionDecode(t *testing.T) {
 		assert.Nil(t, p.publicDownloadDisabled)
 	})
 }
+
+// TestRdsCrossBackupPolicyFromDecode pins the DescribeInstanceCrossBackupPolicy
+// field names and the null-when-unreported contract: an instance that reports
+// nothing must not read as "cross-region backup off", and still less as on.
+func TestRdsCrossBackupPolicyFromDecode(t *testing.T) {
+	t.Run("enabled", func(t *testing.T) {
+		// Synthetic: field names and example values from the
+		// DescribeInstanceCrossBackupPolicy API reference; no live instance
+		// was available.
+		body := `{"BackupEnabled":"Enable","BackupEnabledTime":"2019-06-12T05:44:21Z","CrossBackupRegion":"cn-shanghai","CrossBackupType":"1","DBInstanceId":"rm-example","LogBackupEnabled":"Disable","RegionId":"cn-hangzhou","RetentType":1,"Retention":15}`
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsCrossBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(true), p.enabled)
+		assert.Equal(t, new(false), p.logEnabled)
+		assert.Equal(t, new("cn-shanghai"), p.region)
+		assert.Equal(t, new(int64(15)), p.retentionDays)
+		require.NotNil(t, p.enabledAt)
+		assert.Equal(t, time.Date(2019, 6, 12, 5, 44, 21, 0, time.UTC), p.enabledAt.UTC())
+	})
+
+	t.Run("disabled without destination", func(t *testing.T) {
+		// Synthetic: a policy that is off, with the destination sent empty and
+		// no retention or enable time; the empty values must read as null.
+		body := `{"BackupEnabled":"Disable","LogBackupEnabled":"Disable","CrossBackupRegion":"","BackupEnabledTime":""}`
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsCrossBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(false), p.enabled)
+		assert.Equal(t, new(false), p.logEnabled)
+		assert.Nil(t, p.region)
+		assert.Nil(t, p.retentionDays)
+		assert.Nil(t, p.enabledAt)
+	})
+
+	t.Run("nothing reported", func(t *testing.T) {
+		// Synthetic: a response that carries only the request id, and an
+		// absent body. Neither may claim a state.
+		var resp rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"RequestId":"example"}`), &resp))
+		for _, p := range []*rdsCrossBackupPolicy{rdsCrossBackupPolicyFrom(&resp), rdsCrossBackupPolicyFrom(nil)} {
+			assert.Nil(t, p.enabled)
+			assert.Nil(t, p.logEnabled)
+			assert.Nil(t, p.region)
+			assert.Nil(t, p.retentionDays)
+			assert.Nil(t, p.enabledAt)
+		}
+	})
+}
+
+// TestRdsMinorVersionAutoUpgrade covers the Auto/Manual decoder. An absent or
+// unrecognised value must stay nil: reading it as true would report automatic
+// engine fixes on an instance that never said so.
+func TestRdsMinorVersionAutoUpgrade(t *testing.T) {
+	// Synthetic: Auto and Manual are the two values the RDS API reference
+	// documents; the rest are edge cases no instance showed.
+	assert.Equal(t, new(true), rdsMinorVersionAutoUpgrade(new("Auto")))
+	assert.Equal(t, new(false), rdsMinorVersionAutoUpgrade(new("Manual")))
+	assert.Equal(t, new(true), rdsMinorVersionAutoUpgrade(new(" auto ")))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(nil))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(new("")))
+	assert.Nil(t, rdsMinorVersionAutoUpgrade(new("Scheduled")))
+}
+
+// TestRdsInstanceAttributeMaintenanceDecode checks that the struct tags of the
+// upgrade method, maintenance window and read-only instance list match the
+// documented response field names, so a renamed tag cannot silently turn the
+// fields null or the list empty.
+func TestRdsInstanceAttributeMaintenanceDecode(t *testing.T) {
+	t.Run("primary with read-only instances", func(t *testing.T) {
+		// Synthetic: response shape from the DescribeDBInstanceAttribute API
+		// reference, with invented ids. One id repeats and one is empty.
+		body := `{"Items":{"DBInstanceAttribute":[{"DBInstanceId":"rm-primary","AutoUpgradeMinorVersion":"Manual","MaintainTime":"18:00Z-22:00Z","ReadOnlyDBInstanceIds":{"ReadOnlyDBInstanceId":[{"DBInstanceId":"rr-one"},{"DBInstanceId":"rr-two"},{"DBInstanceId":"rr-one"},{"DBInstanceId":""}]}}]}}`
+		var resp rdsclient.DescribeDBInstanceAttributeResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		require.Len(t, resp.Items.DBInstanceAttribute, 1)
+		attr := resp.Items.DBInstanceAttribute[0]
+
+		assert.Equal(t, new(false), rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion))
+		assert.Equal(t, new("18:00Z-22:00Z"), rdsOptionalString(attr.MaintainTime))
+		assert.Equal(t, []string{"rr-one", "rr-two"}, rdsReadOnlyInstanceIds(attr))
+	})
+
+	t.Run("nothing reported", func(t *testing.T) {
+		// Synthetic: an instance without read-only instances, and no detail.
+		var resp rdsclient.DescribeDBInstanceAttributeResponseBody
+		require.NoError(t, json.Unmarshal([]byte(`{"Items":{"DBInstanceAttribute":[{"DBInstanceId":"rm-primary","ReadOnlyDBInstanceIds":{"ReadOnlyDBInstanceId":[]}}]}}`), &resp))
+		attr := resp.Items.DBInstanceAttribute[0]
+
+		assert.Nil(t, rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion))
+		assert.Nil(t, rdsOptionalString(attr.MaintainTime))
+		assert.Empty(t, rdsReadOnlyInstanceIds(attr))
+		assert.Empty(t, rdsReadOnlyInstanceIds(nil))
+	})
+}

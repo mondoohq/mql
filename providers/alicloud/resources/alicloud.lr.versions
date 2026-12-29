@@ -2327,6 +2327,11 @@ alicloud.rds.instance.computeBurstEnabled 13.4.1
 alicloud.rds.instance.connectionMode 13.0.0
 alicloud.rds.instance.connectionString 13.0.0
 alicloud.rds.instance.createTime 13.0.0
+alicloud.rds.instance.crossRegionBackupEnabled 14.13.1
+alicloud.rds.instance.crossRegionBackupEnabledAt 14.13.1
+alicloud.rds.instance.crossRegionBackupRegion 14.13.1
+alicloud.rds.instance.crossRegionBackupRetentionDays 14.13.1
+alicloud.rds.instance.crossRegionLogBackupEnabled 14.13.1
 alicloud.rds.instance.dbInstanceClass 13.0.0
 alicloud.rds.instance.dbInstanceDescription 13.0.0
 alicloud.rds.instance.dbInstanceId 13.0.0
@@ -2353,7 +2358,9 @@ alicloud.rds.instance.lockMode 13.0.0
 alicloud.rds.instance.lockReason 13.0.0
 alicloud.rds.instance.logBackupEnabled 14.3.1
 alicloud.rds.instance.logBackupRetentionDays 14.3.1
+alicloud.rds.instance.maintenanceWindow 14.13.1
 alicloud.rds.instance.masterInstance 13.0.0
+alicloud.rds.instance.minorVersionAutoUpgradeEnabled 14.13.1
 alicloud.rds.instance.operatorAccessActive 14.2.8
 alicloud.rds.instance.operatorPrivileges 14.2.8
 alicloud.rds.instance.operatorPrivilegesCreateTime 14.2.8
@@ -2367,6 +2374,7 @@ alicloud.rds.instance.preferredBackupPeriod 14.3.1
 alicloud.rds.instance.preferredBackupTime 14.3.1
 alicloud.rds.instance.publicConnectionStrings 14.11.3
 alicloud.rds.instance.publicNetworkAccess 14.7.1
+alicloud.rds.instance.readOnlyInstances 14.13.1
 alicloud.rds.instance.readOnlyStatus 13.4.1
 alicloud.rds.instance.regionId 13.0.0
 alicloud.rds.instance.releasedBackupKeepPolicy 14.3.1

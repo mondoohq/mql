@@ -96,6 +96,7 @@ type mqlAlicloudRdsInstanceInternal struct {
 	attrLock sync.Mutex
 	attrDone bool
 	attr     *rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute
+	attrErr  error
 
 	sslLock sync.Mutex
 	sslDone bool
@@ -111,6 +112,9 @@ type mqlAlicloudRdsInstanceInternal struct {
 
 	backupLock   sync.Mutex
 	backupPolicy *rdsBackupPolicy
+
+	crossBackupLock   sync.Mutex
+	crossBackupPolicy *rdsCrossBackupPolicy
 
 	netLock  sync.Mutex
 	netDone  bool
@@ -361,7 +365,11 @@ func (r *mqlAlicloudRdsInstance) fetchAttribute() *rdsclient.DescribeDBInstanceA
 	resp, err := client.DescribeDBInstanceAttribute(&rdsclient.DescribeDBInstanceAttributeRequest{
 		DBInstanceId: new(r.instanceId),
 	})
-	if err != nil || resp == nil || resp.Body == nil || resp.Body.Items == nil {
+	if err != nil {
+		r.attrErr = classifyAlicloudError(err, "rds:DescribeDBInstanceAttribute")
+		return nil
+	}
+	if resp == nil || resp.Body == nil || resp.Body.Items == nil {
 		return nil
 	}
 	attrs := resp.Body.Items.DBInstanceAttribute
@@ -370,6 +378,102 @@ func (r *mqlAlicloudRdsInstance) fetchAttribute() *rdsclient.DescribeDBInstanceA
 	}
 	r.attr = attrs[0]
 	return r.attr
+}
+
+// fetchAttributeChecked is fetchAttribute for the fields that must not read a
+// failed call as a setting: it returns the classified error of the
+// DescribeDBInstanceAttribute call next to the detail. The detail is nil
+// without an error when the API answered with no detail.
+func (r *mqlAlicloudRdsInstance) fetchAttributeChecked() (*rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute, error) {
+	attr := r.fetchAttribute()
+	r.attrLock.Lock()
+	defer r.attrLock.Unlock()
+	return attr, r.attrErr
+}
+
+// rdsMinorVersionAutoUpgrade decodes AutoUpgradeMinorVersion, which the API
+// documents as Auto or Manual. A nil, empty, or unrecognised value is nil, so
+// the field reads null instead of claiming an upgrade method nobody reported.
+func rdsMinorVersionAutoUpgrade(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "auto":
+		return new(true)
+	case "manual":
+		return new(false)
+	}
+	return nil
+}
+
+// rdsReadOnlyInstanceIds returns the ids of the read-only instances that the
+// DescribeDBInstanceAttribute detail lists for a primary instance, without
+// empty entries and duplicates.
+func rdsReadOnlyInstanceIds(attr *rdsclient.DescribeDBInstanceAttributeResponseBodyItemsDBInstanceAttribute) []string {
+	res := []string{}
+	if attr == nil || attr.ReadOnlyDBInstanceIds == nil {
+		return res
+	}
+	seen := map[string]struct{}{}
+	for _, ro := range attr.ReadOnlyDBInstanceIds.ReadOnlyDBInstanceId {
+		if ro == nil {
+			continue
+		}
+		id := strings.TrimSpace(tea.StringValue(ro.DBInstanceId))
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		res = append(res, id)
+	}
+	return res
+}
+
+func (r *mqlAlicloudRdsInstance) minorVersionAutoUpgradeEnabled() (bool, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if attr != nil {
+		v = rdsMinorVersionAutoUpgrade(attr.AutoUpgradeMinorVersion)
+	}
+	return rdsOptionalBool(&r.MinorVersionAutoUpgradeEnabled, v)
+}
+
+func (r *mqlAlicloudRdsInstance) maintenanceWindow() (string, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if attr != nil {
+		v = rdsOptionalString(attr.MaintainTime)
+	}
+	return rdsOptionalStr(&r.MaintenanceWindow, v)
+}
+
+// readOnlyInstances resolves the read-only instances of a primary instance.
+// They live in the primary's region, so each id resolves against the instances
+// already listed there.
+func (r *mqlAlicloudRdsInstance) readOnlyInstances() ([]any, error) {
+	attr, err := r.fetchAttributeChecked()
+	if err != nil {
+		return nil, err
+	}
+	res := []any{}
+	for _, id := range rdsReadOnlyInstanceIds(attr) {
+		inst, err := resolveRdsInstance(r.MqlRuntime, r.region, id)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, inst)
+	}
+	return res, nil
 }
 
 // The blue-green fields, compute burst, vector support and read-only state all
@@ -1193,6 +1297,112 @@ func (r *mqlAlicloudRdsInstance) fetchBackupPolicy() (*rdsBackupPolicy, error) {
 	}
 	r.backupPolicy = rdsBackupPolicyFrom(body)
 	return r.backupPolicy, nil
+}
+
+// rdsCrossBackupPolicy is the cross-region backup setting of one RDS instance,
+// decoded from DescribeInstanceCrossBackupPolicy. A nil pointer means the
+// instance did not report the setting, which the fields surface as null.
+type rdsCrossBackupPolicy struct {
+	enabled       *bool
+	logEnabled    *bool
+	region        *string
+	retentionDays *int64
+	enabledAt     *time.Time
+}
+
+// rdsCrossBackupPolicyFrom decodes a DescribeInstanceCrossBackupPolicy
+// response. BackupEnabled and LogBackupEnabled are Enable or Disable.
+func rdsCrossBackupPolicyFrom(body *rdsclient.DescribeInstanceCrossBackupPolicyResponseBody) *rdsCrossBackupPolicy {
+	res := &rdsCrossBackupPolicy{}
+	if body == nil {
+		return res
+	}
+	res.enabled = rdsTwoState(body.BackupEnabled)
+	res.logEnabled = rdsTwoState(body.LogBackupEnabled)
+	res.region = rdsOptionalString(body.CrossBackupRegion)
+	res.retentionDays = rdsInt32(body.Retention)
+	res.enabledAt = rdsParseTime(body.BackupEnabledTime)
+	return res
+}
+
+// fetchCrossBackupPolicy loads the instance's cross-region backup setting with
+// one DescribeInstanceCrossBackupPolicy call shared by every cross-region
+// backup field. A failed call is returned as a classified error and not
+// cached, so an unreadable setting never reads as "no cross-region backup".
+func (r *mqlAlicloudRdsInstance) fetchCrossBackupPolicy() (*rdsCrossBackupPolicy, error) {
+	r.crossBackupLock.Lock()
+	defer r.crossBackupLock.Unlock()
+	if r.crossBackupPolicy != nil {
+		return r.crossBackupPolicy, nil
+	}
+
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.DescribeInstanceCrossBackupPolicy(&rdsclient.DescribeInstanceCrossBackupPolicyRequest{
+		DBInstanceId: new(r.instanceId),
+		RegionId:     new(r.region),
+	})
+	if err != nil {
+		return nil, classifyAlicloudError(err, "rds:DescribeInstanceCrossBackupPolicy")
+	}
+	var body *rdsclient.DescribeInstanceCrossBackupPolicyResponseBody
+	if resp != nil {
+		body = resp.Body
+	}
+	r.crossBackupPolicy = rdsCrossBackupPolicyFrom(body)
+	return r.crossBackupPolicy, nil
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupEnabled() (bool, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.CrossRegionBackupEnabled, p.enabled)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionLogBackupEnabled() (bool, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return false, err
+	}
+	return rdsOptionalBool(&r.CrossRegionLogBackupEnabled, p.logEnabled)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupRegion() (string, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return "", err
+	}
+	return rdsOptionalStr(&r.CrossRegionBackupRegion, p.region)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupRetentionDays() (int64, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return 0, err
+	}
+	return rdsOptionalInt(&r.CrossRegionBackupRetentionDays, p.retentionDays)
+}
+
+func (r *mqlAlicloudRdsInstance) crossRegionBackupEnabledAt() (*time.Time, error) {
+	p, err := r.fetchCrossBackupPolicy()
+	if err != nil {
+		return nil, err
+	}
+	return p.enabledAt, nil
+}
+
+// rdsOptionalStr returns *v, or marks field null when v is nil.
+func rdsOptionalStr(field *plugin.TValue[string], v *string) (string, error) {
+	if v == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
 }
 
 // rdsOptionalBool returns *v, or marks field null when v is nil.
