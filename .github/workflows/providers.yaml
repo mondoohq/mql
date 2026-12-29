@@ -107,6 +107,16 @@ jobs:
           INPUTS: ${{ toJSON(inputs) }}
         run: echo "$INPUTS"
 
+      # Pushes to main and v13 start this workflow for a commit of that branch. A
+      # manual run can start from any branch, and only with skip_publish may it.
+      - name: Require a commit of a release branch
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.skip_publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/verify-branch.sh
+
       - name: Detect providers
         id: providers
         env:
