@@ -907,12 +907,13 @@ private stackit.networkArea @defaults("id name projectCount") {
   //
   // Every project listed here shares the area's address space with the
   // connected project and can route to it. The list includes the connected
-  // project itself.
+  // project itself. The other projects are given by id only, since the
+  // connection reads the records of the connected project alone.
   projectIds() []string
   // State of the area in the connection's region
   //
-  // One of CREATING, CREATED, DELETING, DELETED, FAILED, UPDATED, or UPDATING.
-  // Null when the area is not configured in the region.
+  // Values include CREATING, CREATED, DELETING, DELETED, FAILED, UPDATED, and
+  // UPDATING. Null when the area is not configured in the region.
   state() string
   // CIDRs the area's networks are allocated from in the connection's region
   //

@@ -215,6 +215,26 @@ func TestNetworkAreaRegion(t *testing.T) {
 		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(routes.Error))
 	})
 
+	// Synthetic: the refusal is kept, so the other regional fields do not
+	// send the refused request again.
+	t.Run("refused region is requested once", func(t *testing.T) {
+		runtime, api := fakeRuntime(t, map[string]fakeAnswer{
+			iaasProjectPath: json200(projectInArea),
+			areaPath:        json200(areaRecord),
+			areaRegionPath:  jsonStatus(http.StatusForbidden),
+		})
+		area := projectUnderOrg(t, runtime).GetNetworkArea()
+		require.NoError(t, area.Error)
+		require.NotNil(t, area.Data)
+
+		require.Error(t, area.Data.GetState().Error)
+		ranges := area.Data.GetNetworkRanges()
+		require.Error(t, ranges.Error)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(ranges.Error))
+		require.Error(t, area.Data.GetRoutes().Error)
+		assert.Equal(t, 1, api.count(areaRegionPath))
+	})
+
 	// Synthetic: a credential that reads the region but not its routes or
 	// the attached projects.
 	t.Run("refused routes and projects are Forbidden errors", func(t *testing.T) {

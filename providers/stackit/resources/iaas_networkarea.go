@@ -20,9 +20,12 @@ type mqlStackitNetworkAreaInternal struct {
 	cacheOrganizationID string
 
 	// The area's configuration in the connection's region, read once through
-	// GetNetworkAreaRegion and shared by the regional fields.
+	// GetNetworkAreaRegion and shared by the regional fields. regionErr holds
+	// a refusal, which is kept so that the other regional fields do not repeat
+	// a call that is refused again. Other failures are not kept.
 	regionFetched atomic.Bool
 	regionDetail  *iaas.RegionalArea
+	regionErr     error
 	regionLock    sync.Mutex
 }
 
@@ -111,12 +114,12 @@ func (r *mqlStackitNetworkArea) projectIds() ([]any, error) {
 // that region, and the fields it feeds report null.
 func (r *mqlStackitNetworkArea) fetchRegion() (*iaas.RegionalArea, error) {
 	if r.regionFetched.Load() {
-		return r.regionDetail, nil
+		return r.regionDetail, r.regionErr
 	}
 	r.regionLock.Lock()
 	defer r.regionLock.Unlock()
 	if r.regionFetched.Load() {
-		return r.regionDetail, nil
+		return r.regionDetail, r.regionErr
 	}
 	c := conn(r.MqlRuntime)
 	client, err := c.IaaS()
@@ -130,7 +133,9 @@ func (r *mqlStackitNetworkArea) fetchRegion() (*iaas.RegionalArea, error) {
 			return nil, nil
 		}
 		if isAccessDenied(err) {
-			return nil, refusal(err)
+			r.regionErr = refusal(err)
+			r.regionFetched.Store(true)
+			return nil, r.regionErr
 		}
 		return nil, err
 	}
