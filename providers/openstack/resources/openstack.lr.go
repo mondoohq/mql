@@ -2819,6 +2819,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.objectstorage.account.metadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageAccount).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"openstack.objectstorage.account.adminAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetAdminAcl()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.account.readWriteAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetReadWriteAcl()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.account.readOnlyAcl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageAccount).GetReadOnlyAcl()).ToDataRes(types.Array(types.String))
+	},
 	"openstack.objectstorage.container.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetName()).ToDataRes(types.String)
 	},
@@ -2866,6 +2875,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.objectstorage.container.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetPublic()).ToDataRes(types.Bool)
+	},
+	"openstack.objectstorage.container.webIndex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetWebIndex()).ToDataRes(types.String)
+	},
+	"openstack.objectstorage.container.webListingsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetWebListingsEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.objectstorage.container.corsAllowedOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetCorsAllowedOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.objectstorage.container.quotaBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetQuotaBytes()).ToDataRes(types.Int)
+	},
+	"openstack.objectstorage.container.quotaObjectCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackObjectstorageContainer).GetQuotaObjectCount()).ToDataRes(types.Int)
 	},
 	"openstack.objectstorage.container.objects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackObjectstorageContainer).GetObjects()).ToDataRes(types.Array(types.Resource("openstack.objectstorage.object")))
@@ -7746,6 +7770,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackObjectstorageAccount).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"openstack.objectstorage.account.adminAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).AdminAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.account.readWriteAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).ReadWriteAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.account.readOnlyAcl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageAccount).ReadOnlyAcl, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.objectstorage.container.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackObjectstorageContainer).__id, ok = v.Value.(string)
 		return
@@ -7812,6 +7848,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.objectstorage.container.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackObjectstorageContainer).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.webIndex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).WebIndex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.webListingsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).WebListingsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.corsAllowedOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).CorsAllowedOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.quotaBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).QuotaBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.objectstorage.container.quotaObjectCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackObjectstorageContainer).QuotaObjectCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"openstack.objectstorage.container.objects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18989,7 +19045,7 @@ func (c *mqlOpenstackVpnSiteConnection) GetProject() *plugin.TValue[*mqlOpenstac
 type mqlOpenstackObjectstorageAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackObjectstorageAccountInternal it will be used here
+	mqlOpenstackObjectstorageAccountInternal
 	Id             plugin.TValue[string]
 	BytesUsed      plugin.TValue[int64]
 	ContainerCount plugin.TValue[int64]
@@ -18997,6 +19053,9 @@ type mqlOpenstackObjectstorageAccount struct {
 	QuotaBytes     plugin.TValue[int64]
 	TempUrlKeySet  plugin.TValue[bool]
 	Metadata       plugin.TValue[map[string]any]
+	AdminAcl       plugin.TValue[[]any]
+	ReadWriteAcl   plugin.TValue[[]any]
+	ReadOnlyAcl    plugin.TValue[[]any]
 }
 
 // createOpenstackObjectstorageAccount creates a new instance of this resource
@@ -19064,28 +19123,51 @@ func (c *mqlOpenstackObjectstorageAccount) GetMetadata() *plugin.TValue[map[stri
 	return &c.Metadata
 }
 
+func (c *mqlOpenstackObjectstorageAccount) GetAdminAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AdminAcl, func() ([]any, error) {
+		return c.adminAcl()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageAccount) GetReadWriteAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadWriteAcl, func() ([]any, error) {
+		return c.readWriteAcl()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageAccount) GetReadOnlyAcl() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadOnlyAcl, func() ([]any, error) {
+		return c.readOnlyAcl()
+	})
+}
+
 // mqlOpenstackObjectstorageContainer for the openstack.objectstorage.container resource
 type mqlOpenstackObjectstorageContainer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackObjectstorageContainerInternal
-	Name              plugin.TValue[string]
-	ObjectCount       plugin.TValue[int64]
-	Bytes             plugin.TValue[int64]
-	Created           plugin.TValue[*time.Time]
-	ReadACL           plugin.TValue[[]any]
-	WriteACL          plugin.TValue[[]any]
-	StoragePolicy     plugin.TValue[string]
-	VersionsLocation  plugin.TValue[string]
-	HistoryLocation   plugin.TValue[string]
-	VersioningEnabled plugin.TValue[bool]
-	SyncTo            plugin.TValue[string]
-	HasSyncKey        plugin.TValue[bool]
-	HasTempUrlKey     plugin.TValue[bool]
-	HasTempUrlKey2    plugin.TValue[bool]
-	Metadata          plugin.TValue[map[string]any]
-	Public            plugin.TValue[bool]
-	Objects           plugin.TValue[[]any]
+	Name               plugin.TValue[string]
+	ObjectCount        plugin.TValue[int64]
+	Bytes              plugin.TValue[int64]
+	Created            plugin.TValue[*time.Time]
+	ReadACL            plugin.TValue[[]any]
+	WriteACL           plugin.TValue[[]any]
+	StoragePolicy      plugin.TValue[string]
+	VersionsLocation   plugin.TValue[string]
+	HistoryLocation    plugin.TValue[string]
+	VersioningEnabled  plugin.TValue[bool]
+	SyncTo             plugin.TValue[string]
+	HasSyncKey         plugin.TValue[bool]
+	HasTempUrlKey      plugin.TValue[bool]
+	HasTempUrlKey2     plugin.TValue[bool]
+	Metadata           plugin.TValue[map[string]any]
+	Public             plugin.TValue[bool]
+	WebIndex           plugin.TValue[string]
+	WebListingsEnabled plugin.TValue[bool]
+	CorsAllowedOrigins plugin.TValue[[]any]
+	QuotaBytes         plugin.TValue[int64]
+	QuotaObjectCount   plugin.TValue[int64]
+	Objects            plugin.TValue[[]any]
 }
 
 // createOpenstackObjectstorageContainer creates a new instance of this resource
@@ -19212,6 +19294,36 @@ func (c *mqlOpenstackObjectstorageContainer) GetMetadata() *plugin.TValue[map[st
 func (c *mqlOpenstackObjectstorageContainer) GetPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetWebIndex() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.WebIndex, func() (string, error) {
+		return c.webIndex()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetWebListingsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WebListingsEnabled, func() (bool, error) {
+		return c.webListingsEnabled()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetCorsAllowedOrigins() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CorsAllowedOrigins, func() ([]any, error) {
+		return c.corsAllowedOrigins()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetQuotaBytes() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuotaBytes, func() (int64, error) {
+		return c.quotaBytes()
+	})
+}
+
+func (c *mqlOpenstackObjectstorageContainer) GetQuotaObjectCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.QuotaObjectCount, func() (int64, error) {
+		return c.quotaObjectCount()
 	})
 }
 
