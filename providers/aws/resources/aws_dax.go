@@ -5,14 +5,18 @@ package resources
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/dax"
+	daxtypes "github.com/aws/aws-sdk-go-v2/service/dax/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // isDaxAccessDeniedError checks for the DAX-specific access denied error which uses
@@ -85,6 +89,7 @@ func (a *mqlAwsDynamodb) getDaxClusters(conn *connection.AwsConnection) []*jobpo
 							"sseStatus":                     llx.StringData(sseStatus),
 							"encrypted":                     llx.BoolData(sseStatus == "ENABLED"),
 							"clusterEndpointEncryptionType": llx.StringData(string(cluster.ClusterEndpointEncryptionType)),
+							"availabilityZones":             llx.ArrayData(daxAvailabilityZones(cluster.Nodes), types.String),
 						})
 					if err != nil {
 						return nil, err
@@ -150,4 +155,15 @@ func (a *mqlAwsDynamodbDaxCluster) tags() (map[string]any, error) {
 	a.tagsFetched = true
 	a.cacheTags = tags
 	return tags, nil
+}
+
+// daxAvailabilityZones lists each availability zone that holds a node once.
+func daxAvailabilityZones(nodes []daxtypes.Node) []any {
+	res := []any{}
+	for _, node := range nodes {
+		if zone := convert.ToValue(node.AvailabilityZone); zone != "" && !slices.Contains(res, any(zone)) {
+			res = append(res, zone)
+		}
+	}
+	return res
 }

@@ -8,8 +8,10 @@ import (
 	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/service/backup"
+	backuptypes "github.com/aws/aws-sdk-go-v2/service/backup/types"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/aws/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -191,5 +193,78 @@ type mqlAwsBackupLegalHoldInternal struct {
 }
 
 func (a *mqlAwsBackupLegalHold) tags() (map[string]any, error) {
+	return backupResolveTags(a.MqlRuntime, &a.lazyTags, &a.Tags, a.Region.Data, a.Arn.Data)
+}
+
+type mqlAwsBackupReportPlanInternal struct {
+	lazyTags
+	cacheBucketName *string
+}
+
+func (a *mqlAwsBackup) reportPlans() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return perRegionOrRefused(conn, "backup", "backup:ListReportPlans", &a.ReportPlans, func(ctx context.Context, region string) ([]any, error) {
+		res := []any{}
+		paginator := backup.NewListReportPlansPaginator(conn.Backup(region), &backup.ListReportPlansInput{})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, plan := range page.ReportPlans {
+				mqlPlan, err := CreateResource(a.MqlRuntime, ResourceAwsBackupReportPlan, backupReportPlanArgs(region, plan))
+				if err != nil {
+					return nil, err
+				}
+				if plan.ReportDeliveryChannel != nil {
+					mqlPlan.(*mqlAwsBackupReportPlan).cacheBucketName = plan.ReportDeliveryChannel.S3BucketName
+				}
+				res = append(res, mqlPlan)
+			}
+		}
+		return res, nil
+	})
+}
+
+func backupReportPlanArgs(region string, plan backuptypes.ReportPlan) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":                      llx.StringDataPtr(plan.ReportPlanArn),
+		"arn":                       llx.StringDataPtr(plan.ReportPlanArn),
+		"name":                      llx.StringDataPtr(plan.ReportPlanName),
+		"description":               llx.StringDataPtr(plan.ReportPlanDescription),
+		"region":                    llx.StringData(region),
+		"deploymentStatus":          llx.StringDataPtr(plan.DeploymentStatus),
+		"reportTemplate":            llx.NilData,
+		"regions":                   llx.NilData,
+		"s3KeyPrefix":               llx.NilData,
+		"formats":                   llx.NilData,
+		"createdAt":                 llx.TimeDataPtr(plan.CreationTime),
+		"lastAttemptedExecutionAt":  llx.TimeDataPtr(plan.LastAttemptedExecutionTime),
+		"lastSuccessfulExecutionAt": llx.TimeDataPtr(plan.LastSuccessfulExecutionTime),
+	}
+	if setting := plan.ReportSetting; setting != nil {
+		args["reportTemplate"] = llx.StringDataPtr(setting.ReportTemplate)
+		args["regions"] = llx.ArrayData(toInterfaceArr(setting.Regions), types.String)
+	}
+	if channel := plan.ReportDeliveryChannel; channel != nil {
+		args["s3KeyPrefix"] = llx.StringDataPtr(channel.S3KeyPrefix)
+		args["formats"] = llx.ArrayData(toInterfaceArr(channel.Formats), types.String)
+	}
+	return args
+}
+
+func (a *mqlAwsBackupReportPlan) s3Bucket() (*mqlAwsS3Bucket, error) {
+	if convert.ToValue(a.cacheBucketName) == "" {
+		a.S3Bucket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsS3Bucket, map[string]*llx.RawData{"name": llx.StringDataPtr(a.cacheBucketName)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsS3Bucket), nil
+}
+
+func (a *mqlAwsBackupReportPlan) tags() (map[string]any, error) {
 	return backupResolveTags(a.MqlRuntime, &a.lazyTags, &a.Tags, a.Region.Data, a.Arn.Data)
 }

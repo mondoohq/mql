@@ -55,6 +55,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/detective v1.49.3
 	github.com/aws/aws-sdk-go-v2/service/directconnect v1.58.3
 	github.com/aws/aws-sdk-go-v2/service/directoryservice v1.50.3
+	github.com/aws/aws-sdk-go-v2/service/dlm v1.48.3
 	github.com/aws/aws-sdk-go-v2/service/docdb v1.61.3
 	github.com/aws/aws-sdk-go-v2/service/docdbelastic v1.32.3
 	github.com/aws/aws-sdk-go-v2/service/drs v1.54.3
@@ -119,6 +120,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/redshift v1.75.3
 	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.50.3
 	github.com/aws/aws-sdk-go-v2/service/rekognition v1.64.3
+	github.com/aws/aws-sdk-go-v2/service/rolesanywhere v1.37.3
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/route53domains v1.49.3
 	github.com/aws/aws-sdk-go-v2/service/route53resolver v1.57.4
@@ -150,6 +152,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/translate v1.45.3
 	github.com/aws/aws-sdk-go-v2/service/vpclattice v1.36.3
 	github.com/aws/aws-sdk-go-v2/service/wafv2 v1.91.3
+	github.com/aws/aws-sdk-go-v2/service/wellarchitected v1.53.3
 	github.com/aws/aws-sdk-go-v2/service/workdocs v1.41.3
 	github.com/aws/aws-sdk-go-v2/service/workspaces v1.91.1
 	github.com/aws/aws-sdk-go-v2/service/workspacesweb v1.50.3

@@ -4,12 +4,13 @@
 package resources
 
 import (
-	"github.com/aws/aws-sdk-go-v2/aws"
-	cftypes "github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	cftypes "github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // originMtlsClientCertificate returns null when no client cert ARN was extracted
@@ -73,4 +74,38 @@ func TestCloudfrontOriginHttpVersion(t *testing.T) {
 	got := cloudfrontOriginHttpVersion(&cftypes.CustomOriginConfig{OriginHttpVersion: cftypes.OriginHttpVersionHttp2})
 	require.NotNil(t, got)
 	assert.Equal(t, "http2", *got)
+}
+
+func TestCloudfrontOriginGroups(t *testing.T) {
+	const distribution = "arn:aws:cloudfront::123456789012:distribution/E1"
+	rt := testRuntime()
+	origins := []any{}
+	for _, id := range []string{"backup", "primary"} {
+		origin, err := CreateResource(rt, ResourceAwsCloudfrontDistributionOrigin, map[string]*llx.RawData{
+			"__id": llx.StringData(distribution + "/origin/" + id), "id": llx.StringData(id),
+		})
+		require.NoError(t, err)
+		origins = append(origins, origin)
+	}
+
+	// Synthetic: a failover group whose members are in the reverse order of the origins; no target showed this.
+	groups, err := cloudfrontOriginGroups(rt, distribution, &cftypes.OriginGroups{Items: []cftypes.OriginGroup{{
+		Id:                aws.String("failover"),
+		FailoverCriteria:  &cftypes.OriginGroupFailoverCriteria{StatusCodes: &cftypes.StatusCodes{Items: []int32{500, 503}}},
+		Members:           &cftypes.OriginGroupMembers{Items: []cftypes.OriginGroupMember{{OriginId: aws.String("primary")}, {OriginId: aws.String("backup")}}},
+		SelectionCriteria: cftypes.OriginGroupSelectionCriteriaDefault,
+	}}}, origins)
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	group := groups[0].(*mqlAwsCloudfrontDistributionOriginGroup)
+	assert.Equal(t, distribution+"/originGroup/failover", group.MqlID())
+	assert.Equal(t, []any{int64(500), int64(503)}, group.FailoverStatusCodes.Data)
+	assert.Equal(t, "default", group.SelectionCriteria.Data)
+	require.Len(t, group.Origins.Data, 2)
+	assert.Same(t, origins[1], group.Origins.Data[0], "the primary origin is first")
+
+	// Synthetic: a distribution without origin groups; no target showed this.
+	none, err := cloudfrontOriginGroups(rt, distribution, nil, origins)
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, none)
 }

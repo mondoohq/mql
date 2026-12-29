@@ -2013,3 +2013,37 @@ func dictInt(v any) (int64, bool) {
 	}
 	return 0, false
 }
+
+// desyncMitigationMode reads the mode from the attributes of the load balancer.
+// Classic and application load balancers name the attribute differently, and
+// network and gateway load balancers do not have it.
+func (a *mqlAwsElbLoadbalancer) desyncMitigationMode() (string, error) {
+	var mode string
+	if isV1LoadBalancerArn(a.Arn.Data) {
+		attrs, err := a.fetchV1Attrs()
+		if err != nil {
+			return readError(err, "elasticloadbalancing:DescribeLoadBalancerAttributes", &a.DesyncMitigationMode)
+		}
+		if attrs != nil {
+			for _, attr := range attrs.AdditionalAttributes {
+				if convert.ToValue(attr.Key) == "elb.http.desyncmitigationmode" {
+					mode = convert.ToValue(attr.Value)
+				}
+			}
+		}
+	} else {
+		attrs, err := a.fetchV2Attrs()
+		if err != nil {
+			return readError(err, "elasticloadbalancing:DescribeLoadBalancerAttributes", &a.DesyncMitigationMode)
+		}
+		for _, attr := range attrs {
+			if convert.ToValue(attr.Key) == "routing.http.desync_mitigation_mode" {
+				mode = convert.ToValue(attr.Value)
+			}
+		}
+	}
+	if mode == "" {
+		a.DesyncMitigationMode.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return mode, nil
+}
