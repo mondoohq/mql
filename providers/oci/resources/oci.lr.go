@@ -2403,6 +2403,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.group.memberCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainGroup).GetMemberCount()).ToDataRes(types.Int)
 	},
+	"oci.identity.domain.group.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainGroup).GetMembers()).ToDataRes(types.Array(types.Resource("oci.identity.domain.user")))
+	},
 	"oci.identity.domain.group.isRequestable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainGroup).GetIsRequestable()).ToDataRes(types.Bool)
 	},
@@ -16168,6 +16171,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.group.memberCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainGroup).MemberCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.group.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainGroup).Members, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.group.isRequestable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36729,12 +36736,13 @@ func (c *mqlOciIdentityDomainUserGroupMembership) GetExternalId() *plugin.TValue
 type mqlOciIdentityDomainGroup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOciIdentityDomainGroupInternal it will be used here
+	mqlOciIdentityDomainGroupInternal
 	Id            plugin.TValue[string]
 	Ocid          plugin.TValue[string]
 	DisplayName   plugin.TValue[string]
 	Description   plugin.TValue[string]
 	MemberCount   plugin.TValue[int64]
+	Members       plugin.TValue[[]any]
 	IsRequestable plugin.TValue[bool]
 	Created       plugin.TValue[*time.Time]
 }
@@ -36789,6 +36797,22 @@ func (c *mqlOciIdentityDomainGroup) GetDescription() *plugin.TValue[string] {
 
 func (c *mqlOciIdentityDomainGroup) GetMemberCount() *plugin.TValue[int64] {
 	return &c.MemberCount
+}
+
+func (c *mqlOciIdentityDomainGroup) GetMembers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Members, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.group", c.__id, "members")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.members()
+	})
 }
 
 func (c *mqlOciIdentityDomainGroup) GetIsRequestable() *plugin.TValue[bool] {
