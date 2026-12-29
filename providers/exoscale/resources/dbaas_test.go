@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -456,4 +458,389 @@ func TestDbaasApplyDetailUsersAndBackups(t *testing.T) {
 	assert.False(t, r.engineKnown)
 	assert.True(t, r.BackupScheduleMinute.IsNull())
 	assert.True(t, r.LastBackupAt.IsNull())
+}
+
+// Synthetic: a PostgreSQL service record as the API encodes it, with server,
+// pooler and audit settings; no live service was read.
+func TestEngineSettingFieldsPG(t *testing.T) {
+	var s v3.DBAASServicePG
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"pg-settings": {
+			"log_min_duration_statement": 1000,
+			"password_encryption": "scram-sha-256",
+			"log_error_verbosity": "VERBOSE",
+			"jit": false,
+			"autovacuum": {"autovacuum_naptime": 30, "autovacuum_vacuum_scale_factor": 0.2}
+		},
+		"pgbouncer-settings": {"server_reset_query_always": true, "autodb_pool_mode": "transaction"},
+		"pgaudit-settings": {"feature_enabled": true, "log": ["ddl", "role"]}
+	}`), &s))
+	f := engineSettingFields(&dbaasDetail{pg: &pgEngineSettings{server: s.PGSettings, pgbouncer: s.PgbouncerSettings, pgaudit: s.PgauditSettings}})
+
+	server := f["pgSettings"].Value.(map[string]any)
+	assert.Equal(t, int64(1000), server["log_min_duration_statement"])
+	assert.Equal(t, "scram-sha-256", server["password_encryption"])
+	assert.Equal(t, "VERBOSE", server["log_error_verbosity"])
+	assert.Equal(t, false, server["jit"])
+	autovacuum := server["autovacuum"].(map[string]any)
+	assert.Equal(t, int64(30), autovacuum["autovacuum_naptime"])
+	assert.Equal(t, 0.2, autovacuum["autovacuum_vacuum_scale_factor"])
+	// Settings left at their default are absent, not zero.
+	assert.NotContains(t, server, "max_parallel_workers")
+
+	assert.Equal(t, map[string]any{"server_reset_query_always": true, "autodb_pool_mode": "transaction"}, f["pgbouncerSettings"].Value)
+	assert.Equal(t, map[string]any{"feature_enabled": true, "log": []any{"ddl", "role"}}, f["pgauditSettings"].Value)
+
+	// Fields of the other engines are absent for PostgreSQL, which reads as null.
+	assert.Nil(t, f["mysqlSettings"])
+	assert.Nil(t, f["valkeySettings"])
+	assert.Nil(t, f["valkeySslEnabled"])
+	assert.Nil(t, f["grafanaSettings"])
+	assert.Nil(t, f["opensearchSettings"].Value)
+}
+
+// Synthetic: a PostgreSQL service whose record has no settings blocks.
+func TestEngineSettingFieldsPGUnset(t *testing.T) {
+	f := engineSettingFields(&dbaasDetail{pg: &pgEngineSettings{}})
+	assert.Nil(t, f["pgSettings"].Value)
+	assert.Nil(t, f["pgbouncerSettings"].Value)
+	assert.Nil(t, f["pgauditSettings"].Value)
+
+	// A settings block with nothing set is an empty dict, not null.
+	f = engineSettingFields(&dbaasDetail{pg: &pgEngineSettings{server: &v3.JSONSchemaPG{}}})
+	assert.Equal(t, map[string]any{}, f["pgSettings"].Value)
+}
+
+// Synthetic: MySQL settings as the API encodes them, beyond the four values
+// that have a field of their own.
+func TestEngineSettingFieldsMysqlSettings(t *testing.T) {
+	var s v3.DBAASServiceMysql
+	require.NoError(t, json.Unmarshal([]byte(`{"mysql-settings": {
+		"sql_mode": "ANSI,TRADITIONAL", "slow_query_log": true, "long_query_time": 2.5, "sql_require_primary_key": true, "max_connections": 200
+	}}`), &s))
+	f := engineSettingFields(&dbaasDetail{mysql: &mysqlEngineSettings{settings: s.MysqlSettings}})
+	assert.Equal(t, map[string]any{
+		"sql_mode":                "ANSI,TRADITIONAL",
+		"slow_query_log":          true,
+		"long_query_time":         2.5,
+		"sql_require_primary_key": true,
+		"max_connections":         int64(200),
+	}, f["mysqlSettings"].Value)
+
+	f = engineSettingFields(&dbaasDetail{mysql: &mysqlEngineSettings{}})
+	assert.Nil(t, f["mysqlSettings"].Value)
+}
+
+// Synthetic: Valkey settings as the API encodes them.
+func TestEngineSettingFieldsValkey(t *testing.T) {
+	var s v3.DBAASServiceValkey
+	require.NoError(t, json.Unmarshal([]byte(`{"valkey-settings": {
+		"ssl": false, "maxmemory_policy": "allkeys-lru", "persistence": "rdb", "timeout": 300
+	}}`), &s))
+	f := engineSettingFields(&dbaasDetail{valkey: s.ValkeySettings})
+	assert.Equal(t, false, f["valkeySslEnabled"].Value)
+	assert.Equal(t, map[string]any{
+		"ssl":              false,
+		"maxmemory_policy": "allkeys-lru",
+		"persistence":      "rdb",
+		"timeout":          int64(300),
+	}, f["valkeySettings"].Value)
+
+	// A settings block that does not carry the flag leaves it null.
+	f = engineSettingFields(&dbaasDetail{valkey: &v3.JSONSchemaValkey{}})
+	assert.Nil(t, f["valkeySslEnabled"].Value)
+	assert.Equal(t, map[string]any{}, f["valkeySettings"].Value)
+
+	// No settings block: both fields are absent, which reads as null.
+	f = engineSettingFields(&dbaasDetail{})
+	assert.Nil(t, f["valkeySslEnabled"])
+	assert.Nil(t, f["valkeySettings"])
+}
+
+// Synthetic: Grafana settings as the API encodes them, with two sign-in
+// providers and a mail server configured. Every value that must not be
+// exposed is the word "hidden", so the test can search the whole result.
+func TestEngineSettingFieldsGrafana(t *testing.T) {
+	var s v3.DBAASServiceGrafana
+	require.NoError(t, json.Unmarshal([]byte(`{"grafana-settings": {
+		"auth_basic_enabled": false,
+		"allow_embedding": true,
+		"cookie_samesite": "strict",
+		"auth_github": {"allow_sign_up": true, "allowed_organizations": ["example"], "client_id": "hidden", "client_secret": "hidden"},
+		"auth_generic_oauth": {
+			"allow_sign_up": false, "name": "sso", "scopes": ["openid"],
+			"client_id": "hidden", "client_secret": "hidden", "api_url": "hidden", "auth_url": "hidden", "token_url": "hidden"
+		},
+		"smtp_server": {
+			"host": "mail.example.com", "port": 587, "from_address": "grafana@example.com", "skip_verify": true,
+			"starttls_policy": "MandatoryStartTLS", "username": "hidden", "password": "hidden"
+		}
+	}}`), &s))
+	f := engineSettingFields(&dbaasDetail{grafana: s.GrafanaSettings})
+	assert.Equal(t, false, f["grafanaBasicAuthEnabled"].Value)
+	assert.Equal(t, map[string]any{
+		"auth_basic_enabled": false,
+		"allow_embedding":    true,
+		"cookie_samesite":    "strict",
+		// A configured provider stays visible without its credentials.
+		"auth_github":        map[string]any{"allow_sign_up": true, "allowed_organizations": []any{"example"}},
+		"auth_generic_oauth": map[string]any{"allow_sign_up": false, "name": "sso", "scopes": []any{"openid"}},
+		"smtp_server": map[string]any{
+			"host": "mail.example.com", "port": int64(587), "from_address": "grafana@example.com", "skip_verify": true,
+			"starttls_policy": "MandatoryStartTLS",
+		},
+	}, f["grafanaSettings"].Value)
+	assertNoHiddenValue(t, f["grafanaSettings"].Value)
+
+	f = engineSettingFields(&dbaasDetail{grafana: &v3.JSONSchemaGrafana{}})
+	assert.Nil(t, f["grafanaBasicAuthEnabled"].Value)
+	assert.Equal(t, map[string]any{}, f["grafanaSettings"].Value)
+}
+
+// Synthetic: OpenSearch settings as the API encodes them, with an email
+// sender configured.
+func TestEngineSettingFieldsOpensearch(t *testing.T) {
+	var s v3.DBAASServiceOpensearch
+	require.NoError(t, json.Unmarshal([]byte(`{"opensearch-settings": {
+		"enable_security_audit": true,
+		"action_destructive_requires_name": true,
+		"http_max_content_length": 1048576,
+		"email-sender": {"email_sender_name": "alerts", "email_sender_username": "hidden", "email_sender_password": "hidden"},
+		"auth_failure_listeners": {"ip_rate_limiting": {"allowed_tries": 5, "type": "ip"}}
+	}}`), &s))
+	f := engineSettingFields(&dbaasDetail{opensearch: s.OpensearchSettings})
+	assert.Equal(t, map[string]any{
+		"enable_security_audit":            true,
+		"action_destructive_requires_name": true,
+		"http_max_content_length":          int64(1048576),
+		"email-sender":                     map[string]any{"email_sender_name": "alerts"},
+		"auth_failure_listeners":           map[string]any{"ip_rate_limiting": map[string]any{"allowed_tries": int64(5), "type": "ip"}},
+	}, f["opensearchSettings"].Value)
+	assertNoHiddenValue(t, f["opensearchSettings"].Value)
+}
+
+// assertNoHiddenValue fails when a value the fixture marked "hidden" reached
+// the result at any depth.
+func assertNoHiddenValue(t *testing.T, v any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "hidden")
+}
+
+// settingKeys collects the JSON key of every field of an SDK settings type,
+// nested types included.
+func settingKeys(typ reflect.Type, into map[string]struct{}) {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice {
+		typ = typ.Elem()
+	}
+	if typ.Kind() != reflect.Struct {
+		return
+	}
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		key, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if key == "" || key == "-" {
+			continue
+		}
+		into[key] = struct{}{}
+		settingKeys(f.Type, into)
+	}
+}
+
+// Every key of the SDK's settings types that looks like a credential, an
+// account name or a URL is either left out of the settings dicts or listed
+// here as reviewed. A new key of that shape in an SDK upgrade fails this test
+// until someone decides which of the two it is.
+func TestEngineSettingsCredentialKeys(t *testing.T) {
+	keys := map[string]struct{}{}
+	for _, typ := range []any{
+		v3.JSONSchemaPG{}, v3.JSONSchemaPgbouncer{}, v3.JSONSchemaPgaudit{}, v3.JSONSchemaMysql{},
+		v3.JSONSchemaValkey{}, v3.JSONSchemaOpensearch{}, v3.JSONSchemaGrafana{},
+	} {
+		settingKeys(reflect.TypeOf(typ), keys)
+	}
+	// Reviewed against egoscale v3.1.69: none of these holds a credential, an
+	// account or a URL.
+	harmless := map[string]bool{
+		// PostgreSQL: the name of the hash algorithm.
+		"password_encryption": true,
+		// MySQL: word lengths, limits, a flag and a table name.
+		"innodb_ft_max_token_size":      true,
+		"innodb_ft_min_token_size":      true,
+		"innodb_ft_user_stopword_table": true,
+		"max_seeks_for_key":             true,
+		"max_user_connections":          true,
+		"sql_require_primary_key":       true,
+		// Valkey: event class flags.
+		"notify_keyspace_events": true,
+		// OpenSearch: login rate limiting, with the kind of backend.
+		"auth_failure_listeners":                   true,
+		"internal_authentication_backend_limiting": true,
+		"authentication_backend":                   true,
+		// Grafana: flags, and the sign-in provider blocks, whose own keys
+		// this test walks too.
+		"auth_basic_enabled":                true,
+		"dataproxy_send_user_header":        true,
+		"oauth_allow_insecure_email_lookup": true,
+		"user_auto_assign_org":              true,
+		"user_auto_assign_org_role":         true,
+		"auth_azuread":                      true,
+		"auth_generic_oauth":                true,
+		"auth_github":                       true,
+		"auth_gitlab":                       true,
+		"auth_google":                       true,
+	}
+	shape := regexp.MustCompile(`(?i)pass|secret|token|credential|private|user|auth|key|_ur[li]$|^ur[li]`)
+	for key := range keys {
+		if !shape.MatchString(key) || harmless[key] {
+			continue
+		}
+		assert.Truef(t, isCredentialSettingKey(key), "setting %q looks like a credential and is neither left out nor reviewed", key)
+	}
+	// The keys the SDK has today that must never be exposed.
+	for _, key := range []string{
+		"password", "username", "client_id", "client_secret", "auth_url", "token_url", "api_url",
+		"email_sender_password", "email_sender_username",
+	} {
+		assert.Containsf(t, keys, key, "the SDK no longer has %q; the list is stale", key)
+		assert.Truef(t, isCredentialSettingKey(key), "%q must be left out", key)
+	}
+}
+
+// Synthetic: a service list entry with an end of life notice; no live service
+// was read.
+func TestNotificationDicts(t *testing.T) {
+	var s v3.DBAASServiceCommon
+	require.NoError(t, json.Unmarshal([]byte(`{"name": "db-a", "notifications": [{
+		"level": "warning", "type": "service_end_of_life", "message": "PostgreSQL 13 reaches end of life soon.",
+		"metadata": {"service_end_of_life_time": "2027-02-01T00:00:00Z", "upgrade_to_version": 17}
+	}, {"level": "notice", "type": "service_powered_off_removal", "message": "The service is powered off."}]}`), &s))
+	assert.Equal(t, []any{
+		map[string]any{
+			"level": "warning", "type": "service_end_of_life", "message": "PostgreSQL 13 reaches end of life soon.",
+			"metadata": map[string]any{"service_end_of_life_time": "2027-02-01T00:00:00Z", "upgrade_to_version": int64(17)},
+		},
+		// A notice without metadata has a null metadata, not an empty one.
+		map[string]any{"level": "notice", "type": "service_powered_off_removal", "message": "The service is powered off.", "metadata": nil},
+	}, notificationDicts(s.Notifications))
+
+	// No notification is an empty list, so a check over the list passes.
+	assert.Equal(t, []any{}, notificationDicts(nil))
+}
+
+// Synthetic: node states of a three-node PostgreSQL service, one node without
+// a role.
+func TestNodeStateDicts(t *testing.T) {
+	var s v3.DBAASServicePG
+	require.NoError(t, json.Unmarshal([]byte(`{"node-states": [
+		{"name": "db-a-1", "role": "master", "state": "running"},
+		{"name": "db-a-2", "role": "standby", "state": "syncing_data"},
+		{"name": "db-a-3", "state": "setting_up_vm"}
+	]}`), &s))
+	assert.Equal(t, []any{
+		map[string]any{"name": "db-a-1", "role": "master", "state": "running"},
+		map[string]any{"name": "db-a-2", "role": "standby", "state": "syncing_data"},
+		map[string]any{"name": "db-a-3", "role": nil, "state": "setting_up_vm"},
+	}, nodeStateDicts(s.NodeStates))
+}
+
+// Synthetic: a maintenance block with one scheduled update and one that has
+// only a description.
+func TestDbaasPendingUpdateArgs(t *testing.T) {
+	var s v3.DBAASServicePG
+	require.NoError(t, json.Unmarshal([]byte(`{"maintenance": {"dow": "sunday", "time": "02:00:00", "updates": [
+		{"description": "Security update", "deadline": "2027-01-20T00:00:00Z", "start-after": "2027-01-05T00:00:00Z", "start-at": "2027-01-10T02:00:00Z"},
+		{"description": "Minor version upgrade"}
+	]}}`), &s))
+	require.Len(t, s.Maintenance.Updates, 2)
+
+	a := dbaasPendingUpdateArgs("exoscale.dbaas.service/ch-gva-2/db-a", 0, s.Maintenance.Updates[0])
+	assert.Equal(t, "exoscale.dbaas.service/ch-gva-2/db-a/pendingUpdate/0", a["__id"].Value)
+	assert.Equal(t, "Security update", a["description"].Value)
+	assert.Equal(t, time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC), a["deadlineAt"].Value.(*time.Time).UTC())
+	assert.Equal(t, time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC), a["earliestStartAt"].Value.(*time.Time).UTC())
+	assert.Equal(t, time.Date(2027, 1, 10, 2, 0, 0, 0, time.UTC), a["startAt"].Value.(*time.Time).UTC())
+
+	// Two updates of one service never share an id.
+	b := dbaasPendingUpdateArgs("exoscale.dbaas.service/ch-gva-2/db-a", 1, s.Maintenance.Updates[1])
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+	// An absent time is null, not year 1.
+	assert.Nil(t, b["deadlineAt"].Value)
+	assert.Nil(t, b["earliestStartAt"].Value)
+	assert.Nil(t, b["startAt"].Value)
+}
+
+// Synthetic: what applyDetail leaves on the resource for the maintenance
+// block, the nodes and the engine settings.
+func TestDbaasApplyDetailSettingsAndMaintenance(t *testing.T) {
+	ssl := true
+	r := &mqlExoscaleDbaasService{}
+	r.applyDetail(&dbaasDetail{
+		ipFilter:    []string{},
+		maintenance: &v3.DBAASServiceMaintenance{Dow: "sunday", Time: "02:00:00", Updates: []v3.DBAASServiceUpdate{{Description: "Security update"}}},
+		nodeStates:  []v3.DBAASNodeState{{Name: "cache-1", State: "running"}},
+		valkey:      &v3.JSONSchemaValkey{SSL: &ssl},
+	})
+	assert.True(t, r.maintenanceKnown)
+	require.Len(t, r.cacheUpdates, 1)
+	assert.Equal(t, "Security update", r.cacheUpdates[0].Description)
+	assert.Equal(t, []any{map[string]any{"name": "cache-1", "role": nil, "state": "running"}}, r.NodeStates.Data)
+	assert.False(t, r.ValkeySslEnabled.IsNull())
+	assert.True(t, r.ValkeySslEnabled.Data)
+	assert.Equal(t, map[string]any{"ssl": true}, r.ValkeySettings.Data)
+	// Settings of the other engines are null.
+	assert.True(t, r.PgSettings.IsNull())
+	assert.True(t, r.PgbouncerSettings.IsNull())
+	assert.True(t, r.PgauditSettings.IsNull())
+	assert.True(t, r.MysqlSettings.IsNull())
+	assert.True(t, r.OpensearchSettings.IsNull())
+	assert.True(t, r.GrafanaSettings.IsNull())
+	assert.True(t, r.GrafanaBasicAuthEnabled.IsNull())
+
+	// No maintenance block and no nodes: the pending updates stay unknown and
+	// the node states are null.
+	r = &mqlExoscaleDbaasService{}
+	r.applyDetail(&dbaasDetail{ipFilter: []string{}})
+	assert.False(t, r.maintenanceKnown)
+	assert.True(t, r.NodeStates.IsNull())
+	assert.True(t, r.ValkeySslEnabled.IsNull())
+}
+
+// Synthetic: the engine records as the API serves them, to check that every
+// engine's settings and node states are read from its own response.
+func TestFetchDbaasDetailSettingsAndNodeStates(t *testing.T) {
+	nodes := `"node-states": [{"name": "db-a-1", "state": "running"}]`
+	bodies := map[string]string{
+		"pg":         `{"name": "db-a", ` + nodes + `, "pg-settings": {"jit": true}, "pgbouncer-settings": {"min_pool_size": 5}, "pgaudit-settings": {"log_catalog": false}}`,
+		"mysql":      `{"name": "db-a", ` + nodes + `, "mysql-settings": {"slow_query_log": true}}`,
+		"valkey":     `{"name": "db-a", ` + nodes + `, "valkey-settings": {"ssl": true}}`,
+		"opensearch": `{"name": "db-a", ` + nodes + `, "opensearch-settings": {"enable_security_audit": true}}`,
+		"grafana":    `{"name": "db-a", ` + nodes + `, "grafana-settings": {"auth_basic_enabled": true}}`,
+		"kafka":      `{"name": "db-a", ` + nodes + `}`,
+		"clickhouse": `{"name": "db-a", ` + nodes + `}`,
+		"thanos":     `{"name": "db-a", ` + nodes + `}`,
+	}
+	for engine, body := range bodies {
+		var path string
+		d, _, err := fetchDbaasDetail(dbaasCaClient(t, 200, body, &path), engine, "db-a")
+		require.NoError(t, err, engine)
+		require.Len(t, d.nodeStates, 1, engine)
+		assert.Equal(t, "db-a-1", d.nodeStates[0].Name, engine)
+		f := engineSettingFields(d)
+		switch engine {
+		case "pg":
+			assert.Equal(t, map[string]any{"jit": true}, f["pgSettings"].Value)
+			assert.Equal(t, map[string]any{"min_pool_size": int64(5)}, f["pgbouncerSettings"].Value)
+			assert.Equal(t, map[string]any{"log_catalog": false}, f["pgauditSettings"].Value)
+		case "mysql":
+			assert.Equal(t, map[string]any{"slow_query_log": true}, f["mysqlSettings"].Value)
+		case "valkey":
+			assert.Equal(t, true, f["valkeySslEnabled"].Value)
+		case "opensearch":
+			assert.Equal(t, map[string]any{"enable_security_audit": true}, f["opensearchSettings"].Value)
+		case "grafana":
+			assert.Equal(t, true, f["grafanaBasicAuthEnabled"].Value)
+		}
+	}
 }
