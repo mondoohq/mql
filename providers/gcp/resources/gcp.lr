@@ -14370,6 +14370,14 @@ private gcp.project.computeService.firewallPolicy @defaults("name") {
 }
 
 // Google Cloud (GCP) Compute network firewall policy rule
+//
+// Rule of a network, regional network or hierarchical firewall policy. Surfaces
+// the `priority`, `action`, `direction` and `disabled` state, the source and
+// destination matchers (`srcIpRanges`, `srcFqdns`, `srcRegionCodes`,
+// `srcThreatIntelligences`, address groups and secure tags, with their
+// destination counterparts), the `layer4Protocols` the rule matches, and its
+// targets. Derived predicates (`openToInternet`, `allowsSshFromInternet`, and
+// `allowsRdpFromInternet`) flag rules that let internet traffic through.
 private gcp.project.computeService.firewallPolicy.rule @defaults("priority action direction") {
   // Internal ID
   id string
@@ -14418,6 +14426,52 @@ private gcp.project.computeService.firewallPolicy.rule @defaults("priority actio
   destAddressGroups []string
   // Target secure tag values (tag name -> state); the modern replacement for instance targetTags on hierarchical policies
   targetSecureTags map[string]string
+  // Fully qualified domain names the rule matches as traffic source
+  srcFqdns []string
+  // Fully qualified domain names the rule matches as traffic destination
+  destFqdns []string
+  // Region codes whose addresses the rule matches as traffic source
+  //
+  // Two-letter ISO 3166 alpha-2 country codes, for example "US".
+  srcRegionCodes []string
+  // Region codes whose addresses the rule matches as traffic destination
+  //
+  // Two-letter ISO 3166 alpha-2 country codes, for example "US".
+  destRegionCodes []string
+  // Network Threat Intelligence lists the rule matches as traffic source
+  srcThreatIntelligences []string
+  // Network Threat Intelligence lists the rule matches as traffic destination
+  destThreatIntelligences []string
+  // Whether the rule TLS-decrypts the traffic it sends to inspection
+  //
+  // Only a rule with the `apply_security_profile_group` action can set it.
+  tlsInspectionEnabled bool
+  // Whether this rule lets ingress traffic from the public internet through
+  //
+  // True for an enabled INGRESS rule with the `allow` or
+  // `apply_security_profile_group` action (traffic sent to inspection is
+  // allowed through) whose srcIpRanges are 0.0.0.0/0 or ::/0, or together cover
+  // most of the internet. Also true when the rule restricts its source to the
+  // INTERNET network type and names no other source. False for a `deny` rule,
+  // for a `goto_next` rule (it hands the decision to the next policy or to the
+  // VPC firewall rules and allows nothing itself), for a disabled rule, and for
+  // a rule limited to a non-internet network type. Sources named only through
+  // address groups, FQDNs, region codes, threat intelligence lists or secure
+  // tags are not counted. The rule is judged on its own: a rule with a higher
+  // priority, or the targets of the rule, can still keep the traffic out.
+  openToInternet() bool
+  // Whether this rule lets SSH (tcp/22) from the public internet through
+  //
+  // Narrower form of openToInternet: the rule must also match TCP port 22,
+  // through protocol `tcp` or `all`, with no ports or a port or range that
+  // contains 22.
+  allowsSshFromInternet() bool
+  // Whether this rule lets RDP (tcp/3389) from the public internet through
+  //
+  // Narrower form of openToInternet: the rule must also match TCP port 3389,
+  // through protocol `tcp` or `all`, with no ports or a port or range that
+  // contains 3389.
+  allowsRdpFromInternet() bool
 }
 
 // Google Cloud (GCP) retry configuration (shared across Cloud Tasks and Cloud Scheduler)

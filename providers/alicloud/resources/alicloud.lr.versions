@@ -1064,6 +1064,7 @@ alicloud.ecs.securityGroups 13.0.0
 alicloud.ecs.securitygroup 13.0.0
 alicloud.ecs.securitygroup.creationTime 13.0.0
 alicloud.ecs.securitygroup.description 13.0.0
+alicloud.ecs.securitygroup.innerAccessPolicy 14.13.1
 alicloud.ecs.securitygroup.instances 13.0.0
 alicloud.ecs.securitygroup.permission 13.0.0
 alicloud.ecs.securitygroup.permission.createTime 13.0.0
@@ -1718,6 +1719,7 @@ alicloud.nlb.serverGroup.vpc 13.0.1
 alicloud.nlb.serverGroups 13.0.1
 alicloud.nlb.systemSecurityPolicies 14.10.2
 alicloud.oss 13.0.0
+alicloud.oss.blockPublicAccess 14.13.1
 alicloud.oss.bucket 13.0.0
 alicloud.oss.bucket.acl 13.0.0
 alicloud.oss.bucket.allowEmptyReferer 13.4.1

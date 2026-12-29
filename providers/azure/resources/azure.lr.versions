@@ -209,6 +209,7 @@ azure.subscription.aksService.cluster.publicNetworkAccess 11.4.28
 azure.subscription.aksService.cluster.rbacEnabled 9.0.1
 azure.subscription.aksService.cluster.resourceGroup 14.23.1
 azure.subscription.aksService.cluster.resourceIdentity 13.36.1
+azure.subscription.aksService.cluster.roleAssignments 14.27.3
 azure.subscription.aksService.cluster.securityProfile 9.0.1
 azure.subscription.aksService.cluster.serviceMeshMode 13.1.8
 azure.subscription.aksService.cluster.servicePrincipalClientId 13.22.1
@@ -2071,6 +2072,7 @@ azure.subscription.computeService.vm.requireGuestProvisionSignal 13.36.1
 azure.subscription.computeService.vm.resiliencyProfile 13.8.2
 azure.subscription.computeService.vm.resourceGroup 14.23.1
 azure.subscription.computeService.vm.resourceIdentity 13.36.1
+azure.subscription.computeService.vm.roleAssignments 14.27.3
 azure.subscription.computeService.vm.runCommand 14.1.1
 azure.subscription.computeService.vm.runCommand.asyncExecution 14.1.1
 azure.subscription.computeService.vm.runCommand.commandId 14.1.1
@@ -2579,6 +2581,7 @@ azure.subscription.containerRegistryService.registry.replication.zoneRedundancy 
 azure.subscription.containerRegistryService.registry.replications 13.3.3
 azure.subscription.containerRegistryService.registry.resourceGroup 14.23.1
 azure.subscription.containerRegistryService.registry.roleAssignmentMode 13.5.1
+azure.subscription.containerRegistryService.registry.roleAssignments 14.27.3
 azure.subscription.containerRegistryService.registry.scopeMap 13.3.3
 azure.subscription.containerRegistryService.registry.scopeMap.actions 13.3.3
 azure.subscription.containerRegistryService.registry.scopeMap.creationDate 13.3.3
@@ -7166,6 +7169,7 @@ azure.subscription.resource.name 9.0.0
 azure.subscription.resource.plan 9.0.0
 azure.subscription.resource.provisioningState 9.0.0
 azure.subscription.resource.resourceIdentity 13.36.1
+azure.subscription.resource.roleAssignments 14.27.3
 azure.subscription.resource.sku 9.0.0
 azure.subscription.resource.skuData 13.36.1
 azure.subscription.resource.systemMetadata 13.21.2
@@ -7195,6 +7199,7 @@ azure.subscription.resourcegroup.managedBy 9.0.0
 azure.subscription.resourcegroup.name 9.0.0
 azure.subscription.resourcegroup.provisioningState 9.0.0
 azure.subscription.resourcegroup.resources 14.23.1
+azure.subscription.resourcegroup.roleAssignments 14.27.3
 azure.subscription.resourcegroup.tags 9.0.0
 azure.subscription.resourcegroup.type 9.0.0
 azure.subscription.resources 11.4.28
@@ -8072,6 +8077,7 @@ azure.subscription.storageService.account.container.properties 9.0.1
 azure.subscription.storageService.account.container.publicAccess 11.6.1
 azure.subscription.storageService.account.container.remainingRetentionDays 11.6.2
 azure.subscription.storageService.account.container.resourceGroup 14.23.1
+azure.subscription.storageService.account.container.roleAssignments 14.27.3
 azure.subscription.storageService.account.container.storageAccount 14.23.1
 azure.subscription.storageService.account.container.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.container.systemMetadata 13.28.1
@@ -8288,6 +8294,7 @@ azure.subscription.storageService.account.queues 13.10.2
 azure.subscription.storageService.account.requireInfrastructureEncryption 13.5.1
 azure.subscription.storageService.account.resourceGroup 14.23.1
 azure.subscription.storageService.account.resourceIdentity 13.36.1
+azure.subscription.storageService.account.roleAssignments 14.27.3
 azure.subscription.storageService.account.routingChoice 13.10.2
 azure.subscription.storageService.account.sasExpirationAction 13.5.1
 azure.subscription.storageService.account.sasExpirationPeriod 13.5.1
@@ -8640,6 +8647,7 @@ azure.subscription.webService.appsite.properties 9.0.1
 azure.subscription.webService.appsite.publicNetworkAccess 13.1.8
 azure.subscription.webService.appsite.redundancyMode 13.1.8
 azure.subscription.webService.appsite.resourceGroup 14.23.1
+azure.subscription.webService.appsite.roleAssignments 14.27.3
 azure.subscription.webService.appsite.scm 11.3.31
 azure.subscription.webService.appsite.siteScopedCertificatesEnabled 14.24.1
 azure.subscription.webService.appsite.slots 11.3.85
