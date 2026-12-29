@@ -193,3 +193,32 @@ func TestMissingUpstream(t *testing.T) {
 		assert.NotContains(t, out, "you must authenticate")
 	})
 }
+
+// An `if` that has an error is part of what is printed with ElementErrors.
+func TestResultsWithAFailedIf(t *testing.T) {
+	const first, second = 1<<32 | 1, 1<<32 | 2
+	bundle := &llx.CodeBundle{
+		Source: "query",
+		Labels: &llx.Labels{Labels: map[string]string{"a": "if", "b": "check"}},
+		CodeV2: &llx.CodeV2{
+			Blocks: []*llx.Block{{
+				Chunks: []*llx.Chunk{
+					{Call: llx.Chunk_FUNCTION, Id: "if", Function: &llx.Function{Type: string(types.Block)}},
+					{Call: llx.Chunk_FUNCTION, Id: "$all", Function: &llx.Function{Type: string(types.Bool)}},
+				},
+				Entrypoints: []uint64{first, second},
+			}},
+			Checksums: map[uint64]string{first: "a", second: "b"},
+		},
+	}
+	results := map[string]*llx.RawResult{
+		"a": {CodeID: "a", Data: &llx.RawData{Type: types.Block, Error: errors.New("boom")}},
+		"b": {CodeID: "b", Data: llx.BoolTrue},
+	}
+
+	p := PlainNoColorPrinter
+	assert.Equal(t, "[ok] value: true\n", p.Results(bundle, results))
+
+	p.SetElementErrors(true)
+	assert.Equal(t, "[failed] query\n  [failed] if\n    error: boom\n  [ok] value: true\n", p.Results(bundle, results))
+}

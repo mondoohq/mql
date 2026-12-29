@@ -131,6 +131,7 @@ func newShellModel(runtime llx.Runtime, theme *ShellTheme, features mql.Features
 	// show resources from connected providers in autocomplete
 	schema := runtime.Schema()
 	theme.PolicyPrinter.SetSchema(schema)
+	theme.PolicyPrinter.SetElementErrors(features.IsActive(mql.ElementErrors))
 	completer := NewCompleter(runtime, features, strict, connectedProviderIDs)
 
 	// Create spinner for query execution

@@ -138,3 +138,19 @@ func dereference(raw *RawData, codeID string, bundle *CodeBundle) (*RawData, err
 func (r *RawData) Dereference(codeID string, bundle *CodeBundle) (*RawData, error) {
 	return dereference(r, codeID, bundle)
 }
+
+// DereferenceWithErrors is Dereference for a caller that wants to tell a value
+// that could not be read from one that is not there: the result has the error
+// and the coverage gaps of r. Dereference returns them for a value that is
+// null, but not for a block, list, map or dict that is there and has an error.
+func (r *RawData) DereferenceWithErrors(codeID string, bundle *CodeBundle) (*RawData, error) {
+	data, err := dereference(r, codeID, bundle)
+	if err != nil || data == r {
+		return data, err
+	}
+	// A copy, since what dereference returns can be shared.
+	res := *data
+	res.Error = r.Error
+	res.CoverageGaps = r.CoverageGaps
+	return &res, nil
+}

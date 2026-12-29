@@ -608,3 +608,21 @@ func TestArrayMapMissingFileContent(t *testing.T) {
 		},
 	})
 }
+
+// Exec returns the error of a block with ElementErrors, and only its value
+// without.
+func TestExecReturnsTheErrorOfABlock(t *testing.T) {
+	// This cannot be read on the recorded system, which is not Windows.
+	const query = `users.where(uid == 0) { windows.deviceGuard.credentialGuardConfig }`
+
+	res, err := exec.Exec(query, runtime(), testutils.Features, nil)
+	require.NoError(t, err)
+	assert.NoError(t, res.Error)
+	require.Len(t, res.Value, 1)
+
+	features := append(append(mql.Features{}, testutils.Features...), byte(mql.ElementErrors))
+	res, err = exec.Exec(query, runtime(), features, nil)
+	require.NoError(t, err)
+	assert.Error(t, res.Error)
+	assert.Len(t, res.Value, 1)
+}
