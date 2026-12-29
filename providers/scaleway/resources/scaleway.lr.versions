@@ -662,6 +662,10 @@ scaleway.secret.versionTimeToLiveSeconds 14.1.2
 scaleway.secret.versions 14.1.2
 scaleway.secrets 14.1.2
 scaleway.vpc 14.0.0
+scaleway.vpc.aclIpv4DefaultPolicy 14.2.2
+scaleway.vpc.aclIpv4Rules 14.2.2
+scaleway.vpc.aclIpv6DefaultPolicy 14.2.2
+scaleway.vpc.aclIpv6Rules 14.2.2
 scaleway.vpc.createdAt 14.0.0
 scaleway.vpc.customRoutesPropagationEnabled 14.0.0
 scaleway.vpc.gatewayNetwork 14.0.0
