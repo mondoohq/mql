@@ -36,7 +36,7 @@ func TestFetchTkeNodePools(t *testing.T) {
 			"NodeCountSummary":{"ManuallyAdded":{"Total":1},"AutoscalingAdded":{"Total":4}},
 			"AutoscalingGroupStatus":"enabled","MaxNodesNum":10,"MinNodesNum":2,"DesiredNodesNum":4,
 			"RuntimeConfig":{"RuntimeType":"containerd","RuntimeVersion":"1.6.9"},"NodePoolOs":"tlinux3.1x86_64",
-			"OsCustomizeType":"GENERAL","ImageId":"img-example1","UserScript":"IyEvYmluL3NoCmVjaG8gc2VjcmV0",
+			"OsCustomizeType":"GENERAL","ImageId":"img-example1","UserScript":"example-script-content",
 			"Tags":[{"Key":"env","Value":"prod"}],"DeletionProtection":true,
 			"ExtraArgs":{"Kubelet":["anonymous-auth=false"]},"Unschedulable":0}],"RequestId":"r"}`
 	})
@@ -70,7 +70,7 @@ func TestFetchTkeNodePools(t *testing.T) {
 	assert.Equal(t, true, args["hasUserScript"].Value)
 	assert.Equal(t, map[string]any{"env": "prod"}, args["tags"].Value)
 	for name, arg := range args {
-		assert.NotContains(t, fmt.Sprint(arg.Value), "IyEvYmluL3No", "%s must not carry the script", name)
+		assert.NotContains(t, fmt.Sprint(arg.Value), "example-script-content", "%s must not carry the script", name)
 	}
 }
 
@@ -183,7 +183,7 @@ func TestFetchTkeLaunchConfigs(t *testing.T) {
 			"InstanceTypes":["S5.MEDIUM4","S5.LARGE8"],"SystemDisk":{"DiskType":"CLOUD_PREMIUM","DiskSize":50,"Encrypt":true},
 			"LoginSettings":{"KeyIds":["skey-example1","skey-example2","skey-example1"]},
 			"InternetAccessible":{"InternetChargeType":"TRAFFIC_POSTPAID_BY_HOUR","InternetMaxBandwidthOut":5,"PublicIpAssigned":true},
-			"SecurityGroupIds":["sg-example1","sg-example2"],"UserData":"IyEvYmluL3NoCmVjaG8gc2VjcmV0",
+			"SecurityGroupIds":["sg-example1","sg-example2"],"UserData":"example-script-content",
 			"EnhancedService":{"SecurityService":{"Enabled":false},"MonitorService":{"Enabled":true}},
 			"CamRoleName":"TKE_QCSLinkedRoleInNode"}],"RequestId":"r"}`
 	})
@@ -207,7 +207,7 @@ func TestFetchTkeLaunchConfigs(t *testing.T) {
 	require.NotNil(t, lc.monitorServiceEnabled)
 	assert.True(t, *lc.monitorServiceEnabled)
 	assert.True(t, lc.hasUserData)
-	assert.NotContains(t, fmt.Sprintf("%+v", *lc), "IyEvYmluL3No", "the user data itself is not kept")
+	assert.NotContains(t, fmt.Sprintf("%+v", *lc), "example-script-content", "the user data itself is not kept")
 }
 
 func TestFetchTkeLaunchConfigsBatches(t *testing.T) {
