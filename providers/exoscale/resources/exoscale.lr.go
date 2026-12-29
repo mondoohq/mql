@@ -50,6 +50,7 @@ const (
 	ResourceExoscaleIamPolicyRule             string = "exoscale.iam.policy.rule"
 	ResourceExoscaleIamApiKey                 string = "exoscale.iam.apiKey"
 	ResourceExoscaleIamUser                   string = "exoscale.iam.user"
+	ResourceExoscaleEvent                     string = "exoscale.event"
 	ResourceExoscaleDnsDomain                 string = "exoscale.dns.domain"
 	ResourceExoscaleDnsDomainRecord           string = "exoscale.dns.domain.record"
 )
@@ -193,6 +194,10 @@ func init() {
 		"exoscale.iam.user": {
 			// to override args, implement: initExoscaleIamUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createExoscaleIamUser,
+		},
+		"exoscale.event": {
+			// to override args, implement: initExoscaleEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleEvent,
 		},
 		"exoscale.dns.domain": {
 			// to override args, implement: initExoscaleDnsDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -344,6 +349,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.dnsDomains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetDnsDomains()).ToDataRes(types.Array(types.Resource("exoscale.dns.domain")))
+	},
+	"exoscale.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscale).GetEvents()).ToDataRes(types.Array(types.Resource("exoscale.event")))
 	},
 	"exoscale.organization.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleOrganization).GetId()).ToDataRes(types.String)
@@ -1587,6 +1595,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.iam.user.role": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleIamUser).GetRole()).ToDataRes(types.Resource("exoscale.iam.role"))
 	},
+	"exoscale.event.requestId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetRequestId()).ToDataRes(types.String)
+	},
+	"exoscale.event.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"exoscale.event.handler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetHandler()).ToDataRes(types.String)
+	},
+	"exoscale.event.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetMessage()).ToDataRes(types.String)
+	},
+	"exoscale.event.statusCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetStatusCode()).ToDataRes(types.Int)
+	},
+	"exoscale.event.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetPath()).ToDataRes(types.String)
+	},
+	"exoscale.event.sourceIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetSourceIp()).ToDataRes(types.String)
+	},
+	"exoscale.event.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetZone()).ToDataRes(types.String)
+	},
+	"exoscale.event.elapsedMilliseconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetElapsedMilliseconds()).ToDataRes(types.Int)
+	},
+	"exoscale.event.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetUser()).ToDataRes(types.Resource("exoscale.iam.user"))
+	},
+	"exoscale.event.userEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetUserEmail()).ToDataRes(types.String)
+	},
+	"exoscale.event.apiKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetApiKey()).ToDataRes(types.Resource("exoscale.iam.apiKey"))
+	},
+	"exoscale.event.apiKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetApiKeyName()).ToDataRes(types.String)
+	},
+	"exoscale.event.role": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetRole()).ToDataRes(types.Resource("exoscale.iam.role"))
+	},
+	"exoscale.event.roleName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleEvent).GetRoleName()).ToDataRes(types.String)
+	},
 	"exoscale.dns.domain.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDnsDomain).GetId()).ToDataRes(types.String)
 	},
@@ -1736,6 +1789,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dnsDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscale).DnsDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscale).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.organization.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3526,6 +3583,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleIamUser).Role, ok = plugin.RawToTValue[*mqlExoscaleIamRole](v.Value, v.Error)
 		return
 	},
+	"exoscale.event.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.event.requestId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).RequestId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.handler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).Handler, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.statusCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).StatusCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.sourceIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).SourceIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.elapsedMilliseconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).ElapsedMilliseconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).User, ok = plugin.RawToTValue[*mqlExoscaleIamUser](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.userEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).UserEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.apiKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).ApiKey, ok = plugin.RawToTValue[*mqlExoscaleIamApiKey](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.apiKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).ApiKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.role": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).Role, ok = plugin.RawToTValue[*mqlExoscaleIamRole](v.Value, v.Error)
+		return
+	},
+	"exoscale.event.roleName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleEvent).RoleName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"exoscale.dns.domain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDnsDomain).__id, ok = v.Value.(string)
 		return
@@ -3639,6 +3760,7 @@ type mqlExoscale struct {
 	IamUsers              plugin.TValue[[]any]
 	IamOrganizationPolicy plugin.TValue[*mqlExoscaleIamPolicy]
 	DnsDomains            plugin.TValue[[]any]
+	Events                plugin.TValue[[]any]
 }
 
 // createExoscale creates a new instance of this resource
@@ -4059,6 +4181,22 @@ func (c *mqlExoscale) GetDnsDomains() *plugin.TValue[[]any] {
 		}
 
 		return c.dnsDomains()
+	})
+}
+
+func (c *mqlExoscale) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
 	})
 }
 
@@ -8416,6 +8554,156 @@ func (c *mqlExoscaleIamUser) GetRole() *plugin.TValue[*mqlExoscaleIamRole] {
 
 		return c.role()
 	})
+}
+
+// mqlExoscaleEvent for the exoscale.event resource
+type mqlExoscaleEvent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlExoscaleEventInternal
+	RequestId           plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	Handler             plugin.TValue[string]
+	Message             plugin.TValue[string]
+	StatusCode          plugin.TValue[int64]
+	Path                plugin.TValue[string]
+	SourceIp            plugin.TValue[string]
+	Zone                plugin.TValue[string]
+	ElapsedMilliseconds plugin.TValue[int64]
+	User                plugin.TValue[*mqlExoscaleIamUser]
+	UserEmail           plugin.TValue[string]
+	ApiKey              plugin.TValue[*mqlExoscaleIamApiKey]
+	ApiKeyName          plugin.TValue[string]
+	Role                plugin.TValue[*mqlExoscaleIamRole]
+	RoleName            plugin.TValue[string]
+}
+
+// createExoscaleEvent creates a new instance of this resource
+func createExoscaleEvent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleEvent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.event", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleEvent) MqlName() string {
+	return "exoscale.event"
+}
+
+func (c *mqlExoscaleEvent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleEvent) GetRequestId() *plugin.TValue[string] {
+	return &c.RequestId
+}
+
+func (c *mqlExoscaleEvent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlExoscaleEvent) GetHandler() *plugin.TValue[string] {
+	return &c.Handler
+}
+
+func (c *mqlExoscaleEvent) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlExoscaleEvent) GetStatusCode() *plugin.TValue[int64] {
+	return &c.StatusCode
+}
+
+func (c *mqlExoscaleEvent) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlExoscaleEvent) GetSourceIp() *plugin.TValue[string] {
+	return &c.SourceIp
+}
+
+func (c *mqlExoscaleEvent) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlExoscaleEvent) GetElapsedMilliseconds() *plugin.TValue[int64] {
+	return &c.ElapsedMilliseconds
+}
+
+func (c *mqlExoscaleEvent) GetUser() *plugin.TValue[*mqlExoscaleIamUser] {
+	return plugin.GetOrCompute[*mqlExoscaleIamUser](&c.User, func() (*mqlExoscaleIamUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.event", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleIamUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlExoscaleEvent) GetUserEmail() *plugin.TValue[string] {
+	return &c.UserEmail
+}
+
+func (c *mqlExoscaleEvent) GetApiKey() *plugin.TValue[*mqlExoscaleIamApiKey] {
+	return plugin.GetOrCompute[*mqlExoscaleIamApiKey](&c.ApiKey, func() (*mqlExoscaleIamApiKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.event", c.__id, "apiKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleIamApiKey), nil
+			}
+		}
+
+		return c.apiKey()
+	})
+}
+
+func (c *mqlExoscaleEvent) GetApiKeyName() *plugin.TValue[string] {
+	return &c.ApiKeyName
+}
+
+func (c *mqlExoscaleEvent) GetRole() *plugin.TValue[*mqlExoscaleIamRole] {
+	return plugin.GetOrCompute[*mqlExoscaleIamRole](&c.Role, func() (*mqlExoscaleIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.event", c.__id, "role")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExoscaleIamRole), nil
+			}
+		}
+
+		return c.role()
+	})
+}
+
+func (c *mqlExoscaleEvent) GetRoleName() *plugin.TValue[string] {
+	return &c.RoleName
 }
 
 // mqlExoscaleDnsDomain for the exoscale.dns.domain resource

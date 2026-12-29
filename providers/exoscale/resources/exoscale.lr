@@ -13,7 +13,7 @@ option root = "exoscale"
 // Root of the Exoscale provider, scoped to the organization the API key
 // belongs to. Organization-wide resources (security groups, anti-affinity
 // groups, SSH keys, IAM roles, API keys, users and the organization policy,
-// DNS domains) are listed once. Zonal resources (compute instances,
+// DNS domains, audit events) are listed once. Zonal resources (compute instances,
 // instance pools, templates, snapshots, private networks, elastic IPs,
 // network load balancers, SKS Kubernetes clusters, block storage, DBaaS
 // services, KMS keys) are collected from every zone the connection is
@@ -72,6 +72,12 @@ exoscale @root {
   iamOrganizationPolicy() exoscale.iam.policy
   // DNS domains
   dnsDomains() []exoscale.dns.domain
+  // Audit events of the organization from the last 7 days
+  //
+  // The changes made through the Exoscale API, newest first, at most 10,000
+  // events. When the 7 days hold more, the oldest are left out and the scan
+  // logs a warning.
+  events() []exoscale.event
 }
 
 // Exoscale organization account
@@ -1433,6 +1439,67 @@ private exoscale.iam.user @defaults("email") {
   twoFactorAuthentication bool
   // IAM role of the user
   role() exoscale.iam.role
+}
+
+// Exoscale audit event
+//
+// One change made through the Exoscale API: the operation in `handler`, when
+// it happened, the request path, the HTTP status it answered, the source IP
+// address, and who made it. The actor is the `user`, `apiKey` and `role` the
+// request ran as, each null when the event names none. Finds, for example,
+// who changed security groups or API keys:
+// `exoscale.events.where(path == /security-group|api-key/) { createdAt handler user { email } sourceIp }`.
+// Request bodies, query string parameters and path parameters are not
+// exposed.
+private exoscale.event @defaults("createdAt handler statusCode") {
+  // Unique identifier of the request
+  requestId string
+  // Time the event happened
+  createdAt time
+  // Name of the API operation handler
+  handler string
+  // Message of the operation
+  message string
+  // HTTP status the operation answered
+  statusCode int
+  // Path of the request URI, without its query string
+  path string
+  // IP address the request came from
+  sourceIp string
+  // Zone the operation targeted
+  zone string
+  // Processing time of the operation in milliseconds
+  elapsedMilliseconds int
+  // Organization user who made the request
+  //
+  // Null when the event names no user, or when the user is no longer a
+  // member of the organization.
+  user() exoscale.iam.user
+  // Email address of the user as the event recorded it
+  //
+  // Identifies a user who has left the organization since, where `user` is
+  // null. Empty when the event names no user.
+  userEmail string
+  // API key that signed the request
+  //
+  // Null when the event names no API key, or when the key has been deleted
+  // since.
+  apiKey() exoscale.iam.apiKey
+  // Name of the API key as the event recorded it
+  //
+  // Identifies an API key deleted since, where `apiKey` is null. Empty when
+  // the event names no API key.
+  apiKeyName string
+  // IAM role the request ran as
+  //
+  // Null when the event names no role, or when the role has been deleted
+  // since.
+  role() exoscale.iam.role
+  // Name of the IAM role as the event recorded it
+  //
+  // Identifies a role deleted since, where `role` is null. Empty when the
+  // event names no role.
+  roleName string
 }
 
 // Exoscale DNS domain
