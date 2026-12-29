@@ -2627,6 +2627,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainApp).GetSamlKeyEncryptionAlgorithm()).ToDataRes(types.String)
 	},
+	"oci.identity.domain.app.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"oci.identity.domain.app.loginMechanism": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetLoginMechanism()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.redirectUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetRedirectUris()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.app.allUrlSchemesAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetAllUrlSchemesAllowed()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.app.postLogoutRedirectUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetPostLogoutRedirectUris()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.app.logoutUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetLogoutUri()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.trustScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetTrustScope()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.allowedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetAllowedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"oci.identity.domain.app.scopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetScopes()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.identity.domain.app.grantedAppRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetGrantedAppRoles()).ToDataRes(types.Array(types.Dict))
+	},
+	"oci.identity.domain.app.bypassConsent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetBypassConsent()).ToDataRes(types.Bool)
+	},
+	"oci.identity.domain.app.accessTokenExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetAccessTokenExpirySeconds()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.app.refreshTokenExpirySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetRefreshTokenExpirySeconds()).ToDataRes(types.Int)
+	},
+	"oci.identity.domain.app.clientIpChecking": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetClientIpChecking()).ToDataRes(types.String)
+	},
+	"oci.identity.domain.app.allowedNetworkPerimeters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciIdentityDomainApp).GetAllowedNetworkPerimeters()).ToDataRes(types.Array(types.Resource("oci.identity.domain.networkPerimeter")))
+	},
 	"oci.identity.domain.policy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciIdentityDomainPolicy).GetId()).ToDataRes(types.String)
 	},
@@ -15533,6 +15578,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.bastion.session.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciBastionSession).GetCreated()).ToDataRes(types.Time)
 	},
+	"oci.bastion.session.stateDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetStateDetails()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"oci.bastion.session.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"oci.bastion.session.targetDisplayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetDisplayName()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.targetFqdn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetTargetFqdn()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.bastionUserName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetBastionUserName()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.sshPublicKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetSshPublicKeyType()).ToDataRes(types.String)
+	},
+	"oci.bastion.session.sshPublicKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciBastionSession).GetSshPublicKeyFingerprint()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -16511,6 +16580,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.identity.domain.app.samlKeyEncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciIdentityDomainApp).SamlKeyEncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.loginMechanism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).LoginMechanism, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.redirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).RedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.allUrlSchemesAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).AllUrlSchemesAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.postLogoutRedirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).PostLogoutRedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.logoutUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).LogoutUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.trustScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).TrustScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.allowedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).AllowedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.scopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).Scopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.grantedAppRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).GrantedAppRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.bypassConsent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).BypassConsent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.accessTokenExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).AccessTokenExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.refreshTokenExpirySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).RefreshTokenExpirySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.clientIpChecking": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).ClientIpChecking, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.identity.domain.app.allowedNetworkPerimeters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciIdentityDomainApp).AllowedNetworkPerimeters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.identity.domain.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35145,6 +35274,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciBastionSession).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"oci.bastion.session.stateDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).StateDetails, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetDisplayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetDisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.targetFqdn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).TargetFqdn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.bastionUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).BastionUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.sshPublicKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).SshPublicKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.bastion.session.sshPublicKeyFingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciBastionSession).SshPublicKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -37331,6 +37492,21 @@ type mqlOciIdentityDomainApp struct {
 	SamlEncryptAssertion       plugin.TValue[bool]
 	SamlEncryptionAlgorithm    plugin.TValue[string]
 	SamlKeyEncryptionAlgorithm plugin.TValue[string]
+	CreatedAt                  plugin.TValue[*time.Time]
+	LoginMechanism             plugin.TValue[string]
+	RedirectUris               plugin.TValue[[]any]
+	AllUrlSchemesAllowed       plugin.TValue[bool]
+	PostLogoutRedirectUris     plugin.TValue[[]any]
+	LogoutUri                  plugin.TValue[string]
+	TrustScope                 plugin.TValue[string]
+	AllowedScopes              plugin.TValue[[]any]
+	Scopes                     plugin.TValue[[]any]
+	GrantedAppRoles            plugin.TValue[[]any]
+	BypassConsent              plugin.TValue[bool]
+	AccessTokenExpirySeconds   plugin.TValue[int64]
+	RefreshTokenExpirySeconds  plugin.TValue[int64]
+	ClientIpChecking           plugin.TValue[string]
+	AllowedNetworkPerimeters   plugin.TValue[[]any]
 }
 
 // createOciIdentityDomainApp creates a new instance of this resource
@@ -37471,6 +37647,78 @@ func (c *mqlOciIdentityDomainApp) GetSamlEncryptionAlgorithm() *plugin.TValue[st
 
 func (c *mqlOciIdentityDomainApp) GetSamlKeyEncryptionAlgorithm() *plugin.TValue[string] {
 	return &c.SamlKeyEncryptionAlgorithm
+}
+
+func (c *mqlOciIdentityDomainApp) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOciIdentityDomainApp) GetLoginMechanism() *plugin.TValue[string] {
+	return &c.LoginMechanism
+}
+
+func (c *mqlOciIdentityDomainApp) GetRedirectUris() *plugin.TValue[[]any] {
+	return &c.RedirectUris
+}
+
+func (c *mqlOciIdentityDomainApp) GetAllUrlSchemesAllowed() *plugin.TValue[bool] {
+	return &c.AllUrlSchemesAllowed
+}
+
+func (c *mqlOciIdentityDomainApp) GetPostLogoutRedirectUris() *plugin.TValue[[]any] {
+	return &c.PostLogoutRedirectUris
+}
+
+func (c *mqlOciIdentityDomainApp) GetLogoutUri() *plugin.TValue[string] {
+	return &c.LogoutUri
+}
+
+func (c *mqlOciIdentityDomainApp) GetTrustScope() *plugin.TValue[string] {
+	return &c.TrustScope
+}
+
+func (c *mqlOciIdentityDomainApp) GetAllowedScopes() *plugin.TValue[[]any] {
+	return &c.AllowedScopes
+}
+
+func (c *mqlOciIdentityDomainApp) GetScopes() *plugin.TValue[[]any] {
+	return &c.Scopes
+}
+
+func (c *mqlOciIdentityDomainApp) GetGrantedAppRoles() *plugin.TValue[[]any] {
+	return &c.GrantedAppRoles
+}
+
+func (c *mqlOciIdentityDomainApp) GetBypassConsent() *plugin.TValue[bool] {
+	return &c.BypassConsent
+}
+
+func (c *mqlOciIdentityDomainApp) GetAccessTokenExpirySeconds() *plugin.TValue[int64] {
+	return &c.AccessTokenExpirySeconds
+}
+
+func (c *mqlOciIdentityDomainApp) GetRefreshTokenExpirySeconds() *plugin.TValue[int64] {
+	return &c.RefreshTokenExpirySeconds
+}
+
+func (c *mqlOciIdentityDomainApp) GetClientIpChecking() *plugin.TValue[string] {
+	return &c.ClientIpChecking
+}
+
+func (c *mqlOciIdentityDomainApp) GetAllowedNetworkPerimeters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedNetworkPerimeters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.identity.domain.app", c.__id, "allowedNetworkPerimeters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.allowedNetworkPerimeters()
+	})
 }
 
 // mqlOciIdentityDomainPolicy for the oci.identity.domain.policy resource
@@ -85228,16 +85476,24 @@ type mqlOciBastionSession struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOciBastionSessionInternal
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	SessionType     plugin.TValue[string]
-	State           plugin.TValue[string]
-	TtlInSeconds    plugin.TValue[int64]
-	TargetInstance  plugin.TValue[*mqlOciComputeInstance]
-	TargetPrivateIp plugin.TValue[string]
-	TargetPort      plugin.TValue[int64]
-	TargetUser      plugin.TValue[string]
-	Created         plugin.TValue[*time.Time]
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	SessionType             plugin.TValue[string]
+	State                   plugin.TValue[string]
+	TtlInSeconds            plugin.TValue[int64]
+	TargetInstance          plugin.TValue[*mqlOciComputeInstance]
+	TargetPrivateIp         plugin.TValue[string]
+	TargetPort              plugin.TValue[int64]
+	TargetUser              plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	StateDetails            plugin.TValue[string]
+	UpdatedAt               plugin.TValue[*time.Time]
+	ExpiresAt               plugin.TValue[*time.Time]
+	TargetDisplayName       plugin.TValue[string]
+	TargetFqdn              plugin.TValue[string]
+	BastionUserName         plugin.TValue[string]
+	SshPublicKeyType        plugin.TValue[string]
+	SshPublicKeyFingerprint plugin.TValue[string]
 }
 
 // createOciBastionSession creates a new instance of this resource
@@ -85327,4 +85583,42 @@ func (c *mqlOciBastionSession) GetTargetUser() *plugin.TValue[string] {
 
 func (c *mqlOciBastionSession) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlOciBastionSession) GetStateDetails() *plugin.TValue[string] {
+	return &c.StateDetails
+}
+
+func (c *mqlOciBastionSession) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlOciBastionSession) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlOciBastionSession) GetTargetDisplayName() *plugin.TValue[string] {
+	return &c.TargetDisplayName
+}
+
+func (c *mqlOciBastionSession) GetTargetFqdn() *plugin.TValue[string] {
+	return &c.TargetFqdn
+}
+
+func (c *mqlOciBastionSession) GetBastionUserName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BastionUserName, func() (string, error) {
+		return c.bastionUserName()
+	})
+}
+
+func (c *mqlOciBastionSession) GetSshPublicKeyType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SshPublicKeyType, func() (string, error) {
+		return c.sshPublicKeyType()
+	})
+}
+
+func (c *mqlOciBastionSession) GetSshPublicKeyFingerprint() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SshPublicKeyFingerprint, func() (string, error) {
+		return c.sshPublicKeyFingerprint()
+	})
 }

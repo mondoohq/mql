@@ -5,8 +5,13 @@ package resources
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/oracle/oci-go-sdk/v65/bastion"
 	"github.com/oracle/oci-go-sdk/v65/cloudguard"
@@ -365,6 +370,9 @@ func (o *mqlOciCloudGuard) listManagedLists() ([]any, error) {
 
 type mqlOciBastionSessionInternal struct {
 	cacheTargetInstanceID string
+	cacheRegion           string
+
+	session ociRetryLazy[*bastion.Session]
 }
 
 func (o *mqlOciBastionSession) id() (string, error) {
@@ -395,6 +403,7 @@ func (o *mqlOciBastionInstance) sessions() ([]any, error) {
 			return nil, err
 		}
 		m.(*mqlOciBastionSession).cacheTargetInstanceID = instanceID
+		m.(*mqlOciBastionSession).cacheRegion = o.cacheRegion
 		out = append(out, m)
 	}
 	return out, nil
@@ -413,6 +422,13 @@ func bastionSessionArgs(s bastion.SessionSummary) (map[string]*llx.RawData, stri
 		"targetPort":      llx.NilData,
 		"targetUser":      llx.StringData(""),
 		"created":         sdkTimeData(s.TimeCreated),
+		"stateDetails":    llx.StringDataPtr(nonEmpty(s.LifecycleDetails)),
+		"updatedAt":       sdkTimeData(s.TimeUpdated),
+		"expiresAt":       llx.TimeDataPtr(bastionSessionExpiry(s.TimeCreated, s.SessionTtlInSeconds)),
+		// Only an instance target carries a display name, and only a port
+		// forwarding session a domain name.
+		"targetDisplayName": llx.StringDataPtr(nil),
+		"targetFqdn":        llx.StringDataPtr(nil),
 	}
 	instanceID := ""
 	switch t := s.TargetResourceDetails.(type) {
@@ -421,16 +437,128 @@ func bastionSessionArgs(s bastion.SessionSummary) (map[string]*llx.RawData, stri
 		args["targetPrivateIp"] = llx.StringData(stringValue(t.TargetResourcePrivateIpAddress))
 		args["targetPort"] = intPtrData(t.TargetResourcePort)
 		args["targetUser"] = llx.StringData(stringValue(t.TargetResourceOperatingSystemUserName))
+		args["targetDisplayName"] = llx.StringDataPtr(nonEmpty(t.TargetResourceDisplayName))
 		instanceID = stringValue(t.TargetResourceId)
 	case bastion.PortForwardingSessionTargetResourceDetails:
 		args["sessionType"] = llx.StringData("PORT_FORWARDING")
 		args["targetPrivateIp"] = llx.StringData(stringValue(t.TargetResourcePrivateIpAddress))
 		args["targetPort"] = intPtrData(t.TargetResourcePort)
+		args["targetDisplayName"] = llx.StringDataPtr(nonEmpty(t.TargetResourceDisplayName))
+		args["targetFqdn"] = llx.StringDataPtr(nonEmpty(t.TargetResourceFqdn))
 		instanceID = stringValue(t.TargetResourceId)
 	case bastion.DynamicPortForwardingSessionTargetResourceDetails:
 		args["sessionType"] = llx.StringData("DYNAMIC_PORT_FORWARDING")
 	}
 	return args, instanceID
+}
+
+// bastionSessionExpiry is the creation time plus the time to live. It is nil
+// when either is missing, since a session without a known lifetime has no
+// known expiry.
+func bastionSessionExpiry(created *common.SDKTime, ttlSeconds *int) *time.Time {
+	if created == nil || ttlSeconds == nil {
+		return nil
+	}
+	expiry := created.Add(time.Duration(*ttlSeconds) * time.Second)
+	return &expiry
+}
+
+// sshPublicKeyInfo reads the algorithm and the SHA-256 fingerprint of a public
+// key in OpenSSH format ("ssh-ed25519 AAAA... comment"). The fingerprint has
+// the form ssh-keygen prints: "SHA256:" and the unpadded base64 digest of the
+// key blob. ok is false when no field of the line is a key blob whose embedded
+// algorithm matches the algorithm written in front of it.
+func sshPublicKeyInfo(content string) (keyType string, fingerprint string, ok bool) {
+	fields := strings.Fields(content)
+	for i := 1; i < len(fields); i++ {
+		blob, err := base64.StdEncoding.DecodeString(fields[i])
+		if err != nil || len(blob) < 4 {
+			continue
+		}
+		// The blob starts with its algorithm name as a length-prefixed string.
+		n := binary.BigEndian.Uint32(blob[:4])
+		if n == 0 || uint64(n) > uint64(len(blob)-4) {
+			continue
+		}
+		if algo := string(blob[4 : 4+n]); algo == fields[i-1] {
+			sum := sha256.Sum256(blob)
+			return algo, "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]), true
+		}
+	}
+	return "", "", false
+}
+
+// getSession lazily fetches the full session. ListSessions returns a summary
+// without the key details and the bastion user name, so three accessors share
+// this call.
+func (o *mqlOciBastionSession) getSession() (*bastion.Session, error) {
+	return o.session.get(func() (*bastion.Session, error) {
+		conn := o.MqlRuntime.Connection.(*connection.OciConnection)
+		region := o.cacheRegion
+		if region == "" {
+			region = ociRegionFromOCID(o.Id.Data)
+		}
+		svc, err := conn.BastionClient(region)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := svc.GetSession(context.Background(), bastion.GetSessionRequest{SessionId: new(o.Id.Data)})
+		if err != nil {
+			return nil, classifyOciRefusal(err)
+		}
+		return &resp.Session, nil
+	})
+}
+
+func (o *mqlOciBastionSession) bastionUserName() (string, error) {
+	s, err := o.getSession()
+	if err != nil {
+		return "", err
+	}
+	if s.BastionUserName == nil || *s.BastionUserName == "" {
+		o.BastionUserName.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *s.BastionUserName, nil
+}
+
+// publicKey reads the session's SSH public key. The private key is never sent
+// by the service, and the public key itself is reduced to its algorithm and
+// fingerprint.
+func (o *mqlOciBastionSession) publicKey() (keyType string, fingerprint string, ok bool, err error) {
+	s, err := o.getSession()
+	if err != nil {
+		return "", "", false, err
+	}
+	if s.KeyDetails == nil {
+		return "", "", false, nil
+	}
+	keyType, fingerprint, ok = sshPublicKeyInfo(stringValue(s.KeyDetails.PublicKeyContent))
+	return keyType, fingerprint, ok, nil
+}
+
+func (o *mqlOciBastionSession) sshPublicKeyType() (string, error) {
+	keyType, _, ok, err := o.publicKey()
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		o.SshPublicKeyType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return keyType, nil
+}
+
+func (o *mqlOciBastionSession) sshPublicKeyFingerprint() (string, error) {
+	_, fingerprint, ok, err := o.publicKey()
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		o.SshPublicKeyFingerprint.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return fingerprint, nil
 }
 
 func (o *mqlOciBastionSession) targetInstance() (*mqlOciComputeInstance, error) {
