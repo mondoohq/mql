@@ -74,6 +74,12 @@ func (a *mqlAzureSubscriptionAksServiceCluster) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the cluster scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionAksServiceCluster) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func (a *mqlAzureSubscriptionAksServiceClusterAadProfile) id() (string, error) {
 	return a.Id.Data, nil
 }

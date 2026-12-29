@@ -921,6 +921,12 @@ func (a *mqlAzureSubscriptionComputeServiceVm) id() (string, error) {
 	return a.Id.Data, nil
 }
 
+// roleAssignments lists the role assignments ARM reports for the VM scope.
+// See roleAssignmentsForScope for what that covers.
+func (a *mqlAzureSubscriptionComputeServiceVm) roleAssignments() ([]any, error) {
+	return roleAssignmentsForScope(a.MqlRuntime, a.Id.Data, &a.RoleAssignments)
+}
+
 func (a *mqlAzureSubscriptionComputeServiceDisk) id() (string, error) {
 	return a.Id.Data, nil
 }

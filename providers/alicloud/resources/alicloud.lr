@@ -1442,6 +1442,12 @@ alicloud.ecs.securitygroup @defaults("securityGroupId securityGroupName security
   tags map[string]string
   // Inbound and outbound rules of the security group
   permissions() []alicloud.ecs.securitygroup.permission
+  // Policy for traffic between instances inside the security group
+  //
+  // One of Accept or Drop. Accept lets every instance in the group reach the
+  // others over the internal network on all ports, without a rule that says
+  // so. Drop isolates them, so only traffic that a rule allows gets through.
+  innerAccessPolicy() string
   // Instances the security group is applied to
   instances() []alicloud.ecs.instance
 }
@@ -2892,6 +2898,13 @@ alicloud.vpc.networkAcl.entry @defaults("direction policy protocol port") {
 alicloud.oss {
   // Buckets owned by the account across all regions
   buckets() []alicloud.oss.bucket
+  // Whether block public access is enabled for the whole account
+  //
+  // The account-wide setting, which overrides public ACLs and bucket
+  // policies on every bucket the account owns. A bucket can still turn on its
+  // own blockPublicAccess while this is off. Null when the account has no
+  // block public access configuration.
+  blockPublicAccess() bool
 }
 
 // Object Storage Service bucket

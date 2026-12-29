@@ -7,11 +7,15 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	ecsclient "github.com/alibabacloud-go/ecs-20140526/v7/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestEcsMetadataEndpointEnabled(t *testing.T) {
@@ -169,4 +173,55 @@ func TestEcsKeyPairArgs(t *testing.T) {
 	assert.Equal(t, "89:f0:ba:62:ac:6c:a8:8c:40:6c:1b:4e:0c:d4:5c:47", args["keyPairFingerPrint"].Value)
 	assert.Equal(t, "rg-amnhr7u7c7hj****", args["resourceGroupId"].Value)
 	assert.Equal(t, "cn-hangzhou", args["regionId"].Value)
+}
+
+// TestEcsSecuritygroupInnerAccessPolicy covers the policy that
+// DescribeSecurityGroupAttribute reports next to the rules.
+func TestEcsSecuritygroupInnerAccessPolicy(t *testing.T) {
+	const rule = `{"Permission":[{"SecurityGroupRuleId":"sgr-example","Direction":"ingress","Policy":"Accept","IpProtocol":"TCP","PortRange":"22/22","SourceCidrIp":"10.0.0.0/8"}]}`
+	group := func(t *testing.T, status int, body string) (*mqlAlicloudEcsSecuritygroup, *int) {
+		t.Helper()
+		calls := new(int)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*calls++
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		client, err := ecsclient.NewClient(testOpenAPIConfig(srv))
+		require.NoError(t, err)
+		sg := &mqlAlicloudEcsSecuritygroup{MqlRuntime: testRuntime(nil, map[string]any{"ecs/cn-shanghai": client})}
+		sg.RegionId = plugin.TValue[string]{Data: "cn-shanghai", State: plugin.StateIsSet}
+		sg.SecurityGroupId = plugin.TValue[string]{Data: "sg-example", State: plugin.StateIsSet}
+		return sg, calls
+	}
+
+	for _, tc := range []struct {
+		name, body, want string
+		null             bool
+	}{
+		// Synthetic: a basic group, whose members reach each other by default.
+		{"accept", `{"SecurityGroupId":"sg-example","InnerAccessPolicy":"Accept","Permissions":` + rule + `}`, "Accept", false},
+		// Synthetic: an isolated group that has no rules at all.
+		{"drop without rules", `{"SecurityGroupId":"sg-example","InnerAccessPolicy":"Drop","Permissions":{"Permission":[]}}`, "Drop", false},
+		// Synthetic: an answer that leaves the policy out.
+		{"absent", `{"SecurityGroupId":"sg-example","Permissions":` + rule + `}`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sg, calls := group(t, 200, tc.body)
+			v := sg.GetInnerAccessPolicy()
+			require.NoError(t, v.Error)
+			assert.Equal(t, tc.null, v.IsNull())
+			assert.Equal(t, tc.want, v.Data)
+			require.NoError(t, sg.GetPermissions().Error)
+			assert.Equal(t, 1, *calls, "the policy and the rules share one call")
+		})
+	}
+
+	// Synthetic: a failed call is an error, not an empty policy.
+	t.Run("call failed", func(t *testing.T) {
+		sg, _ := group(t, 503, `{"Code":"ServiceUnavailable","Message":"m","RequestId":"r"}`)
+		require.Error(t, sg.GetInnerAccessPolicy().Error)
+	})
 }
