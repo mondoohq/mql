@@ -126,6 +126,11 @@ type blockExecutor struct {
 	// reported (ADR 046 §8): the gaps of a `{ … }` over a list are in the
 	// results of each block run, not in the list itself.
 	blockCoverageGaps sync.Map
+	// elementErrors is set by ReportElementErrors.
+	elementErrors bool
+	// openFilters maps the ref of a filter that could not judge every element
+	// to its openFilter.
+	openFilters sync.Map
 }
 
 // MQLExecutorV2 is the runtime of MQL codestructure
@@ -221,6 +226,7 @@ func (c *MQLExecutorV2) _newBlockExecutor(blockRef uint64, callback ResultCallba
 	}
 
 	res := &blockExecutor{
+		elementErrors:  parent != nil && parent.elementErrors,
 		id:             uuid.Must(uuid.NewV4()).String() + "/" + strconv.FormatUint(blockRef>>32, 10),
 		blockRef:       blockRef,
 		callback:       callback,
@@ -918,7 +924,12 @@ func (e *blockExecutor) runFunction(chunk *Chunk, ref uint64) (*RawData, uint64,
 		return res, dref, err
 	}
 
-	if res.Error != nil {
+	if res.Error != nil && !e.blockOnOpenFilter(chunk, f.Binding, res) {
+		if data := e.afterOpenFilter(chunk, f.Binding, ref); data != nil {
+			e.cache.Store(ref, &stepCache{Result: data})
+			return data, 0, nil
+		}
+
 		// The data type that this chunk requests needs to be matched. If the
 		// chunk was supposed to transform e.g. a []T into a T, then we need to
 		// make sure that the result type - even if it's an error - is set to T.

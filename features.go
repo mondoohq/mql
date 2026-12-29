@@ -158,9 +158,14 @@ const (
 	// status: new
 	VMExecutor Feature = 29
 
+	// Report the error of a single element of a list instead of dropping it. A filter (where, none, any, one, contains, recurse, fieldDuplicates), a map over a list of resources or a dict, and the result of an if fail when an element could not be read and the elements that could be read do not decide the answer: none() with an element nobody could look at is an error and not a pass, and none() with an element that matches still fails. all() is unchanged, since an element that cannot be read already fails it. Also makes notIn on a list ask whether none of its elements is in the argument, instead of whether not all of them are. Off by default, because results of existing checks can change.
+	// start:  v14.x
+	// status: new
+	ElementErrors Feature = 32
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 30
+	MAX_FEATURES byte = 33
 )
 
 var FeaturesValue = map[string]Feature{
@@ -193,6 +198,7 @@ var FeaturesValue = map[string]Feature{
 	"AssessmentLeafFields":         AssessmentLeafFields,
 	"PolicyFiltersV2":              PolicyFiltersV2,
 	"VMExecutor":                   VMExecutor,
+	"ElementErrors":                ElementErrors,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -222,4 +228,5 @@ var AvailableFeatures = Features{
 	byte(AssessmentLeafFields),
 	byte(PolicyFiltersV2),
 	byte(VMExecutor),
+	byte(ElementErrors),
 }

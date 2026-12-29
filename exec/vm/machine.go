@@ -52,6 +52,10 @@ type Machine struct {
 	// which is what happens to a property in Props. For a caller that runs
 	// many programs over one large property, like an event.
 	Values map[string]any
+	// ElementErrors runs programs with the ElementErrors feature, under which
+	// a filter that could not judge an element has an error. It has the same
+	// meaning as llx.MQLExecutorV2.ReportElementErrors.
+	ElementErrors bool
 
 	slots []any
 	prog  *Program
@@ -65,6 +69,9 @@ type Machine struct {
 	errs    []error
 	raw     []*llx.RawData
 	careful bool
+	// open has the slots of filters that could not judge every element, and
+	// how many elements each of them kept.
+	open map[int32]int
 
 	// gaps are what a provider could not read of the value in a slot, and
 	// gapped says that a run met any; see gaps.go.
@@ -115,6 +122,7 @@ func (m *Machine) Run(p *Program, data Data) (results []Result, err error) {
 	if m.careful {
 		clear(m.errs)
 		clear(m.raw)
+		clear(m.open)
 		m.careful = false
 	}
 	if m.gapped {
@@ -208,6 +216,16 @@ func (m *Machine) inherit(in *Instr) (done bool, next int32) {
 	var err error
 	if flags&readsA != 0 {
 		err = m.errs[in.A]
+		if kept, ok := m.open[in.A]; ok {
+			if in.Op == OpBlockEach && kept > 0 {
+				// The block runs on what was kept, and takes over the error.
+				err = nil
+			}
+			if answer, ok := llx.QuantifierOfKept(m.quantifier(in), kept); ok {
+				m.slots[in.Dst], m.errs[in.Dst], m.raw[in.Dst] = answer, nil, nil
+				return true, -1
+			}
+		}
 		if raw := m.raw[in.A]; err == nil && flags&typed != 0 && raw != nil && raw.Value == nil && raw.Type == types.Nil {
 			err = errors.New("cannot find function '" + in.Op.String() + "' for type 'null'")
 		}
@@ -217,6 +235,7 @@ func (m *Machine) inherit(in *Instr) (done bool, next int32) {
 	}
 	if flags&writes != 0 {
 		m.errs[in.Dst], m.raw[in.Dst] = nil, nil
+		delete(m.open, in.Dst)
 	}
 	if err == nil {
 		return false, 0
@@ -229,6 +248,48 @@ func (m *Machine) inherit(in *Instr) (done bool, next int32) {
 		return true, in.D
 	}
 	return true, -1
+}
+
+// quantifier is the name of the quantifier an instruction computes, or "".
+// OpIsEmpty is $all too, but the filter of an $all is never open.
+func (m *Machine) quantifier(in *Instr) string {
+	switch in.Op {
+	case OpIsEmpty:
+		return "$none"
+	case OpNotEmpty:
+		return "$any"
+	case OpHasOne:
+		return "$one"
+	case OpCall:
+		return m.prog.Calls[in.C].Label
+	}
+	return ""
+}
+
+// keeps is keep for the filter as a whole. With ElementErrors, an element whose
+// answer could not be had is not kept, and its error is added to unread.
+func (m *Machine) keeps(loop *LoopSpec, unread *[]error) bool {
+	if m.ElementErrors && m.careful && !loop.Negate {
+		if err := m.errs[loop.Result]; err != nil {
+			*unread = append(*unread, err)
+			return false
+		}
+	}
+	return m.keep(loop) != loop.Negate
+}
+
+// filtered puts the result of a filter in its slot, with the errors of the
+// elements it could not judge.
+func (m *Machine) filtered(dst int32, value any, kept int, unread []error) {
+	m.slots[dst] = value
+	if err := llx.JoinElementErrors(unread); err != nil {
+		m.beCareful()
+		m.errs[dst] = err
+		if m.open == nil {
+			m.open = map[int32]int{}
+		}
+		m.open[dst] = kept
+	}
 }
 
 // keep says whether a filter's body said yes to the element, by the classic
@@ -457,6 +518,9 @@ func (m *Machine) run(pc, end int32) error {
 				}
 				s[in.Dst] = out
 			}
+			if failed == nil && in.Op == OpBlockEach && m.careful {
+				failed = m.errs[in.A]
+			}
 			if failed != nil {
 				m.beCareful()
 				m.errs[in.Dst] = failed
@@ -593,6 +657,7 @@ func (m *Machine) run(pc, end int32) error {
 			// gone through in turn.
 			remaining, out := []any{s[in.A]}, []any{}
 			var failed error
+			var unread []error
 			for len(remaining) != 0 && failed == nil {
 				var list []any
 				switch x := remaining[0].(type) {
@@ -616,7 +681,7 @@ func (m *Machine) run(pc, end int32) error {
 					if err := m.run(body, end); err != nil {
 						return err
 					}
-					if m.keep(loop) != loop.Negate {
+					if m.keeps(loop, &unread) {
 						out = append(out, el)
 					}
 					switch el.(type) {
@@ -629,7 +694,7 @@ func (m *Machine) run(pc, end int32) error {
 				m.fail(in.Dst, failed)
 				continue
 			}
-			s[in.Dst] = out
+			m.filtered(in.Dst, out, len(out), unread)
 
 		case OpFieldDuplicates:
 			loop := &p.Loops[in.C]
@@ -664,7 +729,14 @@ func (m *Machine) run(pc, end int32) error {
 				m.fail(in.Dst, res.Error)
 				continue
 			}
-			s[in.Dst] = res.Value
+			var unread []error
+			if m.ElementErrors {
+				for i := range fields {
+					unread = append(unread, fields[i].Error)
+				}
+			}
+			found, _ := res.Value.([]any)
+			m.filtered(in.Dst, res.Value, len(found), unread)
 
 		case OpWhere, OpMap:
 			list, ok := s[in.A].([]any)
@@ -688,6 +760,7 @@ func (m *Machine) run(pc, end int32) error {
 						continue
 					}
 				}
+				var unread []error
 				for _, el := range list {
 					s[loop.Elem] = el
 					if err := m.run(pc, in.D); err != nil {
@@ -696,8 +769,14 @@ func (m *Machine) run(pc, end int32) error {
 					if v := s[loop.Result]; v != nil {
 						out = append(out, v)
 					}
+					if m.ElementErrors && m.careful {
+						unread = append(unread, m.errs[loop.Result])
+					}
 				}
 				s[in.Dst] = out
+				if err := llx.JoinElementErrors(unread); err != nil {
+					m.errs[in.Dst] = err
+				}
 				pc = in.D
 				continue
 			}
@@ -710,6 +789,7 @@ func (m *Machine) run(pc, end int32) error {
 				}
 			}
 			var failed error
+			var unread []error
 			for _, el := range list {
 				s[loop.Elem] = el
 				if err := m.run(pc, in.D); err != nil {
@@ -720,12 +800,24 @@ func (m *Machine) run(pc, end int32) error {
 					if m.careful && failed == nil {
 						failed = m.errs[loop.Result]
 					}
-				} else if m.keep(loop) != loop.Negate {
+					if m.ElementErrors && m.careful {
+						unread = append(unread, m.errs[loop.Result])
+					}
+				} else if m.keeps(loop, &unread) {
 					out = append(out, el)
 				}
 			}
+			if in.Op == OpWhere {
+				m.filtered(in.Dst, out, len(out), unread)
+				pc = in.D
+				continue
+			}
 			s[in.Dst] = out
-			if failed != nil && !loop.BindType.IsResource() {
+			if failed != nil && loop.BindType.IsResource() {
+				if err := llx.JoinElementErrors(unread); err != nil {
+					m.errs[in.Dst] = err
+				}
+			} else if failed != nil {
 				// One element that could not be mapped spoils a list of
 				// values. Over the list of a resource the classic executor
 				// leaves a null where an element could not be mapped, and
@@ -776,16 +868,17 @@ func (m *Machine) run(pc, end int32) error {
 					continue
 				}
 				out := make(map[string]any, len(v))
+				var unread []error
 				for key, el := range v {
 					s[loop.Key], s[loop.Elem] = key, el
 					if err := m.run(body, end); err != nil {
 						return err
 					}
-					if m.keep(loop) != loop.Negate {
+					if m.keeps(loop, &unread) {
 						out[key] = el
 					}
 				}
-				s[in.Dst] = out
+				m.filtered(in.Dst, out, len(out), unread)
 				continue
 			default:
 				m.fail(in.Dst, errors.New("failed to call dict.where on this value"))
@@ -800,16 +893,17 @@ func (m *Machine) run(pc, end int32) error {
 				continue
 			}
 			out := make([]any, 0, len(list))
+			var unread []error
 			for i, el := range list {
 				s[loop.Key], s[loop.Elem] = i, el
 				if err := m.run(body, end); err != nil {
 					return err
 				}
-				if m.keep(loop) != loop.Negate {
+				if m.keeps(loop, &unread) {
 					out = append(out, el)
 				}
 			}
-			s[in.Dst] = out
+			m.filtered(in.Dst, out, len(out), unread)
 
 		default:
 			return fmt.Errorf("vm: unknown instruction %s at %d", in.Op, pc-1)
@@ -844,6 +938,7 @@ func (m *Machine) call(in *Instr, spec *CallSpec) {
 	if m.detached == nil {
 		m.detached = llx.NewDetached()
 	}
+	m.detached.ReportElementErrors(m.ElementErrors)
 	s := m.slots
 
 	m.bind = llx.RawData{Type: spec.BindType, Value: s[in.A]}

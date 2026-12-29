@@ -159,3 +159,8 @@ Features:
   idx: 29
   start: v14.x
   status: new
+- id: ElementErrors
+  desc: "Report the error of a single element of a list instead of dropping it. A filter (where, none, any, one, contains, recurse, fieldDuplicates), a map over a list of resources or a dict, and the result of an if fail when an element could not be read and the elements that could be read do not decide the answer: none() with an element nobody could look at is an error and not a pass, and none() with an element that matches still fails. all() is unchanged, since an element that cannot be read already fails it. Also makes notIn on a list ask whether none of its elements is in the argument, instead of whether not all of them are. Off by default, because results of existing checks can change."
+  idx: 32
+  start: v14.x
+  status: new

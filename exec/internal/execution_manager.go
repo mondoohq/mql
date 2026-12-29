@@ -28,6 +28,9 @@ type executionManager struct {
 	// vm runs code on the vm (exec/vm) where it takes it; what it refuses
 	// runs on the classic executor.
 	vm bool
+	// elementErrors reports the errors of single elements of a list; see
+	// llx.MQLExecutorV2.ReportElementErrors.
+	elementErrors bool
 	// runQueue is the channel the execution manager will read
 	// items that need to be run from
 	runQueue chan runQueueItem
@@ -329,7 +332,7 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 		// is the classic executor's to decide.
 		if em.vm && skew == nil {
 			executor = "vm"
-			if vm.Report(codeBundle.CodeV2, runtime, props, sendResult) {
+			if vm.Report(codeBundle.CodeV2, runtime, props, sendResult, vm.ElementErrors(em.elementErrors)) {
 				wg.Wait()
 				return
 			}
@@ -340,6 +343,7 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 			out.err = err
 			return
 		}
+		x.ReportElementErrors(em.elementErrors)
 		defer func() {
 			if err := x.Unregister(); err != nil && out.err == nil {
 				out.err = err

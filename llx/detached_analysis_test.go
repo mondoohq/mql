@@ -23,6 +23,7 @@ var detachedAllowed = map[string]bool{
 	"ensureArgsResolved": true,
 	"cache":              true,
 	"block":              true,
+	"elementErrors":      true,
 }
 
 // executorUsers reads this package's source and returns the functions that
