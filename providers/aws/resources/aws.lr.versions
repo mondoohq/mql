@@ -8278,6 +8278,9 @@ aws.iam.role.attachedPolicies 13.6.3
 aws.iam.role.createdAt 11.15.2
 aws.iam.role.description 11.15.2
 aws.iam.role.externalAccessFindings 13.37.1
+aws.iam.role.externalAccountsWithoutExternalIdOrMfa 14.36.1
+aws.iam.role.hasCrossAccountTrustWithoutExternalIdOrMfa 14.36.1
+aws.iam.role.hasOidcTrustWithoutSubjectCondition 14.36.1
 aws.iam.role.id 11.15.2
 aws.iam.role.inlinePolicies 13.6.3
 aws.iam.role.inlinePolicyDetails 13.52.2
@@ -8291,6 +8294,7 @@ aws.iam.role.name 11.15.2
 aws.iam.role.path 11.15.2
 aws.iam.role.permissionsBoundary 13.12.1
 aws.iam.role.tags 11.15.2
+aws.iam.role.trustedOidcProviders 14.36.1
 aws.iam.role.usedByInstances 13.37.1
 aws.iam.roles 11.15.2
 aws.iam.samlProvider 11.15.2
