@@ -1282,6 +1282,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cos.bucket.logPrefix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCosBucket).GetLogPrefix()).ToDataRes(types.String)
 	},
+	"tencentcloud.cos.bucket.corsRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetCorsRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.cos.bucket.corsAllowsAnyOrigin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetCorsAllowsAnyOrigin()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.websiteEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetWebsiteEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.refererEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetRefererEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.refererType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetRefererType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cos.bucket.refererDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetRefererDomains()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cos.bucket.emptyRefererAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetEmptyRefererAllowed()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.replicationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetReplicationEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cos.bucket.replicationRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetReplicationRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.cos.bucket.replicationDestinationBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetReplicationDestinationBuckets()).ToDataRes(types.Array(types.Resource("tencentcloud.cos.bucket")))
+	},
+	"tencentcloud.cos.bucket.lifecycleRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCosBucket).GetLifecycleRules()).ToDataRes(types.Array(types.Dict))
+	},
 	"tencentcloud.clb.loadBalancers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClb).GetLoadBalancers()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.loadBalancer")))
 	},
@@ -3272,6 +3305,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cos.bucket.logPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCosBucket).LogPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.corsRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).CorsRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.corsAllowsAnyOrigin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).CorsAllowsAnyOrigin, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.websiteEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).WebsiteEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.refererEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).RefererEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.refererType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).RefererType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.refererDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).RefererDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.emptyRefererAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).EmptyRefererAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.replicationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).ReplicationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.replicationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).ReplicationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.replicationDestinationBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).ReplicationDestinationBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cos.bucket.lifecycleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCosBucket).LifecycleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.clb.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7506,22 +7583,33 @@ type mqlTencentcloudCosBucket struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudCosBucketInternal
-	Name                     plugin.TValue[string]
-	Region                   plugin.TValue[string]
-	CreatedAt                plugin.TValue[*time.Time]
-	AclGrants                plugin.TValue[[]any]
-	Acl                      plugin.TValue[string]
-	Policy                   plugin.TValue[any]
-	PolicyAllowsPublicAccess plugin.TValue[bool]
-	VersioningStatus         plugin.TValue[string]
-	VersioningEnabled        plugin.TValue[bool]
-	EncryptionAlgorithm      plugin.TValue[string]
-	Encrypted                plugin.TValue[bool]
-	KmsKey                   plugin.TValue[*mqlTencentcloudKmsKey]
-	LoggingEnabled           plugin.TValue[bool]
-	LogTargetBucketName      plugin.TValue[string]
-	LogTargetBucket          plugin.TValue[*mqlTencentcloudCosBucket]
-	LogPrefix                plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Region                        plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	AclGrants                     plugin.TValue[[]any]
+	Acl                           plugin.TValue[string]
+	Policy                        plugin.TValue[any]
+	PolicyAllowsPublicAccess      plugin.TValue[bool]
+	VersioningStatus              plugin.TValue[string]
+	VersioningEnabled             plugin.TValue[bool]
+	EncryptionAlgorithm           plugin.TValue[string]
+	Encrypted                     plugin.TValue[bool]
+	KmsKey                        plugin.TValue[*mqlTencentcloudKmsKey]
+	LoggingEnabled                plugin.TValue[bool]
+	LogTargetBucketName           plugin.TValue[string]
+	LogTargetBucket               plugin.TValue[*mqlTencentcloudCosBucket]
+	LogPrefix                     plugin.TValue[string]
+	CorsRules                     plugin.TValue[[]any]
+	CorsAllowsAnyOrigin           plugin.TValue[bool]
+	WebsiteEnabled                plugin.TValue[bool]
+	RefererEnabled                plugin.TValue[bool]
+	RefererType                   plugin.TValue[string]
+	RefererDomains                plugin.TValue[[]any]
+	EmptyRefererAllowed           plugin.TValue[bool]
+	ReplicationEnabled            plugin.TValue[bool]
+	ReplicationRules              plugin.TValue[[]any]
+	ReplicationDestinationBuckets plugin.TValue[[]any]
+	LifecycleRules                plugin.TValue[[]any]
 }
 
 // createTencentcloudCosBucket creates a new instance of this resource
@@ -7663,6 +7751,82 @@ func (c *mqlTencentcloudCosBucket) GetLogTargetBucket() *plugin.TValue[*mqlTence
 func (c *mqlTencentcloudCosBucket) GetLogPrefix() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.LogPrefix, func() (string, error) {
 		return c.logPrefix()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetCorsRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CorsRules, func() ([]any, error) {
+		return c.corsRules()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetCorsAllowsAnyOrigin() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CorsAllowsAnyOrigin, func() (bool, error) {
+		return c.corsAllowsAnyOrigin()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetWebsiteEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.WebsiteEnabled, func() (bool, error) {
+		return c.websiteEnabled()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetRefererEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RefererEnabled, func() (bool, error) {
+		return c.refererEnabled()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetRefererType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.RefererType, func() (string, error) {
+		return c.refererType()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetRefererDomains() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RefererDomains, func() ([]any, error) {
+		return c.refererDomains()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetEmptyRefererAllowed() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EmptyRefererAllowed, func() (bool, error) {
+		return c.emptyRefererAllowed()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetReplicationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReplicationEnabled, func() (bool, error) {
+		return c.replicationEnabled()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetReplicationRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicationRules, func() ([]any, error) {
+		return c.replicationRules()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetReplicationDestinationBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicationDestinationBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cos.bucket", c.__id, "replicationDestinationBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicationDestinationBuckets()
+	})
+}
+
+func (c *mqlTencentcloudCosBucket) GetLifecycleRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecycleRules, func() ([]any, error) {
+		return c.lifecycleRules()
 	})
 }
 
