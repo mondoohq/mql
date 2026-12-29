@@ -403,6 +403,7 @@ const (
 	ResourceAwsEmrStudio                                                        string = "aws.emr.studio"
 	ResourceAwsEmrSystemTablesConfiguration                                     string = "aws.emr.systemTablesConfiguration"
 	ResourceAwsEventbridge                                                      string = "aws.eventbridge"
+	ResourceAwsEventbridgeSchemaRegistry                                        string = "aws.eventbridge.schemaRegistry"
 	ResourceAwsEventbridgeEventBus                                              string = "aws.eventbridge.eventBus"
 	ResourceAwsEventbridgeRule                                                  string = "aws.eventbridge.rule"
 	ResourceAwsEventbridgeRuleTarget                                            string = "aws.eventbridge.rule.target"
@@ -957,6 +958,7 @@ const (
 	ResourceAwsGlueSchema                                                       string = "aws.glue.schema"
 	ResourceAwsGlueResourcePolicy                                               string = "aws.glue.resourcePolicy"
 	ResourceAwsMsk                                                              string = "aws.msk"
+	ResourceAwsMskConnector                                                     string = "aws.msk.connector"
 	ResourceAwsMskCluster                                                       string = "aws.msk.cluster"
 	ResourceAwsMskClusterEncryptionInfo                                         string = "aws.msk.cluster.encryptionInfo"
 	ResourceAwsMskClusterClientAuthentication                                   string = "aws.msk.cluster.clientAuthentication"
@@ -1327,6 +1329,14 @@ const (
 	ResourceAwsIotCertificate                                                   string = "aws.iot.certificate"
 	ResourceAwsIotCaCertificate                                                 string = "aws.iot.caCertificate"
 	ResourceAwsIotDomainConfiguration                                           string = "aws.iot.domainConfiguration"
+	ResourceAwsServicecatalog                                                   string = "aws.servicecatalog"
+	ResourceAwsServicecatalogPortfolio                                          string = "aws.servicecatalog.portfolio"
+	ResourceAwsServicecatalogPortfolioShare                                     string = "aws.servicecatalog.portfolioShare"
+	ResourceAwsOam                                                              string = "aws.oam"
+	ResourceAwsOamSink                                                          string = "aws.oam.sink"
+	ResourceAwsAmplify                                                          string = "aws.amplify"
+	ResourceAwsAmplifyApp                                                       string = "aws.amplify.app"
+	ResourceAwsAmplifyBranch                                                    string = "aws.amplify.branch"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -2880,6 +2890,10 @@ func init() {
 		"aws.eventbridge": {
 			// to override args, implement: initAwsEventbridge(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEventbridge,
+		},
+		"aws.eventbridge.schemaRegistry": {
+			// to override args, implement: initAwsEventbridgeSchemaRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEventbridgeSchemaRegistry,
 		},
 		"aws.eventbridge.eventBus": {
 			// to override args, implement: initAwsEventbridgeEventBus(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5097,6 +5111,10 @@ func init() {
 			// to override args, implement: initAwsMsk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsMsk,
 		},
+		"aws.msk.connector": {
+			// to override args, implement: initAwsMskConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsMskConnector,
+		},
 		"aws.msk.cluster": {
 			Init:   initAwsMskCluster,
 			Create: createAwsMskCluster,
@@ -6576,6 +6594,38 @@ func init() {
 		"aws.iot.domainConfiguration": {
 			// to override args, implement: initAwsIotDomainConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsIotDomainConfiguration,
+		},
+		"aws.servicecatalog": {
+			// to override args, implement: initAwsServicecatalog(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsServicecatalog,
+		},
+		"aws.servicecatalog.portfolio": {
+			// to override args, implement: initAwsServicecatalogPortfolio(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsServicecatalogPortfolio,
+		},
+		"aws.servicecatalog.portfolioShare": {
+			// to override args, implement: initAwsServicecatalogPortfolioShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsServicecatalogPortfolioShare,
+		},
+		"aws.oam": {
+			// to override args, implement: initAwsOam(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOam,
+		},
+		"aws.oam.sink": {
+			// to override args, implement: initAwsOamSink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsOamSink,
+		},
+		"aws.amplify": {
+			// to override args, implement: initAwsAmplify(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAmplify,
+		},
+		"aws.amplify.app": {
+			// to override args, implement: initAwsAmplifyApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAmplifyApp,
+		},
+		"aws.amplify.branch": {
+			// to override args, implement: initAwsAmplifyBranch(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAmplifyBranch,
 		},
 	}
 }
@@ -19043,6 +19093,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.eventbridge.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridge).GetEndpoints()).ToDataRes(types.Array(types.Resource("aws.eventbridge.endpoint")))
+	},
+	"aws.eventbridge.schemaRegistries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridge).GetSchemaRegistries()).ToDataRes(types.Array(types.Resource("aws.eventbridge.schemaRegistry")))
+	},
+	"aws.eventbridge.schemaRegistry.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetArn()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.schemaRegistry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetName()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.schemaRegistry.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.schemaRegistry.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.eventbridge.schemaRegistry.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetPolicy()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.schemaRegistry.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.eventbridge.schemaRegistry.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeSchemaRegistry).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.eventbridge.eventBus.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetArn()).ToDataRes(types.String)
@@ -38235,6 +38309,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.msk.replicators": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMsk).GetReplicators()).ToDataRes(types.Array(types.Resource("aws.msk.replicator")))
 	},
+	"aws.msk.connectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMsk).GetConnectors()).ToDataRes(types.Array(types.Resource("aws.msk.connector")))
+	},
+	"aws.msk.connector.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetArn()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetName()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetState()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.msk.connector.kafkaConnectVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetKafkaConnectVersion()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.bootstrapServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetBootstrapServers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.msk.connector.encryptionInTransit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetEncryptionInTransit()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.clientAuthentication": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetClientAuthentication()).ToDataRes(types.String)
+	},
+	"aws.msk.connector.serviceExecutionRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetServiceExecutionRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.msk.connector.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.msk.connector.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMskConnector).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
 	"aws.msk.cluster.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMskCluster).GetArn()).ToDataRes(types.String)
 	},
@@ -51596,6 +51712,168 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iot.domainConfiguration.serverCertificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIotDomainConfiguration).GetServerCertificates()).ToDataRes(types.Array(types.Resource("aws.acm.certificate")))
+	},
+	"aws.servicecatalog.portfolios": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalog).GetPortfolios()).ToDataRes(types.Array(types.Resource("aws.servicecatalog.portfolio")))
+	},
+	"aws.servicecatalog.portfolio.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetArn()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetId()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetName()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.providerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetProviderName()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolio.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.servicecatalog.portfolio.accountShares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetAccountShares()).ToDataRes(types.Array(types.Resource("aws.servicecatalog.portfolioShare")))
+	},
+	"aws.servicecatalog.portfolio.organizationShares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolio).GetOrganizationShares()).ToDataRes(types.Array(types.Resource("aws.servicecatalog.portfolioShare")))
+	},
+	"aws.servicecatalog.portfolioShare.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolioShare).GetType()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolioShare.principalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolioShare).GetPrincipalId()).ToDataRes(types.String)
+	},
+	"aws.servicecatalog.portfolioShare.accepted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolioShare).GetAccepted()).ToDataRes(types.Bool)
+	},
+	"aws.servicecatalog.portfolioShare.sharesPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolioShare).GetSharesPrincipals()).ToDataRes(types.Bool)
+	},
+	"aws.servicecatalog.portfolioShare.sharesTagOptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsServicecatalogPortfolioShare).GetSharesTagOptions()).ToDataRes(types.Bool)
+	},
+	"aws.oam.sinks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOam).GetSinks()).ToDataRes(types.Array(types.Resource("aws.oam.sink")))
+	},
+	"aws.oam.sink.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetArn()).ToDataRes(types.String)
+	},
+	"aws.oam.sink.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetId()).ToDataRes(types.String)
+	},
+	"aws.oam.sink.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetName()).ToDataRes(types.String)
+	},
+	"aws.oam.sink.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.oam.sink.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetPolicy()).ToDataRes(types.String)
+	},
+	"aws.oam.sink.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.oam.sink.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsOamSink).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.amplify.apps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplify).GetApps()).ToDataRes(types.Array(types.Resource("aws.amplify.app")))
+	},
+	"aws.amplify.app.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetArn()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetId()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetName()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetPlatform()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.repository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetRepository()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.defaultDomain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetDefaultDomain()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.environmentVariables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetEnvironmentVariables()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.amplify.app.buildSpec": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetBuildSpec()).ToDataRes(types.String)
+	},
+	"aws.amplify.app.basicAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetBasicAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.amplify.app.iamServiceRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetIamServiceRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.amplify.app.computeRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetComputeRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.amplify.app.branches": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetBranches()).ToDataRes(types.Array(types.Resource("aws.amplify.branch")))
+	},
+	"aws.amplify.app.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.amplify.app.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.amplify.app.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyApp).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.amplify.branch.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetArn()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetName()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetStage()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.environmentVariables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetEnvironmentVariables()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.amplify.branch.buildSpec": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetBuildSpec()).ToDataRes(types.String)
+	},
+	"aws.amplify.branch.basicAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetBasicAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.amplify.branch.autoBuildEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetAutoBuildEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.amplify.branch.computeRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetComputeRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.amplify.branch.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.amplify.branch.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.amplify.branch.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAmplifyBranch).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 }
 
@@ -69683,6 +69961,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eventbridge.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridge).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridge).SchemaRegistries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.schemaRegistry.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeSchemaRegistry).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.eventBus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -97489,6 +97803,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsMsk).Replicators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.msk.connectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMsk).Connectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.msk.connector.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.kafkaConnectVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).KafkaConnectVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.bootstrapServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).BootstrapServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.encryptionInTransit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).EncryptionInTransit, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.clientAuthentication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).ClientAuthentication, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.serviceExecutionRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).ServiceExecutionRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.msk.connector.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMskConnector).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.msk.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMskCluster).__id, ok = v.Value.(string)
 		return
@@ -116783,6 +117157,254 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iot.domainConfiguration.serverCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIotDomainConfiguration).ServerCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalog).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.servicecatalog.portfolios": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalog).Portfolios, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.servicecatalog.portfolio.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.providerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).ProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.accountShares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).AccountShares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolio.organizationShares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolio).OrganizationShares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.principalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).PrincipalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.accepted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).Accepted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.sharesPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).SharesPrincipals, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.servicecatalog.portfolioShare.sharesTagOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsServicecatalogPortfolioShare).SharesTagOptions, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.oam.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOam).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.oam.sinks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOam).Sinks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.oam.sink.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.oam.sink.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsOamSink).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplify).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.amplify.apps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplify).Apps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.amplify.app.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.repository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Repository, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.defaultDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).DefaultDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.environmentVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).EnvironmentVariables, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.buildSpec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).BuildSpec, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.basicAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).BasicAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.iamServiceRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).IamServiceRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.computeRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).ComputeRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.branches": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Branches, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.app.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyApp).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.amplify.branch.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.environmentVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).EnvironmentVariables, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.buildSpec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).BuildSpec, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.basicAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).BasicAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.autoBuildEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).AutoBuildEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.computeRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).ComputeRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.amplify.branch.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAmplifyBranch).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 }
@@ -165157,16 +165779,17 @@ type mqlAwsEventbridge struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEventbridgeInternal
-	EventBuses      plugin.TValue[[]any]
-	Rules           plugin.TValue[[]any]
-	Pipes           plugin.TValue[[]any]
-	Schedules       plugin.TValue[[]any]
-	ScheduleGroups  plugin.TValue[[]any]
-	Connections     plugin.TValue[[]any]
-	ApiDestinations plugin.TValue[[]any]
-	Archives        plugin.TValue[[]any]
-	Replays         plugin.TValue[[]any]
-	Endpoints       plugin.TValue[[]any]
+	EventBuses       plugin.TValue[[]any]
+	Rules            plugin.TValue[[]any]
+	Pipes            plugin.TValue[[]any]
+	Schedules        plugin.TValue[[]any]
+	ScheduleGroups   plugin.TValue[[]any]
+	Connections      plugin.TValue[[]any]
+	ApiDestinations  plugin.TValue[[]any]
+	Archives         plugin.TValue[[]any]
+	Replays          plugin.TValue[[]any]
+	Endpoints        plugin.TValue[[]any]
+	SchemaRegistries plugin.TValue[[]any]
 }
 
 // createAwsEventbridge creates a new instance of this resource
@@ -165363,6 +165986,112 @@ func (c *mqlAwsEventbridge) GetEndpoints() *plugin.TValue[[]any] {
 		}
 
 		return c.endpoints()
+	})
+}
+
+func (c *mqlAwsEventbridge) GetSchemaRegistries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SchemaRegistries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge", c.__id, "schemaRegistries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schemaRegistries()
+	})
+}
+
+// mqlAwsEventbridgeSchemaRegistry for the aws.eventbridge.schemaRegistry resource
+type mqlAwsEventbridgeSchemaRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEventbridgeSchemaRegistryInternal it will be used here
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Tags              plugin.TValue[map[string]any]
+	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+}
+
+// createAwsEventbridgeSchemaRegistry creates a new instance of this resource
+func createAwsEventbridgeSchemaRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEventbridgeSchemaRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.eventbridge.schemaRegistry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) MqlName() string {
+	return "aws.eventbridge.schemaRegistry"
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Policy, func() (string, error) {
+		return c.policy()
+	})
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.schemaRegistry", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsEventbridgeSchemaRegistry) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -235584,6 +236313,7 @@ type mqlAwsMsk struct {
 	Clusters       plugin.TValue[[]any]
 	Configurations plugin.TValue[[]any]
 	Replicators    plugin.TValue[[]any]
+	Connectors     plugin.TValue[[]any]
 }
 
 // createAwsMsk creates a new instance of this resource
@@ -235668,6 +236398,162 @@ func (c *mqlAwsMsk) GetReplicators() *plugin.TValue[[]any] {
 		}
 
 		return c.replicators()
+	})
+}
+
+func (c *mqlAwsMsk) GetConnectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.msk", c.__id, "connectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectors()
+	})
+}
+
+// mqlAwsMskConnector for the aws.msk.connector resource
+type mqlAwsMskConnector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsMskConnectorInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	State                plugin.TValue[string]
+	Region               plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	KafkaConnectVersion  plugin.TValue[string]
+	BootstrapServers     plugin.TValue[[]any]
+	EncryptionInTransit  plugin.TValue[string]
+	ClientAuthentication plugin.TValue[string]
+	ServiceExecutionRole plugin.TValue[*mqlAwsIamRole]
+	Subnets              plugin.TValue[[]any]
+	SecurityGroups       plugin.TValue[[]any]
+}
+
+// createAwsMskConnector creates a new instance of this resource
+func createAwsMskConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsMskConnector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.msk.connector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsMskConnector) MqlName() string {
+	return "aws.msk.connector"
+}
+
+func (c *mqlAwsMskConnector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsMskConnector) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsMskConnector) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsMskConnector) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsMskConnector) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsMskConnector) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsMskConnector) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsMskConnector) GetKafkaConnectVersion() *plugin.TValue[string] {
+	return &c.KafkaConnectVersion
+}
+
+func (c *mqlAwsMskConnector) GetBootstrapServers() *plugin.TValue[[]any] {
+	return &c.BootstrapServers
+}
+
+func (c *mqlAwsMskConnector) GetEncryptionInTransit() *plugin.TValue[string] {
+	return &c.EncryptionInTransit
+}
+
+func (c *mqlAwsMskConnector) GetClientAuthentication() *plugin.TValue[string] {
+	return &c.ClientAuthentication
+}
+
+func (c *mqlAwsMskConnector) GetServiceExecutionRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.ServiceExecutionRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.msk.connector", c.__id, "serviceExecutionRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.serviceExecutionRole()
+	})
+}
+
+func (c *mqlAwsMskConnector) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.msk.connector", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsMskConnector) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.msk.connector", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
 	})
 }
 
@@ -285874,4 +286760,725 @@ func (c *mqlAwsIotDomainConfiguration) GetServerCertificates() *plugin.TValue[[]
 
 		return c.serverCertificates()
 	})
+}
+
+// mqlAwsServicecatalog for the aws.servicecatalog resource
+type mqlAwsServicecatalog struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsServicecatalogInternal it will be used here
+	Portfolios plugin.TValue[[]any]
+}
+
+// createAwsServicecatalog creates a new instance of this resource
+func createAwsServicecatalog(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsServicecatalog{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.servicecatalog", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsServicecatalog) MqlName() string {
+	return "aws.servicecatalog"
+}
+
+func (c *mqlAwsServicecatalog) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsServicecatalog) GetPortfolios() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Portfolios, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.servicecatalog", c.__id, "portfolios")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.portfolios()
+	})
+}
+
+// mqlAwsServicecatalogPortfolio for the aws.servicecatalog.portfolio resource
+type mqlAwsServicecatalogPortfolio struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsServicecatalogPortfolioInternal it will be used here
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Description        plugin.TValue[string]
+	ProviderName       plugin.TValue[string]
+	Region             plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	AccountShares      plugin.TValue[[]any]
+	OrganizationShares plugin.TValue[[]any]
+}
+
+// createAwsServicecatalogPortfolio creates a new instance of this resource
+func createAwsServicecatalogPortfolio(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsServicecatalogPortfolio{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.servicecatalog.portfolio", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsServicecatalogPortfolio) MqlName() string {
+	return "aws.servicecatalog.portfolio"
+}
+
+func (c *mqlAwsServicecatalogPortfolio) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetProviderName() *plugin.TValue[string] {
+	return &c.ProviderName
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetAccountShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccountShares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.servicecatalog.portfolio", c.__id, "accountShares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accountShares()
+	})
+}
+
+func (c *mqlAwsServicecatalogPortfolio) GetOrganizationShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OrganizationShares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.servicecatalog.portfolio", c.__id, "organizationShares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.organizationShares()
+	})
+}
+
+// mqlAwsServicecatalogPortfolioShare for the aws.servicecatalog.portfolioShare resource
+type mqlAwsServicecatalogPortfolioShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsServicecatalogPortfolioShareInternal it will be used here
+	Type             plugin.TValue[string]
+	PrincipalId      plugin.TValue[string]
+	Accepted         plugin.TValue[bool]
+	SharesPrincipals plugin.TValue[bool]
+	SharesTagOptions plugin.TValue[bool]
+}
+
+// createAwsServicecatalogPortfolioShare creates a new instance of this resource
+func createAwsServicecatalogPortfolioShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsServicecatalogPortfolioShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.servicecatalog.portfolioShare", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) MqlName() string {
+	return "aws.servicecatalog.portfolioShare"
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) GetPrincipalId() *plugin.TValue[string] {
+	return &c.PrincipalId
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) GetAccepted() *plugin.TValue[bool] {
+	return &c.Accepted
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) GetSharesPrincipals() *plugin.TValue[bool] {
+	return &c.SharesPrincipals
+}
+
+func (c *mqlAwsServicecatalogPortfolioShare) GetSharesTagOptions() *plugin.TValue[bool] {
+	return &c.SharesTagOptions
+}
+
+// mqlAwsOam for the aws.oam resource
+type mqlAwsOam struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsOamInternal it will be used here
+	Sinks plugin.TValue[[]any]
+}
+
+// createAwsOam creates a new instance of this resource
+func createAwsOam(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOam{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.oam", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOam) MqlName() string {
+	return "aws.oam"
+}
+
+func (c *mqlAwsOam) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOam) GetSinks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Sinks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.oam", c.__id, "sinks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sinks()
+	})
+}
+
+// mqlAwsOamSink for the aws.oam.sink resource
+type mqlAwsOamSink struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsOamSinkInternal it will be used here
+	Arn               plugin.TValue[string]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	HasWildcardPolicy plugin.TValue[bool]
+}
+
+// createAwsOamSink creates a new instance of this resource
+func createAwsOamSink(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsOamSink{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.oam.sink", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsOamSink) MqlName() string {
+	return "aws.oam.sink"
+}
+
+func (c *mqlAwsOamSink) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsOamSink) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsOamSink) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsOamSink) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsOamSink) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsOamSink) GetPolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Policy, func() (string, error) {
+		return c.policy()
+	})
+}
+
+func (c *mqlAwsOamSink) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.oam.sink", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsOamSink) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+// mqlAwsAmplify for the aws.amplify resource
+type mqlAwsAmplify struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAmplifyInternal it will be used here
+	Apps plugin.TValue[[]any]
+}
+
+// createAwsAmplify creates a new instance of this resource
+func createAwsAmplify(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAmplify{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.amplify", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAmplify) MqlName() string {
+	return "aws.amplify"
+}
+
+func (c *mqlAwsAmplify) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAmplify) GetApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Apps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.amplify", c.__id, "apps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apps()
+	})
+}
+
+// mqlAwsAmplifyApp for the aws.amplify.app resource
+type mqlAwsAmplifyApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAmplifyAppInternal
+	Arn                  plugin.TValue[string]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	Region               plugin.TValue[string]
+	Platform             plugin.TValue[string]
+	Repository           plugin.TValue[string]
+	DefaultDomain        plugin.TValue[string]
+	EnvironmentVariables plugin.TValue[map[string]any]
+	BuildSpec            plugin.TValue[string]
+	BasicAuthEnabled     plugin.TValue[bool]
+	IamServiceRole       plugin.TValue[*mqlAwsIamRole]
+	ComputeRole          plugin.TValue[*mqlAwsIamRole]
+	Branches             plugin.TValue[[]any]
+	Tags                 plugin.TValue[map[string]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createAwsAmplifyApp creates a new instance of this resource
+func createAwsAmplifyApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAmplifyApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.amplify.app", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAmplifyApp) MqlName() string {
+	return "aws.amplify.app"
+}
+
+func (c *mqlAwsAmplifyApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAmplifyApp) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAmplifyApp) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAmplifyApp) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAmplifyApp) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAmplifyApp) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsAmplifyApp) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
+}
+
+func (c *mqlAwsAmplifyApp) GetRepository() *plugin.TValue[string] {
+	return &c.Repository
+}
+
+func (c *mqlAwsAmplifyApp) GetDefaultDomain() *plugin.TValue[string] {
+	return &c.DefaultDomain
+}
+
+func (c *mqlAwsAmplifyApp) GetEnvironmentVariables() *plugin.TValue[map[string]any] {
+	return &c.EnvironmentVariables
+}
+
+func (c *mqlAwsAmplifyApp) GetBuildSpec() *plugin.TValue[string] {
+	return &c.BuildSpec
+}
+
+func (c *mqlAwsAmplifyApp) GetBasicAuthEnabled() *plugin.TValue[bool] {
+	return &c.BasicAuthEnabled
+}
+
+func (c *mqlAwsAmplifyApp) GetIamServiceRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamServiceRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.amplify.app", c.__id, "iamServiceRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamServiceRole()
+	})
+}
+
+func (c *mqlAwsAmplifyApp) GetComputeRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.ComputeRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.amplify.app", c.__id, "computeRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.computeRole()
+	})
+}
+
+func (c *mqlAwsAmplifyApp) GetBranches() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Branches, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.amplify.app", c.__id, "branches")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.branches()
+	})
+}
+
+func (c *mqlAwsAmplifyApp) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsAmplifyApp) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAmplifyApp) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsAmplifyBranch for the aws.amplify.branch resource
+type mqlAwsAmplifyBranch struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAmplifyBranchInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Description          plugin.TValue[string]
+	Region               plugin.TValue[string]
+	Stage                plugin.TValue[string]
+	EnvironmentVariables plugin.TValue[map[string]any]
+	BuildSpec            plugin.TValue[string]
+	BasicAuthEnabled     plugin.TValue[bool]
+	AutoBuildEnabled     plugin.TValue[bool]
+	ComputeRole          plugin.TValue[*mqlAwsIamRole]
+	Tags                 plugin.TValue[map[string]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+}
+
+// createAwsAmplifyBranch creates a new instance of this resource
+func createAwsAmplifyBranch(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAmplifyBranch{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.amplify.branch", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAmplifyBranch) MqlName() string {
+	return "aws.amplify.branch"
+}
+
+func (c *mqlAwsAmplifyBranch) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAmplifyBranch) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAmplifyBranch) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAmplifyBranch) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAmplifyBranch) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsAmplifyBranch) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlAwsAmplifyBranch) GetEnvironmentVariables() *plugin.TValue[map[string]any] {
+	return &c.EnvironmentVariables
+}
+
+func (c *mqlAwsAmplifyBranch) GetBuildSpec() *plugin.TValue[string] {
+	return &c.BuildSpec
+}
+
+func (c *mqlAwsAmplifyBranch) GetBasicAuthEnabled() *plugin.TValue[bool] {
+	return &c.BasicAuthEnabled
+}
+
+func (c *mqlAwsAmplifyBranch) GetAutoBuildEnabled() *plugin.TValue[bool] {
+	return &c.AutoBuildEnabled
+}
+
+func (c *mqlAwsAmplifyBranch) GetComputeRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.ComputeRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.amplify.branch", c.__id, "computeRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.computeRole()
+	})
+}
+
+func (c *mqlAwsAmplifyBranch) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsAmplifyBranch) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAmplifyBranch) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

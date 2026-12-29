@@ -13372,6 +13372,32 @@ aws.eventbridge @defaults("eventBuses") {
   replays() []aws.eventbridge.replay
   // List of EventBridge global endpoints (multi-Region routing)
   endpoints() []aws.eventbridge.endpoint
+  // List of EventBridge schema registries of the account
+  //
+  // Leaves out the registries that AWS manages, such as `aws.events`: they are
+  // the same in every account and AWS does not disclose their policy.
+  schemaRegistries() []aws.eventbridge.schemaRegistry
+}
+
+// Amazon EventBridge schema registry
+private aws.eventbridge.schemaRegistry @defaults("name region") {
+  // ARN of the schema registry
+  arn string
+  // Name of the schema registry
+  name string
+  // Region of the schema registry
+  region string
+  // Tags for the schema registry
+  tags map[string]string
+  // Resource policy attached to the schema registry (JSON); empty if none is attached
+  policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
 }
 
 // Amazon EventBridge event bus
@@ -33676,6 +33702,38 @@ aws.msk @defaults("clusters replicators") {
   configurations() []aws.msk.configuration
   // List of MSK replicators
   replicators() []aws.msk.replicator
+  // List of MSK Connect connectors
+  connectors() []aws.msk.connector
+}
+
+// Amazon MSK Connect connector
+private aws.msk.connector @defaults("name state encryptionInTransit region") {
+  // ARN of the connector
+  arn string
+  // Name of the connector
+  name string
+  // Description of the connector
+  description string
+  // State of the connector: CREATING, RUNNING, UPDATING, DELETING, or FAILED
+  state string
+  // Region of the connector
+  region string
+  // Time the connector was created
+  createdAt time
+  // Version of Kafka Connect that the connector runs on
+  kafkaConnectVersion string
+  // Bootstrap servers of the Kafka cluster that the connector connects to
+  bootstrapServers []string
+  // Encryption of the traffic between the connector and the Kafka cluster: TLS or PLAINTEXT
+  encryptionInTransit string
+  // How the connector authenticates to the Kafka cluster: IAM or NONE
+  clientAuthentication string
+  // IAM role that the connector uses to access AWS resources
+  serviceExecutionRole() aws.iam.role
+  // Subnets that the connector runs in
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the connector
+  securityGroups() []aws.ec2.securitygroup
 }
 
 // Amazon MSK cluster
@@ -47959,4 +48017,172 @@ private aws.iot.domainConfiguration @defaults("name domainName tlsSecurityPolicy
   // Empty for default and AWS managed domains, which present a certificate
   // owned by AWS.
   serverCertificates() []aws.acm.certificate
+}
+
+// AWS Service Catalog
+//
+// Portfolios of the account in every enabled region. The `portfolios` field
+// lists the product collections with their direct shares to other accounts and
+// their shares inside the organization, which shows a portfolio that is shared
+// outside of the organization.
+aws.servicecatalog @defaults("portfolios") {
+  // Portfolios that the account created
+  portfolios() []aws.servicecatalog.portfolio
+}
+
+// AWS Service Catalog portfolio
+private aws.servicecatalog.portfolio @defaults("name providerName region") {
+  // ARN of the portfolio
+  arn string
+  // ID of the portfolio
+  id string
+  // Display name of the portfolio
+  name string
+  // Description of the portfolio
+  description string
+  // Name of the person or organization that owns the portfolio
+  providerName string
+  // Region of the portfolio
+  region string
+  // Time the portfolio was created
+  createdAt time
+  // Shares of the portfolio with individual accounts
+  //
+  // Service Catalog does not check whether such an account belongs to the
+  // organization.
+  accountShares() []aws.servicecatalog.portfolioShare
+  // Shares of the portfolio through AWS Organizations
+  //
+  // Covers shares with the organization, with an organizational unit, and with
+  // a member account of the organization. AWS answers this only for the
+  // management account and for a delegated administrator.
+  organizationShares() []aws.servicecatalog.portfolioShare
+}
+
+// Share of an AWS Service Catalog portfolio
+private aws.servicecatalog.portfolioShare @defaults("type principalId accepted") {
+  // Kind of recipient: ACCOUNT, ORGANIZATION, ORGANIZATIONAL_UNIT, or ORGANIZATION_MEMBER_ACCOUNT
+  type string
+  // ID of the account, organization, or organizational unit that receives the share
+  principalId string
+  // Whether the recipient imported the portfolio
+  accepted bool
+  // Whether the principals associated with the portfolio are shared as well
+  sharesPrincipals bool
+  // Whether the tag options of the portfolio are shared as well
+  sharesTagOptions bool
+}
+
+// Amazon CloudWatch Observability Access Manager
+//
+// Sinks of the account in every enabled region. A sink receives the metrics,
+// logs, and traces of the source accounts that link to it. The `sinks` field
+// lists them with the policy that decides which accounts may link.
+aws.oam @defaults("sinks") {
+  // Sinks of the account
+  sinks() []aws.oam.sink
+}
+
+// Observability Access Manager sink
+private aws.oam.sink @defaults("name region") {
+  // ARN of the sink
+  arn string
+  // ID of the sink
+  id string
+  // Name of the sink
+  name string
+  // Region of the sink
+  region string
+  // Resource policy attached to the sink (JSON); empty if none is attached
+  policy() string
+  // Parsed statements of the resource policy
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
+  hasWildcardPolicy() bool
+}
+
+// AWS Amplify Hosting
+//
+// Web apps that Amplify builds and hosts in every enabled region. The `apps`
+// field lists them with their environment variables, build settings, IAM
+// roles, and branches.
+aws.amplify @defaults("apps") {
+  // Amplify apps of the account
+  apps() []aws.amplify.app
+}
+
+// AWS Amplify app
+private aws.amplify.app @defaults("name platform region") {
+  // ARN of the app
+  arn string
+  // ID of the app
+  id string
+  // Name of the app
+  name string
+  // Description of the app
+  description string
+  // Region of the app
+  region string
+  // Platform of the app: WEB, WEB_COMPUTE, or WEB_DYNAMIC
+  platform string
+  // URL of the Git repository that the app is built from
+  repository string
+  // Default domain of the app
+  defaultDomain string
+  // Environment variables of the app
+  //
+  // Every branch inherits them. Everyone who can describe the app can read
+  // the values.
+  environmentVariables map[string]string
+  // Build specification of the app (YAML)
+  buildSpec string
+  // Whether visitors need a user name and password for every branch of the app
+  basicAuthEnabled bool
+  // IAM role that Amplify uses to build and deploy the app
+  iamServiceRole() aws.iam.role
+  // IAM role that the server-side code of the app runs with
+  computeRole() aws.iam.role
+  // Branches of the app
+  branches() []aws.amplify.branch
+  // Tags for the app
+  tags map[string]string
+  // Time the app was created
+  createdAt time
+  // Time the app was last updated
+  updatedAt time
+}
+
+// Branch of an AWS Amplify app
+private aws.amplify.branch @defaults("name stage region") {
+  // ARN of the branch
+  arn string
+  // Name of the branch
+  name string
+  // Description of the branch
+  description string
+  // Region of the branch
+  region string
+  // Stage of the branch: PRODUCTION, BETA, DEVELOPMENT, EXPERIMENTAL, or PULL_REQUEST
+  stage string
+  // Environment variables set on the branch
+  //
+  // Does not contain the variables inherited from the app.
+  environmentVariables map[string]string
+  // Build specification of the branch (YAML)
+  buildSpec string
+  // Whether visitors need a user name and password for the branch
+  basicAuthEnabled bool
+  // Whether a push to the branch starts a build
+  autoBuildEnabled bool
+  // IAM role that the server-side code of the branch runs with
+  computeRole() aws.iam.role
+  // Tags for the branch
+  tags map[string]string
+  // Time the branch was created
+  createdAt time
+  // Time the branch was last updated
+  updatedAt time
 }

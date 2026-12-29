@@ -144,6 +144,15 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// EventBridge Schemas answers a missing permission with ForbiddenException.
+	// Other services use that code for more than permissions, so it is not one
+	// of the accessDeniedCodes.
+	"schemas": {
+		{
+			code:        "ForbiddenException",
+			disposition: dispositionUnreadable,
+		},
+	},
 	// Secondary networks are not offered in every region; DescribeSecondary*
 	// answers UnsupportedOperation there. Scoped to these calls because EC2
 	// uses the same code for unrelated request errors elsewhere.
