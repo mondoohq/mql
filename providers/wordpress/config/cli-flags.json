@@ -13,6 +13,10 @@
           "default": "false"
         },
         {
+          "long": "path",
+          "type": "String"
+        },
+        {
           "long": "user",
           "type": "String"
         }

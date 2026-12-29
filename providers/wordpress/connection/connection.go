@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
@@ -27,6 +30,10 @@ const (
 	// OptionInsecure turns off certificate verification, for lab sites with
 	// a self-signed certificate.
 	OptionInsecure = "insecure"
+	// OptionPath names the WordPress directory on the machine the scan runs
+	// on. The provider then also reads wp-config.php and the PHP
+	// configuration from this machine.
+	OptionPath = "path"
 
 	// EnvUser and EnvApplicationPassword are read when no credential is given
 	// on the command line.
@@ -55,7 +62,11 @@ type WordpressConnection struct {
 	Conf  *inventory.Config
 	asset *inventory.Asset
 
-	site   *url.URL
+	site *url.URL
+	// root is the WordPress directory on this machine, and hostFs the
+	// filesystem it is on; root is empty when only the site is read.
+	root   string
+	hostFs afero.Fs
 	user   string
 	secret string
 	client *http.Client
@@ -75,6 +86,9 @@ func NewWordpressConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 
 	raw := conf.Options[OptionURL]
 	if raw == "" {
+		if conf.Options[OptionPath] != "" {
+			return nil, errors.New("a WordPress directory is read together with the site: give the site's address too")
+		}
 		return conn, nil
 	}
 	site, err := ParseSiteURL(raw)
@@ -82,6 +96,15 @@ func NewWordpressConnection(id uint32, asset *inventory.Asset, conf *inventory.C
 		return nil, err
 	}
 	conn.site = site
+	if root := conf.Options[OptionPath]; root != "" {
+		// The CLI makes --path absolute. A relative one from an inventory
+		// would depend on where the provider happens to run.
+		if !path.IsAbs(root) && !filepath.IsAbs(root) {
+			return nil, fmt.Errorf("the WordPress directory must be an absolute path, not %q", root)
+		}
+		conn.root = path.Clean(filepath.ToSlash(root))
+		conn.hostFs = afero.NewOsFs()
+	}
 
 	for _, cred := range conf.Credentials {
 		if cred != nil && cred.Type == vault.CredentialType_password {
