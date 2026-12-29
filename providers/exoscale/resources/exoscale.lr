@@ -1099,6 +1099,112 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   //
   // Null when the service has no backup.
   lastBackupAt() time
+  // Notifications Exoscale published for the service
+  //
+  // One entry per notice, with its `level` (warning or notice), `type` (for
+  // example service_end_of_life or service_powered_off_removal), `message`,
+  // and `metadata`. Empty when the service has no notification.
+  notifications []dict
+  // Updates waiting to be installed in the maintenance window
+  //
+  // The pending maintenance updates, with each update's `description`,
+  // `deadlineAt`, `earliestStartAt`, and `startAt`. Empty when no update is
+  // pending. Null when the API reports no maintenance block.
+  pendingUpdates() []exoscale.dbaas.service.pendingUpdate
+  // State of each node of the service
+  //
+  // One entry per node, with its `name`, `state` (for example running,
+  // syncing_data, setting_up_vm, or leaving), and `role` (for example master,
+  // standby, or read-replica; null for service types without node roles).
+  // Null when the API reports no nodes.
+  nodeStates() []dict
+  // PostgreSQL server settings
+  //
+  // The server configuration values set on the service, keyed by their API
+  // names (for example `log_min_duration_statement`, `password_encryption`,
+  // or `log_error_verbosity`). Settings left at their default are absent, and
+  // so are numeric settings set to 0. Null when the API reports no PostgreSQL
+  // settings or the service is not PostgreSQL.
+  pgSettings() dict
+  // PgBouncer connection pooler settings
+  //
+  // The pooler configuration values set on the service, keyed by their API
+  // names (for example `server_reset_query_always` or `autodb_pool_mode`).
+  // Settings left at their default are absent, and so are numeric settings
+  // set to 0. Null when the API reports no PgBouncer settings or the service
+  // is not PostgreSQL.
+  pgbouncerSettings() dict
+  // Settings of the PostgreSQL pgaudit extension
+  //
+  // The audit logging values set on the service, keyed by their API names
+  // (for example `feature_enabled`, `log`, `log_catalog`, or `log_parameter`).
+  // Settings left at their default are absent. Null when the API reports no
+  // pgaudit settings or the service is not PostgreSQL.
+  pgauditSettings() dict
+  // MySQL server settings
+  //
+  // The server configuration values set on the service, keyed by their API
+  // names (for example `sql_mode`, `slow_query_log`, `long_query_time`, or
+  // `sql_require_primary_key`). Settings left at their default are absent,
+  // and so are numeric settings set to 0. Null when the API reports no MySQL
+  // settings or the service is not MySQL.
+  mysqlSettings() dict
+  // Valkey settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `ssl`, `maxmemory_policy`, `persistence`, or
+  // `acl_channels_default`). Settings left at their default are absent, and
+  // so are numeric settings set to 0. Null when the API reports no Valkey
+  // settings or the service is not Valkey.
+  valkeySettings() dict
+  // Whether Valkey requires TLS for client connections
+  //
+  // Null when the setting is unset, which leaves the service default in
+  // place, or when the service is not Valkey.
+  valkeySslEnabled() bool
+  // OpenSearch settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `enable_security_audit`, `action_destructive_requires_name`,
+  // or `auth_failure_listeners`). Settings left at their default are absent,
+  // and so are numeric settings set to 0. The user name and password of the
+  // email sender are left out. Null when the API reports no OpenSearch
+  // settings or the service is not OpenSearch.
+  opensearchSettings() dict
+  // Grafana settings
+  //
+  // The configuration values set on the service, keyed by their API names
+  // (for example `auth_basic_enabled`, `allow_embedding`, `viewers_can_edit`,
+  // or `cookie_samesite`). A configured sign-in provider (`auth_azuread`,
+  // `auth_generic_oauth`, `auth_github`, `auth_gitlab`, `auth_google`) or
+  // `smtp_server` is present as an entry, without its client ID, client
+  // secret, endpoint URLs, user name, or password. Settings left at their
+  // default are absent, and so are numeric settings set to 0. Null when the
+  // API reports no Grafana settings or the service is not Grafana.
+  grafanaSettings() dict
+  // Whether Grafana offers its built-in login form with user name and password
+  //
+  // Null when the setting is unset, which leaves the Grafana default in
+  // place, or when the service is not Grafana.
+  grafanaBasicAuthEnabled() bool
+}
+
+// Exoscale DBaaS service pending maintenance update
+private exoscale.dbaas.service.pendingUpdate @defaults("description deadlineAt") {
+  // Description of the update
+  description string
+  // Deadline for installing the update
+  //
+  // Null when the update has no deadline.
+  deadlineAt time
+  // Earliest time the update is applied automatically
+  //
+  // Null when the API reports none.
+  earliestStartAt time
+  // Time the update is applied automatically
+  //
+  // Null when the update is not scheduled yet.
+  startAt time
 }
 
 // Exoscale DBaaS service user

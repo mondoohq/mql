@@ -16,41 +16,42 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceExoscale                     string = "exoscale"
-	ResourceExoscaleOrganization         string = "exoscale.organization"
-	ResourceExoscaleZone                 string = "exoscale.zone"
-	ResourceExoscaleComputeInstance      string = "exoscale.compute.instance"
-	ResourceExoscaleComputeInstanceType  string = "exoscale.compute.instanceType"
-	ResourceExoscaleComputeTemplate      string = "exoscale.compute.template"
-	ResourceExoscaleComputeInstancePool  string = "exoscale.compute.instancePool"
-	ResourceExoscaleComputeSnapshot      string = "exoscale.compute.snapshot"
-	ResourceExoscaleSecurityGroup        string = "exoscale.securityGroup"
-	ResourceExoscaleSecurityGroupRule    string = "exoscale.securityGroup.rule"
-	ResourceExoscaleAntiAffinityGroup    string = "exoscale.antiAffinityGroup"
-	ResourceExoscaleSshKey               string = "exoscale.sshKey"
-	ResourceExoscalePrivateNetwork       string = "exoscale.privateNetwork"
-	ResourceExoscaleVpc                  string = "exoscale.vpc"
-	ResourceExoscaleVpcSubnet            string = "exoscale.vpc.subnet"
-	ResourceExoscaleVpcRoute             string = "exoscale.vpc.route"
-	ResourceExoscaleElasticIp            string = "exoscale.elasticIp"
-	ResourceExoscaleNlb                  string = "exoscale.nlb"
-	ResourceExoscaleNlbService           string = "exoscale.nlb.service"
-	ResourceExoscaleSksCluster           string = "exoscale.sks.cluster"
-	ResourceExoscaleSksNodepool          string = "exoscale.sks.nodepool"
-	ResourceExoscaleBlockStorageVolume   string = "exoscale.blockStorage.volume"
-	ResourceExoscaleBlockStorageSnapshot string = "exoscale.blockStorage.snapshot"
-	ResourceExoscaleDbaasService         string = "exoscale.dbaas.service"
-	ResourceExoscaleDbaasServiceUser     string = "exoscale.dbaas.service.user"
-	ResourceExoscaleDbaasServiceBackup   string = "exoscale.dbaas.service.backup"
-	ResourceExoscaleKmsKey               string = "exoscale.kms.key"
-	ResourceExoscaleIamRole              string = "exoscale.iam.role"
-	ResourceExoscaleIamPolicy            string = "exoscale.iam.policy"
-	ResourceExoscaleIamPolicyService     string = "exoscale.iam.policy.service"
-	ResourceExoscaleIamPolicyRule        string = "exoscale.iam.policy.rule"
-	ResourceExoscaleIamApiKey            string = "exoscale.iam.apiKey"
-	ResourceExoscaleIamUser              string = "exoscale.iam.user"
-	ResourceExoscaleDnsDomain            string = "exoscale.dns.domain"
-	ResourceExoscaleDnsDomainRecord      string = "exoscale.dns.domain.record"
+	ResourceExoscale                          string = "exoscale"
+	ResourceExoscaleOrganization              string = "exoscale.organization"
+	ResourceExoscaleZone                      string = "exoscale.zone"
+	ResourceExoscaleComputeInstance           string = "exoscale.compute.instance"
+	ResourceExoscaleComputeInstanceType       string = "exoscale.compute.instanceType"
+	ResourceExoscaleComputeTemplate           string = "exoscale.compute.template"
+	ResourceExoscaleComputeInstancePool       string = "exoscale.compute.instancePool"
+	ResourceExoscaleComputeSnapshot           string = "exoscale.compute.snapshot"
+	ResourceExoscaleSecurityGroup             string = "exoscale.securityGroup"
+	ResourceExoscaleSecurityGroupRule         string = "exoscale.securityGroup.rule"
+	ResourceExoscaleAntiAffinityGroup         string = "exoscale.antiAffinityGroup"
+	ResourceExoscaleSshKey                    string = "exoscale.sshKey"
+	ResourceExoscalePrivateNetwork            string = "exoscale.privateNetwork"
+	ResourceExoscaleVpc                       string = "exoscale.vpc"
+	ResourceExoscaleVpcSubnet                 string = "exoscale.vpc.subnet"
+	ResourceExoscaleVpcRoute                  string = "exoscale.vpc.route"
+	ResourceExoscaleElasticIp                 string = "exoscale.elasticIp"
+	ResourceExoscaleNlb                       string = "exoscale.nlb"
+	ResourceExoscaleNlbService                string = "exoscale.nlb.service"
+	ResourceExoscaleSksCluster                string = "exoscale.sks.cluster"
+	ResourceExoscaleSksNodepool               string = "exoscale.sks.nodepool"
+	ResourceExoscaleBlockStorageVolume        string = "exoscale.blockStorage.volume"
+	ResourceExoscaleBlockStorageSnapshot      string = "exoscale.blockStorage.snapshot"
+	ResourceExoscaleDbaasService              string = "exoscale.dbaas.service"
+	ResourceExoscaleDbaasServicePendingUpdate string = "exoscale.dbaas.service.pendingUpdate"
+	ResourceExoscaleDbaasServiceUser          string = "exoscale.dbaas.service.user"
+	ResourceExoscaleDbaasServiceBackup        string = "exoscale.dbaas.service.backup"
+	ResourceExoscaleKmsKey                    string = "exoscale.kms.key"
+	ResourceExoscaleIamRole                   string = "exoscale.iam.role"
+	ResourceExoscaleIamPolicy                 string = "exoscale.iam.policy"
+	ResourceExoscaleIamPolicyService          string = "exoscale.iam.policy.service"
+	ResourceExoscaleIamPolicyRule             string = "exoscale.iam.policy.rule"
+	ResourceExoscaleIamApiKey                 string = "exoscale.iam.apiKey"
+	ResourceExoscaleIamUser                   string = "exoscale.iam.user"
+	ResourceExoscaleDnsDomain                 string = "exoscale.dns.domain"
+	ResourceExoscaleDnsDomainRecord           string = "exoscale.dns.domain.record"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -152,6 +153,10 @@ func init() {
 		"exoscale.dbaas.service": {
 			Init:   initExoscaleDbaasService,
 			Create: createExoscaleDbaasService,
+		},
+		"exoscale.dbaas.service.pendingUpdate": {
+			// to override args, implement: initExoscaleDbaasServicePendingUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleDbaasServicePendingUpdate,
 		},
 		"exoscale.dbaas.service.user": {
 			// to override args, implement: initExoscaleDbaasServiceUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1350,6 +1355,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.dbaas.service.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetLastBackupAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.notifications": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetNotifications()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.dbaas.service.pendingUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetPendingUpdates()).ToDataRes(types.Array(types.Resource("exoscale.dbaas.service.pendingUpdate")))
+	},
+	"exoscale.dbaas.service.nodeStates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetNodeStates()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.dbaas.service.pgSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetPgSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.pgbouncerSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetPgbouncerSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.pgauditSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetPgauditSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.mysqlSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetMysqlSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.valkeySettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetValkeySettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.valkeySslEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetValkeySslEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.opensearchSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetOpensearchSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.grafanaSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetGrafanaSettings()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.grafanaBasicAuthEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetGrafanaBasicAuthEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.pendingUpdate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServicePendingUpdate).GetDescription()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.pendingUpdate.deadlineAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServicePendingUpdate).GetDeadlineAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.pendingUpdate.earliestStartAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServicePendingUpdate).GetEarliestStartAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.pendingUpdate.startAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServicePendingUpdate).GetStartAt()).ToDataRes(types.Time)
 	},
 	"exoscale.dbaas.service.user.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasServiceUser).GetName()).ToDataRes(types.String)
@@ -3111,6 +3164,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaas.service.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.notifications": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).Notifications, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).PendingUpdates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.nodeStates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).NodeStates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pgSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).PgSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pgbouncerSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).PgbouncerSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pgauditSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).PgauditSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.mysqlSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).MysqlSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.valkeySettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).ValkeySettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.valkeySslEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).ValkeySslEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.opensearchSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).OpensearchSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.grafanaSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).GrafanaSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.grafanaBasicAuthEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).GrafanaBasicAuthEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServicePendingUpdate).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServicePendingUpdate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdate.deadlineAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServicePendingUpdate).DeadlineAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdate.earliestStartAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServicePendingUpdate).EarliestStartAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.pendingUpdate.startAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServicePendingUpdate).StartAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"exoscale.dbaas.service.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7071,6 +7192,18 @@ type mqlExoscaleDbaasService struct {
 	BackupScheduleMinute                           plugin.TValue[int64]
 	Backups                                        plugin.TValue[[]any]
 	LastBackupAt                                   plugin.TValue[*time.Time]
+	Notifications                                  plugin.TValue[[]any]
+	PendingUpdates                                 plugin.TValue[[]any]
+	NodeStates                                     plugin.TValue[[]any]
+	PgSettings                                     plugin.TValue[any]
+	PgbouncerSettings                              plugin.TValue[any]
+	PgauditSettings                                plugin.TValue[any]
+	MysqlSettings                                  plugin.TValue[any]
+	ValkeySettings                                 plugin.TValue[any]
+	ValkeySslEnabled                               plugin.TValue[bool]
+	OpensearchSettings                             plugin.TValue[any]
+	GrafanaSettings                                plugin.TValue[any]
+	GrafanaBasicAuthEnabled                        plugin.TValue[bool]
 }
 
 // createExoscaleDbaasService creates a new instance of this resource
@@ -7352,6 +7485,145 @@ func (c *mqlExoscaleDbaasService) GetLastBackupAt() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.LastBackupAt, func() (*time.Time, error) {
 		return c.lastBackupAt()
 	})
+}
+
+func (c *mqlExoscaleDbaasService) GetNotifications() *plugin.TValue[[]any] {
+	return &c.Notifications
+}
+
+func (c *mqlExoscaleDbaasService) GetPendingUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PendingUpdates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.dbaas.service", c.__id, "pendingUpdates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pendingUpdates()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetNodeStates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NodeStates, func() ([]any, error) {
+		return c.nodeStates()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetPgSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.PgSettings, func() (any, error) {
+		return c.pgSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetPgbouncerSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.PgbouncerSettings, func() (any, error) {
+		return c.pgbouncerSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetPgauditSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.PgauditSettings, func() (any, error) {
+		return c.pgauditSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetMysqlSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.MysqlSettings, func() (any, error) {
+		return c.mysqlSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetValkeySettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ValkeySettings, func() (any, error) {
+		return c.valkeySettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetValkeySslEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ValkeySslEnabled, func() (bool, error) {
+		return c.valkeySslEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetOpensearchSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.OpensearchSettings, func() (any, error) {
+		return c.opensearchSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetGrafanaSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.GrafanaSettings, func() (any, error) {
+		return c.grafanaSettings()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetGrafanaBasicAuthEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GrafanaBasicAuthEnabled, func() (bool, error) {
+		return c.grafanaBasicAuthEnabled()
+	})
+}
+
+// mqlExoscaleDbaasServicePendingUpdate for the exoscale.dbaas.service.pendingUpdate resource
+type mqlExoscaleDbaasServicePendingUpdate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlExoscaleDbaasServicePendingUpdateInternal it will be used here
+	Description     plugin.TValue[string]
+	DeadlineAt      plugin.TValue[*time.Time]
+	EarliestStartAt plugin.TValue[*time.Time]
+	StartAt         plugin.TValue[*time.Time]
+}
+
+// createExoscaleDbaasServicePendingUpdate creates a new instance of this resource
+func createExoscaleDbaasServicePendingUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleDbaasServicePendingUpdate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.dbaas.service.pendingUpdate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) MqlName() string {
+	return "exoscale.dbaas.service.pendingUpdate"
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) GetDeadlineAt() *plugin.TValue[*time.Time] {
+	return &c.DeadlineAt
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) GetEarliestStartAt() *plugin.TValue[*time.Time] {
+	return &c.EarliestStartAt
+}
+
+func (c *mqlExoscaleDbaasServicePendingUpdate) GetStartAt() *plugin.TValue[*time.Time] {
+	return &c.StartAt
 }
 
 // mqlExoscaleDbaasServiceUser for the exoscale.dbaas.service.user resource
