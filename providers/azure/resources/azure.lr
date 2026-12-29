@@ -12304,6 +12304,21 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   certificates() []azure.subscription.keyVaultService.certificate
   // Vault secrets
   secrets() []azure.subscription.keyVaultService.secret
+  // Contacts Key Vault notifies about certificate lifetime events
+  //
+  // The vault-wide list of people who receive the expiry and renewal
+  // emails of every certificate in the vault. Each entry carries the keys
+  // `email`, `name`, and `phone`, with a key left out when the contact
+  // does not set it. Empty when the vault has no certificate contacts, in
+  // which case an EmailContacts lifetime action reaches nobody.
+  certificateContacts() []dict
+  // Certificate issuers registered with the vault
+  //
+  // The certificate authority accounts the vault can request certificates
+  // from. A certificate policy names one of them in its issuer parameters,
+  // and Key Vault can only renew a certificate automatically through an
+  // issuer that is registered and enabled.
+  certificateIssuers() []azure.subscription.keyVaultService.certificateIssuer
   // Vault diagnostic settings
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Diagnostic settings categories the vault can emit (available log and metric categories)
@@ -12589,6 +12604,68 @@ private azure.subscription.keyVaultService.certificate.policy @defaults("x509Cer
   // for internal platform use, with no published list of values. Null when the
   // certificate is not platform managed.
   platformManagedUsage @maturity("preview") string
+  // Actions Key Vault takes as the certificate approaches expiry
+  //
+  // One entry per scheduled action. A policy carrying only an
+  // EmailContacts action warns the vault's certificate contacts and never
+  // renews the certificate.
+  lifetimeActions []azure.subscription.keyVaultService.certificate.policy.lifetimeAction
+  // Whether Key Vault renews the certificate automatically
+  //
+  // True when the policy carries an AutoRenew lifetime action. False when
+  // the policy only emails the certificate contacts or schedules no action
+  // at all, in which case the certificate expires unless someone renews it.
+  autoRenewEnabled bool
+}
+
+// Lifetime action of a Key Vault certificate policy
+//
+// One action Key Vault performs as a certificate approaches expiry, and the
+// trigger that schedules it. Only an AutoRenew action requests a new
+// certificate from the issuer. An EmailContacts action sends a notification
+// to the vault's certificate contacts and leaves the certificate as it is.
+private azure.subscription.keyVaultService.certificate.policy.lifetimeAction @defaults("actionType daysBeforeExpiry lifetimePercentage") {
+  // Action Key Vault performs ("AutoRenew" or "EmailContacts")
+  actionType string
+  // Number of days before expiry at which the action fires
+  //
+  // Null when the action is scheduled by lifetime percentage instead.
+  daysBeforeExpiry int
+  // Percentage of the certificate lifetime at which the action fires
+  //
+  // A value between 1 and 99. Null when the action is scheduled by days
+  // before expiry instead.
+  lifetimePercentage int
+}
+
+// Azure Key Vault certificate issuer
+//
+// A certificate authority account registered with a vault, with the
+// provider it belongs to, whether it is enabled, and the account and
+// organization it requests certificates under. The account password is
+// never read into a field.
+private azure.subscription.keyVaultService.certificateIssuer @defaults("name provider") {
+  // Issuer ID
+  id string
+  // Issuer name, as certificate policies reference it
+  name string
+  // Certificate authority the issuer belongs to (for example "DigiCert" or "GlobalSign")
+  provider() string
+  // Whether the issuer is enabled
+  //
+  // Key Vault cannot request or renew a certificate through a disabled
+  // issuer. Null when the service does not report the setting.
+  enabled() bool
+  // Account the vault uses at the certificate authority
+  //
+  // The user name, account name, or account ID of the issuer credentials.
+  accountId() string
+  // Organization ID registered with the certificate authority
+  organizationId() string
+  // Time the issuer was created
+  createdAt() time
+  // Time the issuer was last updated
+  updatedAt() time
 }
 
 // Azure Key Vault certificate policy key properties
@@ -12613,6 +12690,13 @@ private azure.subscription.keyVaultService.certificate.policy.issuerParameters {
   certificateType string
   // Name of the referenced issuer object or reserved names (e.g., Self, Unknown)
   name string
+  // Certificate issuer the policy requests certificates from
+  //
+  // The issuer registered with the vault under name. Null for the reserved
+  // names Self and Unknown, which stand for a self-signed certificate and
+  // one issued outside Key Vault, and when the vault has no issuer of that
+  // name.
+  issuer() azure.subscription.keyVaultService.certificateIssuer
 }
 
 // Azure Key Vault certificate policy X.509 properties
