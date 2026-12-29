@@ -418,6 +418,7 @@ openstack.db.configuration.updatedAt 13.7.6
 openstack.db.configuration.values 13.7.6
 openstack.db.instance 13.1.4
 openstack.db.instance.addresses 13.1.4
+openstack.db.instance.allowedCidrs 14.2.4
 openstack.db.instance.created 13.6.1
 openstack.db.instance.databases 13.1.4
 openstack.db.instance.datastoreType 13.1.4
@@ -426,6 +427,7 @@ openstack.db.instance.flavor 13.1.4
 openstack.db.instance.hostname 13.1.4
 openstack.db.instance.id 13.1.4
 openstack.db.instance.name 13.1.4
+openstack.db.instance.publiclyAccessible 14.2.4
 openstack.db.instance.status 13.1.4
 openstack.db.instance.users 13.1.4
 openstack.db.instance.volumeSize 13.1.4

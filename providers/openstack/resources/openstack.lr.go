@@ -3860,6 +3860,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.db.instance.addresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetAddresses()).ToDataRes(types.Array(types.Dict))
 	},
+	"openstack.db.instance.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"openstack.db.instance.allowedCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDbInstance).GetAllowedCidrs()).ToDataRes(types.Array(types.String))
+	},
 	"openstack.db.instance.flavor": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDbInstance).GetFlavor()).ToDataRes(types.Resource("openstack.compute.flavor"))
 	},
@@ -9242,6 +9248,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.db.instance.addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDbInstance).Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.db.instance.allowedCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDbInstance).AllowedCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.db.instance.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22728,18 +22742,20 @@ type mqlOpenstackDbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenstackDbInstanceInternal
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Hostname         plugin.TValue[string]
-	DatastoreType    plugin.TValue[string]
-	DatastoreVersion plugin.TValue[string]
-	VolumeSize       plugin.TValue[int64]
-	Created          plugin.TValue[*time.Time]
-	Addresses        plugin.TValue[[]any]
-	Flavor           plugin.TValue[*mqlOpenstackComputeFlavor]
-	Databases        plugin.TValue[[]any]
-	Users            plugin.TValue[[]any]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Hostname           plugin.TValue[string]
+	DatastoreType      plugin.TValue[string]
+	DatastoreVersion   plugin.TValue[string]
+	VolumeSize         plugin.TValue[int64]
+	Created            plugin.TValue[*time.Time]
+	Addresses          plugin.TValue[[]any]
+	PubliclyAccessible plugin.TValue[bool]
+	AllowedCidrs       plugin.TValue[[]any]
+	Flavor             plugin.TValue[*mqlOpenstackComputeFlavor]
+	Databases          plugin.TValue[[]any]
+	Users              plugin.TValue[[]any]
 }
 
 // createOpenstackDbInstance creates a new instance of this resource
@@ -22813,6 +22829,14 @@ func (c *mqlOpenstackDbInstance) GetCreated() *plugin.TValue[*time.Time] {
 
 func (c *mqlOpenstackDbInstance) GetAddresses() *plugin.TValue[[]any] {
 	return &c.Addresses
+}
+
+func (c *mqlOpenstackDbInstance) GetPubliclyAccessible() *plugin.TValue[bool] {
+	return &c.PubliclyAccessible
+}
+
+func (c *mqlOpenstackDbInstance) GetAllowedCidrs() *plugin.TValue[[]any] {
+	return &c.AllowedCidrs
 }
 
 func (c *mqlOpenstackDbInstance) GetFlavor() *plugin.TValue[*mqlOpenstackComputeFlavor] {
