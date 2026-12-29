@@ -18,7 +18,7 @@ you want to query. The `IAMReadOnly`, `ProjectReadOnly`, `InstancesReadOnly`,
 `VPCGatewayReadOnly`, `KubernetesReadOnly`, `LoadBalancersReadOnly`,
 `RelationalDatabasesReadOnly`, `RedisReadOnly`, `AuditTrailReadOnly`,
 `SecretManagerReadOnly`, `KeyManagerReadOnly`, `FunctionsReadOnly`,
-`ContainersReadOnly` and `DomainsDNSReadOnly` permission sets, scoped to the organization, cover
+`ContainersReadOnly`, `BlockStorageReadOnly` and `DomainsDNSReadOnly` permission sets, scoped to the organization, cover
 everything the provider reads. `AuditTrailReadOnly` is needed only for `lastActivity` and `auditTrails`.
 
 ## Authentication
@@ -247,7 +247,7 @@ are collected from every zone and carry their `zone`; regional resources
 `k8sClusters`, `rdbInstances`, `auditTrails`, `secrets`, `keyManagerKeys`,
 `functionNamespaces`, `functions`, `containerNamespaces`, `containers`) are
 collected from every region and carry their `region`; `domains` and `dnsZones`
-are global; `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
+are global; `blockVolumes`, `blockSnapshots`, `publicGateways`, `loadBalancers` and `redisClusters` are zonal.
 Buckets are listed once per project and region, since Object Storage scopes a
 listing to one project. References between them are typed:
 `server.securityGroup`, `server.publicIps`, `apiKey.user`,

@@ -215,6 +215,21 @@ func (r *mqlScalewayInstanceServer) volumes() ([]any, error) {
 	return pickIndexed(r.MqlRuntime, vols.Data, r.cacheVolumeIDs, func(v *mqlScalewayInstanceVolume) string { return v.Id.Data })
 }
 
+func (r *mqlScalewayInstanceServer) blockVolumes() ([]any, error) {
+	if len(r.cacheVolumeIDs) == 0 {
+		return []any{}, nil
+	}
+	rt, err := root(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	vols := rt.GetBlockVolumes()
+	if vols.Error != nil {
+		return nil, vols.Error
+	}
+	return pickIndexed(r.MqlRuntime, vols.Data, r.cacheVolumeIDs, func(v *mqlScalewayBlockVolume) string { return v.Id.Data })
+}
+
 // serverByID resolves a server id through the once-listed servers.
 func serverByID(runtime *plugin.Runtime, id string) (*mqlScalewayInstanceServer, bool, error) {
 	if id == "" {

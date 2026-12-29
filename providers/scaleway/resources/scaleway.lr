@@ -14,7 +14,7 @@ option root = "scaleway"
 // keys, SSH keys, applications, groups, and policies) are listed once. Zonal Instance
 // resources (servers, security groups, flexible IPs, volumes, and snapshots)
 // are collected from every zone the connection is scoped to, and each carries
-// its `zone`, as are Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
+// its `zone`, as are Block Storage volumes and snapshots, Public Gateways, load balancers, and Redis clusters. Regional resources (Object Storage
 // buckets, Container Registry namespaces, VPCs, Private Networks, and
 // Kubernetes Kapsule clusters, and managed database instances) are collected
 // from every region the connection is scoped to, and each carries its
@@ -48,6 +48,10 @@ scaleway @root {
   instanceSnapshots() []scaleway.instance.snapshot
   // Instance images the organization owns, in all zones
   instanceImages() []scaleway.instance.image
+  // Block Storage volumes in all zones
+  blockVolumes() []scaleway.block.volume
+  // Block Storage snapshots in all zones
+  blockSnapshots() []scaleway.block.snapshot
   // Regions the connection queries for regional resources, for example fr-par
   regions() []string
   // Object Storage buckets of every project in all regions
@@ -487,8 +491,10 @@ private scaleway.instance.server @defaults("name zone state") {
   publicIps() []scaleway.instance.ip
   // Instance volumes attached to the server
   //
-  // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here.
+  // Local and legacy block volumes. Block Storage (SBS) volumes are not listed by the Instance API and are absent here, see blockVolumes.
   volumes() []scaleway.instance.volume
+  // Block Storage volumes attached to the server
+  blockVolumes() []scaleway.block.volume
   // Private Networks the server is attached to
   privateNetworks() []scaleway.vpc.privateNetwork
 }
@@ -650,6 +656,103 @@ private scaleway.instance.snapshot @defaults("name type sizeGb") {
   project() scaleway.project
   // Volume the snapshot was taken from; null when that volume no longer exists
   baseVolume() scaleway.instance.volume
+}
+
+// Scaleway Block Storage volume
+//
+// A network-attached volume of the Block Storage (SBS) product: type, IOPS,
+// size, status, encryption key, the product resources that reference it, the
+// servers it is attached to, and its snapshots. A volume whose `attached` is
+// false is referenced by no resource.
+private scaleway.block.volume @defaults("name type sizeBytes status") {
+  // Volume ID
+  id string
+  // Volume name
+  name string
+  // Volume type, for example sbs_5k or sbs_15k
+  type string
+  // Storage class of the volume, for example sbs or bssd
+  storageClass string
+  // Maximum IOPS of the volume; null if not reported
+  iops int
+  // Size in bytes
+  sizeBytes int
+  // Volume status
+  //
+  // For example available, in_use, creating, resizing, snapshotting, locked, or error.
+  status string
+  // Zone of the volume, for example fr-par-1
+  zone string
+  // Tags
+  tags []string
+  // When the volume was created
+  createdAt time
+  // When the volume was last modified
+  updatedAt time
+  // When the volume was last detached; null if it never was
+  lastDetachedAt time
+  // References of product resources to the volume
+  //
+  // Each entry has id, productResourceType (for example instance_server), productResourceId,
+  // type (link, exclusive, or read_only), status (for example attaching, attached, or detaching), and
+  // createdAt (an RFC 3339 string, null if not reported).
+  references []dict
+  // Whether a product resource references the volume
+  //
+  // True when the volume has at least one reference whose status is not detached.
+  attached bool
+  // Project the volume belongs to
+  project() scaleway.project
+  // Instance servers the volume is attached to; empty when it is attached to none
+  servers() []scaleway.instance.server
+  // Snapshot the volume was created from; null when it was created empty or that snapshot no longer exists
+  parentSnapshot() scaleway.block.snapshot
+  // Snapshots taken from the volume
+  snapshots() []scaleway.block.snapshot
+  // Key Manager key that encrypts the volume; null when the volume has no customer-managed key
+  key() scaleway.keyManager.key
+}
+
+// Scaleway Block Storage snapshot
+//
+// A point-in-time copy of a Block Storage volume: size, status, storage
+// class, whether anyone can create a volume from it, the volume it was taken
+// from, and the product resources that reference it. A snapshot whose
+// `parentVolume` is null outlived its volume.
+private scaleway.block.snapshot @defaults("name sizeBytes status") {
+  // Snapshot ID
+  id string
+  // Snapshot name
+  name string
+  // Size in bytes
+  sizeBytes int
+  // Snapshot status
+  //
+  // For example available, in_use, creating, exporting, locked, or error.
+  status string
+  // Storage class of the snapshot, for example sbs or bssd
+  storageClass string
+  // Whether anyone can create a volume from the snapshot
+  public bool
+  // Zone of the snapshot, for example fr-par-1
+  zone string
+  // Tags
+  tags []string
+  // When the snapshot was created
+  createdAt time
+  // When the snapshot was last modified
+  updatedAt time
+  // References of product resources to the snapshot
+  //
+  // Each entry has id, productResourceType, productResourceId, type (link, exclusive, or read_only),
+  // status, and createdAt (an RFC 3339 string, null if not reported).
+  references []dict
+  // Project the snapshot belongs to
+  project() scaleway.project
+  // Volume the snapshot was taken from; null when that volume no longer exists
+  parentVolume() scaleway.block.volume
+  // Key Manager key that encrypts the parent volume; null when it has no customer-managed key
+  key() scaleway.keyManager.key
 }
 
 // Scaleway Object Storage bucket
