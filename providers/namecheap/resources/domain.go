@@ -347,8 +347,15 @@ func (r *mqlNamecheapDomain) premiumDnsEnabled() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if strings.TrimSpace(info.PremiumDNS.IsActive) == "" {
+		r.PremiumDnsEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	b := parseBool(info.PremiumDNS.IsActive)
-	return b != nil && *b, nil
+	if b == nil {
+		return false, llx.MalformedData(fmt.Errorf("namecheap reports %q as the PremiumDNS status of %s", info.PremiumDNS.IsActive, r.Name.Data))
+	}
+	return *b, nil
 }
 
 func (r *mqlNamecheapDomain) privacyExpiresAt() (*time.Time, error) {

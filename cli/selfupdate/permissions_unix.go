@@ -6,6 +6,7 @@
 package selfupdate
 
 import (
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -28,7 +29,7 @@ func checkPermissions(paths ...string) error {
 func checkPermissionsFor(owners []int, paths ...string) error {
 	for _, path := range paths {
 		info, err := os.Stat(path)
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {

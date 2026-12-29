@@ -193,9 +193,10 @@ func (c *Client) do(ctx context.Context, httpClient *http.Client, method string,
 }
 
 // AnonymousReadAllowed reports whether a request without credentials can read
-// the controller's root API. Redirects are not followed: a controller that
-// sends anonymous users to a login page (a SAML or OpenID Connect realm)
-// refuses them, and following the redirect would end at the identity
+// the controller's root API. A redirect that keeps the API path, as from http
+// to https, only moves the request and is followed. Any other redirect is not:
+// a controller that sends anonymous users to a login page (a SAML or OpenID
+// Connect realm) refuses them, and following it would end at the identity
 // provider's login form.
 func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/json?tree=useSecurity", nil)
@@ -204,11 +205,17 @@ func (c *Client) AnonymousReadAllowed(ctx context.Context) (bool, error) {
 	}
 	req.Header.Set("Accept", "application/json")
 
-	noRedirect := *c.http
-	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
+	probe := *c.http
+	probe.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if !strings.HasSuffix(next.URL.Path, "/api/json") {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
 	}
-	resp, err := noRedirect.Do(req)
+	resp, err := probe.Do(req)
 	if err != nil {
 		return false, plugin.ClassifyTransport(err)
 	}

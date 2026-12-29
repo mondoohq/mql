@@ -14,6 +14,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/acm v1.56.2
 	github.com/aws/aws-sdk-go-v2/service/acmpca v1.60.3
 	github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol v1.14.3
+	github.com/aws/aws-sdk-go-v2/service/amplify v1.51.3
 	github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.3
 	github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.48.3
 	github.com/aws/aws-sdk-go-v2/service/appflow v1.63.3
@@ -84,6 +85,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/inspector2 v1.68.3
 	github.com/aws/aws-sdk-go-v2/service/iot v1.86.3
 	github.com/aws/aws-sdk-go-v2/service/kafka v1.68.3
+	github.com/aws/aws-sdk-go-v2/service/kafkaconnect v1.44.3
 	github.com/aws/aws-sdk-go-v2/service/kendra v1.71.3
 	github.com/aws/aws-sdk-go-v2/service/keyspaces v1.39.3
 	github.com/aws/aws-sdk-go-v2/service/kinesis v1.60.3
@@ -101,6 +103,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/neptunegraph v1.34.3
 	github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.84.3
 	github.com/aws/aws-sdk-go-v2/service/novaact v1.11.3
+	github.com/aws/aws-sdk-go-v2/service/oam v1.34.3
 	github.com/aws/aws-sdk-go-v2/service/opensearch v1.92.3
 	github.com/aws/aws-sdk-go-v2/service/opensearchserverless v1.43.3
 	github.com/aws/aws-sdk-go-v2/service/organizations v1.66.3
@@ -124,9 +127,11 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3vectors v1.21.3
 	github.com/aws/aws-sdk-go-v2/service/sagemaker v1.302.0
 	github.com/aws/aws-sdk-go-v2/service/scheduler v1.29.3
+	github.com/aws/aws-sdk-go-v2/service/schemas v1.45.3
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.3
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.92.1
 	github.com/aws/aws-sdk-go-v2/service/securitylake v1.36.3
+	github.com/aws/aws-sdk-go-v2/service/servicecatalog v1.52.3
 	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.83.2
 	github.com/aws/aws-sdk-go-v2/service/sfn v1.55.3
 	github.com/aws/aws-sdk-go-v2/service/shield v1.46.3

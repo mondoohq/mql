@@ -297,7 +297,7 @@ func TestDownloadAndInstall_Archive(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dest := t.TempDir()
-			path, err := downloadAndInstallLimit(context.Background(), release(test.hash), dest, "mql", test.limit)
+			path, err := downloadAndInstallLimit(context.Background(), release(test.hash), dest, "mql", false, test.limit)
 			if test.want != "" {
 				require.ErrorContains(t, err, test.want)
 				entries, err := os.ReadDir(dest)

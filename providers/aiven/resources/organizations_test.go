@@ -319,6 +319,23 @@ func TestOrganizationUserGroupsAndPermissions(t *testing.T) {
 }
 
 // Synthetic: per-group member lists; no live account showed this.
+// Synthetic: every project refuses its grants; no live account showed this.
+func TestOrganizationUserPermissionsAllProjectsRefused(t *testing.T) {
+	refused := route{status: 403, body: `{"message":"Forbidden","errors":[{"message":"Forbidden","status":403}]}`}
+	routes := orgRoutes()
+	routes["/v1/project"] = route{body: `{"projects":[
+		{"project_name":"prod","organization_id":"org1"},
+		{"project_name":"secret","organization_id":"org1"}]}`}
+	routes["/v1/organization/org1/permissions/project/prod"] = refused
+	routes["/v1/organization/org1/permissions/project/secret"] = refused
+	_, org := testOrganization(t, routes)
+	users, err := org.users()
+	require.NoError(t, err)
+
+	_, err = users[0].(*mqlAivenOrganizationUser).permissions()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "the organization's grants alone are not the complete list")
+}
+
 func TestIndexMembership(t *testing.T) {
 	groups := []usergroup.UserGroupOut{{UserGroupId: "g1"}, {UserGroupId: "g2"}}
 	members := [][]usergroup.MemberOut{

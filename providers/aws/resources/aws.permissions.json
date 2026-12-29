@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.33.0",
-  "generated_at": "2026-12-28T10:53:27-05:00",
+  "version": "14.34.0",
+  "generated_at": "2026-12-29T00:00:32-05:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -28,6 +28,8 @@
     "agent-registry:ListTagsForResource",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
+    "amplify:ListApps",
+    "amplify:ListBranches",
     "aoss:BatchGetCollection",
     "aoss:BatchGetCollectionGroup",
     "aoss:BatchGetLifecyclePolicy",
@@ -280,6 +282,8 @@
     "codeartifact:GetRepositoryEndpoint",
     "codeartifact:GetRepositoryPermissionsPolicy",
     "codeartifact:ListDomains",
+    "codeartifact:ListPackageVersions",
+    "codeartifact:ListPackages",
     "codeartifact:ListRepositories",
     "codeartifact:ListTagsForResource",
     "codebuild:BatchGetProjects",
@@ -666,6 +670,7 @@
     "glue:GetCrawlers",
     "glue:GetDataCatalogEncryptionSettings",
     "glue:GetDatabases",
+    "glue:GetJob",
     "glue:GetJobs",
     "glue:GetResourcePolicies",
     "glue:GetSchema",
@@ -766,6 +771,7 @@
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
     "inspector2:ListFindings",
+    "inspector2:SearchVulnerabilities",
     "iot:DescribeCACertificate",
     "iot:DescribeCertificate",
     "iot:DescribeDomainConfiguration",
@@ -785,6 +791,7 @@
     "kafka:ListNodes",
     "kafka:ListReplicators",
     "kafka:ListScramSecrets",
+    "kafkaconnect:ListConnectors",
     "kendra:DescribeAccessControlConfiguration",
     "kendra:DescribeDataSource",
     "kendra:DescribeExperience",
@@ -938,6 +945,8 @@
     "nova-act:ListActs",
     "nova-act:ListWorkflowDefinitions",
     "nova-act:ListWorkflowRuns",
+    "oam:GetSinkPolicy",
+    "oam:ListSinks",
     "organizations:DescribeAccount",
     "organizations:DescribeEffectivePolicy",
     "organizations:DescribeOrganization",
@@ -1053,6 +1062,7 @@
     "rds:DescribeDBClusterSnapshotAttributes",
     "rds:DescribeDBClusterSnapshots",
     "rds:DescribeDBClusters",
+    "rds:DescribeDBEngineVersions",
     "rds:DescribeDBInstanceAutomatedBackups",
     "rds:DescribeDBInstances",
     "rds:DescribeDBMajorEngineVersions",
@@ -1106,6 +1116,7 @@
     "route53:ListTrafficPolicyInstances",
     "route53domains:GetDomainDetail",
     "route53domains:ListDomains",
+    "route53domains:ListTagsForDomain",
     "route53resolver:GetFirewallDomainList",
     "route53resolver:GetFirewallRuleGroup",
     "route53resolver:ListFirewallConfigs",
@@ -1147,6 +1158,7 @@
     "s3:GetReplicationConfiguration",
     "s3:ListAccessPoints",
     "s3:ListAllMyBuckets",
+    "s3:ListMultiRegionAccessPoints",
     "s3:ListTagsForResource",
     "s3vectors:GetIndex",
     "s3vectors:GetVectorBucket",
@@ -1264,6 +1276,8 @@
     "scheduler:ListScheduleGroups",
     "scheduler:ListSchedules",
     "scheduler:ListTagsForResource",
+    "schemas:GetResourcePolicy",
+    "schemas:ListRegistries",
     "secretsmanager:DescribeSecret",
     "secretsmanager:GetResourcePolicy",
     "secretsmanager:ListSecretVersionIds",
@@ -1293,6 +1307,8 @@
     "securityhub:ListSecurityControlDefinitions",
     "securityhub:ListTagsForResource",
     "securitylake:ListSubscribers",
+    "servicecatalog:DescribePortfolioShares",
+    "servicecatalog:ListPortfolios",
     "ses:GetAccount",
     "ses:GetConfigurationSet",
     "ses:GetContactList",
@@ -1633,6 +1649,18 @@
       "service": "airflow",
       "action": "ListEnvironments",
       "source_file": "aws_mwaa.go"
+    },
+    {
+      "permission": "amplify:ListApps",
+      "service": "amplify",
+      "action": "ListApps",
+      "source_file": "aws_amplify.go"
+    },
+    {
+      "permission": "amplify:ListBranches",
+      "service": "amplify",
+      "action": "ListBranches",
+      "source_file": "aws_amplify.go"
     },
     {
       "permission": "aoss:BatchGetCollection",
@@ -3213,6 +3241,18 @@
       "source_file": "aws_codeartifact.go"
     },
     {
+      "permission": "codeartifact:ListPackageVersions",
+      "service": "codeartifact",
+      "action": "ListPackageVersions",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
+      "permission": "codeartifact:ListPackages",
+      "service": "codeartifact",
+      "action": "ListPackages",
+      "source_file": "aws_codeartifact.go"
+    },
+    {
       "permission": "codeartifact:ListRepositories",
       "service": "codeartifact",
       "action": "ListRepositories",
@@ -4309,6 +4349,12 @@
       "service": "ec2",
       "action": "DescribeLaunchTemplateVersions",
       "source_file": "aws_ec2.go"
+    },
+    {
+      "permission": "ec2:DescribeLaunchTemplateVersions",
+      "service": "ec2",
+      "action": "DescribeLaunchTemplateVersions",
+      "source_file": "aws_ec2_launchtemplate_version.go"
     },
     {
       "permission": "ec2:DescribeLaunchTemplates",
@@ -5619,6 +5665,12 @@
       "source_file": "aws_glue.go"
     },
     {
+      "permission": "glue:GetJob",
+      "service": "glue",
+      "action": "GetJob",
+      "source_file": "aws_glue.go"
+    },
+    {
       "permission": "glue:GetJobs",
       "service": "glue",
       "action": "GetJobs",
@@ -6225,6 +6277,12 @@
       "source_file": "aws_inspector.go"
     },
     {
+      "permission": "inspector2:SearchVulnerabilities",
+      "service": "inspector2",
+      "action": "SearchVulnerabilities",
+      "source_file": "aws_inspector_vulnerability.go"
+    },
+    {
       "permission": "iot:DescribeCACertificate",
       "service": "iot",
       "action": "DescribeCACertificate",
@@ -6337,6 +6395,12 @@
       "service": "kafka",
       "action": "ListScramSecrets",
       "source_file": "aws_msk.go"
+    },
+    {
+      "permission": "kafkaconnect:ListConnectors",
+      "service": "kafkaconnect",
+      "action": "ListConnectors",
+      "source_file": "aws_msk_connector.go"
     },
     {
       "permission": "kendra:DescribeAccessControlConfiguration",
@@ -7275,6 +7339,18 @@
       "source_file": "aws_novaact.go"
     },
     {
+      "permission": "oam:GetSinkPolicy",
+      "service": "oam",
+      "action": "GetSinkPolicy",
+      "source_file": "aws_oam.go"
+    },
+    {
+      "permission": "oam:ListSinks",
+      "service": "oam",
+      "action": "ListSinks",
+      "source_file": "aws_oam.go"
+    },
+    {
       "permission": "organizations:DescribeAccount",
       "service": "organizations",
       "action": "DescribeAccount",
@@ -7998,6 +8074,12 @@
       "permission": "rds:DescribeDBClusterSnapshotAttributes",
       "service": "rds",
       "action": "DescribeDBClusterSnapshotAttributes",
+      "source_file": "aws_neptune.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterSnapshotAttributes",
+      "service": "rds",
+      "action": "DescribeDBClusterSnapshotAttributes",
       "source_file": "aws_rds.go"
     },
     {
@@ -8035,6 +8117,12 @@
       "service": "rds",
       "action": "DescribeDBClusters",
       "source_file": "aws_rds.go"
+    },
+    {
+      "permission": "rds:DescribeDBEngineVersions",
+      "service": "rds",
+      "action": "DescribeDBEngineVersions",
+      "source_file": "aws_rds_engine_support.go"
     },
     {
       "permission": "rds:DescribeDBInstanceAutomatedBackups",
@@ -8403,6 +8491,12 @@
       "source_file": "aws_route53.go"
     },
     {
+      "permission": "route53domains:ListTagsForDomain",
+      "service": "route53domains",
+      "action": "ListTagsForDomain",
+      "source_file": "aws_route53.go"
+    },
+    {
       "permission": "route53resolver:GetFirewallDomainList",
       "service": "route53resolver",
       "action": "GetFirewallDomainList",
@@ -8647,6 +8741,12 @@
       "service": "s3",
       "action": "ListBuckets",
       "source_file": "aws_s3.go"
+    },
+    {
+      "permission": "s3:ListMultiRegionAccessPoints",
+      "service": "s3",
+      "action": "ListMultiRegionAccessPoints",
+      "source_file": "aws_s3_multiregion_accesspoint.go"
     },
     {
       "permission": "s3:ListTagsForResource",
@@ -9357,6 +9457,18 @@
       "source_file": "aws_eventbridge_scheduler.go"
     },
     {
+      "permission": "schemas:GetResourcePolicy",
+      "service": "schemas",
+      "action": "GetResourcePolicy",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
+      "permission": "schemas:ListRegistries",
+      "service": "schemas",
+      "action": "ListRegistries",
+      "source_file": "aws_eventbridge_schemas.go"
+    },
+    {
       "permission": "secretsmanager:DescribeSecret",
       "service": "secretsmanager",
       "action": "DescribeSecret",
@@ -9535,6 +9647,18 @@
       "service": "securitylake",
       "action": "ListSubscribers",
       "source_file": "aws_securitylake.go"
+    },
+    {
+      "permission": "servicecatalog:DescribePortfolioShares",
+      "service": "servicecatalog",
+      "action": "DescribePortfolioShares",
+      "source_file": "aws_servicecatalog.go"
+    },
+    {
+      "permission": "servicecatalog:ListPortfolios",
+      "service": "servicecatalog",
+      "action": "ListPortfolios",
+      "source_file": "aws_servicecatalog.go"
     },
     {
       "permission": "ses:GetAccount",

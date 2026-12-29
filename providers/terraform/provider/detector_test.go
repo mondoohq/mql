@@ -314,6 +314,25 @@ func TestDetect_PlatformVersion(t *testing.T) {
 		})
 	}
 
+	// Measured: raw state files written by Terraform v1.17.3 and OpenTofu
+	// v1.13.14, 2026-12-29. The tool is detected from the content.
+	for _, tc := range []struct{ dir, platform, version string }{
+		{"terraform", "terraform-state", "1.17.3"},
+		{"opentofu", "opentofu-state", "1.13.14"},
+	} {
+		t.Run("raw state "+tc.dir, func(t *testing.T) {
+			asset := &inventory.Asset{Connections: []*inventory.Config{{
+				Type:    StateConnectionType,
+				Options: map[string]string{"path": filepath.Join("..", "connection", "testdata", "rawstate", tc.dir, "apply1.tfstate")},
+			}}}
+			conn, err := connection.NewStateConnection(1, asset)
+			require.NoError(t, err)
+			require.NoError(t, (&Service{}).detect(asset, conn))
+			assert.Equal(t, tc.platform, asset.Platform.Name)
+			assert.Equal(t, tc.version, asset.Platform.Version)
+		})
+	}
+
 	t.Run("HCL has no version", func(t *testing.T) {
 		asset := &inventory.Asset{Connections: []*inventory.Config{{
 			Type:    HclConnectionType,

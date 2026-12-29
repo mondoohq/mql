@@ -111,6 +111,50 @@ func TestRhel7SLESOSDetector(t *testing.T) {
 	assert.Equal(t, "7.4", di.Version, "os version should be identified")
 	assert.Equal(t, "x86_64", di.Arch, "os arch should be identified")
 	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestRhel9SLESOSDetector(t *testing.T) {
+	di, err := detectPlatformFromMock("./testdata/detect-rhel-9-sles.toml")
+	require.NoError(t, err)
+
+	assert.Equal(t, "redhat", di.Name, "os name should be identified")
+	assert.Equal(t, "9.0", di.Version, "os version should be identified")
+	assert.Equal(t, []string{"redhat", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, "true", di.Metadata[LabelSuseLibertyLinux])
+}
+
+func TestNotSuseLibertyLinux(t *testing.T) {
+	for _, name := range []string{"rhel-7", "rhel-8", "rhel-9", "almalinux-9", "rocky-linux-9", "centos-7"} {
+		t.Run(name, func(t *testing.T) {
+			di, err := detectPlatformFromMock("./testdata/detect-" + name + ".toml")
+			require.NoError(t, err)
+			assert.NotContains(t, di.Metadata, LabelSuseLibertyLinux)
+		})
+	}
+}
+
+func TestIsSuseLibertyLinux(t *testing.T) {
+	const rhel = "Red Hat Enterprise Linux Server release 7.2 (Maipo)"
+	tests := []struct {
+		name, redhatRelease, osRelease string
+		want                           bool
+	}{
+		{"7.2 Server variant", rhel + "\n# This is a \"SLES Expanded Support platform Server release 7.2\"", "", true},
+		{"marker only in os-release", rhel, "ID=\"rhel\"\n# This is a \"SUSE Liberty Linux 9.0\"", true},
+		{"named in an os-release field", rhel, "PRETTY_NAME=\"SUSE Liberty Linux\"", true},
+		{"no marker", rhel, "ID=\"rhel\"", false},
+		{"os-release not read without Red Hat", "AlmaLinux release 9.0", "# SUSE Liberty Linux", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+				Files: map[string]*mock.MockFileData{"/etc/os-release": {Content: tt.osRelease}},
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, isSuseLibertyLinux(conn, tt.redhatRelease))
+		})
+	}
 }
 
 func TestRhel8OSDetector(t *testing.T) {

@@ -22,6 +22,9 @@ const (
 	// LabelHarvesterVersion is the Harvester release a SUSE Linux Micro node
 	// runs, from /etc/harvester-release.yaml.
 	LabelHarvesterVersion = "harvester/version"
+	// LabelSuseLibertyLinux is "true" on SUSE Liberty Linux hosts, which are
+	// otherwise reported as redhat. It is absent everywhere else.
+	LabelSuseLibertyLinux = "suse/liberty-linux"
 )
 
 // Operating Systems
@@ -1951,6 +1954,10 @@ var redhatFamily = &PlatformResolver{
 
 			// RHEL has multiple support levels, identify them via repository files
 			pf.Metadata["redhat/support-type"] = strings.Join(getActivatedRhelSupportLevels(conn), ",")
+
+			if isSuseLibertyLinux(conn, content) {
+				pf.Metadata[LabelSuseLibertyLinux] = "true"
+			}
 
 			return true, nil
 		}

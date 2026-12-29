@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -47,6 +46,9 @@ const (
 	// to prevent infinite update loops. Provider auto-update (which reads
 	// MONDOO_AUTO_UPDATE via viper) is not affected by this variable.
 	EnvAutoUpdateEngine = "MONDOO_AUTO_UPDATE_ENGINE"
+	// EnvAutoUpdateStrict set to "true" or "1" turns on strict installs for a
+	// binary that does not ask for them itself, see Config.StrictInstall.
+	EnvAutoUpdateStrict = "MONDOO_AUTO_UPDATE_STRICT"
 	// DefaultUpdatesURL is the install service binary updates resolve through
 	// when updates_url is not configured. It is the same service cnspec defaults
 	// to, so one updates_url means the same thing to both binaries.
@@ -92,6 +94,18 @@ type Config struct {
 	// binaries that package installs. A binary that is not installed by it must
 	// set this, or an update writes its own version into that entry.
 	SkipRegisteredVersion bool
+	// StrictInstall changes how CheckAndUpdate installs a release: an archive
+	// without a checksum in the manifest is refused, each file is replaced
+	// atomically and limited in size, and the 60 second limit covers the
+	// manifest only, not the download. Off by default while it is being tested: a
+	// missing checksum is then logged as a warning and the release is installed.
+	// EnvAutoUpdateStrict turns it on too. Stage always installs this way.
+	StrictInstall bool
+}
+
+func (c Config) strictInstall() bool {
+	env := os.Getenv(EnvAutoUpdateStrict)
+	return c.StrictInstall || env == "true" || env == "1"
 }
 
 // releaseURLs is the ordered list of manifests to try: the configured one
@@ -315,7 +329,7 @@ func CheckAndUpdate(cfg Config) (bool, error) {
 	cfg.registerVersion(currentVersion)
 
 	// Fetch the latest release information
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), manifestTimeout)
 	defer cancel()
 
 	release, err := getLatestReleaseFrom(ctx, cfg.releaseURLs())
@@ -388,7 +402,14 @@ func CheckAndUpdate(cfg Config) (bool, error) {
 	}
 
 	// Download and install the update
-	binaryPath, err := downloadAndInstall(ctx, release, binPath, cfg.BinaryName)
+	strict := cfg.strictInstall()
+	downloadCtx := ctx
+	if strict {
+		// Bounded by the download's idle timeout instead, so a slow link can
+		// finish it.
+		downloadCtx = context.Background()
+	}
+	binaryPath, err := downloadAndInstall(downloadCtx, release, binPath, cfg.BinaryName, strict)
 	if err != nil {
 		// If the download failed, we still set the marker because this is
 		// a larger step that can be annoying if it is re-run a lot.
@@ -469,33 +490,11 @@ func platformBinaryName(name string) string {
 // execLocalIfNewer checks if there's a newer binary already installed
 // in the bin path. If so, it execs to that binary. Returns true if exec happened.
 func execLocalIfNewer(cfg Config, binPath, binName, currentVersion string) (bool, error) {
-	localBinary := filepath.Join(binPath, binName)
-
-	// Check if local binary exists
-	if _, err := os.Stat(localBinary); err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
+	local, err := newerLocalBinary(binPath, binName, currentVersion)
+	if err != nil || local == nil {
 		return false, err
 	}
-
-	// Get the version of the local binary by running it with "version" command
-	// and parsing the output
-	localVersion, err := getLocalBinaryVersion(localBinary)
-	if err != nil {
-		return false, errors.Wrap(err, "failed to get local binary version")
-	}
-
-	// Compare versions
-	cmp, err := semver.Parser{}.Compare(localVersion, currentVersion)
-	if err != nil {
-		return false, errors.Wrap(err, "failed to compare versions")
-	}
-
-	if cmp <= 0 {
-		// Local binary is not newer
-		return false, nil
-	}
+	localBinary, localVersion := local.Path, local.Version
 
 	log.Info().
 		Str("installed", localVersion).
@@ -711,13 +710,14 @@ func getPlatformFile(release *Release, binaryName string) *ReleaseFile {
 	return nil
 }
 
-// downloadAndInstall downloads and installs the release, returning the path to the new binary
-func downloadAndInstall(ctx context.Context, release *Release, destPath string, binaryName string) (string, error) {
-	return downloadAndInstallLimit(ctx, release, destPath, binaryName, maxArchiveSize)
+// downloadAndInstall downloads and installs the release, returning the path to the new binary.
+// strict is Config.StrictInstall.
+func downloadAndInstall(ctx context.Context, release *Release, destPath string, binaryName string, strict bool) (string, error) {
+	return downloadAndInstallLimit(ctx, release, destPath, binaryName, strict, maxArchiveSize)
 }
 
 // downloadAndInstallLimit is downloadAndInstall for archives up to maxSize bytes.
-func downloadAndInstallLimit(ctx context.Context, release *Release, destPath string, binaryName string, maxSize int64) (string, error) {
+func downloadAndInstallLimit(ctx context.Context, release *Release, destPath string, binaryName string, strict bool, maxSize int64) (string, error) {
 	file := getPlatformFile(release, binaryName)
 	if file == nil {
 		return "", errors.Newf("no release file found for platform %s_%s", runtime.GOOS, runtime.GOARCH)
@@ -731,6 +731,20 @@ func downloadAndInstallLimit(ctx context.Context, release *Release, destPath str
 	if !strings.HasPrefix(downloadURL, "http://") && !strings.HasPrefix(downloadURL, "https://") {
 		return "", errors.Newf("release manifest has no download url for %s_%s: %q is not a url",
 			runtime.GOOS, runtime.GOARCH, downloadURL)
+	}
+
+	// The checksum is what ties the archive to the manifest. Without one there is
+	// nothing to verify, so a strict install refuses it. The others only report it
+	// for now, which shows what enforcing the checksum for everyone would break.
+	if file.Hash == "" {
+		if strict {
+			return "", errors.Newf("release manifest has no checksum for %s_%s, refusing to install %s",
+				runtime.GOOS, runtime.GOARCH, downloadURL)
+		}
+		log.Warn().
+			Str("version", release.Version).
+			Str("url", downloadURL).
+			Msg("self-update: release manifest has no checksum, installing unverified; a future version will refuse this update")
 	}
 
 	log.Debug().Str("url", downloadURL).Msg("self-update: downloading")
@@ -788,11 +802,7 @@ func downloadAndInstallLimit(ctx context.Context, release *Release, destPath str
 
 	// Verify checksum
 	computedHash := hex.EncodeToString(hash.Sum(nil))
-	if file.Hash == "" {
-		log.Warn().Str("file", path.Base(file.Filename)).Str("sha256", computedHash).
-			Msg("self-update: the release manifest has no checksum for this file, installing it without comparing one")
-	}
-	if file.Hash != "" && computedHash != file.Hash {
+	if file.Hash != "" && !strings.EqualFold(computedHash, file.Hash) {
 		return "", errors.Newf("checksum mismatch: expected %s, got %s", file.Hash, computedHash)
 	}
 
@@ -810,9 +820,9 @@ func downloadAndInstallLimit(ctx context.Context, release *Release, destPath str
 
 	var extractedName string
 	if runtime.GOOS == "windows" {
-		extractedName, err = extractZip(tmpArchive, destPath, tmpPath, binaryName)
+		extractedName, err = extractZip(tmpArchive, destPath, tmpPath, binaryName, strict)
 	} else {
-		extractedName, err = extractTarGz(tmpArchive, destPath, binaryName)
+		extractedName, err = extractTarGz(tmpArchive, destPath, binaryName, strict)
 	}
 	if err != nil {
 		return "", errors.Wrap(err, "failed to extract archive")

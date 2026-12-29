@@ -356,3 +356,83 @@ func TestPolicyListConfigHidden(t *testing.T) {
 	_, err = user.passwordPolicy()
 	assert.ErrorIs(t, err, llx.ErrForbidden)
 }
+
+// policyRuntime returns a runtime whose directory holds the given users and
+// policies.
+func policyRuntime(t *testing.T, records []policyRecord, defaultErr, refused error, users ...*mqlLdapUser) (*plugin.Runtime, []any) {
+	t.Helper()
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	root, err := directory(runtime)
+	require.NoError(t, err)
+	policies, err := root.policyList(records, defaultErr, refused)
+	require.NoError(t, err)
+	root.PasswordPolicies.Data = policies
+	root.PasswordPolicies.State |= plugin.StateIsSet
+	for _, u := range users {
+		u.MqlRuntime = runtime
+		root.Users.Data = append(root.Users.Data, u)
+	}
+	root.Users.State |= plugin.StateIsSet
+	return runtime, policies
+}
+
+// Synthetic: an account with a timed lock whose policy is readable, hidden,
+// refused and absent; no target showed these.
+func TestUserLockedNeedsPolicy(t *testing.T) {
+	longAgo := time.Now().Add(-24 * time.Hour)
+	halfHour := int64(1800)
+	def := policyRecord{DN: "cn=default,dc=a", Kind: PolicyKindPPolicy, IsDefault: true, LockoutDuration: &halfHour}
+	other := policyRecord{DN: "cn=service,dc=a", Kind: PolicyKindPPolicy}
+	lockedUser := func(policyDN string) *mqlLdapUser {
+		u := testUser("uid=alice,dc=a", "alice", "")
+		u.ppolicyLockedAt = &longAgo
+		u.policyDN = policyDN
+		return u
+	}
+
+	u := lockedUser("")
+	policyRuntime(t, []policyRecord{def}, nil, nil, u)
+	locked, err := u.locked()
+	require.NoError(t, err)
+	assert.False(t, locked, "the lockout duration has passed")
+
+	u = lockedUser("")
+	policyRuntime(t, []policyRecord{other}, errConfigHidden, nil, u)
+	_, err = u.locked()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "whether the lock has ended is unknown, not true")
+
+	u = lockedUser(normalizeDN("cn=hidden,dc=a"))
+	policyRuntime(t, []policyRecord{def}, nil, nil, u)
+	_, err = u.locked()
+	assert.ErrorIs(t, err, llx.ErrNotFound, "the named policy is not readable")
+
+	u = lockedUser("")
+	policyRuntime(t, []policyRecord{other}, nil, nil, u)
+	locked, err = u.locked()
+	require.NoError(t, err)
+	assert.True(t, locked, "without a policy the lock has no end")
+}
+
+// Synthetic: one user without a policy of their own and one naming a policy,
+// on a server that hides or refuses the default; no target showed these.
+func TestPasswordPolicyUsersUnknownDefault(t *testing.T) {
+	service := policyRecord{DN: "cn=service,dc=a", Kind: PolicyKindPPolicy}
+	users := func() []*mqlLdapUser {
+		bot := testUser("uid=bot,dc=a", "bot", "")
+		bot.policyDN = normalizeDN(service.DN)
+		return []*mqlLdapUser{testUser("uid=alice,dc=a", "alice", ""), bot}
+	}
+
+	_, policies := policyRuntime(t, []policyRecord{service}, errConfigHidden, nil, users()...)
+	_, err := policies[0].(*mqlLdapPasswordPolicy).users()
+	assert.ErrorIs(t, err, llx.ErrForbidden, "alice belongs to this policy if it is the default")
+
+	// The configuration is readable and names a default in a naming context
+	// that refused the search, so this policy is not the default.
+	refusal := llx.Forbidden(errors.New("insufficient access"))
+	_, policies = policyRuntime(t, []policyRecord{service}, nil, refusal, users()...)
+	got, err := policies[0].(*mqlLdapPasswordPolicy).users()
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "uid=bot,dc=a", got[0].(*mqlLdapUser).Dn.Data)
+}

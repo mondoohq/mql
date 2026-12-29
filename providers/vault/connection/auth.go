@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // AuthRoleTypes are the auth methods whose roles the provider reads. Each
@@ -164,13 +166,16 @@ func (c *AuthConfig) JWKSCAPEMs() []string {
 }
 
 // AuthConfig reads the settings of an auth method mounted at path. It is nil
-// for a method that was enabled but never configured: Vault answers 404 for
-// its config.
+// for a method that was enabled but never configured: Vault answers 404
+// without a message for its config.
 func (c *Client) AuthConfig(ctx context.Context, path string) (*AuthConfig, error) {
 	var res AuthConfig
 	if err := c.readMount(ctx, authMount(path), "config", &res); err != nil {
-		if IsNotFound(err) {
+		if isEmptyNotFound(err) {
 			return nil, nil
+		}
+		if IsNotFound(err) {
+			return nil, llx.NotFound(err)
 		}
 		return nil, err
 	}
