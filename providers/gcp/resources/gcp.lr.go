@@ -15397,6 +15397,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.firewallPolicy.rule.targetSecureTags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetTargetSecureTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"gcp.project.computeService.firewallPolicy.rule.srcFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destFqdns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestFqdns()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcRegionCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcRegionCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destRegionCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestRegionCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcThreatIntelligences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetSrcThreatIntelligences()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destThreatIntelligences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetDestThreatIntelligences()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.firewallPolicy.rule.tlsInspectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetTlsInspectionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsSshFromInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetAllowsSshFromInternet()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsRdpFromInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).GetAllowsRdpFromInternet()).ToDataRes(types.Bool)
+	},
 	"gcp.retryConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpRetryConfig).GetId()).ToDataRes(types.String)
 	},
@@ -43066,6 +43096,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.firewallPolicy.rule.targetSecureTags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).TargetSecureTags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destFqdns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestFqdns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcRegionCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcRegionCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destRegionCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestRegionCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.srcThreatIntelligences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).SrcThreatIntelligences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.destThreatIntelligences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).DestThreatIntelligences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.tlsInspectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).TlsInspectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsSshFromInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).AllowsSshFromInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.firewallPolicy.rule.allowsRdpFromInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceFirewallPolicyRule).AllowsRdpFromInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.retryConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -100124,26 +100194,36 @@ type mqlGcpProjectComputeServiceFirewallPolicyRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectComputeServiceFirewallPolicyRuleInternal it will be used here
-	Id                    plugin.TValue[string]
-	Priority              plugin.TValue[int64]
-	Action                plugin.TValue[string]
-	Direction             plugin.TValue[string]
-	Description           plugin.TValue[string]
-	Disabled              plugin.TValue[bool]
-	EnableLogging         plugin.TValue[bool]
-	Match                 plugin.TValue[any]
-	TargetResources       plugin.TValue[[]any]
-	TargetServiceAccounts plugin.TValue[[]any]
-	RuleName              plugin.TValue[string]
-	SecurityProfileGroup  plugin.TValue[string]
-	SrcIpRanges           plugin.TValue[[]any]
-	DestIpRanges          plugin.TValue[[]any]
-	Layer4Configs         plugin.TValue[[]any]
-	Layer4Protocols       plugin.TValue[map[string]any]
-	SrcSecureTags         plugin.TValue[map[string]any]
-	SrcAddressGroups      plugin.TValue[[]any]
-	DestAddressGroups     plugin.TValue[[]any]
-	TargetSecureTags      plugin.TValue[map[string]any]
+	Id                      plugin.TValue[string]
+	Priority                plugin.TValue[int64]
+	Action                  plugin.TValue[string]
+	Direction               plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Disabled                plugin.TValue[bool]
+	EnableLogging           plugin.TValue[bool]
+	Match                   plugin.TValue[any]
+	TargetResources         plugin.TValue[[]any]
+	TargetServiceAccounts   plugin.TValue[[]any]
+	RuleName                plugin.TValue[string]
+	SecurityProfileGroup    plugin.TValue[string]
+	SrcIpRanges             plugin.TValue[[]any]
+	DestIpRanges            plugin.TValue[[]any]
+	Layer4Configs           plugin.TValue[[]any]
+	Layer4Protocols         plugin.TValue[map[string]any]
+	SrcSecureTags           plugin.TValue[map[string]any]
+	SrcAddressGroups        plugin.TValue[[]any]
+	DestAddressGroups       plugin.TValue[[]any]
+	TargetSecureTags        plugin.TValue[map[string]any]
+	SrcFqdns                plugin.TValue[[]any]
+	DestFqdns               plugin.TValue[[]any]
+	SrcRegionCodes          plugin.TValue[[]any]
+	DestRegionCodes         plugin.TValue[[]any]
+	SrcThreatIntelligences  plugin.TValue[[]any]
+	DestThreatIntelligences plugin.TValue[[]any]
+	TlsInspectionEnabled    plugin.TValue[bool]
+	OpenToInternet          plugin.TValue[bool]
+	AllowsSshFromInternet   plugin.TValue[bool]
+	AllowsRdpFromInternet   plugin.TValue[bool]
 }
 
 // createGcpProjectComputeServiceFirewallPolicyRule creates a new instance of this resource
@@ -100261,6 +100341,52 @@ func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestAddressGroups() *
 
 func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetTargetSecureTags() *plugin.TValue[map[string]any] {
 	return &c.TargetSecureTags
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcFqdns() *plugin.TValue[[]any] {
+	return &c.SrcFqdns
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestFqdns() *plugin.TValue[[]any] {
+	return &c.DestFqdns
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcRegionCodes() *plugin.TValue[[]any] {
+	return &c.SrcRegionCodes
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestRegionCodes() *plugin.TValue[[]any] {
+	return &c.DestRegionCodes
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetSrcThreatIntelligences() *plugin.TValue[[]any] {
+	return &c.SrcThreatIntelligences
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetDestThreatIntelligences() *plugin.TValue[[]any] {
+	return &c.DestThreatIntelligences
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetTlsInspectionEnabled() *plugin.TValue[bool] {
+	return &c.TlsInspectionEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetAllowsSshFromInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsSshFromInternet, func() (bool, error) {
+		return c.allowsSshFromInternet()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceFirewallPolicyRule) GetAllowsRdpFromInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsRdpFromInternet, func() (bool, error) {
+		return c.allowsRdpFromInternet()
+	})
 }
 
 // mqlGcpRetryConfig for the gcp.retryConfig resource
