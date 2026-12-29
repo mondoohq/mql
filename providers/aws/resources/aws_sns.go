@@ -7,6 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -600,6 +604,121 @@ func (a *mqlAwsSnsTopic) deliveryPolicy() (any, error) {
 		return nil, err
 	}
 	return convert.JsonToDict(result)
+}
+
+// snsDeliveryStatusLogging is the delivery status logging a topic sets for one
+// protocol. An empty role ARN means that kind of delivery is not logged, and a
+// nil sample rate that the topic sets none.
+type snsDeliveryStatusLogging struct {
+	protocol          string
+	successRoleArn    string
+	failureRoleArn    string
+	successSampleRate *int64
+}
+
+// The topic attributes that carry delivery status logging are named
+// <Protocol>SuccessFeedbackRoleArn, <Protocol>SuccessFeedbackSampleRate and
+// <Protocol>FailureFeedbackRoleArn, for example HTTPFailureFeedbackRoleArn.
+const (
+	snsSuccessFeedbackRoleSuffix       = "SuccessFeedbackRoleArn"
+	snsSuccessFeedbackSampleRateSuffix = "SuccessFeedbackSampleRate"
+	snsFailureFeedbackRoleSuffix       = "FailureFeedbackRoleArn"
+)
+
+// parseSnsDeliveryStatusLogging groups the feedback attributes of a topic by
+// protocol, sorted by protocol name. The protocol is read from the attribute
+// name rather than from a fixed list, so one SNS adds later is not dropped. A
+// protocol whose attributes are all empty is left out.
+func parseSnsDeliveryStatusLogging(atts map[string]string) ([]snsDeliveryStatusLogging, error) {
+	byProtocol := map[string]*snsDeliveryStatusLogging{}
+	entry := func(prefix string) *snsDeliveryStatusLogging {
+		protocol := strings.ToLower(prefix)
+		if byProtocol[protocol] == nil {
+			byProtocol[protocol] = &snsDeliveryStatusLogging{protocol: protocol}
+		}
+		return byProtocol[protocol]
+	}
+	for name, value := range atts {
+		if value == "" {
+			continue
+		}
+		if prefix, ok := strings.CutSuffix(name, snsSuccessFeedbackRoleSuffix); ok && prefix != "" {
+			entry(prefix).successRoleArn = value
+		} else if prefix, ok := strings.CutSuffix(name, snsFailureFeedbackRoleSuffix); ok && prefix != "" {
+			entry(prefix).failureRoleArn = value
+		} else if prefix, ok := strings.CutSuffix(name, snsSuccessFeedbackSampleRateSuffix); ok && prefix != "" {
+			rate, err := strconv.ParseInt(value, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("invalid sns topic attribute %s %q: %w", name, value, err)
+			}
+			entry(prefix).successSampleRate = &rate
+		}
+	}
+
+	res := make([]snsDeliveryStatusLogging, 0, len(byProtocol))
+	for _, e := range byProtocol {
+		res = append(res, *e)
+	}
+	sort.Slice(res, func(i, j int) bool { return res[i].protocol < res[j].protocol })
+	return res, nil
+}
+
+func (a *mqlAwsSnsTopic) deliveryStatusLoggingConfigs() ([]any, error) {
+	atts, err := a.fetchTopicAttributes()
+	if err != nil {
+		return nil, err
+	}
+	configs, err := parseSnsDeliveryStatusLogging(atts)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(configs))
+	for _, c := range configs {
+		mqlConfig, err := CreateResource(a.MqlRuntime, "aws.sns.topic.deliveryStatusLoggingConfig",
+			map[string]*llx.RawData{
+				"__id":                      llx.StringData(a.Arn.Data + "/deliveryStatusLogging/" + c.protocol),
+				"protocol":                  llx.StringData(c.protocol),
+				"successFeedbackSampleRate": llx.IntDataPtr(c.successSampleRate),
+			})
+		if err != nil {
+			return nil, err
+		}
+		config := mqlConfig.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig)
+		config.cacheSuccessRoleArn = c.successRoleArn
+		config.cacheFailureRoleArn = c.failureRoleArn
+		res = append(res, config)
+	}
+	return res, nil
+}
+
+type mqlAwsSnsTopicDeliveryStatusLoggingConfigInternal struct {
+	cacheSuccessRoleArn string
+	cacheFailureRoleArn string
+}
+
+func (a *mqlAwsSnsTopicDeliveryStatusLoggingConfig) successFeedbackRole() (*mqlAwsIamRole, error) {
+	if a.cacheSuccessRoleArn == "" {
+		a.SuccessFeedbackRole.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return snsFeedbackRole(a.MqlRuntime, a.cacheSuccessRoleArn)
+}
+
+func (a *mqlAwsSnsTopicDeliveryStatusLoggingConfig) failureFeedbackRole() (*mqlAwsIamRole, error) {
+	if a.cacheFailureRoleArn == "" {
+		a.FailureFeedbackRole.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return snsFeedbackRole(a.MqlRuntime, a.cacheFailureRoleArn)
+}
+
+func snsFeedbackRole(runtime *plugin.Runtime, roleArn string) (*mqlAwsIamRole, error) {
+	res, err := NewResource(runtime, ResourceAwsIamRole,
+		map[string]*llx.RawData{"arn": llx.StringData(roleArn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsIamRole), nil
 }
 
 // isSnsOperationUnsupported reports whether SNS answered that the operation

@@ -14863,8 +14863,16 @@ aws.sns.topic.cloudformationStack 14.27.2
 aws.sns.topic.contentBasedDeduplication 13.12.1
 aws.sns.topic.dataProtectionPolicy 13.12.1
 aws.sns.topic.deliveryPolicy 13.12.1
+aws.sns.topic.deliveryStatusLoggingConfig 14.35.1
+aws.sns.topic.deliveryStatusLoggingConfig.failureFeedbackRole 14.35.1
+aws.sns.topic.deliveryStatusLoggingConfig.protocol 14.35.1
+aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackRole 14.35.1
+aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackSampleRate 14.35.1
+aws.sns.topic.deliveryStatusLoggingConfigs 14.35.1
 aws.sns.topic.displayName 13.12.1
+aws.sns.topic.enforceSslOnly 14.35.1
 aws.sns.topic.externalAccessFindings 13.37.1
+aws.sns.topic.externalAccountPrincipals 14.35.1
 aws.sns.topic.fifoTopic 13.12.1
 aws.sns.topic.hasWildcardPolicy 14.17.1
 aws.sns.topic.isPublic 13.37.1
@@ -14888,6 +14896,9 @@ aws.sqs.queue.createdAt 11.15.2
 aws.sqs.queue.deadLetterQueue 11.15.2
 aws.sqs.queue.deduplicationScope 11.15.2
 aws.sqs.queue.deliveryDelaySeconds 11.15.2
+aws.sqs.queue.enforceSslOnly 14.35.1
+aws.sqs.queue.externalAccessFindings 14.35.1
+aws.sqs.queue.externalAccountPrincipals 14.35.1
 aws.sqs.queue.fifoThroughputLimit 11.15.2
 aws.sqs.queue.hasWildcardPolicy 14.17.1
 aws.sqs.queue.isPublic 13.37.1

@@ -251,6 +251,7 @@ const (
 	ResourceAwsSesContactListTopic                                              string = "aws.ses.contactList.topic"
 	ResourceAwsSns                                                              string = "aws.sns"
 	ResourceAwsSnsTopic                                                         string = "aws.sns.topic"
+	ResourceAwsSnsTopicDeliveryStatusLoggingConfig                              string = "aws.sns.topic.deliveryStatusLoggingConfig"
 	ResourceAwsSnsSubscription                                                  string = "aws.sns.subscription"
 	ResourceAwsEs                                                               string = "aws.es"
 	ResourceAwsEsDomain                                                         string = "aws.es.domain"
@@ -2297,6 +2298,10 @@ func init() {
 		"aws.sns.topic": {
 			Init:   initAwsSnsTopic,
 			Create: createAwsSnsTopic,
+		},
+		"aws.sns.topic.deliveryStatusLoggingConfig": {
+			// to override args, implement: initAwsSnsTopicDeliveryStatusLoggingConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsSnsTopicDeliveryStatusLoggingConfig,
 		},
 		"aws.sns.subscription": {
 			// to override args, implement: initAwsSnsSubscription(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -13907,8 +13912,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sns.topic.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
+	"aws.sns.topic.externalAccountPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetExternalAccountPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"aws.sns.topic.enforceSslOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetEnforceSslOnly()).ToDataRes(types.Bool)
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetDeliveryStatusLoggingConfigs()).ToDataRes(types.Array(types.Resource("aws.sns.topic.deliveryStatusLoggingConfig")))
 	},
 	"aws.sns.topic.fifoTopic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetFifoTopic()).ToDataRes(types.Bool)
@@ -13927,6 +13941,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sns.topic.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetDisplayName()).ToDataRes(types.String)
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).GetProtocol()).ToDataRes(types.String)
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).GetSuccessFeedbackRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.failureFeedbackRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).GetFailureFeedbackRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackSampleRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).GetSuccessFeedbackSampleRate()).ToDataRes(types.Int)
 	},
 	"aws.sns.subscription.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsSubscription).GetArn()).ToDataRes(types.String)
@@ -23371,6 +23397,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.sqs.queue.externalAccountPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetExternalAccountPrincipals()).ToDataRes(types.Array(types.String))
+	},
+	"aws.sqs.queue.enforceSslOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetEnforceSslOnly()).ToDataRes(types.Bool)
+	},
+	"aws.sqs.queue.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
 	},
 	"aws.sqs.queue.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -62873,8 +62908,20 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSnsTopic).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sns.topic.externalAccountPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).ExternalAccountPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.enforceSslOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).EnforceSslOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSnsTopic).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).DeliveryStatusLoggingConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.sns.topic.fifoTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62899,6 +62946,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sns.topic.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSnsTopic).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).SuccessFeedbackRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.failureFeedbackRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).FailureFeedbackRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.sns.topic.deliveryStatusLoggingConfig.successFeedbackSampleRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopicDeliveryStatusLoggingConfig).SuccessFeedbackSampleRate, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.sns.subscription.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -76711,6 +76778,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSqsQueue).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sqs.queue.externalAccountPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).ExternalAccountPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.sqs.queue.enforceSslOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).EnforceSslOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sqs.queue.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.sqs.queue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -147603,27 +147682,30 @@ type mqlAwsSnsTopic struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsSnsTopicInternal
-	Arn                       plugin.TValue[string]
-	Region                    plugin.TValue[string]
-	Subscriptions             plugin.TValue[[]any]
-	Attributes                plugin.TValue[any]
-	Tags                      plugin.TValue[map[string]any]
-	CloudformationStack       plugin.TValue[*mqlAwsCloudformationStack]
-	ManagedBy                 plugin.TValue[string]
-	SignatureVersion          plugin.TValue[string]
-	Owner                     plugin.TValue[string]
-	KmsMasterKey              plugin.TValue[*mqlAwsKmsKey]
-	Policy                    plugin.TValue[any]
-	PolicyStatements          plugin.TValue[[]any]
-	IsPublic                  plugin.TValue[bool]
-	HasWildcardPolicy         plugin.TValue[bool]
-	ExternalAccessFindings    plugin.TValue[[]any]
-	FifoTopic                 plugin.TValue[bool]
-	ContentBasedDeduplication plugin.TValue[bool]
-	DataProtectionPolicy      plugin.TValue[any]
-	TracingConfig             plugin.TValue[string]
-	DeliveryPolicy            plugin.TValue[any]
-	DisplayName               plugin.TValue[string]
+	Arn                          plugin.TValue[string]
+	Region                       plugin.TValue[string]
+	Subscriptions                plugin.TValue[[]any]
+	Attributes                   plugin.TValue[any]
+	Tags                         plugin.TValue[map[string]any]
+	CloudformationStack          plugin.TValue[*mqlAwsCloudformationStack]
+	ManagedBy                    plugin.TValue[string]
+	SignatureVersion             plugin.TValue[string]
+	Owner                        plugin.TValue[string]
+	KmsMasterKey                 plugin.TValue[*mqlAwsKmsKey]
+	Policy                       plugin.TValue[any]
+	PolicyStatements             plugin.TValue[[]any]
+	IsPublic                     plugin.TValue[bool]
+	HasWildcardPolicy            plugin.TValue[bool]
+	ExternalAccountPrincipals    plugin.TValue[[]any]
+	EnforceSslOnly               plugin.TValue[bool]
+	ExternalAccessFindings       plugin.TValue[[]any]
+	DeliveryStatusLoggingConfigs plugin.TValue[[]any]
+	FifoTopic                    plugin.TValue[bool]
+	ContentBasedDeduplication    plugin.TValue[bool]
+	DataProtectionPolicy         plugin.TValue[any]
+	TracingConfig                plugin.TValue[string]
+	DeliveryPolicy               plugin.TValue[any]
+	DisplayName                  plugin.TValue[string]
 }
 
 // createAwsSnsTopic creates a new instance of this resource
@@ -147783,6 +147865,18 @@ func (c *mqlAwsSnsTopic) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsSnsTopic) GetExternalAccountPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountPrincipals, func() ([]any, error) {
+		return c.externalAccountPrincipals()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetEnforceSslOnly() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EnforceSslOnly, func() (bool, error) {
+		return c.enforceSslOnly()
+	})
+}
+
 func (c *mqlAwsSnsTopic) GetExternalAccessFindings() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ExternalAccessFindings, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -147796,6 +147890,22 @@ func (c *mqlAwsSnsTopic) GetExternalAccessFindings() *plugin.TValue[[]any] {
 		}
 
 		return c.externalAccessFindings()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetDeliveryStatusLoggingConfigs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeliveryStatusLoggingConfigs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sns.topic", c.__id, "deliveryStatusLoggingConfigs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deliveryStatusLoggingConfigs()
 	})
 }
 
@@ -147833,6 +147943,89 @@ func (c *mqlAwsSnsTopic) GetDisplayName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.DisplayName, func() (string, error) {
 		return c.displayName()
 	})
+}
+
+// mqlAwsSnsTopicDeliveryStatusLoggingConfig for the aws.sns.topic.deliveryStatusLoggingConfig resource
+type mqlAwsSnsTopicDeliveryStatusLoggingConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsSnsTopicDeliveryStatusLoggingConfigInternal
+	Protocol                  plugin.TValue[string]
+	SuccessFeedbackRole       plugin.TValue[*mqlAwsIamRole]
+	FailureFeedbackRole       plugin.TValue[*mqlAwsIamRole]
+	SuccessFeedbackSampleRate plugin.TValue[int64]
+}
+
+// createAwsSnsTopicDeliveryStatusLoggingConfig creates a new instance of this resource
+func createAwsSnsTopicDeliveryStatusLoggingConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsSnsTopicDeliveryStatusLoggingConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.sns.topic.deliveryStatusLoggingConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) MqlName() string {
+	return "aws.sns.topic.deliveryStatusLoggingConfig"
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) GetSuccessFeedbackRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.SuccessFeedbackRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sns.topic.deliveryStatusLoggingConfig", c.__id, "successFeedbackRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.successFeedbackRole()
+	})
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) GetFailureFeedbackRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.FailureFeedbackRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sns.topic.deliveryStatusLoggingConfig", c.__id, "failureFeedbackRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.failureFeedbackRole()
+	})
+}
+
+func (c *mqlAwsSnsTopicDeliveryStatusLoggingConfig) GetSuccessFeedbackSampleRate() *plugin.TValue[int64] {
+	return &c.SuccessFeedbackSampleRate
 }
 
 // mqlAwsSnsSubscription for the aws.sns.subscription resource
@@ -184082,6 +184275,9 @@ type mqlAwsSqsQueue struct {
 	PolicyStatements              plugin.TValue[[]any]
 	IsPublic                      plugin.TValue[bool]
 	HasWildcardPolicy             plugin.TValue[bool]
+	ExternalAccountPrincipals     plugin.TValue[[]any]
+	EnforceSslOnly                plugin.TValue[bool]
+	ExternalAccessFindings        plugin.TValue[[]any]
 	Tags                          plugin.TValue[map[string]any]
 	CloudformationStack           plugin.TValue[*mqlAwsCloudformationStack]
 	ManagedBy                     plugin.TValue[string]
@@ -184275,6 +184471,34 @@ func (c *mqlAwsSqsQueue) GetIsPublic() *plugin.TValue[bool] {
 func (c *mqlAwsSqsQueue) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
 		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetExternalAccountPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountPrincipals, func() ([]any, error) {
+		return c.externalAccountPrincipals()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetEnforceSslOnly() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EnforceSslOnly, func() (bool, error) {
+		return c.enforceSslOnly()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetExternalAccessFindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccessFindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.sqs.queue", c.__id, "externalAccessFindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalAccessFindings()
 	})
 }
 
