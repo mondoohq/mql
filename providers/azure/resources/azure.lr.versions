@@ -8042,6 +8042,7 @@ azure.subscription.storageService.account.blobAccessPoint.tlsVerification 14.3.1
 azure.subscription.storageService.account.blobAccessPoint.type 14.3.10
 azure.subscription.storageService.account.blobAccessPoint.uniqueId 14.3.10
 azure.subscription.storageService.account.blobAccessPoints 14.3.10
+azure.subscription.storageService.account.blobDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.blobInventoryPolicy 13.10.2
 azure.subscription.storageService.account.blobInventoryPolicy.enabled 13.10.2
 azure.subscription.storageService.account.blobInventoryPolicy.id 13.10.2
@@ -8131,6 +8132,7 @@ azure.subscription.storageService.account.encryptionScope.state 13.3.3
 azure.subscription.storageService.account.encryptionScope.systemMetadata 13.28.1
 azure.subscription.storageService.account.encryptionScope.type 13.3.3
 azure.subscription.storageService.account.encryptionScopes 13.3.3
+azure.subscription.storageService.account.fileDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.fileProperties 11.4.24
 azure.subscription.storageService.account.fileProperties.protocolSettings.smbConfig 11.4.24
 azure.subscription.storageService.account.fileProperties.protocolSettings.smbConfig.authenticationMethods 11.4.24
@@ -8289,6 +8291,7 @@ azure.subscription.storageService.account.queue.metadata 13.10.2
 azure.subscription.storageService.account.queue.name 13.10.2
 azure.subscription.storageService.account.queue.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.queue.systemMetadata 13.28.1
+azure.subscription.storageService.account.queueDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.queueProperties 9.0.1
 azure.subscription.storageService.account.queues 13.10.2
 azure.subscription.storageService.account.requireInfrastructureEncryption 13.5.1
@@ -8360,6 +8363,7 @@ azure.subscription.storageService.account.table.name 13.10.2
 azure.subscription.storageService.account.table.signedIdentifiers 13.10.2
 azure.subscription.storageService.account.table.storedAccessPolicies 13.36.1
 azure.subscription.storageService.account.table.systemMetadata 13.28.1
+azure.subscription.storageService.account.tableDiagnosticSettings 14.27.3
 azure.subscription.storageService.account.tableProperties 9.0.1
 azure.subscription.storageService.account.tables 13.10.2
 azure.subscription.storageService.account.tags 9.0.1

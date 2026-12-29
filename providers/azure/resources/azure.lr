@@ -8037,6 +8037,36 @@ private azure.subscription.storageService.account @defaults("id name location") 
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the storage account can emit
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
+  // Diagnostic settings attached to the blob service of the storage account
+  //
+  // Azure Monitor resource logs of a storage account are configured on each
+  // service, not on the account, whose own diagnosticSettings carry metrics
+  // only. The blob service emits the log categories StorageRead, StorageWrite,
+  // and StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the blob service has no diagnostic
+  // setting.
+  blobDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the queue service of the storage account
+  //
+  // The queue service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the queue service has no diagnostic
+  // setting.
+  queueDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the table service of the storage account
+  //
+  // The table service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the table service has no diagnostic
+  // setting.
+  tableDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Diagnostic settings attached to the file service of the storage account
+  //
+  // The file service emits the log categories StorageRead, StorageWrite, and
+  // StorageDelete; a setting lists the ones it collects in
+  // enabledLogCategories. Empty when the file service has no diagnostic
+  // setting.
+  fileDiagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Resource group that contains the storage account
   resourceGroup() azure.subscription.resourcegroup
   // Microsoft Entra role assignments in effect on the storage account

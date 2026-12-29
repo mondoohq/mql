@@ -534,6 +534,46 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettings() ([]any,
 	return getDiagnosticSettings(a.Id.Data, a.MqlRuntime, conn)
 }
 
+// storageServiceResourceID returns the ARM ID of one service of a storage
+// account, which is the resource its Azure Monitor resource logs are
+// configured on. service is the ARM collection name: blobServices,
+// queueServices, tableServices, or fileServices. Every account has exactly one
+// instance of each, named default.
+func storageServiceResourceID(accountID, service string) string {
+	return strings.TrimRight(accountID, "/") + "/" + service + "/default"
+}
+
+// serviceDiagnosticSettings lists the diagnostic settings of one service of
+// the account. A refused read is returned as the error it is, as for the
+// account's own diagnosticSettings: an empty list would claim the service has
+// no setting.
+func (a *mqlAzureSubscriptionStorageServiceAccount) serviceDiagnosticSettings(service string) ([]any, error) {
+	if a.Id.Error != nil {
+		return nil, a.Id.Error
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	return getDiagnosticSettings(storageServiceResourceID(a.Id.Data, service), a.MqlRuntime, conn)
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) blobDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("blobServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) queueDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("queueServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) tableDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("tableServices")
+}
+
+func (a *mqlAzureSubscriptionStorageServiceAccount) fileDiagnosticSettings() ([]any, error) {
+	return a.serviceDiagnosticSettings("fileServices")
+}
+
 func (a *mqlAzureSubscriptionStorageServiceAccount) diagnosticSettingsCategories() ([]any, error) {
 	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
 	if !ok {
