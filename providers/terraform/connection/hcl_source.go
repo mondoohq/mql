@@ -242,7 +242,7 @@ func parseHclSourcePath(value, rootModule string) (*HclSource, error) {
 		if src.RootModuleDir, err = CleanRootModule(sub); err != nil {
 			return nil, err
 		}
-		if fi, err := os.Stat(filepath.Join(abs, filepath.FromSlash(src.RootModuleDir))); err != nil || !fi.IsDir() {
+		if !isDir(filepath.Join(abs, filepath.FromSlash(src.RootModuleDir))) {
 			return nil, fmt.Errorf("%w: %q is not a directory in %q", ErrInvalidRootModule, src.RootModuleDir, base)
 		}
 		src.Value = abs + subdirSeparator + src.RootModuleDir
@@ -252,6 +252,15 @@ func parseHclSourcePath(value, rootModule string) (*HclSource, error) {
 	}
 	src.PlatformID, _, _ = PathPlatformID(src.Dir)
 	return src, nil
+}
+
+// isDir reports whether p is a directory that can be read.
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return false
+	}
+	return fi.IsDir()
 }
 
 func parseHclSourceMrn(value, rootModule string) (*HclSource, error) {
