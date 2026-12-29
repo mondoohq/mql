@@ -1095,6 +1095,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.sks.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
+	"exoscale.sks.cluster.versionSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetVersionSupported()).ToDataRes(types.Bool)
+	},
+	"exoscale.sks.cluster.latestAvailableVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetLatestAvailableVersion()).ToDataRes(types.String)
+	},
+	"exoscale.sks.cluster.deprecatedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetDeprecatedResources()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.sks.cluster.usesDeprecatedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetUsesDeprecatedResources()).ToDataRes(types.Bool)
+	},
 	"exoscale.sks.nodepool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksNodepool).GetId()).ToDataRes(types.String)
 	},
@@ -2802,6 +2814,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleSksCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"exoscale.sks.cluster.versionSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).VersionSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.cluster.latestAvailableVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).LatestAvailableVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.cluster.deprecatedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).DeprecatedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.cluster.usesDeprecatedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).UsesDeprecatedResources, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.sks.nodepool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleSksNodepool).__id, ok = v.Value.(string)
 		return
@@ -3586,7 +3614,7 @@ func SetAllData(resource plugin.Resource, args map[string]*llx.RawData) error {
 type mqlExoscale struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlExoscaleInternal it will be used here
+	mqlExoscaleInternal
 	Zones                 plugin.TValue[[]any]
 	Instances             plugin.TValue[[]any]
 	InstanceTypes         plugin.TValue[[]any]
@@ -6421,37 +6449,41 @@ type mqlExoscaleSksCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleSksClusterInternal
-	Id                   plugin.TValue[string]
-	Zone                 plugin.TValue[string]
-	Name                 plugin.TValue[string]
-	Description          plugin.TValue[string]
-	Version              plugin.TValue[string]
-	State                plugin.TValue[string]
-	Created              plugin.TValue[*time.Time]
-	Endpoint             plugin.TValue[string]
-	Labels               plugin.TValue[map[string]any]
-	Level                plugin.TValue[string]
-	Cni                  plugin.TValue[string]
-	AutoUpgrade          plugin.TValue[bool]
-	EnableKubeProxy      plugin.TValue[bool]
-	EnableOperatorsCa    plugin.TValue[bool]
-	FeatureGates         plugin.TValue[[]any]
-	Addons               plugin.TValue[[]any]
-	AllowedNetworks      plugin.TValue[[]any]
-	AuditEnabled         plugin.TValue[bool]
-	AuditEndpoint        plugin.TValue[string]
-	OidcIssuerUrl        plugin.TValue[string]
-	OidcClientId         plugin.TValue[string]
-	OidcUsernameClaim    plugin.TValue[string]
-	OidcUsernamePrefix   plugin.TValue[string]
-	OidcGroupsClaim      plugin.TValue[string]
-	OidcGroupsPrefix     plugin.TValue[string]
-	OidcRequiredClaim    plugin.TValue[map[string]any]
-	DefaultSecurityGroup plugin.TValue[*mqlExoscaleSecurityGroup]
-	Nodepools            plugin.TValue[[]any]
-	Organization         plugin.TValue[*mqlExoscaleOrganization]
-	PublicNetworkAccess  plugin.TValue[bool]
-	InternetReachable    plugin.TValue[bool]
+	Id                      plugin.TValue[string]
+	Zone                    plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Description             plugin.TValue[string]
+	Version                 plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	Endpoint                plugin.TValue[string]
+	Labels                  plugin.TValue[map[string]any]
+	Level                   plugin.TValue[string]
+	Cni                     plugin.TValue[string]
+	AutoUpgrade             plugin.TValue[bool]
+	EnableKubeProxy         plugin.TValue[bool]
+	EnableOperatorsCa       plugin.TValue[bool]
+	FeatureGates            plugin.TValue[[]any]
+	Addons                  plugin.TValue[[]any]
+	AllowedNetworks         plugin.TValue[[]any]
+	AuditEnabled            plugin.TValue[bool]
+	AuditEndpoint           plugin.TValue[string]
+	OidcIssuerUrl           plugin.TValue[string]
+	OidcClientId            plugin.TValue[string]
+	OidcUsernameClaim       plugin.TValue[string]
+	OidcUsernamePrefix      plugin.TValue[string]
+	OidcGroupsClaim         plugin.TValue[string]
+	OidcGroupsPrefix        plugin.TValue[string]
+	OidcRequiredClaim       plugin.TValue[map[string]any]
+	DefaultSecurityGroup    plugin.TValue[*mqlExoscaleSecurityGroup]
+	Nodepools               plugin.TValue[[]any]
+	Organization            plugin.TValue[*mqlExoscaleOrganization]
+	PublicNetworkAccess     plugin.TValue[bool]
+	InternetReachable       plugin.TValue[bool]
+	VersionSupported        plugin.TValue[bool]
+	LatestAvailableVersion  plugin.TValue[string]
+	DeprecatedResources     plugin.TValue[[]any]
+	UsesDeprecatedResources plugin.TValue[bool]
 }
 
 // createExoscaleSksCluster creates a new instance of this resource
@@ -6652,6 +6684,30 @@ func (c *mqlExoscaleSksCluster) GetPublicNetworkAccess() *plugin.TValue[bool] {
 func (c *mqlExoscaleSksCluster) GetInternetReachable() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
 		return c.internetReachable()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetVersionSupported() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VersionSupported, func() (bool, error) {
+		return c.versionSupported()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetLatestAvailableVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LatestAvailableVersion, func() (string, error) {
+		return c.latestAvailableVersion()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetDeprecatedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeprecatedResources, func() ([]any, error) {
+		return c.deprecatedResources()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetUsesDeprecatedResources() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesDeprecatedResources, func() (bool, error) {
+		return c.usesDeprecatedResources()
 	})
 }
 
