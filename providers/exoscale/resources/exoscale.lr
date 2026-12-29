@@ -1050,6 +1050,84 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   // Null when the setting is unset, which leaves the MySQL server default in
   // place, or when the service is not MySQL.
   mysqlEventSchedulerEnabled() bool
+  // Database users of the service
+  //
+  // The accounts the service reports, with each account's `name` and `type`,
+  // and per engine `replicationAllowed` (PostgreSQL), `authenticationPlugin`
+  // (MySQL), `accessCertificateExpiresAt` (Kafka), and `accessControl`
+  // (Valkey). Passwords, access keys, and connection URIs are not exposed.
+  // Null for a service type this provider does not know.
+  users() []exoscale.dbaas.service.user
+  // Whether Kafka clients can authenticate with a TLS client certificate
+  //
+  // Null when the API does not report the setting or the service is not
+  // Kafka.
+  kafkaCertificateAuthenticationEnabled() bool
+  // Whether Kafka clients can authenticate with SASL
+  //
+  // Null when the API does not report the setting or the service is not
+  // Kafka.
+  kafkaSaslAuthenticationEnabled() bool
+  // Hour of day (UTC) at which the daily backup starts
+  //
+  // Null for service types without a configurable backup schedule (only
+  // PostgreSQL and MySQL have one) and when no schedule is reported.
+  backupScheduleHour() int
+  // Minute of the hour at which the daily backup starts
+  //
+  // Null for service types without a configurable backup schedule (only
+  // PostgreSQL and MySQL have one) and when no schedule is reported.
+  backupScheduleMinute() int
+  // Backups of the service
+  //
+  // The backups the service can be restored from, with each backup's `name`,
+  // `createdAt`, and `dataSizeBytes`. Empty when the service has no backup.
+  // Null for a service type this provider does not know.
+  backups() []exoscale.dbaas.service.backup
+  // Time of the most recent backup
+  //
+  // Null when the service has no backup.
+  lastBackupAt() time
+}
+
+// Exoscale DBaaS service user
+private exoscale.dbaas.service.user @defaults("name type") {
+  // User name
+  name string
+  // Account type, for example primary for the administrator account created with the service
+  //
+  // Null when the engine does not report a type.
+  type string
+  // Whether the PostgreSQL user can open replication connections
+  //
+  // Null when the API does not report the setting or the service is not
+  // PostgreSQL.
+  replicationAllowed bool
+  // MySQL authentication plugin of the user
+  //
+  // Either caching_sha2_password or mysql_native_password. Null when the
+  // service is not MySQL.
+  authenticationPlugin string
+  // Expiry of the Kafka user's access certificate
+  //
+  // Null when the user has no access certificate or the service is not Kafka.
+  accessCertificateExpiresAt time
+  // Valkey access control list of the user
+  //
+  // With `categories`, `commands`, `keys`, and `channels`, each a list of the
+  // rules granted to the user. Null when the user has no access control list
+  // or the service is not Valkey.
+  accessControl dict
+}
+
+// Exoscale DBaaS service backup
+private exoscale.dbaas.service.backup @defaults("name createdAt") {
+  // Internal name of the backup
+  name string
+  // Time the backup was taken
+  createdAt time
+  // Size of the data before compression, in bytes
+  dataSizeBytes int
 }
 
 // Exoscale KMS key

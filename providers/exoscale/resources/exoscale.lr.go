@@ -40,6 +40,8 @@ const (
 	ResourceExoscaleBlockStorageVolume   string = "exoscale.blockStorage.volume"
 	ResourceExoscaleBlockStorageSnapshot string = "exoscale.blockStorage.snapshot"
 	ResourceExoscaleDbaasService         string = "exoscale.dbaas.service"
+	ResourceExoscaleDbaasServiceUser     string = "exoscale.dbaas.service.user"
+	ResourceExoscaleDbaasServiceBackup   string = "exoscale.dbaas.service.backup"
 	ResourceExoscaleKmsKey               string = "exoscale.kms.key"
 	ResourceExoscaleIamRole              string = "exoscale.iam.role"
 	ResourceExoscaleIamPolicy            string = "exoscale.iam.policy"
@@ -150,6 +152,14 @@ func init() {
 		"exoscale.dbaas.service": {
 			Init:   initExoscaleDbaasService,
 			Create: createExoscaleDbaasService,
+		},
+		"exoscale.dbaas.service.user": {
+			// to override args, implement: initExoscaleDbaasServiceUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleDbaasServiceUser,
+		},
+		"exoscale.dbaas.service.backup": {
+			// to override args, implement: initExoscaleDbaasServiceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleDbaasServiceBackup,
 		},
 		"exoscale.kms.key": {
 			// to override args, implement: initExoscaleKmsKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1313,6 +1323,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.dbaas.service.mysqlEventSchedulerEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetMysqlEventSchedulerEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.users": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetUsers()).ToDataRes(types.Array(types.Resource("exoscale.dbaas.service.user")))
+	},
+	"exoscale.dbaas.service.kafkaCertificateAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaCertificateAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.kafkaSaslAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetKafkaSaslAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.backupScheduleHour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetBackupScheduleHour()).ToDataRes(types.Int)
+	},
+	"exoscale.dbaas.service.backupScheduleMinute": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetBackupScheduleMinute()).ToDataRes(types.Int)
+	},
+	"exoscale.dbaas.service.backups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetBackups()).ToDataRes(types.Array(types.Resource("exoscale.dbaas.service.backup")))
+	},
+	"exoscale.dbaas.service.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetLastBackupAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.user.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetName()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.user.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetType()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.user.replicationAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetReplicationAllowed()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.user.authenticationPlugin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetAuthenticationPlugin()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.user.accessCertificateExpiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetAccessCertificateExpiresAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.user.accessControl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceUser).GetAccessControl()).ToDataRes(types.Dict)
+	},
+	"exoscale.dbaas.service.backup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceBackup).GetName()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.backup.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceBackup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"exoscale.dbaas.service.backup.dataSizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasServiceBackup).GetDataSizeBytes()).ToDataRes(types.Int)
 	},
 	"exoscale.kms.key.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleKmsKey).GetId()).ToDataRes(types.String)
@@ -2993,6 +3051,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaas.service.mysqlEventSchedulerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).MysqlEventSchedulerEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.users": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).Users, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaCertificateAuthenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaCertificateAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.kafkaSaslAuthenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).KafkaSaslAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backupScheduleHour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).BackupScheduleHour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backupScheduleMinute": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).BackupScheduleMinute, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.dbaas.service.user.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.replicationAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).ReplicationAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.authenticationPlugin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).AuthenticationPlugin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.accessCertificateExpiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).AccessCertificateExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.user.accessControl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceUser).AccessControl, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceBackup).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.dbaas.service.backup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceBackup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backup.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceBackup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.backup.dataSizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasServiceBackup).DataSizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"exoscale.kms.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6864,6 +6994,13 @@ type mqlExoscaleDbaasService struct {
 	MysqlMaxConnections                            plugin.TValue[int64]
 	MysqlMaxUserConnections                        plugin.TValue[int64]
 	MysqlEventSchedulerEnabled                     plugin.TValue[bool]
+	Users                                          plugin.TValue[[]any]
+	KafkaCertificateAuthenticationEnabled          plugin.TValue[bool]
+	KafkaSaslAuthenticationEnabled                 plugin.TValue[bool]
+	BackupScheduleHour                             plugin.TValue[int64]
+	BackupScheduleMinute                           plugin.TValue[int64]
+	Backups                                        plugin.TValue[[]any]
+	LastBackupAt                                   plugin.TValue[*time.Time]
 }
 
 // createExoscaleDbaasService creates a new instance of this resource
@@ -7083,6 +7220,191 @@ func (c *mqlExoscaleDbaasService) GetMysqlEventSchedulerEnabled() *plugin.TValue
 	return plugin.GetOrCompute[bool](&c.MysqlEventSchedulerEnabled, func() (bool, error) {
 		return c.mysqlEventSchedulerEnabled()
 	})
+}
+
+func (c *mqlExoscaleDbaasService) GetUsers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Users, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.dbaas.service", c.__id, "users")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.users()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaCertificateAuthenticationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KafkaCertificateAuthenticationEnabled, func() (bool, error) {
+		return c.kafkaCertificateAuthenticationEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetKafkaSaslAuthenticationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KafkaSaslAuthenticationEnabled, func() (bool, error) {
+		return c.kafkaSaslAuthenticationEnabled()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetBackupScheduleHour() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BackupScheduleHour, func() (int64, error) {
+		return c.backupScheduleHour()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetBackupScheduleMinute() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.BackupScheduleMinute, func() (int64, error) {
+		return c.backupScheduleMinute()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetBackups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Backups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale.dbaas.service", c.__id, "backups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backups()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetLastBackupAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.LastBackupAt, func() (*time.Time, error) {
+		return c.lastBackupAt()
+	})
+}
+
+// mqlExoscaleDbaasServiceUser for the exoscale.dbaas.service.user resource
+type mqlExoscaleDbaasServiceUser struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlExoscaleDbaasServiceUserInternal it will be used here
+	Name                       plugin.TValue[string]
+	Type                       plugin.TValue[string]
+	ReplicationAllowed         plugin.TValue[bool]
+	AuthenticationPlugin       plugin.TValue[string]
+	AccessCertificateExpiresAt plugin.TValue[*time.Time]
+	AccessControl              plugin.TValue[any]
+}
+
+// createExoscaleDbaasServiceUser creates a new instance of this resource
+func createExoscaleDbaasServiceUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleDbaasServiceUser{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.dbaas.service.user", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleDbaasServiceUser) MqlName() string {
+	return "exoscale.dbaas.service.user"
+}
+
+func (c *mqlExoscaleDbaasServiceUser) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetReplicationAllowed() *plugin.TValue[bool] {
+	return &c.ReplicationAllowed
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetAuthenticationPlugin() *plugin.TValue[string] {
+	return &c.AuthenticationPlugin
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetAccessCertificateExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.AccessCertificateExpiresAt
+}
+
+func (c *mqlExoscaleDbaasServiceUser) GetAccessControl() *plugin.TValue[any] {
+	return &c.AccessControl
+}
+
+// mqlExoscaleDbaasServiceBackup for the exoscale.dbaas.service.backup resource
+type mqlExoscaleDbaasServiceBackup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlExoscaleDbaasServiceBackupInternal it will be used here
+	Name          plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	DataSizeBytes plugin.TValue[int64]
+}
+
+// createExoscaleDbaasServiceBackup creates a new instance of this resource
+func createExoscaleDbaasServiceBackup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleDbaasServiceBackup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.dbaas.service.backup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleDbaasServiceBackup) MqlName() string {
+	return "exoscale.dbaas.service.backup"
+}
+
+func (c *mqlExoscaleDbaasServiceBackup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleDbaasServiceBackup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlExoscaleDbaasServiceBackup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlExoscaleDbaasServiceBackup) GetDataSizeBytes() *plugin.TValue[int64] {
+	return &c.DataSizeBytes
 }
 
 // mqlExoscaleKmsKey for the exoscale.kms.key resource
