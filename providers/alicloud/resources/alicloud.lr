@@ -3996,6 +3996,48 @@ alicloud.rds.instance {
   // kept, spelled as the API returns it), or All (every backup set is kept).
   // Empty when the instance reports no policy.
   releasedBackupKeepPolicy() string
+  // Whether data backups are copied to another region
+  //
+  // Cross-region backup keeps a copy of the instance's backups in the region
+  // named by crossRegionBackupRegion, so the data survives the loss of the
+  // instance's own region. Null when the instance reports no cross-region
+  // backup setting.
+  crossRegionBackupEnabled() bool
+  // Whether log backups are copied to another region
+  //
+  // Without cross-region log backup, the copy in the destination region can
+  // only be restored to the time of a data backup, not to a point in between.
+  // Null when the instance reports no cross-region log backup setting.
+  crossRegionLogBackupEnabled() bool
+  // ID of the region that cross-region backups are copied to
+  //
+  // For example cn-shanghai. Null when the instance reports no destination
+  // region.
+  crossRegionBackupRegion() string
+  // Days that cross-region backups are retained
+  //
+  // Null when the instance reports no cross-region retention period.
+  crossRegionBackupRetentionDays() int
+  // Time cross-region backup was enabled
+  //
+  // Null when the instance reports no such time.
+  crossRegionBackupEnabledAt() time
+  // Whether the minor engine version is upgraded automatically
+  //
+  // When true, the instance moves to new minor engine versions, which carry
+  // the engine's security fixes, during its maintenance window. When false,
+  // the minor version changes only when someone upgrades it or the running
+  // version is retired. Null when the instance reports no upgrade method.
+  minorVersionAutoUpgradeEnabled() bool
+  // Window in which maintenance runs on the instance, in UTC, for example 18:00Z-22:00Z
+  //
+  // Null when the instance reports no maintenance window.
+  maintenanceWindow() string
+  // Read-only instances attached to the instance
+  //
+  // The read-only instances that replicate from this primary instance. Empty
+  // when the instance has none.
+  readOnlyInstances() []alicloud.rds.instance
 }
 
 // ApsaraDB for Redis

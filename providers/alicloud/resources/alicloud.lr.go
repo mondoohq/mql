@@ -4303,6 +4303,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.rds.instance.releasedBackupKeepPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetReleasedBackupKeepPolicy()).ToDataRes(types.String)
 	},
+	"alicloud.rds.instance.crossRegionBackupEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCrossRegionBackupEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.crossRegionLogBackupEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCrossRegionLogBackupEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.crossRegionBackupRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCrossRegionBackupRegion()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.crossRegionBackupRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCrossRegionBackupRetentionDays()).ToDataRes(types.Int)
+	},
+	"alicloud.rds.instance.crossRegionBackupEnabledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCrossRegionBackupEnabledAt()).ToDataRes(types.Time)
+	},
+	"alicloud.rds.instance.minorVersionAutoUpgradeEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetMinorVersionAutoUpgradeEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.maintenanceWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetMaintenanceWindow()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.readOnlyInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetReadOnlyInstances()).ToDataRes(types.Array(types.Resource("alicloud.rds.instance")))
+	},
 	"alicloud.redis.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRedis).GetInstances()).ToDataRes(types.Array(types.Resource("alicloud.redis.instance")))
 	},
@@ -15220,6 +15244,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.rds.instance.releasedBackupKeepPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRdsInstance).ReleasedBackupKeepPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.crossRegionBackupEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CrossRegionBackupEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.crossRegionLogBackupEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CrossRegionLogBackupEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.crossRegionBackupRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CrossRegionBackupRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.crossRegionBackupRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CrossRegionBackupRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.crossRegionBackupEnabledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CrossRegionBackupEnabledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.minorVersionAutoUpgradeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).MinorVersionAutoUpgradeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.maintenanceWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).MaintenanceWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.readOnlyInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).ReadOnlyInstances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.redis.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -34027,6 +34083,14 @@ type mqlAlicloudRdsInstance struct {
 	IncrementalBackupRetentionDays   plugin.TValue[int64]
 	BackupPublicDownloadDisabled     plugin.TValue[bool]
 	ReleasedBackupKeepPolicy         plugin.TValue[string]
+	CrossRegionBackupEnabled         plugin.TValue[bool]
+	CrossRegionLogBackupEnabled      plugin.TValue[bool]
+	CrossRegionBackupRegion          plugin.TValue[string]
+	CrossRegionBackupRetentionDays   plugin.TValue[int64]
+	CrossRegionBackupEnabledAt       plugin.TValue[*time.Time]
+	MinorVersionAutoUpgradeEnabled   plugin.TValue[bool]
+	MaintenanceWindow                plugin.TValue[string]
+	ReadOnlyInstances                plugin.TValue[[]any]
 }
 
 // createAlicloudRdsInstance creates a new instance of this resource
@@ -34593,6 +34657,64 @@ func (c *mqlAlicloudRdsInstance) GetBackupPublicDownloadDisabled() *plugin.TValu
 func (c *mqlAlicloudRdsInstance) GetReleasedBackupKeepPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ReleasedBackupKeepPolicy, func() (string, error) {
 		return c.releasedBackupKeepPolicy()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCrossRegionBackupEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CrossRegionBackupEnabled, func() (bool, error) {
+		return c.crossRegionBackupEnabled()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCrossRegionLogBackupEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CrossRegionLogBackupEnabled, func() (bool, error) {
+		return c.crossRegionLogBackupEnabled()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCrossRegionBackupRegion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CrossRegionBackupRegion, func() (string, error) {
+		return c.crossRegionBackupRegion()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCrossRegionBackupRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CrossRegionBackupRetentionDays, func() (int64, error) {
+		return c.crossRegionBackupRetentionDays()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCrossRegionBackupEnabledAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CrossRegionBackupEnabledAt, func() (*time.Time, error) {
+		return c.crossRegionBackupEnabledAt()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetMinorVersionAutoUpgradeEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MinorVersionAutoUpgradeEnabled, func() (bool, error) {
+		return c.minorVersionAutoUpgradeEnabled()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetMaintenanceWindow() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MaintenanceWindow, func() (string, error) {
+		return c.maintenanceWindow()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetReadOnlyInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReadOnlyInstances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.rds.instance", c.__id, "readOnlyInstances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.readOnlyInstances()
 	})
 }
 
