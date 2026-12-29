@@ -21,11 +21,22 @@ func (r *mqlHetznerImage) id() (string, error) {
 	return fmt.Sprintf("hetzner.image/%d", r.Id.Data), nil
 }
 
-func (h *mqlHetzner) images() ([]any, error) {
-	c := conn(h.MqlRuntime)
-	items, err := paginate(func(opts hcloud.ListOpts) ([]*hcloud.Image, *hcloud.Response, error) {
-		return c.Client().Image.List(ctx(), hcloud.ImageListOpts{ListOpts: opts})
+// allImages lists every image the project can see once and caches the result
+// on the hetzner namespace resource, like allServers. The list is unfiltered,
+// so it holds the project's snapshots and backups next to the system and app
+// images.
+func (h *mqlHetzner) allImages() ([]*hcloud.Image, error) {
+	h.imagesOnce.Do(func() {
+		c := conn(h.MqlRuntime)
+		h.imagesList, h.imagesErr = paginate(func(opts hcloud.ListOpts) ([]*hcloud.Image, *hcloud.Response, error) {
+			return c.Client().Image.List(ctx(), hcloud.ImageListOpts{ListOpts: opts})
+		})
 	})
+	return h.imagesList, h.imagesErr
+}
+
+func (h *mqlHetzner) images() ([]any, error) {
+	items, err := h.allImages()
 	if err != nil {
 		return nil, err
 	}
