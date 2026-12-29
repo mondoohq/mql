@@ -12632,6 +12632,46 @@ private gcp.project.alloydbService.instance @defaults("name") {
   enablePublicIp bool
   // Outbound public IP addresses assigned to the instance for egress to the internet
   outboundPublicIpAddresses []string
+  // Whether the instance has an outbound public IP address for egress to the internet
+  //
+  // Null when the instance reports no network settings.
+  outboundPublicIpEnabled bool
+  // CIDR ranges of the external networks allowed to reach the public IP endpoint
+  //
+  // An empty list means no external network is authorized. A range of
+  // 0.0.0.0/0, or ranges that together cover most of the internet, expose
+  // the public endpoint to it. See `hasOpenAuthorizedNetworks` for that
+  // check. Null when the instance reports no network settings.
+  authorizedExternalNetworks []string
+  // Whether the authorized external networks admit the public internet
+  //
+  // True when the ranges in `authorizedExternalNetworks` are 0.0.0.0/0 or
+  // ::/0, or together cover most of the internet: their union, limited to
+  // IPv4 outside 224.0.0.0/3 and IPv6 inside 2000::/3, contains an aligned
+  // IPv4 /7 or IPv6 /11 or covers at least half of that space. Null when the
+  // instance reports no network settings, or when the ranges that can be
+  // read do not admit the internet and at least one entry is not a CIDR
+  // range.
+  hasOpenAuthorizedNetworks() bool
+  // Whether the instance is reachable from the internet
+  //
+  // True when the instance has a public IP endpoint (`enablePublicIp`) and
+  // its authorized external networks admit the internet
+  // (`hasOpenAuthorizedNetworks`). False when the public IP endpoint is off.
+  // Null when the instance reports no network settings, or when the public
+  // IP endpoint is on and `hasOpenAuthorizedNetworks` is null.
+  internetReachable() bool
+  // SSL/TLS enforcement mode for client connections
+  //
+  // For example `ENCRYPTED_ONLY` (unencrypted connections are refused) or
+  // `ALLOW_UNENCRYPTED_AND_ENCRYPTED` (unencrypted connections are
+  // accepted). Null when the instance reports no SSL mode.
+  sslMode string
+  // Whether clients must connect through the AlloyDB Auth Proxy or a language connector
+  //
+  // When false, clients can also connect directly to the database port.
+  // Null when the instance reports no client connection settings.
+  connectorsRequired bool
   // Database flags
   databaseFlags map[string]string
   // Labels for the instance

@@ -585,10 +585,12 @@ gcp.project.alloydbService.instance 11.3.1
 gcp.project.alloydbService.instance.activationPolicy 13.12.2
 gcp.project.alloydbService.instance.aiQueryEngineEnabled 14.16.3
 gcp.project.alloydbService.instance.annotations 14.16.3
+gcp.project.alloydbService.instance.authorizedExternalNetworks 14.23.3
 gcp.project.alloydbService.instance.availabilityType 11.3.1
 gcp.project.alloydbService.instance.clientConnectionConfig 11.3.1
 gcp.project.alloydbService.instance.clusterName 11.3.1
 gcp.project.alloydbService.instance.connectionPoolConfig 13.12.2
+gcp.project.alloydbService.instance.connectorsRequired 14.23.3
 gcp.project.alloydbService.instance.createdAt 11.3.1
 gcp.project.alloydbService.instance.databaseFlags 11.3.1
 gcp.project.alloydbService.instance.deletedAt 14.16.3
@@ -596,7 +598,9 @@ gcp.project.alloydbService.instance.displayName 11.3.1
 gcp.project.alloydbService.instance.enablePublicIp 13.19.2
 gcp.project.alloydbService.instance.etag 11.3.1
 gcp.project.alloydbService.instance.gceZone 11.3.1
+gcp.project.alloydbService.instance.hasOpenAuthorizedNetworks 14.23.3
 gcp.project.alloydbService.instance.instanceType 11.3.1
+gcp.project.alloydbService.instance.internetReachable 14.23.3
 gcp.project.alloydbService.instance.ipAddress 11.3.1
 gcp.project.alloydbService.instance.labels 11.3.1
 gcp.project.alloydbService.instance.machineConfig 11.3.1
@@ -607,6 +611,7 @@ gcp.project.alloydbService.instance.networkConfig 13.19.2
 gcp.project.alloydbService.instance.nodes 11.3.1
 gcp.project.alloydbService.instance.observabilityConfig 14.16.3
 gcp.project.alloydbService.instance.outboundPublicIpAddresses 13.19.2
+gcp.project.alloydbService.instance.outboundPublicIpEnabled 14.23.3
 gcp.project.alloydbService.instance.projectId 11.3.1
 gcp.project.alloydbService.instance.pscInstanceConfig 11.3.1
 gcp.project.alloydbService.instance.publicIpAddress 11.3.1
@@ -614,6 +619,7 @@ gcp.project.alloydbService.instance.queryInsightsConfig 11.3.1
 gcp.project.alloydbService.instance.readPoolConfig 11.3.1
 gcp.project.alloydbService.instance.reconciling 11.3.1
 gcp.project.alloydbService.instance.satisfiesPzs 14.16.3
+gcp.project.alloydbService.instance.sslMode 14.23.3
 gcp.project.alloydbService.instance.state 11.3.1
 gcp.project.alloydbService.instance.uid 11.3.1
 gcp.project.alloydbService.instance.updatedAt 11.3.1
