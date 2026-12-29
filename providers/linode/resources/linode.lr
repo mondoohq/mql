@@ -14,8 +14,8 @@ option root = "linode"
 // users with their 2FA state and grants, the personal access tokens of the
 // authenticated user, compute instances, Cloud Firewalls, LKE clusters,
 // NodeBalancers, Object Storage buckets and access keys, Block Storage
-// volumes, DNS domains, and a bounded window of recent account events are
-// queryable here.
+// volumes, managed databases, DNS domains, and a bounded window of recent
+// account events are queryable here.
 linode @root {
   // Account the token belongs to, with its account-wide settings
   account() linode.account
@@ -37,6 +37,8 @@ linode @root {
   objectStorageKeys() []linode.objectStorageKey
   // Block Storage volumes
   volumes() []linode.volume
+  // Managed database clusters
+  databases() []linode.database
   // DNS domains managed by the Linode DNS Manager
   domains() []linode.domain
   // Account events from the last 30 days
@@ -191,8 +193,10 @@ private linode.token @defaults("label scopes expiresAt") {
 // Linode compute instance
 //
 // A compute instance (Linode) with its region, image, plan type, status,
-// addresses, Backup service state and schedule, disk encryption, watchdog,
-// tags, and the Cloud Firewalls and Block Storage volumes attached to it.
+// addresses split into public and private, network interfaces, Backup
+// service state and schedule, disk encryption, watchdog, tags, and the Cloud
+// Firewalls and Block Storage volumes attached to it. `internetReachable`
+// tells whether a public address is left open by the attached firewalls.
 // Instances that are LKE nodes link to their cluster.
 private linode.instance @defaults("id label region status") {
   // Unique ID of the instance
@@ -213,6 +217,27 @@ private linode.instance @defaults("id label region status") {
   ipv4 []string
   // SLAAC IPv6 address of the instance
   ipv6 string
+  // Public IPv4 addresses of the instance
+  //
+  // The entries of `ipv4` that are routable on the internet.
+  publicIpv4 []string
+  // Private IPv4 addresses of the instance
+  //
+  // The entries of `ipv4` in a private, shared, link-local or loopback
+  // range, such as the `192.168.128.0/17` network that Linode assigns
+  // private addresses from.
+  privateIpv4 []string
+  // Whether the instance has a public address
+  //
+  // True when `publicIpv4` is not empty or `ipv6` is a globally routable
+  // address.
+  hasPublicIp bool
+  // Interface generation of the instance
+  //
+  // `legacy_config` when the interfaces belong to the configuration
+  // profiles of the instance, `linode` when they belong to the instance
+  // itself. Null when the API does not report it.
+  interfaceGeneration string
   // Tags of the instance
   tags []string
   // When the instance was created
@@ -243,6 +268,77 @@ private linode.instance @defaults("id label region status") {
   firewalls() []linode.firewall
   // Block Storage volumes attached to the instance
   volumes() []linode.volume
+  // Network interfaces of the instance
+  //
+  // The Linode interfaces of an instance whose `interfaceGeneration` is
+  // `linode`, otherwise the interfaces of every configuration profile.
+  interfaces() []linode.instance.interface
+  // Whether the instance accepts connections from the internet
+  //
+  // True when `hasPublicIp` is true and either no enabled Cloud Firewall is
+  // attached to the instance or one of its interfaces, or an enabled one
+  // admits inbound traffic from every address: its `inboundPolicy` is
+  // `ACCEPT`, or one of its inbound rules has the action `ACCEPT` and
+  // `openToAnyAddress` set. Ports, protocols and the order of the rules are
+  // not evaluated, so a `DROP` rule ahead of such a rule does not change the
+  // result. A firewall running inside the instance is not counted.
+  internetReachable() bool
+}
+
+// Network interface of a Linode compute instance
+//
+// A public, VPC or VLAN interface with its addresses, the VPC and subnet it
+// is in, the public addresses mapped 1:1 onto its VPC addresses, the ranges
+// routed to it, and the Cloud Firewalls attached to it.
+private linode.instance.interface @defaults("id purpose") {
+  // Unique ID of the interface
+  id int
+  // Interface generation
+  //
+  // `linode` for a Linode interface, `legacy_config` for an interface of a
+  // configuration profile.
+  generation string
+  // ID of the configuration profile the interface belongs to, null for a Linode interface
+  configId int
+  // Network the interface connects to
+  //
+  // `public`, `vpc` or `vlan`. Null for any other kind of interface.
+  purpose string
+  // Whether the interface is in use
+  //
+  // False for an interface of a configuration profile the instance is not
+  // booted with. A Linode interface is always in use.
+  active bool
+  // Whether the interface carries the default route
+  primary bool
+  // MAC address of the interface, null for an interface of a configuration profile
+  macAddress string
+  // ID of the VPC the interface is in, null unless `purpose` is `vpc`
+  vpcId int
+  // ID of the VPC subnet the interface is in, null unless `purpose` is `vpc`
+  subnetId int
+  // Label of the VLAN the interface is in, null unless `purpose` is `vlan`
+  vlanLabel string
+  // Address of the interface in the VLAN in CIDR notation, null when none is set
+  ipamAddress string
+  // IPv4 addresses of the interface
+  //
+  // The VPC addresses of a VPC interface and the public addresses of a
+  // public Linode interface. Empty for a public interface of a configuration
+  // profile, whose addresses are the public addresses of the instance.
+  ipv4Addresses []string
+  // Public IPv4 addresses mapped 1:1 onto the VPC addresses of the interface
+  //
+  // A non-empty list means the VPC interface is reachable under a public
+  // address.
+  nat1To1Addresses []string
+  // IPv4 ranges routed to the VPC interface
+  ipRanges []string
+  // Cloud Firewalls attached to the interface itself
+  //
+  // Empty for an interface of a configuration profile: a firewall of such
+  // an instance is attached to the instance.
+  firewalls() []linode.firewall
 }
 
 // Linode Cloud Firewall
@@ -319,6 +415,91 @@ private linode.firewall.rule @defaults("direction action protocol ports") {
   ipv6 []string
   // Whether the rule applies to every address, `0.0.0.0/0` or `::/0`
   openToAnyAddress bool
+}
+
+// Linode managed database cluster
+//
+// A managed MySQL, PostgreSQL or Valkey cluster with its engine, version, region,
+// plan type, node count, status, hosts and port, disk encryption, the
+// addresses its access control list admits, the VPC it is attached to, the
+// maintenance window with pending updates, and the backup restore horizon.
+// `internetReachable` tells whether any address on the internet can connect.
+// Credentials are never read.
+private linode.database @defaults("id label engine version status") {
+  // Unique ID of the database cluster
+  id int
+  // Label of the database cluster
+  label string
+  // Database engine, for example `mysql`, `postgresql` or `valkey`
+  engine string
+  // Version of the database engine, for example `8.0.30`
+  version string
+  // Region the cluster runs in, for example `us-east`
+  region string
+  // Status of the cluster, for example `active`, `provisioning`, `suspended` or `degraded`
+  status string
+  // Plan type of the cluster nodes, for example `g6-dedicated-2`
+  type string
+  // Number of nodes in the cluster
+  //
+  // 1 for a single node, 2 or 3 for a high availability cluster.
+  clusterSize int
+  // Platform generation of the cluster, for example `rdbms-default` or `rdbms-legacy`
+  platform string
+  // Whether the disks of the cluster are encrypted
+  encrypted bool
+  // Hostname of the primary node
+  primaryHost string
+  // Hostname of the read-only standby endpoint, null when the cluster has none
+  standbyHost string
+  // Port the cluster accepts connections on
+  port int
+  // Role of each node, keyed by its hostname
+  //
+  // `primary` or `failover`.
+  members map[string]string
+  // Addresses and networks in CIDR notation that may connect to the cluster
+  //
+  // An empty list admits no address.
+  allowList []string
+  // Whether the allow list admits every address, `0.0.0.0/0` or `::/0`
+  allowsAnyAddress bool
+  // ID of the VPC the cluster is attached to, null when it is in no VPC
+  vpcId int
+  // ID of the VPC subnet the cluster is attached to, null when it is in no VPC
+  subnetId int
+  // Whether the cluster has an endpoint on the public network
+  //
+  // True for a cluster in no VPC, and for a cluster in a VPC that keeps
+  // public access enabled.
+  publicNetworkAccess bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when `publicNetworkAccess` and `allowsAnyAddress` are both true.
+  // Clients still need the database credentials.
+  internetReachable bool
+  // How often the maintenance window recurs, for example `weekly`
+  maintenanceFrequency string
+  // Day of the week of the maintenance window, 1 for Monday to 7 for Sunday
+  maintenanceDayOfWeek int
+  // Hour of the day in UTC the maintenance window starts
+  maintenanceHourOfDay int
+  // Length of the maintenance window in hours
+  maintenanceDurationHours int
+  // Updates waiting to be applied to the cluster
+  //
+  // Each entry has `description`, `deadline` and `plannedFor`.
+  pendingUpdates []dict
+  // Database cluster this one was forked from, null when it is not a fork or the source is gone
+  forkSource() linode.database
+  // Point in time of the source that the fork was restored from, null when the cluster is not a fork
+  forkRestoredAt time
+  // Oldest point in time the cluster can be restored to, null when no backup exists
+  oldestRestoreAt time
+  // When the cluster was created
+  createdAt time
+  // When the cluster was last updated
+  updatedAt time
 }
 
 // Linode Kubernetes Engine (LKE) cluster

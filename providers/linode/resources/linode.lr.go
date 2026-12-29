@@ -22,8 +22,10 @@ const (
 	ResourceLinodeUserGrant           string = "linode.user.grant"
 	ResourceLinodeToken               string = "linode.token"
 	ResourceLinodeInstance            string = "linode.instance"
+	ResourceLinodeInstanceInterface   string = "linode.instance.interface"
 	ResourceLinodeFirewall            string = "linode.firewall"
 	ResourceLinodeFirewallRule        string = "linode.firewall.rule"
+	ResourceLinodeDatabase            string = "linode.database"
 	ResourceLinodeLkeCluster          string = "linode.lkeCluster"
 	ResourceLinodeLkeClusterNodePool  string = "linode.lkeCluster.nodePool"
 	ResourceLinodeNodeBalancer        string = "linode.nodeBalancer"
@@ -64,6 +66,10 @@ func init() {
 			// to override args, implement: initLinodeInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeInstance,
 		},
+		"linode.instance.interface": {
+			// to override args, implement: initLinodeInstanceInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeInstanceInterface,
+		},
 		"linode.firewall": {
 			// to override args, implement: initLinodeFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeFirewall,
@@ -71,6 +77,10 @@ func init() {
 		"linode.firewall.rule": {
 			// to override args, implement: initLinodeFirewallRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createLinodeFirewallRule,
+		},
+		"linode.database": {
+			// to override args, implement: initLinodeDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLinodeDatabase,
 		},
 		"linode.lkeCluster": {
 			// to override args, implement: initLinodeLkeCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -212,6 +222,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetVolumes()).ToDataRes(types.Array(types.Resource("linode.volume")))
+	},
+	"linode.databases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinode).GetDatabases()).ToDataRes(types.Array(types.Resource("linode.database")))
 	},
 	"linode.domains": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinode).GetDomains()).ToDataRes(types.Array(types.Resource("linode.domain")))
@@ -369,6 +382,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"linode.instance.ipv6": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeInstance).GetIpv6()).ToDataRes(types.String)
 	},
+	"linode.instance.publicIpv4": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetPublicIpv4()).ToDataRes(types.Array(types.String))
+	},
+	"linode.instance.privateIpv4": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetPrivateIpv4()).ToDataRes(types.Array(types.String))
+	},
+	"linode.instance.hasPublicIp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetHasPublicIp()).ToDataRes(types.Bool)
+	},
+	"linode.instance.interfaceGeneration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetInterfaceGeneration()).ToDataRes(types.String)
+	},
 	"linode.instance.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeInstance).GetTags()).ToDataRes(types.Array(types.String))
 	},
@@ -413,6 +438,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.instance.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeInstance).GetVolumes()).ToDataRes(types.Array(types.Resource("linode.volume")))
+	},
+	"linode.instance.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetInterfaces()).ToDataRes(types.Array(types.Resource("linode.instance.interface")))
+	},
+	"linode.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"linode.instance.interface.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetId()).ToDataRes(types.Int)
+	},
+	"linode.instance.interface.generation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetGeneration()).ToDataRes(types.String)
+	},
+	"linode.instance.interface.configId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetConfigId()).ToDataRes(types.Int)
+	},
+	"linode.instance.interface.purpose": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetPurpose()).ToDataRes(types.String)
+	},
+	"linode.instance.interface.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetActive()).ToDataRes(types.Bool)
+	},
+	"linode.instance.interface.primary": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetPrimary()).ToDataRes(types.Bool)
+	},
+	"linode.instance.interface.macAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetMacAddress()).ToDataRes(types.String)
+	},
+	"linode.instance.interface.vpcId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetVpcId()).ToDataRes(types.Int)
+	},
+	"linode.instance.interface.subnetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetSubnetId()).ToDataRes(types.Int)
+	},
+	"linode.instance.interface.vlanLabel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetVlanLabel()).ToDataRes(types.String)
+	},
+	"linode.instance.interface.ipamAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetIpamAddress()).ToDataRes(types.String)
+	},
+	"linode.instance.interface.ipv4Addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetIpv4Addresses()).ToDataRes(types.Array(types.String))
+	},
+	"linode.instance.interface.nat1To1Addresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetNat1To1Addresses()).ToDataRes(types.Array(types.String))
+	},
+	"linode.instance.interface.ipRanges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetIpRanges()).ToDataRes(types.Array(types.String))
+	},
+	"linode.instance.interface.firewalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeInstanceInterface).GetFirewalls()).ToDataRes(types.Array(types.Resource("linode.firewall")))
 	},
 	"linode.firewall.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeFirewall).GetId()).ToDataRes(types.Int)
@@ -479,6 +555,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"linode.firewall.rule.openToAnyAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeFirewallRule).GetOpenToAnyAddress()).ToDataRes(types.Bool)
+	},
+	"linode.database.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetId()).ToDataRes(types.Int)
+	},
+	"linode.database.label": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetLabel()).ToDataRes(types.String)
+	},
+	"linode.database.engine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetEngine()).ToDataRes(types.String)
+	},
+	"linode.database.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetVersion()).ToDataRes(types.String)
+	},
+	"linode.database.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetRegion()).ToDataRes(types.String)
+	},
+	"linode.database.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetStatus()).ToDataRes(types.String)
+	},
+	"linode.database.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetType()).ToDataRes(types.String)
+	},
+	"linode.database.clusterSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetClusterSize()).ToDataRes(types.Int)
+	},
+	"linode.database.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetPlatform()).ToDataRes(types.String)
+	},
+	"linode.database.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"linode.database.primaryHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetPrimaryHost()).ToDataRes(types.String)
+	},
+	"linode.database.standbyHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetStandbyHost()).ToDataRes(types.String)
+	},
+	"linode.database.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetPort()).ToDataRes(types.Int)
+	},
+	"linode.database.members": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetMembers()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"linode.database.allowList": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetAllowList()).ToDataRes(types.Array(types.String))
+	},
+	"linode.database.allowsAnyAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetAllowsAnyAddress()).ToDataRes(types.Bool)
+	},
+	"linode.database.vpcId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetVpcId()).ToDataRes(types.Int)
+	},
+	"linode.database.subnetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetSubnetId()).ToDataRes(types.Int)
+	},
+	"linode.database.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"linode.database.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetInternetReachable()).ToDataRes(types.Bool)
+	},
+	"linode.database.maintenanceFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetMaintenanceFrequency()).ToDataRes(types.String)
+	},
+	"linode.database.maintenanceDayOfWeek": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetMaintenanceDayOfWeek()).ToDataRes(types.Int)
+	},
+	"linode.database.maintenanceHourOfDay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetMaintenanceHourOfDay()).ToDataRes(types.Int)
+	},
+	"linode.database.maintenanceDurationHours": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetMaintenanceDurationHours()).ToDataRes(types.Int)
+	},
+	"linode.database.pendingUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetPendingUpdates()).ToDataRes(types.Array(types.Dict))
+	},
+	"linode.database.forkSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetForkSource()).ToDataRes(types.Resource("linode.database"))
+	},
+	"linode.database.forkRestoredAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetForkRestoredAt()).ToDataRes(types.Time)
+	},
+	"linode.database.oldestRestoreAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetOldestRestoreAt()).ToDataRes(types.Time)
+	},
+	"linode.database.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"linode.database.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLinodeDatabase).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"linode.lkeCluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlLinodeLkeCluster).GetId()).ToDataRes(types.Int)
@@ -923,6 +1089,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinode).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"linode.databases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinode).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"linode.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinode).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1151,6 +1321,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlLinodeInstance).Ipv6, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"linode.instance.publicIpv4": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).PublicIpv4, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.privateIpv4": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).PrivateIpv4, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.hasPublicIp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).HasPublicIp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interfaceGeneration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).InterfaceGeneration, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"linode.instance.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeInstance).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1209,6 +1395,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.instance.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeInstance).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).Interfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.instance.interface.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.generation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Generation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.configId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).ConfigId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.purpose": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Purpose, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.primary": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Primary, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.macAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).MacAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).VpcId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.subnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).SubnetId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.vlanLabel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).VlanLabel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.ipamAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).IpamAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.ipv4Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Ipv4Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.nat1To1Addresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Nat1To1Addresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.ipRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).IpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.instance.interface.firewalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeInstanceInterface).Firewalls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"linode.firewall.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1305,6 +1563,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"linode.firewall.rule.openToAnyAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlLinodeFirewallRule).OpenToAnyAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"linode.database.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Id, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.label": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Label, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Engine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.clusterSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).ClusterSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.database.primaryHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).PrimaryHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.standbyHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).StandbyHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.members": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).Members, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"linode.database.allowList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).AllowList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.database.allowsAnyAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).AllowsAnyAddress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.database.vpcId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).VpcId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.subnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).SubnetId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.database.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"linode.database.maintenanceFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).MaintenanceFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"linode.database.maintenanceDayOfWeek": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).MaintenanceDayOfWeek, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.maintenanceHourOfDay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).MaintenanceHourOfDay, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.maintenanceDurationHours": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).MaintenanceDurationHours, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"linode.database.pendingUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).PendingUpdates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"linode.database.forkSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).ForkSource, ok = plugin.RawToTValue[*mqlLinodeDatabase](v.Value, v.Error)
+		return
+	},
+	"linode.database.forkRestoredAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).ForkRestoredAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.database.oldestRestoreAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).OldestRestoreAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.database.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"linode.database.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLinodeDatabase).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"linode.lkeCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1902,6 +2284,7 @@ type mqlLinode struct {
 	ObjectStorageBuckets plugin.TValue[[]any]
 	ObjectStorageKeys    plugin.TValue[[]any]
 	Volumes              plugin.TValue[[]any]
+	Databases            plugin.TValue[[]any]
 	Domains              plugin.TValue[[]any]
 	Events               plugin.TValue[[]any]
 }
@@ -2100,6 +2483,22 @@ func (c *mqlLinode) GetVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.volumes()
+	})
+}
+
+func (c *mqlLinode) GetDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Databases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode", c.__id, "databases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.databases()
 	})
 }
 
@@ -2599,6 +2998,10 @@ type mqlLinodeInstance struct {
 	Hypervisor            plugin.TValue[string]
 	Ipv4                  plugin.TValue[[]any]
 	Ipv6                  plugin.TValue[string]
+	PublicIpv4            plugin.TValue[[]any]
+	PrivateIpv4           plugin.TValue[[]any]
+	HasPublicIp           plugin.TValue[bool]
+	InterfaceGeneration   plugin.TValue[string]
 	Tags                  plugin.TValue[[]any]
 	CreatedAt             plugin.TValue[*time.Time]
 	UpdatedAt             plugin.TValue[*time.Time]
@@ -2614,6 +3017,8 @@ type mqlLinodeInstance struct {
 	LkeCluster            plugin.TValue[*mqlLinodeLkeCluster]
 	Firewalls             plugin.TValue[[]any]
 	Volumes               plugin.TValue[[]any]
+	Interfaces            plugin.TValue[[]any]
+	InternetReachable     plugin.TValue[bool]
 }
 
 // createLinodeInstance creates a new instance of this resource
@@ -2687,6 +3092,22 @@ func (c *mqlLinodeInstance) GetIpv4() *plugin.TValue[[]any] {
 
 func (c *mqlLinodeInstance) GetIpv6() *plugin.TValue[string] {
 	return &c.Ipv6
+}
+
+func (c *mqlLinodeInstance) GetPublicIpv4() *plugin.TValue[[]any] {
+	return &c.PublicIpv4
+}
+
+func (c *mqlLinodeInstance) GetPrivateIpv4() *plugin.TValue[[]any] {
+	return &c.PrivateIpv4
+}
+
+func (c *mqlLinodeInstance) GetHasPublicIp() *plugin.TValue[bool] {
+	return &c.HasPublicIp
+}
+
+func (c *mqlLinodeInstance) GetInterfaceGeneration() *plugin.TValue[string] {
+	return &c.InterfaceGeneration
 }
 
 func (c *mqlLinodeInstance) GetTags() *plugin.TValue[[]any] {
@@ -2782,6 +3203,154 @@ func (c *mqlLinodeInstance) GetVolumes() *plugin.TValue[[]any] {
 		}
 
 		return c.volumes()
+	})
+}
+
+func (c *mqlLinodeInstance) GetInterfaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Interfaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.instance", c.__id, "interfaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.interfaces()
+	})
+}
+
+func (c *mqlLinodeInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
+}
+
+// mqlLinodeInstanceInterface for the linode.instance.interface resource
+type mqlLinodeInstanceInterface struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLinodeInstanceInterfaceInternal
+	Id               plugin.TValue[int64]
+	Generation       plugin.TValue[string]
+	ConfigId         plugin.TValue[int64]
+	Purpose          plugin.TValue[string]
+	Active           plugin.TValue[bool]
+	Primary          plugin.TValue[bool]
+	MacAddress       plugin.TValue[string]
+	VpcId            plugin.TValue[int64]
+	SubnetId         plugin.TValue[int64]
+	VlanLabel        plugin.TValue[string]
+	IpamAddress      plugin.TValue[string]
+	Ipv4Addresses    plugin.TValue[[]any]
+	Nat1To1Addresses plugin.TValue[[]any]
+	IpRanges         plugin.TValue[[]any]
+	Firewalls        plugin.TValue[[]any]
+}
+
+// createLinodeInstanceInterface creates a new instance of this resource
+func createLinodeInstanceInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeInstanceInterface{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.instance.interface", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeInstanceInterface) MqlName() string {
+	return "linode.instance.interface"
+}
+
+func (c *mqlLinodeInstanceInterface) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeInstanceInterface) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeInstanceInterface) GetGeneration() *plugin.TValue[string] {
+	return &c.Generation
+}
+
+func (c *mqlLinodeInstanceInterface) GetConfigId() *plugin.TValue[int64] {
+	return &c.ConfigId
+}
+
+func (c *mqlLinodeInstanceInterface) GetPurpose() *plugin.TValue[string] {
+	return &c.Purpose
+}
+
+func (c *mqlLinodeInstanceInterface) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlLinodeInstanceInterface) GetPrimary() *plugin.TValue[bool] {
+	return &c.Primary
+}
+
+func (c *mqlLinodeInstanceInterface) GetMacAddress() *plugin.TValue[string] {
+	return &c.MacAddress
+}
+
+func (c *mqlLinodeInstanceInterface) GetVpcId() *plugin.TValue[int64] {
+	return &c.VpcId
+}
+
+func (c *mqlLinodeInstanceInterface) GetSubnetId() *plugin.TValue[int64] {
+	return &c.SubnetId
+}
+
+func (c *mqlLinodeInstanceInterface) GetVlanLabel() *plugin.TValue[string] {
+	return &c.VlanLabel
+}
+
+func (c *mqlLinodeInstanceInterface) GetIpamAddress() *plugin.TValue[string] {
+	return &c.IpamAddress
+}
+
+func (c *mqlLinodeInstanceInterface) GetIpv4Addresses() *plugin.TValue[[]any] {
+	return &c.Ipv4Addresses
+}
+
+func (c *mqlLinodeInstanceInterface) GetNat1To1Addresses() *plugin.TValue[[]any] {
+	return &c.Nat1To1Addresses
+}
+
+func (c *mqlLinodeInstanceInterface) GetIpRanges() *plugin.TValue[[]any] {
+	return &c.IpRanges
+}
+
+func (c *mqlLinodeInstanceInterface) GetFirewalls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Firewalls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.instance.interface", c.__id, "firewalls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.firewalls()
 	})
 }
 
@@ -3024,6 +3593,212 @@ func (c *mqlLinodeFirewallRule) GetIpv6() *plugin.TValue[[]any] {
 
 func (c *mqlLinodeFirewallRule) GetOpenToAnyAddress() *plugin.TValue[bool] {
 	return &c.OpenToAnyAddress
+}
+
+// mqlLinodeDatabase for the linode.database resource
+type mqlLinodeDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLinodeDatabaseInternal
+	Id                       plugin.TValue[int64]
+	Label                    plugin.TValue[string]
+	Engine                   plugin.TValue[string]
+	Version                  plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Type                     plugin.TValue[string]
+	ClusterSize              plugin.TValue[int64]
+	Platform                 plugin.TValue[string]
+	Encrypted                plugin.TValue[bool]
+	PrimaryHost              plugin.TValue[string]
+	StandbyHost              plugin.TValue[string]
+	Port                     plugin.TValue[int64]
+	Members                  plugin.TValue[map[string]any]
+	AllowList                plugin.TValue[[]any]
+	AllowsAnyAddress         plugin.TValue[bool]
+	VpcId                    plugin.TValue[int64]
+	SubnetId                 plugin.TValue[int64]
+	PublicNetworkAccess      plugin.TValue[bool]
+	InternetReachable        plugin.TValue[bool]
+	MaintenanceFrequency     plugin.TValue[string]
+	MaintenanceDayOfWeek     plugin.TValue[int64]
+	MaintenanceHourOfDay     plugin.TValue[int64]
+	MaintenanceDurationHours plugin.TValue[int64]
+	PendingUpdates           plugin.TValue[[]any]
+	ForkSource               plugin.TValue[*mqlLinodeDatabase]
+	ForkRestoredAt           plugin.TValue[*time.Time]
+	OldestRestoreAt          plugin.TValue[*time.Time]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createLinodeDatabase creates a new instance of this resource
+func createLinodeDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLinodeDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("linode.database", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLinodeDatabase) MqlName() string {
+	return "linode.database"
+}
+
+func (c *mqlLinodeDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLinodeDatabase) GetId() *plugin.TValue[int64] {
+	return &c.Id
+}
+
+func (c *mqlLinodeDatabase) GetLabel() *plugin.TValue[string] {
+	return &c.Label
+}
+
+func (c *mqlLinodeDatabase) GetEngine() *plugin.TValue[string] {
+	return &c.Engine
+}
+
+func (c *mqlLinodeDatabase) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlLinodeDatabase) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlLinodeDatabase) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlLinodeDatabase) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlLinodeDatabase) GetClusterSize() *plugin.TValue[int64] {
+	return &c.ClusterSize
+}
+
+func (c *mqlLinodeDatabase) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
+}
+
+func (c *mqlLinodeDatabase) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
+}
+
+func (c *mqlLinodeDatabase) GetPrimaryHost() *plugin.TValue[string] {
+	return &c.PrimaryHost
+}
+
+func (c *mqlLinodeDatabase) GetStandbyHost() *plugin.TValue[string] {
+	return &c.StandbyHost
+}
+
+func (c *mqlLinodeDatabase) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlLinodeDatabase) GetMembers() *plugin.TValue[map[string]any] {
+	return &c.Members
+}
+
+func (c *mqlLinodeDatabase) GetAllowList() *plugin.TValue[[]any] {
+	return &c.AllowList
+}
+
+func (c *mqlLinodeDatabase) GetAllowsAnyAddress() *plugin.TValue[bool] {
+	return &c.AllowsAnyAddress
+}
+
+func (c *mqlLinodeDatabase) GetVpcId() *plugin.TValue[int64] {
+	return &c.VpcId
+}
+
+func (c *mqlLinodeDatabase) GetSubnetId() *plugin.TValue[int64] {
+	return &c.SubnetId
+}
+
+func (c *mqlLinodeDatabase) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.PublicNetworkAccess
+}
+
+func (c *mqlLinodeDatabase) GetInternetReachable() *plugin.TValue[bool] {
+	return &c.InternetReachable
+}
+
+func (c *mqlLinodeDatabase) GetMaintenanceFrequency() *plugin.TValue[string] {
+	return &c.MaintenanceFrequency
+}
+
+func (c *mqlLinodeDatabase) GetMaintenanceDayOfWeek() *plugin.TValue[int64] {
+	return &c.MaintenanceDayOfWeek
+}
+
+func (c *mqlLinodeDatabase) GetMaintenanceHourOfDay() *plugin.TValue[int64] {
+	return &c.MaintenanceHourOfDay
+}
+
+func (c *mqlLinodeDatabase) GetMaintenanceDurationHours() *plugin.TValue[int64] {
+	return &c.MaintenanceDurationHours
+}
+
+func (c *mqlLinodeDatabase) GetPendingUpdates() *plugin.TValue[[]any] {
+	return &c.PendingUpdates
+}
+
+func (c *mqlLinodeDatabase) GetForkSource() *plugin.TValue[*mqlLinodeDatabase] {
+	return plugin.GetOrCompute[*mqlLinodeDatabase](&c.ForkSource, func() (*mqlLinodeDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("linode.database", c.__id, "forkSource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlLinodeDatabase), nil
+			}
+		}
+
+		return c.forkSource()
+	})
+}
+
+func (c *mqlLinodeDatabase) GetForkRestoredAt() *plugin.TValue[*time.Time] {
+	return &c.ForkRestoredAt
+}
+
+func (c *mqlLinodeDatabase) GetOldestRestoreAt() *plugin.TValue[*time.Time] {
+	return &c.OldestRestoreAt
+}
+
+func (c *mqlLinodeDatabase) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlLinodeDatabase) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlLinodeLkeCluster for the linode.lkeCluster resource
