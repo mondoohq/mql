@@ -6640,8 +6640,10 @@ alicloud.cs.nodePool {
   systemDiskEncrypted bool
   // System disk encryption algorithm, for example aes-256 or sm4
   systemDiskEncryptAlgorithm string
-  // Key pair name used for node SSH access, empty when password or managed login is used
-  keyPair string
+  // Key pair name used for node SSH access
+  //
+  // Deprecated in favor of sshKeyPair. Empty when password or managed login is used.
+  keyPair @maturity("deprecated") @replaced_by("alicloud.cs.nodePool.sshKeyPair") string
   // SSH key pair used for node access
   //
   // Null on a node pool that logs in with a password or managed login, and on
