@@ -113,6 +113,11 @@ openstack @root {
   securityGroups() []openstack.securityGroup
   // Neutron address groups referenced by security group rules
   addressGroups() []openstack.network.addressGroup
+  // Rule templates Neutron copies into every newly created security group
+  //
+  // Empty on a cloud without the security-groups-default-rules extension
+  // (Neutron releases before 2023.2).
+  securityGroupDefaultRules() []openstack.securityGroup.defaultRule
 
   // Cinder block-storage volumes in the scoped project
   volumes() []openstack.blockstorage.volume
@@ -1051,6 +1056,62 @@ private openstack.securityGroup.rule @defaults("id direction protocol portRangeM
   includesPublicSource() bool
   // Project that owns this security group rule
   project() openstack.project
+}
+
+// OpenStack Neutron default security group rule template
+//
+// Rule that Neutron copies into a security group at the moment the group is
+// created. The operator maintains one set of templates for the whole cloud:
+// usedInDefaultSecurityGroup marks the rules each project's `default` group
+// starts with, and usedInCustomSecurityGroups the rules every other new group
+// starts with. Audit the templates to find a cloud where new groups start
+// open: includesPublicSource flags a template whose source or destination
+// reaches the public internet. A template scopes its remote endpoint by at
+// most one of remoteIpPrefix (a CIDR), matchesOwnGroup (the members of the
+// group the rule is copied into), remoteGroup (another security group), or
+// remoteAddressGroup (an address group). Changing a template does not change
+// the security groups that already exist.
+private openstack.securityGroup.defaultRule @defaults("id direction ethertype protocol portRangeMin portRangeMax") {
+  // Template ID (UUID)
+  id string
+  // Direction (ingress, egress)
+  direction string
+  // Ethertype (IPv4, IPv6)
+  ethertype string
+  // Protocol (tcp, udp, icmp, ...; empty matches any)
+  protocol string
+  // Lower bound of the matched port range
+  //
+  // Null when the template sets no port range, which matches every port. For ICMP this is the ICMP type.
+  portRangeMin int
+  // Upper bound of the matched port range
+  //
+  // Null when the template sets no port range, which matches every port. For ICMP this is the ICMP code.
+  portRangeMax int
+  // Remote IP prefix (CIDR; empty when the template sets none)
+  remoteIpPrefix string
+  // Description
+  description string
+  // Whether the rule matches the members of the security group it is copied into
+  //
+  // True for a template whose remote group is the placeholder `PARENT`, which Neutron replaces with the new group's own ID. This is how the stock templates let the members of a group reach each other.
+  matchesOwnGroup bool
+  // Remote security group the template names by ID; null when it names none or matches its own group
+  remoteGroup() openstack.securityGroup
+  // Remote address group the template matches; null when it names none
+  remoteAddressGroup() openstack.network.addressGroup
+  // Whether Neutron copies the rule into the `default` security group of each project
+  //
+  // Null when the cloud does not report the attribute.
+  usedInDefaultSecurityGroup bool
+  // Whether Neutron copies the rule into every newly created security group other than a project's `default` group
+  //
+  // Null when the cloud does not report the attribute.
+  usedInCustomSecurityGroups bool
+  // Whether the template's source reaches the public internet
+  //
+  // True when remoteIpPrefix admits the internet (0.0.0.0/0, ::/0, or a range as wide, such as 0.0.0.0/1; a single public /8 is not as wide), when the template matches a remote address group whose members together admit the internet, or when the template is unscoped (no remote IP prefix, no remote group, and no remote address group), which Neutron treats as any source. A template scoped to its own group or to a remote security group is not public. Null when remoteIpPrefix cannot be read as an address range, or when the remote address group cannot be read. Direction-agnostic, so it also classifies egress destinations: the stock egress templates are unscoped and read true.
+  includesPublicSource() bool
 }
 
 // OpenStack Cinder block-storage volume
