@@ -354,11 +354,22 @@ func (o *mqlOciDatabase) autonomousDatabases() ([]any, error) {
 					"freeformTags":                         llx.MapData(strMapToAny(a.FreeformTags), types.String),
 					"definedTags":                          llx.MapData(definedTagsToAny(a.DefinedTags), types.Any),
 					"systemTags":                           llx.MapData(definedTagsToAny(a.SystemTags), types.Dict),
+					"privateEndpointFqdn":                  llx.StringDataPtr(nonEmpty(a.PrivateEndpoint)),
+					"connectionProfiles":                   adbConnectionProfiles(a.ConnectionStrings),
+					"databaseTools":                        adbDatabaseTools(a.DbToolsDetails),
+					"customerContacts":                     adbCustomerContacts(a.CustomerContacts),
+					"maintenanceScheduleType":              adbEnumData(string(a.AutonomousMaintenanceScheduleType)),
+					"operationsInsightsStatus":             adbEnumData(string(a.OperationsInsightsStatus)),
+					"databaseManagementStatus":             adbEnumData(string(a.DatabaseManagementStatus)),
+					"storageAutoScalingEnabled":            llx.BoolDataPtr(a.IsAutoScalingForStorageEnabled),
+					"localDisasterRecoveryType":            adbEnumData(string(a.LocalDisasterRecoveryType)),
+					"preview":                              llx.BoolDataPtr(a.IsPreview),
 				})
 				if err != nil {
 					return nil, err
 				}
 				mqlAdb := mqlInstance.(*mqlOciDatabaseAutonomousDatabase)
+				mqlAdb.cacheSecurityAttributes = definedTagsToAny(a.SecurityAttributes)
 				mqlAdb.cacheNsgIDs = convert.SliceAnyToInterface(a.NsgIds)
 				mqlAdb.cacheKmsKeyID = stringValue(a.KmsKeyId)
 				mqlAdb.cacheVaultID = stringValue(a.VaultId)
@@ -388,6 +399,9 @@ type mqlOciDatabaseAutonomousDatabaseInternal struct {
 	cachePublicEndpoint       string
 	cacheEncryptionKey        *adbEncryptionKey
 	cacheEncryptionKeyHistory []*adbEncryptionKey
+	// cacheSecurityAttributes holds the Zero Trust Packet Routing attributes
+	// as the list response reported them, for appliedSecurityAttributes.
+	cacheSecurityAttributes map[string]any
 }
 
 // newOciAutonomousDatabaseConsoleUrls builds one console-URL resource. The
