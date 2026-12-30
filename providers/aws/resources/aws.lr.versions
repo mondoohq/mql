@@ -7299,6 +7299,7 @@ aws.eventbridge.endpoints 13.26.3
 aws.eventbridge.eventBus 11.16.1
 aws.eventbridge.eventBus.arn 11.16.1
 aws.eventbridge.eventBus.createdAt 13.38.2
+aws.eventbridge.eventBus.externalAccountPrincipals 14.36.1
 aws.eventbridge.eventBus.hasWildcardPolicy 14.35.1
 aws.eventbridge.eventBus.kmsKey 14.21.1
 aws.eventbridge.eventBus.managedBy 14.0.2

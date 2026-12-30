@@ -19366,6 +19366,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eventbridge.eventBus.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
+	"aws.eventbridge.eventBus.externalAccountPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeEventBus).GetExternalAccountPrincipals()).ToDataRes(types.Array(types.String))
+	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetManagedBy()).ToDataRes(types.String)
 	},
@@ -70887,6 +70890,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eventbridge.eventBus.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeEventBus).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.eventBus.externalAccountPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeEventBus).ExternalAccountPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -168089,17 +168096,18 @@ type mqlAwsEventbridgeEventBus struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEventbridgeEventBusInternal
-	Arn               plugin.TValue[string]
-	Name              plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	Region            plugin.TValue[string]
-	Tags              plugin.TValue[map[string]any]
-	Rules             plugin.TValue[[]any]
-	Policy            plugin.TValue[string]
-	PolicyStatements  plugin.TValue[[]any]
-	HasWildcardPolicy plugin.TValue[bool]
-	ManagedBy         plugin.TValue[string]
-	KmsKey            plugin.TValue[*mqlAwsKmsKey]
+	Arn                       plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	CreatedAt                 plugin.TValue[*time.Time]
+	Region                    plugin.TValue[string]
+	Tags                      plugin.TValue[map[string]any]
+	Rules                     plugin.TValue[[]any]
+	Policy                    plugin.TValue[string]
+	PolicyStatements          plugin.TValue[[]any]
+	HasWildcardPolicy         plugin.TValue[bool]
+	ExternalAccountPrincipals plugin.TValue[[]any]
+	ManagedBy                 plugin.TValue[string]
+	KmsKey                    plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeEventBus creates a new instance of this resource
@@ -168197,6 +168205,12 @@ func (c *mqlAwsEventbridgeEventBus) GetPolicyStatements() *plugin.TValue[[]any] 
 func (c *mqlAwsEventbridgeEventBus) GetHasWildcardPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
 		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsEventbridgeEventBus) GetExternalAccountPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountPrincipals, func() ([]any, error) {
+		return c.externalAccountPrincipals()
 	})
 }
 

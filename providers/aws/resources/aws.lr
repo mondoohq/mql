@@ -13713,6 +13713,15 @@ private aws.eventbridge.eventBus @defaults("arn name") {
   // True when an Allow statement grants a wildcard principal access that is
   // not scoped by a source-restricting condition, such as `aws:PrincipalOrgID`.
   hasWildcardPolicy() bool
+  // AWS account IDs outside the event bus's account that the resource policy names as principals
+  //
+  // Account IDs read from the principals of the Allow statements, sorted.
+  // A principal counts whether it is a bare account ID or an IAM ARN in that
+  // account. Conditions are not evaluated, so an account admitted only
+  // through a condition key such as aws:PrincipalOrgID is not listed, and a
+  // wildcard principal is reported by `hasWildcardPolicy`. Empty when the
+  // event bus has no resource policy. Null when the policy could not be read.
+  externalAccountPrincipals() []string
   // AWS service principal that created the event bus on behalf of the account
   //
   // Set when an AWS service created and manages the event bus, for example
