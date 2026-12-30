@@ -32047,6 +32047,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eks.cluster.identityProviderConfigs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksCluster).GetIdentityProviderConfigs()).ToDataRes(types.Array(types.Resource("aws.eks.identityProviderConfig")))
 	},
+	"aws.eks.cluster.oidcIssuerUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksCluster).GetOidcIssuerUrl()).ToDataRes(types.String)
+	},
+	"aws.eks.cluster.iamOidcProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEksCluster).GetIamOidcProvider()).ToDataRes(types.Resource("aws.iam.oidcProvider"))
+	},
 	"aws.eks.cluster.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEksCluster).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
 	},
@@ -89269,6 +89275,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eks.cluster.identityProviderConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEksCluster).IdentityProviderConfigs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.eks.cluster.oidcIssuerUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksCluster).OidcIssuerUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eks.cluster.iamOidcProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEksCluster).IamOidcProvider, ok = plugin.RawToTValue[*mqlAwsIamOidcProvider](v.Value, v.Error)
 		return
 	},
 	"aws.eks.cluster.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -214360,6 +214374,8 @@ type mqlAwsEksCluster struct {
 	FargateProfiles                         plugin.TValue[[]any]
 	PodIdentityAssociations                 plugin.TValue[[]any]
 	IdentityProviderConfigs                 plugin.TValue[[]any]
+	OidcIssuerUrl                           plugin.TValue[string]
+	IamOidcProvider                         plugin.TValue[*mqlAwsIamOidcProvider]
 	Vpc                                     plugin.TValue[*mqlAwsVpc]
 	ClusterSubnets                          plugin.TValue[[]any]
 	ClusterSecurityGroups                   plugin.TValue[[]any]
@@ -214700,6 +214716,28 @@ func (c *mqlAwsEksCluster) GetIdentityProviderConfigs() *plugin.TValue[[]any] {
 		}
 
 		return c.identityProviderConfigs()
+	})
+}
+
+func (c *mqlAwsEksCluster) GetOidcIssuerUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OidcIssuerUrl, func() (string, error) {
+		return c.oidcIssuerUrl()
+	})
+}
+
+func (c *mqlAwsEksCluster) GetIamOidcProvider() *plugin.TValue[*mqlAwsIamOidcProvider] {
+	return plugin.GetOrCompute[*mqlAwsIamOidcProvider](&c.IamOidcProvider, func() (*mqlAwsIamOidcProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eks.cluster", c.__id, "iamOidcProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamOidcProvider), nil
+			}
+		}
+
+		return c.iamOidcProvider()
 	})
 }
 
