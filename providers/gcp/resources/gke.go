@@ -987,15 +987,16 @@ func (g *mqlGcpProjectGkeServiceClusterNodepoolConfig) serviceAccount() (*mqlGcp
 		return nil, nil
 	}
 
-	res, err := NewResource(g.MqlRuntime, "gcp.project.iamService.serviceAccount", map[string]*llx.RawData{
-		"projectId": llx.StringData(projectId),
-		"email":     llx.StringData(email),
-	})
+	// Handles the "default" alias GKE reports for a pool without its own
+	// service account.
+	sa, err := resolveServiceAccountRef(g.MqlRuntime, email, projectId)
 	if err != nil {
 		return nil, err
 	}
-
-	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
+	if sa == nil {
+		g.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return sa, nil
 }
 
 func createMqlNodePool(runtime *plugin.Runtime, np *containerpb.NodePool, clusterId, projectId string) (plugin.Resource, error) {
