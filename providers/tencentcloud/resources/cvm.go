@@ -213,20 +213,7 @@ func (r *mqlTencentcloudCvmInstance) image() (*mqlTencentcloudCvmImage, error) {
 		r.Image.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	root, err := cvmRoot(r.MqlRuntime)
-	if err != nil {
-		return nil, err
-	}
-	// Custom images are in the cached list; public and marketplace images
-	// are read in batches for all instances of the region.
-	idx, err := root.imageIdx.get(root.GetImages(), func(i *mqlTencentcloudCvmImage) string { return i.ImageId.Data })
-	if err != nil {
-		log.Warn().Err(err).Str("image", r.cacheImageID).
-			Msg("tencentcloud> cannot list custom images, reading the instance's image directly")
-	} else if img, ok := idx[r.cacheImageID]; ok {
-		return img, nil
-	}
-	img, err := root.launchImage(r.Region.Data, r.cacheImageID, idx)
+	img, err := imageByID(r.MqlRuntime, r.Region.Data, r.cacheImageID)
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +223,25 @@ func (r *mqlTencentcloudCvmInstance) image() (*mqlTencentcloudCvmImage, error) {
 		return nil, nil
 	}
 	return img, nil
+}
+
+// imageByID resolves the image instances of a region are launched from. It
+// is nil for an image that no longer exists.
+func imageByID(runtime *plugin.Runtime, region, imageID string) (*mqlTencentcloudCvmImage, error) {
+	root, err := cvmRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	// Custom images are in the cached list; public and marketplace images
+	// are read in batches for all instances of the region.
+	idx, err := root.imageIdx.get(root.GetImages(), func(i *mqlTencentcloudCvmImage) string { return i.ImageId.Data })
+	if err != nil {
+		log.Warn().Err(err).Str("image", imageID).
+			Msg("tencentcloud> cannot list custom images, reading the image directly")
+	} else if img, ok := idx[imageID]; ok {
+		return img, nil
+	}
+	return root.launchImage(region, imageID, idx)
 }
 
 // launchImage returns an image an instance was launched from that is not in
@@ -356,15 +362,27 @@ func (r *mqlTencentcloudCvmInstance) disks() ([]any, error) {
 }
 
 func (r *mqlTencentcloudCvmInstance) camRole() (*mqlTencentcloudCamRole, error) {
-	if r.cacheCamRoleName == "" {
-		r.CamRole.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	root, err := cvmRoot(r.MqlRuntime)
+	role, err := camRoleByName(r.MqlRuntime, r.cacheCamRoleName)
 	if err != nil {
 		return nil, err
 	}
-	cam, err := camRoot(r.MqlRuntime)
+	if role == nil {
+		r.CamRole.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return role, nil
+}
+
+// camRoleByName resolves the CAM role an instance carries through the cached
+// role list. It is nil for no name and for a role the list does not hold.
+func camRoleByName(runtime *plugin.Runtime, name string) (*mqlTencentcloudCamRole, error) {
+	if name == "" {
+		return nil, nil
+	}
+	root, err := cvmRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	cam, err := camRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -372,19 +390,24 @@ func (r *mqlTencentcloudCvmInstance) camRole() (*mqlTencentcloudCamRole, error) 
 	if err != nil {
 		return nil, err
 	}
-	if role, ok := idx[r.cacheCamRoleName]; ok {
+	if role, ok := idx[name]; ok {
 		return role, nil
 	}
-	log.Debug().Str("role", r.cacheCamRoleName).Msg("tencentcloud> instance role not found in the role list")
-	r.CamRole.State = plugin.StateIsSet | plugin.StateIsNull
+	log.Debug().Str("role", name).Msg("tencentcloud> instance role not found in the role list")
 	return nil, nil
 }
 
 func (r *mqlTencentcloudCvmInstance) keyPairs() ([]any, error) {
-	if len(r.cacheKeyIDs) == 0 {
+	return keyPairsByID(r.MqlRuntime, r.cacheKeyIDs)
+}
+
+// keyPairsByID resolves key pair IDs through the cached key pair list. An ID
+// the list does not hold is left out.
+func keyPairsByID(runtime *plugin.Runtime, ids []string) ([]any, error) {
+	if len(ids) == 0 {
 		return []any{}, nil
 	}
-	root, err := cvmRoot(r.MqlRuntime)
+	root, err := cvmRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -392,14 +415,13 @@ func (r *mqlTencentcloudCvmInstance) keyPairs() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := make([]any, 0, len(r.cacheKeyIDs))
-	for _, id := range r.cacheKeyIDs {
+	res := make([]any, 0, len(ids))
+	for _, id := range ids {
 		if kp, ok := idx[id]; ok {
 			res = append(res, kp)
 			continue
 		}
-		log.Debug().Str("instance", r.InstanceId.Data).Str("keyPair", id).
-			Msg("tencentcloud> key pair of the instance not found in the key pair list")
+		log.Debug().Str("keyPair", id).Msg("tencentcloud> key pair not found in the key pair list")
 	}
 	return res, nil
 }

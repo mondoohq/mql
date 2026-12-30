@@ -1,6 +1,6 @@
 # Tencent Cloud Provider
 
-The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB and listeners), Kubernetes (TKE clusters and their API server endpoints), databases (TencentDB for MySQL and PostgreSQL), keys (KMS), audit logging (CloudAudit), and SSL certificates.
+The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB and listeners), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL), keys (KMS), audit logging (CloudAudit), and SSL certificates.
 
 ## Prerequisites
 
@@ -148,6 +148,12 @@ mql> tencentcloud.cos.buckets.where(acl != "private" || policyAllowsPublicAccess
 
 ```shell
 mql> tencentcloud.tke.clusters.where(clusterInternetEnabled && publicEndpointAllowedCidrs.length == 0) { clusterId name region }
+```
+
+**Kubernetes node pools whose nodes get a public IP address, or no security group**
+
+```shell
+mql> tencentcloud.tke.clusters { clusterId nodePools.where(publicIpAssigned || securityGroups.length == 0) { nodePoolId name } }
 ```
 
 **Databases with an internet address**

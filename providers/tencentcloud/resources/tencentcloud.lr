@@ -1173,7 +1173,8 @@ tencentcloud.tke {
 // protection, and whether the API server endpoint is exposed to the internet,
 // to which CIDR blocks, and behind which security group. Also exposes whether
 // audit logs and events are collected, whether secrets are encrypted at rest,
-// and the service account issuer and OIDC settings of the API server.
+// the service account issuer and OIDC settings of the API server, and the
+// node pools and worker nodes of the cluster.
 tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   // Cluster ID, for example cls-example1
   clusterId string
@@ -1274,6 +1275,187 @@ tencentcloud.tke.cluster @defaults("clusterId name clusterVersion region") {
   oidcProviderEnabled() bool
   // Client IDs of the CAM OIDC identity provider of the cluster
   oidcClientIds() []string
+  // Node pools of the cluster
+  //
+  // Node pools that scale CVM instances through an Auto Scaling group. Native
+  // node pools and virtual node pools are not listed.
+  nodePools() []tencentcloud.tke.nodePool
+  // Worker nodes of the cluster
+  //
+  // Control plane and etcd nodes of an independent cluster are not listed.
+  nodes() []tencentcloud.tke.node
+}
+
+// TKE node pool
+//
+// A node pool of a TKE cluster: its operating system and container runtime,
+// scaling limits, Kubernetes labels and taints, and the worker nodes in it.
+// Also exposes what the launch configuration gives every new node: security
+// groups, a public IP address and outbound bandwidth, SSH key pairs, CAM role,
+// instance types, system disk encryption, and whether user data is set. The
+// content of scripts and user data is not exposed.
+private tencentcloud.tke.nodePool @defaults("nodePoolId name state") {
+  // Node pool ID, for example np-example1
+  nodePoolId string
+  // Node pool name
+  name string
+  // ID of the cluster the node pool belongs to
+  clusterId string
+  // Region of the node pool
+  region string
+  // Lifecycle state of the node pool
+  //
+  // Values include creating, normal, updating, deleting, and deleted.
+  state string
+  // Operating system of the nodes, for example tlinux3.1x86_64
+  osName string
+  // Kind of the operating system image
+  //
+  // Values include GENERAL and DOCKER_CUSTOMIZE.
+  osCustomizeType string
+  // Image new nodes are launched from
+  //
+  // Null when the node pool names no image, or the image no longer exists.
+  image() tencentcloud.cvm.image
+  // Container runtime of the nodes, for example containerd
+  //
+  // Null when the node pool follows the runtime of the cluster.
+  containerRuntime string
+  // Version of the container runtime
+  //
+  // Null when the node pool follows the runtime of the cluster.
+  runtimeVersion string
+  // ID of the Auto Scaling group that adds and removes nodes
+  autoscalingGroupId string
+  // ID of the Auto Scaling launch configuration new nodes are created from
+  launchConfigurationId string
+  // Autoscaling state of the node pool, for example enabled or disabled
+  autoscalingStatus string
+  // Whether the cluster autoscaler adds and removes nodes of the node pool
+  //
+  // True when `autoscalingStatus` is enabled and false when it is disabled.
+  // Null for any other state.
+  autoscalingEnabled bool
+  // Lowest number of nodes the node pool scales in to
+  minNodeCount int
+  // Highest number of nodes the node pool scales out to
+  maxNodeCount int
+  // Number of nodes the node pool aims to hold
+  desiredNodeCount int
+  // Number of nodes that were added to the node pool by hand
+  manuallyAddedNodeCount int
+  // Number of nodes that the Auto Scaling group added to the node pool
+  autoscalingAddedNodeCount int
+  // Kubernetes labels set on the nodes
+  labels map[string]string
+  // Kubernetes taints set on the nodes
+  //
+  // Each entry holds key, value, and effect.
+  taints []dict
+  // Additional kubelet arguments of the nodes, each as name=value
+  kubeletExtraArgs []string
+  // Whether new nodes join the cluster unschedulable
+  unschedulable bool
+  // Whether the node pool is protected against deletion
+  deletionProtectionEnabled bool
+  // Whether a custom script runs when a node is set up
+  //
+  // True when the node pool holds a script that runs before or after the
+  // node is initialized. Only its presence is reported, never its content.
+  hasUserScript bool
+  // Tags on the node pool
+  tags map[string]string
+  // Security groups bound to new nodes
+  //
+  // Empty for a launch configuration without a security group. Null when the
+  // launch configuration cannot be found.
+  securityGroups() []tencentcloud.vpc.securityGroup
+  // Whether new nodes get a public IPv4 address
+  //
+  // Null when the launch configuration does not say, or cannot be found.
+  publicIpAssigned() bool
+  // Maximum outbound public bandwidth of new nodes in Mbps
+  //
+  // Null when the launch configuration does not say, or cannot be found.
+  internetMaxBandwidthOut() int
+  // SSH key pairs bound to new nodes
+  //
+  // Empty for nodes that are logged in to with a password only. Null when the
+  // launch configuration cannot be found.
+  keyPairs() []tencentcloud.cvm.keyPair
+  // CAM role new nodes carry, whose temporary credentials they can fetch from the metadata service
+  //
+  // Null when the launch configuration names no role, or cannot be found.
+  camRole() tencentcloud.cam.role
+  // Instance types new nodes are launched with, for example S5.MEDIUM4
+  //
+  // Null when the launch configuration cannot be found.
+  instanceTypes() []string
+  // Whether the system disk of new nodes is encrypted
+  //
+  // Null when the launch configuration does not say, or cannot be found.
+  systemDiskEncrypted() bool
+  // Whether the host security agent is installed on new nodes
+  //
+  // Null when the launch configuration does not say, or cannot be found.
+  securityServiceEnabled() bool
+  // Whether the monitoring agent is installed on new nodes
+  //
+  // Null when the launch configuration does not say, or cannot be found.
+  monitorServiceEnabled() bool
+  // Whether user data is set on new nodes
+  //
+  // User data is passed to a node at launch and often holds a startup script.
+  // Only its presence is reported, never its content. Null when the launch
+  // configuration cannot be found.
+  hasUserData() bool
+  // Worker nodes in the node pool
+  nodes() []tencentcloud.tke.node
+}
+
+// TKE worker node
+//
+// A worker node of a TKE cluster: its role, state, failure reason, drain
+// status, the CVM instance behind it, and the node pool it belongs to.
+private tencentcloud.tke.node @defaults("instanceId role state") {
+  // Instance ID of the node, for example ins-example1
+  instanceId string
+  // ID of the cluster the node belongs to
+  clusterId string
+  // Region of the node
+  region string
+  // Role of the node in the cluster
+  //
+  // Values include WORKER, MASTER, ETCD, MASTER_ETCD, and ALL.
+  role string
+  // State of the node
+  //
+  // Values include running, initializing, and failed.
+  state string
+  // Reason the node failed or is still being initialized
+  //
+  // Null for a node that reports no reason.
+  failureReason string
+  // Drain status of the node
+  //
+  // Null for a node that reports no drain status.
+  drainStatus string
+  // Private IPv4 address of the node
+  privateIpAddress string
+  // Time the node was added to the cluster
+  createdAt time
+  // ID of the Auto Scaling group that created the node
+  //
+  // Null for a node that no Auto Scaling group created.
+  autoscalingGroupId string
+  // CVM instance behind the node
+  //
+  // Null when the instance is not in the regions in scope.
+  instance() tencentcloud.cvm.instance
+  // Node pool the node belongs to
+  //
+  // Null for a node outside any node pool.
+  nodePool() tencentcloud.tke.nodePool
 }
 
 // TencentDB for MySQL
