@@ -68,6 +68,7 @@ const (
 	ResourceOpenstackObjectstorageContainer             string = "openstack.objectstorage.container"
 	ResourceOpenstackObjectstorageObject                string = "openstack.objectstorage.object"
 	ResourceOpenstackDnsZone                            string = "openstack.dns.zone"
+	ResourceOpenstackDnsZoneShare                       string = "openstack.dns.zone.share"
 	ResourceOpenstackDnsRecordset                       string = "openstack.dns.recordset"
 	ResourceOpenstackComputeHypervisor                  string = "openstack.compute.hypervisor"
 	ResourceOpenstackComputeService                     string = "openstack.compute.service"
@@ -333,6 +334,10 @@ func init() {
 		"openstack.dns.zone": {
 			Init:   initOpenstackDnsZone,
 			Create: createOpenstackDnsZone,
+		},
+		"openstack.dns.zone.share": {
+			// to override args, implement: initOpenstackDnsZoneShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackDnsZoneShare,
 		},
 		"openstack.dns.recordset": {
 			Init:   initOpenstackDnsRecordset,
@@ -984,6 +989,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.domain.projects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDomain).GetProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
+	},
+	"openstack.domain.passwordRegex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetPasswordRegex()).ToDataRes(types.String)
+	},
+	"openstack.domain.passwordRegexDescription": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDomain).GetPasswordRegexDescription()).ToDataRes(types.String)
 	},
 	"openstack.group.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackGroup).GetId()).ToDataRes(types.String)
@@ -3024,6 +3035,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.dns.zone.recordsets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDnsZone).GetRecordsets()).ToDataRes(types.Array(types.Resource("openstack.dns.recordset")))
+	},
+	"openstack.dns.zone.shared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZone).GetShared()).ToDataRes(types.Bool)
+	},
+	"openstack.dns.zone.shares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZone).GetShares()).ToDataRes(types.Array(types.Resource("openstack.dns.zone.share")))
+	},
+	"openstack.dns.zone.share.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetId()).ToDataRes(types.String)
+	},
+	"openstack.dns.zone.share.targetProjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetTargetProjectId()).ToDataRes(types.String)
+	},
+	"openstack.dns.zone.share.targetProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetTargetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.dns.zone.share.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackDnsZoneShare).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"openstack.dns.recordset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackDnsRecordset).GetId()).ToDataRes(types.String)
@@ -5285,6 +5314,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.domain.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDomain).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.passwordRegex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).PasswordRegex, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.domain.passwordRegexDescription": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDomain).PasswordRegexDescription, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openstack.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8193,6 +8230,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.dns.zone.recordsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackDnsZone).Recordsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.shared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZone).Shared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.shares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZone).Shares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.dns.zone.share.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.targetProjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).TargetProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.targetProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).TargetProject, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.dns.zone.share.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackDnsZoneShare).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"openstack.dns.recordset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12637,13 +12702,15 @@ func (c *mqlOpenstackRole) GetDomain() *plugin.TValue[*mqlOpenstackDomain] {
 type mqlOpenstackDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenstackDomainInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Description plugin.TValue[string]
-	Enabled     plugin.TValue[bool]
-	Groups      plugin.TValue[[]any]
-	Projects    plugin.TValue[[]any]
+	mqlOpenstackDomainInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	Groups                   plugin.TValue[[]any]
+	Projects                 plugin.TValue[[]any]
+	PasswordRegex            plugin.TValue[string]
+	PasswordRegexDescription plugin.TValue[string]
 }
 
 // createOpenstackDomain creates a new instance of this resource
@@ -12728,6 +12795,18 @@ func (c *mqlOpenstackDomain) GetProjects() *plugin.TValue[[]any] {
 		}
 
 		return c.projects()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetPasswordRegex() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PasswordRegex, func() (string, error) {
+		return c.passwordRegex()
+	})
+}
+
+func (c *mqlOpenstackDomain) GetPasswordRegexDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PasswordRegexDescription, func() (string, error) {
+		return c.passwordRegexDescription()
 	})
 }
 
@@ -19976,6 +20055,8 @@ type mqlOpenstackDnsZone struct {
 	TransferredAt plugin.TValue[*time.Time]
 	Project       plugin.TValue[*mqlOpenstackProject]
 	Recordsets    plugin.TValue[[]any]
+	Shared        plugin.TValue[bool]
+	Shares        plugin.TValue[[]any]
 }
 
 // createOpenstackDnsZone creates a new instance of this resource
@@ -20097,6 +20178,102 @@ func (c *mqlOpenstackDnsZone) GetRecordsets() *plugin.TValue[[]any] {
 
 		return c.recordsets()
 	})
+}
+
+func (c *mqlOpenstackDnsZone) GetShared() *plugin.TValue[bool] {
+	return &c.Shared
+}
+
+func (c *mqlOpenstackDnsZone) GetShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Shares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.dns.zone", c.__id, "shares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shares()
+	})
+}
+
+// mqlOpenstackDnsZoneShare for the openstack.dns.zone.share resource
+type mqlOpenstackDnsZoneShare struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackDnsZoneShareInternal it will be used here
+	Id              plugin.TValue[string]
+	TargetProjectId plugin.TValue[string]
+	TargetProject   plugin.TValue[*mqlOpenstackProject]
+	CreatedAt       plugin.TValue[*time.Time]
+}
+
+// createOpenstackDnsZoneShare creates a new instance of this resource
+func createOpenstackDnsZoneShare(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackDnsZoneShare{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.dns.zone.share", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackDnsZoneShare) MqlName() string {
+	return "openstack.dns.zone.share"
+}
+
+func (c *mqlOpenstackDnsZoneShare) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetTargetProjectId() *plugin.TValue[string] {
+	return &c.TargetProjectId
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetTargetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.TargetProject, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.dns.zone.share", c.__id, "targetProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.targetProject()
+	})
+}
+
+func (c *mqlOpenstackDnsZoneShare) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlOpenstackDnsRecordset for the openstack.dns.recordset resource

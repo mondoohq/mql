@@ -356,6 +356,19 @@ private openstack.domain @defaults("id name enabled") {
   groups() []openstack.group
   // Projects in this domain
   projects() []openstack.project
+  // Regular expression that new passwords must match (Keystone option `password_regex` of the `security_compliance` group)
+  //
+  // Null when the deployment sets no password strength requirement. Keystone
+  // serves the value only for the default domain, to any authenticated user,
+  // and refuses the request for every other domain. The other options of the
+  // group, such as the lockout threshold and the password expiry, are not
+  // readable through the Keystone API.
+  passwordRegex() string
+  // Description of the password requirements in plain language (Keystone option `password_regex_description`)
+  //
+  // Null when the deployment sets none. Keystone serves the value only for the
+  // default domain and refuses the request for every other domain.
+  passwordRegexDescription() string
 }
 
 // OpenStack Keystone group
@@ -2478,6 +2491,39 @@ private openstack.dns.zone @defaults("id name type ttl status") {
   project() openstack.project
   // Recordsets in this zone
   recordsets() []openstack.dns.recordset
+  // Whether the zone is shared with at least one other project (Designate `shared`)
+  //
+  // Null when the cloud does not report the attribute, which Designate added
+  // together with shared zones in 2023.1.
+  shared bool
+  // Projects this zone is shared with
+  //
+  // A project the zone is shared with can create and manage its own recordsets
+  // in the zone. Empty when the zone is not shared, and on a cloud whose
+  // Designate has no shared zones.
+  shares() []openstack.dns.zone.share
+}
+
+// OpenStack Designate shared zone
+//
+// A grant that shares one DNS zone with one other project, which can then
+// create and manage its own recordsets in the zone. Audit the shares of a zone
+// to see which projects besides the owner can publish names under it:
+// targetProject is the project the zone is shared with, and createdAt tells
+// when the share was made.
+private openstack.dns.zone.share @defaults("id targetProjectId") {
+  // Share ID (UUID)
+  id string
+  // ID of the project the zone is shared with
+  //
+  // The only handle on the project when the credentials cannot read it, which
+  // is the usual case for a project other than the scoped one. Prefer
+  // targetProject when it resolves.
+  targetProjectId string
+  // Project the zone is shared with; null when the credentials cannot read that project
+  targetProject() openstack.project
+  // Creation timestamp
+  createdAt time
 }
 
 // OpenStack Designate DNS recordset (one or more records sharing a name and type)

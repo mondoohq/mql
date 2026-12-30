@@ -515,6 +515,13 @@ openstack.dns.zone.name 13.0.1
 openstack.dns.zone.project 13.0.1
 openstack.dns.zone.recordsets 13.0.1
 openstack.dns.zone.serial 13.0.1
+openstack.dns.zone.share 14.3.1
+openstack.dns.zone.share.createdAt 14.3.1
+openstack.dns.zone.share.id 14.3.1
+openstack.dns.zone.share.targetProject 14.3.1
+openstack.dns.zone.share.targetProjectId 14.3.1
+openstack.dns.zone.shared 14.3.1
+openstack.dns.zone.shares 14.3.1
 openstack.dns.zone.status 13.0.1
 openstack.dns.zone.transferredAt 13.0.1
 openstack.dns.zone.ttl 13.0.1
@@ -530,6 +537,8 @@ openstack.domain.enabled 13.0.1
 openstack.domain.groups 13.0.1
 openstack.domain.id 13.0.1
 openstack.domain.name 13.0.1
+openstack.domain.passwordRegex 14.3.1
+openstack.domain.passwordRegexDescription 14.3.1
 openstack.domain.projects 14.1.4
 openstack.domains 13.0.1
 openstack.ec2Credential 13.1.4
