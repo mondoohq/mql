@@ -125,15 +125,20 @@ func (r *mqlOpenstackDnsZoneShare) targetProject() (*mqlOpenstackProject, error)
 	if err != nil {
 		return nil, err
 	}
+	scoped := id == conn(r.MqlRuntime).ProjectID()
 	list := root.(*mqlOpenstack).GetProjects()
-	if list.Error != nil {
+	if list.Error != nil && !scoped {
+		// A list that could not be read says nothing about another project,
+		// so the refusal is returned, not a null.
 		return nil, list.Error
 	}
-	if p := listedProject(list.Data, id); p != nil {
-		return p, nil
-	}
-	if id != conn(r.MqlRuntime).ProjectID() {
-		return null()
+	if list.Error == nil {
+		if p := listedProject(list.Data, id); p != nil {
+			return p, nil
+		}
+		if !scoped {
+			return null()
+		}
 	}
 	res, err := NewResource(r.MqlRuntime, "openstack.project", map[string]*llx.RawData{
 		"id": llx.StringData(id),
