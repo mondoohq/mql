@@ -45,6 +45,8 @@ const (
 	ResourceOpenstackKeymanagerContainer                string = "openstack.keymanager.container"
 	ResourceOpenstackKeymanagerOrder                    string = "openstack.keymanager.order"
 	ResourceOpenstackOctaviaLoadBalancer                string = "openstack.octavia.loadBalancer"
+	ResourceOpenstackOctaviaFlavor                      string = "openstack.octavia.flavor"
+	ResourceOpenstackOctaviaFlavorProfile               string = "openstack.octavia.flavorProfile"
 	ResourceOpenstackOctaviaLoadBalancerExposure        string = "openstack.octavia.loadBalancer.exposure"
 	ResourceOpenstackOctaviaListener                    string = "openstack.octavia.listener"
 	ResourceOpenstackOctaviaPool                        string = "openstack.octavia.pool"
@@ -248,6 +250,14 @@ func init() {
 		"openstack.octavia.loadBalancer": {
 			Init:   initOpenstackOctaviaLoadBalancer,
 			Create: createOpenstackOctaviaLoadBalancer,
+		},
+		"openstack.octavia.flavor": {
+			// to override args, implement: initOpenstackOctaviaFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOctaviaFlavor,
+		},
+		"openstack.octavia.flavorProfile": {
+			// to override args, implement: initOpenstackOctaviaFlavorProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOctaviaFlavorProfile,
 		},
 		"openstack.octavia.loadBalancer.exposure": {
 			// to override args, implement: initOpenstackOctaviaLoadBalancerExposure(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -836,6 +846,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.amphorae": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetAmphorae()).ToDataRes(types.Array(types.Resource("openstack.octavia.amphora")))
+	},
+	"openstack.loadBalancerFlavors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetLoadBalancerFlavors()).ToDataRes(types.Array(types.Resource("openstack.octavia.flavor")))
+	},
+	"openstack.loadBalancerFlavorProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetLoadBalancerFlavorProfiles()).ToDataRes(types.Array(types.Resource("openstack.octavia.flavorProfile")))
 	},
 	"openstack.subnetPools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetSubnetPools()).ToDataRes(types.Array(types.Resource("openstack.subnetPool")))
@@ -2112,6 +2128,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.octavia.loadBalancer.vipSubnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipSubnet()).ToDataRes(types.Resource("openstack.subnet"))
 	},
+	"openstack.octavia.loadBalancer.vipQosPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipQosPolicy()).ToDataRes(types.Resource("openstack.qosPolicy"))
+	},
+	"openstack.octavia.loadBalancer.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetFlavor()).ToDataRes(types.Resource("openstack.octavia.flavor"))
+	},
 	"openstack.octavia.loadBalancer.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetListeners()).ToDataRes(types.Array(types.Resource("openstack.octavia.listener")))
 	},
@@ -2126,6 +2148,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.octavia.loadBalancer.vipSecurityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancer).GetVipSecurityGroups()).ToDataRes(types.Array(types.Resource("openstack.securityGroup")))
+	},
+	"openstack.octavia.flavor.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetId()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavor.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"openstack.octavia.flavor.profile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavor).GetProfile()).ToDataRes(types.Resource("openstack.octavia.flavorProfile"))
+	},
+	"openstack.octavia.flavorProfile.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetId()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.providerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetProviderName()).ToDataRes(types.String)
+	},
+	"openstack.octavia.flavorProfile.flavorData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaFlavorProfile).GetFlavorData()).ToDataRes(types.Dict)
 	},
 	"openstack.octavia.loadBalancer.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaLoadBalancerExposure).GetInternetReachable()).ToDataRes(types.Bool)
@@ -2162,6 +2211,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.octavia.listener.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaListener).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"openstack.octavia.listener.operatingStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOctaviaListener).GetOperatingStatus()).ToDataRes(types.String)
 	},
 	"openstack.octavia.listener.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackOctaviaListener).GetTlsCiphers()).ToDataRes(types.String)
@@ -5284,6 +5336,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Amphorae, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.loadBalancerFlavors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).LoadBalancerFlavors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.loadBalancerFlavorProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).LoadBalancerFlavorProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.subnetPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).SubnetPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -7096,6 +7156,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackOctaviaLoadBalancer).VipSubnet, ok = plugin.RawToTValue[*mqlOpenstackSubnet](v.Value, v.Error)
 		return
 	},
+	"openstack.octavia.loadBalancer.vipQosPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaLoadBalancer).VipQosPolicy, ok = plugin.RawToTValue[*mqlOpenstackQosPolicy](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.loadBalancer.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaLoadBalancer).Flavor, ok = plugin.RawToTValue[*mqlOpenstackOctaviaFlavor](v.Value, v.Error)
+		return
+	},
 	"openstack.octavia.loadBalancer.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaLoadBalancer).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -7114,6 +7182,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.octavia.loadBalancer.vipSecurityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaLoadBalancer).VipSecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.octavia.flavor.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavor.profile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavor).Profile, ok = plugin.RawToTValue[*mqlOpenstackOctaviaFlavorProfile](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.octavia.flavorProfile.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.providerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).ProviderName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.flavorProfile.flavorData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaFlavorProfile).FlavorData, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"openstack.octavia.loadBalancer.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7170,6 +7282,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.octavia.listener.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackOctaviaListener).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.octavia.listener.operatingStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOctaviaListener).OperatingStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openstack.octavia.listener.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11388,6 +11504,8 @@ type mqlOpenstack struct {
 	HealthMonitors                           plugin.TValue[[]any]
 	L7Policies                               plugin.TValue[[]any]
 	Amphorae                                 plugin.TValue[[]any]
+	LoadBalancerFlavors                      plugin.TValue[[]any]
+	LoadBalancerFlavorProfiles               plugin.TValue[[]any]
 	SubnetPools                              plugin.TValue[[]any]
 	AddressScopes                            plugin.TValue[[]any]
 	QosPolicies                              plugin.TValue[[]any]
@@ -12409,6 +12527,38 @@ func (c *mqlOpenstack) GetAmphorae() *plugin.TValue[[]any] {
 		}
 
 		return c.amphorae()
+	})
+}
+
+func (c *mqlOpenstack) GetLoadBalancerFlavors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancerFlavors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "loadBalancerFlavors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancerFlavors()
+	})
+}
+
+func (c *mqlOpenstack) GetLoadBalancerFlavorProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LoadBalancerFlavorProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "loadBalancerFlavorProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.loadBalancerFlavorProfiles()
 	})
 }
 
@@ -17198,6 +17348,8 @@ type mqlOpenstackOctaviaLoadBalancer struct {
 	VipPort            plugin.TValue[*mqlOpenstackPort]
 	VipNetwork         plugin.TValue[*mqlOpenstackNetwork]
 	VipSubnet          plugin.TValue[*mqlOpenstackSubnet]
+	VipQosPolicy       plugin.TValue[*mqlOpenstackQosPolicy]
+	Flavor             plugin.TValue[*mqlOpenstackOctaviaFlavor]
 	Listeners          plugin.TValue[[]any]
 	Pools              plugin.TValue[[]any]
 	EnforcesTls        plugin.TValue[bool]
@@ -17362,6 +17514,38 @@ func (c *mqlOpenstackOctaviaLoadBalancer) GetVipSubnet() *plugin.TValue[*mqlOpen
 	})
 }
 
+func (c *mqlOpenstackOctaviaLoadBalancer) GetVipQosPolicy() *plugin.TValue[*mqlOpenstackQosPolicy] {
+	return plugin.GetOrCompute[*mqlOpenstackQosPolicy](&c.VipQosPolicy, func() (*mqlOpenstackQosPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.loadBalancer", c.__id, "vipQosPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackQosPolicy), nil
+			}
+		}
+
+		return c.vipQosPolicy()
+	})
+}
+
+func (c *mqlOpenstackOctaviaLoadBalancer) GetFlavor() *plugin.TValue[*mqlOpenstackOctaviaFlavor] {
+	return plugin.GetOrCompute[*mqlOpenstackOctaviaFlavor](&c.Flavor, func() (*mqlOpenstackOctaviaFlavor, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.loadBalancer", c.__id, "flavor")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOctaviaFlavor), nil
+			}
+		}
+
+		return c.flavor()
+	})
+}
+
 func (c *mqlOpenstackOctaviaLoadBalancer) GetListeners() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -17429,6 +17613,153 @@ func (c *mqlOpenstackOctaviaLoadBalancer) GetVipSecurityGroups() *plugin.TValue[
 		}
 
 		return c.vipSecurityGroups()
+	})
+}
+
+// mqlOpenstackOctaviaFlavor for the openstack.octavia.flavor resource
+type mqlOpenstackOctaviaFlavor struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOctaviaFlavorInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Profile     plugin.TValue[*mqlOpenstackOctaviaFlavorProfile]
+}
+
+// createOpenstackOctaviaFlavor creates a new instance of this resource
+func createOpenstackOctaviaFlavor(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOctaviaFlavor{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.octavia.flavor", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOctaviaFlavor) MqlName() string {
+	return "openstack.octavia.flavor"
+}
+
+func (c *mqlOpenstackOctaviaFlavor) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOpenstackOctaviaFlavor) GetProfile() *plugin.TValue[*mqlOpenstackOctaviaFlavorProfile] {
+	return plugin.GetOrCompute[*mqlOpenstackOctaviaFlavorProfile](&c.Profile, func() (*mqlOpenstackOctaviaFlavorProfile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.octavia.flavor", c.__id, "profile")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOctaviaFlavorProfile), nil
+			}
+		}
+
+		return c.profile()
+	})
+}
+
+// mqlOpenstackOctaviaFlavorProfile for the openstack.octavia.flavorProfile resource
+type mqlOpenstackOctaviaFlavorProfile struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOctaviaFlavorProfileInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	ProviderName plugin.TValue[string]
+	FlavorData   plugin.TValue[any]
+}
+
+// createOpenstackOctaviaFlavorProfile creates a new instance of this resource
+func createOpenstackOctaviaFlavorProfile(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOctaviaFlavorProfile{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.octavia.flavorProfile", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) MqlName() string {
+	return "openstack.octavia.flavorProfile"
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetProviderName() *plugin.TValue[string] {
+	return &c.ProviderName
+}
+
+func (c *mqlOpenstackOctaviaFlavorProfile) GetFlavorData() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.FlavorData, func() (any, error) {
+		return c.flavorData()
 	})
 }
 
@@ -17504,6 +17835,7 @@ type mqlOpenstackOctaviaListener struct {
 	ProtocolPort          plugin.TValue[int64]
 	ConnectionLimit       plugin.TValue[int64]
 	ProvisioningStatus    plugin.TValue[string]
+	OperatingStatus       plugin.TValue[string]
 	TlsCiphers            plugin.TValue[string]
 	TlsVersions           plugin.TValue[[]any]
 	AlpnProtocols         plugin.TValue[[]any]
@@ -17601,6 +17933,10 @@ func (c *mqlOpenstackOctaviaListener) GetConnectionLimit() *plugin.TValue[int64]
 
 func (c *mqlOpenstackOctaviaListener) GetProvisioningStatus() *plugin.TValue[string] {
 	return &c.ProvisioningStatus
+}
+
+func (c *mqlOpenstackOctaviaListener) GetOperatingStatus() *plugin.TValue[string] {
+	return &c.OperatingStatus
 }
 
 func (c *mqlOpenstackOctaviaListener) GetTlsCiphers() *plugin.TValue[string] {

@@ -57,7 +57,7 @@ Seven OpenStack services across 34 resources:
 - **Networking (Neutron v2)** — networks, subnets, routers, ports, floating IPs, security groups (with rules), subnet pools, QoS policies, trunks, FWaaS v2 (groups, policies, rules)
 - **Block Storage (Cinder v3)** — volumes, snapshots
 - **Key Manager (Barbican v1)** — secrets, containers, orders
-- **Load Balancer (Octavia v2)** — load balancers, listeners, pools, members, health monitors, L7 policies, L7 rules
+- **Load Balancer (Octavia v2)** — load balancers, listeners, pools, members, health monitors, L7 policies, L7 rules, amphorae, flavors, flavor profiles
 
 ## Asset URL
 
