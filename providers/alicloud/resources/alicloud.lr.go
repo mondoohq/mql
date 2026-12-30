@@ -3752,6 +3752,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.oss.bucket.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOssBucket).GetPolicy()).ToDataRes(types.String)
 	},
+	"alicloud.oss.bucket.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucket).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("alicloud.ram.policy.statement")))
+	},
+	"alicloud.oss.bucket.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucket).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"alicloud.oss.bucket.externalPrincipals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudOssBucket).GetExternalPrincipals()).ToDataRes(types.Array(types.String))
+	},
 	"alicloud.oss.bucket.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudOssBucket).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -14744,6 +14753,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.oss.bucket.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudOssBucket).Policy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucket).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucket).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.oss.bucket.externalPrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudOssBucket).ExternalPrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.oss.bucket.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33272,6 +33293,9 @@ type mqlAlicloudOssBucket struct {
 	KmsKey                   plugin.TValue[*mqlAlicloudKmsKey]
 	Logging                  plugin.TValue[any]
 	Policy                   plugin.TValue[string]
+	PolicyStatements         plugin.TValue[[]any]
+	HasWildcardPolicy        plugin.TValue[bool]
+	ExternalPrincipals       plugin.TValue[[]any]
 	Tags                     plugin.TValue[map[string]any]
 	PublicAccessBlock        plugin.TValue[any]
 	BucketInfo               plugin.TValue[any]
@@ -33442,6 +33466,34 @@ func (c *mqlAlicloudOssBucket) GetLogging() *plugin.TValue[any] {
 func (c *mqlAlicloudOssBucket) GetPolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Policy, func() (string, error) {
 		return c.policy()
+	})
+}
+
+func (c *mqlAlicloudOssBucket) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.oss.bucket", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAlicloudOssBucket) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAlicloudOssBucket) GetExternalPrincipals() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalPrincipals, func() ([]any, error) {
+		return c.externalPrincipals()
 	})
 }
 
