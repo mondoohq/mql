@@ -73,7 +73,7 @@ func (r *Runtime) bindToEdges(ctx context.Context, edges []*inventory.AssetRelat
 		}
 		for _, edge := range edges {
 			if v.MqlName() == edge.ResourceType && v.MqlID() == edge.ResourceId {
-				return llx.BindResource(v, &relatedRuntime{parent: r, ctx: ctx, edge: edge})
+				return llx.BindResource(v, r.edgeRuntime(ctx, edge))
 			}
 		}
 		return v
@@ -181,6 +181,14 @@ func assetIdentity(a *inventory.Asset) string {
 	return strings.Join(a.PlatformIds, "\x00")
 }
 
+// edgeRuntime is the runtime that answers the resource a relationship points
+// at, connected on first use.
+func (r *Runtime) edgeRuntime(ctx context.Context, edge *inventory.AssetRelationship) *relatedRuntime {
+	return &relatedRuntime{parent: r, ctx: ctx, connect: func() (*Runtime, error) {
+		return r.runtimeForEdge(edge)
+	}}
+}
+
 // relatedRuntime answers the fields of a resource on another asset. It
 // connects that asset the first time a field is read, not when the field that
 // returned the resource was read: comparing the value with null, or not
@@ -189,9 +197,9 @@ func assetIdentity(a *inventory.Asset) string {
 // connects is owned and cached by the parent, like every runtime reached
 // through an `asset<root>` value.
 type relatedRuntime struct {
-	parent *Runtime
-	ctx    context.Context
-	edge   *inventory.AssetRelationship
+	parent  *Runtime
+	ctx     context.Context
+	connect func() (*Runtime, error)
 }
 
 var (
@@ -201,7 +209,7 @@ var (
 )
 
 func (p *relatedRuntime) target() (llx.Runtime, error) {
-	sub, err := p.parent.runtimeForEdge(p.edge)
+	sub, err := p.connect()
 	if err != nil {
 		return nil, err
 	}
@@ -279,5 +287,132 @@ func (p *relatedRuntime) ResolveAssetRoot(v *llx.AssetValue, root string) (llx.R
 }
 
 func (p *relatedRuntime) WithContext(ctx context.Context) llx.Runtime {
-	return &relatedRuntime{parent: p.parent, ctx: ctx, edge: p.edge}
+	return &relatedRuntime{parent: p.parent, ctx: ctx, connect: p.connect}
+}
+
+// The other end of a relationship.
+//
+// Each pair of resource types carries at most one relationship, so the pair
+// identifies it. A field of the resource a relationship points at can list the
+// resources of the type the relationship starts from, on other assets, whose
+// stored relationship points at this resource. Nothing is stored for it, and
+// nothing in the schema ties it to the forward field: the field's provider
+// says, in its implementation, that the field is this list
+// (plugin.RelatedSources), and names the type it starts from.
+//
+// Only the runtime can answer it, because the records are on the other
+// assets, and only from the records it can reach:
+//
+//   - the assets that reached this one, through the chain of runtimes that
+//     resolved into it;
+//   - the assets of the recording.
+
+// relatedSource is one resource on another asset whose relationship points at
+// a resource of this asset.
+type relatedSource struct {
+	asset   *inventory.Asset
+	id      string
+	runtime *relatedRuntime
+}
+
+// relatedSources answers a field whose provider asked for the resources of
+// type source, on other assets, whose stored relationship points at the
+// resource the field is read on. It is null where no other asset's records
+// are reachable, an empty list where they are and none points here, and the
+// list of those resources otherwise, each bound to its asset's runtime.
+func (r *Runtime) relatedSources(ctx context.Context, resource llx.Resource, source string) any {
+	if !r.reachesOtherAssets() {
+		return nil
+	}
+	self := r.asset()
+	if self == nil {
+		return nil
+	}
+
+	sources := r.sourcesPointingAt(ctx, source, resource.MqlName(), resource.MqlID(), self)
+	res := make([]any, len(sources))
+	for i, src := range sources {
+		res[i] = llx.BindResource(&llx.MockResource{Name: source, ID: src.id}, src.runtime)
+	}
+	return res
+}
+
+// reachesOtherAssets reports whether the records of any other asset can be
+// read from this runtime: it was reached from another asset, or its recording
+// holds more than one asset.
+func (r *Runtime) reachesOtherAssets() bool {
+	r.mu.Lock()
+	from := r.resolvedFrom
+	r.mu.Unlock()
+	if from != nil {
+		return true
+	}
+	multi, ok := r.Recording().(recording.MultiAsset)
+	return ok && len(multi.GetAssetRecordings()) > 1
+}
+
+// sourcesPointingAt finds the resources of type source, on the assets whose
+// records are reachable from this runtime, whose relationship points at the
+// resource (targetType, targetID) of self.
+func (r *Runtime) sourcesPointingAt(ctx context.Context, source string, targetType string, targetID string, self *inventory.Asset) []relatedSource {
+	var res []relatedSource
+	seen := func(a *inventory.Asset) bool {
+		for _, src := range res {
+			if sameAsset(src.asset, a) {
+				return true
+			}
+		}
+		return false
+	}
+	pointsHere := func(a *inventory.Asset) []string {
+		var ids []string
+		for _, rel := range a.GetRelationships() {
+			if rel == nil || !rel.Traversable() || rel.FromResourceType != source || rel.FromResourceId == "" ||
+				rel.ResourceType != targetType || rel.ResourceId != targetID || !sameAsset(rel.Asset, self) {
+				continue
+			}
+			ids = append(ids, rel.FromResourceId)
+		}
+		return ids
+	}
+
+	// The assets that reached this one. Their runtimes are connected already.
+	r.mu.Lock()
+	from := r.resolvedFrom
+	r.mu.Unlock()
+	for depth := 0; from != nil && depth < maxAssetResolveDepth; depth++ {
+		if a := from.asset(); a != nil && !sameAsset(a, self) && !seen(a) {
+			rt := from
+			for _, id := range pointsHere(a) {
+				res = append(res, relatedSource{asset: a, id: id, runtime: &relatedRuntime{
+					parent: r, ctx: ctx, connect: func() (*Runtime, error) { return rt, nil },
+				}})
+			}
+		}
+		from.mu.Lock()
+		next := from.resolvedFrom
+		from.mu.Unlock()
+		from = next
+	}
+
+	// The assets of the recording, connected to their recorded data on first
+	// use.
+	if multi, ok := r.Recording().(recording.MultiAsset); ok {
+		for _, candidate := range multi.GetAssetRecordings() {
+			if candidate == nil || candidate.Asset == nil || sameAsset(candidate.Asset, self) || seen(candidate.Asset) {
+				continue
+			}
+			a := candidate.Asset
+			for _, id := range pointsHere(a) {
+				res = append(res, relatedSource{asset: a, id: id, runtime: &relatedRuntime{
+					parent: r, ctx: ctx, connect: func() (*Runtime, error) {
+						return r.connectedRuntime("\x00source\x00"+assetIdentity(a), assetLabel(a), func() (*inventory.Asset, error) {
+							return mockConnected(a), nil
+						})
+					},
+				}})
+			}
+		}
+	}
+	return res
 }
