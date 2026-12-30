@@ -322,7 +322,7 @@ func ResolveSystemPkgManagers(conn shared.Connection) ([]OperatingSystemPkgManag
 		}
 		pms = append(pms, pm)
 	case asset.Platform.Name == "solaris":
-		pms = append(pms, &SolarisPkgManager{conn: conn})
+		pms = append(pms, &SolarisPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "cos":
 		pms = append(pms, &CosPkgManager{conn: conn, platform: asset.Platform})
 	case asset.Platform.Name == "freebsd" || asset.Platform.Name == "dragonflybsd": // both use pkg cli
