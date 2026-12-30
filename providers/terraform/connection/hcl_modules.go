@@ -154,7 +154,8 @@ type moduleDirFacts struct {
 // isRootModuleDir decides whether a directory of configuration files is a root
 // module. Terraform and OpenTofu have no marker for one: any module can be run
 // as a root. A module that another module of the scan calls is taken to be a
-// module, unless it declares a backend, which only a root module uses.
+// module, unless it declares where its state is stored (a backend, cloud or
+// state_store block), which only a root module uses.
 func isRootModuleDir(f moduleDirFacts) bool {
 	return !f.Called || f.HasBackend
 }
@@ -454,7 +455,7 @@ func checkDataBlocks(check *hcl.Block) []*hcl.Block {
 }
 
 // declaresBackend reports whether a module's terraform blocks say where its
-// state is stored.
+// state is stored: a backend, cloud or state_store block.
 func declaresBackend(files map[string]*hcl.File) bool {
 	for _, b := range topLevelBlocks(files, "terraform") {
 		content, _, _ := b.Body.PartialContent(TerraformSettingsSchema)

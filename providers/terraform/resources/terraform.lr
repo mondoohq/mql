@@ -50,8 +50,9 @@ terraform @root {
   // resources, may change. Each directory Terraform or OpenTofu can be run in,
   // with the module calls it makes and the resource and data blocks it
   // applies, sorted by directory. By default a directory is a root module when
-  // no module call in the scanned directory names it, or when it declares a
-  // backend. That choice is wrong when a root module is also called as a
+  // no module call in the scanned directory names it, or when it declares
+  // where its state is stored with a `backend`, `cloud` or `state_store`
+  // block. That choice is wrong when a root module is also called as a
   // module, for example by a test directory that applies `live/staging`, or
   // when a module is not called yet. The `--root-modules` flag (connection
   // option `root-modules`) replaces it with the directories it names, for
@@ -505,15 +506,18 @@ terraform.state.resource @defaults("type name") {
   deposedKey string
   // Provider's id of the object the resource stands for
   //
-  // The `id` attribute of the resource, such as `i-0208ead4eab8df386` for an
-  // `aws_instance`. Null when the resource has no `id` attribute.
-  objectId string
+  // Experimental: may change. This field may be replaced by the resource
+  // identity Terraform records in state. The `id` attribute of the resource,
+  // such as `i-0208ead4eab8df386` for an `aws_instance`. Null when the
+  // resource has no `id` attribute.
+  objectId @maturity("experimental") string
   // Amazon Resource Name of the object the resource stands for
   //
-  // The `arn` attribute of a resource of the AWS provider. Null for other
-  // providers and for AWS resources that have no ARN, such as
-  // `aws_iam_role_policy_attachment`.
-  arn string
+  // Experimental: may change. This field may be replaced by the resource
+  // identity Terraform records in state. The `arn` attribute of a resource of
+  // the AWS provider. Null for other providers and for AWS resources that have
+  // no ARN, such as `aws_iam_role_policy_attachment`.
+  arn @maturity("experimental") string
 }
 
 // Terraform plan file
