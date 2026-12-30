@@ -32,6 +32,8 @@ const (
 	ResourceTencentcloudCvmImage                 string = "tencentcloud.cvm.image"
 	ResourceTencentcloudCbs                      string = "tencentcloud.cbs"
 	ResourceTencentcloudCbsDisk                  string = "tencentcloud.cbs.disk"
+	ResourceTencentcloudCbsSnapshot              string = "tencentcloud.cbs.snapshot"
+	ResourceTencentcloudCbsAutoSnapshotPolicy    string = "tencentcloud.cbs.autoSnapshotPolicy"
 	ResourceTencentcloudVpc                      string = "tencentcloud.vpc"
 	ResourceTencentcloudVpcVpc                   string = "tencentcloud.vpc.vpc"
 	ResourceTencentcloudVpcSubnet                string = "tencentcloud.vpc.subnet"
@@ -131,6 +133,14 @@ func init() {
 		"tencentcloud.cbs.disk": {
 			Init:   initTencentcloudCbsDisk,
 			Create: createTencentcloudCbsDisk,
+		},
+		"tencentcloud.cbs.snapshot": {
+			Init:   initTencentcloudCbsSnapshot,
+			Create: createTencentcloudCbsSnapshot,
+		},
+		"tencentcloud.cbs.autoSnapshotPolicy": {
+			Init:   initTencentcloudCbsAutoSnapshotPolicy,
+			Create: createTencentcloudCbsAutoSnapshotPolicy,
 		},
 		"tencentcloud.vpc": {
 			// to override args, implement: initTencentcloudVpc(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -791,6 +801,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.cbs.disks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCbs).GetDisks()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.disk")))
 	},
+	"tencentcloud.cbs.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbs).GetSnapshots()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.snapshot")))
+	},
+	"tencentcloud.cbs.autoSnapshotPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbs).GetAutoSnapshotPolicies()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.autoSnapshotPolicy")))
+	},
 	"tencentcloud.cbs.disk.diskId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCbsDisk).GetDiskId()).ToDataRes(types.String)
 	},
@@ -850,6 +866,135 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.cbs.disk.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudCbsDisk).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.cbs.disk.autoSnapshotPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsDisk).GetAutoSnapshotPolicies()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.autoSnapshotPolicy")))
+	},
+	"tencentcloud.cbs.snapshot.snapshotId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetSnapshotId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetZone()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetProjectId()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.snapshot.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetEncrypted()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.snapshot.diskUsage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetDiskUsage()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.snapshot.diskSizeGb": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetDiskSizeGb()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.snapshot.permanent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetPermanent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.snapshot.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetLocked()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.snapshot.copiedFromRemote": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetCopiedFromRemote()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.snapshot.shareCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetShareCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.snapshot.imageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetImageCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.snapshot.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.snapshot.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.snapshot.sharedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetSharedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.snapshot.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cbs.snapshot.disk": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetDisk()).ToDataRes(types.Resource("tencentcloud.cbs.disk"))
+	},
+	"tencentcloud.cbs.snapshot.autoSnapshotPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetAutoSnapshotPolicy()).ToDataRes(types.Resource("tencentcloud.cbs.autoSnapshotPolicy"))
+	},
+	"tencentcloud.cbs.snapshot.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetImages()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.image")))
+	},
+	"tencentcloud.cbs.snapshot.sharedWithAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsSnapshot).GetSharedWithAccounts()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.autoSnapshotPolicyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetAutoSnapshotPolicyId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.permanent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetPermanent()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionMonths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetRetentionMonths()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetRetentionCount()).ToDataRes(types.Int)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetSchedule()).ToDataRes(types.Array(types.Dict))
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.nextTriggerAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetNextTriggerAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.crossAccountCopyEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetCrossAccountCopyEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.copyToAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetCopyToAccountId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.copyFromAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetCopyFromAccountId()).ToDataRes(types.String)
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.disks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetDisks()).ToDataRes(types.Array(types.Resource("tencentcloud.cbs.disk")))
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudCbsAutoSnapshotPolicy).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.cvm.instance")))
 	},
 	"tencentcloud.vpc.vpcs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudVpc).GetVpcs()).ToDataRes(types.Array(types.Resource("tencentcloud.vpc.vpc")))
@@ -2750,6 +2895,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudCbs).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.cbs.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbs).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbs).AutoSnapshotPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.cbs.disk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCbsDisk).__id, ok = v.Value.(string)
 		return
@@ -2832,6 +2985,186 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.cbs.disk.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudCbsDisk).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.disk.autoSnapshotPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsDisk).AutoSnapshotPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cbs.snapshot.snapshotId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).SnapshotId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).ProjectId, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.diskUsage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).DiskUsage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.diskSizeGb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).DiskSizeGb, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.permanent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Permanent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Locked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.copiedFromRemote": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).CopiedFromRemote, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.shareCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).ShareCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.imageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).ImageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.sharedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).SharedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.disk": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Disk, ok = plugin.RawToTValue[*mqlTencentcloudCbsDisk](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.autoSnapshotPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).AutoSnapshotPolicy, ok = plugin.RawToTValue[*mqlTencentcloudCbsAutoSnapshotPolicy](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).Images, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.snapshot.sharedWithAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsSnapshot).SharedWithAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.autoSnapshotPolicyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).AutoSnapshotPolicyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.permanent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Permanent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).RetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionMonths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).RetentionMonths, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.retentionCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).RetentionCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Schedule, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.nextTriggerAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).NextTriggerAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.crossAccountCopyEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).CrossAccountCopyEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.copyToAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).CopyToAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.copyFromAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).CopyFromAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.disks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Disks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.cbs.autoSnapshotPolicy.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudCbsAutoSnapshotPolicy).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.vpc.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6340,7 +6673,9 @@ type mqlTencentcloudCbs struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudCbsInternal
-	Disks plugin.TValue[[]any]
+	Disks                plugin.TValue[[]any]
+	Snapshots            plugin.TValue[[]any]
+	AutoSnapshotPolicies plugin.TValue[[]any]
 }
 
 // createTencentcloudCbs creates a new instance of this resource
@@ -6396,31 +6731,64 @@ func (c *mqlTencentcloudCbs) GetDisks() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTencentcloudCbs) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
+	})
+}
+
+func (c *mqlTencentcloudCbs) GetAutoSnapshotPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoSnapshotPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs", c.__id, "autoSnapshotPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.autoSnapshotPolicies()
+	})
+}
+
 // mqlTencentcloudCbsDisk for the tencentcloud.cbs.disk resource
 type mqlTencentcloudCbsDisk struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudCbsDiskInternal
-	DiskId              plugin.TValue[string]
-	Name                plugin.TValue[string]
-	Region              plugin.TValue[string]
-	Zone                plugin.TValue[string]
-	ProjectId           plugin.TValue[int64]
-	Type                plugin.TValue[string]
-	Usage               plugin.TValue[string]
-	SizeGb              plugin.TValue[int64]
-	State               plugin.TValue[string]
-	Encrypted           plugin.TValue[bool]
-	Attached            plugin.TValue[bool]
-	DeleteWithInstance  plugin.TValue[bool]
-	Portable            plugin.TValue[bool]
-	ChargeType          plugin.TValue[string]
-	SnapshotCount       plugin.TValue[int64]
-	AutoSnapshotEnabled plugin.TValue[bool]
-	CreatedAt           plugin.TValue[*time.Time]
-	Tags                plugin.TValue[map[string]any]
-	Instance            plugin.TValue[*mqlTencentcloudCvmInstance]
-	KmsKey              plugin.TValue[*mqlTencentcloudKmsKey]
+	DiskId               plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	Zone                 plugin.TValue[string]
+	ProjectId            plugin.TValue[int64]
+	Type                 plugin.TValue[string]
+	Usage                plugin.TValue[string]
+	SizeGb               plugin.TValue[int64]
+	State                plugin.TValue[string]
+	Encrypted            plugin.TValue[bool]
+	Attached             plugin.TValue[bool]
+	DeleteWithInstance   plugin.TValue[bool]
+	Portable             plugin.TValue[bool]
+	ChargeType           plugin.TValue[string]
+	SnapshotCount        plugin.TValue[int64]
+	AutoSnapshotEnabled  plugin.TValue[bool]
+	CreatedAt            plugin.TValue[*time.Time]
+	Tags                 plugin.TValue[map[string]any]
+	Instance             plugin.TValue[*mqlTencentcloudCvmInstance]
+	KmsKey               plugin.TValue[*mqlTencentcloudKmsKey]
+	AutoSnapshotPolicies plugin.TValue[[]any]
 }
 
 // createTencentcloudCbsDisk creates a new instance of this resource
@@ -6556,6 +6924,372 @@ func (c *mqlTencentcloudCbsDisk) GetKmsKey() *plugin.TValue[*mqlTencentcloudKmsK
 		}
 
 		return c.kmsKey()
+	})
+}
+
+func (c *mqlTencentcloudCbsDisk) GetAutoSnapshotPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoSnapshotPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.disk", c.__id, "autoSnapshotPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.autoSnapshotPolicies()
+	})
+}
+
+// mqlTencentcloudCbsSnapshot for the tencentcloud.cbs.snapshot resource
+type mqlTencentcloudCbsSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCbsSnapshotInternal
+	SnapshotId         plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	Zone               plugin.TValue[string]
+	ProjectId          plugin.TValue[int64]
+	State              plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Encrypted          plugin.TValue[bool]
+	DiskUsage          plugin.TValue[string]
+	DiskSizeGb         plugin.TValue[int64]
+	Permanent          plugin.TValue[bool]
+	Locked             plugin.TValue[bool]
+	CopiedFromRemote   plugin.TValue[bool]
+	ShareCount         plugin.TValue[int64]
+	ImageCount         plugin.TValue[int64]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	ExpiresAt          plugin.TValue[*time.Time]
+	SharedAt           plugin.TValue[*time.Time]
+	Tags               plugin.TValue[map[string]any]
+	Disk               plugin.TValue[*mqlTencentcloudCbsDisk]
+	AutoSnapshotPolicy plugin.TValue[*mqlTencentcloudCbsAutoSnapshotPolicy]
+	Images             plugin.TValue[[]any]
+	SharedWithAccounts plugin.TValue[[]any]
+}
+
+// createTencentcloudCbsSnapshot creates a new instance of this resource
+func createTencentcloudCbsSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCbsSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cbs.snapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCbsSnapshot) MqlName() string {
+	return "tencentcloud.cbs.snapshot"
+}
+
+func (c *mqlTencentcloudCbsSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetSnapshotId() *plugin.TValue[string] {
+	return &c.SnapshotId
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetProjectId() *plugin.TValue[int64] {
+	return &c.ProjectId
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetDiskUsage() *plugin.TValue[string] {
+	return &c.DiskUsage
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetDiskSizeGb() *plugin.TValue[int64] {
+	return &c.DiskSizeGb
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetPermanent() *plugin.TValue[bool] {
+	return &c.Permanent
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetLocked() *plugin.TValue[bool] {
+	return &c.Locked
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetCopiedFromRemote() *plugin.TValue[bool] {
+	return &c.CopiedFromRemote
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetShareCount() *plugin.TValue[int64] {
+	return &c.ShareCount
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetImageCount() *plugin.TValue[int64] {
+	return &c.ImageCount
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetSharedAt() *plugin.TValue[*time.Time] {
+	return &c.SharedAt
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetDisk() *plugin.TValue[*mqlTencentcloudCbsDisk] {
+	return plugin.GetOrCompute[*mqlTencentcloudCbsDisk](&c.Disk, func() (*mqlTencentcloudCbsDisk, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.snapshot", c.__id, "disk")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCbsDisk), nil
+			}
+		}
+
+		return c.disk()
+	})
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetAutoSnapshotPolicy() *plugin.TValue[*mqlTencentcloudCbsAutoSnapshotPolicy] {
+	return plugin.GetOrCompute[*mqlTencentcloudCbsAutoSnapshotPolicy](&c.AutoSnapshotPolicy, func() (*mqlTencentcloudCbsAutoSnapshotPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.snapshot", c.__id, "autoSnapshotPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudCbsAutoSnapshotPolicy), nil
+			}
+		}
+
+		return c.autoSnapshotPolicy()
+	})
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Images, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.snapshot", c.__id, "images")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.images()
+	})
+}
+
+func (c *mqlTencentcloudCbsSnapshot) GetSharedWithAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SharedWithAccounts, func() ([]any, error) {
+		return c.sharedWithAccounts()
+	})
+}
+
+// mqlTencentcloudCbsAutoSnapshotPolicy for the tencentcloud.cbs.autoSnapshotPolicy resource
+type mqlTencentcloudCbsAutoSnapshotPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudCbsAutoSnapshotPolicyInternal
+	AutoSnapshotPolicyId    plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	State                   plugin.TValue[string]
+	Enabled                 plugin.TValue[bool]
+	Permanent               plugin.TValue[bool]
+	RetentionDays           plugin.TValue[int64]
+	RetentionMonths         plugin.TValue[int64]
+	RetentionCount          plugin.TValue[int64]
+	Schedule                plugin.TValue[[]any]
+	NextTriggerAt           plugin.TValue[*time.Time]
+	CreatedAt               plugin.TValue[*time.Time]
+	CrossAccountCopyEnabled plugin.TValue[bool]
+	CopyToAccountId         plugin.TValue[string]
+	CopyFromAccountId       plugin.TValue[string]
+	Tags                    plugin.TValue[map[string]any]
+	Disks                   plugin.TValue[[]any]
+	Instances               plugin.TValue[[]any]
+}
+
+// createTencentcloudCbsAutoSnapshotPolicy creates a new instance of this resource
+func createTencentcloudCbsAutoSnapshotPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudCbsAutoSnapshotPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.cbs.autoSnapshotPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) MqlName() string {
+	return "tencentcloud.cbs.autoSnapshotPolicy"
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetAutoSnapshotPolicyId() *plugin.TValue[string] {
+	return &c.AutoSnapshotPolicyId
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetPermanent() *plugin.TValue[bool] {
+	return &c.Permanent
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetRetentionDays() *plugin.TValue[int64] {
+	return &c.RetentionDays
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetRetentionMonths() *plugin.TValue[int64] {
+	return &c.RetentionMonths
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetRetentionCount() *plugin.TValue[int64] {
+	return &c.RetentionCount
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetSchedule() *plugin.TValue[[]any] {
+	return &c.Schedule
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetNextTriggerAt() *plugin.TValue[*time.Time] {
+	return &c.NextTriggerAt
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetCrossAccountCopyEnabled() *plugin.TValue[bool] {
+	return &c.CrossAccountCopyEnabled
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetCopyToAccountId() *plugin.TValue[string] {
+	return &c.CopyToAccountId
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetCopyFromAccountId() *plugin.TValue[string] {
+	return &c.CopyFromAccountId
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetDisks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Disks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.autoSnapshotPolicy", c.__id, "disks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.disks()
+	})
+}
+
+func (c *mqlTencentcloudCbsAutoSnapshotPolicy) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.cbs.autoSnapshotPolicy", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
 	})
 }
 
