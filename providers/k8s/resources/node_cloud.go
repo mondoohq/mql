@@ -104,6 +104,14 @@ func (c nodeCloud) instancePlatformID() string {
 	return ""
 }
 
+// nodeInstancePlatformID builds the node's instance platform id from the
+// providerID alone. Labels are left out on purpose: a zone label can be
+// edited on the node object, and an id must not follow it away from the
+// instance the cloud controller manager recorded.
+func nodeInstancePlatformID(providerID string) string {
+	return parseNodeCloud(providerID, nil).instancePlatformID()
+}
+
 func firstLabel(labels map[string]string, keys ...string) string {
 	for _, k := range keys {
 		if v := labels[k]; v != "" {

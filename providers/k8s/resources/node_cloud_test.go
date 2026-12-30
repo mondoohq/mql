@@ -261,7 +261,16 @@ func TestNodeCloudInstancePlatformID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, parseNodeCloud(tt.providerID, nil).instancePlatformID())
+			assert.Equal(t, tt.want, nodeInstancePlatformID(tt.providerID))
 		})
 	}
+
+	// Synthetic: a zone label that disagrees with the providerID changes the
+	// node's reported zone, but must not change the id.
+	gce := "gce://my-project/us-central1-a/gke-pool-1-abcd"
+	relabelled := parseNodeCloud(gce, map[string]string{"topology.kubernetes.io/zone": "europe-west1-b"})
+	assert.Equal(t, "europe-west1-b", relabelled.zone)
+	assert.NotEqual(t, nodeInstancePlatformID(gce), relabelled.instancePlatformID(),
+		"an id built with labels follows the label, which is why discovery does not use it")
+	assert.Equal(t, nodeInstancePlatformIDPrefix+"gcp/my-project/us-central1-a/gke-pool-1-abcd", nodeInstancePlatformID(gce))
 }

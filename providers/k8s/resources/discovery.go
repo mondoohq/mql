@@ -928,7 +928,7 @@ func discoverNodes(
 		platformIds := []string{
 			shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
 		}
-		if id := parseNodeCloud(node.obj.Spec.ProviderID, node.obj.GetLabels()).instancePlatformID(); id != "" {
+		if id := nodeInstancePlatformID(node.obj.Spec.ProviderID); id != "" {
 			platformIds = append(platformIds, id)
 		}
 		assetList = append(assetList, &inventory.Asset{
