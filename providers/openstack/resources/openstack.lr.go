@@ -92,6 +92,8 @@ const (
 	ResourceOpenstackSharedfilesystemShareAccessRule    string = "openstack.sharedfilesystem.share.accessRule"
 	ResourceOpenstackSharedfilesystemSecurityService    string = "openstack.sharedfilesystem.securityService"
 	ResourceOpenstackSharedfilesystemShareNetwork       string = "openstack.sharedfilesystem.shareNetwork"
+	ResourceOpenstackSharedfilesystemShareType          string = "openstack.sharedfilesystem.shareType"
+	ResourceOpenstackSharedfilesystemSnapshot           string = "openstack.sharedfilesystem.snapshot"
 	ResourceOpenstackContainerinfraCluster              string = "openstack.containerinfra.cluster"
 	ResourceOpenstackContainerinfraClusterExposure      string = "openstack.containerinfra.cluster.exposure"
 	ResourceOpenstackContainerinfraClusterTemplate      string = "openstack.containerinfra.clusterTemplate"
@@ -430,6 +432,14 @@ func init() {
 		"openstack.sharedfilesystem.shareNetwork": {
 			Init:   initOpenstackSharedfilesystemShareNetwork,
 			Create: createOpenstackSharedfilesystemShareNetwork,
+		},
+		"openstack.sharedfilesystem.shareType": {
+			// to override args, implement: initOpenstackSharedfilesystemShareType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSharedfilesystemShareType,
+		},
+		"openstack.sharedfilesystem.snapshot": {
+			// to override args, implement: initOpenstackSharedfilesystemSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackSharedfilesystemSnapshot,
 		},
 		"openstack.containerinfra.cluster": {
 			Init:   initOpenstackContainerinfraCluster,
@@ -863,6 +873,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.shareTransfers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetShareTransfers()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.transfer")))
+	},
+	"openstack.shareTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetShareTypes()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.shareType")))
+	},
+	"openstack.shareSnapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetShareSnapshots()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.snapshot")))
 	},
 	"openstack.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetClusters()).ToDataRes(types.Array(types.Resource("openstack.containerinfra.cluster")))
@@ -3657,6 +3673,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.sharedfilesystem.share.accessRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShare).GetAccessRules()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.share.accessRule")))
 	},
+	"openstack.sharedfilesystem.share.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetType()).ToDataRes(types.Resource("openstack.sharedfilesystem.shareType"))
+	},
+	"openstack.sharedfilesystem.share.sourceSnapshot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetSourceSnapshot()).ToDataRes(types.Resource("openstack.sharedfilesystem.snapshot"))
+	},
+	"openstack.sharedfilesystem.share.snapshots": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShare).GetSnapshots()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.snapshot")))
+	},
 	"openstack.sharedfilesystem.share.accessRule.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShareAccessRule).GetId()).ToDataRes(types.String)
 	},
@@ -3764,6 +3789,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.sharedfilesystem.shareNetwork.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackSharedfilesystemShareNetwork).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.sharedfilesystem.shareType.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetId()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetName()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.shareType.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.requiredExtraSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetRequiredExtraSpecs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openstack.sharedfilesystem.shareType.extraSpecs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetExtraSpecs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openstack.sharedfilesystem.shareType.driverHandlesShareServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetDriverHandlesShareServers()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.snapshotSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetSnapshotSupport()).ToDataRes(types.Bool)
+	},
+	"openstack.sharedfilesystem.shareType.accessProjectIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetAccessProjectIds()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.sharedfilesystem.shareType.accessProjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetAccessProjects()).ToDataRes(types.Array(types.Resource("openstack.project")))
+	},
+	"openstack.sharedfilesystem.shareType.shares": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemShareType).GetShares()).ToDataRes(types.Array(types.Resource("openstack.sharedfilesystem.share")))
+	},
+	"openstack.sharedfilesystem.snapshot.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetId()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetName()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetStatus()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.shareProto": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShareProto()).ToDataRes(types.String)
+	},
+	"openstack.sharedfilesystem.snapshot.size": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetSize()).ToDataRes(types.Int)
+	},
+	"openstack.sharedfilesystem.snapshot.shareSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShareSize()).ToDataRes(types.Int)
+	},
+	"openstack.sharedfilesystem.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openstack.sharedfilesystem.snapshot.share": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetShare()).ToDataRes(types.Resource("openstack.sharedfilesystem.share"))
+	},
+	"openstack.sharedfilesystem.snapshot.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackSharedfilesystemSnapshot).GetProject()).ToDataRes(types.Resource("openstack.project"))
 	},
 	"openstack.containerinfra.cluster.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackContainerinfraCluster).GetId()).ToDataRes(types.String)
@@ -5130,6 +5221,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.shareTransfers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).ShareTransfers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.shareTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ShareTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.shareSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).ShareSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9144,6 +9243,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackSharedfilesystemShare).AccessRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.sharedfilesystem.share.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).Type, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemShareType](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.share.sourceSnapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).SourceSnapshot, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemSnapshot](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.share.snapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShare).Snapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.sharedfilesystem.share.accessRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSharedfilesystemShareAccessRule).__id, ok = v.Value.(string)
 		return
@@ -9298,6 +9409,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.sharedfilesystem.shareNetwork.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackSharedfilesystemShareNetwork).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.requiredExtraSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).RequiredExtraSpecs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.extraSpecs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).ExtraSpecs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.driverHandlesShareServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).DriverHandlesShareServers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.snapshotSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).SnapshotSupport, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.accessProjectIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).AccessProjectIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.accessProjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).AccessProjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.shareType.shares": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemShareType).Shares, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.shareProto": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).ShareProto, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.size": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Size, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.shareSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).ShareSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.share": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Share, ok = plugin.RawToTValue[*mqlOpenstackSharedfilesystemShare](v.Value, v.Error)
+		return
+	},
+	"openstack.sharedfilesystem.snapshot.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackSharedfilesystemSnapshot).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
 		return
 	},
 	"openstack.containerinfra.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10891,6 +11098,8 @@ type mqlOpenstack struct {
 	SecurityServices            plugin.TValue[[]any]
 	ShareNetworks               plugin.TValue[[]any]
 	ShareTransfers              plugin.TValue[[]any]
+	ShareTypes                  plugin.TValue[[]any]
+	ShareSnapshots              plugin.TValue[[]any]
 	Clusters                    plugin.TValue[[]any]
 	ClusterTemplates            plugin.TValue[[]any]
 	DatabaseInstances           plugin.TValue[[]any]
@@ -12209,6 +12418,38 @@ func (c *mqlOpenstack) GetShareTransfers() *plugin.TValue[[]any] {
 		}
 
 		return c.shareTransfers()
+	})
+}
+
+func (c *mqlOpenstack) GetShareTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ShareTypes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "shareTypes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shareTypes()
+	})
+}
+
+func (c *mqlOpenstack) GetShareSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ShareSnapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "shareSnapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shareSnapshots()
 	})
 }
 
@@ -22399,6 +22640,9 @@ type mqlOpenstackSharedfilesystemShare struct {
 	ShareNetwork     plugin.TValue[*mqlOpenstackSharedfilesystemShareNetwork]
 	Project          plugin.TValue[*mqlOpenstackProject]
 	AccessRules      plugin.TValue[[]any]
+	Type             plugin.TValue[*mqlOpenstackSharedfilesystemShareType]
+	SourceSnapshot   plugin.TValue[*mqlOpenstackSharedfilesystemSnapshot]
+	Snapshots        plugin.TValue[[]any]
 }
 
 // createOpenstackSharedfilesystemShare creates a new instance of this resource
@@ -22555,6 +22799,54 @@ func (c *mqlOpenstackSharedfilesystemShare) GetAccessRules() *plugin.TValue[[]an
 		}
 
 		return c.accessRules()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetType() *plugin.TValue[*mqlOpenstackSharedfilesystemShareType] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemShareType](&c.Type, func() (*mqlOpenstackSharedfilesystemShareType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "type")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemShareType), nil
+			}
+		}
+
+		return c.compute_type()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetSourceSnapshot() *plugin.TValue[*mqlOpenstackSharedfilesystemSnapshot] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemSnapshot](&c.SourceSnapshot, func() (*mqlOpenstackSharedfilesystemSnapshot, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "sourceSnapshot")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemSnapshot), nil
+			}
+		}
+
+		return c.sourceSnapshot()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShare) GetSnapshots() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Snapshots, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.share", c.__id, "snapshots")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.snapshots()
 	})
 }
 
@@ -22918,6 +23210,254 @@ func (c *mqlOpenstackSharedfilesystemShareNetwork) GetProject() *plugin.TValue[*
 	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.shareNetwork", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+// mqlOpenstackSharedfilesystemShareType for the openstack.sharedfilesystem.shareType resource
+type mqlOpenstackSharedfilesystemShareType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackSharedfilesystemShareTypeInternal it will be used here
+	Id                        plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	IsPublic                  plugin.TValue[bool]
+	IsDefault                 plugin.TValue[bool]
+	RequiredExtraSpecs        plugin.TValue[map[string]any]
+	ExtraSpecs                plugin.TValue[map[string]any]
+	DriverHandlesShareServers plugin.TValue[bool]
+	SnapshotSupport           plugin.TValue[bool]
+	AccessProjectIds          plugin.TValue[[]any]
+	AccessProjects            plugin.TValue[[]any]
+	Shares                    plugin.TValue[[]any]
+}
+
+// createOpenstackSharedfilesystemShareType creates a new instance of this resource
+func createOpenstackSharedfilesystemShareType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSharedfilesystemShareType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.sharedfilesystem.shareType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) MqlName() string {
+	return "openstack.sharedfilesystem.shareType"
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetIsPublic() *plugin.TValue[bool] {
+	return &c.IsPublic
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetRequiredExtraSpecs() *plugin.TValue[map[string]any] {
+	return &c.RequiredExtraSpecs
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetExtraSpecs() *plugin.TValue[map[string]any] {
+	return &c.ExtraSpecs
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetDriverHandlesShareServers() *plugin.TValue[bool] {
+	return &c.DriverHandlesShareServers
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetSnapshotSupport() *plugin.TValue[bool] {
+	return &c.SnapshotSupport
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetAccessProjectIds() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessProjectIds, func() ([]any, error) {
+		return c.accessProjectIds()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetAccessProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AccessProjects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.shareType", c.__id, "accessProjects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accessProjects()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemShareType) GetShares() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Shares, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.shareType", c.__id, "shares")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.shares()
+	})
+}
+
+// mqlOpenstackSharedfilesystemSnapshot for the openstack.sharedfilesystem.snapshot resource
+type mqlOpenstackSharedfilesystemSnapshot struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackSharedfilesystemSnapshotInternal
+	Id          plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Description plugin.TValue[string]
+	Status      plugin.TValue[string]
+	ShareProto  plugin.TValue[string]
+	Size        plugin.TValue[int64]
+	ShareSize   plugin.TValue[int64]
+	CreatedAt   plugin.TValue[*time.Time]
+	Share       plugin.TValue[*mqlOpenstackSharedfilesystemShare]
+	Project     plugin.TValue[*mqlOpenstackProject]
+}
+
+// createOpenstackSharedfilesystemSnapshot creates a new instance of this resource
+func createOpenstackSharedfilesystemSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackSharedfilesystemSnapshot{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.sharedfilesystem.snapshot", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) MqlName() string {
+	return "openstack.sharedfilesystem.snapshot"
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShareProto() *plugin.TValue[string] {
+	return &c.ShareProto
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetSize() *plugin.TValue[int64] {
+	return &c.Size
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShareSize() *plugin.TValue[int64] {
+	return &c.ShareSize
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetShare() *plugin.TValue[*mqlOpenstackSharedfilesystemShare] {
+	return plugin.GetOrCompute[*mqlOpenstackSharedfilesystemShare](&c.Share, func() (*mqlOpenstackSharedfilesystemShare, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.snapshot", c.__id, "share")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackSharedfilesystemShare), nil
+			}
+		}
+
+		return c.share()
+	})
+}
+
+func (c *mqlOpenstackSharedfilesystemSnapshot) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.sharedfilesystem.snapshot", c.__id, "project")
 			if err != nil {
 				return nil, err
 			}
