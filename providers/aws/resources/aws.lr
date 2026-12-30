@@ -3545,7 +3545,10 @@ private aws.iam.serviceLastAccessed @defaults("serviceNamespace lastAuthenticate
 // IAM role in the account, including its trust policy, attached and inline
 // permission policies, permissions boundary, and last-used activity. The
 // assumableByPublic and assumableByExternalAccounts fields flag trust
-// relationships that let outside principals assume the role, and
+// relationships that let outside principals assume the role,
+// hasCrossAccountTrustWithoutExternalIdOrMfa and
+// hasOidcTrustWithoutSubjectCondition flag cross-account and OIDC federation
+// trust that no condition narrows, and
 // externalAccessFindings surfaces IAM Access Analyzer results for the role.
 // The role is selected by ARN or name, for example
 // aws.iam.role(name: "my-role").
@@ -3573,6 +3576,57 @@ private aws.iam.role @defaults("arn name") {
   assumableByPublic() bool
   // AWS account IDs outside this account that the trust policy allows to assume the role
   assumableByExternalAccounts() []string
+  // Whether the trust policy lets another account assume the role with neither an external ID nor MFA
+  //
+  // True when an Allow statement that covers sts:AssumeRole names an AWS
+  // principal of another account, or the wildcard `*`, and has no condition
+  // that requires a value for sts:ExternalId and none that requires MFA (Bool
+  // on aws:MultiFactorAuthPresent set to true, or a numeric limit on
+  // aws:MultiFactorAuthAge). Each statement is judged alone, so one such
+  // statement is enough. Deny statements, NotPrincipal, service principals,
+  // federated principals and principals of the role's own account do not
+  // count. Other conditions, such as aws:PrincipalOrgID or aws:PrincipalArn,
+  // are not read: a statement they scope still counts. A condition with an
+  // IfExists operator is true for a request without the key, so it requires
+  // nothing, unless a Null condition demands the key. Null when the role has
+  // no readable trust policy.
+  hasCrossAccountTrustWithoutExternalIdOrMfa() bool
+  // AWS account IDs outside this account that the trust policy allows to assume the role with neither an external ID nor MFA
+  //
+  // The accounts named by the statements that
+  // hasCrossAccountTrustWithoutExternalIdOrMfa describes, sorted. A wildcard
+  // principal names no account, so a role that only trusts `*` has an empty
+  // list here while the predicate is true. Null when the role has no readable
+  // trust policy.
+  externalAccountsWithoutExternalIdOrMfa() []string
+  // IAM OIDC identity providers whose identities the trust policy allows to assume the role
+  //
+  // The providers of this account that an Allow statement covering
+  // sts:AssumeRoleWithWebIdentity names as a federated principal, for example
+  // the provider for token.actions.githubusercontent.com or for an EKS cluster
+  // issuer. SAML providers are not included, and neither is a provider the
+  // trust policy names that no longer exists in the account. Null when the
+  // role has no readable trust policy.
+  trustedOidcProviders() []aws.iam.oidcProvider
+  // Whether the trust policy lets every identity of an IAM OIDC provider assume the role
+  //
+  // True when an Allow statement that covers sts:AssumeRoleWithWebIdentity
+  // names an IAM OIDC provider as a federated principal and has no condition
+  // that limits the subject claim of that provider, which is the condition key
+  // made of the provider URL without the scheme and `:sub`, for example
+  // `token.actions.githubusercontent.com:sub`. Only StringEquals,
+  // StringEqualsIgnoreCase and StringLike count, and a value made only of
+  // wildcards, such as `*`, limits nothing. A condition on the audience claim
+  // (`:aud`) alone does not count, because every identity of the provider can
+  // present the same audience. Each statement is judged alone, so one such
+  // statement is enough, and it is counted even when the provider no longer
+  // exists in the account. A condition with an IfExists operator or the
+  // ForAllValues qualifier is true for a request without the key, so it limits
+  // nothing, unless a Null condition demands the key. Deny statements and SAML
+  // providers do not count. The built-in web identity providers that have no
+  // IAM OIDC provider (Amazon Cognito, Login with Amazon, Facebook, Google) are
+  // not judged. Null when the role has no readable trust policy.
+  hasOidcTrustWithoutSubjectCondition() bool
   // Time when the role was last used to make an AWS request
   lastUsedAt() time
   // Region in which the role was last used

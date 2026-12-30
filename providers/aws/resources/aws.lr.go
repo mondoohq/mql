@@ -9733,6 +9733,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.iam.role.assumableByExternalAccounts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamRole).GetAssumableByExternalAccounts()).ToDataRes(types.Array(types.String))
 	},
+	"aws.iam.role.hasCrossAccountTrustWithoutExternalIdOrMfa": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamRole).GetHasCrossAccountTrustWithoutExternalIdOrMfa()).ToDataRes(types.Bool)
+	},
+	"aws.iam.role.externalAccountsWithoutExternalIdOrMfa": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamRole).GetExternalAccountsWithoutExternalIdOrMfa()).ToDataRes(types.Array(types.String))
+	},
+	"aws.iam.role.trustedOidcProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamRole).GetTrustedOidcProviders()).ToDataRes(types.Array(types.Resource("aws.iam.oidcProvider")))
+	},
+	"aws.iam.role.hasOidcTrustWithoutSubjectCondition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamRole).GetHasOidcTrustWithoutSubjectCondition()).ToDataRes(types.Bool)
+	},
 	"aws.iam.role.lastUsedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamRole).GetLastUsedAt()).ToDataRes(types.Time)
 	},
@@ -56873,6 +56885,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.role.assumableByExternalAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamRole).AssumableByExternalAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.role.hasCrossAccountTrustWithoutExternalIdOrMfa": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamRole).HasCrossAccountTrustWithoutExternalIdOrMfa, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.iam.role.externalAccountsWithoutExternalIdOrMfa": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamRole).ExternalAccountsWithoutExternalIdOrMfa, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.role.trustedOidcProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamRole).TrustedOidcProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.role.hasOidcTrustWithoutSubjectCondition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamRole).HasOidcTrustWithoutSubjectCondition, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.iam.role.lastUsedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -130703,29 +130731,33 @@ type mqlAwsIamRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamRoleInternal
-	Arn                         plugin.TValue[string]
-	Id                          plugin.TValue[string]
-	Name                        plugin.TValue[string]
-	Description                 plugin.TValue[string]
-	Tags                        plugin.TValue[map[string]any]
-	CreatedAt                   plugin.TValue[*time.Time]
-	AssumeRolePolicyDocument    plugin.TValue[any]
-	AssumeRolePolicyStatements  plugin.TValue[[]any]
-	AssumableByPublic           plugin.TValue[bool]
-	AssumableByExternalAccounts plugin.TValue[[]any]
-	LastUsedAt                  plugin.TValue[*time.Time]
-	LastUsedRegion              plugin.TValue[string]
-	MaxSessionDuration          plugin.TValue[int64]
-	MaxSigninSessionDuration    plugin.TValue[int64]
-	PermissionsBoundary         plugin.TValue[*mqlAwsIamPolicy]
-	UsedByInstances             plugin.TValue[[]any]
-	Path                        plugin.TValue[string]
-	IsServiceLinked             plugin.TValue[bool]
-	AttachedPolicies            plugin.TValue[[]any]
-	InlinePolicies              plugin.TValue[[]any]
-	InlinePolicyDetails         plugin.TValue[[]any]
-	ExternalAccessFindings      plugin.TValue[[]any]
-	LastAccessedServices        plugin.TValue[[]any]
+	Arn                                        plugin.TValue[string]
+	Id                                         plugin.TValue[string]
+	Name                                       plugin.TValue[string]
+	Description                                plugin.TValue[string]
+	Tags                                       plugin.TValue[map[string]any]
+	CreatedAt                                  plugin.TValue[*time.Time]
+	AssumeRolePolicyDocument                   plugin.TValue[any]
+	AssumeRolePolicyStatements                 plugin.TValue[[]any]
+	AssumableByPublic                          plugin.TValue[bool]
+	AssumableByExternalAccounts                plugin.TValue[[]any]
+	HasCrossAccountTrustWithoutExternalIdOrMfa plugin.TValue[bool]
+	ExternalAccountsWithoutExternalIdOrMfa     plugin.TValue[[]any]
+	TrustedOidcProviders                       plugin.TValue[[]any]
+	HasOidcTrustWithoutSubjectCondition        plugin.TValue[bool]
+	LastUsedAt                                 plugin.TValue[*time.Time]
+	LastUsedRegion                             plugin.TValue[string]
+	MaxSessionDuration                         plugin.TValue[int64]
+	MaxSigninSessionDuration                   plugin.TValue[int64]
+	PermissionsBoundary                        plugin.TValue[*mqlAwsIamPolicy]
+	UsedByInstances                            plugin.TValue[[]any]
+	Path                                       plugin.TValue[string]
+	IsServiceLinked                            plugin.TValue[bool]
+	AttachedPolicies                           plugin.TValue[[]any]
+	InlinePolicies                             plugin.TValue[[]any]
+	InlinePolicyDetails                        plugin.TValue[[]any]
+	ExternalAccessFindings                     plugin.TValue[[]any]
+	LastAccessedServices                       plugin.TValue[[]any]
 }
 
 // createAwsIamRole creates a new instance of this resource
@@ -130820,6 +130852,40 @@ func (c *mqlAwsIamRole) GetAssumableByPublic() *plugin.TValue[bool] {
 func (c *mqlAwsIamRole) GetAssumableByExternalAccounts() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AssumableByExternalAccounts, func() ([]any, error) {
 		return c.assumableByExternalAccounts()
+	})
+}
+
+func (c *mqlAwsIamRole) GetHasCrossAccountTrustWithoutExternalIdOrMfa() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCrossAccountTrustWithoutExternalIdOrMfa, func() (bool, error) {
+		return c.hasCrossAccountTrustWithoutExternalIdOrMfa()
+	})
+}
+
+func (c *mqlAwsIamRole) GetExternalAccountsWithoutExternalIdOrMfa() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalAccountsWithoutExternalIdOrMfa, func() ([]any, error) {
+		return c.externalAccountsWithoutExternalIdOrMfa()
+	})
+}
+
+func (c *mqlAwsIamRole) GetTrustedOidcProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TrustedOidcProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.role", c.__id, "trustedOidcProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.trustedOidcProviders()
+	})
+}
+
+func (c *mqlAwsIamRole) GetHasOidcTrustWithoutSubjectCondition() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasOidcTrustWithoutSubjectCondition, func() (bool, error) {
+		return c.hasOidcTrustWithoutSubjectCondition()
 	})
 }
 
