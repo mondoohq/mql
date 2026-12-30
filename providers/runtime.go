@@ -781,7 +781,13 @@ func (r *Runtime) watchAndUpdateCallback(ctx context.Context, resource llx.Resou
 			}
 			fieldErr = llx.Partial(gaps...)
 		}
-		callback(raw.Value, fieldErr)
+		value := raw.Value
+		if raw.Error == nil {
+			// A resource a relationship of this asset points at lives on
+			// another asset, and its fields are answered there.
+			value = r.bindRelatedResources(ctx, resource.MqlName(), resource.MqlID(), value)
+		}
+		callback(value, fieldErr)
 	}
 	return err
 }
