@@ -796,6 +796,8 @@ openstack.keymanager.secret.updatedAt 13.0.1
 openstack.keypairs 13.0.1
 openstack.l7Policies 13.0.1
 openstack.listeners 13.0.1
+openstack.loadBalancerFlavorProfiles 14.4.1
+openstack.loadBalancerFlavors 14.4.1
 openstack.loadBalancers 13.0.1
 openstack.network 13.0.1
 openstack.network.addressGroup 13.7.6
@@ -959,6 +961,17 @@ openstack.octavia.amphora.vrrpInterface 13.7.6
 openstack.octavia.amphora.vrrpIp 13.7.6
 openstack.octavia.amphora.vrrpPort 13.7.6
 openstack.octavia.amphora.vrrpPriority 13.7.6
+openstack.octavia.flavor 14.4.1
+openstack.octavia.flavor.description 14.4.1
+openstack.octavia.flavor.enabled 14.4.1
+openstack.octavia.flavor.id 14.4.1
+openstack.octavia.flavor.name 14.4.1
+openstack.octavia.flavor.profile 14.4.1
+openstack.octavia.flavorProfile 14.4.1
+openstack.octavia.flavorProfile.flavorData 14.4.1
+openstack.octavia.flavorProfile.id 14.4.1
+openstack.octavia.flavorProfile.name 14.4.1
+openstack.octavia.flavorProfile.providerName 14.4.1
 openstack.octavia.healthMonitor 13.0.1
 openstack.octavia.healthMonitor.adminStateUp 13.0.1
 openstack.octavia.healthMonitor.delay 13.0.1
@@ -1033,6 +1046,7 @@ openstack.octavia.listener.l7Policies 13.0.1
 openstack.octavia.listener.loadBalancer 13.0.1
 openstack.octavia.listener.name 13.0.1
 openstack.octavia.listener.openToWorld 13.4.2
+openstack.octavia.listener.operatingStatus 14.4.1
 openstack.octavia.listener.project 13.0.1
 openstack.octavia.listener.protocol 13.0.1
 openstack.octavia.listener.protocolPort 13.0.1
@@ -1058,6 +1072,7 @@ openstack.octavia.loadBalancer.exposure.floatingIps 13.4.2
 openstack.octavia.loadBalancer.exposure.internetReachable 13.4.2
 openstack.octavia.loadBalancer.exposure.listenersOpenToWorld 13.4.2
 openstack.octavia.loadBalancer.exposure.publiclyAccessible 13.4.2
+openstack.octavia.loadBalancer.flavor 14.4.1
 openstack.octavia.loadBalancer.flavorId 13.0.1
 openstack.octavia.loadBalancer.id 13.0.1
 openstack.octavia.loadBalancer.listeners 13.0.1
@@ -1072,6 +1087,7 @@ openstack.octavia.loadBalancer.updatedAt 13.0.1
 openstack.octavia.loadBalancer.vipAddress 13.0.1
 openstack.octavia.loadBalancer.vipNetwork 13.0.1
 openstack.octavia.loadBalancer.vipPort 13.0.1
+openstack.octavia.loadBalancer.vipQosPolicy 14.4.1
 openstack.octavia.loadBalancer.vipSecurityGroups 14.0.15
 openstack.octavia.loadBalancer.vipSubnet 13.0.1
 openstack.octavia.member 13.0.1
