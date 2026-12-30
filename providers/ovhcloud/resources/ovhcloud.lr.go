@@ -48,6 +48,8 @@ const (
 	ResourceOvhcloudCloudProjectPrivateNetworkSubnet       string = "ovhcloud.cloud.project.privateNetwork.subnet"
 	ResourceOvhcloudCloudProjectDatabase                   string = "ovhcloud.cloud.project.database"
 	ResourceOvhcloudCloudProjectDatabaseUser               string = "ovhcloud.cloud.project.database.user"
+	ResourceOvhcloudCloudProjectDatabaseTopicAcl           string = "ovhcloud.cloud.project.database.topicAcl"
+	ResourceOvhcloudCloudProjectDatabaseSchemaRegistryAcl  string = "ovhcloud.cloud.project.database.schemaRegistryAcl"
 	ResourceOvhcloudCloudProjectVolume                     string = "ovhcloud.cloud.project.volume"
 	ResourceOvhcloudCloudProjectVolumeSnapshot             string = "ovhcloud.cloud.project.volumeSnapshot"
 	ResourceOvhcloudCloudProjectVolumeBackup               string = "ovhcloud.cloud.project.volumeBackup"
@@ -206,6 +208,14 @@ func init() {
 		"ovhcloud.cloud.project.database.user": {
 			// to override args, implement: initOvhcloudCloudProjectDatabaseUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectDatabaseUser,
+		},
+		"ovhcloud.cloud.project.database.topicAcl": {
+			// to override args, implement: initOvhcloudCloudProjectDatabaseTopicAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectDatabaseTopicAcl,
+		},
+		"ovhcloud.cloud.project.database.schemaRegistryAcl": {
+			// to override args, implement: initOvhcloudCloudProjectDatabaseSchemaRegistryAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectDatabaseSchemaRegistryAcl,
 		},
 		"ovhcloud.cloud.project.volume": {
 			// to override args, implement: initOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1497,6 +1507,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.database.advancedConfiguration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabase).GetAdvancedConfiguration()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"ovhcloud.cloud.project.database.restApiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetRestApiEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetSchemaRegistryEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.database.aclsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetAclsEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.database.topicAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetTopicAcls()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.topicAcl")))
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetSchemaRegistryAcls()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.schemaRegistryAcl")))
+	},
 	"ovhcloud.cloud.project.database.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetId()).ToDataRes(types.String)
 	},
@@ -1529,6 +1554,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.database.user.indexAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetIndexAcls()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.cloud.project.database.user.topicAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetTopicAcls()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.topicAcl")))
+	},
+	"ovhcloud.cloud.project.database.user.schemaRegistryAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetSchemaRegistryAcls()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.schemaRegistryAcl")))
+	},
+	"ovhcloud.cloud.project.database.topicAcl.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.topicAcl.topic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).GetTopic()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.topicAcl.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).GetPermission()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.topicAcl.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).GetUsername()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.topicAcl.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).GetUser()).ToDataRes(types.Resource("ovhcloud.cloud.project.database.user"))
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.resource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetResource()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetPermission()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.username": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetUsername()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetUser()).ToDataRes(types.Resource("ovhcloud.cloud.project.database.user"))
 	},
 	"ovhcloud.cloud.project.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetId()).ToDataRes(types.String)
@@ -4004,6 +4065,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectDatabase).AdvancedConfiguration, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.database.restApiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).RestApiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).SchemaRegistryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.aclsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).AclsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).TopicAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).SchemaRegistryAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.database.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabaseUser).__id, ok = v.Value.(string)
 		return
@@ -4050,6 +4131,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.database.user.indexAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabaseUser).IndexAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.topicAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).TopicAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.user.schemaRegistryAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseUser).SchemaRegistryAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.topic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).Topic, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.topicAcl.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).User, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectDatabaseUser](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.resource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Resource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.username": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Username, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.schemaRegistryAcl.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).User, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectDatabaseUser](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9187,6 +9324,11 @@ type mqlOvhcloudCloudProjectDatabase struct {
 	CreatedAt             plugin.TValue[*time.Time]
 	Users                 plugin.TValue[[]any]
 	AdvancedConfiguration plugin.TValue[map[string]any]
+	RestApiEnabled        plugin.TValue[bool]
+	SchemaRegistryEnabled plugin.TValue[bool]
+	AclsEnabled           plugin.TValue[bool]
+	TopicAcls             plugin.TValue[[]any]
+	SchemaRegistryAcls    plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProjectDatabase creates a new instance of this resource
@@ -9345,22 +9487,74 @@ func (c *mqlOvhcloudCloudProjectDatabase) GetAdvancedConfiguration() *plugin.TVa
 	})
 }
 
+func (c *mqlOvhcloudCloudProjectDatabase) GetRestApiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RestApiEnabled, func() (bool, error) {
+		return c.restApiEnabled()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetSchemaRegistryEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SchemaRegistryEnabled, func() (bool, error) {
+		return c.schemaRegistryEnabled()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetAclsEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AclsEnabled, func() (bool, error) {
+		return c.aclsEnabled()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetTopicAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TopicAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database", c.__id, "topicAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topicAcls()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetSchemaRegistryAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SchemaRegistryAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database", c.__id, "schemaRegistryAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schemaRegistryAcls()
+	})
+}
+
 // mqlOvhcloudCloudProjectDatabaseUser for the ovhcloud.cloud.project.database.user resource
 type mqlOvhcloudCloudProjectDatabaseUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectDatabaseUserInternal it will be used here
-	Id            plugin.TValue[string]
-	Username      plugin.TValue[string]
-	Status        plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	Roles         plugin.TValue[[]any]
-	Group         plugin.TValue[string]
-	AclCategories plugin.TValue[[]any]
-	AclCommands   plugin.TValue[[]any]
-	AclKeys       plugin.TValue[[]any]
-	AclChannels   plugin.TValue[[]any]
-	IndexAcls     plugin.TValue[[]any]
+	mqlOvhcloudCloudProjectDatabaseUserInternal
+	Id                 plugin.TValue[string]
+	Username           plugin.TValue[string]
+	Status             plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	Roles              plugin.TValue[[]any]
+	Group              plugin.TValue[string]
+	AclCategories      plugin.TValue[[]any]
+	AclCommands        plugin.TValue[[]any]
+	AclKeys            plugin.TValue[[]any]
+	AclChannels        plugin.TValue[[]any]
+	IndexAcls          plugin.TValue[[]any]
+	TopicAcls          plugin.TValue[[]any]
+	SchemaRegistryAcls plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProjectDatabaseUser creates a new instance of this resource
@@ -9437,6 +9631,190 @@ func (c *mqlOvhcloudCloudProjectDatabaseUser) GetAclChannels() *plugin.TValue[[]
 
 func (c *mqlOvhcloudCloudProjectDatabaseUser) GetIndexAcls() *plugin.TValue[[]any] {
 	return &c.IndexAcls
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetTopicAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TopicAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.user", c.__id, "topicAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.topicAcls()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseUser) GetSchemaRegistryAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SchemaRegistryAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.user", c.__id, "schemaRegistryAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schemaRegistryAcls()
+	})
+}
+
+// mqlOvhcloudCloudProjectDatabaseTopicAcl for the ovhcloud.cloud.project.database.topicAcl resource
+type mqlOvhcloudCloudProjectDatabaseTopicAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectDatabaseTopicAclInternal
+	Id         plugin.TValue[string]
+	Topic      plugin.TValue[string]
+	Permission plugin.TValue[string]
+	Username   plugin.TValue[string]
+	User       plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser]
+}
+
+// createOvhcloudCloudProjectDatabaseTopicAcl creates a new instance of this resource
+func createOvhcloudCloudProjectDatabaseTopicAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectDatabaseTopicAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.database.topicAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) MqlName() string {
+	return "ovhcloud.cloud.project.database.topicAcl"
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) GetTopic() *plugin.TValue[string] {
+	return &c.Topic
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseTopicAcl) GetUser() *plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectDatabaseUser](&c.User, func() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.topicAcl", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectDatabaseUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+// mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl for the ovhcloud.cloud.project.database.schemaRegistryAcl resource
+type mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectDatabaseSchemaRegistryAclInternal
+	Id         plugin.TValue[string]
+	Resource   plugin.TValue[string]
+	Permission plugin.TValue[string]
+	Username   plugin.TValue[string]
+	User       plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser]
+}
+
+// createOvhcloudCloudProjectDatabaseSchemaRegistryAcl creates a new instance of this resource
+func createOvhcloudCloudProjectDatabaseSchemaRegistryAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.database.schemaRegistryAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) MqlName() string {
+	return "ovhcloud.cloud.project.database.schemaRegistryAcl"
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetResource() *plugin.TValue[string] {
+	return &c.Resource
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetUsername() *plugin.TValue[string] {
+	return &c.Username
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetUser() *plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectDatabaseUser](&c.User, func() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.schemaRegistryAcl", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectDatabaseUser), nil
+			}
+		}
+
+		return c.user()
+	})
 }
 
 // mqlOvhcloudCloudProjectVolume for the ovhcloud.cloud.project.volume resource
