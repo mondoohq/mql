@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"errors"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -104,7 +106,11 @@ func FindResource(runtime *plugin.Runtime, name string, id string) (plugin.Resou
 	if err != nil {
 		return nil, err
 	}
-	roots := o.(*mqlTerraform).GetRootModules()
+	tf, ok := o.(*mqlTerraform)
+	if !ok {
+		return nil, errors.New("cannot find root modules: terraform is not a terraform resource")
+	}
+	roots := tf.GetRootModules()
 	if roots.Error != nil {
 		return nil, roots.Error
 	}
