@@ -10,6 +10,7 @@ import (
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/credentials"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/ec2credentials"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/endpoints"
+	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/projectendpoints"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/regions"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/services"
 	"github.com/gophercloud/gophercloud/v2/openstack/identity/v3/trusts"
@@ -563,6 +564,82 @@ func (r *mqlOpenstackIdentityEndpoint) service() (*mqlOpenstackIdentityService, 
 		return nil, err
 	}
 	return res.(*mqlOpenstackIdentityService), nil
+}
+
+// listProjectEndpointIDs reads the ids of the endpoints associated with a
+// project through the endpoint filter extension (OS-EP-FILTER), in the order
+// of the answer and without repeats. An empty project id sends no request,
+// since it would not name a project. A refusal is an error, so that it does
+// not read as "no associated endpoints".
+func listProjectEndpointIDs(client *gophercloud.ServiceClient, projectID string) ([]string, error) {
+	if projectID == "" {
+		return nil, nil
+	}
+	pages, err := projectendpoints.List(client, projectID).AllPages(ctx())
+	if err != nil {
+		return nil, classifyResponseError(err)
+	}
+	items, err := projectendpoints.ExtractEndpoints(pages)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, e := range items {
+		if e.ID == "" {
+			continue
+		}
+		if _, ok := seen[e.ID]; ok {
+			continue
+		}
+		seen[e.ID] = struct{}{}
+		ids = append(ids, e.ID)
+	}
+	return ids, nil
+}
+
+// listedEndpoints returns the endpoints of an endpoint list that have one of
+// the ids, in the order of the ids. An id the list does not hold is left out.
+func listedEndpoints(list []any, ids []string) []any {
+	byID := make(map[string]*mqlOpenstackIdentityEndpoint, len(list))
+	for _, raw := range list {
+		if e, ok := raw.(*mqlOpenstackIdentityEndpoint); ok {
+			byID[e.Id.Data] = e
+		}
+	}
+	out := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if e, ok := byID[id]; ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// endpoints resolves the endpoints associated with the project through the
+// endpoint list the connection already holds. A refused endpoint list is an
+// error, not a shorter list.
+func (r *mqlOpenstackProject) endpoints() ([]any, error) {
+	client, err := conn(r.MqlRuntime).IdentityClient()
+	if err != nil {
+		return nil, err
+	}
+	ids, err := listProjectEndpointIDs(client, r.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return []any{}, nil
+	}
+	root, err := CreateResource(r.MqlRuntime, "openstack", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := root.(*mqlOpenstack).GetIdentityEndpoints()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	return listedEndpoints(list.Data, ids), nil
 }
 
 // ---- openstack.identity.region ----

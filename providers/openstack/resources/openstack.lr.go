@@ -79,6 +79,8 @@ const (
 	ResourceOpenstackCredential                         string = "openstack.credential"
 	ResourceOpenstackEc2Credential                      string = "openstack.ec2Credential"
 	ResourceOpenstackTrust                              string = "openstack.trust"
+	ResourceOpenstackOauthConsumer                      string = "openstack.oauthConsumer"
+	ResourceOpenstackOauthAccessToken                   string = "openstack.oauthAccessToken"
 	ResourceOpenstackIdentityService                    string = "openstack.identity.service"
 	ResourceOpenstackIdentityEndpoint                   string = "openstack.identity.endpoint"
 	ResourceOpenstackIdentityRegion                     string = "openstack.identity.region"
@@ -381,6 +383,14 @@ func init() {
 			Init:   initOpenstackTrust,
 			Create: createOpenstackTrust,
 		},
+		"openstack.oauthConsumer": {
+			// to override args, implement: initOpenstackOauthConsumer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOauthConsumer,
+		},
+		"openstack.oauthAccessToken": {
+			// to override args, implement: initOpenstackOauthAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenstackOauthAccessToken,
+		},
 		"openstack.identity.service": {
 			Init:   initOpenstackIdentityService,
 			Create: createOpenstackIdentityService,
@@ -670,6 +680,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.trusts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
 	},
+	"openstack.oauthConsumers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstack).GetOauthConsumers()).ToDataRes(types.Array(types.Resource("openstack.oauthConsumer")))
+	},
 	"openstack.identityServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstack).GetIdentityServices()).ToDataRes(types.Array(types.Resource("openstack.identity.service")))
 	},
@@ -928,6 +941,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.project.parent": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackProject).GetParent()).ToDataRes(types.Resource("openstack.project"))
 	},
+	"openstack.project.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackProject).GetEndpoints()).ToDataRes(types.Array(types.Resource("openstack.identity.endpoint")))
+	},
 	"openstack.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetId()).ToDataRes(types.String)
 	},
@@ -984,6 +1000,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openstack.user.receivedTrusts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackUser).GetReceivedTrusts()).ToDataRes(types.Array(types.Resource("openstack.trust")))
+	},
+	"openstack.user.oauthAccessTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackUser).GetOauthAccessTokens()).ToDataRes(types.Array(types.Resource("openstack.oauthAccessToken")))
 	},
 	"openstack.role.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackRole).GetId()).ToDataRes(types.String)
@@ -3406,6 +3425,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openstack.trust.redelegated": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackTrust).GetRedelegated()).ToDataRes(types.Resource("openstack.trust"))
 	},
+	"openstack.oauthConsumer.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthConsumer).GetId()).ToDataRes(types.String)
+	},
+	"openstack.oauthConsumer.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthConsumer).GetDescription()).ToDataRes(types.String)
+	},
+	"openstack.oauthAccessToken.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetId()).ToDataRes(types.String)
+	},
+	"openstack.oauthAccessToken.expiresAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetExpiresAt()).ToDataRes(types.Time)
+	},
+	"openstack.oauthAccessToken.expired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetExpired()).ToDataRes(types.Bool)
+	},
+	"openstack.oauthAccessToken.consumer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetConsumer()).ToDataRes(types.Resource("openstack.oauthConsumer"))
+	},
+	"openstack.oauthAccessToken.authorizingUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetAuthorizingUser()).ToDataRes(types.Resource("openstack.user"))
+	},
+	"openstack.oauthAccessToken.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetProject()).ToDataRes(types.Resource("openstack.project"))
+	},
+	"openstack.oauthAccessToken.roleNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetRoleNames()).ToDataRes(types.Array(types.String))
+	},
+	"openstack.oauthAccessToken.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenstackOauthAccessToken).GetRoles()).ToDataRes(types.Array(types.Resource("openstack.role")))
+	},
 	"openstack.identity.service.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenstackIdentityService).GetId()).ToDataRes(types.String)
 	},
@@ -4969,6 +5018,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstack).Trusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openstack.oauthConsumers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstack).OauthConsumers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.identityServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstack).IdentityServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -5317,6 +5370,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackProject).Parent, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
 		return
 	},
+	"openstack.project.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackProject).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackUser).__id, ok = v.Value.(string)
 		return
@@ -5395,6 +5452,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openstack.user.receivedTrusts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackUser).ReceivedTrusts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.user.oauthAccessTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackUser).OauthAccessTokens, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openstack.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8865,6 +8926,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenstackTrust).Redelegated, ok = plugin.RawToTValue[*mqlOpenstackTrust](v.Value, v.Error)
 		return
 	},
+	"openstack.oauthConsumer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.oauthConsumer.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthConsumer.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthConsumer).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).__id, ok = v.Value.(string)
+		return
+	},
+	"openstack.oauthAccessToken.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.expiresAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.expired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Expired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.consumer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Consumer, ok = plugin.RawToTValue[*mqlOpenstackOauthConsumer](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.authorizingUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).AuthorizingUser, ok = plugin.RawToTValue[*mqlOpenstackUser](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Project, ok = plugin.RawToTValue[*mqlOpenstackProject](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.roleNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).RoleNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openstack.oauthAccessToken.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenstackOauthAccessToken).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openstack.identity.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenstackIdentityService).__id, ok = v.Value.(string)
 		return
@@ -11072,6 +11181,7 @@ type mqlOpenstack struct {
 	Groups                      plugin.TValue[[]any]
 	Credentials                 plugin.TValue[[]any]
 	Trusts                      plugin.TValue[[]any]
+	OauthConsumers              plugin.TValue[[]any]
 	IdentityServices            plugin.TValue[[]any]
 	IdentityEndpoints           plugin.TValue[[]any]
 	Regions                     plugin.TValue[[]any]
@@ -11373,6 +11483,22 @@ func (c *mqlOpenstack) GetTrusts() *plugin.TValue[[]any] {
 		}
 
 		return c.trusts()
+	})
+}
+
+func (c *mqlOpenstack) GetOauthConsumers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OauthConsumers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack", c.__id, "oauthConsumers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.oauthConsumers()
 	})
 }
 
@@ -12622,6 +12748,7 @@ type mqlOpenstackProject struct {
 	Immutable   plugin.TValue[bool]
 	Domain      plugin.TValue[*mqlOpenstackDomain]
 	Parent      plugin.TValue[*mqlOpenstackProject]
+	Endpoints   plugin.TValue[[]any]
 }
 
 // createOpenstackProject creates a new instance of this resource
@@ -12721,6 +12848,22 @@ func (c *mqlOpenstackProject) GetParent() *plugin.TValue[*mqlOpenstackProject] {
 	})
 }
 
+func (c *mqlOpenstackProject) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.project", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
 // mqlOpenstackUser for the openstack.user resource
 type mqlOpenstackUser struct {
 	MqlRuntime *plugin.Runtime
@@ -12745,6 +12888,7 @@ type mqlOpenstackUser struct {
 	Ec2Credentials                   plugin.TValue[[]any]
 	DelegatedTrusts                  plugin.TValue[[]any]
 	ReceivedTrusts                   plugin.TValue[[]any]
+	OauthAccessTokens                plugin.TValue[[]any]
 }
 
 // createOpenstackUser creates a new instance of this resource
@@ -12953,6 +13097,22 @@ func (c *mqlOpenstackUser) GetReceivedTrusts() *plugin.TValue[[]any] {
 		}
 
 		return c.receivedTrusts()
+	})
+}
+
+func (c *mqlOpenstackUser) GetOauthAccessTokens() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OauthAccessTokens, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.user", c.__id, "oauthAccessTokens")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.oauthAccessTokens()
 	})
 }
 
@@ -21866,6 +22026,194 @@ func (c *mqlOpenstackTrust) GetRedelegated() *plugin.TValue[*mqlOpenstackTrust] 
 		}
 
 		return c.redelegated()
+	})
+}
+
+// mqlOpenstackOauthConsumer for the openstack.oauthConsumer resource
+type mqlOpenstackOauthConsumer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenstackOauthConsumerInternal it will be used here
+	Id          plugin.TValue[string]
+	Description plugin.TValue[string]
+}
+
+// createOpenstackOauthConsumer creates a new instance of this resource
+func createOpenstackOauthConsumer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOauthConsumer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.oauthConsumer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOauthConsumer) MqlName() string {
+	return "openstack.oauthConsumer"
+}
+
+func (c *mqlOpenstackOauthConsumer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOauthConsumer) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOauthConsumer) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+// mqlOpenstackOauthAccessToken for the openstack.oauthAccessToken resource
+type mqlOpenstackOauthAccessToken struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenstackOauthAccessTokenInternal
+	Id              plugin.TValue[string]
+	ExpiresAt       plugin.TValue[*time.Time]
+	Expired         plugin.TValue[bool]
+	Consumer        plugin.TValue[*mqlOpenstackOauthConsumer]
+	AuthorizingUser plugin.TValue[*mqlOpenstackUser]
+	Project         plugin.TValue[*mqlOpenstackProject]
+	RoleNames       plugin.TValue[[]any]
+	Roles           plugin.TValue[[]any]
+}
+
+// createOpenstackOauthAccessToken creates a new instance of this resource
+func createOpenstackOauthAccessToken(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenstackOauthAccessToken{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openstack.oauthAccessToken", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenstackOauthAccessToken) MqlName() string {
+	return "openstack.oauthAccessToken"
+}
+
+func (c *mqlOpenstackOauthAccessToken) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetExpiresAt() *plugin.TValue[*time.Time] {
+	return &c.ExpiresAt
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetExpired() *plugin.TValue[bool] {
+	return &c.Expired
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetConsumer() *plugin.TValue[*mqlOpenstackOauthConsumer] {
+	return plugin.GetOrCompute[*mqlOpenstackOauthConsumer](&c.Consumer, func() (*mqlOpenstackOauthConsumer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "consumer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackOauthConsumer), nil
+			}
+		}
+
+		return c.consumer()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetAuthorizingUser() *plugin.TValue[*mqlOpenstackUser] {
+	return plugin.GetOrCompute[*mqlOpenstackUser](&c.AuthorizingUser, func() (*mqlOpenstackUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "authorizingUser")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackUser), nil
+			}
+		}
+
+		return c.authorizingUser()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetProject() *plugin.TValue[*mqlOpenstackProject] {
+	return plugin.GetOrCompute[*mqlOpenstackProject](&c.Project, func() (*mqlOpenstackProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenstackProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetRoleNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoleNames, func() ([]any, error) {
+		return c.roleNames()
+	})
+}
+
+func (c *mqlOpenstackOauthAccessToken) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openstack.oauthAccessToken", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestTrustArgs(t *testing.T) {
@@ -195,4 +196,61 @@ func TestListUserTrustsErrors(t *testing.T) {
 			assert.Nil(t, items)
 		})
 	}
+}
+
+func TestListProjectEndpointIDs(t *testing.T) {
+	// Synthetic: no cloud was read. The keys are the ones gophercloud's
+	// projectendpoints.Endpoint reads; one endpoint is repeated and one entry
+	// has no id.
+	var calls atomic.Int32
+	client := magnumClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		assert.Equal(t, "/OS-EP-FILTER/projects/project-web/endpoints", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"endpoints": [
+			{"id": "endpoint-b", "interface": "public", "region": "RegionOne", "service_id": "service-compute", "url": "https://compute.example.com"},
+			{"id": "endpoint-a", "interface": "internal", "service_id": "service-image", "url": "https://image.example.com"},
+			{"id": "endpoint-b"},
+			{"interface": "admin"}
+		], "links": {"next": null}}`))
+	})
+
+	ids, err := listProjectEndpointIDs(client, "project-web")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"endpoint-b", "endpoint-a"}, ids)
+
+	// Synthetic: a project without an id sends no request.
+	before := calls.Load()
+	ids, err = listProjectEndpointIDs(client, "")
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+	assert.Equal(t, before, calls.Load())
+}
+
+func TestListProjectEndpointIDsErrors(t *testing.T) {
+	// Synthetic: no cloud was read. A refusal is an error, so that it does
+	// not read as "no associated endpoints".
+	client := magnumClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	ids, err := listProjectEndpointIDs(client, "project-web")
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+	assert.Nil(t, ids)
+}
+
+func TestListedEndpoints(t *testing.T) {
+	// Synthetic: an endpoint list of three, as identityEndpoints builds it.
+	endpoint := func(id string) *mqlOpenstackIdentityEndpoint {
+		return &mqlOpenstackIdentityEndpoint{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+	}
+	a, b, c := endpoint("endpoint-a"), endpoint("endpoint-b"), endpoint("endpoint-c")
+	list := []any{a, b, c}
+
+	got := listedEndpoints(list, []string{"endpoint-c", "endpoint-gone", "endpoint-a"})
+	require.Len(t, got, 2, "an id the list does not hold is left out")
+	assert.Same(t, c, got[0])
+	assert.Same(t, a, got[1])
+	assert.Empty(t, listedEndpoints(list, nil))
 }
