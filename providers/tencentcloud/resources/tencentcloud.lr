@@ -735,7 +735,9 @@ tencentcloud.cbs.autoSnapshotPolicy @defaults("autoSnapshotPolicyId name enabled
 //
 // Network configuration of a Tencent Cloud account across the regions in
 // scope. Exposes the VPCs, subnets, security groups, network ACLs, elastic IP
-// addresses, and flow logs.
+// addresses, flow logs, and Private Link endpoints, as well as the paths out
+// of and between VPCs: route tables with their routes, NAT gateways, peering
+// connections, and VPN gateways.
 tencentcloud.vpc {
   // VPCs in the regions in scope
   vpcs() []tencentcloud.vpc.vpc
@@ -751,6 +753,14 @@ tencentcloud.vpc {
   flowLogs() []tencentcloud.vpc.flowLog
   // Private Link endpoints in the regions in scope
   endpoints() []tencentcloud.vpc.endpoint
+  // Route tables in the regions in scope
+  routeTables() []tencentcloud.vpc.routeTable
+  // NAT gateways in the regions in scope
+  natGateways() []tencentcloud.vpc.natGateway
+  // VPC peering connections in the regions in scope
+  peeringConnections() []tencentcloud.vpc.peeringConnection
+  // VPN gateways in the regions in scope
+  vpnGateways() []tencentcloud.vpc.vpnGateway
 }
 
 // VPC
@@ -827,6 +837,8 @@ tencentcloud.vpc.subnet @defaults("subnetId name cidrBlock zone") {
   vpc() tencentcloud.vpc.vpc
   // Network ACL bound to the subnet
   networkAcl() tencentcloud.vpc.networkAcl
+  // Route table the subnet is associated with
+  routeTable() tencentcloud.vpc.routeTable
 }
 
 // Security group
@@ -1091,6 +1103,218 @@ tencentcloud.vpc.endpoint @defaults("endpointId name state region") {
   subnet() tencentcloud.vpc.subnet
   // Security groups bound to the endpoint
   securityGroups() []tencentcloud.vpc.securityGroup
+}
+
+// VPC route table
+//
+// A route table of a VPC. The `routeTableId` field selects the route table,
+// for example `tencentcloud.vpc.routeTable(routeTableId: "rtb-example1")`.
+// Exposes whether it is the default route table of its VPC, its routes with
+// their destinations and next hops, the subnets associated with it, the VPC
+// it belongs to, and tags.
+tencentcloud.vpc.routeTable @defaults("routeTableId name isDefault region") {
+  // Route table ID, for example rtb-example1
+  routeTableId string
+  // Route table name
+  name string
+  // Region of the route table
+  region string
+  // Whether this is the default route table of its VPC
+  //
+  // Null when the API does not report it.
+  isDefault bool
+  // Time the route table was created
+  createdAt time
+  // Tags on the route table
+  tags map[string]string
+  // Routes of the route table
+  routes []tencentcloud.vpc.routeTable.route
+  // VPC the route table belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnets associated with the route table
+  subnets() []tencentcloud.vpc.subnet
+}
+
+// Route of a VPC route table
+//
+// One route: a destination CIDR block and the next hop that traffic to it is
+// sent to. The gatewayType field says what kind of next hop gatewayId names.
+private tencentcloud.vpc.routeTable.route @defaults("destinationCidrBlock gatewayType gatewayId enabled") {
+  // Unique ID of the route
+  routeItemId string
+  // IPv4 destination CIDR block
+  destinationCidrBlock string
+  // IPv6 destination CIDR block
+  destinationIpv6CidrBlock string
+  // Whether the destination is every address (0.0.0.0/0 or ::/0)
+  //
+  // Null when the route has no destination CIDR block.
+  isDefault bool
+  // Type of the next hop
+  //
+  // Values include CVM (a CVM instance that is a public gateway), VPN, DIRECTCONNECT, PEERCONNECTION, HAVIP, NAT (a public NAT gateway), NORMAL_CVM, EIP (the public IP of a CVM instance), LOCAL_GATEWAY, INTRANAT (a private NAT gateway), USER_CCN, and GWLB_ENDPOINT.
+  gatewayType string
+  // ID of the next hop
+  //
+  // What the ID names depends on gatewayType, and it is not always a resource ID: for NORMAL_CVM the API documents the private IP of the instance.
+  gatewayId string
+  // Whether the route is enabled
+  //
+  // Null when the API does not report it.
+  enabled bool
+  // Type of the route, for example USER (added by a user), NETD (network probe), or CCN (Cloud Connect Network)
+  routeType string
+  // Description of the route
+  description string
+  // Time the route was created
+  createdAt time
+  // NAT gateway the route sends traffic to, null unless gatewayType is NAT
+  natGateway() tencentcloud.vpc.natGateway
+  // VPN gateway the route sends traffic to, null unless gatewayType is VPN
+  vpnGateway() tencentcloud.vpc.vpnGateway
+  // Peering connection the route sends traffic to, null unless gatewayType is PEERCONNECTION
+  peeringConnection() tencentcloud.vpc.peeringConnection
+}
+
+// NAT gateway
+//
+// A NAT gateway of a VPC. The `natGatewayId` field selects the gateway, for
+// example `tencentcloud.vpc.natGateway(natGatewayId: "nat-example1")`.
+// Exposes the state, the public IP addresses and the elastic IPs behind
+// them, the outbound bandwidth and connection limits, deletion protection,
+// the VPC and subnet it belongs to, the security groups bound to it, and
+// tags.
+tencentcloud.vpc.natGateway @defaults("natGatewayId name state region") {
+  // NAT gateway ID, for example nat-example1
+  natGatewayId string
+  // NAT gateway name
+  name string
+  // Region of the NAT gateway
+  region string
+  // Availability zone of the NAT gateway
+  zone string
+  // State of the NAT gateway, for example PENDING, AVAILABLE, UPDATING, or DELETING
+  state string
+  // Network state of the NAT gateway
+  //
+  // Values include AVAILABLE, UNAVAILABLE, and INSUFFICIENT (service stopped because of overdue payment).
+  networkState string
+  // Whether the NAT gateway is blocked
+  //
+  // Null when the API does not report it.
+  restricted bool
+  // Public IP addresses bound to the NAT gateway
+  publicIpAddresses []string
+  // Maximum outbound bandwidth in Mbps
+  //
+  // Null when the API does not report it.
+  maxBandwidthOutMbps int
+  // Maximum number of concurrent connections
+  //
+  // Null when the API does not report it.
+  maxConcurrentConnections int
+  // Whether the NAT gateway is protected against deletion
+  //
+  // Null when the API does not report it.
+  deletionProtectionEnabled bool
+  // Time the NAT gateway was created
+  createdAt time
+  // Tags on the NAT gateway
+  tags map[string]string
+  // VPC the NAT gateway belongs to
+  vpc() tencentcloud.vpc.vpc
+  // Subnet the NAT gateway belongs to
+  subnet() tencentcloud.vpc.subnet
+  // Elastic IP addresses bound to the NAT gateway
+  //
+  // An address that is not in the elastic IP list is left out.
+  eips() []tencentcloud.vpc.eip
+  // Security groups bound to the NAT gateway
+  securityGroups() []tencentcloud.vpc.securityGroup
+}
+
+// VPC peering connection
+//
+// A peering connection between two VPCs. The `peeringConnectionId` field
+// selects the connection, for example
+// `tencentcloud.vpc.peeringConnection(peeringConnectionId: "pcx-example1")`.
+// Exposes the state, the VPC on this side, the VPC, region and account on
+// the peer side, whether the peer is another account, and tags.
+tencentcloud.vpc.peeringConnection @defaults("peeringConnectionId name state peerVpcId") {
+  // Peering connection ID, for example pcx-example1
+  peeringConnectionId string
+  // Peering connection name
+  name string
+  // Region the peering connection was listed in
+  region string
+  // State of the peering connection, for example PENDING, ACTIVE, REJECTED, EXPIRED, or ISOLATED
+  state string
+  // Type of the peering connection, for example VPC_PEER or VPC_BM_PEER
+  type string
+  // UIN of the account on this side of the connection
+  ownerUin string
+  // UIN of the account on the peer side of the connection
+  peerUin string
+  // Whether the peer side belongs to another account
+  //
+  // Compares the accounts of the two sides. Null when the API does not report both.
+  crossAccount bool
+  // Region of the VPC on the peer side
+  peerRegion string
+  // ID of the VPC on the peer side
+  //
+  // A VPC of another account cannot be resolved, so the ID is kept beside peerVpc.
+  peerVpcId string
+  // Time the peering connection was created
+  createdAt time
+  // Tags on the peering connection
+  tags map[string]string
+  // VPC on this side of the connection
+  vpc() tencentcloud.vpc.vpc
+  // VPC on the peer side, null when it is not among the VPCs in scope, for example a VPC of another account
+  peerVpc() tencentcloud.vpc.vpc
+}
+
+// VPN gateway
+//
+// A VPN gateway. The `vpnGatewayId` field selects the gateway, for example
+// `tencentcloud.vpc.vpnGateway(vpnGatewayId: "vpngw-example1")`. Exposes the
+// type, the state, the public IP address and whether it is blocked, the
+// outbound bandwidth, when a prepaid gateway expires, the VPC it belongs to,
+// and tags. VPN connections and their pre-shared keys are not read.
+tencentcloud.vpc.vpnGateway @defaults("vpnGatewayId name type state region") {
+  // VPN gateway ID, for example vpngw-example1
+  vpnGatewayId string
+  // VPN gateway name
+  name string
+  // Region of the VPN gateway
+  region string
+  // Availability zone of the VPN gateway
+  zone string
+  // Type of the VPN gateway
+  //
+  // Values include IPSEC, SSL, CCN (IPsec through a Cloud Connect Network), and SSL_CCN.
+  type string
+  // State of the VPN gateway, for example PENDING, AVAILABLE, or DELETING
+  state string
+  // Public IP address of the VPN gateway
+  publicIpAddress string
+  // Whether the public IP address is blocked
+  //
+  // Null when the API does not report it.
+  publicIpAddressBlocked bool
+  // Maximum outbound bandwidth in Mbps
+  //
+  // Null when the API does not report it.
+  maxBandwidthOutMbps int
+  // Time the VPN gateway was created
+  createdAt time
+  // Time a prepaid VPN gateway expires
+  expiresAt time
+  // Tags on the VPN gateway
+  tags map[string]string
+  // VPC the VPN gateway belongs to
+  vpc() tencentcloud.vpc.vpc
 }
 
 // Tencent Cloud Object Storage

@@ -145,3 +145,59 @@ func fetchFlowLogs(c *vpc.Client) ([]*vpc.FlowLog, error) {
 			return nonNil(resp.Response.FlowLog), u64(resp.Response.TotalNum), nil
 		})
 }
+
+// fetchRouteTables lists the route tables of a region. Each table carries
+// its routes: NeedRouterInfo is left at its default.
+func fetchRouteTables(c *vpc.Client) ([]*vpc.RouteTable, error) {
+	return pageAll(regionalPageSize, func(t *vpc.RouteTable) string { return strVal(t.RouteTableId) },
+		func(page, size uint64) ([]*vpc.RouteTable, uint64, error) {
+			req := vpc.NewDescribeRouteTablesRequest()
+			req.Offset, req.Limit = strPage(offsetPage(page, size)), strPage(size)
+			resp, err := c.DescribeRouteTables(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.RouteTableSet), u64(resp.Response.TotalCount), nil
+		})
+}
+
+func fetchNatGateways(c *vpc.Client) ([]*vpc.NatGateway, error) {
+	return pageAll(regionalPageSize, func(g *vpc.NatGateway) string { return strVal(g.NatGatewayId) },
+		func(page, size uint64) ([]*vpc.NatGateway, uint64, error) {
+			req := vpc.NewDescribeNatGatewaysRequest()
+			req.Offset, req.Limit = common.Uint64Ptr(offsetPage(page, size)), common.Uint64Ptr(size)
+			resp, err := c.DescribeNatGateways(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.NatGatewaySet), u64(resp.Response.TotalCount), nil
+		})
+}
+
+func fetchPeeringConnections(c *vpc.Client) ([]*vpc.PeerConnection, error) {
+	return pageAll(regionalPageSize, func(p *vpc.PeerConnection) string { return strVal(p.PeeringConnectionId) },
+		func(page, size uint64) ([]*vpc.PeerConnection, uint64, error) {
+			req := vpc.NewDescribeVpcPeeringConnectionsRequest()
+			req.Offset, req.Limit = common.Int64Ptr(int64(offsetPage(page, size))), common.Int64Ptr(int64(size))
+			resp, err := c.DescribeVpcPeeringConnections(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.PeerConnectionSet), i64(resp.Response.TotalCount), nil
+		})
+}
+
+// fetchVpnGateways lists the VPN gateways of a region. The VPN connections
+// behind them, which carry the pre-shared keys, are never requested.
+func fetchVpnGateways(c *vpc.Client) ([]*vpc.VpnGateway, error) {
+	return pageAll(regionalPageSize, func(g *vpc.VpnGateway) string { return strVal(g.VpnGatewayId) },
+		func(page, size uint64) ([]*vpc.VpnGateway, uint64, error) {
+			req := vpc.NewDescribeVpnGatewaysRequest()
+			req.Offset, req.Limit = common.Uint64Ptr(offsetPage(page, size)), common.Uint64Ptr(size)
+			resp, err := c.DescribeVpnGateways(req)
+			if err != nil || resp.Response == nil {
+				return nil, 0, err
+			}
+			return nonNil(resp.Response.VpnGatewaySet), u64(resp.Response.TotalCount), nil
+		})
+}
