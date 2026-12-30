@@ -728,6 +728,33 @@ func TestSuse5MicroDetector(t *testing.T) {
 	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
 }
 
+// SUSE Linux Enterprise Micro 5.3 to 5.5 and its Rancher edition set IDs of
+// their own. Both report as suse-microos, keeping the os-release ID as the
+// distro id.
+func TestSleMicro5Detector(t *testing.T) {
+	for _, tc := range []struct {
+		fixture  string
+		distroID string
+		title    string
+	}{
+		// Measured: installed SLE Micro 5.5 host, os-release published at github.com/jirib/notes
+		{"./testdata/detect-sle-micro-5.5.toml", "sle-micro", "SUSE Linux Enterprise Micro 5.5"},
+		// Measured: registry.suse.com/suse/sle-micro/base-5.5, 2026-12-30
+		{"./testdata/detect-sle-micro-rancher-5.5.toml", "sle-micro-rancher", "SUSE Linux Enterprise Micro for Rancher 5.5"},
+	} {
+		t.Run(tc.distroID, func(t *testing.T) {
+			di, err := detectPlatformFromMock(tc.fixture)
+			require.NoError(t, err)
+
+			assert.Equal(t, "suse-microos", di.Name)
+			assert.Equal(t, tc.distroID, di.Metadata[LabelDistroID])
+			assert.Equal(t, "5.5", di.Version)
+			assert.Equal(t, tc.title, di.Title)
+			assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+		})
+	}
+}
+
 // SUSE Linux Micro 6.0 and 6.1 set ID=sl-micro. They are the same product as
 // SUSE Linux Enterprise Micro 5 and report as suse-microos, keeping the
 // os-release ID as the distro id.
