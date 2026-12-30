@@ -7148,6 +7148,10 @@ alicloud.alb {
   //
   // The lists of CIDR blocks that listeners allow or deny requests from.
   acls() []alicloud.alb.acl
+  // Forwarding rules across all enabled regions
+  //
+  // The rules of every listener, of the Request and of the Response direction.
+  rules() []alicloud.alb.rule
 }
 
 // Application Load Balancer access control list
@@ -7199,6 +7203,101 @@ alicloud.alb.acl @defaults("name aclId status entryCount") {
   // associated or dissociated is included. A listener whose load balancer is
   // not in loadBalancers of alicloud.alb is left out.
   listeners() []alicloud.alb.listener
+}
+
+// Application Load Balancer forwarding rule
+//
+// A forwarding rule of an ALB listener, keyed by ruleId within its region. A
+// rule pairs conditions that select requests, or responses, with the actions
+// taken on them. Exposes the conditions and actions, whether the rule
+// redirects to HTTPS, and the server groups it forwards to. Use it to find an
+// HTTP listener that has no rule redirecting to HTTPS, or to see where a rule
+// sends traffic.
+alicloud.alb.rule @defaults("name ruleId priority actionTypes") {
+  // Region ID the rule resides in, for example cn-hangzhou
+  regionId string
+  // Forwarding rule ID, used as the lookup key within its region
+  ruleId string
+  // Name of the forwarding rule
+  name string
+  // Priority of the rule within its listener
+  //
+  // A smaller value is a higher priority.
+  priority int
+  // Status of the rule, for example Provisioning, Configuring, or Available
+  status string
+  // Direction the rule applies to
+  //
+  // Values include Request (the rule matches requests sent from clients to the
+  // load balancer) and Response (the rule matches responses returned from the
+  // backend server groups).
+  direction string
+  // Tags applied to the rule
+  tags map[string]string
+  // Listener the rule belongs to
+  //
+  // Null when the load balancer of the listener is not in loadBalancers of
+  // alicloud.alb.
+  listener() alicloud.alb.listener
+  // Load balancer the rule belongs to
+  //
+  // Null when the load balancer is not in loadBalancers of alicloud.alb.
+  loadBalancer() alicloud.alb.loadBalancer
+  // Actions of the rule
+  //
+  // In the order the API lists them. Each item holds type and order (the
+  // position in which the action is executed, smallest first), and the
+  // settings of its type:
+  //
+  // - ForwardGroup: serverGroups (a list of serverGroupId and weight),
+  //   stickySessionEnabled, stickySessionTimeoutSeconds
+  // - Redirect: protocol, host, port, path, query, httpCode
+  // - FixedResponse: httpCode, contentType
+  // - Rewrite: host, path, query
+  // - InsertHeader: key, valueType, value
+  // - an action that removes a header: key
+  // - an action that limits traffic: qps, perIpQps
+  // - an action that mirrors traffic: targetType, serverGroups
+  // - an action that sets cross-origin resource sharing: allowOrigin,
+  //   allowMethods, allowHeaders, exposeHeaders, allowCredentials,
+  //   maxAgeSeconds
+  //
+  // A setting the API left out has no key. Left out on purpose: the content of
+  // a fixed response, and the value of an inserted header unless its valueType
+  // is SystemDefined or ReferenceHeader, where the value names a system
+  // variable or a request header.
+  actions []dict
+  // Conditions of the rule
+  //
+  // In the order the API lists them. Each item holds type, for example Host,
+  // Path, Header, QueryString, Method, Cookie, or SourceIp, and what the
+  // condition matches:
+  //
+  // - a host, path, method, source IP address or response status code
+  //   condition: values
+  // - a header or response header condition: key
+  // - a cookie or query string condition: keys
+  //
+  // The values a header, cookie or query string condition compares with are
+  // left out, since they can hold credentials.
+  conditions []dict
+  // Types of the actions, in the order the API lists them
+  //
+  // For example ForwardGroup, Redirect, FixedResponse, Rewrite, or
+  // InsertHeader. Null when the rule reports no actions.
+  actionTypes []string
+  // Whether the rule redirects to HTTPS
+  //
+  // True when a redirect action names HTTPS as its protocol. A redirect that
+  // keeps the protocol of the request (${protocol}) does not count. Null when
+  // the rule reports no actions.
+  redirectsToHttps bool
+  // Server groups the rule forwards requests to
+  //
+  // The server groups of the forward actions, without repeats. A server group
+  // that is not in serverGroups of alicloud.alb is left out. Server groups
+  // that only receive mirrored traffic are not included.
+  forwardServerGroups() []alicloud.alb.serverGroup
 }
 
 // Application Load Balancer TLS security policy
@@ -7402,6 +7501,11 @@ alicloud.alb.listener {
   acls() []alicloud.alb.acl
   // Server groups the listener forwards requests to
   serverGroups() []alicloud.alb.serverGroup
+  // Forwarding rules of the listener
+  //
+  // The rules in rules of alicloud.alb that belong to this listener. Empty for
+  // a listener without rules.
+  rules() []alicloud.alb.rule
 }
 
 // Application Load Balancer server group
