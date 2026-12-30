@@ -925,10 +925,14 @@ func discoverNodes(
 		if err != nil {
 			return nil, err
 		}
+		platformIds := []string{
+			shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
+		}
+		if id := nodeInstancePlatformID(node.obj.Spec.ProviderID); id != "" {
+			platformIds = append(platformIds, id)
+		}
 		assetList = append(assetList, &inventory.Asset{
-			PlatformIds: []string{
-				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "node", "", node.Name.Data, node.Uid.Data),
-			},
+			PlatformIds: platformIds,
 			Name:        node.Name.Data,
 			Platform:    platform,
 			Labels:      labels,
