@@ -170,6 +170,9 @@ func (r *Runtime) connectedRuntime(key string, label string, find func() (*inven
 
 	sub.mu.Lock()
 	sub.resolveChain = append(append([]string{}, chain...), label)
+	if sub.resolvedFrom == nil && sub != r {
+		sub.resolvedFrom = r
+	}
 	sub.mu.Unlock()
 
 	r.mu.Lock()

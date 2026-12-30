@@ -74,6 +74,10 @@ type Runtime struct {
 	resolvedAssets map[string]*Runtime
 	subRuntimes    []*Runtime
 	resolveChain   []string
+	// resolvedFrom is the runtime that first reached this one through another
+	// asset, nil for a runtime that was connected directly. A relationship
+	// stored on that asset can be read from this end (related_resource.go).
+	resolvedFrom *Runtime
 	// assetReachTimeoutOverride bounds each step of reaching another asset when
 	// the default does not fit. Zero means the default.
 	assetReachTimeoutOverride time.Duration
@@ -768,6 +772,14 @@ func (r *Runtime) WatchAndUpdate(resource llx.Resource, field string, watcherUID
 }
 
 func (r *Runtime) watchAndUpdateCallback(ctx context.Context, resource llx.Resource, field string, watcherUID string, callback func(res any, err error)) error {
+	// A relationship another asset stores, read from this end, answers the
+	// field before this asset's provider is asked, because only the runtime
+	// can see the other asset.
+	if sources, ok := r.relatedSources(ctx, resource, field); ok {
+		callback(sources, nil)
+		return nil
+	}
+
 	raw, err := r.watchAndUpdateContext(ctx, resource.MqlName(), resource.MqlID(), field, watcherUID)
 	if raw != nil {
 		fieldErr := raw.Error

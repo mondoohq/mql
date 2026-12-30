@@ -292,3 +292,122 @@ func TestSourceEdge(t *testing.T) {
 		assert.Nil(t, r.sourceEdge("terraform.state", "terraform.state"), "ambiguous, so the record on the other asset decides")
 	})
 }
+
+// configRuntime is the configuration asset's runtime, with a schema in which
+// terraform.rootModule has the inverse fields.
+func configRuntime(t *testing.T, assets ...*recording.Asset) *Runtime {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	mockC := NewMockProvidersCoordinator(ctrl)
+	mockSchema := NewMockResourcesSchema(ctrl)
+	mockC.EXPECT().Schema().AnyTimes().Return(mockSchema)
+	mockC.EXPECT().RuntimeFor(gomock.Any(), gomock.Any()).Times(0)
+	mockSchema.EXPECT().Lookup("terraform.rootModule").AnyTimes().Return(&resources.ResourceInfo{
+		Id: "terraform.rootModule", Name: "terraform.rootModule",
+		Fields: map[string]*resources.Field{
+			"dir":    {Name: "dir", Type: string(types.String)},
+			"states": {Name: "states", Type: string(types.Array(types.Resource("terraform.state")))},
+			"plans":  {Name: "plans", Type: string(types.Array(types.Resource("terraform.plan")))},
+			"blocks": {Name: "blocks", Type: string(types.Array(types.Resource("terraform.rootModule.block")))},
+		},
+	})
+
+	r := runtimeWith(&inventory.Asset{Name: "config", PlatformIds: configStub.PlatformIds}, assets...)
+	r.coordinator = mockC
+	return r
+}
+
+func sourceIDs(t *testing.T, value any) []string {
+	t.Helper()
+	var ids []string
+	for _, v := range value.([]any) {
+		res, ok := v.(llx.RuntimeBoundResource)
+		require.True(t, ok, "a resource on another asset names the runtime that answers it")
+		ids = append(ids, res.MqlName()+" "+res.MqlID())
+	}
+	return ids
+}
+
+// The inverse is the same stored record read from the other end: the
+// resources of the field's type whose relationship points at this resource.
+func TestRelatedSources(t *testing.T) {
+	ctx := context.Background()
+
+	// A query came from the state asset through hclRootModule, so the state
+	// asset's runtime reached this one and its record is readable.
+	t.Run("the asset the query came from", func(t *testing.T) {
+		state := runtimeWith(tiedState(stateToRoot))
+		r := configRuntime(t)
+		r.resolvedFrom = state
+
+		got, ok := r.relatedSources(ctx, rootModule, "states")
+		require.True(t, ok)
+		assert.Equal(t, []string{"terraform.state terraform.state"}, sourceIDs(t, got))
+		sub, err := got.([]any)[0].(llx.RuntimeBoundResource).MqlRuntime().(*relatedRuntime).connect()
+		require.NoError(t, err)
+		assert.Same(t, state, sub, "answered by the runtime that is already connected")
+
+		_, ok = r.relatedSources(ctx, rootModule, "plans")
+		assert.False(t, ok, "no plan points here: left to the provider")
+	})
+
+	t.Run("the assets of the recording", func(t *testing.T) {
+		otherModule := &inventory.AssetRelationship{
+			Asset: configStub, ResourceType: "terraform.rootModule", ResourceId: "terraform.rootModule/live/dev",
+			FromResourceType: "terraform.state", FromResourceId: "terraform.state",
+		}
+		otherConfig := &inventory.AssetRelationship{
+			Asset:        &inventory.Asset{PlatformIds: []string{"//platformid/other-config"}},
+			ResourceType: stateToRoot.ResourceType, ResourceId: stateToRoot.ResourceId,
+			FromResourceType: "terraform.state", FromResourceId: "terraform.state",
+		}
+		plan := &inventory.AssetRelationship{
+			Asset: configStub, ResourceType: stateToRoot.ResourceType, ResourceId: stateToRoot.ResourceId,
+			FromResourceType: "terraform.plan", FromResourceId: "terraform.plan",
+		}
+		r := configRuntime(t,
+			recordedAsset("config"),
+			recordedAsset("state-prod", stateToRoot),
+			recordedAsset("state-staging", stateToRoot),
+			recordedAsset("state-dev", otherModule),
+			recordedAsset("state-elsewhere", otherConfig),
+			recordedAsset("plan-prod", plan),
+		)
+
+		got, ok := r.relatedSources(ctx, rootModule, "states")
+		require.True(t, ok)
+		assert.Equal(t, []string{"terraform.state terraform.state", "terraform.state terraform.state"}, sourceIDs(t, got),
+			"the two states of this root module, not the one of another root module or another configuration")
+
+		got, ok = r.relatedSources(ctx, rootModule, "plans")
+		require.True(t, ok)
+		assert.Equal(t, []string{"terraform.plan terraform.plan"}, sourceIDs(t, got))
+		assert.Empty(t, r.subRuntimes, "nothing is connected until a field of a state is read")
+	})
+
+	t.Run("an asset both reached through and recorded is listed once", func(t *testing.T) {
+		state := runtimeWith(tiedState(stateToRoot))
+		recorded := recordedAsset("state", stateToRoot)
+		recorded.Asset.PlatformIds = stateAsset.PlatformIds
+		r := configRuntime(t, recordedAsset("config"), recorded)
+		r.resolvedFrom = state
+
+		got, ok := r.relatedSources(ctx, rootModule, "states")
+		require.True(t, ok)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("nothing reachable", func(t *testing.T) {
+		r := configRuntime(t)
+		_, ok := r.relatedSources(ctx, rootModule, "states")
+		assert.False(t, ok)
+	})
+
+	t.Run("a list of a type no relationship starts from", func(t *testing.T) {
+		r := configRuntime(t, recordedAsset("config"), recordedAsset("state", stateToRoot))
+		_, ok := r.relatedSources(ctx, rootModule, "blocks")
+		assert.False(t, ok)
+		_, ok = r.relatedSources(ctx, rootModule, "dir")
+		assert.False(t, ok)
+	})
+}
