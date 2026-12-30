@@ -50,6 +50,8 @@ const (
 	ResourceOvhcloudCloudProjectDatabaseUser               string = "ovhcloud.cloud.project.database.user"
 	ResourceOvhcloudCloudProjectDatabaseTopicAcl           string = "ovhcloud.cloud.project.database.topicAcl"
 	ResourceOvhcloudCloudProjectDatabaseSchemaRegistryAcl  string = "ovhcloud.cloud.project.database.schemaRegistryAcl"
+	ResourceOvhcloudCloudProjectDatabaseLogicalDatabase    string = "ovhcloud.cloud.project.database.logicalDatabase"
+	ResourceOvhcloudCloudProjectDatabaseConnectionPool     string = "ovhcloud.cloud.project.database.connectionPool"
 	ResourceOvhcloudCloudProjectVolume                     string = "ovhcloud.cloud.project.volume"
 	ResourceOvhcloudCloudProjectVolumeSnapshot             string = "ovhcloud.cloud.project.volumeSnapshot"
 	ResourceOvhcloudCloudProjectVolumeBackup               string = "ovhcloud.cloud.project.volumeBackup"
@@ -216,6 +218,14 @@ func init() {
 		"ovhcloud.cloud.project.database.schemaRegistryAcl": {
 			// to override args, implement: initOvhcloudCloudProjectDatabaseSchemaRegistryAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectDatabaseSchemaRegistryAcl,
+		},
+		"ovhcloud.cloud.project.database.logicalDatabase": {
+			// to override args, implement: initOvhcloudCloudProjectDatabaseLogicalDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectDatabaseLogicalDatabase,
+		},
+		"ovhcloud.cloud.project.database.connectionPool": {
+			// to override args, implement: initOvhcloudCloudProjectDatabaseConnectionPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectDatabaseConnectionPool,
 		},
 		"ovhcloud.cloud.project.volume": {
 			// to override args, implement: initOvhcloudCloudProjectVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1522,6 +1532,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.database.schemaRegistryAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabase).GetSchemaRegistryAcls()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.schemaRegistryAcl")))
 	},
+	"ovhcloud.cloud.project.database.logicalDatabases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetLogicalDatabases()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.logicalDatabase")))
+	},
+	"ovhcloud.cloud.project.database.connectionPools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabase).GetConnectionPools()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.connectionPool")))
+	},
 	"ovhcloud.cloud.project.database.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabaseUser).GetId()).ToDataRes(types.String)
 	},
@@ -1590,6 +1606,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.database.schemaRegistryAcl.user": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).GetUser()).ToDataRes(types.Resource("ovhcloud.cloud.project.database.user"))
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.connectionPools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).GetConnectionPools()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.database.connectionPool")))
+	},
+	"ovhcloud.cloud.project.database.connectionPool.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetId()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.connectionPool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetName()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.connectionPool.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetMode()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.connectionPool.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetPort()).ToDataRes(types.Int)
+	},
+	"ovhcloud.cloud.project.database.connectionPool.sslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetSslMode()).ToDataRes(types.String)
+	},
+	"ovhcloud.cloud.project.database.connectionPool.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetDatabase()).ToDataRes(types.Resource("ovhcloud.cloud.project.database.logicalDatabase"))
+	},
+	"ovhcloud.cloud.project.database.connectionPool.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetUser()).ToDataRes(types.Resource("ovhcloud.cloud.project.database.user"))
+	},
+	"ovhcloud.cloud.project.database.connectionPool.allowsAllUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).GetAllowsAllUsers()).ToDataRes(types.Bool)
 	},
 	"ovhcloud.cloud.project.volume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectVolume).GetId()).ToDataRes(types.String)
@@ -4085,6 +4137,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectDatabase).SchemaRegistryAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.database.logicalDatabases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).LogicalDatabases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabase).ConnectionPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.database.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabaseUser).__id, ok = v.Value.(string)
 		return
@@ -4187,6 +4247,62 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.database.schemaRegistryAcl.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).User, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectDatabaseUser](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.logicalDatabase.connectionPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase).ConnectionPools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.sslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).SslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).Database, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectDatabaseLogicalDatabase](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).User, ok = plugin.RawToTValue[*mqlOvhcloudCloudProjectDatabaseUser](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.database.connectionPool.allowsAllUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectDatabaseConnectionPool).AllowsAllUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.volume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9329,6 +9445,8 @@ type mqlOvhcloudCloudProjectDatabase struct {
 	AclsEnabled           plugin.TValue[bool]
 	TopicAcls             plugin.TValue[[]any]
 	SchemaRegistryAcls    plugin.TValue[[]any]
+	LogicalDatabases      plugin.TValue[[]any]
+	ConnectionPools       plugin.TValue[[]any]
 }
 
 // createOvhcloudCloudProjectDatabase creates a new instance of this resource
@@ -9534,6 +9652,38 @@ func (c *mqlOvhcloudCloudProjectDatabase) GetSchemaRegistryAcls() *plugin.TValue
 		}
 
 		return c.schemaRegistryAcls()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetLogicalDatabases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LogicalDatabases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database", c.__id, "logicalDatabases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.logicalDatabases()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabase) GetConnectionPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConnectionPools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database", c.__id, "connectionPools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectionPools()
 	})
 }
 
@@ -9815,6 +9965,180 @@ func (c *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) GetUser() *plugin.TVa
 
 		return c.user()
 	})
+}
+
+// mqlOvhcloudCloudProjectDatabaseLogicalDatabase for the ovhcloud.cloud.project.database.logicalDatabase resource
+type mqlOvhcloudCloudProjectDatabaseLogicalDatabase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectDatabaseLogicalDatabaseInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	IsDefault       plugin.TValue[bool]
+	ConnectionPools plugin.TValue[[]any]
+}
+
+// createOvhcloudCloudProjectDatabaseLogicalDatabase creates a new instance of this resource
+func createOvhcloudCloudProjectDatabaseLogicalDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectDatabaseLogicalDatabase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.database.logicalDatabase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) MqlName() string {
+	return "ovhcloud.cloud.project.database.logicalDatabase"
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseLogicalDatabase) GetConnectionPools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConnectionPools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.logicalDatabase", c.__id, "connectionPools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectionPools()
+	})
+}
+
+// mqlOvhcloudCloudProjectDatabaseConnectionPool for the ovhcloud.cloud.project.database.connectionPool resource
+type mqlOvhcloudCloudProjectDatabaseConnectionPool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOvhcloudCloudProjectDatabaseConnectionPoolInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Mode           plugin.TValue[string]
+	Port           plugin.TValue[int64]
+	SslMode        plugin.TValue[string]
+	Database       plugin.TValue[*mqlOvhcloudCloudProjectDatabaseLogicalDatabase]
+	User           plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser]
+	AllowsAllUsers plugin.TValue[bool]
+}
+
+// createOvhcloudCloudProjectDatabaseConnectionPool creates a new instance of this resource
+func createOvhcloudCloudProjectDatabaseConnectionPool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectDatabaseConnectionPool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.database.connectionPool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) MqlName() string {
+	return "ovhcloud.cloud.project.database.connectionPool"
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetSslMode() *plugin.TValue[string] {
+	return &c.SslMode
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetDatabase() *plugin.TValue[*mqlOvhcloudCloudProjectDatabaseLogicalDatabase] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectDatabaseLogicalDatabase](&c.Database, func() (*mqlOvhcloudCloudProjectDatabaseLogicalDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.connectionPool", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectDatabaseLogicalDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetUser() *plugin.TValue[*mqlOvhcloudCloudProjectDatabaseUser] {
+	return plugin.GetOrCompute[*mqlOvhcloudCloudProjectDatabaseUser](&c.User, func() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.database.connectionPool", c.__id, "user")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOvhcloudCloudProjectDatabaseUser), nil
+			}
+		}
+
+		return c.user()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectDatabaseConnectionPool) GetAllowsAllUsers() *plugin.TValue[bool] {
+	return &c.AllowsAllUsers
 }
 
 // mqlOvhcloudCloudProjectVolume for the ovhcloud.cloud.project.volume resource
