@@ -34,7 +34,9 @@ ovhcloud @root {
 // provider, and API applications, credentials and OAuth2 clients. Use
 // `twoFactorEnabled` to check that the account requires a second factor,
 // `ipRestrictions` with `ipRestrictionDefaultRule` to audit which networks can
-// log in, and `identityProvider` to check whether logins are federated.
+// log in, and `identityProvider` to check whether logins are federated. Use
+// `auditLogForwardingEnabled` and `apiLogForwardingEnabled` to check that the
+// account's audit logs and API logs are sent to a log stream.
 ovhcloud.me @defaults("nichandle email") {
   // Customer identifier (nichandle), for example `xx1111-ovh`
   nichandle string
@@ -80,6 +82,18 @@ ovhcloud.me @defaults("nichandle email") {
   apiCredentials() []ovhcloud.me.apiCredential
   // OAuth2 clients (service accounts) of the account
   apiOauth2Clients() []ovhcloud.me.apiOauth2Client
+  // Kinds of audit log the account offers
+  auditLogKinds() []ovhcloud.logKind
+  // Subscriptions that send the account's audit logs to a log stream
+  auditLogSubscriptions() []ovhcloud.logSubscription
+  // Whether at least one audit log subscription exists
+  auditLogForwardingEnabled() bool
+  // Kinds of API log the account offers
+  apiLogKinds() []ovhcloud.logKind
+  // Subscriptions that send the account's API logs to a log stream
+  apiLogSubscriptions() []ovhcloud.logSubscription
+  // Whether at least one API log subscription exists
+  apiLogForwardingEnabled() bool
 }
 
 // Two-factor authentication method
@@ -304,11 +318,76 @@ private ovhcloud.me.apiOauth2Client @defaults("name flow") {
   createdAt time
 }
 
+// Kind of account log
+//
+// A kind of log that the account's audit logs, API logs or IAM logs offer, as
+// listed by `auditLogKinds` and `apiLogKinds` of `ovhcloud.me` and `logKinds`
+// of `ovhcloud.iam`. The `source` field tells which of the three the kind
+// belongs to. Use `subscriptions` to find the kinds that no subscription
+// sends to a log stream.
+private ovhcloud.logKind @defaults("source name") {
+  // Identifier of the log kind
+  id string
+  // Logs the kind belongs to
+  //
+  // `audit` for the audit logs of the account (`/me/logs/audit/log`), `api`
+  // for its API logs (`/me/api/log`) and `iam` for its IAM logs (`/iam/log`).
+  source string
+  // Name of the log kind, as subscriptions name it in `kind`
+  name string
+  // Display name of the log kind
+  displayName string
+  // Additional log fields the kind manages
+  additionalReturnedFields []string
+  // Subscriptions of the same `source` that send this kind to a log stream
+  subscriptions() []ovhcloud.logSubscription
+  // Time the log kind was created
+  createdAt time
+  // Time the log kind was last updated
+  updatedAt time
+}
+
+// Subscription that sends account logs to a log stream
+//
+// A subscription that sends one kind of the account's audit logs, API logs or
+// IAM logs to a log stream, as listed by `auditLogSubscriptions` and
+// `apiLogSubscriptions` of `ovhcloud.me` and `logSubscriptions` of
+// `ovhcloud.iam`. The `source` field tells which logs are sent and `kind`
+// which kind of them; `serviceName` and `streamId` name the destination.
+private ovhcloud.logSubscription @defaults("source kind serviceName streamId") {
+  // Identifier of the subscription
+  id string
+  // Logs the subscription sends
+  //
+  // `audit` for the audit logs of the account (`/me/logs/audit/log`), `api`
+  // for its API logs (`/me/api/log`) and `iam` for its IAM logs (`/iam/log`).
+  source string
+  // Name of the log kind the subscription sends
+  kind string
+  // Log kind the subscription sends
+  //
+  // Null when the kinds of the same `source` list none with this name.
+  logKind() ovhcloud.logKind
+  // Name of the subscribed resource, where the logs come from
+  resourceName string
+  // Type of the subscribed resource, where the logs come from
+  resourceType string
+  // Name of the destination log service
+  serviceName string
+  // Identifier of the destination log stream
+  streamId string
+  // Time the subscription was created
+  createdAt time
+  // Time the subscription was last updated
+  updatedAt time
+}
+
 // OVHcloud IAM
 //
 // The account's IAM configuration: policies that grant identities actions on
 // resources, resource groups that bundle resources, and permissions groups
-// that bundle actions.
+// that bundle actions. Use `logForwardingEnabled` to check that the IAM logs
+// of the account are sent to a log stream.
 ovhcloud.iam {
   // IAM policies of the account
   policies() []ovhcloud.iam.policy
@@ -316,6 +395,12 @@ ovhcloud.iam {
   resourceGroups() []ovhcloud.iam.resourceGroup
   // IAM permissions groups available to the account
   permissionsGroups() []ovhcloud.iam.permissionsGroup
+  // Kinds of IAM log the account offers
+  logKinds() []ovhcloud.logKind
+  // Subscriptions that send the account's IAM logs to a log stream
+  logSubscriptions() []ovhcloud.logSubscription
+  // Whether at least one IAM log subscription exists
+  logForwardingEnabled() bool
 }
 
 // IAM policy

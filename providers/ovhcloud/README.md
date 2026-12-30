@@ -2,7 +2,8 @@
 
 The `ovhcloud` provider queries the configuration and security posture of an
 OVHcloud account through the OVHcloud API: account security settings (two-factor
-methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
+methods, IP restrictions, sub-users, API credentials, forwarding of the audit
+and API logs to a log stream), IAM policies, Public Cloud
 projects (instances, security groups, users with their S3 credentials and
 storage policy, object storage with its lifecycle rules, managed Kubernetes,
 private networks, managed databases), domains, DNS zones, dedicated servers
@@ -115,6 +116,34 @@ mql> ovhcloud.me.identityUsers { login tokens.where(expiresAt == null) { name cr
 mql> ovhcloud.iam.policies.where(allowsAllActions) { name identities resources }
 ```
 
+**Forwarding of the account's audit, API and IAM logs to a log stream**
+
+```shell
+mql> ovhcloud.me { auditLogForwardingEnabled apiLogForwardingEnabled }
+mql> ovhcloud.me.auditLogSubscriptions { kind resourceName serviceName streamId createdAt }
+mql> ovhcloud.me.auditLogKinds.where(subscriptions.length == 0) { name displayName }
+mql> ovhcloud.iam { logForwardingEnabled logSubscriptions { kind serviceName streamId } }
+```
+
+A subscription sends one kind of log to a log stream; `serviceName` and
+`streamId` are the destination log service and stream as the API names them
+(the provider does not model log services, so both are plain strings). The
+`source` field of a kind or subscription is `audit`, `api` or `iam`. Each
+`...ForwardingEnabled` field reads the list of subscription ids (one call);
+the subscription and kind lists read one more route per entry.
+
+| Fields | Routes | IAM actions |
+|--------|--------|-------------|
+| `ovhcloud.me` `auditLogKinds` | `GET /me/logs/audit/log/kind`, `GET /me/logs/audit/log/kind/{name}` | `account:apiovh:me/logs/audit/log/kind/get` |
+| `ovhcloud.me` `auditLogSubscriptions`, `auditLogForwardingEnabled` | `GET /me/logs/audit/log/subscription`, `GET /me/logs/audit/log/subscription/{subscriptionId}` | `account:apiovh:me/logs/audit/log/subscription/get` |
+| `ovhcloud.me` `apiLogKinds` | `GET /me/api/log/kind`, `GET /me/api/log/kind/{name}` | `account:apiovh:me/api/log/kind/get` |
+| `ovhcloud.me` `apiLogSubscriptions`, `apiLogForwardingEnabled` | `GET /me/api/log/subscription`, `GET /me/api/log/subscription/{subscriptionId}` | `account:apiovh:me/api/log/subscription/get` |
+| `ovhcloud.iam` `logKinds` | `GET /v2/iam/log/kind`, `GET /v2/iam/log/kind/{name}` | `account:apiovh:iam/log/kind/get` |
+| `ovhcloud.iam` `logSubscriptions`, `logForwardingEnabled` | `GET /v2/iam/log/subscription`, `GET /v2/iam/log/subscription/{subscriptionId}` | `account:apiovh:iam/log/subscription/get` |
+
+The `/v2/iam/log` routes are in beta. A refused read fails the field with a
+`Forbidden` error; it never reads as "not forwarded".
+
 **Security group rules open to the internet**
 
 ```shell
@@ -192,7 +221,8 @@ mql> ovhcloud.ips { ip mitigations { ip permanent automatic state } }
 
 The resource reference is generated from `resources/ovhcloud.lr`. The entry
 points are `ovhcloud` (projects, domains, zones, dedicated servers, IP blocks),
-`ovhcloud.me` (account security) and `ovhcloud.iam` (IAM policies and groups).
+`ovhcloud.me` (account security, audit and API log forwarding) and
+`ovhcloud.iam` (IAM policies and groups, IAM log forwarding).
 
 ## Verification
 
