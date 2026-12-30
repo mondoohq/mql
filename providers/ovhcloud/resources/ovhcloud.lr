@@ -1629,7 +1629,12 @@ private ovhcloud.domain.zone.record @defaults("subDomain fieldType target") {
 //
 // A bare-metal dedicated server with its operating system, location, reverse
 // DNS, monitoring and boot mode. Use `bootType` or `isInRescueMode` to find
-// servers set to boot into rescue mode.
+// servers set to boot into rescue mode. The `backupStorageAccessRules` field
+// lists the IP blocks allowed to reach the backup storage of the server and
+// the protocols allowed for each, and `ipmiEnabled` and `ipmiAccessMethods`
+// tell how the server can be reached through IPMI. Use
+// `backupStorageAccessRules.where(ftpEnabled)` to find blocks allowed to use
+// FTP.
 private ovhcloud.dedicated.server @defaults("name displayName os") {
   // Service name of the server, for example `ns1234567.ip-1-2-3.eu`
   name string
@@ -1669,6 +1674,12 @@ private ovhcloud.dedicated.server @defaults("name displayName os") {
   linkSpeed int
   // Email address that receives rescue mode credentials
   rescueMail string
+  // Whether a public SSH key is stored for rescue mode
+  rescueSshKeyConfigured bool
+  // Public SSH key used in rescue mode, or null when none is stored
+  rescueSshKey string
+  // Root device of the server, or null when none is set
+  rootDevice string
   // Boot mode: `harddisk`, `rescue`, `network`, `internal` or `power`
   bootType() string
   // Whether the server is set to boot into rescue mode
@@ -1681,10 +1692,62 @@ private ovhcloud.dedicated.server @defaults("name displayName os") {
   // `public_lag`, `private_lag`, `provisioning`, `provisioning_lag` or
   // `isolated`) and the `virtualNetworkInterface` it is bound to.
   networkInterfaces() []dict
+  // Whether the server has backup storage
+  //
+  // False when the API has no backup storage for the server.
+  backupStorageEnabled() bool
+  // Name of the backup storage server, or null without backup storage
+  backupStorageName() string
+  // Type of the backup storage, or null without backup storage
+  //
+  // Values include `included` and `storage`.
+  backupStorageType() string
+  // Time since which the backup storage is read-only
+  //
+  // Set when the quota of the backup storage was exceeded. Null while the
+  // backup storage is writable, and without backup storage.
+  backupStorageReadOnlyAt() time
+  // Access rules of the backup storage
+  //
+  // One rule per IP block allowed to reach the backup storage, with the
+  // protocols allowed for the block. Empty without backup storage.
+  backupStorageAccessRules() []ovhcloud.dedicated.server.backupStorageAccessRule
+  // Whether IPMI is available on the server
+  //
+  // Null when the API has no IPMI interface for the server.
+  ipmiEnabled() bool
+  // IPMI access methods the server supports
+  //
+  // Values include `kvmipHtml5URL` (KVM through an HTML web interface),
+  // `kvmipJnlp` (KVM through a Java web launch application),
+  // `serialOverLanSshKey` (serial port through an SSH client) and
+  // `serialOverLanURL` (serial port through an HTML command line interface).
+  // Null when the API has no IPMI interface for the server.
+  ipmiAccessMethods() []string
   // IAM URN of the server, as used in IAM policies
   urn string
   // Tags of the server
   tags map[string]string
+}
+
+// Backup storage access rule of a dedicated server
+//
+// One IP block allowed to reach the backup storage of a dedicated server, with
+// the protocols allowed for the block: `ftpEnabled`, `nfsEnabled` and
+// `cifsEnabled`. The `ipBlock` field identifies the rule within its server.
+private ovhcloud.dedicated.server.backupStorageAccessRule @defaults("ipBlock ftpEnabled nfsEnabled cifsEnabled") {
+  // IP block of the rule in CIDR notation, for example `192.0.2.10/32`
+  ipBlock string
+  // Whether the FTP protocol is allowed for the block
+  ftpEnabled bool
+  // Whether the NFS protocol is allowed for the block
+  nfsEnabled bool
+  // Whether the CIFS (SMB) protocol is allowed for the block
+  cifsEnabled bool
+  // Whether the rule has been applied on the backup storage
+  applied bool
+  // Time the rule was last modified
+  updatedAt time
 }
 
 // IP block

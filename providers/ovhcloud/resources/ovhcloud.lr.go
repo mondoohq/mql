@@ -16,58 +16,59 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOvhcloud                                      string = "ovhcloud"
-	ResourceOvhcloudMe                                    string = "ovhcloud.me"
-	ResourceOvhcloudMeTwoFactorMethod                     string = "ovhcloud.me.twoFactorMethod"
-	ResourceOvhcloudMeIpRestriction                       string = "ovhcloud.me.ipRestriction"
-	ResourceOvhcloudMeIdentityUser                        string = "ovhcloud.me.identityUser"
-	ResourceOvhcloudMeIdentityUserToken                   string = "ovhcloud.me.identityUser.token"
-	ResourceOvhcloudMeSamlIdentityProvider                string = "ovhcloud.me.samlIdentityProvider"
-	ResourceOvhcloudMeIdentityGroup                       string = "ovhcloud.me.identityGroup"
-	ResourceOvhcloudMeApiApplication                      string = "ovhcloud.me.apiApplication"
-	ResourceOvhcloudMeApiCredential                       string = "ovhcloud.me.apiCredential"
-	ResourceOvhcloudMeApiOauth2Client                     string = "ovhcloud.me.apiOauth2Client"
-	ResourceOvhcloudIam                                   string = "ovhcloud.iam"
-	ResourceOvhcloudIamPolicy                             string = "ovhcloud.iam.policy"
-	ResourceOvhcloudIamResourceGroup                      string = "ovhcloud.iam.resourceGroup"
-	ResourceOvhcloudIamPermissionsGroup                   string = "ovhcloud.iam.permissionsGroup"
-	ResourceOvhcloudCloudProject                          string = "ovhcloud.cloud.project"
-	ResourceOvhcloudCloudProjectInstance                  string = "ovhcloud.cloud.project.instance"
-	ResourceOvhcloudCloudProjectSecurityGroup             string = "ovhcloud.cloud.project.securityGroup"
-	ResourceOvhcloudCloudProjectSecurityGroupRule         string = "ovhcloud.cloud.project.securityGroup.rule"
-	ResourceOvhcloudCloudProjectUser                      string = "ovhcloud.cloud.project.user"
-	ResourceOvhcloudCloudProjectBucket                    string = "ovhcloud.cloud.project.bucket"
-	ResourceOvhcloudCloudProjectSwiftContainer            string = "ovhcloud.cloud.project.swiftContainer"
-	ResourceOvhcloudCloudProjectKube                      string = "ovhcloud.cloud.project.kube"
-	ResourceOvhcloudCloudProjectKubeNodepool              string = "ovhcloud.cloud.project.kube.nodepool"
-	ResourceOvhcloudCloudProjectPrivateNetwork            string = "ovhcloud.cloud.project.privateNetwork"
-	ResourceOvhcloudCloudProjectPrivateNetworkSubnet      string = "ovhcloud.cloud.project.privateNetwork.subnet"
-	ResourceOvhcloudCloudProjectDatabase                  string = "ovhcloud.cloud.project.database"
-	ResourceOvhcloudCloudProjectDatabaseUser              string = "ovhcloud.cloud.project.database.user"
-	ResourceOvhcloudCloudProjectVolume                    string = "ovhcloud.cloud.project.volume"
-	ResourceOvhcloudCloudProjectVolumeSnapshot            string = "ovhcloud.cloud.project.volumeSnapshot"
-	ResourceOvhcloudCloudProjectVolumeBackup              string = "ovhcloud.cloud.project.volumeBackup"
-	ResourceOvhcloudCloudProjectInstanceSnapshot          string = "ovhcloud.cloud.project.instanceSnapshot"
-	ResourceOvhcloudCloudProjectLoadBalancer              string = "ovhcloud.cloud.project.loadBalancer"
-	ResourceOvhcloudCloudProjectLoadBalancerListener      string = "ovhcloud.cloud.project.loadBalancer.listener"
-	ResourceOvhcloudCloudProjectLoadBalancerPool          string = "ovhcloud.cloud.project.loadBalancer.pool"
-	ResourceOvhcloudCloudProjectLoadBalancerPoolMember    string = "ovhcloud.cloud.project.loadBalancer.pool.member"
-	ResourceOvhcloudCloudProjectLoadBalancerHealthMonitor string = "ovhcloud.cloud.project.loadBalancer.healthMonitor"
-	ResourceOvhcloudCloudProjectLoadBalancerL7Policy      string = "ovhcloud.cloud.project.loadBalancer.l7Policy"
-	ResourceOvhcloudCloudProjectGateway                   string = "ovhcloud.cloud.project.gateway"
-	ResourceOvhcloudCloudProjectFloatingIp                string = "ovhcloud.cloud.project.floatingIp"
-	ResourceOvhcloudCloudProjectContainerRegistry         string = "ovhcloud.cloud.project.containerRegistry"
-	ResourceOvhcloudCloudProjectFlavor                    string = "ovhcloud.cloud.project.flavor"
-	ResourceOvhcloudCloudProjectImage                     string = "ovhcloud.cloud.project.image"
-	ResourceOvhcloudCloudProjectSshKey                    string = "ovhcloud.cloud.project.sshKey"
-	ResourceOvhcloudDomain                                string = "ovhcloud.domain"
-	ResourceOvhcloudDomainZone                            string = "ovhcloud.domain.zone"
-	ResourceOvhcloudDomainZoneRecord                      string = "ovhcloud.domain.zone.record"
-	ResourceOvhcloudDedicatedServer                       string = "ovhcloud.dedicated.server"
-	ResourceOvhcloudIp                                    string = "ovhcloud.ip"
-	ResourceOvhcloudIpFirewall                            string = "ovhcloud.ip.firewall"
-	ResourceOvhcloudIpFirewallRule                        string = "ovhcloud.ip.firewall.rule"
-	ResourceOvhcloudIpMitigation                          string = "ovhcloud.ip.mitigation"
+	ResourceOvhcloud                                       string = "ovhcloud"
+	ResourceOvhcloudMe                                     string = "ovhcloud.me"
+	ResourceOvhcloudMeTwoFactorMethod                      string = "ovhcloud.me.twoFactorMethod"
+	ResourceOvhcloudMeIpRestriction                        string = "ovhcloud.me.ipRestriction"
+	ResourceOvhcloudMeIdentityUser                         string = "ovhcloud.me.identityUser"
+	ResourceOvhcloudMeIdentityUserToken                    string = "ovhcloud.me.identityUser.token"
+	ResourceOvhcloudMeSamlIdentityProvider                 string = "ovhcloud.me.samlIdentityProvider"
+	ResourceOvhcloudMeIdentityGroup                        string = "ovhcloud.me.identityGroup"
+	ResourceOvhcloudMeApiApplication                       string = "ovhcloud.me.apiApplication"
+	ResourceOvhcloudMeApiCredential                        string = "ovhcloud.me.apiCredential"
+	ResourceOvhcloudMeApiOauth2Client                      string = "ovhcloud.me.apiOauth2Client"
+	ResourceOvhcloudIam                                    string = "ovhcloud.iam"
+	ResourceOvhcloudIamPolicy                              string = "ovhcloud.iam.policy"
+	ResourceOvhcloudIamResourceGroup                       string = "ovhcloud.iam.resourceGroup"
+	ResourceOvhcloudIamPermissionsGroup                    string = "ovhcloud.iam.permissionsGroup"
+	ResourceOvhcloudCloudProject                           string = "ovhcloud.cloud.project"
+	ResourceOvhcloudCloudProjectInstance                   string = "ovhcloud.cloud.project.instance"
+	ResourceOvhcloudCloudProjectSecurityGroup              string = "ovhcloud.cloud.project.securityGroup"
+	ResourceOvhcloudCloudProjectSecurityGroupRule          string = "ovhcloud.cloud.project.securityGroup.rule"
+	ResourceOvhcloudCloudProjectUser                       string = "ovhcloud.cloud.project.user"
+	ResourceOvhcloudCloudProjectBucket                     string = "ovhcloud.cloud.project.bucket"
+	ResourceOvhcloudCloudProjectSwiftContainer             string = "ovhcloud.cloud.project.swiftContainer"
+	ResourceOvhcloudCloudProjectKube                       string = "ovhcloud.cloud.project.kube"
+	ResourceOvhcloudCloudProjectKubeNodepool               string = "ovhcloud.cloud.project.kube.nodepool"
+	ResourceOvhcloudCloudProjectPrivateNetwork             string = "ovhcloud.cloud.project.privateNetwork"
+	ResourceOvhcloudCloudProjectPrivateNetworkSubnet       string = "ovhcloud.cloud.project.privateNetwork.subnet"
+	ResourceOvhcloudCloudProjectDatabase                   string = "ovhcloud.cloud.project.database"
+	ResourceOvhcloudCloudProjectDatabaseUser               string = "ovhcloud.cloud.project.database.user"
+	ResourceOvhcloudCloudProjectVolume                     string = "ovhcloud.cloud.project.volume"
+	ResourceOvhcloudCloudProjectVolumeSnapshot             string = "ovhcloud.cloud.project.volumeSnapshot"
+	ResourceOvhcloudCloudProjectVolumeBackup               string = "ovhcloud.cloud.project.volumeBackup"
+	ResourceOvhcloudCloudProjectInstanceSnapshot           string = "ovhcloud.cloud.project.instanceSnapshot"
+	ResourceOvhcloudCloudProjectLoadBalancer               string = "ovhcloud.cloud.project.loadBalancer"
+	ResourceOvhcloudCloudProjectLoadBalancerListener       string = "ovhcloud.cloud.project.loadBalancer.listener"
+	ResourceOvhcloudCloudProjectLoadBalancerPool           string = "ovhcloud.cloud.project.loadBalancer.pool"
+	ResourceOvhcloudCloudProjectLoadBalancerPoolMember     string = "ovhcloud.cloud.project.loadBalancer.pool.member"
+	ResourceOvhcloudCloudProjectLoadBalancerHealthMonitor  string = "ovhcloud.cloud.project.loadBalancer.healthMonitor"
+	ResourceOvhcloudCloudProjectLoadBalancerL7Policy       string = "ovhcloud.cloud.project.loadBalancer.l7Policy"
+	ResourceOvhcloudCloudProjectGateway                    string = "ovhcloud.cloud.project.gateway"
+	ResourceOvhcloudCloudProjectFloatingIp                 string = "ovhcloud.cloud.project.floatingIp"
+	ResourceOvhcloudCloudProjectContainerRegistry          string = "ovhcloud.cloud.project.containerRegistry"
+	ResourceOvhcloudCloudProjectFlavor                     string = "ovhcloud.cloud.project.flavor"
+	ResourceOvhcloudCloudProjectImage                      string = "ovhcloud.cloud.project.image"
+	ResourceOvhcloudCloudProjectSshKey                     string = "ovhcloud.cloud.project.sshKey"
+	ResourceOvhcloudDomain                                 string = "ovhcloud.domain"
+	ResourceOvhcloudDomainZone                             string = "ovhcloud.domain.zone"
+	ResourceOvhcloudDomainZoneRecord                       string = "ovhcloud.domain.zone.record"
+	ResourceOvhcloudDedicatedServer                        string = "ovhcloud.dedicated.server"
+	ResourceOvhcloudDedicatedServerBackupStorageAccessRule string = "ovhcloud.dedicated.server.backupStorageAccessRule"
+	ResourceOvhcloudIp                                     string = "ovhcloud.ip"
+	ResourceOvhcloudIpFirewall                             string = "ovhcloud.ip.firewall"
+	ResourceOvhcloudIpFirewallRule                         string = "ovhcloud.ip.firewall.rule"
+	ResourceOvhcloudIpMitigation                           string = "ovhcloud.ip.mitigation"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -265,6 +266,10 @@ func init() {
 		"ovhcloud.dedicated.server": {
 			// to override args, implement: initOvhcloudDedicatedServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudDedicatedServer,
+		},
+		"ovhcloud.dedicated.server.backupStorageAccessRule": {
+			// to override args, implement: initOvhcloudDedicatedServerBackupStorageAccessRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudDedicatedServerBackupStorageAccessRule,
 		},
 		"ovhcloud.ip": {
 			// to override args, implement: initOvhcloudIp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2018,6 +2023,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.dedicated.server.rescueMail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetRescueMail()).ToDataRes(types.String)
 	},
+	"ovhcloud.dedicated.server.rescueSshKeyConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetRescueSshKeyConfigured()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.rescueSshKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetRescueSshKey()).ToDataRes(types.String)
+	},
+	"ovhcloud.dedicated.server.rootDevice": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetRootDevice()).ToDataRes(types.String)
+	},
 	"ovhcloud.dedicated.server.bootType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetBootType()).ToDataRes(types.String)
 	},
@@ -2030,11 +2044,50 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.dedicated.server.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetNetworkInterfaces()).ToDataRes(types.Array(types.Dict))
 	},
+	"ovhcloud.dedicated.server.backupStorageEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetBackupStorageEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.backupStorageName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetBackupStorageName()).ToDataRes(types.String)
+	},
+	"ovhcloud.dedicated.server.backupStorageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetBackupStorageType()).ToDataRes(types.String)
+	},
+	"ovhcloud.dedicated.server.backupStorageReadOnlyAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetBackupStorageReadOnlyAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetBackupStorageAccessRules()).ToDataRes(types.Array(types.Resource("ovhcloud.dedicated.server.backupStorageAccessRule")))
+	},
+	"ovhcloud.dedicated.server.ipmiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetIpmiEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.ipmiAccessMethods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServer).GetIpmiAccessMethods()).ToDataRes(types.Array(types.String))
+	},
 	"ovhcloud.dedicated.server.urn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetUrn()).ToDataRes(types.String)
 	},
 	"ovhcloud.dedicated.server.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudDedicatedServer).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.ipBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetIpBlock()).ToDataRes(types.String)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.ftpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetFtpEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.nfsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetNfsEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.cifsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetCifsEnabled()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.applied": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetApplied()).ToDataRes(types.Bool)
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"ovhcloud.ip.ip": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudIp).GetIp()).ToDataRes(types.String)
@@ -4553,6 +4606,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudDedicatedServer).RescueMail, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.dedicated.server.rescueSshKeyConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).RescueSshKeyConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.rescueSshKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).RescueSshKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.rootDevice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).RootDevice, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.dedicated.server.bootType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDedicatedServer).BootType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -4569,12 +4634,68 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudDedicatedServer).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.dedicated.server.backupStorageEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).BackupStorageEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).BackupStorageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).BackupStorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageReadOnlyAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).BackupStorageReadOnlyAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).BackupStorageAccessRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.ipmiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).IpmiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.ipmiAccessMethods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServer).IpmiAccessMethods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.dedicated.server.urn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDedicatedServer).Urn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.dedicated.server.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudDedicatedServer).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.ipBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).IpBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.ftpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).FtpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.nfsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).NfsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.cifsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).CifsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.applied": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).Applied, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.dedicated.server.backupStorageAccessRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudDedicatedServerBackupStorageAccessRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.ip.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10352,31 +10473,41 @@ type mqlOvhcloudDedicatedServer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOvhcloudDedicatedServerInternal
-	Name              plugin.TValue[string]
-	DisplayName       plugin.TValue[string]
-	ServerId          plugin.TValue[int64]
-	Ip                plugin.TValue[string]
-	Reverse           plugin.TValue[string]
-	Os                plugin.TValue[string]
-	State             plugin.TValue[string]
-	PowerState        plugin.TValue[string]
-	MonitoringEnabled plugin.TValue[bool]
-	NoIntervention    plugin.TValue[bool]
-	ProfessionalUse   plugin.TValue[bool]
-	SupportLevel      plugin.TValue[string]
-	Datacenter        plugin.TValue[string]
-	Region            plugin.TValue[string]
-	AvailabilityZone  plugin.TValue[string]
-	CommercialRange   plugin.TValue[string]
-	Rack              plugin.TValue[string]
-	LinkSpeed         plugin.TValue[int64]
-	RescueMail        plugin.TValue[string]
-	BootType          plugin.TValue[string]
-	IsInRescueMode    plugin.TValue[bool]
-	Ips               plugin.TValue[[]any]
-	NetworkInterfaces plugin.TValue[[]any]
-	Urn               plugin.TValue[string]
-	Tags              plugin.TValue[map[string]any]
+	Name                     plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	ServerId                 plugin.TValue[int64]
+	Ip                       plugin.TValue[string]
+	Reverse                  plugin.TValue[string]
+	Os                       plugin.TValue[string]
+	State                    plugin.TValue[string]
+	PowerState               plugin.TValue[string]
+	MonitoringEnabled        plugin.TValue[bool]
+	NoIntervention           plugin.TValue[bool]
+	ProfessionalUse          plugin.TValue[bool]
+	SupportLevel             plugin.TValue[string]
+	Datacenter               plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	AvailabilityZone         plugin.TValue[string]
+	CommercialRange          plugin.TValue[string]
+	Rack                     plugin.TValue[string]
+	LinkSpeed                plugin.TValue[int64]
+	RescueMail               plugin.TValue[string]
+	RescueSshKeyConfigured   plugin.TValue[bool]
+	RescueSshKey             plugin.TValue[string]
+	RootDevice               plugin.TValue[string]
+	BootType                 plugin.TValue[string]
+	IsInRescueMode           plugin.TValue[bool]
+	Ips                      plugin.TValue[[]any]
+	NetworkInterfaces        plugin.TValue[[]any]
+	BackupStorageEnabled     plugin.TValue[bool]
+	BackupStorageName        plugin.TValue[string]
+	BackupStorageType        plugin.TValue[string]
+	BackupStorageReadOnlyAt  plugin.TValue[*time.Time]
+	BackupStorageAccessRules plugin.TValue[[]any]
+	IpmiEnabled              plugin.TValue[bool]
+	IpmiAccessMethods        plugin.TValue[[]any]
+	Urn                      plugin.TValue[string]
+	Tags                     plugin.TValue[map[string]any]
 }
 
 // createOvhcloudDedicatedServer creates a new instance of this resource
@@ -10487,6 +10618,18 @@ func (c *mqlOvhcloudDedicatedServer) GetRescueMail() *plugin.TValue[string] {
 	return &c.RescueMail
 }
 
+func (c *mqlOvhcloudDedicatedServer) GetRescueSshKeyConfigured() *plugin.TValue[bool] {
+	return &c.RescueSshKeyConfigured
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetRescueSshKey() *plugin.TValue[string] {
+	return &c.RescueSshKey
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetRootDevice() *plugin.TValue[string] {
+	return &c.RootDevice
+}
+
 func (c *mqlOvhcloudDedicatedServer) GetBootType() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.BootType, func() (string, error) {
 		return c.bootType()
@@ -10511,12 +10654,133 @@ func (c *mqlOvhcloudDedicatedServer) GetNetworkInterfaces() *plugin.TValue[[]any
 	})
 }
 
+func (c *mqlOvhcloudDedicatedServer) GetBackupStorageEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BackupStorageEnabled, func() (bool, error) {
+		return c.backupStorageEnabled()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetBackupStorageName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BackupStorageName, func() (string, error) {
+		return c.backupStorageName()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetBackupStorageType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BackupStorageType, func() (string, error) {
+		return c.backupStorageType()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetBackupStorageReadOnlyAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.BackupStorageReadOnlyAt, func() (*time.Time, error) {
+		return c.backupStorageReadOnlyAt()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetBackupStorageAccessRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BackupStorageAccessRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.dedicated.server", c.__id, "backupStorageAccessRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backupStorageAccessRules()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetIpmiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IpmiEnabled, func() (bool, error) {
+		return c.ipmiEnabled()
+	})
+}
+
+func (c *mqlOvhcloudDedicatedServer) GetIpmiAccessMethods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpmiAccessMethods, func() ([]any, error) {
+		return c.ipmiAccessMethods()
+	})
+}
+
 func (c *mqlOvhcloudDedicatedServer) GetUrn() *plugin.TValue[string] {
 	return &c.Urn
 }
 
 func (c *mqlOvhcloudDedicatedServer) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+// mqlOvhcloudDedicatedServerBackupStorageAccessRule for the ovhcloud.dedicated.server.backupStorageAccessRule resource
+type mqlOvhcloudDedicatedServerBackupStorageAccessRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudDedicatedServerBackupStorageAccessRuleInternal it will be used here
+	IpBlock     plugin.TValue[string]
+	FtpEnabled  plugin.TValue[bool]
+	NfsEnabled  plugin.TValue[bool]
+	CifsEnabled plugin.TValue[bool]
+	Applied     plugin.TValue[bool]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createOvhcloudDedicatedServerBackupStorageAccessRule creates a new instance of this resource
+func createOvhcloudDedicatedServerBackupStorageAccessRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudDedicatedServerBackupStorageAccessRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.dedicated.server.backupStorageAccessRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) MqlName() string {
+	return "ovhcloud.dedicated.server.backupStorageAccessRule"
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetIpBlock() *plugin.TValue[string] {
+	return &c.IpBlock
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetFtpEnabled() *plugin.TValue[bool] {
+	return &c.FtpEnabled
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetNfsEnabled() *plugin.TValue[bool] {
+	return &c.NfsEnabled
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetCifsEnabled() *plugin.TValue[bool] {
+	return &c.CifsEnabled
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetApplied() *plugin.TValue[bool] {
+	return &c.Applied
+}
+
+func (c *mqlOvhcloudDedicatedServerBackupStorageAccessRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlOvhcloudIp for the ovhcloud.ip resource

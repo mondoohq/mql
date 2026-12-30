@@ -4,12 +4,13 @@ The `ovhcloud` provider queries the configuration and security posture of an
 OVHcloud account through the OVHcloud API: account security settings (two-factor
 methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
 projects (instances, security groups, users, object storage, managed Kubernetes,
-private networks, managed databases), domains, DNS zones, dedicated servers and
-IP blocks with their network firewall and anti-DDoS mitigation.
+private networks, managed databases), domains, DNS zones, dedicated servers
+with their backup storage access rules and IPMI access methods, and IP blocks
+with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
-consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords and
-database connection URIs are left out.
+consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords, IPMI
+console sessions and database connection URIs are left out.
 
 ## Prerequisites
 
@@ -146,6 +147,13 @@ mql> ovhcloud.domains { name isTransferLocked dnssecState dnsZone.dnssecStatus }
 
 ```shell
 mql> ovhcloud.dedicatedServers { name os monitoringEnabled isInRescueMode reverse }
+```
+
+**Backup storage access rules that allow FTP, and IPMI access methods of dedicated servers**
+
+```shell
+mql> ovhcloud.dedicatedServers.where(backupStorageEnabled) { name backupStorageAccessRules.where(ftpEnabled) { ipBlock nfsEnabled cifsEnabled applied } }
+mql> ovhcloud.dedicatedServers { name ipmiEnabled ipmiAccessMethods rescueSshKeyConfigured }
 ```
 
 **IPv4 blocks without an enabled network firewall, and firewall rules open to every source**
