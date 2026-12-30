@@ -537,10 +537,15 @@ tencentcloud.cvm.image @defaults("imageId name type") {
 // Tencent Cloud Block Storage
 //
 // Cloud Block Storage (CBS) disks across the regions in scope, with their
-// encryption, attachment, and snapshot policy state.
+// encryption, attachment, and snapshot policy state, the snapshots of those
+// disks, and the scheduled snapshot policies that create snapshots.
 tencentcloud.cbs {
   // CBS disks in the regions in scope
   disks() []tencentcloud.cbs.disk
+  // CBS snapshots in the regions in scope
+  snapshots() []tencentcloud.cbs.snapshot
+  // Scheduled snapshot policies in the regions in scope
+  autoSnapshotPolicies() []tencentcloud.cbs.autoSnapshotPolicy
 }
 
 // CBS disk
@@ -591,6 +596,139 @@ tencentcloud.cbs.disk @defaults("diskId name encrypted") {
   instance() tencentcloud.cvm.instance
   // KMS key that encrypts the disk
   kmsKey() tencentcloud.kms.key
+  // Scheduled snapshot policies bound to the disk
+  //
+  // Empty for a disk that no scheduled snapshot policy covers.
+  autoSnapshotPolicies() []tencentcloud.cbs.autoSnapshotPolicy
+}
+
+// CBS snapshot
+//
+// A snapshot of a Cloud Block Storage disk. The `snapshotId` field selects the
+// snapshot, for example
+// `tencentcloud.cbs.snapshot(snapshotId: "snap-example1")`. Exposes the state,
+// whether the snapshot was taken from an encrypted disk, the disk it was taken
+// from, when it expires or whether it is kept permanently, the scheduled
+// snapshot policy that created it, the images built from it, and the accounts
+// it is shared with.
+tencentcloud.cbs.snapshot @defaults("snapshotId name encrypted") {
+  // Snapshot ID
+  snapshotId string
+  // Snapshot name
+  name string
+  // Region of the snapshot
+  region string
+  // Availability zone of the snapshot
+  zone string
+  // ID of the project the snapshot belongs to
+  projectId int
+  // Snapshot state, for example NORMAL or CREATING
+  state string
+  // Snapshot type
+  //
+  // Values include PRIVATE_SNAPSHOT, a snapshot the account owns, and
+  // SHARED_SNAPSHOT, a snapshot another account shared with it.
+  type string
+  // Whether the snapshot was taken from an encrypted disk
+  encrypted bool
+  // Usage of the disk the snapshot was taken from, for example SYSTEM_DISK or DATA_DISK
+  diskUsage string
+  // Size in GiB of the disk the snapshot was taken from
+  diskSizeGb int
+  // Whether the snapshot is kept permanently
+  permanent bool
+  // Whether the snapshot is locked
+  locked bool
+  // Whether the snapshot was copied from another region
+  copiedFromRemote bool
+  // Number of shares of the snapshot
+  shareCount int
+  // Number of images associated with the snapshot
+  imageCount int
+  // Time the snapshot was created
+  createdAt time
+  // Time the snapshot was last modified
+  updatedAt time
+  // Time the snapshot expires, null for a snapshot that is kept permanently
+  expiresAt time
+  // Time the snapshot began to be shared, null when the API reports none
+  sharedAt time
+  // Tags on the snapshot
+  tags map[string]string
+  // Disk the snapshot was taken from, null when the disk is not in the disk list
+  disk() tencentcloud.cbs.disk
+  // Scheduled snapshot policy that created the snapshot
+  //
+  // Null for a snapshot that no policy created, and for a policy that is not
+  // in the policy list.
+  autoSnapshotPolicy() tencentcloud.cbs.autoSnapshotPolicy
+  // Custom images associated with the snapshot
+  //
+  // An image that is not in the account's custom image list is left out.
+  images() []tencentcloud.cvm.image
+  // Account IDs the snapshot is shared with
+  //
+  // Reading it makes one API call per snapshot. Empty for a snapshot of type
+  // SHARED_SNAPSHOT, which the account does not own.
+  sharedWithAccounts() []string
+}
+
+// CBS scheduled snapshot policy
+//
+// A policy that creates snapshots of the disks bound to it on a schedule. The
+// `autoSnapshotPolicyId` field selects the policy, for example
+// `tencentcloud.cbs.autoSnapshotPolicy(autoSnapshotPolicyId: "asp-example1")`.
+// Exposes whether the policy is activated, its schedule, how long its
+// snapshots are kept, the disks and instances bound to it, and whether it
+// copies snapshots to another account.
+tencentcloud.cbs.autoSnapshotPolicy @defaults("autoSnapshotPolicyId name enabled") {
+  // Policy ID, for example asp-example1
+  autoSnapshotPolicyId string
+  // Policy name
+  name string
+  // Region of the policy
+  region string
+  // Policy state, for example NORMAL or ISOLATED
+  state string
+  // Whether the policy is activated
+  enabled bool
+  // Whether the snapshots the policy creates are kept permanently
+  permanent bool
+  // Days the snapshots the policy creates are kept
+  //
+  // Null when the snapshots are kept permanently, and when the API reports no
+  // days or 0.
+  retentionDays int
+  // Months the snapshots the policy creates are kept, null when the API reports none or 0
+  retentionMonths int
+  // Largest number of snapshots the policy keeps, null when the API reports none or 0
+  retentionCount int
+  // Times the policy creates snapshots at
+  //
+  // Each entry has `hours` (hours of the day, 0 to 23), `daysOfWeek` (0 to 6,
+  // 0 is Sunday), `daysOfMonth` (1 to 31), and `intervalDays` (days between
+  // two snapshots, null when the entry sets none).
+  schedule []dict
+  // Time the policy creates its next snapshot
+  nextTriggerAt time
+  // Time the policy was created
+  createdAt time
+  // Whether the policy copies its snapshots to another account
+  crossAccountCopyEnabled bool
+  // ID of the account the policy copies its snapshots to, null when the API reports none
+  copyToAccountId string
+  // ID of the account the snapshots of a copy policy come from, null when the API reports none
+  copyFromAccountId string
+  // Tags on the policy
+  tags map[string]string
+  // Disks bound to the policy
+  //
+  // A disk that is not in the disk list is left out.
+  disks() []tencentcloud.cbs.disk
+  // CVM instances bound to the policy
+  //
+  // An instance that is not in the instance list is left out.
+  instances() []tencentcloud.cvm.instance
 }
 
 // Tencent Cloud Virtual Private Cloud
