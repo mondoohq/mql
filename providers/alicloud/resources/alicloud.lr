@@ -85,6 +85,45 @@ alicloud.ram {
   loginNetworkMasks() []string
   // Console session duration in hours before re-authentication is required
   loginSessionDuration() int
+  // Multi-factor authentication requirement for console sign-in
+  //
+  // Values include `mandatory` (every RAM user must pass MFA), `independent`
+  // (each user's own MFA setting applies, which is the default), and `adaptive`
+  // (MFA is demanded only for a sign-in rated as unusual). Anything other than
+  // `mandatory` leaves users who can sign in with a password alone, for example
+  // `alicloud.ram.mfaOperationForLogin == "mandatory"`. Null when the account
+  // does not report the setting.
+  mfaOperationForLogin() string
+  // Second-factor methods RAM users may verify with
+  //
+  // The methods the account accepts for MFA, as the API names them. Null when
+  // the account does not report the setting.
+  verificationTypes() []string
+  // Whether RAM users may sign in to the console with a passkey
+  //
+  // Null when the account does not report the setting.
+  allowUserToLoginWithPasskey() bool
+  // Whether RAM users may manage their own API keys (service credentials)
+  //
+  // These API keys are service credentials, separate from the access keys
+  // that allowUserToManageAccessKeys covers. Null when the account does not
+  // report the setting.
+  allowUserToManageServiceCredentials() bool
+  // Whether RAM users may bind and unbind their personal DingTalk account
+  //
+  // Null when the account does not report the setting.
+  allowUserToManagePersonalDingTalk() bool
+  // Number of days after which an unused access key is disabled
+  //
+  // An access key of a RAM user that has not been used for this many days is
+  // disabled automatically. Null when the account does not report the setting.
+  maxIdleDaysForAccessKeys() int
+  // Number of days after which an inactive RAM user loses console sign-in
+  //
+  // A RAM user with console access who has not signed in for this many days has
+  // console sign-in disabled automatically. Sign-ins through single sign-on do
+  // not count. Null when the account does not report the setting.
+  maxIdleDaysForUsers() int
   // Whether multi-factor authentication is enabled on the account's root identity
   //
   // The root identity is the Alibaba Cloud account itself rather than a RAM

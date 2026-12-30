@@ -1181,6 +1181,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ram.loginSessionDuration": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRam).GetLoginSessionDuration()).ToDataRes(types.Int)
 	},
+	"alicloud.ram.mfaOperationForLogin": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetMfaOperationForLogin()).ToDataRes(types.String)
+	},
+	"alicloud.ram.verificationTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetVerificationTypes()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.ram.allowUserToLoginWithPasskey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetAllowUserToLoginWithPasskey()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.allowUserToManageServiceCredentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetAllowUserToManageServiceCredentials()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.allowUserToManagePersonalDingTalk": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetAllowUserToManagePersonalDingTalk()).ToDataRes(types.Bool)
+	},
+	"alicloud.ram.maxIdleDaysForAccessKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetMaxIdleDaysForAccessKeys()).ToDataRes(types.Int)
+	},
+	"alicloud.ram.maxIdleDaysForUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRam).GetMaxIdleDaysForUsers()).ToDataRes(types.Int)
+	},
 	"alicloud.ram.rootMfaEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRam).GetRootMfaEnabled()).ToDataRes(types.Bool)
 	},
@@ -10935,6 +10956,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.ram.loginSessionDuration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRam).LoginSessionDuration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.mfaOperationForLogin": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).MfaOperationForLogin, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.verificationTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).VerificationTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.allowUserToLoginWithPasskey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).AllowUserToLoginWithPasskey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.allowUserToManageServiceCredentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).AllowUserToManageServiceCredentials, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.allowUserToManagePersonalDingTalk": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).AllowUserToManagePersonalDingTalk, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.maxIdleDaysForAccessKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).MaxIdleDaysForAccessKeys, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.ram.maxIdleDaysForUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRam).MaxIdleDaysForUsers, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"alicloud.ram.rootMfaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24751,28 +24800,35 @@ type mqlAlicloudRam struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudRamInternal
-	Users                       plugin.TValue[[]any]
-	Groups                      plugin.TValue[[]any]
-	Roles                       plugin.TValue[[]any]
-	Policies                    plugin.TValue[[]any]
-	PasswordPolicy              plugin.TValue[*mqlAlicloudRamPasswordPolicy]
-	SecurityPreference          plugin.TValue[any]
-	AllowUserToManageAccessKeys plugin.TValue[bool]
-	AllowUserToManageMfaDevices plugin.TValue[bool]
-	AllowUserToManagePublicKeys plugin.TValue[bool]
-	AllowUserToChangePassword   plugin.TValue[bool]
-	SaveMfaTicketEnabled        plugin.TValue[bool]
-	LoginNetworkMasks           plugin.TValue[[]any]
-	LoginSessionDuration        plugin.TValue[int64]
-	RootMfaEnabled              plugin.TValue[bool]
-	RootAccessKeyCount          plugin.TValue[int64]
-	SamlProviders               plugin.TValue[[]any]
-	OidcProviders               plugin.TValue[[]any]
-	SsoEnabled                  plugin.TValue[bool]
-	SsoLoginWithDomain          plugin.TValue[bool]
-	SsoAuxiliaryDomain          plugin.TValue[string]
-	SsoAuthnSignAlgorithm       plugin.TValue[string]
-	Applications                plugin.TValue[[]any]
+	Users                               plugin.TValue[[]any]
+	Groups                              plugin.TValue[[]any]
+	Roles                               plugin.TValue[[]any]
+	Policies                            plugin.TValue[[]any]
+	PasswordPolicy                      plugin.TValue[*mqlAlicloudRamPasswordPolicy]
+	SecurityPreference                  plugin.TValue[any]
+	AllowUserToManageAccessKeys         plugin.TValue[bool]
+	AllowUserToManageMfaDevices         plugin.TValue[bool]
+	AllowUserToManagePublicKeys         plugin.TValue[bool]
+	AllowUserToChangePassword           plugin.TValue[bool]
+	SaveMfaTicketEnabled                plugin.TValue[bool]
+	LoginNetworkMasks                   plugin.TValue[[]any]
+	LoginSessionDuration                plugin.TValue[int64]
+	MfaOperationForLogin                plugin.TValue[string]
+	VerificationTypes                   plugin.TValue[[]any]
+	AllowUserToLoginWithPasskey         plugin.TValue[bool]
+	AllowUserToManageServiceCredentials plugin.TValue[bool]
+	AllowUserToManagePersonalDingTalk   plugin.TValue[bool]
+	MaxIdleDaysForAccessKeys            plugin.TValue[int64]
+	MaxIdleDaysForUsers                 plugin.TValue[int64]
+	RootMfaEnabled                      plugin.TValue[bool]
+	RootAccessKeyCount                  plugin.TValue[int64]
+	SamlProviders                       plugin.TValue[[]any]
+	OidcProviders                       plugin.TValue[[]any]
+	SsoEnabled                          plugin.TValue[bool]
+	SsoLoginWithDomain                  plugin.TValue[bool]
+	SsoAuxiliaryDomain                  plugin.TValue[string]
+	SsoAuthnSignAlgorithm               plugin.TValue[string]
+	Applications                        plugin.TValue[[]any]
 }
 
 // createAlicloudRam creates a new instance of this resource
@@ -24937,6 +24993,48 @@ func (c *mqlAlicloudRam) GetLoginNetworkMasks() *plugin.TValue[[]any] {
 func (c *mqlAlicloudRam) GetLoginSessionDuration() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.LoginSessionDuration, func() (int64, error) {
 		return c.loginSessionDuration()
+	})
+}
+
+func (c *mqlAlicloudRam) GetMfaOperationForLogin() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MfaOperationForLogin, func() (string, error) {
+		return c.mfaOperationForLogin()
+	})
+}
+
+func (c *mqlAlicloudRam) GetVerificationTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VerificationTypes, func() ([]any, error) {
+		return c.verificationTypes()
+	})
+}
+
+func (c *mqlAlicloudRam) GetAllowUserToLoginWithPasskey() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowUserToLoginWithPasskey, func() (bool, error) {
+		return c.allowUserToLoginWithPasskey()
+	})
+}
+
+func (c *mqlAlicloudRam) GetAllowUserToManageServiceCredentials() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowUserToManageServiceCredentials, func() (bool, error) {
+		return c.allowUserToManageServiceCredentials()
+	})
+}
+
+func (c *mqlAlicloudRam) GetAllowUserToManagePersonalDingTalk() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowUserToManagePersonalDingTalk, func() (bool, error) {
+		return c.allowUserToManagePersonalDingTalk()
+	})
+}
+
+func (c *mqlAlicloudRam) GetMaxIdleDaysForAccessKeys() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxIdleDaysForAccessKeys, func() (int64, error) {
+		return c.maxIdleDaysForAccessKeys()
+	})
+}
+
+func (c *mqlAlicloudRam) GetMaxIdleDaysForUsers() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxIdleDaysForUsers, func() (int64, error) {
+		return c.maxIdleDaysForUsers()
 	})
 }
 
