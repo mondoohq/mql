@@ -1224,7 +1224,7 @@ tencentcloud.clb {
 // for example `tencentcloud.clb.loadBalancer(loadBalancerId: "lb-example1")`.
 // Exposes whether it faces the internet, its addresses, the VPC, subnet, and
 // security groups it is placed in, whether backends bypass those security
-// groups, access logging, and its listeners.
+// groups, access logging, deletion protection, and its listeners.
 tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region") {
   // Load balancer ID, for example lb-example1
   loadBalancerId string
@@ -1250,6 +1250,18 @@ tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region"
   passToTarget bool
   // Whether access logs are delivered to Cloud Log Service
   loggingEnabled bool
+  // ID of the Cloud Log Service logset that receives the logs of the load balancer
+  logSetId string
+  // ID of the Cloud Log Service log topic that receives the logs of the load balancer
+  logTopicId string
+  // Attribute flags set on the load balancer
+  //
+  // Values include DeleteProtect, WafFlag, and Stop.
+  attributeFlags []string
+  // Whether deletion protection is on
+  //
+  // True when attributeFlags contains DeleteProtect. Null when the API reports no attribute flags for the load balancer.
+  deleteProtectionEnabled bool
   // Whether the load balancer is blocked
   blocked bool
   // ID of the project the load balancer belongs to
@@ -1270,8 +1282,10 @@ tencentcloud.clb.loadBalancer @defaults("loadBalancerId name networkType region"
 
 // CLB listener
 //
-// A listener of a Cloud Load Balancer. Exposes the protocol and port, and for
-// HTTPS and TCP_SSL listeners the TLS mode and the server certificate.
+// A listener of a Cloud Load Balancer. Exposes the protocol and port, the TLS
+// authentication mode with the server certificates and the client CA
+// certificate, health check and scheduling settings, and for HTTP and HTTPS
+// listeners the forwarding rules with their redirects.
 private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   // Listener ID, for example lbl-example1
   listenerId string
@@ -1291,8 +1305,127 @@ private tencentcloud.clb.listener @defaults("listenerId protocol port") {
   createdAt time
   // Server certificate of the listener
   //
-  // Null for a listener with sniEnabled, whose certificates are set per domain on its forwarding rules, which are not read.
+  // Null for a listener with sniEnabled, whose certificates are set per domain on its forwarding rules. See rules.
   certificate() tencentcloud.ssl.certificate
+  // Whether the TLS authentication mode is mutual, so client certificates are part of the handshake
+  //
+  // True when sslMode is MUTUAL, false when it is UNIDIRECTIONAL. Null for a listener without TLS settings.
+  mutualTlsEnabled bool
+  // Client certificate verification setting, which applies to mutual authentication only
+  //
+  // Values include ON and OPTIONAL.
+  sslVerifyClient string
+  // IDs of the server certificates
+  //
+  // The certificate first, then the additional ones of a listener with several server certificates. The IDs are reported beside certificates because a certificate outside the account's certificate list has no entry there.
+  certificateIds []string
+  // Server certificates of the listener
+  //
+  // A certificate that is not in the account's certificate list is left out.
+  certificates() []tencentcloud.ssl.certificate
+  // ID of the client CA certificate
+  clientCaCertificateId string
+  // Client CA certificate
+  //
+  // Null when the listener has none, and when the certificate is not in the account's certificate list.
+  clientCaCertificate() tencentcloud.ssl.certificate
+  // Whether health checks are enabled
+  healthCheckEnabled bool
+  // Whether keep-alive connections are enabled (HTTP and HTTPS listeners)
+  keepaliveEnabled bool
+  // Backend type
+  //
+  // Values include NODE, POLARIS, TARGETGROUP, and TARGETGROUP-V2.
+  targetType string
+  // Scheduling method
+  //
+  // Values include WRR (weighted round robin), LEAST_CONN (least connections), and IP_HASH.
+  scheduler string
+  // Idle connection timeout in seconds (TCP listeners)
+  idleConnectTimeoutSeconds int
+  // Whether unbinding a backend triggers rescheduling (TCP and UDP listeners)
+  deregisterTargetResetEnabled bool
+  // Forwarding rules of an HTTP or HTTPS listener
+  rules() []tencentcloud.clb.listener.rule
+}
+
+// CLB forwarding rule
+//
+// A forwarding rule of an HTTP or HTTPS listener: the domain and URL path it
+// matches, the protocol used towards the backends, HTTP/2 and QUIC, the TLS
+// authentication mode and certificates of the domain, and the rule it
+// redirects to.
+private tencentcloud.clb.listener.rule @defaults("locationId domain url") {
+  // Rule ID, for example loc-example1
+  locationId string
+  // Domain the rule matches
+  domain string
+  // Domains the rule matches
+  domains []string
+  // URL path the rule matches
+  url string
+  // Whether the domain is the default domain of the listener
+  isDefault bool
+  // Whether HTTP/2 is enabled
+  http2Enabled bool
+  // Whether QUIC is enabled
+  //
+  // True when the QUIC status is QUIC_ACTIVE, false when it is QUIC_INACTIVE.
+  quicEnabled bool
+  // Protocol between the load balancer and the backends
+  //
+  // Values include HTTP, HTTPS, GRPC, and GRPCS.
+  forwardType string
+  // Scheduling method
+  //
+  // Values include WRR (weighted round robin), LEAST_CONN (least connections), and IP_HASH.
+  scheduler string
+  // Backend type
+  //
+  // Values include NODE and TARGETGROUP.
+  targetType string
+  // Whether health checks are enabled
+  healthCheckEnabled bool
+  // TLS authentication mode of the domain
+  //
+  // Values include UNIDIRECTIONAL and MUTUAL. Null for a rule without TLS settings of its own.
+  sslMode string
+  // Whether the TLS authentication mode is mutual, so client certificates are part of the handshake
+  //
+  // True when sslMode is MUTUAL, false when it is UNIDIRECTIONAL. Null for a rule without TLS settings of its own.
+  mutualTlsEnabled bool
+  // Client certificate verification setting, which applies to mutual authentication only
+  //
+  // Values include ON and OPTIONAL.
+  sslVerifyClient string
+  // IDs of the server certificates of the domain
+  //
+  // The IDs are reported beside certificates because a certificate outside the account's certificate list has no entry there.
+  certificateIds []string
+  // Server certificates of the domain
+  //
+  // A certificate that is not in the account's certificate list is left out.
+  certificates() []tencentcloud.ssl.certificate
+  // ID of the client CA certificate
+  clientCaCertificateId string
+  // Client CA certificate
+  //
+  // Null when the rule has none, and when the certificate is not in the account's certificate list.
+  clientCaCertificate() tencentcloud.ssl.certificate
+  // HTTP status code of the redirect, for example 301
+  //
+  // Null for a rule that does not redirect.
+  redirectCode int
+  // How the redirect was set up
+  //
+  // Values include Manual and Auto. Null for a rule that does not redirect.
+  redirectType string
+  // Rule that requests are redirected to
+  //
+  // Null for a rule that does not redirect.
+  redirectsTo() tencentcloud.clb.listener.rule
+  // Time the rule was created
+  createdAt time
 }
 
 // Tencent Kubernetes Engine
