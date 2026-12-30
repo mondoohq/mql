@@ -10,13 +10,17 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream/fex"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Finding streams, host side (ADR-202612141344).
@@ -44,10 +48,17 @@ type FindingsSink interface {
 type FindingSourceVerdict struct {
 	Source string
 	// Complete is true only if every stream opened for the source was closed
-	// complete, no batch failed, and no document was rejected. Only a complete
+	// complete, no batch failed, no document was rejected, and no stream was
+	// refused after the first one opened. It speaks for Scopes only: a complete
 	// source lets a consumer treat the absence of an earlier finding as its
-	// resolution.
+	// resolution if one of the scopes covers that finding, and never otherwise.
 	Complete bool
+	// Scopes lists what the streams said they covered, each scope once, in the
+	// order they were opened, for example the path a scan started at. An empty
+	// string is a stream that did not say: a consumer cannot tell what it
+	// covered. At most 256 scopes are listed; a scope that is left out makes the
+	// source incomplete.
+	Scopes []string
 	// Streams counts the streams opened for the source.
 	Streams int
 	// Accepted counts the documents the sink took; Rejected those the runtime
@@ -78,6 +89,20 @@ type findingSourceState struct {
 	// the reasons beside it.
 	incomplete bool
 	reasons    []string
+	// scopes are the distinct scopes of the source's streams.
+	scopes []string
+}
+
+// addScope records what a stream covers.
+func (s *findingSourceState) addScope(scope string) {
+	if slices.Contains(s.scopes, scope) {
+		return
+	}
+	if len(s.scopes) >= maxFindingScopes {
+		s.fail(fmt.Sprintf("more than %d scopes", maxFindingScopes))
+		return
+	}
+	s.scopes = append(s.scopes, scope)
 }
 
 func (s *findingSourceState) fail(reason string) {
@@ -90,6 +115,13 @@ func (s *findingSourceState) fail(reason string) {
 // maxFindingReasons bounds the reasons kept per source: a provider that
 // opens thousands of streams must not grow the verdict without limit.
 const maxFindingReasons = 16
+
+// maxFindingScopes and maxFindingScopeBytes bound the scopes kept per source,
+// for the same reason. The length is that of the longest path Linux takes.
+const (
+	maxFindingScopes     = 256
+	maxFindingScopeBytes = 4096
+)
 
 // findingsState is the finding stream bookkeeping of one runtime. Its zero
 // value has no sink and accepts no stream.
@@ -180,6 +212,7 @@ func (r *Runtime) FinishFindings() []FindingSourceVerdict {
 		res = append(res, FindingSourceVerdict{
 			Source:   name,
 			Complete: !src.incomplete && src.rejected == 0,
+			Scopes:   src.scopes,
 			Streams:  src.streams,
 			Accepted: src.accepted,
 			Rejected: src.rejected,
@@ -221,7 +254,19 @@ func (f *findingsState) open(provider *RunningProvider, req *plugin.OpenFindings
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.sink == nil {
+		// The source streamed before, so its verdict would hide what this
+		// stream was going to report.
+		if src := f.sources[source]; src != nil {
+			src.fail("a stream was refused: no findings sink is installed")
+		}
 		return nil, status.Error(codes.FailedPrecondition, "no findings sink is installed for this asset")
+	}
+	scope := strings.ToValidUTF8(req.GetScope(), "\uFFFD")
+	if len(scope) > maxFindingScopeBytes {
+		if src := f.sources[source]; src != nil {
+			src.fail("a stream was refused: its scope is too long")
+		}
+		return nil, status.Errorf(codes.InvalidArgument, "finding scope of %d bytes is over the limit of %d", len(scope), maxFindingScopeBytes)
 	}
 	if f.streams == nil {
 		f.streams = map[string]*findingStreamState{}
@@ -236,7 +281,8 @@ func (f *findingsState) open(provider *RunningProvider, req *plugin.OpenFindings
 		f.sources[source] = src
 	}
 	src.streams++
-	log.Debug().Str("provider", provider.Name).Str("source", source).Str("scope", req.GetScope()).Str("stream", id).Msg("opened finding stream")
+	src.addScope(scope)
+	log.Debug().Str("provider", provider.Name).Str("source", source).Str("scope", scope).Str("stream", id).Msg("opened finding stream")
 
 	return &plugin.OpenFindingsRes{
 		StreamId:      id,
@@ -323,19 +369,37 @@ func (f *findingsState) emit(ctx context.Context, provider *RunningProvider, req
 // validateFindings returns the documents that may go to the sink for source,
 // how many were refused, and the encoded size of the batch. A document is
 // refused when it is empty, over the size limit, names another source, or has
-// no id (or, for a finding, no ref). An empty source name is set to the
-// stream's source. The MRN, which Mondoo assigns, is cleared: a provider does
-// not set the identity of what it reports.
+// no id (or, for a finding, no ref). A finding is also refused when one of its
+// sub-findings is, or has sub-findings of its own, which FEX does not support.
+// An empty source name is set to the stream's source. The MRN, which Mondoo
+// assigns, is cleared: a provider does not set the identity of what it reports.
+//
+// Text that is not valid UTF-8, such as a file name in another encoding, gets
+// the replacement character: protobuf refuses to encode it, so one such finding
+// would fail the upload of all others. An id is not changed, because two ids
+// could become the same; a document with such an id is refused.
 func validateFindings(source string, docs []*fex.FindingDocument) ([]*fex.FindingDocument, int, int) {
 	accepted := make([]*fex.FindingDocument, 0, len(docs))
 	rejected := 0
 	batchBytes := 0
+	var buf []byte
 	for _, doc := range docs {
 		size := doc.SizeVT()
 		batchBytes += size
 		if size > plugin.FindingsMaxDocBytes || !acceptFinding(source, doc) {
 			rejected++
 			continue
+		}
+		// Encoding is several times faster than walking the fields, so it finds
+		// the few documents that need the walk.
+		var err error
+		if buf, err = (proto.MarshalOptions{}).MarshalAppend(buf[:0], doc); err != nil {
+			sanitizeText(doc.ProtoReflect())
+			// The replacement character can be longer than what it replaces.
+			if doc.SizeVT() > plugin.FindingsMaxDocBytes {
+				rejected++
+				continue
+			}
 		}
 		accepted = append(accepted, doc)
 	}
@@ -346,20 +410,103 @@ func acceptFinding(source string, doc *fex.FindingDocument) bool {
 	switch {
 	case doc.GetFex() != nil:
 		f := doc.GetFex()
-		if f.Id == "" || f.Ref == "" || !claimSource(&f.Source, source) {
+		if !acceptFex(source, f) {
 			return false
 		}
-		clearFindingMrns(f)
+		for _, sub := range f.SubFindings {
+			if sub == nil || len(sub.SubFindings) > 0 || !acceptFex(source, sub) {
+				return false
+			}
+		}
 		return true
 	case doc.GetVex() != nil:
 		v := doc.GetVex()
-		if v.Id == "" || !claimSource(&v.Source, source) {
+		if !validFindingID(v.Id) || !claimSource(&v.Source, source) {
 			return false
 		}
 		v.Mrn = ""
 		return true
 	}
 	return false
+}
+
+// acceptFex checks one finding, without its sub-findings.
+func acceptFex(source string, f *fex.FindingExchange) bool {
+	if !validFindingID(f.Id) || f.Ref == "" || !claimSource(&f.Source, source) {
+		return false
+	}
+	f.Mrn = ""
+	return true
+}
+
+func validFindingID(id string) bool {
+	return id != "" && utf8.ValidString(id)
+}
+
+// sanitizeText replaces what is not valid UTF-8 in every string of m and of the
+// messages in it.
+func sanitizeText(m protoreflect.Message) {
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsMap():
+			sanitizeMap(fd, v.Map())
+		case fd.IsList():
+			list := v.List()
+			for i := range list.Len() {
+				if s, ok := sanitizeValue(fd, list.Get(i)); ok {
+					list.Set(i, s)
+				} else if fd.Message() != nil {
+					sanitizeText(list.Get(i).Message())
+				}
+			}
+		case fd.Message() != nil:
+			sanitizeText(v.Message())
+		default:
+			if s, ok := sanitizeValue(fd, v); ok {
+				m.Set(fd, s)
+			}
+		}
+		return true
+	})
+}
+
+func sanitizeMap(fd protoreflect.FieldDescriptor, entries protoreflect.Map) {
+	// Entries are replaced after the walk: a map must not get new keys during it.
+	var rekey []protoreflect.MapKey
+	entries.Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
+		if s, ok := sanitizeValue(fd.MapValue(), v); ok {
+			entries.Set(k, s)
+		} else if fd.MapValue().Message() != nil {
+			sanitizeText(v.Message())
+		}
+		if fd.MapKey().Kind() == protoreflect.StringKind && !utf8.ValidString(k.String()) {
+			rekey = append(rekey, k)
+		}
+		return true
+	})
+	// Two keys that differ only in their invalid bytes become the same text. The
+	// later one gets a number, so that no value is lost; the keys are sorted, so
+	// that it is the same one in every scan.
+	slices.SortFunc(rekey, func(a, b protoreflect.MapKey) int { return strings.Compare(a.String(), b.String()) })
+	for _, k := range rekey {
+		v := entries.Get(k)
+		entries.Clear(k)
+		text := strings.ToValidUTF8(k.String(), "\uFFFD")
+		key := protoreflect.ValueOfString(text).MapKey()
+		for n := 2; entries.Has(key); n++ {
+			key = protoreflect.ValueOfString(text + "_" + strconv.Itoa(n)).MapKey()
+		}
+		entries.Set(key, v)
+	}
+}
+
+// sanitizeValue returns the replacement for a string value, and false when v is
+// no string or needs none.
+func sanitizeValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) (protoreflect.Value, bool) {
+	if fd.Kind() != protoreflect.StringKind || utf8.ValidString(v.String()) {
+		return v, false
+	}
+	return protoreflect.ValueOfString(strings.ToValidUTF8(v.String(), "\uFFFD")), true
 }
 
 // claimSource accepts a document's source when it is the stream's, or sets it
@@ -376,15 +523,6 @@ func claimSource(s **fex.Source, source string) bool {
 		return true
 	}
 	return false
-}
-
-func clearFindingMrns(f *fex.FindingExchange) {
-	f.Mrn = ""
-	for _, sub := range f.SubFindings {
-		if sub != nil {
-			sub.Mrn = ""
-		}
-	}
 }
 
 func (f *findingsState) close(provider *RunningProvider, req *plugin.CloseFindingsReq) (*plugin.CloseFindingsRes, error) {

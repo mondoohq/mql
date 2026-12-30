@@ -139,13 +139,20 @@ A consumer that sees a source complete may close the source's earlier findings
 by their absence. Getting that wrong closes real findings, so the host, not the
 provider, decides. A source is complete only if every stream opened for it was
 closed with `complete=true`, no batch failed (sink error, batch over the
-limits) and no document was rejected. A stream that was opened and never
-closed (the provider crashed, the scan was cancelled) makes its source
-incomplete. The provider's `complete` is necessary, not sufficient: the
+limits), no document was rejected and no further stream was refused. A stream
+that was opened and never closed (the provider crashed, the scan was
+cancelled) makes its source incomplete. The provider's `complete` is necessary, not sufficient: the
 provider knows whether it finished, the host knows whether everything arrived.
 
+Complete speaks only for what the streams covered. A finished scan of `/tmp`
+says nothing about `/etc`, so the verdict lists the distinct `scope` of every
+stream, and a consumer closes an earlier finding only if one of them covers it.
+An empty scope means that the provider did not say what it covered, not that it
+covered everything. A verdict lists at most 256 scopes of at most 4096 bytes; a
+source with more is incomplete.
+
 `FinishFindings` returns one verdict per source that had at least one stream,
-with the stream count, accepted and rejected counts and up to 16 reasons, and
+with the scopes, the stream count, accepted and rejected counts and up to 16 reasons, and
 resets the state. A source with no verdict was not observed by streaming.
 
 ### Limits
@@ -177,12 +184,20 @@ The host validates every document of a batch:
   `VulnerabilityExchange` with a non-empty `id` (its `ref` is optional in FEX);
 - its source name equals the stream's source; an empty source name is set to
   the stream's source;
-- it is within the per-document size limit.
+- it is within the per-document size limit;
+- each FEX sub-finding meets the same rules for `id`, `ref` and source, and has
+  no sub-findings of its own, which FEX does not support.
 
 A document that fails is rejected and counted; it does not fail its batch.
 The host clears the `mrn` of every document (and of FEX sub-findings): Mondoo
 assigns MRNs, and a provider does not get to set the identity of what it
 reports.
+
+Text that is not valid UTF-8, such as a file name in Latin-1, gets the
+replacement character U+FFFD. Protobuf refuses to encode such text, so one file
+name would otherwise fail the upload of every finding beside it. An `id` is not
+changed, since two ids could become one: a document whose `id` is not valid
+UTF-8 is rejected.
 
 ### What a streaming resource returns
 
@@ -260,6 +275,11 @@ that discards:
 - heap retained after a closed stream: 4.7 to 8.9 MB after 10,000 findings
   and the same after 100,000, so nothing grows per finding; the delta is the
   transport's buffers.
+
+The check for valid UTF-8 was added after these numbers. It encodes every
+document once, which costs about 1.6 µs per document: on a loaded developer Mac
+the in-memory benchmark went from about 420,000 to about 250,000 documents per
+second.
 
 What stays per runtime is one entry per stream and one per source. What stays
 per finding depends on the sink alone. Streaming does not touch the resource
