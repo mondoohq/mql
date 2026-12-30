@@ -16195,6 +16195,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.composerService.environment.webServerAllowedIpRanges": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetWebServerAllowedIpRanges()).ToDataRes(types.Array(types.String))
 	},
+	"gcp.project.composerService.environment.serviceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"gcp.project.composerService.environment.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.composerService.environment.network": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.composerService.environment.subnetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetSubnetwork()).ToDataRes(types.Resource("gcp.project.computeService.subnetwork"))
+	},
+	"gcp.project.composerService.environment.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.composerService.environment.privateEndpointEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetPrivateEndpointEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.composerService.environment.masterAuthorizedNetworksEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetMasterAuthorizedNetworksEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.composerService.environment.masterAuthorizedNetworksCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetMasterAuthorizedNetworksCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.composerService.environment.environmentVariableNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetEnvironmentVariableNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.composerService.environment.airflowConfigOverrideNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetAirflowConfigOverrideNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.composerService.environment.pypiPackages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetPypiPackages()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.composerService.environment.webServerPluginsMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComposerServiceEnvironment).GetWebServerPluginsMode()).ToDataRes(types.String)
+	},
 	"gcp.project.healthcareService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectHealthcareService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -44423,6 +44459,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.composerService.environment.webServerAllowedIpRanges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComposerServiceEnvironment).WebServerAllowedIpRanges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.serviceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).ServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.network": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).Network, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.subnetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).Subnetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceSubnetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).Bucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.privateEndpointEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).PrivateEndpointEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.masterAuthorizedNetworksEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).MasterAuthorizedNetworksEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.masterAuthorizedNetworksCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).MasterAuthorizedNetworksCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.environmentVariableNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).EnvironmentVariableNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.airflowConfigOverrideNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).AirflowConfigOverrideNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.pypiPackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).PypiPackages, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.composerService.environment.webServerPluginsMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComposerServiceEnvironment).WebServerPluginsMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.healthcareService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103579,18 +103663,30 @@ type mqlGcpProjectComposerServiceEnvironment struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComposerServiceEnvironmentInternal
-	ProjectId                 plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	State                     plugin.TValue[string]
-	Uuid                      plugin.TValue[string]
-	CreateTime                plugin.TValue[*time.Time]
-	UpdateTime                plugin.TValue[*time.Time]
-	Labels                    plugin.TValue[map[string]any]
-	ImageVersion              plugin.TValue[string]
-	Config                    plugin.TValue[any]
-	KmsKey                    plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	PrivateEnvironmentEnabled plugin.TValue[bool]
-	WebServerAllowedIpRanges  plugin.TValue[[]any]
+	ProjectId                       plugin.TValue[string]
+	Name                            plugin.TValue[string]
+	State                           plugin.TValue[string]
+	Uuid                            plugin.TValue[string]
+	CreateTime                      plugin.TValue[*time.Time]
+	UpdateTime                      plugin.TValue[*time.Time]
+	Labels                          plugin.TValue[map[string]any]
+	ImageVersion                    plugin.TValue[string]
+	Config                          plugin.TValue[any]
+	KmsKey                          plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	PrivateEnvironmentEnabled       plugin.TValue[bool]
+	WebServerAllowedIpRanges        plugin.TValue[[]any]
+	ServiceAccountEmail             plugin.TValue[string]
+	ServiceAccount                  plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	Network                         plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	Subnetwork                      plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
+	Bucket                          plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	PrivateEndpointEnabled          plugin.TValue[bool]
+	MasterAuthorizedNetworksEnabled plugin.TValue[bool]
+	MasterAuthorizedNetworksCidrs   plugin.TValue[[]any]
+	EnvironmentVariableNames        plugin.TValue[[]any]
+	AirflowConfigOverrideNames      plugin.TValue[[]any]
+	PypiPackages                    plugin.TValue[map[string]any]
+	WebServerPluginsMode            plugin.TValue[string]
 }
 
 // createGcpProjectComposerServiceEnvironment creates a new instance of this resource
@@ -103688,6 +103784,102 @@ func (c *mqlGcpProjectComposerServiceEnvironment) GetPrivateEnvironmentEnabled()
 
 func (c *mqlGcpProjectComposerServiceEnvironment) GetWebServerAllowedIpRanges() *plugin.TValue[[]any] {
 	return &c.WebServerAllowedIpRanges
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetServiceAccountEmail() *plugin.TValue[string] {
+	return &c.ServiceAccountEmail
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.ServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.composerService.environment", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.Network, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.composerService.environment", c.__id, "network")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.network()
+	})
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetSubnetwork() *plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceSubnetwork](&c.Subnetwork, func() (*mqlGcpProjectComputeServiceSubnetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.composerService.environment", c.__id, "subnetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceSubnetwork), nil
+			}
+		}
+
+		return c.subnetwork()
+	})
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.Bucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.composerService.environment", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetPrivateEndpointEnabled() *plugin.TValue[bool] {
+	return &c.PrivateEndpointEnabled
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetMasterAuthorizedNetworksEnabled() *plugin.TValue[bool] {
+	return &c.MasterAuthorizedNetworksEnabled
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetMasterAuthorizedNetworksCidrs() *plugin.TValue[[]any] {
+	return &c.MasterAuthorizedNetworksCidrs
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetEnvironmentVariableNames() *plugin.TValue[[]any] {
+	return &c.EnvironmentVariableNames
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetAirflowConfigOverrideNames() *plugin.TValue[[]any] {
+	return &c.AirflowConfigOverrideNames
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetPypiPackages() *plugin.TValue[map[string]any] {
+	return &c.PypiPackages
+}
+
+func (c *mqlGcpProjectComposerServiceEnvironment) GetWebServerPluginsMode() *plugin.TValue[string] {
+	return &c.WebServerPluginsMode
 }
 
 // mqlGcpProjectHealthcareService for the gcp.project.healthcareService resource
