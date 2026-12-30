@@ -42,6 +42,12 @@ openstack @root {
   scopedDomain() openstack.domain
   // Region the connection is targeting
   region() openstack.identity.region
+  // User the connection's token was issued to
+  //
+  // Reaches the applicationCredentials, ec2Credentials, delegatedTrusts and
+  // receivedTrusts of the connecting user without listing users. Null when
+  // the token names no user.
+  authenticatedUser() openstack.user
 
   // Keystone projects visible to the authenticated user (admin scope returns all)
   projects() []openstack.project
@@ -314,6 +320,16 @@ private openstack.user @defaults("id name enabled") {
   applicationCredentials() []openstack.applicationCredential
   // EC2-compatible access credentials owned by this user
   ec2Credentials() []openstack.ec2Credential
+  // Trusts in which this user is the trustor
+  //
+  // The delegations this user has handed out: each one lets its trustee act
+  // with the roles of this user that the trust names.
+  delegatedTrusts() []openstack.trust
+  // Trusts in which this user is the trustee
+  //
+  // The delegations this user holds: each one lets this user act with roles
+  // of the trustor.
+  receivedTrusts() []openstack.trust
 }
 
 // OpenStack Keystone role
@@ -2783,6 +2799,10 @@ private openstack.applicationCredential @defaults("id name unrestricted expiresA
   accessRules []dict
   // Expiration timestamp; null when the credential never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the credential has no expiry.
+  expired bool
   // Owning user
   user() openstack.user
   // Project the credential is scoped to
@@ -2859,6 +2879,12 @@ private openstack.trust @defaults("id impersonation") {
   remainingUses int
   // Expiration timestamp; null when the trust never expires
   expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the trust has no expiry.
+  expired bool
+  // Deletion timestamp; null when Keystone reports none
+  deletedAt time
   // Trustee user (the principal granted authorization)
   trustee() openstack.user
   // Trustor user (the principal delegating authorization)

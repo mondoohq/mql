@@ -10,6 +10,7 @@ import (
 
 	"github.com/gophercloud/gophercloud/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 )
 
@@ -47,6 +48,30 @@ func TestTimePtr(t *testing.T) {
 			assert.Equal(t, now, *got)
 		}
 	})
+}
+
+func TestExpiredAt(t *testing.T) {
+	// Synthetic: fixed times on both sides of an expiry, the instant of the
+	// expiry itself, and the zero time an unset expiry arrives as.
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	past := expiredAt(now.Add(-time.Second), now)
+	require.NotNil(t, past)
+	assert.True(t, *past)
+
+	atExpiry := expiredAt(now, now)
+	require.NotNil(t, atExpiry)
+	assert.True(t, *atExpiry, "a credential is expired from the instant of its expiry")
+
+	future := expiredAt(now.Add(time.Second), now)
+	require.NotNil(t, future)
+	assert.False(t, *future)
+
+	otherZone := expiredAt(time.Date(2026, 6, 1, 13, 30, 0, 0, time.FixedZone("plus two", 2*60*60)), now)
+	require.NotNil(t, otherZone)
+	assert.True(t, *otherZone, "the comparison is by instant, not by wall clock")
+
+	assert.Nil(t, expiredAt(time.Time{}, now), "no expiry is unknown, not false")
 }
 
 func TestStringArg(t *testing.T) {
