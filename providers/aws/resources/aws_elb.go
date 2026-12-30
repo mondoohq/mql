@@ -207,6 +207,10 @@ func buildElbClassicLoadBalancerResource(runtime *plugin.Runtime, region, accoun
 		"securityGroups":       llx.ArrayData(sgs, types.Resource(ResourceAwsEc2Securitygroup)),
 		"state":                llx.NilData, // classic load balancers have no provisioning state
 		"vpc":                  llx.NilData,
+		// Neither exists on a classic load balancer. Left unset, every read
+		// of them logged a "field was never set" provider error.
+		"ipAddressType": llx.NilData,
+		"enforceSecurityGroupInboundRulesOnPrivateLinkTraffic": llx.StringData(""),
 	}
 
 	if lb.VPCId != nil {

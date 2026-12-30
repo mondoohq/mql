@@ -74,3 +74,32 @@ func TestDmsTaskLogging(t *testing.T) {
 		})
 	}
 }
+
+func TestDmsRedisEndpointServerAndPort(t *testing.T) {
+	// Measured: a Redis target endpoint, us-west-2, 2026-12-30.
+	// describe-endpoints has no top-level ServerName or Port for it, only the
+	// ones inside RedisSettings.
+	ep, err := newMqlAwsDmsEndpoint(testRuntime(), "us-west-2", "123456789012", dmstypes.Endpoint{
+		EndpointArn: aws.String("arn:aws:dms:us-west-2:123456789012:endpoint:REDIS"),
+		EngineName:  aws.String("redis"),
+		RedisSettings: &dmstypes.RedisSettings{
+			ServerName:          aws.String("redis.mqlv0943.invalid"),
+			Port:                6379,
+			SslSecurityProtocol: dmstypes.SslSecurityProtocolValueSslEncryption,
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "redis.mqlv0943.invalid", ep.ServerName.Data)
+	assert.Equal(t, int64(6379), ep.Port.Data)
+
+	// Synthetic: top-level values win when the API sends them; no target showed this.
+	ep, err = newMqlAwsDmsEndpoint(testRuntime(), "us-west-2", "123456789012", dmstypes.Endpoint{
+		EndpointArn:   aws.String("arn:aws:dms:us-west-2:123456789012:endpoint:REDIS2"),
+		ServerName:    aws.String("top.example"),
+		Port:          aws.Int32(7000),
+		RedisSettings: &dmstypes.RedisSettings{ServerName: aws.String("inner.example"), Port: 6379},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "top.example", ep.ServerName.Data)
+	assert.Equal(t, int64(7000), ep.Port.Data)
+}

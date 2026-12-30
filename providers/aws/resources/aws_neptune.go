@@ -362,7 +362,7 @@ func newMqlAwsNeptuneInstance(runtime *plugin.Runtime, region string, instance n
 			"iamDatabaseAuthenticationEnabled": llx.BoolDataPtr(instance.IAMDatabaseAuthenticationEnabled),
 			"masterUsername":                   llx.StringDataPtr(instance.MasterUsername),
 			"multiAZ":                          llx.BoolDataPtr(instance.MultiAZ),
-			"port":                             llx.IntDataPtr(instance.DbInstancePort),
+			"port":                             llx.IntDataPtr(neptuneInstancePort(instance)),
 			"preferredBackupWindow":            llx.StringDataPtr(instance.PreferredBackupWindow),
 			"preferredMaintenanceWindow":       llx.StringDataPtr(instance.PreferredMaintenanceWindow),
 			"promotionTier":                    llx.IntDataPtr(instance.PromotionTier),
@@ -759,4 +759,16 @@ func (a *mqlAwsNeptuneCluster) subnets() ([]any, error) {
 		res = append(res, subnet)
 	}
 	return res, nil
+}
+
+// neptuneInstancePort returns the port the instance listens on. Neptune reports
+// DbInstancePort as 0 and the real port only on the endpoint.
+func neptuneInstancePort(instance neptune_types.DBInstance) *int32 {
+	if instance.Endpoint != nil && instance.Endpoint.Port != nil {
+		return instance.Endpoint.Port
+	}
+	if instance.DbInstancePort != nil && *instance.DbInstancePort != 0 {
+		return instance.DbInstancePort
+	}
+	return nil
 }
