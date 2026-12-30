@@ -20,3 +20,16 @@ func TestOamSinkPolicyConditions(t *testing.T) {
 		"StringEquals": map[string]any{"aws:PrincipalOrgID": "o-exampleorgid"},
 	}))
 }
+
+func TestOamSinkExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsOamSink{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:oam:us-east-1:" + account + ":sink/example-sink"),
+		}
+		r.Policy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

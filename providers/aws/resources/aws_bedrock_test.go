@@ -394,3 +394,16 @@ func TestBedrockGuardrailVersions(t *testing.T) {
 		})
 	})
 }
+
+func TestBedrockCustomModelExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBedrockCustomModel{
+			MqlRuntime: testRuntime(),
+			ModelArn:   setString("arn:aws:bedrock:us-east-1:" + account + ":custom-model/example-model"),
+		}
+		r.ResourcePolicy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

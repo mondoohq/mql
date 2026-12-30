@@ -479,6 +479,13 @@ func (a *mqlAwsS3BucketAccessPoint) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the access point's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsS3BucketAccessPoint) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsS3Bucket) policy() (*mqlAwsS3BucketPolicy, error) {
 	region, ok, err := a.bucketRegion()
 	if err != nil {

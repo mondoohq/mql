@@ -402,6 +402,13 @@ func (a *mqlAwsBackupVault) policyStatements() ([]any, error) {
 	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
 }
 
+// externalAccountPrincipals lists the accounts other than the vault's own
+// that the policy names as principals. A refused read of the policy is an
+// error on policyStatements and arrives here as one.
+func (a *mqlAwsBackupVault) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 // ========================
 // aws.backup.plan
 // ========================

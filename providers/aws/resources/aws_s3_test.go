@@ -693,3 +693,18 @@ func TestBucketReplicationReferences(t *testing.T) {
 		requireForbidden(t, b.GetReplicationIamRole().Error, "s3:GetReplicationConfiguration")
 	})
 }
+
+func TestS3AccessPointExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsS3BucketAccessPoint{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:s3:us-east-1:" + account + ":accesspoint/shared"),
+		}
+		// GetAccessPointPolicy already answered with doc.
+		r.policyOnce.Do(func() {})
+		r.policyDoc = doc
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

@@ -168,3 +168,35 @@ func TestComprehendJobIO(t *testing.T) {
 	assert.Nil(t, subnets)
 	assert.Nil(t, sgs)
 }
+
+func TestComprehendDocumentClassifierExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsComprehendDocumentClassifier{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:comprehend:us-east-1:" + account + ":document-classifier/tickets"),
+		}
+		// DescribeResourcePolicy already answered with doc.
+		r.policy.fetched.Store(true)
+		r.policy.text = doc
+		r.policy.absent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestComprehendEntityRecognizerExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsComprehendEntityRecognizer{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:comprehend:us-east-1:" + account + ":entity-recognizer/parts"),
+		}
+		// DescribeResourcePolicy already answered with doc.
+		r.policy.fetched.Store(true)
+		r.policy.text = doc
+		r.policy.absent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

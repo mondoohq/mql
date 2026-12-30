@@ -93,3 +93,10 @@ func (a *mqlAwsEventbridgeSchemaRegistry) policyStatements() ([]any, error) {
 func (a *mqlAwsEventbridgeSchemaRegistry) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
+
+// externalAccountPrincipals lists the accounts other than the registry's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsEventbridgeSchemaRegistry) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
