@@ -27341,6 +27341,18 @@ aws.eks.cluster @defaults("arn version status") {
   podIdentityAssociations() []aws.eks.podIdentityAssociation
   // List of OIDC identity provider configurations
   identityProviderConfigs() []aws.eks.identityProviderConfig
+  // OIDC issuer URL of the cluster
+  //
+  // Issuer from the identity information the cluster reports. Null when the
+  // cluster reports no issuer.
+  oidcIssuerUrl() string
+  // IAM OIDC identity provider registered for the cluster's OIDC issuer
+  //
+  // Provider among the account's IAM OIDC identity providers whose ARN names
+  // the issuer in `oidcIssuerUrl`. The two are compared without the scheme,
+  // without a trailing slash, and with the host in any letter case. Null when
+  // the cluster reports no issuer or the account has no provider for it.
+  iamOidcProvider() aws.iam.oidcProvider
   // VPC the cluster is deployed in
   vpc() aws.vpc
   // Subnets associated with the cluster

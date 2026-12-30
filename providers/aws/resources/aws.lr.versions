@@ -6488,6 +6488,7 @@ aws.eks.cluster.endpointPublicAccess 11.15.2
 aws.eks.cluster.exposure 13.52.2
 aws.eks.cluster.fargateProfiles 13.6.3
 aws.eks.cluster.health 13.12.1
+aws.eks.cluster.iamOidcProvider 14.36.1
 aws.eks.cluster.iamRole 11.15.2
 aws.eks.cluster.identityProviderConfigs 13.6.3
 aws.eks.cluster.insights 13.12.1
@@ -6496,6 +6497,7 @@ aws.eks.cluster.managedBy 13.39.2
 aws.eks.cluster.name 11.15.2
 aws.eks.cluster.networkConfig 11.15.2
 aws.eks.cluster.nodeGroups 11.15.2
+aws.eks.cluster.oidcIssuerUrl 14.36.1
 aws.eks.cluster.platformVersion 11.15.2
 aws.eks.cluster.podIdentityAssociations 13.6.3
 aws.eks.cluster.publicAccessCidrs 11.15.2
