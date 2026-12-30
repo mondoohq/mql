@@ -122,6 +122,8 @@ Some services answer only in the region or partition that owns them. WAF, Cloud 
 
 RAM, ActionTrail, Resource Management, and Cloud Enterprise Network are global and carry no region in their endpoint at all.
 
+OSS access points (`alicloud.oss.accessPoints`) are listed through the OSS endpoint of every scanned region, and need `oss:ListAccessPoints`, `oss:GetAccessPoint`, and `oss:GetAccessPointPolicy`.
+
 Platform for AI (`alicloud.pai`) runs in a subset of regions. Its resources are read only in the scanned regions that offer PAI, and need the `paiworkspace:List*`, `eas:List*`/`eas:Describe*`, and `paidsw:ListInstances` actions. Model Studio (`alicloud.modelStudio`) is read in cn-beijing, cn-hongkong, ap-southeast-1, us-east-1, and eu-central-1, and needs `modelstudio:ListWorkspaces`, `modelstudio:ListApiKeys`, and `modelstudio:GetTelemetrySettings`.
 
 ## Regions
@@ -273,6 +275,13 @@ alicloud.oss.buckets { name replicationRules { targetBucket targetLocation actio
 
 # a referer restriction that any client can sidestep by omitting the header
 alicloud.oss.buckets.where(refererAllowList != [] && allowEmptyReferer) { name }
+
+# access points with an internet network origin whose own policy grants a
+# wildcard principal or names principals outside the account
+alicloud.oss.accessPoints.where(networkOrigin == "internet") {
+  name bucket { name } blockPublicAccess hasWildcardPolicy externalPrincipals
+}
+alicloud.oss.buckets { name accessPoints { name networkOrigin vpc { vpcId } } }
 
 # RDS instances allowing connections from anywhere
 alicloud.rds.instances.where(securityIPList.contains("0.0.0.0/0")) {
