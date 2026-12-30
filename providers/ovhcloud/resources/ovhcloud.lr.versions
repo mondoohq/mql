@@ -7,6 +7,7 @@ ovhcloud.cloud.project.access 14.0.0
 ovhcloud.cloud.project.bucket 14.0.0
 ovhcloud.cloud.project.bucket.createdAt 14.0.0
 ovhcloud.cloud.project.bucket.encryption 14.0.0
+ovhcloud.cloud.project.bucket.lifecycleRules 14.2.1
 ovhcloud.cloud.project.bucket.name 14.0.0
 ovhcloud.cloud.project.bucket.objectCount 14.0.0
 ovhcloud.cloud.project.bucket.objectLockRule 14.0.0
@@ -361,7 +362,11 @@ ovhcloud.cloud.project.user.id 14.0.0
 ovhcloud.cloud.project.user.openstackId 14.0.0
 ovhcloud.cloud.project.user.roleNames 14.0.0
 ovhcloud.cloud.project.user.roles 14.0.0
+ovhcloud.cloud.project.user.s3Credential 14.2.1
+ovhcloud.cloud.project.user.s3Credential.id 14.2.1
+ovhcloud.cloud.project.user.s3Credentials 14.2.1
 ovhcloud.cloud.project.user.status 14.0.0
+ovhcloud.cloud.project.user.storagePolicy 14.2.1
 ovhcloud.cloud.project.user.username 14.0.0
 ovhcloud.cloud.project.users 14.0.0
 ovhcloud.cloud.project.volume 14.0.3

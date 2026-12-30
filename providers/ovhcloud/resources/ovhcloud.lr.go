@@ -36,6 +36,7 @@ const (
 	ResourceOvhcloudCloudProjectSecurityGroup              string = "ovhcloud.cloud.project.securityGroup"
 	ResourceOvhcloudCloudProjectSecurityGroupRule          string = "ovhcloud.cloud.project.securityGroup.rule"
 	ResourceOvhcloudCloudProjectUser                       string = "ovhcloud.cloud.project.user"
+	ResourceOvhcloudCloudProjectUserS3Credential           string = "ovhcloud.cloud.project.user.s3Credential"
 	ResourceOvhcloudCloudProjectBucket                     string = "ovhcloud.cloud.project.bucket"
 	ResourceOvhcloudCloudProjectSwiftContainer             string = "ovhcloud.cloud.project.swiftContainer"
 	ResourceOvhcloudCloudProjectKube                       string = "ovhcloud.cloud.project.kube"
@@ -154,6 +155,10 @@ func init() {
 		"ovhcloud.cloud.project.user": {
 			// to override args, implement: initOvhcloudCloudProjectUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOvhcloudCloudProjectUser,
+		},
+		"ovhcloud.cloud.project.user.s3Credential": {
+			// to override args, implement: initOvhcloudCloudProjectUserS3Credential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOvhcloudCloudProjectUserS3Credential,
 		},
 		"ovhcloud.cloud.project.bucket": {
 			// to override args, implement: initOvhcloudCloudProjectBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1006,8 +1011,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ovhcloud.cloud.project.user.roles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectUser).GetRoles()).ToDataRes(types.Array(types.Dict))
 	},
+	"ovhcloud.cloud.project.user.s3Credentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectUser).GetS3Credentials()).ToDataRes(types.Array(types.Resource("ovhcloud.cloud.project.user.s3Credential")))
+	},
+	"ovhcloud.cloud.project.user.storagePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectUser).GetStoragePolicy()).ToDataRes(types.String)
+	},
 	"ovhcloud.cloud.project.user.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectUser).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"ovhcloud.cloud.project.user.s3Credential.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectUserS3Credential).GetId()).ToDataRes(types.String)
 	},
 	"ovhcloud.cloud.project.bucket.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectBucket).GetName()).ToDataRes(types.String)
@@ -1041,6 +1055,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ovhcloud.cloud.project.bucket.replicationRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectBucket).GetReplicationRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"ovhcloud.cloud.project.bucket.lifecycleRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOvhcloudCloudProjectBucket).GetLifecycleRules()).ToDataRes(types.Array(types.Dict))
 	},
 	"ovhcloud.cloud.project.bucket.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOvhcloudCloudProjectBucket).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -3138,8 +3155,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOvhcloudCloudProjectUser).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"ovhcloud.cloud.project.user.s3Credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectUser).S3Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.user.storagePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectUser).StoragePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"ovhcloud.cloud.project.user.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectUser).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.user.s3Credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectUserS3Credential).__id, ok = v.Value.(string)
+		return
+	},
+	"ovhcloud.cloud.project.user.s3Credential.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectUserS3Credential).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.bucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3188,6 +3221,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ovhcloud.cloud.project.bucket.replicationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOvhcloudCloudProjectBucket).ReplicationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ovhcloud.cloud.project.bucket.lifecycleRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOvhcloudCloudProjectBucket).LifecycleRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ovhcloud.cloud.project.bucket.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7357,15 +7394,17 @@ func (c *mqlOvhcloudCloudProjectSecurityGroupRule) GetIsOpenToInternet() *plugin
 type mqlOvhcloudCloudProjectUser struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOvhcloudCloudProjectUserInternal it will be used here
-	Id          plugin.TValue[int64]
-	Username    plugin.TValue[string]
-	Description plugin.TValue[string]
-	Status      plugin.TValue[string]
-	OpenstackId plugin.TValue[string]
-	RoleNames   plugin.TValue[[]any]
-	Roles       plugin.TValue[[]any]
-	CreatedAt   plugin.TValue[*time.Time]
+	mqlOvhcloudCloudProjectUserInternal
+	Id            plugin.TValue[int64]
+	Username      plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Status        plugin.TValue[string]
+	OpenstackId   plugin.TValue[string]
+	RoleNames     plugin.TValue[[]any]
+	Roles         plugin.TValue[[]any]
+	S3Credentials plugin.TValue[[]any]
+	StoragePolicy plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
 }
 
 // createOvhcloudCloudProjectUser creates a new instance of this resource
@@ -7428,8 +7467,74 @@ func (c *mqlOvhcloudCloudProjectUser) GetRoles() *plugin.TValue[[]any] {
 	return &c.Roles
 }
 
+func (c *mqlOvhcloudCloudProjectUser) GetS3Credentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.S3Credentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ovhcloud.cloud.project.user", c.__id, "s3Credentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.s3Credentials()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectUser) GetStoragePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.StoragePolicy, func() (string, error) {
+		return c.storagePolicy()
+	})
+}
+
 func (c *mqlOvhcloudCloudProjectUser) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+// mqlOvhcloudCloudProjectUserS3Credential for the ovhcloud.cloud.project.user.s3Credential resource
+type mqlOvhcloudCloudProjectUserS3Credential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOvhcloudCloudProjectUserS3CredentialInternal it will be used here
+	Id plugin.TValue[string]
+}
+
+// createOvhcloudCloudProjectUserS3Credential creates a new instance of this resource
+func createOvhcloudCloudProjectUserS3Credential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOvhcloudCloudProjectUserS3Credential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ovhcloud.cloud.project.user.s3Credential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOvhcloudCloudProjectUserS3Credential) MqlName() string {
+	return "ovhcloud.cloud.project.user.s3Credential"
+}
+
+func (c *mqlOvhcloudCloudProjectUserS3Credential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOvhcloudCloudProjectUserS3Credential) GetId() *plugin.TValue[string] {
+	return &c.Id
 }
 
 // mqlOvhcloudCloudProjectBucket for the ovhcloud.cloud.project.bucket resource
@@ -7448,6 +7553,7 @@ type mqlOvhcloudCloudProjectBucket struct {
 	ObjectLockStatus plugin.TValue[string]
 	ObjectLockRule   plugin.TValue[any]
 	ReplicationRules plugin.TValue[[]any]
+	LifecycleRules   plugin.TValue[[]any]
 	Tags             plugin.TValue[map[string]any]
 	CreatedAt        plugin.TValue[*time.Time]
 }
@@ -7547,6 +7653,12 @@ func (c *mqlOvhcloudCloudProjectBucket) GetObjectLockRule() *plugin.TValue[any] 
 func (c *mqlOvhcloudCloudProjectBucket) GetReplicationRules() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ReplicationRules, func() ([]any, error) {
 		return c.replicationRules()
+	})
+}
+
+func (c *mqlOvhcloudCloudProjectBucket) GetLifecycleRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.LifecycleRules, func() ([]any, error) {
+		return c.lifecycleRules()
 	})
 }
 

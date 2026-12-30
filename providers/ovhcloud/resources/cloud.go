@@ -200,7 +200,7 @@ func (r *mqlOvhcloudCloudProject) users() ([]any, error) {
 		for _, role := range rec.Roles {
 			names = append(names, role.Name)
 		}
-		u, err := CreateResource(r.MqlRuntime, ResourceOvhcloudCloudProjectUser, map[string]*llx.RawData{
+		u, err := newResource[*mqlOvhcloudCloudProjectUser](r.MqlRuntime, ResourceOvhcloudCloudProjectUser, map[string]*llx.RawData{
 			"__id":        llx.StringData("cloudUser/" + r.Id.Data + "/" + strconv.FormatInt(rec.ID, 10)),
 			"id":          llx.IntData(rec.ID),
 			"username":    llx.StringData(rec.Username),
@@ -214,9 +214,100 @@ func (r *mqlOvhcloudCloudProject) users() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		u.projectID = r.Id.Data
 		res = append(res, u)
 	}
 	return res, nil
+}
+
+// IAM actions of the user routes read here.
+const (
+	actionCloudUserS3CredentialsGet = "publicCloudProject:apiovh:user/s3Credentials/get"
+	actionCloudUserPolicyGet        = "publicCloudProject:apiovh:user/policy/get"
+)
+
+type mqlOvhcloudCloudProjectUserInternal struct {
+	projectID string
+}
+
+func (r *mqlOvhcloudCloudProjectUser) basePath() string {
+	return "/cloud/project/" + esc(r.projectID) + "/user/" + strconv.FormatInt(r.Id.Data, 10)
+}
+
+// s3CredentialRecord is one element of GET
+// /cloud/project/{serviceName}/user/{userId}/s3Credentials
+// (cloud.user.S3Credentials). The model has no secret; the secret is only
+// answered by POST .../s3Credentials/{access}/secret, which is never called.
+// userId is left out: the credential is read from its user. tenantId is left
+// out: the schema does not say what it identifies.
+type s3CredentialRecord struct {
+	Access string `json:"access"`
+}
+
+// s3CredentialID carries the project and the user as well as the access key,
+// so the key is unique whatever the API's scope of an access key is.
+func s3CredentialID(project string, user int64, access string) string {
+	return "cloudUser/" + project + "/" + strconv.FormatInt(user, 10) + "/s3Credential/" + access
+}
+
+func (r *mqlOvhcloudCloudProjectUser) s3Credentials() ([]any, error) {
+	var recs []s3CredentialRecord
+	if err := apiGet(r.MqlRuntime, r.basePath()+"/s3Credentials", actionCloudUserS3CredentialsGet, &recs); err != nil {
+		if isNotFoundErr(err) {
+			// A user deleted since the list has no credentials.
+			return []any{}, nil
+		}
+		return nil, err
+	}
+	res := make([]any, 0, len(recs))
+	for _, rec := range recs {
+		if rec.Access == "" {
+			// Without its access key a credential cannot be told from another.
+			continue
+		}
+		c, err := CreateResource(r.MqlRuntime, ResourceOvhcloudCloudProjectUserS3Credential, map[string]*llx.RawData{
+			"__id": llx.StringData(s3CredentialID(r.projectID, r.Id.Data, rec.Access)),
+			"id":   llx.StringData(rec.Access),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, c)
+	}
+	return res, nil
+}
+
+// storagePolicyRecord is GET /cloud/project/{serviceName}/user/{userId}/policy
+// (cloud.storage.PolicyRaw).
+type storagePolicyRecord struct {
+	Policy *string `json:"policy"`
+}
+
+// document is the policy, or nil when the record carries none. A policy of
+// whitespace only is none.
+func (rec *storagePolicyRecord) document() *string {
+	if rec.Policy == nil || strings.TrimSpace(*rec.Policy) == "" {
+		return nil
+	}
+	return rec.Policy
+}
+
+// storagePolicy reads the user's storage policy: one call per user. The
+// schema does not say how the route answers for a user without a policy, so
+// both a 404 and an empty policy read as null. A refusal is an error.
+func (r *mqlOvhcloudCloudProjectUser) storagePolicy() (string, error) {
+	var rec storagePolicyRecord
+	if err := apiGet(r.MqlRuntime, r.basePath()+"/policy", actionCloudUserPolicyGet, &rec); err != nil {
+		if !isNotFoundErr(err) {
+			return "", err
+		}
+	}
+	doc := rec.document()
+	if doc == nil {
+		setNull(&r.StoragePolicy)
+		return "", nil
+	}
+	return *doc, nil
 }
 
 // swiftContainerRecord is one element of GET /cloud/project/{serviceName}/storage.
