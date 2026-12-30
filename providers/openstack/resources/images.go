@@ -86,7 +86,7 @@ func (o *mqlOpenstack) images() ([]any, error) {
 			"virtualSize":      llx.IntData(img.VirtualSize),
 			"tags":             stringSliceData(img.Tags),
 			"metadata":         stringMapData(img.Metadata),
-			"properties":       llx.DictData(toDict(img.Properties)),
+			"properties":       dictData(img.Properties),
 			"createdAt":        llx.TimeDataPtr(timePtr(img.CreatedAt)),
 			"updatedAt":        llx.TimeDataPtr(timePtr(img.UpdatedAt)),
 		})

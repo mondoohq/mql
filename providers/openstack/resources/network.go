@@ -406,7 +406,7 @@ func (o *mqlOpenstack) routers() ([]any, error) {
 			"distributed":         llx.BoolData(rt.Distributed),
 			"description":         llx.StringData(rt.Description),
 			"tags":                stringSliceData(rt.Tags),
-			"externalGatewayInfo": llx.DictData(gatewayInfoToDict(rt.GatewayInfo)),
+			"externalGatewayInfo": dictData(gatewayInfoToDict(rt.GatewayInfo)),
 			"enableSnat":          llx.BoolData(rt.GatewayInfo.EnableSNAT != nil && *rt.GatewayInfo.EnableSNAT),
 			"routes":              dictSliceData(routesToDict(rt.Routes)),
 			"createdAt":           llx.TimeDataPtr(timePtr(rt.CreatedAt)),

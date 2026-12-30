@@ -150,7 +150,7 @@ func (r *mqlOpenstackPlacementResourceProvider) inventories() ([]any, error) {
 			"used":             used[class],
 		})
 	}
-	return out, nil
+	return dictSlice(out), nil
 }
 
 func (r *mqlOpenstackPlacementResourceProvider) aggregates() ([]any, error) {
