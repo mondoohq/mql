@@ -171,9 +171,10 @@ terraform.state.output.value 9.0.0
 terraform.state.outputs 9.0.0
 terraform.state.resource 9.0.0
 terraform.state.resource.address 9.0.0
-terraform.state.resource.arn 14.2.2
 terraform.state.resource.dependsOn 9.0.0
 terraform.state.resource.deposedKey 9.0.0
+terraform.state.resource.identity 14.3.1
+terraform.state.resource.identitySchemaVersion 14.3.1
 terraform.state.resource.mode 9.0.0
 terraform.state.resource.name 9.0.0
 terraform.state.resource.objectId 14.2.2

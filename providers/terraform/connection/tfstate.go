@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"slices"
-	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -93,6 +92,16 @@ type Resource struct {
 
 	// Deposed is set if the resource is deposed in terraform state
 	DeposedKey string `json:"deposed_key,omitempty"`
+
+	// IdentityValues is the resource identity the provider recorded: the
+	// named parts that identify the object. It is nil when the state holds no
+	// identity for the resource.
+	IdentityValues map[string]any `json:"identity,omitempty"`
+
+	// IdentitySchemaVersion is the version of the identity schema
+	// IdentityValues conforms to. It is nil when the state holds no identity
+	// for the resource.
+	IdentitySchemaVersion *uint64 `json:"identity_schema_version,omitempty"`
 }
 
 func NewStateConnection(id uint32, asset *inventory.Asset) (*Connection, error) {
@@ -215,30 +224,6 @@ func (s *State) providerAddresses() []string {
 // attribute is not a string.
 func (r *Resource) ObjectID() *string {
 	return stringAttribute(r.AttributeValues, "id")
-}
-
-// ARN is the Amazon Resource Name of the object a resource of the AWS provider
-// stands for: its `arn` attribute. It is nil for a resource of another
-// provider, and for an AWS resource that has no `arn` attribute (such as
-// `aws_iam_role_policy_attachment`) or whose `arn` is not an ARN.
-func (r *Resource) ARN() *string {
-	if providerType(r.ProviderName) != "aws" {
-		return nil
-	}
-	arn := stringAttribute(r.AttributeValues, "arn")
-	if arn == nil || !strings.HasPrefix(*arn, "arn:") {
-		return nil
-	}
-	return arn
-}
-
-// providerType is the type of a provider in a source address:
-// `registry.terraform.io/hashicorp/aws` gives `aws`.
-func providerType(source string) string {
-	if i := strings.LastIndexByte(source, '/'); i >= 0 {
-		return source[i+1:]
-	}
-	return source
 }
 
 func stringAttribute(values map[string]any, name string) *string {

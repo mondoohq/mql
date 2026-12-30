@@ -506,18 +506,22 @@ terraform.state.resource @defaults("type name") {
   deposedKey string
   // Provider's id of the object the resource stands for
   //
-  // Experimental: may change. This field may be replaced by the resource
-  // identity Terraform records in state. The `id` attribute of the resource,
-  // such as `i-0208ead4eab8df386` for an `aws_instance`. Null when the
-  // resource has no `id` attribute.
+  // Experimental: may change. The `id` attribute of the resource, such as
+  // `i-0208ead4eab8df386` for an `aws_instance`. Null when the resource has
+  // no `id` attribute. For the identity Terraform records in state, see
+  // `identity`.
   objectId @maturity("experimental") string
-  // Amazon Resource Name of the object the resource stands for
+  // Resource identity as the provider recorded it in the state
   //
-  // Experimental: may change. This field may be replaced by the resource
-  // identity Terraform records in state. The `arn` attribute of a resource of
-  // the AWS provider. Null for other providers and for AWS resources that have
-  // no ARN, such as `aws_iam_role_policy_attachment`.
-  arn @maturity("experimental") string
+  // Experimental: may change. The named parts that identify the object, such
+  // as `account_id`, `bucket` and `region` for an `aws_s3_bucket`. Null when
+  // the state holds no identity for the resource.
+  identity @maturity("experimental") dict
+  // Which version of the identity schema the `identity` property conforms to
+  //
+  // Experimental: may change. Null when the state holds no identity for the
+  // resource.
+  identitySchemaVersion @maturity("experimental") int
 }
 
 // Terraform plan file
