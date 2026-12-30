@@ -25,8 +25,8 @@ type storageListRecord struct {
 
 // storageDetailRecord is GET
 // /cloud/project/{serviceName}/region/{regionName}/storage/{name}. The list
-// does not carry the encryption, versioning, object lock, replication and
-// tags, so they come from here, once per container.
+// does not carry the encryption, versioning, object lock, replication,
+// lifecycle and tags, so they come from here, once per container.
 type storageDetailRecord struct {
 	Encryption *struct {
 		SSEAlgorithm string `json:"sseAlgorithm"`
@@ -44,6 +44,9 @@ type storageDetailRecord struct {
 	Replication *struct {
 		Rules []any `json:"rules"`
 	} `json:"replication"`
+	Lifecycle *struct {
+		Rules []any `json:"rules"`
+	} `json:"lifecycle"`
 	Tags map[string]string `json:"tags"`
 }
 
@@ -221,6 +224,19 @@ func (r *mqlOvhcloudCloudProjectBucket) replicationRules() ([]any, error) {
 		return []any{}, nil
 	}
 	return toDictList(d.Replication.Rules)
+}
+
+// lifecycleRules are the rules of the container's lifecycle configuration
+// (cloud.storage.LifecycleRule). A container without one has no rules.
+func (r *mqlOvhcloudCloudProjectBucket) lifecycleRules() ([]any, error) {
+	d, err := r.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if d.Lifecycle == nil {
+		return []any{}, nil
+	}
+	return toDictList(d.Lifecycle.Rules)
 }
 
 func (r *mqlOvhcloudCloudProjectBucket) tags() (map[string]any, error) {

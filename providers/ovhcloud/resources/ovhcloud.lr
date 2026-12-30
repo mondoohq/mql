@@ -628,8 +628,9 @@ private ovhcloud.cloud.project.securityGroup.rule @defaults("direction protocol 
 
 // Public Cloud user
 //
-// An OpenStack user of a Public Cloud project with its roles. Credentials and
-// S3 keys are never read.
+// An OpenStack user of a Public Cloud project with its roles, the S3
+// credentials it holds and its storage policy. Passwords and S3 secret keys
+// are never read.
 private ovhcloud.cloud.project.user @defaults("username status") {
   // User identifier
   id int
@@ -647,14 +648,30 @@ private ovhcloud.cloud.project.user @defaults("username status") {
   //
   // Each entry has the role `id`, `name`, `description` and `permissions`.
   roles []dict
+  // S3 credentials of the user
+  s3Credentials() []ovhcloud.cloud.project.user.s3Credential
+  // Raw storage policy of the user
+  //
+  // The policy document as the API returns it, a string. Null when the user
+  // has no storage policy.
+  storagePolicy() string
   // Time the user was created
   createdAt time
+}
+
+// S3 credential of a Public Cloud user
+//
+// An S3 access key of a Public Cloud user. The secret key is never read.
+private ovhcloud.cloud.project.user.s3Credential @defaults("id") {
+  // Access key of the credential
+  id string
 }
 
 // Public Cloud S3 object storage container
 //
 // An S3 bucket of a Public Cloud project with its encryption, versioning,
-// object lock and replication settings, selected by `name` and `region`.
+// object lock, replication and lifecycle settings, selected by `name` and
+// `region`.
 private ovhcloud.cloud.project.bucket @defaults("name region") {
   // Container name
   name string
@@ -683,6 +700,12 @@ private ovhcloud.cloud.project.bucket @defaults("name region") {
   // Each entry has the rule `id`, `status`, `priority`,
   // `deleteMarkerReplication`, `destination` and `filter`.
   replicationRules() []dict
+  // Lifecycle rules of the container
+  //
+  // Each entry has the rule `id`, `status`, `filter`, `expiration`,
+  // `transitions`, `noncurrentVersionExpiration`,
+  // `noncurrentVersionTransitions` and `abortIncompleteMultipartUpload`.
+  lifecycleRules() []dict
   // Tags of the container
   tags() map[string]string
   // Time the container was created

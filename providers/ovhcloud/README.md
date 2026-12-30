@@ -3,14 +3,16 @@
 The `ovhcloud` provider queries the configuration and security posture of an
 OVHcloud account through the OVHcloud API: account security settings (two-factor
 methods, IP restrictions, sub-users, API credentials), IAM policies, Public Cloud
-projects (instances, security groups, users, object storage, managed Kubernetes,
+projects (instances, security groups, users with their S3 credentials and
+storage policy, object storage with its lifecycle rules, managed Kubernetes,
 private networks, managed databases), domains, DNS zones, dedicated servers
 with their backup storage access rules and IPMI access methods, and IP blocks
 with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
-consumer keys, OAuth2 client secrets, S3 credentials, rescue passwords, IPMI
-console sessions and database connection URIs are left out.
+consumer keys, OAuth2 client secrets, S3 secret keys, rescue passwords, IPMI
+console sessions and database connection URIs are left out. Of an S3 credential
+only the access key is read.
 
 ## Prerequisites
 
@@ -129,6 +131,23 @@ mql> ovhcloud.cloudProjects { kubeClusters { name version isApiServerPublic cont
 
 ```shell
 mql> ovhcloud.cloudProjects { buckets { name region encryption versioning } swiftContainers.where(isPublic) { name } }
+```
+
+**Public Cloud users that hold S3 credentials, and their storage policy**
+
+```shell
+mql> ovhcloud.cloudProjects { users.where(s3Credentials.length > 0) { username roleNames s3Credentials { id } storagePolicy } }
+```
+
+These fields read `GET /cloud/project/{serviceName}/user/{userId}/s3Credentials`
+(IAM action `publicCloudProject:apiovh:user/s3Credentials/get`) and
+`GET /cloud/project/{serviceName}/user/{userId}/policy`
+(`publicCloudProject:apiovh:user/policy/get`).
+
+**Object storage without lifecycle rules**
+
+```shell
+mql> ovhcloud.cloudProjects { buckets.where(lifecycleRules.length == 0) { name region } }
 ```
 
 **Managed databases reachable from any address**
