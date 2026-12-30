@@ -174,3 +174,16 @@ func TestBackupLocalBackupArgs(t *testing.T) {
 		assert.Nil(t, v.Value, k)
 	}
 }
+
+func TestBackupVaultExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsBackupVault{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:backup:us-east-1:" + account + ":backup-vault:main"),
+		}
+		r.AccessPolicy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

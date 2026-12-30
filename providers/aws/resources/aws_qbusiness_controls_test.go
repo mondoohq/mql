@@ -94,3 +94,19 @@ func TestWebExperienceIdentityProviderType(t *testing.T) {
 	assert.Equal(t, "openIdConnect", webExperienceIdentityProviderType(&qbusinesstypes.IdentityProviderConfigurationMemberOpenIDConnectConfiguration{}))
 	assert.Empty(t, webExperienceIdentityProviderType(nil))
 }
+
+func TestQBusinessApplicationExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsQBusinessApplication{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:qbusiness:us-east-1:" + account + ":application/app-0example"),
+		}
+		// GetPolicy already answered with doc.
+		r.policyFetched.Store(true)
+		r.policyText = doc
+		r.policyAbsent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

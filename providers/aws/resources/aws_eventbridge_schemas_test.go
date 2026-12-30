@@ -28,3 +28,16 @@ func TestIsSchemasAccessDenied(t *testing.T) {
 	// Synthetic: any other failure.
 	assert.False(t, isSchemasAccessDenied(errors.New("connection reset")))
 }
+
+func TestSchemaRegistryExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsEventbridgeSchemaRegistry{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:schemas:us-east-1:" + account + ":registry/orders"),
+		}
+		r.Policy = setString(doc)
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

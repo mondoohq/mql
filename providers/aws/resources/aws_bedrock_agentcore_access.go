@@ -344,6 +344,13 @@ func (a *mqlAwsBedrockAgentCoreRuntime) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the agent runtime's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockAgentCoreRuntime) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 // --- Runtime endpoint ---
 
 func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) resourcePolicy() (string, error) {
@@ -362,6 +369,13 @@ func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) isPublic() (bool, error) {
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the runtime endpoint's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockAgentCoreRuntimeEndpoint) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
 }
 
 // --- Gateway ---
@@ -588,6 +602,18 @@ func (a *mqlAwsBedrockAgentCoreGateway) isPublic() (bool, error) {
 // access without a source-scoping condition. isPublic is its deprecated name.
 func (a *mqlAwsBedrockAgentCoreGateway) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// externalAccountPrincipals lists the accounts other than the gateway's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockAgentCoreGateway) externalAccountPrincipals() ([]any, error) {
+	// arn is a computed field here, see policyArn.
+	arn, err := a.policyArn()
+	if err != nil {
+		return nil, err
+	}
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, arn)
 }
 
 type mqlAwsBedrockAgentCoreGatewayInterceptorInternal struct {

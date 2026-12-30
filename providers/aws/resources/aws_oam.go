@@ -80,3 +80,10 @@ func (a *mqlAwsOamSink) policyStatements() ([]any, error) {
 func (a *mqlAwsOamSink) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
+
+// externalAccountPrincipals lists the accounts other than the sink's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsOamSink) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}

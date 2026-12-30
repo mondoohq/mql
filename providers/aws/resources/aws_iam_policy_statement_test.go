@@ -825,3 +825,84 @@ func TestTopicAndQueuePolicyPredicatesWhenThePolicyIsUnknown(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+// externalAccountsSubject is one resource's externalAccountPrincipals, with
+// the field it marks null and the statement list it reads.
+type externalAccountsSubject struct {
+	get        func() ([]any, error)
+	field      *plugin.TValue[[]any]
+	statements *plugin.TValue[[]any]
+}
+
+// checkExternalAccountPrincipals runs the cases that every resource with an
+// externalAccountPrincipals field has to pass. build returns the resource as
+// account owns it, with doc as its policy document; an empty doc is a
+// resource without a policy, and an empty account one whose owner is unknown.
+// The policy fields run their real path from the document on.
+func checkExternalAccountPrincipals(t *testing.T, build func(doc, account string) externalAccountsSubject) {
+	t.Helper()
+	const owner = "111122223333"
+	policy := func(statements string) string {
+		return `{"Version":"2012-10-17","Statement":[` + statements + `]}`
+	}
+	allow := func(principal string) string {
+		return `{"Effect":"Allow","Principal":{"AWS":` + principal + `},"Action":"*","Resource":"*"}`
+	}
+
+	// Synthetic: the owner's own root and role beside a role and a bare ID of
+	// two other accounts. Only the other two are listed, sorted; a resource
+	// that took its owner from anywhere but its own ARN would list three.
+	t.Run("other accounts only", func(t *testing.T) {
+		s := build(policy(allow(`["arn:aws:iam::777788889999:role/partner","arn:aws:iam::`+owner+`:root"]`)+`,`+
+			allow(`["444455556666","arn:aws:iam::`+owner+`:role/own"]`)), owner)
+		got, err := s.get()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"444455556666", "777788889999"}, got)
+		assert.False(t, s.field.IsNull(), "a policy that was read gives an answer, not null")
+	})
+
+	// Synthetic: a Deny, a service principal and a wildcard name no account.
+	t.Run("no account named", func(t *testing.T) {
+		s := build(policy(`{"Effect":"Deny","Principal":{"AWS":"444455556666"},"Action":"*","Resource":"*"},`+
+			`{"Effect":"Allow","Principal":{"Service":"events.amazonaws.com"},"Action":"*","Resource":"*"},`+
+			`{"Effect":"Allow","Principal":"*","Action":"*","Resource":"*"}`), owner)
+		got, err := s.get()
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, got)
+	})
+
+	// Synthetic: a resource without a policy was read and names no one:
+	// empty, not null.
+	t.Run("no policy", func(t *testing.T) {
+		s := build("", owner)
+		got, err := s.get()
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, got)
+		assert.False(t, s.field.IsNull())
+	})
+
+	// Synthetic: a statement list that is null stands for a policy nobody
+	// read. An empty list would claim that the policy names no other account.
+	t.Run("unread policy is null", func(t *testing.T) {
+		s := build("", owner)
+		*s.statements = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		got, err := s.get()
+		require.NoError(t, err)
+		assert.Nil(t, got)
+		assert.True(t, s.field.IsNull())
+	})
+
+	// Synthetic: a document that is not a policy is an error, never an empty
+	// list.
+	t.Run("malformed policy", func(t *testing.T) {
+		_, err := build(`{"Statement":"nothing"}`, owner).get()
+		assert.Error(t, err)
+	})
+
+	// Synthetic: an ARN without an account. Without the owner every account
+	// in the policy would count as external, so this is an error.
+	t.Run("owner unknown", func(t *testing.T) {
+		_, err := build(policy(allow(`"444455556666"`)), "").get()
+		assert.Error(t, err)
+	})
+}

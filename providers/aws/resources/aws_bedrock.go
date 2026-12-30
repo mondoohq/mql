@@ -2647,6 +2647,13 @@ func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
+// externalAccountPrincipals lists the accounts other than the custom model's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsBedrockCustomModel) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.ModelArn.Data)
+}
+
 // resourcePolicy is always empty: GetResourcePolicy accepts only custom
 // model, guardrail and knowledge base ARNs, so it is not called.
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {

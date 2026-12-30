@@ -1757,7 +1757,7 @@ func (a *mqlAwsGlue) getResourcePolicies(conn *connection.AwsConnection) []*jobp
 					return nil, err
 				}
 				for _, policy := range page.GetResourcePoliciesResponseList {
-					mqlPolicy, err := newMqlAwsGlueResourcePolicy(a.MqlRuntime, region, policy)
+					mqlPolicy, err := newMqlAwsGlueResourcePolicy(a.MqlRuntime, region, conn.AccountId(), policy)
 					if err != nil {
 						return nil, err
 					}
@@ -1771,7 +1771,14 @@ func (a *mqlAwsGlue) getResourcePolicies(conn *connection.AwsConnection) []*jobp
 	return tasks
 }
 
-func newMqlAwsGlueResourcePolicy(runtime *plugin.Runtime, region string, policy glue_types.GluePolicy) (*mqlAwsGlueResourcePolicy, error) {
+type mqlAwsGlueResourcePolicyInternal struct {
+	// accountID is the account whose Data Catalog the policy belongs to. Glue
+	// returns the policy without an ARN, and GetResourcePolicies answers for
+	// the calling account's catalog only.
+	accountID string
+}
+
+func newMqlAwsGlueResourcePolicy(runtime *plugin.Runtime, region, accountID string, policy glue_types.GluePolicy) (*mqlAwsGlueResourcePolicy, error) {
 	hash := convert.ToValue(policy.PolicyHash)
 	id := fmt.Sprintf("glue/resource-policy/%s/%s", region, hash)
 
@@ -1787,7 +1794,9 @@ func newMqlAwsGlueResourcePolicy(runtime *plugin.Runtime, region string, policy 
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlAwsGlueResourcePolicy), nil
+	mqlPolicy := resource.(*mqlAwsGlueResourcePolicy)
+	mqlPolicy.accountID = accountID
+	return mqlPolicy, nil
 }
 
 func (a *mqlAwsGlueResourcePolicy) policyStatements() ([]any, error) {
@@ -1798,6 +1807,18 @@ func (a *mqlAwsGlueResourcePolicy) policyStatements() ([]any, error) {
 // access that no source condition scopes.
 func (a *mqlAwsGlueResourcePolicy) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
+// glueCatalogArnPattern is the ARN of a region's Data Catalog: region, account.
+const glueCatalogArnPattern = "arn:aws:glue:%s:%s:catalog"
+
+// externalAccountPrincipals lists the accounts other than the catalog's own
+// that the policy names as principals. The policy arrives with the list call,
+// so there is no unread case here. A policy whose account is not known is an
+// error: without the owner every account in it would count as external.
+func (a *mqlAwsGlueResourcePolicy) externalAccountPrincipals() ([]any, error) {
+	catalogArn := fmt.Sprintf(glueCatalogArnPattern, a.Region.Data, a.accountID)
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, catalogArn)
 }
 
 // parseGlueAPITime parses Glue's string-formatted timestamps (used by the

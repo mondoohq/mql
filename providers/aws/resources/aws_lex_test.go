@@ -196,3 +196,35 @@ func TestLexSmallDecoders(t *testing.T) {
 	assert.Equal(t, []any{"c"}, lexOutputContextNames([]lextypes.OutputContext{{Name: aws.String("c")}, {Name: aws.String("")}}))
 	assert.Empty(t, lexInputContextNames(nil))
 }
+
+func TestLexBotExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsLexBot{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:lex:us-east-1:" + account + ":bot/examplebot"),
+		}
+		// DescribeResourcePolicy already answered with doc.
+		r.policy.fetched.Store(true)
+		r.policy.text = doc
+		r.policy.absent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}
+
+func TestLexBotAliasExternalAccountPrincipals(t *testing.T) {
+	// Synthetic: no target showed these policies; the cases are in
+	// checkExternalAccountPrincipals.
+	checkExternalAccountPrincipals(t, func(doc, account string) externalAccountsSubject {
+		r := &mqlAwsLexBotAlias{
+			MqlRuntime: testRuntime(),
+			Arn:        setString("arn:aws:lex:us-east-1:" + account + ":bot-alias/examplebot/live"),
+		}
+		// DescribeResourcePolicy already answered with doc.
+		r.policy.fetched.Store(true)
+		r.policy.text = doc
+		r.policy.absent = doc == ""
+		return externalAccountsSubject{r.externalAccountPrincipals, &r.ExternalAccountPrincipals, &r.PolicyStatements}
+	})
+}

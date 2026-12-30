@@ -895,6 +895,13 @@ func (a *mqlAwsEcrRepository) markPolicyAbsent() (any, error) {
 	return nil, nil
 }
 
+// externalAccountPrincipals lists the accounts other than the repository's own
+// that the policy names as principals. It is null when policyStatements is,
+// which is the policy nobody was allowed to read.
+func (a *mqlAwsEcrRepository) externalAccountPrincipals() ([]any, error) {
+	return resourceExternalAccountPrincipals(a.GetPolicyStatements(), &a.ExternalAccountPrincipals, a.Arn.Data)
+}
+
 func (a *mqlAwsEcrRepository) kmsKey() (*mqlAwsKmsKey, error) {
 	if a.cacheKmsKeyArn == nil || *a.cacheKmsKeyArn == "" {
 		a.KmsKey.State = plugin.StateIsNull | plugin.StateIsSet
