@@ -39,6 +39,7 @@ const (
 	ResourceExoscaleSksNodepool               string = "exoscale.sks.nodepool"
 	ResourceExoscaleBlockStorageVolume        string = "exoscale.blockStorage.volume"
 	ResourceExoscaleBlockStorageSnapshot      string = "exoscale.blockStorage.snapshot"
+	ResourceExoscaleSosBucket                 string = "exoscale.sos.bucket"
 	ResourceExoscaleDbaasService              string = "exoscale.dbaas.service"
 	ResourceExoscaleDbaasServicePendingUpdate string = "exoscale.dbaas.service.pendingUpdate"
 	ResourceExoscaleDbaasServiceUser          string = "exoscale.dbaas.service.user"
@@ -150,6 +151,10 @@ func init() {
 		"exoscale.blockStorage.snapshot": {
 			// to override args, implement: initExoscaleBlockStorageSnapshot(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createExoscaleBlockStorageSnapshot,
+		},
+		"exoscale.sos.bucket": {
+			// to override args, implement: initExoscaleSosBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createExoscaleSosBucket,
 		},
 		"exoscale.dbaas.service": {
 			Init:   initExoscaleDbaasService,
@@ -325,6 +330,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.blockStorageSnapshots": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetBlockStorageSnapshots()).ToDataRes(types.Array(types.Resource("exoscale.blockStorage.snapshot")))
+	},
+	"exoscale.sosBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscale).GetSosBuckets()).ToDataRes(types.Array(types.Resource("exoscale.sos.bucket")))
 	},
 	"exoscale.dbaasServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscale).GetDbaasServices()).ToDataRes(types.Array(types.Resource("exoscale.dbaas.service")))
@@ -1262,6 +1270,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.blockStorage.snapshot.volume": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleBlockStorageSnapshot).GetVolume()).ToDataRes(types.Resource("exoscale.blockStorage.volume"))
 	},
+	"exoscale.sos.bucket.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetName()).ToDataRes(types.String)
+	},
+	"exoscale.sos.bucket.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetZone()).ToDataRes(types.String)
+	},
+	"exoscale.sos.bucket.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"exoscale.sos.bucket.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"exoscale.sos.bucket.aclGrants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetAclGrants()).ToDataRes(types.Array(types.Dict))
+	},
+	"exoscale.sos.bucket.aclPubliclyReadable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetAclPubliclyReadable()).ToDataRes(types.Bool)
+	},
+	"exoscale.sos.bucket.aclPubliclyWritable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetAclPubliclyWritable()).ToDataRes(types.Bool)
+	},
+	"exoscale.sos.bucket.aclGrantsAuthenticatedUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetAclGrantsAuthenticatedUsers()).ToDataRes(types.Bool)
+	},
+	"exoscale.sos.bucket.versioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetVersioningStatus()).ToDataRes(types.String)
+	},
+	"exoscale.sos.bucket.versioningEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetVersioningEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.sos.bucket.objectLockEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetObjectLockEnabled()).ToDataRes(types.Bool)
+	},
+	"exoscale.sos.bucket.objectLockDefaultMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetObjectLockDefaultMode()).ToDataRes(types.String)
+	},
+	"exoscale.sos.bucket.objectLockDefaultRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetObjectLockDefaultRetentionDays()).ToDataRes(types.Int)
+	},
+	"exoscale.sos.bucket.objectLockDefaultRetentionYears": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetObjectLockDefaultRetentionYears()).ToDataRes(types.Int)
+	},
+	"exoscale.sos.bucket.corsRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSosBucket).GetCorsRules()).ToDataRes(types.Array(types.Dict))
+	},
 	"exoscale.dbaas.service.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetName()).ToDataRes(types.String)
 	},
@@ -1772,6 +1825,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.blockStorageSnapshots": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscale).BlockStorageSnapshots, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sosBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscale).SosBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"exoscale.dbaasServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3110,6 +3167,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleBlockStorageSnapshot).Volume, ok = plugin.RawToTValue[*mqlExoscaleBlockStorageVolume](v.Value, v.Error)
 		return
 	},
+	"exoscale.sos.bucket.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).__id, ok = v.Value.(string)
+		return
+	},
+	"exoscale.sos.bucket.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.aclGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).AclGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.aclPubliclyReadable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).AclPubliclyReadable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.aclPubliclyWritable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).AclPubliclyWritable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.aclGrantsAuthenticatedUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).AclGrantsAuthenticatedUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.versioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).VersioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.versioningEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).VersioningEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.objectLockEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).ObjectLockEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.objectLockDefaultMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).ObjectLockDefaultMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.objectLockDefaultRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).ObjectLockDefaultRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.objectLockDefaultRetentionYears": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).ObjectLockDefaultRetentionYears, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"exoscale.sos.bucket.corsRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSosBucket).CorsRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"exoscale.dbaas.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).__id, ok = v.Value.(string)
 		return
@@ -3787,6 +3908,7 @@ type mqlExoscale struct {
 	SksClusters           plugin.TValue[[]any]
 	BlockStorageVolumes   plugin.TValue[[]any]
 	BlockStorageSnapshots plugin.TValue[[]any]
+	SosBuckets            plugin.TValue[[]any]
 	DbaasServices         plugin.TValue[[]any]
 	DbaasCaCertificate    plugin.TValue[plugin.Resource]
 	KmsKeys               plugin.TValue[[]any]
@@ -4088,6 +4210,22 @@ func (c *mqlExoscale) GetBlockStorageSnapshots() *plugin.TValue[[]any] {
 		}
 
 		return c.blockStorageSnapshots()
+	})
+}
+
+func (c *mqlExoscale) GetSosBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SosBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("exoscale", c.__id, "sosBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sosBuckets()
 	})
 }
 
@@ -7375,6 +7513,142 @@ func (c *mqlExoscaleBlockStorageSnapshot) GetVolume() *plugin.TValue[*mqlExoscal
 		}
 
 		return c.volume()
+	})
+}
+
+// mqlExoscaleSosBucket for the exoscale.sos.bucket resource
+type mqlExoscaleSosBucket struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlExoscaleSosBucketInternal
+	Name                            plugin.TValue[string]
+	Zone                            plugin.TValue[string]
+	SizeBytes                       plugin.TValue[int64]
+	CreatedAt                       plugin.TValue[*time.Time]
+	AclGrants                       plugin.TValue[[]any]
+	AclPubliclyReadable             plugin.TValue[bool]
+	AclPubliclyWritable             plugin.TValue[bool]
+	AclGrantsAuthenticatedUsers     plugin.TValue[bool]
+	VersioningStatus                plugin.TValue[string]
+	VersioningEnabled               plugin.TValue[bool]
+	ObjectLockEnabled               plugin.TValue[bool]
+	ObjectLockDefaultMode           plugin.TValue[string]
+	ObjectLockDefaultRetentionDays  plugin.TValue[int64]
+	ObjectLockDefaultRetentionYears plugin.TValue[int64]
+	CorsRules                       plugin.TValue[[]any]
+}
+
+// createExoscaleSosBucket creates a new instance of this resource
+func createExoscaleSosBucket(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlExoscaleSosBucket{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("exoscale.sos.bucket", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlExoscaleSosBucket) MqlName() string {
+	return "exoscale.sos.bucket"
+}
+
+func (c *mqlExoscaleSosBucket) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlExoscaleSosBucket) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlExoscaleSosBucket) GetZone() *plugin.TValue[string] {
+	return &c.Zone
+}
+
+func (c *mqlExoscaleSosBucket) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlExoscaleSosBucket) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlExoscaleSosBucket) GetAclGrants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AclGrants, func() ([]any, error) {
+		return c.aclGrants()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetAclPubliclyReadable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AclPubliclyReadable, func() (bool, error) {
+		return c.aclPubliclyReadable()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetAclPubliclyWritable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AclPubliclyWritable, func() (bool, error) {
+		return c.aclPubliclyWritable()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetAclGrantsAuthenticatedUsers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AclGrantsAuthenticatedUsers, func() (bool, error) {
+		return c.aclGrantsAuthenticatedUsers()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetVersioningStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.VersioningStatus, func() (string, error) {
+		return c.versioningStatus()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetVersioningEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VersioningEnabled, func() (bool, error) {
+		return c.versioningEnabled()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetObjectLockEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ObjectLockEnabled, func() (bool, error) {
+		return c.objectLockEnabled()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetObjectLockDefaultMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ObjectLockDefaultMode, func() (string, error) {
+		return c.objectLockDefaultMode()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetObjectLockDefaultRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ObjectLockDefaultRetentionDays, func() (int64, error) {
+		return c.objectLockDefaultRetentionDays()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetObjectLockDefaultRetentionYears() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ObjectLockDefaultRetentionYears, func() (int64, error) {
+		return c.objectLockDefaultRetentionYears()
+	})
+}
+
+func (c *mqlExoscaleSosBucket) GetCorsRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CorsRules, func() ([]any, error) {
+		return c.corsRules()
 	})
 }
 

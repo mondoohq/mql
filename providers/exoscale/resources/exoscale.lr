@@ -15,8 +15,8 @@ option root = "exoscale"
 // groups, SSH keys, IAM roles, API keys, users and the organization policy,
 // DNS domains, audit events) are listed once. Zonal resources (compute instances,
 // instance pools, templates, snapshots, private networks, elastic IPs,
-// network load balancers, SKS Kubernetes clusters, block storage, DBaaS
-// services, KMS keys) are collected from every zone the connection is
+// network load balancers, SKS Kubernetes clusters, block storage, Object
+// Storage buckets, DBaaS services, KMS keys) are collected from every zone the connection is
 // scoped to, and each carries its `zone`.
 exoscale @root {
   // Zones the connection queries
@@ -51,6 +51,8 @@ exoscale @root {
   blockStorageVolumes() []exoscale.blockStorage.volume
   // Block storage snapshots in all zones
   blockStorageSnapshots() []exoscale.blockStorage.snapshot
+  // Simple Object Storage (SOS) buckets in all zones
+  sosBuckets() []exoscale.sos.bucket
   // Managed database (DBaaS) services in all zones
   dbaasServices() []exoscale.dbaas.service
   // CA certificate of the organization's DBaaS services
@@ -964,6 +966,75 @@ private exoscale.blockStorage.snapshot @defaults("name zone state") {
   labels map[string]string
   // Volume the snapshot was taken from
   volume() exoscale.blockStorage.volume
+}
+
+// Exoscale Simple Object Storage (SOS) bucket
+//
+// An S3-compatible bucket with its zone, size, and creation time, and the
+// access configuration read from the bucket itself: ACL grants and whether
+// they open the bucket to everyone or to every authenticated user,
+// versioning, object lock with its default retention, and CORS rules.
+// Supports audits such as `exoscale.sosBuckets.none(aclPubliclyReadable)`
+// and `exoscale.sosBuckets.all(versioningEnabled)`.
+private exoscale.sos.bucket @defaults("name zone") {
+  // Bucket name
+  name string
+  // Zone the bucket is stored in
+  zone string
+  // Total size of the objects in the bucket, in bytes
+  sizeBytes int
+  // When the bucket was created
+  createdAt time
+  // ACL grants of the bucket
+  //
+  // Each grant has `permission` (values include FULL_CONTROL, WRITE, WRITE_ACP, READ, and READ_ACP)
+  // and a `grantee` with `type` (values include CanonicalUser and Group), and `id` and
+  // `displayName` for a user or `uri` for a group. Covers the bucket ACL only: an object
+  // can carry its own ACL.
+  aclGrants() []dict
+  // Whether the bucket ACL lets anyone list the bucket
+  //
+  // True when a grant gives READ or FULL_CONTROL to the AllUsers group, which
+  // is every request, signed or not.
+  aclPubliclyReadable() bool
+  // Whether the bucket ACL lets anyone write to the bucket
+  //
+  // True when a grant gives WRITE, WRITE_ACP, or FULL_CONTROL to the AllUsers
+  // group. WRITE_ACP counts because it lets anyone replace the ACL.
+  aclPubliclyWritable() bool
+  // Whether the bucket ACL grants access to every authenticated user
+  //
+  // True when a grant gives any permission to the AuthenticatedUsers group.
+  aclGrantsAuthenticatedUsers() bool
+  // Versioning status of the bucket
+  //
+  // Values include Enabled and Suspended. Null when versioning was never
+  // configured.
+  versioningStatus() string
+  // Whether versioning is enabled
+  //
+  // False when versioning was never enabled or is suspended.
+  versioningEnabled() bool
+  // Whether object lock is enabled
+  objectLockEnabled() bool
+  // Retention mode that object lock applies to new objects by default
+  //
+  // Values include GOVERNANCE and COMPLIANCE. Null when object lock is not
+  // enabled or has no default retention rule: objects are then locked only
+  // when the upload itself sets a retention.
+  objectLockDefaultMode() string
+  // Default object lock retention period, in days
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in years (see objectLockDefaultRetentionYears).
+  objectLockDefaultRetentionDays() int
+  // Default object lock retention period, in years
+  //
+  // Null when object lock has no default retention rule, or when the rule
+  // states its period in days (see objectLockDefaultRetentionDays).
+  objectLockDefaultRetentionYears() int
+  // CORS rules, each with allowedHeaders, allowedMethods, allowedOrigins, exposeHeaders, and maxAgeSeconds
+  corsRules() []dict
 }
 
 // Exoscale managed database (DBaaS) service
