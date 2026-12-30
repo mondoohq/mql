@@ -861,6 +861,19 @@ openstack.network.updatedAt 13.0.1
 openstack.networkAgents 13.7.6
 openstack.networkQuotaSet 13.0.1
 openstack.networks 13.0.1
+openstack.oauthAccessToken 14.3.1
+openstack.oauthAccessToken.authorizingUser 14.3.1
+openstack.oauthAccessToken.consumer 14.3.1
+openstack.oauthAccessToken.expired 14.3.1
+openstack.oauthAccessToken.expiresAt 14.3.1
+openstack.oauthAccessToken.id 14.3.1
+openstack.oauthAccessToken.project 14.3.1
+openstack.oauthAccessToken.roleNames 14.3.1
+openstack.oauthAccessToken.roles 14.3.1
+openstack.oauthConsumer 14.3.1
+openstack.oauthConsumer.description 14.3.1
+openstack.oauthConsumer.id 14.3.1
+openstack.oauthConsumers 14.3.1
 openstack.objectStorageAccount 13.0.1
 openstack.objectStorageContainers 13.0.1
 openstack.objectstorage.account 13.0.1
@@ -1152,6 +1165,7 @@ openstack.project 13.0.1
 openstack.project.description 13.0.1
 openstack.project.domain 13.0.1
 openstack.project.enabled 13.0.1
+openstack.project.endpoints 14.3.1
 openstack.project.id 13.0.1
 openstack.project.immutable 14.1.4
 openstack.project.isDomain 13.0.1
@@ -1450,6 +1464,7 @@ openstack.user.ignoreUserInactivity 13.9.1
 openstack.user.multiFactorAuthEnabled 13.4.2
 openstack.user.multiFactorAuthRules 13.4.2
 openstack.user.name 13.0.1
+openstack.user.oauthAccessTokens 14.3.1
 openstack.user.passwordExpiresAt 13.0.1
 openstack.user.receivedTrusts 14.3.1
 openstack.user.roles 13.0.1

@@ -63,6 +63,10 @@ openstack @root {
   credentials() []openstack.credential
   // Keystone trusts delegating authorization between users (typically admin-only)
   trusts() []openstack.trust
+  // Keystone OAuth1 consumers
+  //
+  // The clients that users can authorize to act for them through OAuth1 access tokens.
+  oauthConsumers() []openstack.oauthConsumer
   // Keystone service-catalog services (typically admin-only)
   identityServices() []openstack.identity.service
   // Keystone service-catalog endpoints (typically admin-only)
@@ -264,6 +268,10 @@ private openstack.project @defaults("id name enabled") {
   domain() openstack.domain
   // Parent project; null for top-level projects
   parent() openstack.project
+  // Endpoints associated with this project through the endpoint filter extension (OS-EP-FILTER)
+  //
+  // Resolved through identityEndpoints, so an endpoint that list does not hold is left out.
+  endpoints() []openstack.identity.endpoint
 }
 
 // OpenStack Keystone user
@@ -330,6 +338,11 @@ private openstack.user @defaults("id name enabled") {
   // The delegations this user holds: each one lets this user act with roles
   // of the trustor.
   receivedTrusts() []openstack.trust
+  // OAuth1 access tokens this user has authorized
+  //
+  // Each token lets its consumer act as this user on the project of the
+  // token, with the roles of the token.
+  oauthAccessTokens() []openstack.oauthAccessToken
 }
 
 // OpenStack Keystone role
@@ -2893,6 +2906,51 @@ private openstack.trust @defaults("id impersonation") {
   project() openstack.project
   // Trust this one was re-delegated from; null when not re-delegated
   redelegated() openstack.trust
+}
+
+// OpenStack Keystone OAuth1 consumer
+//
+// Client registered with Keystone for OAuth1 delegation. A user authorizes a
+// consumer through an access token, which lets the consumer act as that user.
+// The consumer secret is not exposed. The oauthAccessTokens field of a user
+// lists the tokens that name a consumer.
+private openstack.oauthConsumer @defaults("id description") {
+  // Consumer ID
+  id string
+  // Description
+  description string
+}
+
+// OpenStack Keystone OAuth1 access token
+//
+// Delegation a user has authorized for an OAuth1 consumer. `consumer` is the
+// client that holds the token, `authorizingUser` the user it acts as,
+// `project` the project it is scoped to, and `roles` the roles it carries.
+// `expired` reports whether `expiresAt` has passed. The token secret is not
+// exposed.
+private openstack.oauthAccessToken @defaults("id expiresAt") {
+  // Access token ID
+  id string
+  // Expiration timestamp; null when the token has no expiry
+  expiresAt time
+  // Whether expiresAt has passed
+  //
+  // Null when the token has no expiry.
+  expired bool
+  // Consumer the token was issued to
+  //
+  // Resolved through oauthConsumers. Null when that list does not hold the consumer.
+  consumer() openstack.oauthConsumer
+  // User who authorized the token
+  authorizingUser() openstack.user
+  // Project the token is scoped to
+  project() openstack.project
+  // Names of the roles the token carries
+  roleNames() []string
+  // Roles the token carries
+  //
+  // Empty when the role catalog is not readable, in which case roleNames still carries the names.
+  roles() []openstack.role
 }
 
 // OpenStack Keystone service-catalog service
