@@ -1,6 +1,6 @@
 # Tencent Cloud Provider
 
-The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL), keys (KMS), audit logging (CloudAudit), and SSL certificates.
+The `tencentcloud` provider connects to a Tencent Cloud account and queries its security configuration through read-only API calls. It covers identity and access (Cloud Access Management users and their sign-in protection, access key metadata, groups, roles, policies, the console password policy, and SAML identity providers), compute (CVM instances, custom images, and SSH key pairs), block storage (CBS disks and their encryption, snapshots and the accounts they are shared with, and scheduled snapshot policies), networking (VPCs, subnets, security groups and their rules, network ACLs, elastic IPs, and flow logs), object storage (COS buckets: ACL, bucket policy, versioning, encryption, logging, CORS, static website hosting, hotlink protection, replication, lifecycle rules), load balancers (CLB, listeners with their TLS settings, forwarding rules and redirects), Kubernetes (TKE clusters, their API server endpoints, node pools, and worker nodes), databases (TencentDB for MySQL and PostgreSQL, their database accounts, and MySQL database auditing), keys (KMS), audit logging (CloudAudit), and SSL certificates.
 
 ## Prerequisites
 
@@ -161,6 +161,13 @@ mql> tencentcloud.tke.clusters { clusterId nodePools.where(publicIpAssigned || s
 ```shell
 mql> tencentcloud.mysql.instances.where(internetServiceEnabled) { instanceId internetHost sslEnabled }
 mql> tencentcloud.postgresql.instances.where(publicAccessEnabled) { instanceId publicAccessHost sslEnabled }
+```
+
+**Database accounts that connect from any host, and superuser accounts**
+
+```shell
+mql> tencentcloud.mysql.instances { instanceId auditEnabled accounts.where(hostIsWildcard) { user host globalPrivileges } }
+mql> tencentcloud.postgresql.instances { instanceId accounts.where(type == "tencentDBSuper") { name state } }
 ```
 
 **KMS keys without automatic rotation**

@@ -16,55 +16,57 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceTencentcloud                         string = "tencentcloud"
-	ResourceTencentcloudCam                      string = "tencentcloud.cam"
-	ResourceTencentcloudCamRootAccount           string = "tencentcloud.cam.rootAccount"
-	ResourceTencentcloudCamUser                  string = "tencentcloud.cam.user"
-	ResourceTencentcloudCamAccessKey             string = "tencentcloud.cam.accessKey"
-	ResourceTencentcloudCamGroup                 string = "tencentcloud.cam.group"
-	ResourceTencentcloudCamRole                  string = "tencentcloud.cam.role"
-	ResourceTencentcloudCamPolicy                string = "tencentcloud.cam.policy"
-	ResourceTencentcloudCamConsolePasswordPolicy string = "tencentcloud.cam.consolePasswordPolicy"
-	ResourceTencentcloudCamSamlProvider          string = "tencentcloud.cam.samlProvider"
-	ResourceTencentcloudCvm                      string = "tencentcloud.cvm"
-	ResourceTencentcloudCvmInstance              string = "tencentcloud.cvm.instance"
-	ResourceTencentcloudCvmKeyPair               string = "tencentcloud.cvm.keyPair"
-	ResourceTencentcloudCvmImage                 string = "tencentcloud.cvm.image"
-	ResourceTencentcloudCbs                      string = "tencentcloud.cbs"
-	ResourceTencentcloudCbsDisk                  string = "tencentcloud.cbs.disk"
-	ResourceTencentcloudCbsSnapshot              string = "tencentcloud.cbs.snapshot"
-	ResourceTencentcloudCbsAutoSnapshotPolicy    string = "tencentcloud.cbs.autoSnapshotPolicy"
-	ResourceTencentcloudVpc                      string = "tencentcloud.vpc"
-	ResourceTencentcloudVpcVpc                   string = "tencentcloud.vpc.vpc"
-	ResourceTencentcloudVpcSubnet                string = "tencentcloud.vpc.subnet"
-	ResourceTencentcloudVpcSecurityGroup         string = "tencentcloud.vpc.securityGroup"
-	ResourceTencentcloudVpcSecurityGroupRule     string = "tencentcloud.vpc.securityGroup.rule"
-	ResourceTencentcloudVpcNetworkAcl            string = "tencentcloud.vpc.networkAcl"
-	ResourceTencentcloudVpcNetworkAclEntry       string = "tencentcloud.vpc.networkAcl.entry"
-	ResourceTencentcloudVpcEip                   string = "tencentcloud.vpc.eip"
-	ResourceTencentcloudVpcFlowLog               string = "tencentcloud.vpc.flowLog"
-	ResourceTencentcloudVpcEndpoint              string = "tencentcloud.vpc.endpoint"
-	ResourceTencentcloudCos                      string = "tencentcloud.cos"
-	ResourceTencentcloudCosBucket                string = "tencentcloud.cos.bucket"
-	ResourceTencentcloudClb                      string = "tencentcloud.clb"
-	ResourceTencentcloudClbLoadBalancer          string = "tencentcloud.clb.loadBalancer"
-	ResourceTencentcloudClbListener              string = "tencentcloud.clb.listener"
-	ResourceTencentcloudClbListenerRule          string = "tencentcloud.clb.listener.rule"
-	ResourceTencentcloudTke                      string = "tencentcloud.tke"
-	ResourceTencentcloudTkeCluster               string = "tencentcloud.tke.cluster"
-	ResourceTencentcloudTkeNodePool              string = "tencentcloud.tke.nodePool"
-	ResourceTencentcloudTkeNode                  string = "tencentcloud.tke.node"
-	ResourceTencentcloudMysql                    string = "tencentcloud.mysql"
-	ResourceTencentcloudMysqlInstance            string = "tencentcloud.mysql.instance"
-	ResourceTencentcloudPostgresql               string = "tencentcloud.postgresql"
-	ResourceTencentcloudPostgresqlInstance       string = "tencentcloud.postgresql.instance"
-	ResourceTencentcloudKms                      string = "tencentcloud.kms"
-	ResourceTencentcloudKmsKey                   string = "tencentcloud.kms.key"
-	ResourceTencentcloudCloudaudit               string = "tencentcloud.cloudaudit"
-	ResourceTencentcloudCloudauditTrack          string = "tencentcloud.cloudaudit.track"
-	ResourceTencentcloudCloudauditAudit          string = "tencentcloud.cloudaudit.audit"
-	ResourceTencentcloudSsl                      string = "tencentcloud.ssl"
-	ResourceTencentcloudSslCertificate           string = "tencentcloud.ssl.certificate"
+	ResourceTencentcloud                          string = "tencentcloud"
+	ResourceTencentcloudCam                       string = "tencentcloud.cam"
+	ResourceTencentcloudCamRootAccount            string = "tencentcloud.cam.rootAccount"
+	ResourceTencentcloudCamUser                   string = "tencentcloud.cam.user"
+	ResourceTencentcloudCamAccessKey              string = "tencentcloud.cam.accessKey"
+	ResourceTencentcloudCamGroup                  string = "tencentcloud.cam.group"
+	ResourceTencentcloudCamRole                   string = "tencentcloud.cam.role"
+	ResourceTencentcloudCamPolicy                 string = "tencentcloud.cam.policy"
+	ResourceTencentcloudCamConsolePasswordPolicy  string = "tencentcloud.cam.consolePasswordPolicy"
+	ResourceTencentcloudCamSamlProvider           string = "tencentcloud.cam.samlProvider"
+	ResourceTencentcloudCvm                       string = "tencentcloud.cvm"
+	ResourceTencentcloudCvmInstance               string = "tencentcloud.cvm.instance"
+	ResourceTencentcloudCvmKeyPair                string = "tencentcloud.cvm.keyPair"
+	ResourceTencentcloudCvmImage                  string = "tencentcloud.cvm.image"
+	ResourceTencentcloudCbs                       string = "tencentcloud.cbs"
+	ResourceTencentcloudCbsDisk                   string = "tencentcloud.cbs.disk"
+	ResourceTencentcloudCbsSnapshot               string = "tencentcloud.cbs.snapshot"
+	ResourceTencentcloudCbsAutoSnapshotPolicy     string = "tencentcloud.cbs.autoSnapshotPolicy"
+	ResourceTencentcloudVpc                       string = "tencentcloud.vpc"
+	ResourceTencentcloudVpcVpc                    string = "tencentcloud.vpc.vpc"
+	ResourceTencentcloudVpcSubnet                 string = "tencentcloud.vpc.subnet"
+	ResourceTencentcloudVpcSecurityGroup          string = "tencentcloud.vpc.securityGroup"
+	ResourceTencentcloudVpcSecurityGroupRule      string = "tencentcloud.vpc.securityGroup.rule"
+	ResourceTencentcloudVpcNetworkAcl             string = "tencentcloud.vpc.networkAcl"
+	ResourceTencentcloudVpcNetworkAclEntry        string = "tencentcloud.vpc.networkAcl.entry"
+	ResourceTencentcloudVpcEip                    string = "tencentcloud.vpc.eip"
+	ResourceTencentcloudVpcFlowLog                string = "tencentcloud.vpc.flowLog"
+	ResourceTencentcloudVpcEndpoint               string = "tencentcloud.vpc.endpoint"
+	ResourceTencentcloudCos                       string = "tencentcloud.cos"
+	ResourceTencentcloudCosBucket                 string = "tencentcloud.cos.bucket"
+	ResourceTencentcloudClb                       string = "tencentcloud.clb"
+	ResourceTencentcloudClbLoadBalancer           string = "tencentcloud.clb.loadBalancer"
+	ResourceTencentcloudClbListener               string = "tencentcloud.clb.listener"
+	ResourceTencentcloudClbListenerRule           string = "tencentcloud.clb.listener.rule"
+	ResourceTencentcloudTke                       string = "tencentcloud.tke"
+	ResourceTencentcloudTkeCluster                string = "tencentcloud.tke.cluster"
+	ResourceTencentcloudTkeNodePool               string = "tencentcloud.tke.nodePool"
+	ResourceTencentcloudTkeNode                   string = "tencentcloud.tke.node"
+	ResourceTencentcloudMysql                     string = "tencentcloud.mysql"
+	ResourceTencentcloudMysqlInstance             string = "tencentcloud.mysql.instance"
+	ResourceTencentcloudMysqlInstanceAccount      string = "tencentcloud.mysql.instance.account"
+	ResourceTencentcloudPostgresql                string = "tencentcloud.postgresql"
+	ResourceTencentcloudPostgresqlInstance        string = "tencentcloud.postgresql.instance"
+	ResourceTencentcloudPostgresqlInstanceAccount string = "tencentcloud.postgresql.instance.account"
+	ResourceTencentcloudKms                       string = "tencentcloud.kms"
+	ResourceTencentcloudKmsKey                    string = "tencentcloud.kms.key"
+	ResourceTencentcloudCloudaudit                string = "tencentcloud.cloudaudit"
+	ResourceTencentcloudCloudauditTrack           string = "tencentcloud.cloudaudit.track"
+	ResourceTencentcloudCloudauditAudit           string = "tencentcloud.cloudaudit.audit"
+	ResourceTencentcloudSsl                       string = "tencentcloud.ssl"
+	ResourceTencentcloudSslCertificate            string = "tencentcloud.ssl.certificate"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -231,6 +233,10 @@ func init() {
 			Init:   initTencentcloudMysqlInstance,
 			Create: createTencentcloudMysqlInstance,
 		},
+		"tencentcloud.mysql.instance.account": {
+			// to override args, implement: initTencentcloudMysqlInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudMysqlInstanceAccount,
+		},
 		"tencentcloud.postgresql": {
 			// to override args, implement: initTencentcloudPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTencentcloudPostgresql,
@@ -238,6 +244,10 @@ func init() {
 		"tencentcloud.postgresql.instance": {
 			Init:   initTencentcloudPostgresqlInstance,
 			Create: createTencentcloudPostgresqlInstance,
+		},
+		"tencentcloud.postgresql.instance.account": {
+			// to override args, implement: initTencentcloudPostgresqlInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudPostgresqlInstanceAccount,
 		},
 		"tencentcloud.kms": {
 			// to override args, implement: initTencentcloudKms(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2036,6 +2046,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.mysql.instance.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudMysqlInstance).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
 	},
+	"tencentcloud.mysql.instance.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetAccounts()).ToDataRes(types.Array(types.Resource("tencentcloud.mysql.instance.account")))
+	},
+	"tencentcloud.mysql.instance.auditEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetAuditEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instance.auditLogRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstance).GetAuditLogRetentionDays()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.account.user": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetUser()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.account.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetHost()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.account.hostIsWildcard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetHostIsWildcard()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.mysql.instance.account.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.account.lockStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetLockStatus()).ToDataRes(types.String)
+	},
+	"tencentcloud.mysql.instance.account.maxUserConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetMaxUserConnections()).ToDataRes(types.Int)
+	},
+	"tencentcloud.mysql.instance.account.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.mysql.instance.account.passwordChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetPasswordChangedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.mysql.instance.account.globalPrivileges": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudMysqlInstanceAccount).GetGlobalPrivileges()).ToDataRes(types.Array(types.String))
+	},
 	"tencentcloud.postgresql.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudPostgresql).GetInstances()).ToDataRes(types.Array(types.Resource("tencentcloud.postgresql.instance")))
 	},
@@ -2134,6 +2180,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.postgresql.instance.kmsKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudPostgresqlInstance).GetKmsKey()).ToDataRes(types.Resource("tencentcloud.kms.key"))
+	},
+	"tencentcloud.postgresql.instance.accounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstance).GetAccounts()).ToDataRes(types.Array(types.Resource("tencentcloud.postgresql.instance.account")))
+	},
+	"tencentcloud.postgresql.instance.account.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetName()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.account.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.account.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetState()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.account.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetDescription()).ToDataRes(types.String)
+	},
+	"tencentcloud.postgresql.instance.account.presetRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetPresetRoles()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.postgresql.instance.account.camAuthenticationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetCamAuthenticationEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.postgresql.instance.account.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.postgresql.instance.account.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"tencentcloud.postgresql.instance.account.passwordChangedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudPostgresqlInstanceAccount).GetPasswordChangedAt()).ToDataRes(types.Time)
 	},
 	"tencentcloud.kms.keys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudKms).GetKeys()).ToDataRes(types.Array(types.Resource("tencentcloud.kms.key")))
@@ -4757,6 +4833,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudMysqlInstance).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.mysql.instance.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.auditEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).AuditEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.auditLogRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstance).AuditLogRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.mysql.instance.account.user": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).User, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.hostIsWildcard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).HostIsWildcard, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.lockStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).LockStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.maxUserConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).MaxUserConnections, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.passwordChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).PasswordChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.mysql.instance.account.globalPrivileges": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudMysqlInstanceAccount).GlobalPrivileges, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.postgresql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudPostgresql).__id, ok = v.Value.(string)
 		return
@@ -4895,6 +5023,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.postgresql.instance.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudPostgresqlInstance).KmsKey, ok = plugin.RawToTValue[*mqlTencentcloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.accounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstance).Accounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.presetRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).PresetRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.camAuthenticationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).CamAuthenticationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.postgresql.instance.account.passwordChangedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudPostgresqlInstanceAccount).PasswordChangedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.kms.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10779,6 +10951,9 @@ type mqlTencentcloudMysqlInstance struct {
 	SslEnabled             plugin.TValue[bool]
 	Encrypted              plugin.TValue[bool]
 	KmsKey                 plugin.TValue[*mqlTencentcloudKmsKey]
+	Accounts               plugin.TValue[[]any]
+	AuditEnabled           plugin.TValue[bool]
+	AuditLogRetentionDays  plugin.TValue[int64]
 }
 
 // createTencentcloudMysqlInstance creates a new instance of this resource
@@ -10983,6 +11158,120 @@ func (c *mqlTencentcloudMysqlInstance) GetKmsKey() *plugin.TValue[*mqlTencentclo
 	})
 }
 
+func (c *mqlTencentcloudMysqlInstance) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.mysql.instance", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetAuditEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AuditEnabled, func() (bool, error) {
+		return c.auditEnabled()
+	})
+}
+
+func (c *mqlTencentcloudMysqlInstance) GetAuditLogRetentionDays() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AuditLogRetentionDays, func() (int64, error) {
+		return c.auditLogRetentionDays()
+	})
+}
+
+// mqlTencentcloudMysqlInstanceAccount for the tencentcloud.mysql.instance.account resource
+type mqlTencentcloudMysqlInstanceAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudMysqlInstanceAccountInternal
+	User               plugin.TValue[string]
+	Host               plugin.TValue[string]
+	HostIsWildcard     plugin.TValue[bool]
+	Description        plugin.TValue[string]
+	LockStatus         plugin.TValue[string]
+	MaxUserConnections plugin.TValue[int64]
+	UpdatedAt          plugin.TValue[*time.Time]
+	PasswordChangedAt  plugin.TValue[*time.Time]
+	GlobalPrivileges   plugin.TValue[[]any]
+}
+
+// createTencentcloudMysqlInstanceAccount creates a new instance of this resource
+func createTencentcloudMysqlInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudMysqlInstanceAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.mysql.instance.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) MqlName() string {
+	return "tencentcloud.mysql.instance.account"
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetUser() *plugin.TValue[string] {
+	return &c.User
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetHostIsWildcard() *plugin.TValue[bool] {
+	return &c.HostIsWildcard
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetLockStatus() *plugin.TValue[string] {
+	return &c.LockStatus
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetMaxUserConnections() *plugin.TValue[int64] {
+	return &c.MaxUserConnections
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetPasswordChangedAt() *plugin.TValue[*time.Time] {
+	return &c.PasswordChangedAt
+}
+
+func (c *mqlTencentcloudMysqlInstanceAccount) GetGlobalPrivileges() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GlobalPrivileges, func() ([]any, error) {
+		return c.globalPrivileges()
+	})
+}
+
 // mqlTencentcloudPostgresql for the tencentcloud.postgresql resource
 type mqlTencentcloudPostgresql struct {
 	MqlRuntime *plugin.Runtime
@@ -11081,6 +11370,7 @@ type mqlTencentcloudPostgresqlInstance struct {
 	LogBackupRetentionDays    plugin.TValue[int64]
 	SslEnabled                plugin.TValue[bool]
 	KmsKey                    plugin.TValue[*mqlTencentcloudKmsKey]
+	Accounts                  plugin.TValue[[]any]
 }
 
 // createTencentcloudPostgresqlInstance creates a new instance of this resource
@@ -11295,6 +11585,106 @@ func (c *mqlTencentcloudPostgresqlInstance) GetKmsKey() *plugin.TValue[*mqlTence
 
 		return c.kmsKey()
 	})
+}
+
+func (c *mqlTencentcloudPostgresqlInstance) GetAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Accounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.postgresql.instance", c.__id, "accounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.accounts()
+	})
+}
+
+// mqlTencentcloudPostgresqlInstanceAccount for the tencentcloud.postgresql.instance.account resource
+type mqlTencentcloudPostgresqlInstanceAccount struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTencentcloudPostgresqlInstanceAccountInternal it will be used here
+	Name                     plugin.TValue[string]
+	Type                     plugin.TValue[string]
+	State                    plugin.TValue[string]
+	Description              plugin.TValue[string]
+	PresetRoles              plugin.TValue[[]any]
+	CamAuthenticationEnabled plugin.TValue[bool]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	PasswordChangedAt        plugin.TValue[*time.Time]
+}
+
+// createTencentcloudPostgresqlInstanceAccount creates a new instance of this resource
+func createTencentcloudPostgresqlInstanceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudPostgresqlInstanceAccount{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.postgresql.instance.account", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) MqlName() string {
+	return "tencentcloud.postgresql.instance.account"
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetPresetRoles() *plugin.TValue[[]any] {
+	return &c.PresetRoles
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetCamAuthenticationEnabled() *plugin.TValue[bool] {
+	return &c.CamAuthenticationEnabled
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlTencentcloudPostgresqlInstanceAccount) GetPasswordChangedAt() *plugin.TValue[*time.Time] {
+	return &c.PasswordChangedAt
 }
 
 // mqlTencentcloudKms for the tencentcloud.kms resource
