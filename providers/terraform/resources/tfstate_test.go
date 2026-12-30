@@ -599,14 +599,10 @@ func TestTerraformState_SerialAndLineage(t *testing.T) {
 // Measured: aws.tfstate from `terraform apply` (Terraform v1.17.3, hashicorp/aws
 // v6.75.0) against a local AWS emulator (see connection/rawstate_test.go), and
 // the `terraform show -json` output taken right after it.
-func TestTerraformStateResource_ObjectIdAndIdentity(t *testing.T) {
+func TestTerraformStateResource_Identity(t *testing.T) {
 	for _, file := range []string{"aws.tfstate", "aws.show.json"} {
 		t.Run(file, func(t *testing.T) {
 			byAddress := stateResourcesByAddress(t, filepath.Join("..", "connection", "testdata", "rawstate", "aws", file))
-
-			role := byAddress["aws_iam_role.app"]
-			require.NotNil(t, role)
-			assert.Equal(t, "fixture-app", role.GetObjectId().Data)
 
 			bucket := byAddress["aws_s3_bucket.logs"]
 			require.NotNil(t, bucket)
@@ -621,7 +617,9 @@ func TestTerraformStateResource_ObjectIdAndIdentity(t *testing.T) {
 
 			attachment := byAddress["aws_iam_role_policy_attachment.app"]
 			require.NotNil(t, attachment)
-			assert.Equal(t, "fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs", attachment.GetObjectId().Data)
+			assert.Equal(t, map[string]any{
+				"account_id": "123456789012", "policy_arn": "arn:aws:iam::123456789012:policy/fixture-read-logs", "role": "fixture-app",
+			}, attachment.GetIdentity().Data)
 		})
 	}
 }

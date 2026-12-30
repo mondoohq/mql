@@ -260,39 +260,6 @@ func TestRawStateDialect(t *testing.T) {
 	assert.Equal(t, DialectTerraform, documentConnectionDialect(t, NewStateConnection, "testdata/rawstate/terraform/apply1.tfstate", ""))
 }
 
-// Measured: the provider's id of each resource, equal in both forms. The
-// expected values are `jq` over aws/aws.show.json.
-func TestStateResourceObjectID(t *testing.T) {
-	want := map[string]string{
-		"aws_iam_policy.read_logs":           "arn:aws:iam::123456789012:policy/fixture-read-logs",
-		"aws_iam_role.app":                   "fixture-app",
-		"aws_iam_role_policy_attachment.app": "fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs",
-		"aws_s3_bucket.logs":                 "fixture-logs",
-		"aws_sqs_queue.jobs":                 "http://127.0.0.1:45123/123456789012/fixture-jobs",
-	}
-	for _, file := range []string{"aws.tfstate", "aws.show.json"} {
-		t.Run(file, func(t *testing.T) {
-			state := openStateFile(t, filepath.Join("testdata", "rawstate", "aws", file))
-			got := map[string]string{}
-			for _, r := range allStateResources(state) {
-				require.NotNil(t, r.ObjectID(), r.Address)
-				got[r.Address] = *r.ObjectID()
-			}
-			assert.Equal(t, want, got)
-		})
-	}
-}
-
-// Synthetic: an `id` that is not a string, and a resource with no values; no
-// target showed these.
-func TestStateResourceObjectIDAbsent(t *testing.T) {
-	notString := &Resource{ProviderName: "registry.terraform.io/hashicorp/aws", AttributeValues: map[string]any{"id": 7.0}}
-	assert.Nil(t, notString.ObjectID())
-
-	noValues := &Resource{ProviderName: "registry.opentofu.org/hashicorp/aws"}
-	assert.Nil(t, noValues.ObjectID())
-}
-
 // Measured: the resource identity and its schema version, equal in both forms.
 // The expected values are `jq` over aws/aws.show.json; the SQS queue's
 // identity schema is at version 1, the others at 0.

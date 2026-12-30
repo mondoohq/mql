@@ -531,9 +531,6 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"terraform.state.resource.deposedKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateResource).GetDeposedKey()).ToDataRes(types.String)
 	},
-	"terraform.state.resource.objectId": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlTerraformStateResource).GetObjectId()).ToDataRes(types.String)
-	},
 	"terraform.state.resource.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTerraformStateResource).GetIdentity()).ToDataRes(types.Dict)
 	},
@@ -1200,10 +1197,6 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"terraform.state.resource.deposedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTerraformStateResource).DeposedKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
-		return
-	},
-	"terraform.state.resource.objectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlTerraformStateResource).ObjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"terraform.state.resource.identity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3098,7 +3091,6 @@ type mqlTerraformStateResource struct {
 	DependsOn             plugin.TValue[[]any]
 	Tainted               plugin.TValue[bool]
 	DeposedKey            plugin.TValue[string]
-	ObjectId              plugin.TValue[string]
 	Identity              plugin.TValue[any]
 	IdentitySchemaVersion plugin.TValue[int64]
 }
@@ -3178,10 +3170,6 @@ func (c *mqlTerraformStateResource) GetTainted() *plugin.TValue[bool] {
 
 func (c *mqlTerraformStateResource) GetDeposedKey() *plugin.TValue[string] {
 	return &c.DeposedKey
-}
-
-func (c *mqlTerraformStateResource) GetObjectId() *plugin.TValue[string] {
-	return &c.ObjectId
 }
 
 func (c *mqlTerraformStateResource) GetIdentity() *plugin.TValue[any] {

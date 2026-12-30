@@ -218,18 +218,3 @@ func (s *State) providerAddresses() []string {
 	s.Values.RootModule.WalkChildModules(collect)
 	return res
 }
-
-// ObjectID is the provider's id of the object a state resource stands for: its
-// `id` attribute. It is nil when the resource has no `id` attribute or the
-// attribute is not a string.
-func (r *Resource) ObjectID() *string {
-	return stringAttribute(r.AttributeValues, "id")
-}
-
-func stringAttribute(values map[string]any, name string) *string {
-	s, ok := values[name].(string)
-	if !ok || s == "" {
-		return nil
-	}
-	return &s
-}

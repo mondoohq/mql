@@ -401,7 +401,6 @@ func newMqlResource(runtime *plugin.Runtime, resource *connection.Resource) (plu
 		"dependsOn":             llx.ArrayData(convert.SliceAnyToInterface[string](resource.DependsOn), types.String),
 		"tainted":               llx.BoolData(resource.Tainted),
 		"deposedKey":            llx.StringData(resource.DeposedKey),
-		"objectId":              llx.StringDataPtr(resource.ObjectID()),
 		"identity":              identityData(resource),
 		"identitySchemaVersion": identitySchemaVersionData(resource),
 	})
