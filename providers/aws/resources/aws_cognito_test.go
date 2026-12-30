@@ -203,9 +203,10 @@ func TestCognitoUserPoolClientDefaults(t *testing.T) {
 	// Measured: an app client created with the service defaults, us-west-2,
 	// 2026-12-30. DescribeUserPoolClient returns no AccessTokenValidity or
 	// IdTokenValidity and an empty TokenValidityUnits object.
+	// The client and pool ids are placeholders.
 	res, err := newMqlAwsCognitoUserPoolClient(testRuntime(), "us-west-2", &cognitoidentityprovidertypes.UserPoolClientType{
-		ClientId:             aws.String("42u80sverpb99tma1bl7gifhtf"),
-		UserPoolId:           aws.String("us-west-2_pUk962O0m"),
+		ClientId:             aws.String("exampleclientid0000000000"),
+		UserPoolId:           aws.String("us-west-2_EXAMPLE01"),
 		RefreshTokenValidity: 30,
 		AuthSessionValidity:  aws.Int32(3),
 		TokenValidityUnits:   &cognitoidentityprovidertypes.TokenValidityUnitsType{},
@@ -224,7 +225,7 @@ func TestCognitoUserPoolClientDefaults(t *testing.T) {
 	// Synthetic: a client that sets one unit and a validity; no target showed this.
 	res, err = newMqlAwsCognitoUserPoolClient(testRuntime(), "us-west-2", &cognitoidentityprovidertypes.UserPoolClientType{
 		ClientId:            aws.String("client2"),
-		UserPoolId:          aws.String("us-west-2_pUk962O0m"),
+		UserPoolId:          aws.String("us-west-2_EXAMPLE01"),
 		AccessTokenValidity: aws.Int32(15),
 		TokenValidityUnits:  &cognitoidentityprovidertypes.TokenValidityUnitsType{AccessToken: cognitoidentityprovidertypes.TimeUnitsTypeMinutes},
 	})
