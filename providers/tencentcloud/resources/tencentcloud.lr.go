@@ -49,6 +49,7 @@ const (
 	ResourceTencentcloudClb                      string = "tencentcloud.clb"
 	ResourceTencentcloudClbLoadBalancer          string = "tencentcloud.clb.loadBalancer"
 	ResourceTencentcloudClbListener              string = "tencentcloud.clb.listener"
+	ResourceTencentcloudClbListenerRule          string = "tencentcloud.clb.listener.rule"
 	ResourceTencentcloudTke                      string = "tencentcloud.tke"
 	ResourceTencentcloudTkeCluster               string = "tencentcloud.tke.cluster"
 	ResourceTencentcloudTkeNodePool              string = "tencentcloud.tke.nodePool"
@@ -201,6 +202,10 @@ func init() {
 		"tencentcloud.clb.listener": {
 			// to override args, implement: initTencentcloudClbListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTencentcloudClbListener,
+		},
+		"tencentcloud.clb.listener.rule": {
+			// to override args, implement: initTencentcloudClbListenerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTencentcloudClbListenerRule,
 		},
 		"tencentcloud.tke": {
 			// to override args, implement: initTencentcloudTke(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1509,6 +1514,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tencentcloud.clb.loadBalancer.loggingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbLoadBalancer).GetLoggingEnabled()).ToDataRes(types.Bool)
 	},
+	"tencentcloud.clb.loadBalancer.logSetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetLogSetId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.logTopicId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetLogTopicId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.loadBalancer.attributeFlags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetAttributeFlags()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.loadBalancer.deleteProtectionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbLoadBalancer).GetDeleteProtectionEnabled()).ToDataRes(types.Bool)
+	},
 	"tencentcloud.clb.loadBalancer.blocked": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbLoadBalancer).GetBlocked()).ToDataRes(types.Bool)
 	},
@@ -1559,6 +1576,111 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tencentcloud.clb.listener.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudClbListener).GetCertificate()).ToDataRes(types.Resource("tencentcloud.ssl.certificate"))
+	},
+	"tencentcloud.clb.listener.mutualTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetMutualTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.sslVerifyClient": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetSslVerifyClient()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.certificateIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetCertificateIds()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.listener.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetCertificates()).ToDataRes(types.Array(types.Resource("tencentcloud.ssl.certificate")))
+	},
+	"tencentcloud.clb.listener.clientCaCertificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetClientCaCertificateId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.clientCaCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetClientCaCertificate()).ToDataRes(types.Resource("tencentcloud.ssl.certificate"))
+	},
+	"tencentcloud.clb.listener.healthCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetHealthCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.keepaliveEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetKeepaliveEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetTargetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.scheduler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetScheduler()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.idleConnectTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetIdleConnectTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.listener.deregisterTargetResetEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetDeregisterTargetResetEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListener).GetRules()).ToDataRes(types.Array(types.Resource("tencentcloud.clb.listener.rule")))
+	},
+	"tencentcloud.clb.listener.rule.locationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetLocationId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.domain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetDomain()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.domains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetDomains()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.listener.rule.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetUrl()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rule.http2Enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetHttp2Enabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rule.quicEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetQuicEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rule.forwardType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetForwardType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.scheduler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetScheduler()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetTargetType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.healthCheckEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetHealthCheckEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rule.sslMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetSslMode()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.mutualTlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetMutualTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"tencentcloud.clb.listener.rule.sslVerifyClient": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetSslVerifyClient()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.certificateIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetCertificateIds()).ToDataRes(types.Array(types.String))
+	},
+	"tencentcloud.clb.listener.rule.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetCertificates()).ToDataRes(types.Array(types.Resource("tencentcloud.ssl.certificate")))
+	},
+	"tencentcloud.clb.listener.rule.clientCaCertificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetClientCaCertificateId()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.clientCaCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetClientCaCertificate()).ToDataRes(types.Resource("tencentcloud.ssl.certificate"))
+	},
+	"tencentcloud.clb.listener.rule.redirectCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetRedirectCode()).ToDataRes(types.Int)
+	},
+	"tencentcloud.clb.listener.rule.redirectType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetRedirectType()).ToDataRes(types.String)
+	},
+	"tencentcloud.clb.listener.rule.redirectsTo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetRedirectsTo()).ToDataRes(types.Resource("tencentcloud.clb.listener.rule"))
+	},
+	"tencentcloud.clb.listener.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTencentcloudClbListenerRule).GetCreatedAt()).ToDataRes(types.Time)
 	},
 	"tencentcloud.tke.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTencentcloudTke).GetClusters()).ToDataRes(types.Array(types.Resource("tencentcloud.tke.cluster")))
@@ -3907,6 +4029,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTencentcloudClbLoadBalancer).LoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"tencentcloud.clb.loadBalancer.logSetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).LogSetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.logTopicId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).LogTopicId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.attributeFlags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).AttributeFlags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.loadBalancer.deleteProtectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbLoadBalancer).DeleteProtectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"tencentcloud.clb.loadBalancer.blocked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudClbLoadBalancer).Blocked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -3977,6 +4115,150 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tencentcloud.clb.listener.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTencentcloudClbListener).Certificate, ok = plugin.RawToTValue[*mqlTencentcloudSslCertificate](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.mutualTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).MutualTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.sslVerifyClient": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).SslVerifyClient, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.certificateIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).CertificateIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.clientCaCertificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).ClientCaCertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.clientCaCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).ClientCaCertificate, ok = plugin.RawToTValue[*mqlTencentcloudSslCertificate](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.healthCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).HealthCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.keepaliveEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).KeepaliveEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.scheduler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Scheduler, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.idleConnectTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).IdleConnectTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.deregisterTargetResetEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).DeregisterTargetResetEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListener).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).__id, ok = v.Value.(string)
+		return
+	},
+	"tencentcloud.clb.listener.rule.locationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).LocationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.domain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Domain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.domains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Domains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.http2Enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Http2Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.quicEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).QuicEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.forwardType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).ForwardType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.scheduler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Scheduler, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.healthCheckEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).HealthCheckEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.sslMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).SslMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.mutualTlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).MutualTlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.sslVerifyClient": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).SslVerifyClient, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.certificateIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).CertificateIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.clientCaCertificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).ClientCaCertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.clientCaCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).ClientCaCertificate, ok = plugin.RawToTValue[*mqlTencentcloudSslCertificate](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.redirectCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).RedirectCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.redirectType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).RedirectType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.redirectsTo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).RedirectsTo, ok = plugin.RawToTValue[*mqlTencentcloudClbListenerRule](v.Value, v.Error)
+		return
+	},
+	"tencentcloud.clb.listener.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTencentcloudClbListenerRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"tencentcloud.tke.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9005,26 +9287,30 @@ type mqlTencentcloudClbLoadBalancer struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudClbLoadBalancerInternal
-	LoadBalancerId   plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	NetworkType      plugin.TValue[string]
-	Public           plugin.TValue[bool]
-	Vips             plugin.TValue[[]any]
-	Ipv6Address      plugin.TValue[string]
-	Domain           plugin.TValue[string]
-	AddressIpVersion plugin.TValue[string]
-	Status           plugin.TValue[string]
-	PassToTarget     plugin.TValue[bool]
-	LoggingEnabled   plugin.TValue[bool]
-	Blocked          plugin.TValue[bool]
-	ProjectId        plugin.TValue[int64]
-	CreatedAt        plugin.TValue[*time.Time]
-	Tags             plugin.TValue[map[string]any]
-	Vpc              plugin.TValue[*mqlTencentcloudVpcVpc]
-	Subnet           plugin.TValue[*mqlTencentcloudVpcSubnet]
-	SecurityGroups   plugin.TValue[[]any]
-	Listeners        plugin.TValue[[]any]
+	LoadBalancerId          plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	NetworkType             plugin.TValue[string]
+	Public                  plugin.TValue[bool]
+	Vips                    plugin.TValue[[]any]
+	Ipv6Address             plugin.TValue[string]
+	Domain                  plugin.TValue[string]
+	AddressIpVersion        plugin.TValue[string]
+	Status                  plugin.TValue[string]
+	PassToTarget            plugin.TValue[bool]
+	LoggingEnabled          plugin.TValue[bool]
+	LogSetId                plugin.TValue[string]
+	LogTopicId              plugin.TValue[string]
+	AttributeFlags          plugin.TValue[[]any]
+	DeleteProtectionEnabled plugin.TValue[bool]
+	Blocked                 plugin.TValue[bool]
+	ProjectId               plugin.TValue[int64]
+	CreatedAt               plugin.TValue[*time.Time]
+	Tags                    plugin.TValue[map[string]any]
+	Vpc                     plugin.TValue[*mqlTencentcloudVpcVpc]
+	Subnet                  plugin.TValue[*mqlTencentcloudVpcSubnet]
+	SecurityGroups          plugin.TValue[[]any]
+	Listeners               plugin.TValue[[]any]
 }
 
 // createTencentcloudClbLoadBalancer creates a new instance of this resource
@@ -9105,6 +9391,22 @@ func (c *mqlTencentcloudClbLoadBalancer) GetPassToTarget() *plugin.TValue[bool] 
 
 func (c *mqlTencentcloudClbLoadBalancer) GetLoggingEnabled() *plugin.TValue[bool] {
 	return &c.LoggingEnabled
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetLogSetId() *plugin.TValue[string] {
+	return &c.LogSetId
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetLogTopicId() *plugin.TValue[string] {
+	return &c.LogTopicId
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetAttributeFlags() *plugin.TValue[[]any] {
+	return &c.AttributeFlags
+}
+
+func (c *mqlTencentcloudClbLoadBalancer) GetDeleteProtectionEnabled() *plugin.TValue[bool] {
+	return &c.DeleteProtectionEnabled
 }
 
 func (c *mqlTencentcloudClbLoadBalancer) GetBlocked() *plugin.TValue[bool] {
@@ -9192,15 +9494,28 @@ type mqlTencentcloudClbListener struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlTencentcloudClbListenerInternal
-	ListenerId  plugin.TValue[string]
-	Name        plugin.TValue[string]
-	Protocol    plugin.TValue[string]
-	Port        plugin.TValue[int64]
-	EndPort     plugin.TValue[int64]
-	SslMode     plugin.TValue[string]
-	SniEnabled  plugin.TValue[bool]
-	CreatedAt   plugin.TValue[*time.Time]
-	Certificate plugin.TValue[*mqlTencentcloudSslCertificate]
+	ListenerId                   plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	Protocol                     plugin.TValue[string]
+	Port                         plugin.TValue[int64]
+	EndPort                      plugin.TValue[int64]
+	SslMode                      plugin.TValue[string]
+	SniEnabled                   plugin.TValue[bool]
+	CreatedAt                    plugin.TValue[*time.Time]
+	Certificate                  plugin.TValue[*mqlTencentcloudSslCertificate]
+	MutualTlsEnabled             plugin.TValue[bool]
+	SslVerifyClient              plugin.TValue[string]
+	CertificateIds               plugin.TValue[[]any]
+	Certificates                 plugin.TValue[[]any]
+	ClientCaCertificateId        plugin.TValue[string]
+	ClientCaCertificate          plugin.TValue[*mqlTencentcloudSslCertificate]
+	HealthCheckEnabled           plugin.TValue[bool]
+	KeepaliveEnabled             plugin.TValue[bool]
+	TargetType                   plugin.TValue[string]
+	Scheduler                    plugin.TValue[string]
+	IdleConnectTimeoutSeconds    plugin.TValue[int64]
+	DeregisterTargetResetEnabled plugin.TValue[bool]
+	Rules                        plugin.TValue[[]any]
 }
 
 // createTencentcloudClbListener creates a new instance of this resource
@@ -9281,6 +9596,279 @@ func (c *mqlTencentcloudClbListener) GetCertificate() *plugin.TValue[*mqlTencent
 
 		return c.certificate()
 	})
+}
+
+func (c *mqlTencentcloudClbListener) GetMutualTlsEnabled() *plugin.TValue[bool] {
+	return &c.MutualTlsEnabled
+}
+
+func (c *mqlTencentcloudClbListener) GetSslVerifyClient() *plugin.TValue[string] {
+	return &c.SslVerifyClient
+}
+
+func (c *mqlTencentcloudClbListener) GetCertificateIds() *plugin.TValue[[]any] {
+	return &c.CertificateIds
+}
+
+func (c *mqlTencentcloudClbListener) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlTencentcloudClbListener) GetClientCaCertificateId() *plugin.TValue[string] {
+	return &c.ClientCaCertificateId
+}
+
+func (c *mqlTencentcloudClbListener) GetClientCaCertificate() *plugin.TValue[*mqlTencentcloudSslCertificate] {
+	return plugin.GetOrCompute[*mqlTencentcloudSslCertificate](&c.ClientCaCertificate, func() (*mqlTencentcloudSslCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener", c.__id, "clientCaCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudSslCertificate), nil
+			}
+		}
+
+		return c.clientCaCertificate()
+	})
+}
+
+func (c *mqlTencentcloudClbListener) GetHealthCheckEnabled() *plugin.TValue[bool] {
+	return &c.HealthCheckEnabled
+}
+
+func (c *mqlTencentcloudClbListener) GetKeepaliveEnabled() *plugin.TValue[bool] {
+	return &c.KeepaliveEnabled
+}
+
+func (c *mqlTencentcloudClbListener) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlTencentcloudClbListener) GetScheduler() *plugin.TValue[string] {
+	return &c.Scheduler
+}
+
+func (c *mqlTencentcloudClbListener) GetIdleConnectTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.IdleConnectTimeoutSeconds
+}
+
+func (c *mqlTencentcloudClbListener) GetDeregisterTargetResetEnabled() *plugin.TValue[bool] {
+	return &c.DeregisterTargetResetEnabled
+}
+
+func (c *mqlTencentcloudClbListener) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+// mqlTencentcloudClbListenerRule for the tencentcloud.clb.listener.rule resource
+type mqlTencentcloudClbListenerRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTencentcloudClbListenerRuleInternal
+	LocationId            plugin.TValue[string]
+	Domain                plugin.TValue[string]
+	Domains               plugin.TValue[[]any]
+	Url                   plugin.TValue[string]
+	IsDefault             plugin.TValue[bool]
+	Http2Enabled          plugin.TValue[bool]
+	QuicEnabled           plugin.TValue[bool]
+	ForwardType           plugin.TValue[string]
+	Scheduler             plugin.TValue[string]
+	TargetType            plugin.TValue[string]
+	HealthCheckEnabled    plugin.TValue[bool]
+	SslMode               plugin.TValue[string]
+	MutualTlsEnabled      plugin.TValue[bool]
+	SslVerifyClient       plugin.TValue[string]
+	CertificateIds        plugin.TValue[[]any]
+	Certificates          plugin.TValue[[]any]
+	ClientCaCertificateId plugin.TValue[string]
+	ClientCaCertificate   plugin.TValue[*mqlTencentcloudSslCertificate]
+	RedirectCode          plugin.TValue[int64]
+	RedirectType          plugin.TValue[string]
+	RedirectsTo           plugin.TValue[*mqlTencentcloudClbListenerRule]
+	CreatedAt             plugin.TValue[*time.Time]
+}
+
+// createTencentcloudClbListenerRule creates a new instance of this resource
+func createTencentcloudClbListenerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTencentcloudClbListenerRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("tencentcloud.clb.listener.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTencentcloudClbListenerRule) MqlName() string {
+	return "tencentcloud.clb.listener.rule"
+}
+
+func (c *mqlTencentcloudClbListenerRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetLocationId() *plugin.TValue[string] {
+	return &c.LocationId
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetDomain() *plugin.TValue[string] {
+	return &c.Domain
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetDomains() *plugin.TValue[[]any] {
+	return &c.Domains
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetHttp2Enabled() *plugin.TValue[bool] {
+	return &c.Http2Enabled
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetQuicEnabled() *plugin.TValue[bool] {
+	return &c.QuicEnabled
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetForwardType() *plugin.TValue[string] {
+	return &c.ForwardType
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetScheduler() *plugin.TValue[string] {
+	return &c.Scheduler
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetHealthCheckEnabled() *plugin.TValue[bool] {
+	return &c.HealthCheckEnabled
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetSslMode() *plugin.TValue[string] {
+	return &c.SslMode
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetMutualTlsEnabled() *plugin.TValue[bool] {
+	return &c.MutualTlsEnabled
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetSslVerifyClient() *plugin.TValue[string] {
+	return &c.SslVerifyClient
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetCertificateIds() *plugin.TValue[[]any] {
+	return &c.CertificateIds
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener.rule", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetClientCaCertificateId() *plugin.TValue[string] {
+	return &c.ClientCaCertificateId
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetClientCaCertificate() *plugin.TValue[*mqlTencentcloudSslCertificate] {
+	return plugin.GetOrCompute[*mqlTencentcloudSslCertificate](&c.ClientCaCertificate, func() (*mqlTencentcloudSslCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener.rule", c.__id, "clientCaCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudSslCertificate), nil
+			}
+		}
+
+		return c.clientCaCertificate()
+	})
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetRedirectCode() *plugin.TValue[int64] {
+	return &c.RedirectCode
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetRedirectType() *plugin.TValue[string] {
+	return &c.RedirectType
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetRedirectsTo() *plugin.TValue[*mqlTencentcloudClbListenerRule] {
+	return plugin.GetOrCompute[*mqlTencentcloudClbListenerRule](&c.RedirectsTo, func() (*mqlTencentcloudClbListenerRule, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("tencentcloud.clb.listener.rule", c.__id, "redirectsTo")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTencentcloudClbListenerRule), nil
+			}
+		}
+
+		return c.redirectsTo()
+	})
+}
+
+func (c *mqlTencentcloudClbListenerRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
 }
 
 // mqlTencentcloudTke for the tencentcloud.tke resource
