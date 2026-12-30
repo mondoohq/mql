@@ -732,6 +732,11 @@ alicloud.ecs {
   // With encryption by default on, every new cloud disk in the region is
   // encrypted even when the request that created it did not ask for it.
   diskEncryptionDefaults() []alicloud.ecs.diskEncryptionDefault
+  // Elastic network interfaces across all enabled regions
+  //
+  // Primary and secondary interfaces, including the ones that are attached to
+  // no instance.
+  networkInterfaces() []alicloud.ecs.networkInterface
 }
 
 // Elastic Compute Service launch template
@@ -1174,6 +1179,97 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // Values include Terminate, where the instance is released, and Stop, where
   // it is stopped in economical mode and its disks are kept.
   spotInterruptionBehavior string
+  // Elastic network interfaces attached to the instance
+  //
+  // The primary interface and every secondary interface that names this
+  // instance. For example
+  // `alicloud.ecs.instances.where(networkInterfaces.any(publicIpAddresses.length > 0))`
+  // lists the instances that have a public IP address on one of their
+  // interfaces.
+  networkInterfaces() []alicloud.ecs.networkInterface
+}
+
+// Elastic Compute Service elastic network interface
+//
+// A single elastic network interface (ENI), keyed by the composite region and
+// networkInterfaceId. Exposes the interface type and status, its MAC address,
+// its private, IPv6, and public IP addresses, the instance it is attached to,
+// the VPC and vSwitch it belongs to, and the security groups it is a member
+// of. For example
+// `alicloud.ecs.networkInterfaces.where(publicIpAddresses.length > 0)` lists
+// the interfaces that have a public IP address.
+alicloud.ecs.networkInterface @defaults("networkInterfaceId name type status") {
+  // Network interface ID, for example eni-bp1234567890abcdef
+  networkInterfaceId string
+  // Network interface name
+  name string
+  // Network interface description
+  description string
+  // Region ID of the network interface, for example cn-hangzhou
+  regionId string
+  // Zone ID of the network interface, for example cn-hangzhou-g
+  zoneId string
+  // Network interface type
+  //
+  // Values include Primary and Secondary.
+  type string
+  // Network interface status
+  //
+  // Values include Available, Attaching, InUse, Detaching, and Deleting.
+  status string
+  // MAC address of the network interface
+  macAddress string
+  // Private IP address of the network interface
+  privateIpAddress string
+  // Private IP addresses assigned to the network interface
+  privateIpAddresses []string
+  // IPv6 addresses assigned to the network interface
+  ipv6Addresses []string
+  // Public IP address associated with the network interface
+  //
+  // Null when the interface itself reports no public IP address. A public IP
+  // address associated with one of its private IP addresses is listed in
+  // publicIpAddresses.
+  publicIpAddress string
+  // Public IP addresses associated with the network interface
+  //
+  // The address associated with the interface itself and the addresses
+  // associated with each of its private IP addresses. Empty when there is
+  // none.
+  publicIpAddresses []string
+  // Elastic IP addresses associated with the network interface
+  //
+  // The elastic IP addresses behind publicIpAddresses. An address that is not
+  // among the elastic IP addresses the account lists is left out.
+  eips() []alicloud.vpc.eipAddress
+  // Whether the network interface is released together with its instance
+  //
+  // Null when the API does not report it.
+  deleteOnRelease bool
+  // Whether the network interface is used by an Alibaba Cloud service or a virtual network operator
+  //
+  // Null when the API does not report it.
+  serviceManaged bool
+  // ID of the virtual network operator that uses the network interface
+  serviceId int
+  // ID of the account that owns the network interface
+  ownerId string
+  // Time the network interface was created
+  createdAt time
+  // Tags on the network interface, as key-value pairs
+  tags map[string]string
+  // Instance the network interface is attached to
+  //
+  // Null when the interface names no instance.
+  instance() alicloud.ecs.instance
+  // Security groups the network interface is a member of
+  securityGroups() []alicloud.ecs.securitygroup
+  // VPC the network interface belongs to
+  vpc() alicloud.vpc.network
+  // vSwitch the network interface belongs to
+  vswitch() alicloud.vpc.vswitch
+  // Resource group that contains the network interface
+  resourceGroup() alicloud.resourceManager.resourceGroup
 }
 
 // Elastic Compute Service automatic snapshot policy
