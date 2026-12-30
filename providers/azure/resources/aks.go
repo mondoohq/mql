@@ -12,7 +12,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	clusters "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v9"
+	clusters "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/containerservice/armcontainerservice/v10"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -418,6 +418,7 @@ func (a *mqlAzureSubscriptionAksService) clusters() ([]any, error) {
 					"serviceMeshMode":                   llx.StringDataPtr(serviceMeshMode),
 					"supportPlan":                       llx.StringDataPtr((*string)(entry.Properties.SupportPlan)),
 					"controlPlaneMetricsEnabled":        llx.BoolData(convert.ToValue(controlPlaneMetricsEnabled)),
+					"controlPlaneScalingSize":           llx.StringDataPtr(stringEnumPtr(orZero(entry.Properties.ControlPlaneScalingProfile).ScalingSize)),
 					"identity":                          llx.DictData(identityDict),
 					"resourceIdentity":                  resourceIdentity,
 					"principalId":                       llx.StringDataPtr(clusterIdentity.PrincipalID),
@@ -613,6 +614,8 @@ func (a *mqlAzureSubscriptionAksServiceCluster) nodePools() ([]any, error) {
 					"provisioningState":                llx.StringDataPtr(props.ProvisioningState),
 					"powerState":                       llx.StringDataPtr(powerState),
 					"workloadRuntime":                  llx.StringDataPtr((*string)(props.WorkloadRuntime)),
+					"gpuDriver":                        llx.StringDataPtr(stringEnumPtr(orZero(props.GpuProfile).Driver)),
+					"gpuManagementMode":                llx.StringDataPtr(stringEnumPtr(orZero(orZero(props.GpuProfile).Nvidia).ManagementMode)),
 					"nodeLabels":                       llx.MapData(convert.PtrMapStrToInterface(props.NodeLabels), types.String),
 					"nodeTaints":                       llx.ArrayData(taints, types.String),
 					"tags":                             llx.MapData(convert.PtrMapStrToInterface(props.Tags), types.String),

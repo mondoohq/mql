@@ -265,6 +265,15 @@ func orZero[T any](p *T) *T {
 	return new(T)
 }
 
+// enabledStatePtr converts an "Enabled"/"Disabled" enum to a bool, keeping an
+// absent value nil so that the field reads null rather than false.
+func enabledStatePtr[T ~string](v *T) *bool {
+	if v == nil {
+		return nil
+	}
+	return new(strings.EqualFold(string(*v), "Enabled"))
+}
+
 // subResourceCacheID builds the cache key for a sub-resource that ARM normally
 // identifies by its own resource id.
 //

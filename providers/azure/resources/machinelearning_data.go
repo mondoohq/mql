@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
-	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4"
+	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v5"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -290,12 +290,14 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) connections() ([]a
 			var expiryTime *time.Time
 			var createdByWorkspaceArmId string
 			metadata := map[string]*string{}
+			connProps := &ml.WorkspaceConnectionPropertiesV2{}
 			sharedUsers := []any{}
 
 			// The connection's stored credential (Value) is deliberately not
 			// exposed: it is the secret the connection exists to hold.
 			if p := c.Properties; p != nil {
 				if base := p.GetWorkspaceConnectionPropertiesV2(); base != nil {
+					connProps = base
 					if base.Category != nil {
 						category = string(*base.Category)
 					}
@@ -319,17 +321,21 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) connections() ([]a
 			}
 
 			mqlConn, err := CreateResource(a.MqlRuntime, "azure.subscription.machineLearningService.workspace.connection", map[string]*llx.RawData{
-				"id":                      llx.StringDataPtr(c.ID),
-				"name":                    llx.StringDataPtr(c.Name),
-				"category":                llx.StringData(category),
-				"authType":                llx.StringData(authType),
-				"target":                  llx.StringData(target),
-				"isSharedToAll":           llx.BoolData(isSharedToAll),
-				"sharedUserList":          llx.ArrayData(sharedUsers, types.String),
-				"expiryTime":              llx.TimeDataPtr(expiryTime),
-				"group":                   llx.StringData(group),
-				"createdByWorkspaceArmId": llx.StringData(createdByWorkspaceArmId),
-				"metadata":                llx.MapData(convert.PtrMapStrToInterface(metadata), types.String),
+				"id":                          llx.StringDataPtr(c.ID),
+				"name":                        llx.StringDataPtr(c.Name),
+				"category":                    llx.StringData(category),
+				"authType":                    llx.StringData(authType),
+				"target":                      llx.StringData(target),
+				"isSharedToAll":               llx.BoolData(isSharedToAll),
+				"sharedUserList":              llx.ArrayData(sharedUsers, types.String),
+				"expiryTime":                  llx.TimeDataPtr(expiryTime),
+				"group":                       llx.StringData(group),
+				"createdByWorkspaceArmId":     llx.StringData(createdByWorkspaceArmId),
+				"metadata":                    llx.MapData(convert.PtrMapStrToInterface(metadata), types.String),
+				"useWorkspaceManagedIdentity": llx.BoolDataPtr(connProps.UseWorkspaceManagedIdentity),
+				"peRequirement":               llx.StringDataPtr(stringEnumPtr(connProps.PeRequirement)),
+				"peStatus":                    llx.StringDataPtr(stringEnumPtr(connProps.PeStatus)),
+				"error":                       llx.StringDataPtr(connProps.Error),
 			})
 			if err != nil {
 				return nil, err
@@ -616,4 +622,143 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceBatchEndpointDeploym
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceBatchEndpointDeployment) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+type mqlAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHostInternal struct {
+	cacheSystemData any
+	cacheSubnetId   *string
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHost) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHost) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
+	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHost) customerSubnet() (*mqlAzureSubscriptionNetworkServiceSubnet, error) {
+	return resolveDelegatedSubnet(a.MqlRuntime, a.cacheSubnetId, &a.CustomerSubnet)
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) capabilityHosts() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	subscriptionId, resourceGroup, workspaceName, err := mlWorkspaceScope(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := ml.NewCapabilityHostsClient(subscriptionId, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.CapabilityHosts, "machine learning capability hosts",
+		"Microsoft.MachineLearningServices/workspaces/capabilityHosts/read",
+		client.NewListPager(resourceGroup, workspaceName, nil),
+		func(page ml.CapabilityHostsClientListResponse) []*ml.CapabilityHost { return page.Value },
+		mlCapabilityHostToMql)
+}
+
+func mlCapabilityHostToMql(runtime *plugin.Runtime, h *ml.CapabilityHost) (plugin.Resource, error) {
+	p := orZero(h.Properties)
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHost, map[string]*llx.RawData{
+		"id":                                  llx.StringDataPtr(h.ID),
+		"name":                                llx.StringDataPtr(h.Name),
+		"kind":                                llx.StringDataPtr(stringEnumPtr(p.CapabilityHostKind)),
+		"description":                         llx.StringDataPtr(p.Description),
+		"tags":                                llx.MapData(convert.PtrMapStrToInterface(p.Tags), types.String),
+		"provisioningState":                   llx.StringDataPtr(stringEnumPtr(p.ProvisioningState)),
+		"messages":                            llx.ArrayData(strPtrsToAny(p.Messages), types.String),
+		"threadStorageConnections":            llx.ArrayData(strPtrsToAny(p.ThreadStorageConnections), types.String),
+		"storageConnections":                  llx.ArrayData(strPtrsToAny(p.StorageConnections), types.String),
+		"vectorStoreConnections":              llx.ArrayData(strPtrsToAny(p.VectorStoreConnections), types.String),
+		"aiServicesConnections":               llx.ArrayData(strPtrsToAny(p.AiServicesConnections), types.String),
+		"containerAppsEnvironmentConnections": llx.ArrayData(strPtrsToAny(p.AcaEnvironmentConnections), types.String),
+	})
+	if err != nil {
+		return nil, err
+	}
+	host := res.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceCapabilityHost)
+	host.cacheSubnetId = p.CustomerSubnet
+	host.cacheSystemData, err = convert.JsonToDict(h.SystemData)
+	return host, err
+}
+
+type mqlAzureSubscriptionMachineLearningServiceWorkspaceModelVersionInternal struct {
+	cacheSystemData any
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceModelVersion) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceModelVersion) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
+	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceModel) versions() ([]any, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	subscriptionId, resourceGroup, workspaceName, err := mlWorkspaceScope(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := ml.NewModelVersionsClient(subscriptionId, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listPagedWithPermission(a.MqlRuntime, &a.Versions, "machine learning model versions",
+		"Microsoft.MachineLearningServices/workspaces/models/versions/read",
+		client.NewListPager(resourceGroup, workspaceName, a.Name.Data, nil),
+		func(page ml.ModelVersionsClientListResponse) []*ml.ModelVersion { return page.Value },
+		mlModelVersionToMql)
+}
+
+func mlModelVersionToMql(runtime *plugin.Runtime, v *ml.ModelVersion) (plugin.Resource, error) {
+	p := orZero(v.Properties)
+	datasets := []any{}
+	for i, d := range p.Datasets {
+		if d == nil {
+			continue
+		}
+		// The dataset is recorded with this model version, so the key is scoped
+		// to it rather than to the dataset.
+		ds, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceModelVersionDataset, map[string]*llx.RawData{
+			"__id": llx.StringData(fmt.Sprintf("%s/datasets/%d", convert.ToValue(v.ID), i)),
+			"id":   llx.StringDataPtr(d.ID),
+			"name": llx.StringDataPtr(d.Name),
+		})
+		if err != nil {
+			return nil, err
+		}
+		datasets = append(datasets, ds)
+	}
+	res, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceModelVersion, map[string]*llx.RawData{
+		"id":                llx.StringDataPtr(v.ID),
+		"name":              llx.StringDataPtr(v.Name),
+		"description":       llx.StringDataPtr(p.Description),
+		"tags":              llx.MapData(convert.PtrMapStrToInterface(p.Tags), types.String),
+		"modelType":         llx.StringDataPtr(p.ModelType),
+		"modelUri":          llx.StringData(redactEndpoint(convert.ToValue(p.ModelURI))),
+		"stage":             llx.StringDataPtr(p.Stage),
+		"jobName":           llx.StringDataPtr(p.JobName),
+		"archived":          llx.BoolDataPtr(p.IsArchived),
+		"anonymous":         llx.BoolDataPtr(p.IsAnonymous),
+		"provisioningState": llx.StringDataPtr(stringEnumPtr(p.ProvisioningState)),
+		"datasets":          llx.ArrayData(datasets, types.Resource(ResourceAzureSubscriptionMachineLearningServiceWorkspaceModelVersionDataset)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	version := res.(*mqlAzureSubscriptionMachineLearningServiceWorkspaceModelVersion)
+	version.cacheSystemData, err = convert.JsonToDict(v.SystemData)
+	return version, err
 }

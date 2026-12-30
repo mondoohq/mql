@@ -149,3 +149,11 @@ func TestKeyVaultNameFromKeyURL(t *testing.T) {
 	assert.Equal(t, "", keyVaultNameFromKeyURL("https://kv1.vault.azure.net/secrets/s"))
 	assert.Equal(t, "", keyVaultNameFromKeyURL("http://kv1.vault.azure.net/keys/k"))
 }
+
+func TestKeyVaultNameFromVaultURL(t *testing.T) {
+	// Synthetic: vault URLs with and without a trailing slash, and other hosts; no target showed this.
+	assert.Equal(t, "kv1", keyVaultNameFromVaultURL("https://kv1.vault.azure.net/"))
+	assert.Equal(t, "kv1", keyVaultNameFromVaultURL("https://kv1.vault.usgovcloudapi.net"))
+	assert.Equal(t, "", keyVaultNameFromVaultURL("https://hsm1.managedhsm.azure.net/"))
+	assert.Equal(t, "", keyVaultNameFromVaultURL(""))
+}

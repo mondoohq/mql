@@ -1235,6 +1235,7 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 	if account.Kind != nil {
 		kind = string(*account.Kind)
 	}
+	collaboration := orZero(orZero(account.Properties).DataCollaborationPolicyProperties)
 	args := map[string]*llx.RawData{
 		"id":                                   llx.StringDataPtr(account.ID),
 		"name":                                 llx.StringDataPtr(account.Name),
@@ -1253,6 +1254,10 @@ func storageAccountToMql(runtime *plugin.Runtime, account *storage.Account) (*mq
 		"allowSharedKeyAccess":                 llx.BoolDataPtr(allowSharedKeyAccess),
 		"allowCrossTenantReplication":          llx.BoolDataPtr(allowCrossTenantReplication),
 		"allowCrossTenantDelegationSas":        llx.BoolDataPtr(allowCrossTenantDelegationSas),
+		"allowBlobAccessPoints":                llx.BoolDataPtr(collaboration.AllowBlobAccessPoints),
+		"allowCrossTenantDataSharing":          llx.BoolDataPtr(collaboration.AllowCrossTenantDataSharing),
+		"allowStorageConnectors":               llx.BoolDataPtr(collaboration.AllowStorageConnectors),
+		"allowStorageDataShares":               llx.BoolDataPtr(collaboration.AllowStorageDataShares),
 		"isLocalUserEnabled":                   llx.BoolDataPtr(isLocalUserEnabled),
 		"isSftpEnabled":                        llx.BoolDataPtr(isSftpEnabled),
 		"isHnsEnabled":                         llx.BoolDataPtr(isHnsEnabled),

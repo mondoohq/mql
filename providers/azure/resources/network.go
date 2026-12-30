@@ -28,7 +28,7 @@ import (
 	"go.mondoo.com/mql/utils/stringx"
 	"golang.org/x/sync/errgroup"
 
-	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
+	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v13"
 )
 
 func (a *mqlAzureSubscriptionNetworkService) id() (string, error) {
@@ -4964,6 +4964,8 @@ func azureFirewallToMql(runtime *plugin.Runtime, fw network.AzureFirewall) (*mql
 	hub := firewallHubFields(fw.Properties)
 	args["hubPublicIpAddresses"] = llx.ArrayData(hub.publicIPs, types.String)
 	args["hubPrivateIpAddress"] = llx.StringDataPtr(hub.privateIP)
+	args["hubPublicIpv6Addresses"] = llx.ArrayData(hub.publicIPv6s, types.String)
+	args["hubPrivateIpv6Address"] = llx.StringDataPtr(hub.privateIPv6)
 	mqlFw, err := CreateResource(runtime, "azure.subscription.networkService.firewall", args)
 	if err != nil {
 		return nil, err
@@ -4977,6 +4979,8 @@ func azureFirewallToMql(runtime *plugin.Runtime, fw network.AzureFirewall) (*mql
 // a virtual hub, plus the IP groups its rules reference.
 type firewallHub struct {
 	publicIPs    []any
+	publicIPv6s  []any
+	privateIPv6  *string
 	privateIP    *string
 	virtualHubID string
 	ipGroupIDs   []string
@@ -4986,12 +4990,18 @@ type firewallHub struct {
 // groups from the firewall's properties. A firewall in a virtual network has
 // no hub addresses, so publicIPs is empty and privateIP nil.
 func firewallHubFields(p *network.AzureFirewallPropertiesFormat) firewallHub {
-	res := firewallHub{publicIPs: []any{}}
+	res := firewallHub{publicIPs: []any{}, publicIPv6s: []any{}}
 	if p == nil {
 		return res
 	}
 	if h := p.HubIPAddresses; h != nil {
 		res.privateIP = h.PrivateIPAddress
+		res.privateIPv6 = h.PrivateIPv6Address
+		for _, a := range orZero(h.PublicIPv6S).Addresses {
+			if a != nil && a.Address != nil {
+				res.publicIPv6s = append(res.publicIPv6s, *a.Address)
+			}
+		}
 		if h.PublicIPs != nil {
 			for _, a := range h.PublicIPs.Addresses {
 				if a != nil && a.Address != nil {

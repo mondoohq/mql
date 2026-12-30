@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v4"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
 )
@@ -44,4 +47,24 @@ func TestParseModelDate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestManagedComputeCapacityToMql(t *testing.T) {
+	// Synthetic: one record ID reported for two data zones; no target showed this.
+	runtime := azureTestRuntime()
+	capacity := func(scope string, available int32) *mqlAzureSubscriptionCognitiveServicesServiceManagedComputeCapacity {
+		res, err := managedComputeCapacityToMql(runtime, &armcognitiveservices.ManagedComputeCapacity{
+			ID: new("same"),
+			Properties: &armcognitiveservices.ManagedComputeCapacityProperties{
+				AcceleratorType: new("Azure.H100"), OfferScope: new("DataZone"), ScopeID: &scope, AvailableAccelerators: &available,
+			},
+		})
+		require.NoError(t, err)
+		return res.(*mqlAzureSubscriptionCognitiveServicesServiceManagedComputeCapacity)
+	}
+	us, eu := capacity("US", 8), capacity("EU", 0)
+	assert.Equal(t, int64(8), us.AvailableAccelerators.Data)
+	assert.Equal(t, int64(0), eu.AvailableAccelerators.Data)
+	assert.False(t, eu.AvailableAccelerators.IsNull())
+	assert.Equal(t, "EU", eu.ScopeId.Data)
 }
