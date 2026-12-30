@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"errors"
+	"sync"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -71,6 +74,11 @@ type mqlOvhcloudCloudProjectDatabaseInternal struct {
 	projectID string
 	networkID string
 	ipList    []databaseIPRestriction
+
+	engineLock     sync.Mutex
+	engineSettings *databaseEngineRecord
+	// userIndex maps the users of the service by username.
+	userIndex lazyIndex[any]
 }
 
 func (r *mqlOvhcloudCloudProject) databases() ([]any, error) {
@@ -236,23 +244,29 @@ func (r *mqlOvhcloudCloudProjectDatabase) users() ([]any, error) {
 		}
 		return nil, err
 	}
-	parent := r.__id
 	return fetchEach(r.MqlRuntime, ids, func(runtime *plugin.Runtime, id string) (plugin.Resource, error) {
 		var rec databaseUserRecord
 		if err := apiGet(runtime, base+"/"+esc(id), action, &rec); err != nil {
 			return nil, err
 		}
-		return newDatabaseUser(runtime, parent, rec)
+		return newDatabaseUser(runtime, r, rec)
 	})
 }
 
-func newDatabaseUser(runtime *plugin.Runtime, parent string, rec databaseUserRecord) (plugin.Resource, error) {
+// mqlOvhcloudCloudProjectDatabaseUserInternal holds the service the user
+// belongs to, whose cached access rule lists answer `topicAcls` and
+// `schemaRegistryAcls`.
+type mqlOvhcloudCloudProjectDatabaseUserInternal struct {
+	database *mqlOvhcloudCloudProjectDatabase
+}
+
+func newDatabaseUser(runtime *plugin.Runtime, db *mqlOvhcloudCloudProjectDatabase, rec databaseUserRecord) (plugin.Resource, error) {
 	acls, err := toDictList(rec.ACLs)
 	if err != nil {
 		return nil, err
 	}
-	return CreateResource(runtime, ResourceOvhcloudCloudProjectDatabaseUser, map[string]*llx.RawData{
-		"__id":          llx.StringData(parent + "/user/" + rec.ID),
+	u, err := newResource[*mqlOvhcloudCloudProjectDatabaseUser](runtime, ResourceOvhcloudCloudProjectDatabaseUser, map[string]*llx.RawData{
+		"__id":          llx.StringData(db.__id + "/user/" + rec.ID),
 		"id":            llx.StringData(rec.ID),
 		"username":      llx.StringData(rec.Username),
 		"status":        llx.StringData(rec.Status),
@@ -265,6 +279,11 @@ func newDatabaseUser(runtime *plugin.Runtime, parent string, rec databaseUserRec
 		"aclChannels":   llx.ArrayData(strSlice(rec.Channels), types.String),
 		"indexAcls":     llx.ArrayData(acls, types.Dict),
 	})
+	if err != nil {
+		return nil, err
+	}
+	u.database = db
+	return u, nil
 }
 
 func (r *mqlOvhcloudCloudProjectDatabase) advancedConfiguration() (map[string]any, error) {
@@ -282,4 +301,246 @@ func (r *mqlOvhcloudCloudProjectDatabase) advancedConfiguration() (map[string]an
 		return nil, err
 	}
 	return strMap(settings), nil
+}
+
+// databaseEngineRecord holds the fields that only the engine route of a
+// service returns, GET /cloud/project/{serviceName}/database/{engine}/{clusterId}:
+// `restApi` and `schemaRegistry` of cloud.project.database.kafka.Service and
+// `aclsEnabled` of cloud.project.database.opensearch.Service.
+type databaseEngineRecord struct {
+	RestAPI        *bool `json:"restApi"`
+	SchemaRegistry *bool `json:"schemaRegistry"`
+	AclsEnabled    *bool `json:"aclsEnabled"`
+}
+
+const (
+	databaseEngineKafka      = "kafka"
+	databaseEngineOpensearch = "opensearch"
+)
+
+// engineRecord reads the engine route of the service once. Several fields
+// share the answer.
+func (r *mqlOvhcloudCloudProjectDatabase) engineRecord() (*databaseEngineRecord, error) {
+	r.engineLock.Lock()
+	defer r.engineLock.Unlock()
+	if r.engineSettings != nil {
+		return r.engineSettings, nil
+	}
+	base, action := r.enginePath()
+	var rec databaseEngineRecord
+	if err := apiGet(r.MqlRuntime, base, action+"/get", &rec); err != nil {
+		return nil, err
+	}
+	r.engineSettings = &rec
+	return r.engineSettings, nil
+}
+
+// engineFlag answers a boolean that only the engine route of one engine
+// returns. It is null on every other engine, which is not asked, and when
+// the answer leaves the value out.
+func (r *mqlOvhcloudCloudProjectDatabase) engineFlag(field *plugin.TValue[bool], engine string, value func(*databaseEngineRecord) *bool) (bool, error) {
+	if r.Engine.Data != engine {
+		setNull(field)
+		return false, nil
+	}
+	rec, err := r.engineRecord()
+	if err != nil {
+		return false, err
+	}
+	v := value(rec)
+	if v == nil {
+		setNull(field)
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) restApiEnabled() (bool, error) {
+	return r.engineFlag(&r.RestApiEnabled, databaseEngineKafka, func(rec *databaseEngineRecord) *bool { return rec.RestAPI })
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) schemaRegistryEnabled() (bool, error) {
+	return r.engineFlag(&r.SchemaRegistryEnabled, databaseEngineKafka, func(rec *databaseEngineRecord) *bool { return rec.SchemaRegistry })
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) aclsEnabled() (bool, error) {
+	return r.engineFlag(&r.AclsEnabled, databaseEngineOpensearch, func(rec *databaseEngineRecord) *bool { return rec.AclsEnabled })
+}
+
+// kafkaTopicACLRecord is cloud.project.database.kafka.TopicAcl, GET
+// /cloud/project/{serviceName}/database/kafka/{clusterId}/topicAcl/{aclId}.
+type kafkaTopicACLRecord struct {
+	ID         string `json:"id"`
+	Topic      string `json:"topic"`
+	Permission string `json:"permission"`
+	Username   string `json:"username"`
+}
+
+// kafkaSchemaRegistryACLRecord is cloud.project.database.kafka.SchemaRegistryAcl,
+// GET /cloud/project/{serviceName}/database/kafka/{clusterId}/schemaRegistryAcl/{aclId}.
+type kafkaSchemaRegistryACLRecord struct {
+	ID         string `json:"id"`
+	Resource   string `json:"resource"`
+	Permission string `json:"permission"`
+	Username   string `json:"username"`
+}
+
+// The access rules hold the service they belong to, whose cached user list
+// answers `user`.
+type mqlOvhcloudCloudProjectDatabaseTopicAclInternal struct {
+	database *mqlOvhcloudCloudProjectDatabase
+}
+
+type mqlOvhcloudCloudProjectDatabaseSchemaRegistryAclInternal struct {
+	database *mqlOvhcloudCloudProjectDatabase
+}
+
+// kafkaACLs reads one of the two access rule lists of a Kafka service: the
+// identifiers, then each rule. Other engines have neither route and are not
+// asked.
+func (r *mqlOvhcloudCloudProjectDatabase) kafkaACLs(route string, fetch func(runtime *plugin.Runtime, path, action string) (plugin.Resource, error)) ([]any, error) {
+	if r.Engine.Data != databaseEngineKafka {
+		return []any{}, nil
+	}
+	base, action := r.enginePath()
+	base += "/" + route
+	action += "/" + route + "/get"
+
+	var ids []string
+	if err := apiGet(r.MqlRuntime, base, action, &ids); err != nil {
+		return nil, err
+	}
+	return fetchEach(r.MqlRuntime, ids, func(runtime *plugin.Runtime, id string) (plugin.Resource, error) {
+		return fetch(runtime, base+"/"+esc(id), action)
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) topicAcls() ([]any, error) {
+	return r.kafkaACLs("topicAcl", func(runtime *plugin.Runtime, path, action string) (plugin.Resource, error) {
+		var rec kafkaTopicACLRecord
+		if err := apiGet(runtime, path, action, &rec); err != nil {
+			return nil, err
+		}
+		acl, err := newResource[*mqlOvhcloudCloudProjectDatabaseTopicAcl](runtime, ResourceOvhcloudCloudProjectDatabaseTopicAcl, map[string]*llx.RawData{
+			"__id":       llx.StringData(r.__id + "/topicAcl/" + rec.ID),
+			"id":         llx.StringData(rec.ID),
+			"topic":      llx.StringData(rec.Topic),
+			"permission": llx.StringData(rec.Permission),
+			"username":   llx.StringData(rec.Username),
+		})
+		if err != nil {
+			return nil, err
+		}
+		acl.database = r
+		return acl, nil
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabase) schemaRegistryAcls() ([]any, error) {
+	return r.kafkaACLs("schemaRegistryAcl", func(runtime *plugin.Runtime, path, action string) (plugin.Resource, error) {
+		var rec kafkaSchemaRegistryACLRecord
+		if err := apiGet(runtime, path, action, &rec); err != nil {
+			return nil, err
+		}
+		acl, err := newResource[*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl](runtime, ResourceOvhcloudCloudProjectDatabaseSchemaRegistryAcl, map[string]*llx.RawData{
+			"__id":       llx.StringData(r.__id + "/schemaRegistryAcl/" + rec.ID),
+			"id":         llx.StringData(rec.ID),
+			"resource":   llx.StringData(rec.Resource),
+			"permission": llx.StringData(rec.Permission),
+			"username":   llx.StringData(rec.Username),
+		})
+		if err != nil {
+			return nil, err
+		}
+		acl.database = r
+		return acl, nil
+	})
+}
+
+// userByName is the user of the service with the given username, from the
+// cached user list, or nil when the name is empty or no user has it.
+func (r *mqlOvhcloudCloudProjectDatabase) userByName(username string) (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+	if username == "" {
+		return nil, nil
+	}
+	index, err := r.userIndex.get(func() (map[string]any, error) {
+		users := r.GetUsers()
+		if users.Error != nil {
+			return nil, users.Error
+		}
+		return indexBy(users.Data, func(x any) string { return x.(*mqlOvhcloudCloudProjectDatabaseUser).Username.Data }), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if u, ok := index[username]; ok {
+		return u.(*mqlOvhcloudCloudProjectDatabaseUser), nil
+	}
+	return nil, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseTopicAcl) user() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+	if r.database == nil {
+		setNull(&r.User)
+		return nil, nil
+	}
+	u, err := r.database.userByName(r.Username.Data)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		setNull(&r.User)
+	}
+	return u, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl) user() (*mqlOvhcloudCloudProjectDatabaseUser, error) {
+	if r.database == nil {
+		setNull(&r.User)
+		return nil, nil
+	}
+	u, err := r.database.userByName(r.Username.Data)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		setNull(&r.User)
+	}
+	return u, nil
+}
+
+// aclsNaming returns the rules of a cached access rule list whose username
+// equals the given one. An empty username matches nothing.
+func aclsNaming(rules *plugin.TValue[[]any], username string, usernameOf func(any) string) ([]any, error) {
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	res := []any{}
+	if username == "" {
+		return res, nil
+	}
+	for _, x := range rules.Data {
+		if usernameOf(x) == username {
+			res = append(res, x)
+		}
+	}
+	return res, nil
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseUser) topicAcls() ([]any, error) {
+	if r.database == nil {
+		return nil, errors.New("ovhcloud: database user " + r.Id.Data + " has no service to read its topic access rules from")
+	}
+	return aclsNaming(r.database.GetTopicAcls(), r.Username.Data, func(x any) string {
+		return x.(*mqlOvhcloudCloudProjectDatabaseTopicAcl).Username.Data
+	})
+}
+
+func (r *mqlOvhcloudCloudProjectDatabaseUser) schemaRegistryAcls() ([]any, error) {
+	if r.database == nil {
+		return nil, errors.New("ovhcloud: database user " + r.Id.Data + " has no service to read its schema registry access rules from")
+	}
+	return aclsNaming(r.database.GetSchemaRegistryAcls(), r.Username.Data, func(x any) string {
+		return x.(*mqlOvhcloudCloudProjectDatabaseSchemaRegistryAcl).Username.Data
+	})
 }

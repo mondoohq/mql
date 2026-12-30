@@ -7,13 +7,15 @@ and API logs to a log stream), IAM policies, Public Cloud
 projects (instances, security groups, users with their S3 credentials and
 storage policy, object storage with its lifecycle rules, managed Kubernetes
 clusters with their private network configuration, node pools and nodes,
-private networks, managed databases), domains, DNS zones, dedicated servers
+private networks, managed databases with their users, Kafka access rules and
+engine settings), domains, DNS zones, dedicated servers
 with their backup storage access rules and IPMI access methods, and IP blocks
 with their network firewall and anti-DDoS mitigation.
 
 It only reads (HTTP GET) and never reads secret values: API application keys,
 consumer keys, OAuth2 client secrets, S3 secret keys, rescue passwords, IPMI
-console sessions and database connection URIs are left out. Of an S3 credential
+console sessions, database connection URIs and the access certificates of
+Kafka users are left out. Of an S3 credential
 only the access key is read.
 
 ## Prerequisites
@@ -201,6 +203,28 @@ mql> ovhcloud.cloudProjects { buckets.where(lifecycleRules.length == 0) { name r
 ```shell
 mql> ovhcloud.cloudProjects { databases.where(allowsAnyIp) { engine description networkType } }
 ```
+
+**Kafka topic and schema registry access rules, and engine settings of Kafka and OpenSearch services**
+
+```shell
+mql> ovhcloud.cloudProjects { databases.where(engine == "kafka") { description restApiEnabled schemaRegistryEnabled topicAcls { username topic permission user.status } } }
+mql> ovhcloud.cloudProjects { databases.where(engine == "kafka") { users { username topicAcls { topic permission } schemaRegistryAcls { resource permission } } } }
+mql> ovhcloud.cloudProjects { databases.where(engine == "opensearch") { description aclsEnabled } }
+```
+
+`restApiEnabled`, `schemaRegistryEnabled` and `aclsEnabled` are null on the
+engines that do not have the setting, which are not asked. The access rule
+lists are empty on engines other than Kafka. `user` of a rule and the rule
+lists of a user match on `username` and use the user and rule lists of the
+service, without another read.
+
+| Fields | Routes | IAM actions |
+|--------|--------|-------------|
+| `restApiEnabled`, `schemaRegistryEnabled` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}` | `publicCloudProject:apiovh:database/kafka/get` |
+| `aclsEnabled` | `GET /cloud/project/{serviceName}/database/opensearch/{clusterId}` | `publicCloudProject:apiovh:database/opensearch/get` |
+| `topicAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/topicAcl`, `GET .../topicAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/topicAcl/get` |
+| `schemaRegistryAcls` | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/schemaRegistryAcl`, `GET .../schemaRegistryAcl/{aclId}` | `publicCloudProject:apiovh:database/kafka/schemaRegistryAcl/get` |
+| `user` of a rule | `GET /cloud/project/{serviceName}/database/kafka/{clusterId}/user`, `GET .../user/{userId}` | `publicCloudProject:apiovh:database/kafka/user/get` |
 
 **Domains without a transfer lock or DNSSEC**
 

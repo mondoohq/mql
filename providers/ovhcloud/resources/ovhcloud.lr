@@ -1139,13 +1139,36 @@ private ovhcloud.cloud.project.database @defaults("description engine version") 
   // MySQL. Empty for engines that have no advanced configuration, such as
   // `mongodb`.
   advancedConfiguration() map[string]string
+  // Whether the REST API is enabled on the cluster
+  //
+  // Set on Kafka. Null on other engines.
+  restApiEnabled() bool
+  // Whether the schema registry is enabled on the cluster
+  //
+  // Set on Kafka. Null on other engines.
+  schemaRegistryEnabled() bool
+  // Whether access control lists are enabled on the cluster
+  //
+  // Set on OpenSearch. Null on other engines.
+  aclsEnabled() bool
+  // Topic access rules of the service
+  //
+  // Set on Kafka: each rule gives a user name a permission on a topic. Empty
+  // on other engines.
+  topicAcls() []ovhcloud.cloud.project.database.topicAcl
+  // Schema registry access rules of the service
+  //
+  // Set on Kafka: each rule gives a user name a permission on a schema
+  // registry resource. Empty on other engines.
+  schemaRegistryAcls() []ovhcloud.cloud.project.database.schemaRegistryAcl
 }
 
 // Managed database user
 //
 // A user of a managed database service with its `status` and the access it
 // holds: `roles` on PostgreSQL, MongoDB and ClickHouse, the `acl` fields on
-// Redis and Valkey, `indexAcls` on OpenSearch and `group` on M3DB. Use it to
+// Redis and Valkey, `indexAcls` on OpenSearch, `group` on M3DB, and
+// `topicAcls` and `schemaRegistryAcls` on Kafka. Use it to
 // find users with broad access, for example a Valkey user whose
 // `aclCategories` contain `+@all`.
 private ovhcloud.cloud.project.database.user @defaults("username status") {
@@ -1192,6 +1215,59 @@ private ovhcloud.cloud.project.database.user @defaults("username status") {
   // `permission`, for example `admin`, `read` or `deny`. Empty on other
   // engines.
   indexAcls []dict
+  // Topic access rules that name the user
+  //
+  // The `topicAcls` of the service whose `username` equals the `username` of
+  // the user. Empty on engines other than Kafka.
+  topicAcls() []ovhcloud.cloud.project.database.topicAcl
+  // Schema registry access rules that name the user
+  //
+  // The `schemaRegistryAcls` of the service whose `username` equals the
+  // `username` of the user. Empty on engines other than Kafka.
+  schemaRegistryAcls() []ovhcloud.cloud.project.database.schemaRegistryAcl
+}
+
+// Kafka topic access rule
+//
+// An access rule of a managed Kafka service: the `permission` that the user
+// name in `username` holds on the topic in `topic`. Use it to list which
+// user name holds which permission on which topic, for example
+// `databases.where(engine == "kafka") { topicAcls { username topic permission } }`.
+private ovhcloud.cloud.project.database.topicAcl @defaults("username topic permission") {
+  // Rule identifier
+  id string
+  // Topic the rule applies to
+  topic string
+  // Permission the rule gives on the topic
+  permission string
+  // User name the rule applies to
+  username string
+  // User of the service the rule applies to
+  //
+  // The user of the service whose `username` equals the `username` of the
+  // rule. Null when the service has no user with that name.
+  user() ovhcloud.cloud.project.database.user
+}
+
+// Kafka schema registry access rule
+//
+// An access rule of the schema registry of a managed Kafka service: the
+// `permission` that the user name in `username` holds on the schema registry
+// resource in `resource`.
+private ovhcloud.cloud.project.database.schemaRegistryAcl @defaults("username resource permission") {
+  // Rule identifier
+  id string
+  // Schema registry resource the rule applies to
+  resource string
+  // Permission the rule gives on the resource
+  permission string
+  // User name the rule applies to
+  username string
+  // User of the service the rule applies to
+  //
+  // The user of the service whose `username` equals the `username` of the
+  // rule. Null when the service has no user with that name.
+  user() ovhcloud.cloud.project.database.user
 }
 
 // Public Cloud block storage volume
