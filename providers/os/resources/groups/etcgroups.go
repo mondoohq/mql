@@ -41,8 +41,11 @@ func ParseEtcGroup(input io.Reader) ([]*Group, error) {
 			continue
 		}
 
+		// name:passwd:gid:members. FreeBSD's getent leaves out the members
+		// field, colon included, for a group without members ("daemon:*:1"),
+		// where /etc/group and glibc's getent end in a colon ("daemon:x:1:").
 		m := strings.Split(line, ":")
-		if len(m) >= 4 {
+		if len(m) >= 3 {
 			// parse gid
 			gid, err := strconv.ParseInt(m[2], 10, 0)
 			if err != nil {
@@ -54,7 +57,7 @@ func ParseEtcGroup(input io.Reader) ([]*Group, error) {
 
 			// extract usernames
 			members := []string{}
-			if len(m[3]) > 0 {
+			if len(m) >= 4 && len(m[3]) > 0 {
 				members = strings.Split(m[3], ",")
 			}
 
