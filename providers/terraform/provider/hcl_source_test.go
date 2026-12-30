@@ -366,6 +366,14 @@ func TestHclSource_StateAndPlanScans(t *testing.T) {
 					require.NoError(t, err)
 					require.Empty(t, calls.Error)
 					assert.Len(t, calls.Data.Array, 1, "the root module as the configuration scan builds it, with its module call")
+					// The states of the root module are on the state assets;
+					// the configuration's provider holds none of them.
+					for _, field := range []string{"states", "plans"} {
+						inverse, err := hclSrv.GetData(&plugin.DataReq{Connection: hcl.Id, Resource: rm.MqlName(), ResourceId: rm.MqlID(), Field: field})
+						require.NoError(t, err)
+						require.Empty(t, inverse.Error)
+						assert.Nil(t, inverse.Data.RawData().Value, field)
+					}
 
 					require.Len(t, res.Asset.Relationships, 1)
 					rel := res.Asset.Relationships[0]

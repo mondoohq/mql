@@ -220,6 +220,26 @@ terraform.rootModule @defaults("dir") @maturity("experimental") {
   moduleCalls() []terraform.moduleCall
   // Resource and data blocks the root module applies, its own and those of its local modules, to any depth
   blocks() []terraform.rootModule.block
+  // States applied from the root module
+  //
+  // Experimental: may change. The `terraform.state` of each state asset whose
+  // `hclRootModule` is this root module, read from the relationship that
+  // state asset stores. The records are on the state assets, so the list
+  // holds the ones that can be reached: the state the query came from, as in
+  // `terraform.state.hclRootModule.states`, and the state assets of a
+  // recording. Null where none can be reached, for example on a scan of the
+  // configuration alone.
+  states() @maturity("experimental") []terraform.state
+  // Plans created from the root module
+  //
+  // Experimental: may change. The `terraform.plan` of each plan asset whose
+  // `hclRootModule` is this root module, read from the relationship that plan
+  // asset stores. The records are on the plan assets, so the list holds the
+  // ones that can be reached: the plan the query came from, as in
+  // `terraform.plan.hclRootModule.plans`, and the plan assets of a recording.
+  // Null where none can be reached, for example on a scan of the
+  // configuration alone.
+  plans() @maturity("experimental") []terraform.plan
 }
 
 // Terraform module call within a root module
