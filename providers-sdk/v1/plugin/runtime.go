@@ -213,6 +213,12 @@ func (x *TValue[T]) ToDataRes(typ types.Type) *DataRes {
 		return &DataRes{}
 	}
 	if x.IsNull() {
+		if related, ok := errors.AsType[*relatedSourcesErr](x.Error); ok {
+			return &DataRes{
+				Data:           &llx.Primitive{Type: string(types.Nil)},
+				RelatedSources: related.sourceType,
+			}
+		}
 		if x.Error != nil {
 			return &DataRes{
 				Error:       x.Error.Error(),

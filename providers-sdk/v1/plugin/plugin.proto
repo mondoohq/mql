@@ -93,6 +93,12 @@ message DataRes {
   // The data is incomplete: these parts could not be read (ADR 046 §8). The
   // field is set, not failed; error stays empty.
   repeated mql.llx.CoverageGap coverage_gaps = 5;
+  // The field is answered by the host, not by data: with the resources of
+  // this type, on other assets, whose stored relationship points at the
+  // resource the field was read on (ADR 030, ADR 031). Only the host can read
+  // those records. data is null, which is what a host that predates this
+  // answers.
+  string related_sources = 6;
 }
 
 message CollectRes {

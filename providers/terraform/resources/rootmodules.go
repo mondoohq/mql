@@ -343,16 +343,14 @@ func newMqlTerraformModule(runtime *plugin.Runtime, record connection.Record) (*
 }
 
 // The states and plans of a root module are on other assets, and the
-// relationships that tie them to it are stored there. The runtime answers
-// these fields from those records where it can reach them; this asset holds
-// none of them, so here the answer is null.
+// relationships that tie them to it are stored there. Only the runtime can
+// read those records, so these fields ask it for the states and plans whose
+// relationship points at this root module.
 
 func (r *mqlTerraformRootModule) states() ([]any, error) {
-	r.States.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return plugin.RelatedSources(&r.States, connection.StateResourceType)
 }
 
 func (r *mqlTerraformRootModule) plans() ([]any, error) {
-	r.Plans.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return plugin.RelatedSources(&r.Plans, connection.PlanResourceType)
 }

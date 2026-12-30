@@ -12,7 +12,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/recording"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
-	"go.mondoo.com/mql/types"
 )
 
 // A resource on another asset (ADR 030, ADR 031).
@@ -294,21 +293,19 @@ func (p *relatedRuntime) WithContext(ctx context.Context) llx.Runtime {
 // The other end of a relationship.
 //
 // Each pair of resource types carries at most one relationship, so the pair
-// identifies it. A field of the resource a relationship points at, typed as a
-// list of the resource type the relationship starts from, is that
-// relationship read from the other end: the resources of that type, on other
-// assets, whose stored relationship points at this resource. Nothing is
-// stored for it, and nothing in the schema ties it to the forward field.
+// identifies it. A field of the resource a relationship points at can list the
+// resources of the type the relationship starts from, on other assets, whose
+// stored relationship points at this resource. Nothing is stored for it, and
+// nothing in the schema ties it to the forward field: the field's provider
+// says, in its implementation, that the field is this list
+// (plugin.RelatedSources), and names the type it starts from.
 //
 // Only the runtime can answer it, because the records are on the other
-// assets, and only where those records are reachable:
+// assets, and only from the records it can reach:
 //
 //   - the assets that reached this one, through the chain of runtimes that
 //     resolved into it;
 //   - the assets of the recording.
-//
-// Where no record that points at this resource is reachable, the field is
-// left to this asset's provider.
 
 // relatedSource is one resource on another asset whose relationship points at
 // a resource of this asset.
@@ -318,46 +315,26 @@ type relatedSource struct {
 	runtime *relatedRuntime
 }
 
-// relatedSources answers a field typed as a list of resources with the
-// resources of that type on other assets whose stored relationship points at
-// the resource the field is read on. It reports false when the field is not
-// such a list, or when no reachable record points at the resource.
-func (r *Runtime) relatedSources(ctx context.Context, resource llx.Resource, field string) (any, bool) {
-	// Most field reads happen where no other asset is reachable at all, and
-	// those pay for nothing but this check.
+// relatedSources answers a field whose provider asked for the resources of
+// type source, on other assets, whose stored relationship points at the
+// resource the field is read on. It is null where no other asset's records
+// are reachable, an empty list where they are and none points here, and the
+// list of those resources otherwise, each bound to its asset's runtime.
+func (r *Runtime) relatedSources(ctx context.Context, resource llx.Resource, source string) any {
 	if !r.reachesOtherAssets() {
-		return nil, false
-	}
-	schema := r.Schema()
-	if schema == nil {
-		return nil, false
-	}
-	info := schema.Lookup(resource.MqlName())
-	if info == nil {
-		return nil, false
-	}
-	f := info.Fields[field]
-	if f == nil {
-		return nil, false
-	}
-	typ := types.Type(f.Type)
-	if len(typ) < 2 || !typ.IsArray() || !typ.Child().IsResource() {
-		return nil, false
+		return nil
 	}
 	self := r.asset()
 	if self == nil {
-		return nil, false
+		return nil
 	}
 
-	sources := r.sourcesPointingAt(ctx, typ.Child().ResourceName(), resource.MqlName(), resource.MqlID(), self)
-	if len(sources) == 0 {
-		return nil, false
-	}
+	sources := r.sourcesPointingAt(ctx, source, resource.MqlName(), resource.MqlID(), self)
 	res := make([]any, len(sources))
 	for i, src := range sources {
-		res[i] = llx.BindResource(&llx.MockResource{Name: typ.Child().ResourceName(), ID: src.id}, src.runtime)
+		res[i] = llx.BindResource(&llx.MockResource{Name: source, ID: src.id}, src.runtime)
 	}
-	return res, true
+	return res
 }
 
 // reachesOtherAssets reports whether the records of any other asset can be

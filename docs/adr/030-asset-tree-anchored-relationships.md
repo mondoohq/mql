@@ -272,14 +272,48 @@ source follows the same edge.
 **One edge per pair of resource types.** Each pair of resource types, the one
 on the source and the one on the target, carries at most one edge, so the pair
 of types identifies the relationship and nothing needs a relationship name.
-The inverse of a forward field is a field of the target resource, declared by
-hand where it is needed, typed as a list of the source resource
-(`terraform.rootModule.states`), and answered by reading the same stored
-record from the other end: which resources of the source type point at this
-resource. Nothing is stored for it and nothing in the schema ties the two
-fields together. It can be answered only where the records of the source
-assets are reachable; a scan of the configuration asset alone does not hold
-them. It is not built yet.
+
+**The inverse is the same record read from the other end.** The inverse of a
+forward field is a field of the target resource, declared by hand where it is
+needed and typed as a list of the source resource:
+
+```
+states() @maturity("experimental") []terraform.state
+```
+
+It lists the resources of the source type, on other assets, whose stored edge
+points at this resource. Nothing is stored for it, and nothing in the schema
+marks it or ties the two fields together: the field stays a plain list.
+
+**The provider says which field is an inverse, in its implementation.** A type
+alone does not say it: one type can appear in several fields, on several
+call chains, that mean different things, so a rule such as "a field of type
+`[]R` on `T` is the edge from `R` to `T` read backwards" is not stable. The
+field's implementation asks for the inverse by naming the source type, and
+the pair of types (the one it names, the one the field is read on) identifies
+the edge:
+
+```go
+func (r *mqlTerraformRootModule) states() ([]any, error) {
+	return plugin.RelatedSources(&r.States, "terraform.state")
+}
+```
+
+The records are on the source assets, which the provider of the target asset
+cannot see, so the engine answers it (ADR 031, point 5c), from the records it
+can reach, with three values that mean different things:
+
+- **null** where no other asset's records are reachable at all, for example
+  on a scan of the configuration alone: whether anything points here is not
+  known.
+- **an empty list** where records are reachable and none points at this
+  resource.
+- **the list** of the source resources otherwise, each answered on its own
+  asset.
+
+For a recording that holds a configuration asset with the root modules
+`live/prod` and `live/dev` and two state assets tied to `live/prod`,
+`live/prod`'s `states` lists two states and `live/dev`'s is `[]`.
 
 The value is a type and an id. How to reach the other asset is asked for at
 connect time and never stored, as ADR 031 decided for `asset<root>`. No
@@ -355,6 +389,19 @@ per value, so a marker in the type adds tooling work (docs, schema diff,
 Rejected for the forward field: the provider already knows the target, and
 the field would change meaning when an edge appears.
 
+Rejected for the inverse as well, in the form "a field of type `[]R` on `T` is
+answered from the edges that start from `R` and point at `T`". A type is used
+across call chains that mean different things, so the rule is not stable: a
+second field of the same type on the same resource would be taken for the
+inverse. The provider names the source type in the field's implementation
+instead.
+
+### H. An annotation in the schema that marks the inverse or pairs it with the forward field
+
+Rejected: the pair of types already identifies the edge, and the field's
+implementation already says what the field is. A mark adds tooling work and
+says nothing execution needs.
+
 ### G. The provider answers with an `asset` value in a resource-typed field
 
 Rejected: the generated field types are resources, and the wire type would
@@ -382,7 +429,11 @@ disagree with the schema.
   `plugin.Runtime.FindResource` (ADR 031, point 5c).
 - An engine that predates reading the edge treats the reference as a resource
   of the carrying asset, and reading a field of it fails with "resource ...
-  doesn't exist". The fields that use it are experimental.
+  doesn't exist". The fields that use it are experimental. Such an engine
+  reads an inverse field as null.
+- An inverse field answers only from records the engine can reach. On a scan
+  of the target asset alone it is null, however many source assets point at
+  it elsewhere.
 
 ## Follow-Ups
 
