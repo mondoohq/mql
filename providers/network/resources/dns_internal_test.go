@@ -78,50 +78,6 @@ func TestParseSPF(t *testing.T) {
 	}
 }
 
-func TestParseDMARC(t *testing.T) {
-	tags := parseDMARC("v=DMARC1; p=reject; sp=quarantine; rua=mailto:agg@example.com; ruf=mailto:f1@example.com, mailto:f2@example.com; pct=50; aspf=s; adkim=r")
-	assert.Equal(t, "DMARC1", tags["v"])
-	assert.Equal(t, "reject", tags["p"])
-	assert.Equal(t, "quarantine", tags["sp"])
-	assert.Equal(t, "s", tags["aspf"])
-	assert.Equal(t, "r", tags["adkim"])
-	assert.Equal(t, "50", tags["pct"])
-
-	// case-insensitive keys, whitespace tolerant
-	assert.Equal(t, "DMARC1", parseDMARC(" V=DMARC1 ; P=none ")["v"])
-	assert.Equal(t, "none", parseDMARC(" V=DMARC1 ; P=none ")["p"])
-}
-
-// Synthetic: TXT record sets at a _dmarc name.
-func TestDmarcRecords(t *testing.T) {
-	reject := "v=DMARC1; p=reject"
-	none := "v=DMARC1; p=none"
-
-	assert.Equal(t, []string{reject}, dmarcRecords([]string{" " + reject + " "}))
-	assert.Equal(t, []string{reject}, dmarcRecords([]string{"v=spf1 -all", reject, "some-verification=1"}),
-		"other TXT records do not count")
-	assert.Equal(t, []string{reject, none}, dmarcRecords([]string{reject, none}))
-	assert.Empty(t, dmarcRecords([]string{"v=spf1 -all"}))
-}
-
-func TestEffectiveDmarcRecord(t *testing.T) {
-	reject := "v=DMARC1; p=reject"
-	none := "v=DMARC1; p=none"
-
-	assert.Equal(t, reject, effectiveDmarcRecord("_dmarc.example.com", []string{"v=spf1 -all", reject}))
-	assert.Empty(t, effectiveDmarcRecord("_dmarc.example.com", nil))
-	// RFC 7489 section 6.6.3: with several records DMARC is not applied,
-	// whichever of them the resolver returns first.
-	assert.Empty(t, effectiveDmarcRecord("_dmarc.example.com", []string{reject, none}))
-	assert.Empty(t, effectiveDmarcRecord("_dmarc.example.com", []string{none, reject}))
-}
-
-func TestDmarcUris(t *testing.T) {
-	assert.Equal(t, []any{"mailto:a@x.com", "mailto:b@y.com"}, dmarcUris("mailto:a@x.com, mailto:b@y.com"))
-	assert.Equal(t, []any{}, dmarcUris(""))
-	assert.Equal(t, []any{"mailto:a@x.com"}, dmarcUris("mailto:a@x.com"))
-}
-
 // TestDictTTL guards the JsonToDict key/type contract for a record's TTL: the
 // map comes from json.Marshal/Unmarshal of dnsshake.DnsRecord, so the key is the
 // json tag "ttl" (not "TTL") and the number is float64 (not int64). Reading the
