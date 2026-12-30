@@ -10,9 +10,17 @@ import (
 )
 
 var Config = plugin.Provider{
-	Name:            "{{ .ProviderID }}",
-	ID:              "go.mondoo.com/mql/providers/{{ .ProviderID }}",
-	Version:         "{{ .Version }}",
+	Name: "{{ .ProviderID }}",
+	// The resource that roots the tree of an asset this provider connects.
+	Root:    "{{ .ProviderID }}",
+	ID:      "go.mondoo.com/mql/providers/{{ .ProviderID }}",
+	Version: "{{ .Version }}",
+	// The providers this one uses. Every root carries `asset`, which core
+	// owns. A provider whose resource this one references gets an entry
+	// here and an `import` line in the .lr file.
+	Requires: []plugin.ProviderDep{
+		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
+	},
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Connectors: []plugin.Connector{
 		{
