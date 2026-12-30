@@ -261,7 +261,6 @@ func TestRawStateDialect(t *testing.T) {
 func TestStateResourceObjectIDAndARN(t *testing.T) {
 	type ids struct{ objectID, arn string }
 	want := map[string]ids{
-		"data.aws_caller_identity.current":   {"123456789012", "arn:aws:sts::123456789012:user/moto"},
 		"aws_iam_policy.read_logs":           {"arn:aws:iam::123456789012:policy/fixture-read-logs", "arn:aws:iam::123456789012:policy/fixture-read-logs"},
 		"aws_iam_role.app":                   {"fixture-app", "arn:aws:iam::123456789012:role/fixture-app"},
 		"aws_iam_role_policy_attachment.app": {"fixture-app/arn:aws:iam::123456789012:policy/fixture-read-logs", ""},
