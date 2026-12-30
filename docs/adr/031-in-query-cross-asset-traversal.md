@@ -666,6 +666,10 @@ itself `asset<…>` resolves through the *target* runtime's own resolver.
    The imperative entry point for Go callers is `Runtime.RuntimeForAsset`, the
    same implementation the anchor path uses with the anchor step replaced by a
    caller-supplied asset. **Landed.**
+
+   A field that returns a *resource* on another asset, rather than its root,
+   reaches it over this same path through the relationship stored on the
+   source asset: [ADR-202612301127](ADR-202612301127-resource-on-another-asset.md).
 9. **Namespace migration + other providers.** Roots for the remaining providers,
    `os`'s deprecated fields removed in v15, global names retired, `RootedNamespace`
    becomes the default.

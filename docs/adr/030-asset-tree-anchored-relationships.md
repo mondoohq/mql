@@ -218,7 +218,12 @@ record carried by the discovered asset (the old side, until v15)
 `resource_type` and `resource_id` keep their old meaning: the anchor on the
 other asset, which there is the source.
 
-How such an edge is written and read in MQL is not settled here.
+How such an edge is read in MQL is decided in
+[ADR-202612301127](ADR-202612301127-resource-on-another-asset.md): a field
+of the resource on the source, typed as the resource on the target, returns
+that resource, and its fields are answered on the target asset. An
+`asset<root>` value anchored on the resource on the source follows the same
+edge.
 
 ### Scope of the first implementation slice
 
@@ -301,8 +306,9 @@ rather than relying on parsing.
   and no rule covers the from fields. A source-side edge sets the from fields
   and may leave the target's resource empty, so it fails today. Change the
   rules with the producers, and keep accepting a record on the discovered
-  asset until v15. The readers to change with it: `recordedTargetForAnchor`
-  in `providers/asset_resolver.go` (take the source's edge first).
+  asset until v15. Resolving an `asset<root>` value takes the source's edge
+  first since ADR-202612301127 (`runtimeForAnchor` in
+  `providers/asset_resolver.go`).
 - **Discovery gating** for `mcp-servers`: off by default and under `auto`, on only
   when explicitly targeted or under `all`. In the `os` provider the default set lives
   in `providers/os/config/config.go` and each resolver block gates on
