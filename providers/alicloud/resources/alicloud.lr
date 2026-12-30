@@ -3107,6 +3107,11 @@ alicloud.oss {
   // own blockPublicAccess while this is off. Null when the account has no
   // block public access configuration.
   blockPublicAccess() bool
+  // Access points of the account in the scanned regions
+  //
+  // Collected region by region. A region that refuses the listing or has no
+  // Object Storage Service endpoint is left out.
+  accessPoints() []alicloud.oss.accessPoint
 }
 
 // Object Storage Service bucket
@@ -3318,6 +3323,8 @@ alicloud.oss.bucket {
   // previous versions and unfinished multipart uploads are kept until someone
   // deletes them.
   lifecycleRules() []alicloud.oss.bucket.lifecycleRule
+  // Access points configured for the bucket
+  accessPoints() []alicloud.oss.accessPoint
 }
 
 // OSS bucket lifecycle rule
@@ -3455,6 +3462,95 @@ alicloud.oss.bucket.replicationRule @defaults("id targetBucket targetLocation st
   //
   // Empty when the destination objects are not encrypted with a customer key.
   replicaKmsKeyId string
+}
+
+// Object Storage Service access point
+//
+// An access point configured for a bucket. Reports the alias, status and
+// network origin of the access point, the VPC a `vpc` origin names, the block
+// public access setting, and the access point policy with its statements,
+// its wildcard grants and the principals outside the account. Use it to find
+// access points with an `internet` network origin whose policy grants access
+// to a wildcard principal or to another account, for example
+// `alicloud.oss.accessPoints.where(networkOrigin == "internet" && hasWildcardPolicy)`.
+alicloud.oss.accessPoint @defaults("name region networkOrigin status") {
+  // Name of the access point
+  name string
+  // Region ID of the access point, for example cn-hangzhou
+  //
+  // The region of the bucket the access point is configured for. When that
+  // bucket is not among buckets of alicloud.oss, the region whose endpoint
+  // listed the access point.
+  region string
+  // Alias of the access point
+  alias string
+  // Status of the access point
+  status string
+  // Network origin of the access point
+  //
+  // Values include `vpc` and `internet`. With `vpc` only the VPC in vpc can
+  // use the access point. With `internet` its public and internal endpoints
+  // can be used.
+  networkOrigin string
+  // VPC named by the VPC configuration of the access point
+  //
+  // Looked up among the VPC networks of the access point's region. Null when
+  // the access point carries no VPC ID.
+  vpc() alicloud.vpc.network
+  // Bucket the access point is configured for
+  bucket() alicloud.oss.bucket
+  // ID of the account the access point belongs to
+  accountId string
+  // ARN of the access point
+  arn() string
+  // Time the access point was created
+  //
+  // Null when the access point details carry no creation time, or one that is
+  // not a Unix timestamp.
+  createdAt() time
+  // Public endpoint of the access point
+  publicEndpoint() string
+  // Internal endpoint of the access point
+  internalEndpoint() string
+  // Whether block public access is enabled for the access point
+  //
+  // Null when the access point details carry no block public access
+  // configuration.
+  blockPublicAccess() bool
+  // Access point policy document
+  //
+  // The raw JSON policy of the access point. Empty when no policy is
+  // attached.
+  policy() string
+  // Statements of the access point policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no policy is
+  // attached.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the access point policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition leaves the statement counted, and Deny statements are not
+  // evaluated. Only the policy document is read: networkOrigin,
+  // blockPublicAccess and the policy of the bucket are not weighed. Null when
+  // no policy is attached.
+  hasWildcardPolicy() bool
+  // Principals outside the account that the access point policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in accountId, sorted. A principal belongs to
+  // that account when it is the account ID itself, when it is a name of the
+  // form `acs:<service>:<region>:<account>:<relative-id>` (or the same with
+  // an `arn` prefix) that carries the account ID as its account, or when it
+  // is the bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no policy is attached or accountId is unknown.
+  externalPrincipals() []string
 }
 
 // Server Load Balancer

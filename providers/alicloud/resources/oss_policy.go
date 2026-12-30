@@ -193,11 +193,16 @@ func ramUserIDs(runtime *plugin.Runtime) (map[string]struct{}, error) {
 	return res, nil
 }
 
-// readPolicyStatements decodes the bucket policy. attached is false when the
-// bucket has no policy, read is false when the policy could not be read. Both
-// are answers a derived field must not turn into a verdict on the policy.
+// readPolicyStatements decodes the bucket policy.
 func (a *mqlAlicloudOssBucket) readPolicyStatements() (statements []policyStatement, attached, read bool, err error) {
-	policy := a.GetPolicy()
+	return ossReadPolicyStatements(a.GetPolicy())
+}
+
+// ossReadPolicyStatements decodes the policy document of a bucket or of an
+// access point. attached is false when there is no policy, read is false when
+// the policy could not be read. Both are answers a derived field must not turn
+// into a verdict on the policy.
+func ossReadPolicyStatements(policy *plugin.TValue[string]) (statements []policyStatement, attached, read bool, err error) {
 	if policy.Error != nil {
 		return nil, false, false, policy.Error
 	}
