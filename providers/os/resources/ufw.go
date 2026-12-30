@@ -25,8 +25,11 @@ const (
 // ufwRulesDirs are where ufw keeps user.rules and user6.rules, the rules added
 // with the ufw command. Debian and Ubuntu build ufw with its state in /etc/ufw;
 // the Fedora and EPEL packages keep it in /var/lib/ufw and ship no rules files
-// in /etc/ufw.
-var ufwRulesDirs = []string{"/etc/ufw", "/var/lib/ufw"}
+// in /etc/ufw. ufw 0.34 on Ubuntu 14.04 keeps them in /lib/ufw. That comes last,
+// because a system upgraded from there can still have its old files in /lib/ufw
+// while ufw reads /etc/ufw. state_dir in ufw's common.py does not tell the two
+// apart: Ubuntu 24.04 also sets it to /lib/ufw.
+var ufwRulesDirs = []string{"/etc/ufw", "/var/lib/ufw", "/lib/ufw"}
 
 type mqlUfwInternal struct {
 	fetched          bool
@@ -401,17 +404,17 @@ func (u *mqlUfw) rules() ([]any, error) {
 	return rules, nil
 }
 
-// ufwRulesFile returns the first of ufwRulesDirs that holds the named rules
-// file, or "" when none does.
-func ufwRulesFile(afs afero.Afero, name string) (string, error) {
+// ufwRulesDir returns the first of ufwRulesDirs that holds a rules file, or ""
+// when none does. ufw keeps both files in one directory, so a file missing
+// there is never taken from another one, where it would be a leftover.
+func ufwRulesDir(afs afero.Afero) (string, error) {
 	for _, dir := range ufwRulesDirs {
-		p := dir + "/" + name
-		ok, err := afs.Exists(p)
+		p, err := ufwFirstExisting(afs, []string{dir + "/user.rules", dir + "/user6.rules"})
 		if err != nil {
 			return "", err
 		}
-		if ok {
-			return p, nil
+		if p != "" {
+			return dir, nil
 		}
 	}
 	return "", nil
@@ -420,20 +423,21 @@ func ufwRulesFile(afs afero.Afero, name string) (string, error) {
 // readUfwRules parses the IPv4 rules, then the IPv6 rules, numbered in that
 // order.
 func readUfwRules(afs afero.Afero) ([]ufwParsedRule, error) {
+	dir, err := ufwRulesDir(afs)
+	if err != nil || dir == "" {
+		return nil, err
+	}
+
 	var rules []ufwParsedRule
 	num := int64(1)
 	for _, f := range []struct {
 		name string
 		ipv6 bool
 	}{{"user.rules", false}, {"user6.rules", true}} {
-		p, err := ufwRulesFile(afs, f.name)
-		if err != nil {
-			return nil, err
-		}
-		if p == "" {
+		data, err := afs.ReadFile(dir + "/" + f.name)
+		if os.IsNotExist(err) {
 			continue
 		}
-		data, err := afs.ReadFile(p)
 		if err != nil {
 			return nil, err
 		}

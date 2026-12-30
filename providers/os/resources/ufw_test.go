@@ -387,6 +387,58 @@ func TestReadUfwRules(t *testing.T) {
 		assert.False(t, rules[0].ipv6)
 	})
 
+	oldV4, err := os.ReadFile("testdata/ufw/ubuntu1404/user.rules")
+	require.NoError(t, err)
+	oldV6, err := os.ReadFile("testdata/ufw/ubuntu1404/user6.rules")
+	require.NoError(t, err)
+
+	// Measured: Ubuntu 14.04 ufw 0.34~rc-0ubuntu2 (container), 2026-12-30.
+	// `ufw show added` lists:
+	//   ufw allow 22/tcp
+	//   ufw deny from 192.0.2.0/24 to any port 3306 proto tcp
+	//   ufw limit 2222/tcp
+	//   ufw route allow in on eth0 out on eth1 to any port 80 proto tcp
+	t.Run("ubuntu 14.04 keeps user rules in /lib/ufw", func(t *testing.T) {
+		rules, err := readUfwRules(newFs(map[string][]byte{
+			"/lib/ufw/user.rules":  oldV4,
+			"/lib/ufw/user6.rules": oldV6,
+		}))
+		require.NoError(t, err)
+		require.Len(t, rules, 4)
+		assert.Equal(t, []string{"ALLOW", "DENY", "LIMIT", "ALLOW"},
+			[]string{rules[0].action, rules[1].action, rules[2].action, rules[3].action})
+		assert.Equal(t, []string{"22", "3306", "2222", "80"},
+			[]string{rules[0].port, rules[1].port, rules[2].port, rules[3].port})
+		assert.Equal(t, "192.0.2.0/24", rules[1].from)
+		assert.Equal(t, "FWD", rules[3].direction)
+	})
+
+	// Synthetic: files left in /lib/ufw on a system whose ufw reads /etc/ufw;
+	// no target showed this.
+	t.Run("leftovers in /lib/ufw are not read", func(t *testing.T) {
+		current := []byte("### tuple ### deny tcp 23 0.0.0.0/0 any 0.0.0.0/0 in\n")
+		leftover := []byte("### tuple ### allow tcp 99 ::/0 any ::/0 in\n")
+		for name, files := range map[string]map[string][]byte{
+			"both files in /etc/ufw": {
+				"/etc/ufw/user.rules": current, "/etc/ufw/user6.rules": oldV6,
+				"/lib/ufw/user.rules": oldV4, "/lib/ufw/user6.rules": leftover,
+			},
+			"no user6.rules in /etc/ufw": {
+				"/etc/ufw/user.rules": current,
+				"/lib/ufw/user.rules": oldV4, "/lib/ufw/user6.rules": leftover,
+			},
+			"rules in /var/lib/ufw": {
+				"/var/lib/ufw/user.rules": current,
+				"/lib/ufw/user.rules":     oldV4, "/lib/ufw/user6.rules": leftover,
+			},
+		} {
+			rules, err := readUfwRules(newFs(files))
+			require.NoError(t, err, name)
+			require.Len(t, rules, 1, name)
+			assert.Equal(t, "23", rules[0].port, name)
+		}
+	})
+
 	t.Run("no rules files", func(t *testing.T) {
 		rules, err := readUfwRules(newFs(nil))
 		require.NoError(t, err)
