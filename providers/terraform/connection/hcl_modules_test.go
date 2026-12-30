@@ -408,15 +408,31 @@ func TestIsRootModuleDir(t *testing.T) {
 		assert.Equal(t, []string{"examples/basic", "modules/unused"}, rootDirs(conn))
 	})
 
-	t.Run("a called directory with a backend is a root", func(t *testing.T) {
-		// Synthetic: a stack that is applied on its own and also called.
+	// Synthetic: a stack that is applied on its own and also called, saying
+	// where its state is stored with each of the three blocks that do.
+	for name, block := range map[string]string{
+		"backend":     "backend \"local\" {}",
+		"cloud":       "cloud {\n    organization = \"example\"\n  }",
+		"state_store": "state_store \"local\" {}",
+	} {
+		t.Run("a called directory with a "+name+" block is a root", func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "main.tf"), "module \"stack\" {\n  source = \"./stack\"\n}\n")
+			writeFile(t, filepath.Join(dir, "stack", "main.tf"), "terraform {\n  "+block+"\n}\nresource \"null_resource\" \"s\" {}\n")
+			conn := newRootModulesConnection(t, dir, DialectTerraform)
+			assert.Equal(t, []string{".", "stack"}, rootDirs(conn))
+			assert.Equal(t, []string{"null_resource.s"}, blockAddresses(rootByDir(t, conn, "stack")))
+			assert.Equal(t, []string{"module.stack.null_resource.s"}, blockAddresses(rootByDir(t, conn, ".")))
+		})
+	}
+
+	t.Run("a called directory with only required_providers is not a root", func(t *testing.T) {
+		// Synthetic: a terraform block that does not say where state is stored.
 		dir := t.TempDir()
 		writeFile(t, filepath.Join(dir, "main.tf"), "module \"stack\" {\n  source = \"./stack\"\n}\n")
-		writeFile(t, filepath.Join(dir, "stack", "main.tf"), "terraform {\n  backend \"local\" {}\n}\nresource \"null_resource\" \"s\" {}\n")
+		writeFile(t, filepath.Join(dir, "stack", "main.tf"), "terraform {\n  required_providers {}\n}\nresource \"null_resource\" \"s\" {}\n")
 		conn := newRootModulesConnection(t, dir, DialectTerraform)
-		assert.Equal(t, []string{".", "stack"}, rootDirs(conn))
-		assert.Equal(t, []string{"null_resource.s"}, blockAddresses(rootByDir(t, conn, "stack")))
-		assert.Equal(t, []string{"module.stack.null_resource.s"}, blockAddresses(rootByDir(t, conn, ".")))
+		assert.Equal(t, []string{"."}, rootDirs(conn))
 	})
 
 	t.Run("the scanned directory, called by nothing, is the only root", func(t *testing.T) {
