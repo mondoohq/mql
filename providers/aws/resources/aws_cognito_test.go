@@ -198,3 +198,42 @@ func TestCognitoUserPoolAdminCreateUserOnly(t *testing.T) {
 		return p.GetAdminCreateUserOnly()
 	})
 }
+
+func TestCognitoUserPoolClientDefaults(t *testing.T) {
+	// Measured: an app client created with the service defaults, us-west-2,
+	// 2026-12-30. DescribeUserPoolClient returns no AccessTokenValidity or
+	// IdTokenValidity and an empty TokenValidityUnits object.
+	// The client and pool ids are placeholders.
+	res, err := newMqlAwsCognitoUserPoolClient(testRuntime(), "us-west-2", &cognitoidentityprovidertypes.UserPoolClientType{
+		ClientId:             aws.String("exampleclientid0000000000"),
+		UserPoolId:           aws.String("us-west-2_EXAMPLE01"),
+		RefreshTokenValidity: 30,
+		AuthSessionValidity:  aws.Int32(3),
+		TokenValidityUnits:   &cognitoidentityprovidertypes.TokenValidityUnitsType{},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+	client := res.(*mqlAwsCognitoUserPoolClient)
+	assert.True(t, client.AccessTokenValidity.IsNull(), "an unset validity reads null, not 0")
+	assert.True(t, client.IdTokenValidity.IsNull())
+	assert.True(t, client.ValidityUnits.IsNull(), "an empty units object is no units")
+	assert.Empty(t, client.TokenValidityUnits.Data)
+	assert.Equal(t, int64(3), client.AuthSessionValidity.Data)
+	assert.Equal(t, int64(30), client.RefreshTokenValidity.Data)
+
+	// Synthetic: a client that sets one unit and a validity; no target showed this.
+	res, err = newMqlAwsCognitoUserPoolClient(testRuntime(), "us-west-2", &cognitoidentityprovidertypes.UserPoolClientType{
+		ClientId:            aws.String("client2"),
+		UserPoolId:          aws.String("us-west-2_EXAMPLE01"),
+		AccessTokenValidity: aws.Int32(15),
+		TokenValidityUnits:  &cognitoidentityprovidertypes.TokenValidityUnitsType{AccessToken: cognitoidentityprovidertypes.TimeUnitsTypeMinutes},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+	client = res.(*mqlAwsCognitoUserPoolClient)
+	assert.Equal(t, int64(15), client.AccessTokenValidity.Data)
+	assert.False(t, client.ValidityUnits.IsNull())
+	assert.True(t, client.AuthSessionValidity.IsNull())
+}

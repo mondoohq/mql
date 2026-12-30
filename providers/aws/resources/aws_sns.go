@@ -628,7 +628,9 @@ const (
 // parseSnsDeliveryStatusLogging groups the feedback attributes of a topic by
 // protocol, sorted by protocol name. The protocol is read from the attribute
 // name rather than from a fixed list, so one SNS adds later is not dropped. A
-// protocol whose attributes are all empty is left out.
+// protocol whose attributes are all empty is left out, and so is one that has
+// no feedback role and a sample rate of 0: SNS returns that rate for every
+// protocol of a topic that logs nothing.
 func parseSnsDeliveryStatusLogging(atts map[string]string) ([]snsDeliveryStatusLogging, error) {
 	byProtocol := map[string]*snsDeliveryStatusLogging{}
 	entry := func(prefix string) *snsDeliveryStatusLogging {
@@ -657,6 +659,9 @@ func parseSnsDeliveryStatusLogging(atts map[string]string) ([]snsDeliveryStatusL
 
 	res := make([]snsDeliveryStatusLogging, 0, len(byProtocol))
 	for _, e := range byProtocol {
+		if e.successRoleArn == "" && e.failureRoleArn == "" && (e.successSampleRate == nil || *e.successSampleRate == 0) {
+			continue
+		}
 		res = append(res, *e)
 	}
 	sort.Slice(res, func(i, j int) bool { return res[i].protocol < res[j].protocol })
