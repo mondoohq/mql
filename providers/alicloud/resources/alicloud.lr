@@ -103,9 +103,11 @@ alicloud.ram {
   //
   // Null when the account does not report the setting.
   allowUserToLoginWithPasskey() bool
-  // Whether RAM users may create and manage their own API keys
+  // Whether RAM users may manage their own API keys (service credentials)
   //
-  // Null when the account does not report the setting.
+  // These API keys are service credentials, separate from the access keys
+  // that allowUserToManageAccessKeys covers. Null when the account does not
+  // report the setting.
   allowUserToManageServiceCredentials() bool
   // Whether RAM users may bind and unbind their personal DingTalk account
   //
