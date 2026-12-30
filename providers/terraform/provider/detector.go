@@ -96,6 +96,13 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 		}
 		if len(asset.PlatformIds) == 0 {
 			asset.PlatformIds = []string{platformID}
+			// A tied state or plan also carries the stable id of its root
+			// module and workspace (experimental), so that the same state
+			// read from another path is the same asset. The path id stays
+			// first and is unchanged.
+			if tied := tiedPlatformID(conn, kind); tied != "" {
+				asset.PlatformIds = append(asset.PlatformIds, tied)
+			}
 		}
 		asset.Connections[0].PlatformId = asset.PlatformIds[0]
 		if asset.Name == "" {
@@ -105,6 +112,21 @@ func (s *Service) detect(asset *inventory.Asset, conn *connection.Connection) er
 	}
 
 	return errors.New("could not determine platform id for Terraform asset")
+}
+
+// tiedPlatformID is the stable id of a state or plan scanned with
+// --hcl-source, empty for any other asset.
+func tiedPlatformID(conn *connection.Connection, kind string) string {
+	if conn == nil || conn.HclSource() == nil {
+		return ""
+	}
+	switch kind {
+	case "state":
+		return conn.HclSource().TiedPlatformID(connection.TiedState, conn.Workspace())
+	case "plan":
+		return conn.HclSource().TiedPlatformID(connection.TiedPlan, conn.Workspace())
+	}
+	return ""
 }
 
 // writerVersion is the version of Terraform or OpenTofu that wrote a plan or
