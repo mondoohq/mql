@@ -1815,7 +1815,9 @@ alicloud.oss.bucket.creationDate 13.0.0
 alicloud.oss.bucket.crossRegionReplication 13.0.0
 alicloud.oss.bucket.dataRedundancyType 13.0.0
 alicloud.oss.bucket.encryption 13.0.0
+alicloud.oss.bucket.externalPrincipals 14.14.1
 alicloud.oss.bucket.extranetEndpoint 13.0.0
+alicloud.oss.bucket.hasWildcardPolicy 14.14.1
 alicloud.oss.bucket.intranetEndpoint 13.0.0
 alicloud.oss.bucket.isPublic 13.2.5
 alicloud.oss.bucket.kmsKey 13.0.1
@@ -1844,6 +1846,7 @@ alicloud.oss.bucket.objectLockState 13.4.1
 alicloud.oss.bucket.ownerId 14.11.3
 alicloud.oss.bucket.policy 13.0.0
 alicloud.oss.bucket.policyAllowsPublicAccess 13.4.1
+alicloud.oss.bucket.policyStatements 14.14.1
 alicloud.oss.bucket.publicAccessBlock 13.0.0
 alicloud.oss.bucket.refererAllowList 13.4.1
 alicloud.oss.bucket.refererDenyList 13.4.1

@@ -3184,6 +3184,38 @@ alicloud.oss.bucket {
   // The raw JSON bucket policy that grants cross-account or anonymous
   // permissions. Empty when no bucket policy is attached.
   policy() string
+  // Statements of the bucket policy
+  //
+  // The policy document decoded into statements, each with its effect,
+  // principals, actions, resources and condition. Empty when no bucket policy
+  // is attached. Null when the policy could not be read.
+  policyStatements() []alicloud.ram.policy.statement
+  // Whether the bucket policy grants access to a wildcard principal
+  //
+  // True when an Allow statement names `*` as a principal and has no
+  // condition that limits where requests come from. Two conditions count as
+  // such a limit: `IpAddress` on `acs:SourceIp` with address ranges that do
+  // not cover every address, and `StringEquals` on `acs:SourceVpc`. Any other
+  // condition, for example one on `acs:SecureTransport`, leaves the statement
+  // counted, and Deny statements are not evaluated. Only the policy document
+  // is read: policyAllowsPublicAccess is the verdict Object Storage Service
+  // gives on the same policy, and isPublic also weighs acl and
+  // blockPublicAccess. Null when no bucket policy is attached or the policy
+  // could not be read.
+  hasWildcardPolicy() bool
+  // Principals outside the owning account that the bucket policy grants access
+  //
+  // The principals of the Allow statements, as the policy writes them, that
+  // do not belong to the account in ownerId, sorted. A principal belongs to
+  // the owner when it is the owner ID itself, when it is a name of the form
+  // `acs:<service>:<region>:<account>:<relative-id>` (or the same with an
+  // `arn` prefix) that carries the owner ID as its account, or when it is the
+  // bare ID of a RAM user of the scanned account. Every other entry is
+  // listed, including one that names no account. The wildcard `*` is not
+  // listed, hasWildcardPolicy reports it. Conditions and Deny statements are
+  // not evaluated. Null when no bucket policy is attached, or when the policy
+  // or the owner could not be read.
+  externalPrincipals() []string
   // Bucket tags as key-value pairs
   tags() map[string]string
   // Block public access configuration

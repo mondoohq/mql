@@ -257,6 +257,11 @@ alicloud.vpc.routeTables {
 # OSS buckets without block-public-access
 alicloud.oss.buckets.where(blockPublicAccess == false) { name acl policy }
 
+# bucket policies that grant every caller access with no limit on where
+# requests come from, and the principals outside the account a policy names
+alicloud.oss.buckets.where(hasWildcardPolicy) { name policyStatements { effect action resource condition } }
+alicloud.oss.buckets.where(policy != "") { name hasWildcardPolicy externalPrincipals }
+
 # buckets a browser on any site can read, and buckets with no TLS floor
 alicloud.oss.buckets { name corsRules.where(allowedOrigins.contains("*")) { allowedMethods } }
 alicloud.oss.buckets.where(tlsEnforced == false) { name }
