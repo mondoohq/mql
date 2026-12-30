@@ -62,9 +62,9 @@ make providers/mqlr 2>/dev/null || true
 
 ## Step 5.5: Declare the Providers It Depends On
 
-A provider that uses another provider's resource says so in two places (ADR 042). The scaffold writes neither, so add them by hand.
+A provider that uses another provider's resource says so in two places (ADR 042). The scaffold writes both for `core`. Every other provider is added by hand.
 
-**Every provider you can connect to depends on `core`.** `asset` belongs to core, and every connected asset answers it. Add the import at the top of the `.lr`, above the `option` lines:
+**Every provider you can connect to depends on `core`.** `asset` belongs to core, and every connected asset answers it. The scaffold writes the import at the top of the `.lr`, above the `option` lines:
 
 ```
 import core
