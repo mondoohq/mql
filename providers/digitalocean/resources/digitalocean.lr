@@ -4095,7 +4095,7 @@ private digitalocean.spacesKey.grant @defaults("bucketName permission") {
 digitalocean.spacesBucket @defaults("name region encryptionEnabled versioningStatus") {
   // Bucket name (globally unique within DigitalOcean Spaces)
   name string
-  // Spaces region the bucket lives in (e.g., "nyc3", "sfo3", "ams3", "sgp1", "fra1", "syd1", "tor1", "blr1", "lon1", "atl1")
+  // Spaces region the bucket lives in (for example nyc3, sfo3, ams3, fra1 or lon1)
   region string
   // Time the bucket was created
   createdAt time
