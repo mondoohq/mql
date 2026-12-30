@@ -128,6 +128,7 @@ const (
 	ResourceAlicloudCsNodePool                    string = "alicloud.cs.nodePool"
 	ResourceAlicloudAlb                           string = "alicloud.alb"
 	ResourceAlicloudAlbAcl                        string = "alicloud.alb.acl"
+	ResourceAlicloudAlbRule                       string = "alicloud.alb.rule"
 	ResourceAlicloudAlbSecurityPolicy             string = "alicloud.alb.securityPolicy"
 	ResourceAlicloudAlbLoadBalancer               string = "alicloud.alb.loadBalancer"
 	ResourceAlicloudAlbListener                   string = "alicloud.alb.listener"
@@ -679,6 +680,10 @@ func init() {
 		"alicloud.alb.acl": {
 			// to override args, implement: initAlicloudAlbAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAlicloudAlbAcl,
+		},
+		"alicloud.alb.rule": {
+			// to override args, implement: initAlicloudAlbRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAlicloudAlbRule,
 		},
 		"alicloud.alb.securityPolicy": {
 			// to override args, implement: initAlicloudAlbSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -6816,6 +6821,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.alb.acls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlb).GetAcls()).ToDataRes(types.Array(types.Resource("alicloud.alb.acl")))
 	},
+	"alicloud.alb.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlb).GetRules()).ToDataRes(types.Array(types.Resource("alicloud.alb.rule")))
+	},
 	"alicloud.alb.acl.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbAcl).GetRegionId()).ToDataRes(types.String)
 	},
@@ -6854,6 +6862,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.alb.acl.listeners": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbAcl).GetListeners()).ToDataRes(types.Array(types.Resource("alicloud.alb.listener")))
+	},
+	"alicloud.alb.rule.regionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetRegionId()).ToDataRes(types.String)
+	},
+	"alicloud.alb.rule.ruleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetRuleId()).ToDataRes(types.String)
+	},
+	"alicloud.alb.rule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetName()).ToDataRes(types.String)
+	},
+	"alicloud.alb.rule.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetPriority()).ToDataRes(types.Int)
+	},
+	"alicloud.alb.rule.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetStatus()).ToDataRes(types.String)
+	},
+	"alicloud.alb.rule.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetDirection()).ToDataRes(types.String)
+	},
+	"alicloud.alb.rule.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"alicloud.alb.rule.listener": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetListener()).ToDataRes(types.Resource("alicloud.alb.listener"))
+	},
+	"alicloud.alb.rule.loadBalancer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetLoadBalancer()).ToDataRes(types.Resource("alicloud.alb.loadBalancer"))
+	},
+	"alicloud.alb.rule.actions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetActions()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.alb.rule.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.alb.rule.actionTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetActionTypes()).ToDataRes(types.Array(types.String))
+	},
+	"alicloud.alb.rule.redirectsToHttps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetRedirectsToHttps()).ToDataRes(types.Bool)
+	},
+	"alicloud.alb.rule.forwardServerGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbRule).GetForwardServerGroups()).ToDataRes(types.Array(types.Resource("alicloud.alb.serverGroup")))
 	},
 	"alicloud.alb.securityPolicy.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbSecurityPolicy).GetRegionId()).ToDataRes(types.String)
@@ -7040,6 +7090,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.alb.listener.serverGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbListener).GetServerGroups()).ToDataRes(types.Array(types.Resource("alicloud.alb.serverGroup")))
+	},
+	"alicloud.alb.listener.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbListener).GetRules()).ToDataRes(types.Array(types.Resource("alicloud.alb.rule")))
 	},
 	"alicloud.alb.serverGroup.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbServerGroup).GetRegionId()).ToDataRes(types.String)
@@ -19033,6 +19086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudAlb).Acls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"alicloud.alb.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlb).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"alicloud.alb.acl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbAcl).__id, ok = v.Value.(string)
 		return
@@ -19087,6 +19144,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.alb.acl.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbAcl).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).__id, ok = v.Value.(string)
+		return
+	},
+	"alicloud.alb.rule.regionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).RegionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.ruleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).RuleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.listener": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Listener, ok = plugin.RawToTValue[*mqlAlicloudAlbListener](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.loadBalancer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).LoadBalancer, ok = plugin.RawToTValue[*mqlAlicloudAlbLoadBalancer](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.actions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Actions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.actionTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).ActionTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.redirectsToHttps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).RedirectsToHttps, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.rule.forwardServerGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbRule).ForwardServerGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.alb.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19347,6 +19464,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.alb.listener.serverGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbListener).ServerGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.alb.listener.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbListener).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.alb.serverGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -43310,6 +43431,7 @@ type mqlAlicloudAlb struct {
 	SecurityPolicies       plugin.TValue[[]any]
 	SystemSecurityPolicies plugin.TValue[[]any]
 	Acls                   plugin.TValue[[]any]
+	Rules                  plugin.TValue[[]any]
 }
 
 // createAlicloudAlb creates a new instance of this resource
@@ -43426,6 +43548,22 @@ func (c *mqlAlicloudAlb) GetAcls() *plugin.TValue[[]any] {
 		}
 
 		return c.acls()
+	})
+}
+
+func (c *mqlAlicloudAlb) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
 	})
 }
 
@@ -43567,6 +43705,156 @@ func (c *mqlAlicloudAlbAcl) GetListeners() *plugin.TValue[[]any] {
 		}
 
 		return c.listeners()
+	})
+}
+
+// mqlAlicloudAlbRule for the alicloud.alb.rule resource
+type mqlAlicloudAlbRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAlicloudAlbRuleInternal
+	RegionId            plugin.TValue[string]
+	RuleId              plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Priority            plugin.TValue[int64]
+	Status              plugin.TValue[string]
+	Direction           plugin.TValue[string]
+	Tags                plugin.TValue[map[string]any]
+	Listener            plugin.TValue[*mqlAlicloudAlbListener]
+	LoadBalancer        plugin.TValue[*mqlAlicloudAlbLoadBalancer]
+	Actions             plugin.TValue[[]any]
+	Conditions          plugin.TValue[[]any]
+	ActionTypes         plugin.TValue[[]any]
+	RedirectsToHttps    plugin.TValue[bool]
+	ForwardServerGroups plugin.TValue[[]any]
+}
+
+// createAlicloudAlbRule creates a new instance of this resource
+func createAlicloudAlbRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAlicloudAlbRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("alicloud.alb.rule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAlicloudAlbRule) MqlName() string {
+	return "alicloud.alb.rule"
+}
+
+func (c *mqlAlicloudAlbRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAlicloudAlbRule) GetRegionId() *plugin.TValue[string] {
+	return &c.RegionId
+}
+
+func (c *mqlAlicloudAlbRule) GetRuleId() *plugin.TValue[string] {
+	return &c.RuleId
+}
+
+func (c *mqlAlicloudAlbRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAlicloudAlbRule) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlAlicloudAlbRule) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAlicloudAlbRule) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlAlicloudAlbRule) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAlicloudAlbRule) GetListener() *plugin.TValue[*mqlAlicloudAlbListener] {
+	return plugin.GetOrCompute[*mqlAlicloudAlbListener](&c.Listener, func() (*mqlAlicloudAlbListener, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb.rule", c.__id, "listener")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudAlbListener), nil
+			}
+		}
+
+		return c.listener()
+	})
+}
+
+func (c *mqlAlicloudAlbRule) GetLoadBalancer() *plugin.TValue[*mqlAlicloudAlbLoadBalancer] {
+	return plugin.GetOrCompute[*mqlAlicloudAlbLoadBalancer](&c.LoadBalancer, func() (*mqlAlicloudAlbLoadBalancer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb.rule", c.__id, "loadBalancer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudAlbLoadBalancer), nil
+			}
+		}
+
+		return c.loadBalancer()
+	})
+}
+
+func (c *mqlAlicloudAlbRule) GetActions() *plugin.TValue[[]any] {
+	return &c.Actions
+}
+
+func (c *mqlAlicloudAlbRule) GetConditions() *plugin.TValue[[]any] {
+	return &c.Conditions
+}
+
+func (c *mqlAlicloudAlbRule) GetActionTypes() *plugin.TValue[[]any] {
+	return &c.ActionTypes
+}
+
+func (c *mqlAlicloudAlbRule) GetRedirectsToHttps() *plugin.TValue[bool] {
+	return &c.RedirectsToHttps
+}
+
+func (c *mqlAlicloudAlbRule) GetForwardServerGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ForwardServerGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb.rule", c.__id, "forwardServerGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.forwardServerGroups()
 	})
 }
 
@@ -43989,6 +44277,7 @@ type mqlAlicloudAlbListener struct {
 	AclType               plugin.TValue[string]
 	Acls                  plugin.TValue[[]any]
 	ServerGroups          plugin.TValue[[]any]
+	Rules                 plugin.TValue[[]any]
 }
 
 // createAlicloudAlbListener creates a new instance of this resource
@@ -44179,6 +44468,22 @@ func (c *mqlAlicloudAlbListener) GetServerGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.serverGroups()
+	})
+}
+
+func (c *mqlAlicloudAlbListener) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.alb.listener", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
 	})
 }
 
